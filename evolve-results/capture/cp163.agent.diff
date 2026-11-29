@@ -1,0 +1,61 @@
+diff --git a/src/main/frontend/features/statements/statement.slot.tsx b/src/main/frontend/features/statements/statement.slot.tsx
+index 9b6bbf78..cbbd9167 100644
+--- a/src/main/frontend/features/statements/statement.slot.tsx
++++ b/src/main/frontend/features/statements/statement.slot.tsx
+@@ -26,6 +26,9 @@ function PersonStatement({ sheet, personId }: { sheet: string; personId: number
+   const statements = useStatements(sheet);
+   const mine = (statements.data ?? []).filter((s) => s.personId === personId);
+   const last = mine.at(-1);
++  // one line per standing statement, oldest first by its date (those a merge or transfer brought over among them);
++  // the sort is stable, so statements of the same date keep the store's order
++  const lines = [...mine].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+   const once = useSubmitOnce();
+   const [asOf, setAsOf] = useState('');
+   const take = useMutation({
+@@ -60,6 +63,13 @@ function PersonStatement({ sheet, personId }: { sheet: string; personId: number
+       {showCount && <><span data-testid="person-statement-count">{mine.length}</span>{' '}</>}
+       {showStated && <><span data-testid="person-stated-total">{last ? fig(last.dueTotal ?? NA) : ''}</span>{' '}</>}
+       {showDate && <><span data-testid="person-statement-date">{last?.date ?? ''}</span>{' '}</>}
++      <div data-testid="person-statement-line">
++        {lines.map((s) => (
++          <div key={s.id} data-testid="person-statement-line-line">
++            {`${s.date} ${fig(s.dueTotal ?? NA)}`}
++          </div>
++        ))}
++      </div>
+       <input
+         type="date"
+         aria-label="Statement as of"
+diff --git a/src/main/java/net/officefloor/hq/app/asof/AsOfReads.java b/src/main/java/net/officefloor/hq/app/asof/AsOfReads.java
+index 46fbd790..b7c0c449 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/AsOfReads.java
++++ b/src/main/java/net/officefloor/hq/app/asof/AsOfReads.java
+@@ -58,7 +58,9 @@ public class AsOfReads extends OncePerRequestFilter {
+         String sheetId = m.group(1);
+         // the sheet and the ancestors whose rates it falls back on are each shown as they stood then; their locks are
+         // taken in one order, so two as-of reads never wait on each other in a circle
+-        List<String> shown = rates.chain(sheetId);
++        // (as of a date on or after the sheet's own today, the sheet is as it is now: its ancestors are left as they are
++        // now too, whatever their own today)
++        List<String> shown = history.isPast(sheetId, asOf.get()) ? rates.chain(sheetId) : List.of(sheetId);
+         List<ReentrantLock> held = new ArrayList<>();
+         for (String id : new TreeSet<>(shown)) held.add(locks.computeIfAbsent(id, k -> new ReentrantLock()));
+         held.forEach(ReentrantLock::lock);
+diff --git a/src/main/java/net/officefloor/hq/app/asof/SheetHistory.java b/src/main/java/net/officefloor/hq/app/asof/SheetHistory.java
+index b4da33d3..d64255b7 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/SheetHistory.java
++++ b/src/main/java/net/officefloor/hq/app/asof/SheetHistory.java
+@@ -119,6 +119,13 @@ public class SheetHistory {
+         jdbc.update("update sheet set today = ? where id = ?", Date.valueOf(asOf), sheetId);
+     }
+ 
++    /** Whether {@code asOf} is before the sheet's today (a sheet never loaded has no past). */
++    @Transactional(readOnly = true)
++    public boolean isPast(String sheetId, LocalDate asOf) {
++        List<Date> today = jdbc.queryForList("select today from sheet where id = ?", Date.class, sheetId);
++        return !today.isEmpty() && asOf.isBefore(today.get(0).toLocalDate());
++    }
++
+     private static Object[] appended(List<Object> values, Object last) {
+         List<Object> all = new ArrayList<>(values);
+         all.add(last);
