@@ -84,10 +84,12 @@ public class PersonController {
     private final SheetService sheets;
     private final net.officefloor.hq.app.settings.SettingService settings;
     private final PersonTransferService transfers;
+    private final ImportPeopleService imports;
 
     public PersonController(PersonService service, SheetService sheets,
                             net.officefloor.hq.app.settings.SettingService settings,
-                            PersonTransferService transfers) {
+                            PersonTransferService transfers, ImportPeopleService imports) {
+        this.imports = imports;
         this.transfers = transfers;
         this.service = service;
         this.sheets = sheets;
@@ -154,6 +156,19 @@ public class PersonController {
                           @Valid @RequestBody PersonForm body, HttpSession session) {
         String user = CurrentUser.require(session);
         return view(sheet, user, service.add(sheet, user, body.name(), body.grade(), body.terms(), body.contact()));
+    }
+
+    /** The import box: lines of name,grade,terms,contact. */
+    public record ImportForm(@NotNull @Size(max = 100_000) String text) {}
+
+    /** How many people an import added. */
+    public record ImportResult(int added) {}
+
+    @PostMapping("/import")
+    public ImportResult importPeople(@PathVariable @Pattern(regexp = ID) String sheet,
+                                     @Valid @RequestBody ImportForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return new ImportResult(imports.importPeople(sheet, user, body.text()));
     }
 
     @PutMapping("/{id}")
