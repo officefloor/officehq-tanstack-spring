@@ -1,0 +1,93 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 1d493d6f..ff7e291f 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -786,11 +786,17 @@ public class ClaimService {
+     }
+ 
+     /** Give a claim being opened its number: within its period (or the X sequence when its due-by is in no period)
+-     *  while the sheet's period-numbering-from setting is a date on or before its today; otherwise the next number of
+-     *  the sheet-wide sequence shared by the sheets of its tree (its ancestors and descendants). Taken under the sheet row's lock, so no number is given twice. */
++     *  while the sheet's period-numbering-from setting is a date on or before its today; otherwise FY<yyyy>-<n>, the
++     *  next number within the fiscal year of its due-by (counting from 1) of the sequence shared by the sheets of its
++     *  tree (its ancestors and descendants). Taken under the sheet row's lock, so no number is given twice. */
+     private void number(String sheetId, Claim claim) {
+         if (!periodNumbering(sheetId)) {
+-            claim.numberSheetWide(sheets.nextClaimNumber(sheetId, settings.tree(sheetId)));
++            // the fiscal year of the date that places it in a period (its due-by), by the sheet's fiscal start month
++            LocalDate on = claim.getDueBy() != null ? claim.getDueBy() : claim.getDate();
++            int start = settings.fiscalStartMonth(sheetId);
++            int fy = on.getMonthValue() >= start ? on.getYear() : on.getYear() - 1;
++            int n = sheets.nextFiscalClaimNumber(sheetId, settings.tree(sheetId), fy);
++            claim.numberInSequence("FY" + fy, n, "FY" + fy + "-" + n);
+             return;
+         }
+         sheets.lock(sheetId);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+index e13e1451..414eae23 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+@@ -31,4 +31,14 @@ public interface SheetRepository extends JpaRepository<Sheet, String> {
+ 
+     @Query(value = "SELECT last_settle_batch FROM sheet WHERE id = :id", nativeQuery = true)
+     int lastSettleBatch(@Param("id") String id);
++
++    /** The last claim number the sheet gave out within fiscal year {@code fy}; null when none. */
++    @Query(value = "SELECT last_number FROM sheet_fy_claim_number WHERE sheet_id = :id AND fiscal_year = :fy", nativeQuery = true)
++    Integer lastFiscalClaimNumber(@Param("id") String id, @Param("fy") int fy);
++
++    /** Set the last claim number the sheet gave out within fiscal year {@code fy} (the caller holds the sheet row's lock). */
++    @Modifying
++    @Query(value = "MERGE INTO sheet_fy_claim_number (sheet_id, fiscal_year, last_number) KEY (sheet_id, fiscal_year)"
++            + " VALUES (:id, :fy, :n)", nativeQuery = true)
++    int setLastFiscalClaimNumber(@Param("id") String id, @Param("fy") int fy, @Param("n") int n);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 7cf06341..47d958e7 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -107,6 +107,29 @@ public class SheetService {
+         return n;
+     }
+ 
++    /**
++     * Give out the next number of fiscal year {@code fy}'s sequence the sheets of a tree share: one after the last
++     * number given within that fiscal year on the sheet or any of the {@code others} (the other sheets of its tree),
++     * so the first is 1. Every sheet of the tree is locked, in id order, until the caller's transaction commits.
++     */
++    @Transactional
++    public int nextFiscalClaimNumber(String id, java.util.Collection<String> others, int fy) {
++        java.util.TreeSet<String> tree = new java.util.TreeSet<>(others);
++        tree.add(id);
++        int last = 0;
++        for (String sheet : tree) {
++            if (sheets.lockById(sheet) == null) {
++                if (sheet.equals(id)) throw new IllegalStateException("no sheet " + id);
++                continue;
++            }
++            Integer given = sheets.lastFiscalClaimNumber(sheet, fy);
++            if (given != null) last = Math.max(last, given);
++        }
++        int n = last + 1;
++        sheets.setLastFiscalClaimNumber(id, fy, n);
++        return n;
++    }
++
+     /** Give out the sheet's next bulk settle batch number: 1 for the first, then 2, and so on (held, like the claim
+      *  number, by the sheet row's lock until the caller's transaction commits). */
+     @Transactional
+diff --git a/src/main/resources/db/migration/V71__fiscal_year_numbering.sql b/src/main/resources/db/migration/V71__fiscal_year_numbering.sql
+new file mode 100644
+index 00000000..a235ef4b
+--- /dev/null
++++ b/src/main/resources/db/migration/V71__fiscal_year_numbering.sql
+@@ -0,0 +1,9 @@
++-- Sheet-wide claim numbers restart each fiscal year: the last number a sheet gave out within each fiscal year
++-- (FY<yyyy>, by the year its first day falls in). The sequence of a fiscal year is shared across a sheet's tree:
++-- the next number is one after the last given in that fiscal year on any sheet of the tree.
++CREATE TABLE sheet_fy_claim_number (
++    sheet_id    VARCHAR(200) NOT NULL,
++    fiscal_year INT          NOT NULL,
++    last_number INT          NOT NULL,
++    PRIMARY KEY (sheet_id, fiscal_year)
++);
