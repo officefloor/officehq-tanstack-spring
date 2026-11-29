@@ -4,6 +4,8 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { usePersonRowAction } from './rowAction';
+import { liveKey } from '../../api/liveReads';
+import { poolsKey } from '../pools/pools';
 import { peopleKey, usePeople, type Person } from './people';
 
 function HoldHead() {
@@ -26,7 +28,11 @@ function PersonHold({ sheet, personId }: { sheet: string; personId: number }) {
     onSuccess: async () => {
       setFrom('');
       setTo('');
-      await qc.invalidateQueries({ queryKey: peopleKey(sheet) });
+      // A hold in force on the sheet's today changes the pools' cuts. Re-read them, then the live people, and the
+      // people the list shows last, so the new hold shows only once nothing it changes is still being read.
+      await qc.invalidateQueries({ queryKey: poolsKey(sheet) });
+      await qc.invalidateQueries({ queryKey: liveKey(peopleKey(sheet), true) });
+      await qc.invalidateQueries({ queryKey: peopleKey(sheet), exact: true });
     },
   });
   const rowActionTaken = usePersonRowAction(sheet, personId, hold.reset);

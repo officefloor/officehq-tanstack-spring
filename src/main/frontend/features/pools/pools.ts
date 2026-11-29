@@ -4,7 +4,8 @@ import { getJson } from '../../api/http';
 /** A member of a pool: a person on the sheet (personId), or another pool (`pool`: its name; personId null), with its
  *  share percent (two decimals). `retired`: the person has a retirement date set, so their share counts as 0.00 toward
  *  the pool's total. `cut`: its cut of the pool's pot — the sheet's pot for a pool in no pool, else the pool's cut in
- *  the pool above (null: none — the pool is unbalanced or has no pot). */
+ *  the pool above (null: none — the pool is unbalanced or has no pot; 0.00 for a retired person, or one with a hold in
+ *  force on the sheet's today, whose share is spread over the members with a cut). */
 export type PoolMember = {
   personId: number | null;
   pool: string | null;
