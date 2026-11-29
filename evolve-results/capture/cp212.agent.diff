@@ -1,0 +1,43 @@
+diff --git a/src/main/frontend/features/rates/score.slot.tsx b/src/main/frontend/features/rates/score.slot.tsx
+index b48f04cd..d9632ae1 100644
+--- a/src/main/frontend/features/rates/score.slot.tsx
++++ b/src/main/frontend/features/rates/score.slot.tsx
+@@ -17,11 +17,12 @@ function divHalfEven(n: bigint, d: bigint): bigint {
+   return neg ? -q : q;
+ }
+ 
+-/** A person's score: their settled figures (the due of their counted SETTLED claims, in hundredths) divided by 100,
++/** A person's score: their settled figures (the due of their counted SETTLED claims that correct nothing, in hundredths) divided by 100,
+  *  minus 5 for every overdue claim of theirs that counts, rounded half to even to a whole number. */
+ export function personScore(person: Person, claims: Claim[], rates: Rate[] | undefined, floor: OnDate, terms: number,
+                             today: string | undefined, late: Late): bigint {
+-  const { settled } = personSplit(person, claims, rates, floor, late);
++  // corrections leave the score: only SETTLED claims that correct nothing count toward its settled figures
++  const { settled } = personSplit(person, claims.filter((c) => !c.corrects), rates, floor, late);
+   const { count } = personOverdue(person, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding);
+   // settled is in hundredths: settled / 100 (as money) / 100 = settled / 10000; the overdue part is whole.
+   return divHalfEven(settled, 10000n) - 5n * BigInt(count);
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/Rollup.java b/src/main/java/net/officefloor/hq/app/rollup/Rollup.java
+index f159c3bb..b0639ceb 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/Rollup.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/Rollup.java
+@@ -94,7 +94,8 @@ public class Rollup {
+                 BigDecimal f = figures.figureOf(sheetId, p, c);
+                 boolean isOverdue = figures.isOverdue(sheetId, p, c, today);
+                 if (isOverdue) overdueCount++;
+-                if (f != null && c.getStatus() == net.officefloor.hq.app.claims.ClaimStatus.SETTLED) settled = settled.add(f);
++                if (f != null && c.getCorrects() == null
++                        && c.getStatus() == net.officefloor.hq.app.claims.ClaimStatus.SETTLED) settled = settled.add(f);
+                 if (f != null) {
+                     due = due.add(f);
+                     anyFigure = true;
+@@ -183,7 +184,8 @@ public class Rollup {
+         snapshots.flush();
+     }
+ 
+-    /** A person's score, as the screen shows it: their settled figures (the due of their counted SETTLED claims)
++    /** A person's score, as the screen shows it: their settled figures (the due of their counted SETTLED claims that
++     *  correct nothing)
+      *  divided by 100, rounded half to even to a whole number, minus 5 for every counted overdue claim of theirs. */
+     static long score(BigDecimal settled, int overdueCount) {
+         return settled.movePointLeft(2).setScale(0, RoundingMode.HALF_EVEN).longValueExact() - 5L * overdueCount;
