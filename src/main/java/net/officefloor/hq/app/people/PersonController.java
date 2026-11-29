@@ -189,6 +189,17 @@ public class PersonController {
                 body.gradeFrom(), body.terms(), body.contact(), body.tags()));
     }
 
+    /** The grade chosen on a person's row. */
+    public record InlineGradeForm(@NotNull Grade grade) {}
+
+    /** Save the grade chosen on the person's row, from the sheet's today, as the person form would. */
+    @PostMapping("/{id}/grade")
+    public PersonView inlineGrade(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                                  @Valid @RequestBody InlineGradeForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return view(sheet, user, service.inlineGrade(sheet, user, id, body.grade()));
+    }
+
     /** A bulk grade: the selected people, the grade, and the date it applies from (blank: the sheet's today). */
     public record BulkGradeForm(@NotNull List<Long> ids, @NotNull Grade grade, @Size(max = 20) String from) {}
 

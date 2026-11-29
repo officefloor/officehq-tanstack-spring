@@ -296,6 +296,16 @@ public class PersonService {
         return saved;
     }
 
+    /** The grade on a person's row: give the person {@code grade} from the sheet's today exactly as saving them
+     *  through the person form would (their name, terms, contact and tags kept). */
+    @Transactional
+    public Person inlineGrade(String sheetId, String user, long id, Grade grade) {
+        Person p = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        return update(sheetId, user, p.getId(), p.getVersion(), p.getName(), grade, null,
+                p.getTerms() == null ? null : String.valueOf(p.getTerms()), p.getContact());
+    }
+
     /** Give the selected people {@code grade} from {@code from} (blank: the sheet's today), each in list order exactly
      *  as saving them through the person form would (their name and terms kept), in one transaction: a refusal for any
      *  one writes nothing. How many were changed. */

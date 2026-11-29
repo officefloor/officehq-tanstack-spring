@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useIsFetching, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getAsOf } from '../../api/asOf';
 import { postJson } from '../../api/http';
@@ -24,9 +24,17 @@ function SheetPicker() {
   // The current id shows once the sheet's data has been read, so the screen is not acted on half-loaded:
   // some query keyed under the sheet exists, and none of them is still fetching.
   const fetching = useIsFetching({ queryKey: ['sheet', current] });
-  const read = current !== '' && fetching === 0 && qc.getQueryCache().findAll({ queryKey: ['sheet', current] }).length > 0;
+  const fullyRead = current !== '' && fetching === 0 && qc.getQueryCache().findAll({ queryKey: ['sheet', current] }).length > 0;
+  // Only a load (or the first open) holds the id back: once the loaded sheet has been read, the re-reads that follow a
+  // change made on it leave the id showing.
+  const [settling, setSettling] = useState(true);
+  useEffect(() => {
+    if (settling && fullyRead) setSettling(false);
+  }, [settling, fullyRead]);
+  const read = current !== '' && (settling ? fullyRead : true);
   const submitOnce = useSubmitOnce();
   const load = useMutation({
+    onMutate: () => setSettling(true),
     mutationFn: (sheet: string) =>
       postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}/load`, {}),
     onSuccess: async (s) => {

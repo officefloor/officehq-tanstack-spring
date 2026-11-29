@@ -44,7 +44,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class SheetHistory {
 
     /** One table the sheet owns: how to select its rows, and how to put them back. */
-    private record Owned(String table, String scope, List<String> columns, List<String> insertable, String orderBy) {}
+    /** {@code keys}: the table's primary key columns (none: it has none). */
+    private record Owned(String table, String scope, List<String> columns, List<String> insertable, String orderBy,
+                         List<String> keys) {}
 
     private static final String SHEET = "SHEET";
     private static final String SHEET_ID = "SHEET_ID";
@@ -93,7 +95,11 @@ public class SheetHistory {
                 jdbc.update("delete from " + owned.get(i).table() + " where " + owned.get(i).scope(), sheetId);
             }
             for (Owned t : owned) {
-                String insert = "insert into " + t.table() + " (" + String.join(", ", t.insertable()) + ") values ("
+                // a row that has since left the sheet under the same key (a person transferred to another sheet with
+                // their claims, say) is put back in place of where it is now: the caller rolls it all back
+                String insert = (t.keys().isEmpty() ? "insert into " : "merge into ") + t.table() + " ("
+                        + String.join(", ", t.insertable()) + ")"
+                        + (t.keys().isEmpty() ? "" : " key (" + String.join(", ", t.keys()) + ")") + " values ("
                         + t.insertable().stream().map(c -> "?").collect(Collectors.joining(", ")) + ")";
                 for (Map<String, Object> row : state.getOrDefault(t.table(), List.of())) {
                     jdbc.update(insert, t.insertable().stream().map(row::get).toArray());
@@ -215,19 +221,22 @@ public class SheetHistory {
         }
         List<Owned> list = new ArrayList<>();
         for (String t : ordered) {
-            list.add(new Owned(t, scope.get(t), columns.get(t), insertable.get(t), orderBy(meta, schema, t)));
+            List<String> keys = primaryKeys(meta, schema, t);
+            list.add(new Owned(t, scope.get(t), columns.get(t), insertable.get(t),
+                    keys.isEmpty() ? "" : " order by " + String.join(", ", keys),
+                    keys.stream().allMatch(insertable.get(t)::contains) ? keys : List.of()));
         }
-        sheet = new Owned(SHEET, "ID = ?", columns.get(SHEET), insertable.get(SHEET), "");
+        sheet = new Owned(SHEET, "ID = ?", columns.get(SHEET), insertable.get(SHEET), "", List.of("ID"));
         sheetDefaulted = defaulted.get(SHEET);
         owned = List.copyOf(list);
     }
 
-    private static String orderBy(DatabaseMetaData meta, String schema, String table) throws SQLException {
+    private static List<String> primaryKeys(DatabaseMetaData meta, String schema, String table) throws SQLException {
         Map<Integer, String> keys = new java.util.TreeMap<>();
         try (ResultSet rs = meta.getPrimaryKeys(null, schema, table)) {
-            while (rs.next()) keys.put(rs.getInt("KEY_SEQ"), rs.getString("COLUMN_NAME"));
+            while (rs.next()) keys.put(rs.getInt("KEY_SEQ"), rs.getString("COLUMN_NAME").toUpperCase(Locale.ROOT));
         }
-        return keys.isEmpty() ? "" : " order by " + String.join(", ", keys.values());
+        return List.copyOf(keys.values());
     }
 
     // ---- the stored form -------------------------------------------------------------------------------------------
