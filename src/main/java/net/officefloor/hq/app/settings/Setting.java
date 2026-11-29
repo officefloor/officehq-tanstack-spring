@@ -23,6 +23,9 @@ public class Setting {
     /** The cap: the most (two decimals) a person's due-total comes to — any more is their excess; blank: no cap. */
     public static final String CAP = "cap";
 
+    /** The pot: an amount (two decimals) cut between each balanced pool's members by share; blank: none. Not dated. */
+    public static final String POT = "pot";
+
     /** The cap in force: empty when blank or never set. */
     public static java.util.Optional<java.math.BigDecimal> capOf(java.util.Optional<String> value) {
         return value.filter(v -> !v.isBlank()).map(java.math.BigDecimal::new);

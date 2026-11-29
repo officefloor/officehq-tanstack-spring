@@ -45,7 +45,8 @@ function PoolRow({ sheet, pool }: { sheet: string; pool: Pool }) {
         {pool.members.map((m) => (
           <li key={m.personId} data-testid={`pool-member-${pool.name}-${m.personId}`}>
             <span data-testid="pool-member-name">{m.name}</span>{' '}
-            <span data-testid="pool-share">{m.share}</span>
+            <span data-testid="pool-share">{m.share}</span>{' '}
+            cut: <span data-testid="pool-cut">{m.cut ?? ''}</span>
             {m.retired && ' (retired: counts as 0.00)'}
           </li>
         ))}
