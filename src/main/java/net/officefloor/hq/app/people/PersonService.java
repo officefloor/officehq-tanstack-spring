@@ -35,12 +35,18 @@ public class PersonService {
     private final PoolMemberRepository poolMembers;
     private final SettingService settings;
     private final net.officefloor.hq.app.claims.SheetTagRepository sheetTags;
+    private final net.officefloor.hq.app.crews.CrewRepository crews;
+    private final net.officefloor.hq.app.crews.CrewMemberRepository crewMembers;
 
     public PersonService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches,
                          PersonAliasRepository aliases, SheetService sheets, Rollup rollup,
                          ApplicationEventPublisher events, ClaimRepository claims, StatementRepository statements,
                          PoolMemberRepository poolMembers, SettingService settings,
-                         net.officefloor.hq.app.claims.SheetTagRepository sheetTags) {
+                         net.officefloor.hq.app.claims.SheetTagRepository sheetTags,
+                         net.officefloor.hq.app.crews.CrewRepository crews,
+                         net.officefloor.hq.app.crews.CrewMemberRepository crewMembers) {
+        this.crews = crews;
+        this.crewMembers = crewMembers;
         this.sheetTags = sheetTags;
         this.claims = claims;
         this.statements = statements;
@@ -447,7 +453,8 @@ public class PersonService {
      * bound; the merged name and aliases become the other's aliases; the merged person's patrons are added to the
      * other's (not the other themselves, no repeats), and anyone naming the merged person as patron names the other
      * instead (no repeats); their pool memberships move to the other (shares added where the other is already a
-     * member). Their statements become the other's, listed before the other's own (the other's last statement stays
+     * member); the crews they lead are led by the other, and their crew memberships move to the other (dropped where
+     * the other already leads or is in the crew). Their statements become the other's, listed before the other's own (the other's last statement stays
      * theirs, or, having none, becomes the merged person's); their holds, watchers and contact are dropped, and they
      * leave the sheet. Refused (403,
      * nothing written) when the user is not a steward; (409) for the same person, or when either is retired.
@@ -516,6 +523,36 @@ public class PersonService {
             }
             poolMembers.flush();
         }
+
+        // crews: the merged person's leads and memberships go to the other (no repeats, never a member of their own crew)
+        java.util.Map<Long, net.officefloor.hq.app.crews.Crew> crewById = new java.util.HashMap<>();
+        for (net.officefloor.hq.app.crews.Crew c : crews.findBySheetIdOrderByIdAsc(sheetId)) {
+            crewById.put(c.getId(), c);
+            if (c.getLeadId().equals(from.getId())) {
+                c.setLeadId(into.getId());
+                crews.save(c);
+            }
+        }
+        crews.flush();
+        java.util.Set<Long> inCrew = new java.util.HashSet<>();
+        for (net.officefloor.hq.app.crews.CrewMember m : crewMembers.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (m.getPersonId().equals(into.getId())) inCrew.add(m.getCrewId());
+        }
+        for (net.officefloor.hq.app.crews.CrewMember m : crewMembers.findBySheetIdOrderByIdAsc(sheetId)) {
+            boolean intoLeads = crewById.get(m.getCrewId()) != null
+                    && crewById.get(m.getCrewId()).getLeadId().equals(into.getId());
+            if (m.getPersonId().equals(into.getId())) {
+                if (intoLeads) crewMembers.delete(m);
+            } else if (m.getPersonId().equals(from.getId())) {
+                if (intoLeads || !inCrew.add(m.getCrewId())) {
+                    crewMembers.delete(m);
+                } else {
+                    m.setPersonId(into.getId());
+                    crewMembers.save(m);
+                }
+            }
+        }
+        crewMembers.flush();
 
         // statements handed to the other, before their own; watchers dropped; holds, grades and contact go with the person
         statements.handOver(sheetId, from.getId(), sheetId, into.getId());

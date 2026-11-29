@@ -111,6 +111,7 @@ public class SettingController {
                 service.value(sheet, Setting.FISCAL_START_MONTH).orElse(Setting.DEFAULT_FISCAL_START_MONTH));
         values.put(Setting.PROOF_KINDS, service.value(sheet, Setting.PROOF_KINDS).orElse(null));
         values.put(Setting.PARENT, service.value(sheet, Setting.PARENT).orElse(null));
+        values.put(Setting.DEFAULT_GRADE, service.value(sheet, Setting.DEFAULT_GRADE).orElse(null));
         for (String action : Setting.PERM_ACTIONS) {
             values.put(Setting.permOf(action), service.value(sheet, Setting.permOf(action)).orElse(null));
         }
@@ -128,7 +129,7 @@ public class SettingController {
         String user = CurrentUser.require(session);
         if (!Setting.CLERK_LIMIT.equals(key) && !Setting.POT.equals(key) && !Setting.CAP.equals(key) && !Setting.ALERT_THRESHOLD.equals(key) && !Setting.PROOF_THRESHOLD.equals(key) && !Setting.NOTE_THRESHOLD.equals(key) && !Setting.REVIEW_THRESHOLD.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
                 && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key) && !Setting.ROUNDING.equals(key)
-                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.ESCALATE_AFTER.equals(key) && !Setting.REVIEW_SLA.equals(key) && !Setting.ENTRY_DATE.equals(key) && !Setting.FISCAL_START_MONTH.equals(key) && !Setting.PARENT.equals(key) && !Setting.PROOF_KINDS.equals(key) && !Setting.isGradeTerms(key) && !Setting.isGradeGrace(key) && !Setting.isGradeProofThreshold(key) && !Setting.isPerm(key)) {
+                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.ESCALATE_AFTER.equals(key) && !Setting.REVIEW_SLA.equals(key) && !Setting.ENTRY_DATE.equals(key) && !Setting.FISCAL_START_MONTH.equals(key) && !Setting.PARENT.equals(key) && !Setting.PROOF_KINDS.equals(key) && !Setting.DEFAULT_GRADE.equals(key) && !Setting.isGradeTerms(key) && !Setting.isGradeGrace(key) && !Setting.isGradeProofThreshold(key) && !Setting.isPerm(key)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
         }
         String raw = body.value() == null ? "" : body.value().trim();
@@ -152,6 +153,14 @@ public class SettingController {
         if (Setting.ROUNDING.equals(key)) {
             if (!raw.isEmpty() && !Setting.HALF_UP.equals(raw) && !Setting.HALF_EVEN.equals(raw)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the rounding mode is half-up or half-even");
+            }
+            service.set(sheet, user, key, raw.isEmpty() ? null : raw, from);
+            return settings(sheet, session);
+        }
+        // the default grade is one of the grades, or blank (A)
+        if (Setting.DEFAULT_GRADE.equals(key)) {
+            if (!raw.isEmpty() && java.util.Arrays.stream(net.officefloor.hq.app.people.Grade.values()).noneMatch(g -> g.name().equals(raw))) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the default grade is one of the grades");
             }
             service.set(sheet, user, key, raw.isEmpty() ? null : raw, from);
             return settings(sheet, session);

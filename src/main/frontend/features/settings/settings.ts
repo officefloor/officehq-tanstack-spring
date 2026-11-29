@@ -31,7 +31,7 @@ export type RoleRow = { user: string; role: string };
 /** The permission matrix: for each action, the roles that may take it (blank: the standing rule). */
 export const PERM_KEYS = ['perm-open', 'perm-settle', 'perm-void', 'perm-reassign', 'perm-close', 'perm-reopen'] as const;
 
-export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'review-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct', 'rounding', 'policy-date', 'period-numbering-from', 'grace-days', 'escalate-after', 'review-sla', 'entry-date', 'fiscal-start-month', 'parent', 'proof-kinds', ...PERM_KEYS] as const;
+export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'review-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct', 'rounding', 'policy-date', 'period-numbering-from', 'grace-days', 'escalate-after', 'review-sla', 'entry-date', 'fiscal-start-month', 'parent', 'proof-kinds', 'default-grade', ...PERM_KEYS] as const;
 
 /** The proof kinds the form accepts: blank (none) or a comma separated list of proof kinds. */
 export const PROOF_KINDS = /^(\s*(receipt|photo)\s*(,\s*(receipt|photo)\s*)*)?$/;
@@ -173,6 +173,9 @@ export const DEFAULT_FISCAL_START_MONTH = '1';
 export function useFiscalStartMonth(sheet: string): number {
   return Number(useSettings(sheet).data?.values['fiscal-start-month'] || DEFAULT_FISCAL_START_MONTH);
 }
+
+/** A default grade the form accepts: blank (A) or one of the grades. */
+export const DEFAULT_GRADE = /^(A|B|C)?$/;
 
 /** Grace days the form accepts: blank (off) or a whole number of days. */
 export const GRACE_DAYS = /^(\d{1,4})?$/;

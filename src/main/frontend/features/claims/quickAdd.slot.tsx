@@ -10,7 +10,7 @@ type Fields = { name: string; amount: string };
 const EMPTY: Fields = { name: '', amount: '' };
 
 // The quick-add bar above the people list: a name and an amount make a DRAFT claim dated the sheet's
-// today with an empty note; a name not on the sheet adds that person first, with grade A. The store
+// today with an empty note; a name not on the sheet adds that person first, with the sheet's default grade (blank: A). The store
 // does both in one change, so a refused claim leaves no new person behind.
 function QuickAdd({ sheet }: { sheet: string }) {
   const qc = useQueryClient();

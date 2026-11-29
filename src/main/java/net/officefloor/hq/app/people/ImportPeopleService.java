@@ -12,7 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The people import box: lines of {@code name,grade,terms,contact} (terms and contact may be absent or blank), each
- * adding a person, in order, exactly as the person form would (PERSON_ADDED with the same fields) — or, when the name
+ * (a blank grade: the sheet's default grade) adding a person, in order, exactly as the person form would (PERSON_ADDED with the same fields) — or, when the name
  * matches a person on the sheet (by name or alias, ignoring case), updating them as the person form would
  * (PERSON_EDITED): grade from the sheet's today, terms and contact set only when the line gives them. Every line is held
  * to the person form's rules, and a name or contact given twice within the paste (trimmed, ignoring case) refuses it:
@@ -28,8 +28,10 @@ public class ImportPeopleService {
     private record Line(String name, Grade grade, String terms, String contact) {}
 
     private final PersonService people;
+    private final net.officefloor.hq.app.settings.SettingService settings;
 
-    public ImportPeopleService(PersonService people) {
+    public ImportPeopleService(PersonService people, net.officefloor.hq.app.settings.SettingService settings) {
+        this.settings = settings;
         this.people = people;
     }
 
@@ -41,9 +43,10 @@ public class ImportPeopleService {
     @Transactional
     public Result importPeople(String sheetId, String user, String text) {
         List<Line> lines = new ArrayList<>();
+        Grade defaultGrade = settings.defaultGrade(sheetId);
         for (String raw : (text == null ? "" : text).split("\\r?\\n")) {
             if (raw.isBlank()) continue;
-            lines.add(parse(raw));
+            lines.add(parse(raw, defaultGrade));
         }
         if (lines.isEmpty()) throw refused(HttpStatus.BAD_REQUEST, "nothing to import");
         Set<String> names = new HashSet<>();
@@ -89,14 +92,14 @@ public class ImportPeopleService {
         return new Result(added, updated);
     }
 
-    private Line parse(String raw) {
+    private Line parse(String raw, Grade defaultGrade) {
         String[] parts = raw.split(",", 4);
         if (parts.length < 2) throw refused(HttpStatus.BAD_REQUEST, "a line needs a name and a grade");
         String name = parts[0].trim();
         if (name.isEmpty() || name.length() > MAX_NAME) throw refused(HttpStatus.BAD_REQUEST, "a line needs a name");
         Grade grade;
         try {
-            grade = Grade.valueOf(parts[1].trim());
+            grade = parts[1].isBlank() ? defaultGrade : Grade.valueOf(parts[1].trim());
         } catch (IllegalArgumentException e) {
             throw refused(HttpStatus.BAD_REQUEST, "not a grade");
         }

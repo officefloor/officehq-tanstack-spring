@@ -37,4 +37,6 @@ public class Crew {
     public String getSheetId() { return sheetId; }
     public String getName() { return name; }
     public Long getLeadId() { return leadId; }
+
+    public void setLeadId(Long leadId) { this.leadId = leadId; }
 }

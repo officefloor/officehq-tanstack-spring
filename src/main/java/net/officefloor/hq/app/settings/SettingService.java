@@ -120,6 +120,13 @@ public class SettingService {
                 .map(v -> List.of(v.split(","))).orElse(List.of());
     }
 
+    /** The sheet's default grade (A unless set). */
+    @Transactional(readOnly = true)
+    public net.officefloor.hq.app.people.Grade defaultGrade(String sheetId) {
+        return net.officefloor.hq.app.people.Grade.valueOf(value(sheetId, Setting.DEFAULT_GRADE).filter(v -> !v.isBlank())
+                .orElse(Setting.DEFAULT_DEFAULT_GRADE));
+    }
+
     /** The fiscal year start month, 1 to 12 (1 unless set). */
     @Transactional(readOnly = true)
     public int fiscalStartMonth(String sheetId) {

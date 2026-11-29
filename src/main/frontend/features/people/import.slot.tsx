@@ -6,7 +6,8 @@ import { HomePage } from '../../slots/defs/homePage';
 
 type Result = { added: number; updated: number };
 
-// The people import box: lines of name,grade,terms,contact (terms and contact may be absent or blank), each a
+// The people import box: lines of name,grade,terms,contact (terms and contact may be absent or blank; a blank grade
+// takes the sheet's default grade), each a
 // person added as the person form would add them, in order; a line naming a person on the sheet (by name or alias)
 // updates them as the person form would (grade from the sheet's today, terms and contact when given). Every line is checked first by the person form's rules
 // (a name or contact given twice in the paste refuses it too): one bad line refuses the import and adds nothing.
