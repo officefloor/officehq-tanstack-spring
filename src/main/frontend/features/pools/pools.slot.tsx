@@ -62,7 +62,7 @@ function PoolRow({ sheet, pool, all }: { sheet: string; pool: Pool; all: Pool[] 
             <span data-testid="pool-share">{m.share}</span>{' '}
             cut: <span data-testid="pool-cut">{m.cut ?? ''}</span>
             {(m.from != null || m.to != null) && ` (${m.from ?? '…'} – ${m.to ?? '…'})`}
-            {m.retired && ' (retired: counts as 0.00)'}
+            {m.retired && ' (retired: no cut)'}
           </li>
         ))}
       </ul>

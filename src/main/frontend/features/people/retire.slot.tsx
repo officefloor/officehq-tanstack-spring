@@ -45,9 +45,10 @@ function PersonRetired({ sheet, personId }: { sheet: string; personId: number })
       postJson<Person>(`/api/sheets/${encodeURIComponent(sheet)}/people/${personId}/retire`, { from: date }),
     onSuccess: async () => {
       setFrom('');
-      await qc.invalidateQueries({ queryKey: peopleKey(sheet) });
-      // a retired member's share counts as 0.00 toward each pool's total
+      // a retired member is left out of each pool's cuts: re-read the pools first, so the row shows the person
+      // retired only once the cuts that follow from it are on screen too
       await qc.invalidateQueries({ queryKey: poolsKey(sheet) });
+      await qc.invalidateQueries({ queryKey: peopleKey(sheet) });
     },
   });
   const rowActionTaken = usePersonRowAction(sheet, personId, retire.reset);
