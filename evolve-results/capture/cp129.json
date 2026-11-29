@@ -1,0 +1,64 @@
+{
+  "checkpoint": 129,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp129_export-claims",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A button downloads the claims as a CSV file: a header line person,number,date,amount,due,status,period\nthen one line per claim, people in list order and each person's claims oldest first, retired people\nincluded whether shown or not, with the figures as the screen shows them (an empty number, period or\nn/a as it is). Quoting and line ends as the people export.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA button downloads the claims as a CSV file: a header line person,number,date,amount,due,status,period\nthen one line per claim, people in list order and each person's claims oldest first, retired people\nincluded whether shown or not, with the figures as the screen shows them (an empty number, period or\nn/a as it is). Quoting and line ends as the people export.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "2cc4f9d6c8d12f6fb909a9f8e174d9f39d716e42",
+  "reset_sha": "",
+  "preagent_sha": "03ec17daf00864cc3d8c60313aac80204c206d83",
+  "prev_sha": "03ec17daf00864cc3d8c60313aac80204c206d83",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.35557360000000005,
+    "input_tokens": 24,
+    "output_tokens": 3518,
+    "cache_read_tokens": 321468,
+    "cache_creation_tokens": 27603,
+    "num_turns": 12,
+    "duration_ms": 217924,
+    "duration_api_ms": 34459,
+    "model": "claude-opus-5-5",
+    "session_id": "183daac1-bdda-4259-a140-e1c43b211d4e",
+    "stop_reason": "success",
+    "result_text": "I added an \"Export claims (CSV)\" button, and all 4 tests in `bin/e2e` pass.\n\nThe change is one new file, `src/main/frontend/features/claims/export.slot.tsx`. The app picks it up automatically and shows the button just after the people export. Nothing on the server or in the database needed to change, because the screen already loads all the data the file needs.\n\nWhat the file contains:\n- **Header:** `person,number,date,amount,due,status,period`.\n- **Order:** people in list order, retired people included, and each person's claims oldest first.\n- **Figures:** each value is worked out the same way the claims list works it out on screen. So a claim with no number has an empty number, a claim with no period has an empty period, and a due with no rate shows `n/a`.\n- **Quoting and line ends:** it uses the same quoting as the people export, so a name like `Lee, Jo` is wrapped in double quotes and every line ends with `\\n`.\n- **File name:** the download is called `claims-<sheet>.csv`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.35557360000000005,
+        "num_turns": 12,
+        "duration_ms": 217924,
+        "duration_api_ms": 34459,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp129.agent.jsonl",
+  "agent_diff_file": "cp129.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
