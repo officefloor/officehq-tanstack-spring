@@ -1,0 +1,150 @@
+diff --git a/src/main/frontend/features/plans/plans.slot.tsx b/src/main/frontend/features/plans/plans.slot.tsx
+index 3445ddd7..06461440 100644
+--- a/src/main/frontend/features/plans/plans.slot.tsx
++++ b/src/main/frontend/features/plans/plans.slot.tsx
+@@ -13,7 +13,8 @@ function PlansHead() {
+ 
+ type PlanBody = { amount: string; start: string; every: string; day: string; end: string };
+ 
+-// A person's plans, a line each with how many claims it has made so far, and the form that adds one: an amount, a
++// A person's plans, a line each with how many claims it has made so far and its next five dates after the sheet's
++// today (on or before the end), and the form that adds one: an amount, a
+ // start date (blank: the sheet's today), either every N days (a whole number, at least 1) or monthly on a day of the
+ // month (1 to 31; a day beyond a month's length falls on its last day) — the other left blank — and an end date not
+ // before the start.
+@@ -54,6 +55,7 @@ function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
+               <span data-testid="plan-amount-shown">{p.amount}</span> from {p.start}{' '}
+               {p.day != null ? `monthly on day ${p.day}` : `every ${p.every} days`} to {p.end}
+               {' '}— made <span data-testid="plan-generated">{p.generated}</span>
++              {' '}— next: <span data-testid="plan-next-dates">{p.nextDates.join(', ')}</span>
+             </li>
+           ))}
+         </ul>
+diff --git a/src/main/frontend/features/plans/plans.ts b/src/main/frontend/features/plans/plans.ts
+index cdef4fd9..6e68076a 100644
+--- a/src/main/frontend/features/plans/plans.ts
++++ b/src/main/frontend/features/plans/plans.ts
+@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ 
+ /** A person's plan: an amount with two decimals, a start date, every N days or (monthly) a day of the month — the
+- *  other null — and an end date, with how many claims it has made so far. */
++ *  other null — and an end date, with how many claims it has made so far and its next dates: the first five plan
++ *  dates after the sheet's today and on or before the end. */
+ export type Plan = {
+   id: number;
+   personId: number;
+@@ -12,6 +13,7 @@ export type Plan = {
+   day: number | null;
+   end: string;
+   generated: number;
++  nextDates: string[];
+ };
+ 
+ /** Under ['sheet', id], so loading the sheet re-reads it from the store. */
+diff --git a/src/main/java/net/officefloor/hq/app/plans/Plan.java b/src/main/java/net/officefloor/hq/app/plans/Plan.java
+index 1135ef5b..515e1c6a 100644
+--- a/src/main/java/net/officefloor/hq/app/plans/Plan.java
++++ b/src/main/java/net/officefloor/hq/app/plans/Plan.java
+@@ -73,6 +73,26 @@ public class Plan {
+         return out;
+     }
+ 
++    /** The first {@code count} plan dates after {@code after} and on or before the end, in date order. */
++    public List<LocalDate> datesAfter(LocalDate after, int count) {
++        List<LocalDate> out = new ArrayList<>();
++        if (dayOfMonth != null) {
++            YearMonth m = YearMonth.from(after.isBefore(startDate) ? startDate : after);
++            for (; out.size() < count && !m.atDay(1).isAfter(endDate); m = m.plusMonths(1)) {
++                LocalDate d = m.atDay(Math.min(dayOfMonth, m.lengthOfMonth()));
++                if (!d.isBefore(startDate) && d.isAfter(after) && !d.isAfter(endDate)) out.add(d);
++            }
++            return out;
++        }
++        LocalDate d = startDate;
++        if (!d.isAfter(after)) {
++            long steps = java.time.temporal.ChronoUnit.DAYS.between(startDate, after) / everyDays + 1;
++            d = startDate.plusDays(steps * everyDays);
++        }
++        for (; out.size() < count && !d.isAfter(endDate); d = d.plusDays(everyDays)) out.add(d);
++        return out;
++    }
++
+     public Long getId() { return id; }
+     public String getSheetId() { return sheetId; }
+     public long getPersonId() { return personId; }
+diff --git a/src/main/java/net/officefloor/hq/app/plans/PlanController.java b/src/main/java/net/officefloor/hq/app/plans/PlanController.java
+index 5faa3690..879ddcf3 100644
+--- a/src/main/java/net/officefloor/hq/app/plans/PlanController.java
++++ b/src/main/java/net/officefloor/hq/app/plans/PlanController.java
+@@ -26,12 +26,13 @@ import org.springframework.web.server.ResponseStatusException;
+ public class PlanController {
+ 
+     /** A plan as the screen shows it: the amount with two decimals, dates as YYYY-MM-DD, and how many claims it has
+-     *  made so far. */
++     *  made so far and its next dates after the sheet's today. */
+     public record PlanView(long id, long personId, String amount, String start, Integer every, Integer day, String end,
+-                           int generated) {
+-        static PlanView of(Plan p, int generated) {
++                           int generated, List<String> nextDates) {
++        static PlanView of(Plan p, int generated, List<LocalDate> nextDates) {
+             return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+-                    p.getStartDate().toString(), p.getEveryDays(), p.getDayOfMonth(), p.getEndDate().toString(), generated);
++                    p.getStartDate().toString(), p.getEveryDays(), p.getDayOfMonth(), p.getEndDate().toString(), generated,
++                    nextDates.stream().map(LocalDate::toString).toList());
+         }
+     }
+ 
+@@ -58,7 +59,7 @@ public class PlanController {
+     @GetMapping("/plans")
+     public List<PlanView> list(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
+         CurrentUser.require(session);
+-        return service.list(sheet).stream().map(l -> PlanView.of(l.plan(), l.generated())).toList();
++        return service.list(sheet).stream().map(l -> PlanView.of(l.plan(), l.generated(), l.nextDates())).toList();
+     }
+ 
+     @PostMapping("/people/{personId}/plans")
+@@ -68,7 +69,7 @@ public class PlanController {
+         LocalDate start = body.start() == null || body.start().isBlank() ? null : date(body.start());
+         Plan p = service.add(sheet, user, personId, new BigDecimal(body.amount().trim()), start,
+                 number(body.every()), number(body.day()), date(body.end()));
+-        return PlanView.of(p, 0);
++        return PlanView.of(p, 0, service.nextDates(sheet, p));
+     }
+ 
+     @PostMapping("/plans/generate")
+diff --git a/src/main/java/net/officefloor/hq/app/plans/PlanService.java b/src/main/java/net/officefloor/hq/app/plans/PlanService.java
+index adf74a10..6eab2308 100644
+--- a/src/main/java/net/officefloor/hq/app/plans/PlanService.java
++++ b/src/main/java/net/officefloor/hq/app/plans/PlanService.java
+@@ -44,8 +44,11 @@ public class PlanService {
+         this.eachClaim.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+     }
+ 
+-    /** A plan as listed: the plan and how many claims it has made so far. */
+-    public record Listed(Plan plan, int generated) {}
++    /** A plan as listed: the plan, how many claims it has made so far, and its next dates after the sheet's today. */
++    public record Listed(Plan plan, int generated, List<LocalDate> nextDates) {}
++
++    /** How many next dates a listed plan shows. */
++    static final int NEXT_DATES = 5;
+ 
+     /** The sheet's plans, in the order they were added, each with how many claims it has made. */
+     @Transactional(readOnly = true)
+@@ -55,7 +58,15 @@ public class PlanService {
+         for (PlanClaim c : made.findByPlanIdIn(all.stream().map(Plan::getId).toList())) {
+             counts.merge(c.getPlanId(), 1, Integer::sum);
+         }
+-        return all.stream().map(p -> new Listed(p, counts.getOrDefault(p.getId(), 0))).toList();
++        LocalDate today = sheets.today(sheetId);
++        return all.stream().map(p -> new Listed(p, counts.getOrDefault(p.getId(), 0),
++                p.datesAfter(today, NEXT_DATES))).toList();
++    }
++
++    /** A plan's next dates: the first few plan dates after the sheet's today and on or before its end. */
++    @Transactional(readOnly = true)
++    public List<LocalDate> nextDates(String sheetId, Plan plan) {
++        return plan.datesAfter(sheets.today(sheetId), NEXT_DATES);
+     }
+ 
+     /** Add a plan to a person on the sheet, either every N days or monthly on a day of the month; a blank start takes
