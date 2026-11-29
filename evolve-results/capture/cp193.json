@@ -1,0 +1,64 @@
+{
+  "checkpoint": 193,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp193_sheet-age-buckets",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Show for the sheet the due of OPEN and PENDING claims that count by age, as the people's age\nbuckets added up (0 to 30, 31 to 60, 61 or more days), not trimmed.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nShow for the sheet the due of OPEN and PENDING claims that count by age, as the people's age\nbuckets added up (0 to 30, 31 to 60, 61 or more days), not trimmed.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "c0da118e086d61d32415e0596f9b58e0e81fe301",
+  "reset_sha": "",
+  "preagent_sha": "9008d5d5c8511f51bdb7f8adb490ade8115e2da1",
+  "prev_sha": "9008d5d5c8511f51bdb7f8adb490ade8115e2da1",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.303999,
+    "input_tokens": 22,
+    "output_tokens": 2974,
+    "cache_read_tokens": 279155,
+    "cache_creation_tokens": 23575,
+    "num_turns": 11,
+    "duration_ms": 271601,
+    "duration_api_ms": 32815,
+    "model": "claude-opus-5-5",
+    "session_id": "d3c78b79-7786-411e-b746-a4365f75b118",
+    "stop_reason": "success",
+    "result_text": "The sheet now shows its age buckets, and `bin/e2e` passes all 4 tests.\n\nOn the main screen, a new totals line reads \"Aged 0\u201330 / 31\u201360 / 61+\" (`rollup-aged-0-30`, `rollup-aged-31-60`, `rollup-aged-61`). Each figure is every person's own age bucket added up, with no trimming, the same way the sheet's settled and open totals are added up.\n\nThe whole change is in `src/main/frontend/features/aging/aging.slot.tsx`. The people's age buckets were already worked out in the browser, so I added a function that sums them across everyone and a component to display the line, placed just after the settled/open totals. Nothing else changed: no server code, stored data or audit records, and the test didn't expect any audit lines for this.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.303999,
+        "num_turns": 11,
+        "duration_ms": 271601,
+        "duration_api_ms": 32815,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp193.agent.jsonl",
+  "agent_diff_file": "cp193.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
