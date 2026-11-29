@@ -1,0 +1,34 @@
+import { useState } from 'react';
+import { useSheet, useSheetParam } from './session';
+
+/** Choose a sheet by typing its id and loading it; the active sheet id shows once loaded. */
+export function SheetPicker() {
+  const [sheet, setSheet] = useSheetParam();
+  const [input, setInput] = useState(sheet);
+  const loaded = useSheet();
+  return (
+    <section data-testid="sheet-picker">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const id = input.trim();
+          if (id !== '') setSheet(id);
+        }}
+      >
+        <label>
+          Sheet{' '}
+          <input data-testid="sheet-id-input" value={input} onChange={(e) => setInput(e.target.value)} />
+        </label>{' '}
+        <button type="submit" data-testid="sheet-load">
+          Load
+        </button>
+      </form>
+      {loaded.isError && <p data-testid="sheet-error">Could not load the sheet.</p>}
+      {loaded.data && loaded.data.id === sheet && !loaded.isFetching && (
+        <p>
+          Sheet: <strong data-testid="sheet-current-id">{loaded.data.id}</strong>
+        </p>
+      )}
+    </section>
+  );
+}

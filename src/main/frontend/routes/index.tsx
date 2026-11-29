@@ -1,11 +1,24 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { SignIn } from '../features/session/SignIn';
+import { SheetPicker } from '../features/session/SheetPicker';
+import { useCurrentUser, useSheetParam } from '../features/session/session';
 
-// The base home page (empty). A page is a file under routes/ — `createFileRoute('<its url>')` —
-// with its nav link under features/.
+// The one screen. Sign in first; then choose a sheet, under which everything else is kept.
 export const Route = createFileRoute('/')({
   component: Home,
 });
 
 function Home() {
-  return <p data-testid="home-empty">Nothing here yet.</p>;
+  const [user] = useCurrentUser();
+  const [sheet] = useSheetParam();
+  if (user === '') return <SignIn />;
+  return (
+    <>
+      <p>
+        Signed in as <strong data-testid="current-user">{user}</strong>
+      </p>
+      <SheetPicker />
+      {sheet === '' && <p data-testid="home-empty">Nothing here yet.</p>}
+    </>
+  );
 }
