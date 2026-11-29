@@ -14,6 +14,9 @@ type Figures = {
   people: string[][];
   due: bigint[];
   overdue: bigint[];
+  settled: bigint[];
+  open: bigint[];
+  cut: bigint[];
   overdueCount: number;
   grades: Record<Grade, bigint>;
   statuses: Record<Status, number>;
@@ -27,24 +30,28 @@ const sameFigures = (a: Figures, b: Figures) =>
   sameList(a.people.map((k) => k.join('\n')), b.people.map((k) => k.join('\n'))) &&
   sameList(a.due, b.due) &&
   sameList(a.overdue, b.overdue) &&
+  sameList(a.settled, b.settled) &&
+  sameList(a.open, b.open) &&
+  sameList(a.cut, b.cut) &&
   a.overdueCount === b.overdueCount &&
   sameGrades(a.grades, b.grades) &&
   STATUSES.every((st) => a.statuses[st] === b.statuses[st]);
 
 // One sheet's own figures, worked exactly as that sheet's header shows them, handed up once read.
 function SheetFigures({ sheet, report }: { sheet: string; report: (sheet: string, f: Figures | undefined) => void }) {
-  const { dueFigures, overdueFigures, nameKeys, gradeDue, statusCount, overdue, loaded } = useSheetFigures(sheet);
+  const { dueFigures, overdueFigures, settledFigures, openFigures, cutFigures, nameKeys, gradeDue, statusCount, overdue, loaded } = useSheetFigures(sheet);
   const overdueCount = overdue.count;
   const peopleKey = nameKeys.map((k) => k.join('\n')).join('\t');
   const dueKey = dueFigures.join(',');
   const overdueKey = overdueFigures.join(',');
+  const splitKey = [settledFigures.join(','), openFigures.join(','), cutFigures.join(',')].join(';');
   const gradeKey = Object.entries(gradeDue).map(([g, d]) => `${g}=${d}`).join(',');
   const statusKey = STATUSES.map((st) => statusCount[st]).join(',');
   useEffect(() => {
-    report(sheet, loaded ? { people: nameKeys, due: dueFigures, overdue: overdueFigures, overdueCount, grades: gradeDue, statuses: statusCount } : undefined);
+    report(sheet, loaded ? { people: nameKeys, due: dueFigures, overdue: overdueFigures, settled: settledFigures, open: openFigures, cut: cutFigures, overdueCount, grades: gradeDue, statuses: statusCount } : undefined);
     // The figures are fresh objects each render; their keys stand in for them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheet, report, loaded, peopleKey, dueKey, overdueKey, overdueCount, gradeKey, statusKey]);
+  }, [sheet, report, loaded, peopleKey, dueKey, overdueKey, splitKey, overdueCount, gradeKey, statusKey]);
   useEffect(() => () => report(sheet, undefined), [sheet, report]);
   return null;
 }
@@ -102,6 +109,9 @@ export function useTreeFigures(sheet: string): { sum: Figures | undefined; probe
     people: [],
     due: [],
     overdue: [],
+    settled: [],
+    open: [],
+    cut: [],
     overdueCount: 0,
     grades: {},
     statuses: Object.fromEntries(STATUSES.map((st) => [st, 0])) as Record<Status, number>,
@@ -112,6 +122,9 @@ export function useTreeFigures(sheet: string): { sum: Figures | undefined; probe
           people: [...a.people, ...f!.people],
           due: [...a.due, ...f!.due],
           overdue: [...a.overdue, ...f!.overdue],
+          settled: [...a.settled, ...f!.settled],
+          open: [...a.open, ...f!.open],
+          cut: [...a.cut, ...f!.cut],
           overdueCount: a.overdueCount + f!.overdueCount,
           grades: addGrades(a.grades, f!.grades),
           statuses: Object.fromEntries(STATUSES.map((st) => [st, a.statuses[st] + f!.statuses[st]])) as Record<Status, number>,
@@ -125,7 +138,7 @@ export function useTreeFigures(sheet: string): { sum: Figures | undefined; probe
 
 // Consolidated figures over the sheet and all its descendants (the sheets naming it as their parent, and theirs): the
 // number of people, each counted once across the tree (people whose names or aliases match are one person), and the
-// due-total and overdue-total: every person's figure over all people of the tree added up, trimmed once of the single
+// due-total, overdue-total, settled-total, open-total and cut total: every person's figure over all people of the tree added up, trimmed once of the single
 // highest and single lowest when three or more have one. A sheet with no children shows its own figures. While the screen is set to an as-of date they are as of it: every sheet of the tree
 // read as it stood at the end of that day, with that date as its today (each read carries the as-of date).
 function Consolidated({ sheet }: { sheet: string }) {
@@ -140,6 +153,9 @@ function Consolidated({ sheet }: { sheet: string }) {
       Consolidated — People: <strong data-testid="consolidated-people-count">{sum ? distinctPeople(sum.people) : ''}</strong>
       {' · '}Due total: <strong data-testid="consolidated-due-total">{sum ? fig(format(trimmedSum(sum.due))) : ''}</strong>
       {' · '}Overdue total: <strong data-testid="consolidated-overdue-total">{sum ? fig(format(trimmedSum(sum.overdue))) : ''}</strong>
+      {' · '}Settled total: <strong data-testid="consolidated-settled-total">{sum ? fig(format(trimmedSum(sum.settled))) : ''}</strong>
+      {' · '}Open total: <strong data-testid="consolidated-open-total">{sum ? fig(format(trimmedSum(sum.open))) : ''}</strong>
+      {' · '}Cut total: <strong data-testid="consolidated-cut-total">{sum ? fig(format(trimmedSum(sum.cut))) : ''}</strong>
       {grades.map((g) => (
         <span key={g}>
           {' · '}Grade {g} due: <strong data-testid={`consolidated-grade-${g}-due-total`}>{sum ? fig(format(sum.grades[g] ?? 0n)) : ''}</strong>

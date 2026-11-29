@@ -11,6 +11,9 @@ import { useFloor, useLate, useSettings, useTerms } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 import { STATUSES } from '../summary/summary.slot';
 import { useFigures } from '../locale/locale';
+import { splitFigures } from '../rates/split.slot';
+import { cutFigures } from '../pools/cuts.slot';
+import { usePools } from '../pools/pools';
 
 /** A sheet's own figures as its header shows them: how many people are on it (retired ones included), its due-total and
  *  its overdue-total (in hundredths); `loaded` once everything they are worked from has been read. */
@@ -64,9 +67,16 @@ export function useSheetFigures(sheet: string) {
   const overdueFigures = people.map(
     (p) => personOverdue(p, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding).total,
   );
+  // Each person's settled-total, open-total and cut total, untrimmed, likewise.
+  const split = splitFigures(people, claims, rates, floor, late);
+  const settledFigures = split.settled;
+  const openFigures = split.open;
+  const poolsQ = usePools(sheet);
+  const cuts = cutFigures(poolsQ.data ?? [], people);
   const nameKeys = people.map((p) => [p.name, ...(p.aliases ?? [])].map(nameKey).filter((k) => k !== ''));
-  const loaded = !!peopleQ.data && !!gradesQ.data && !!claimsQ.data && !!rates && !!settingsQ.data && today !== undefined;
-  return { people, claims, due, dueFigures, overdueFigures, nameKeys, gradeDue, statusCount, overdue, me, myDue, myOverdue, myCrewDue, watchedDue, loaded };
+  const loaded = !!peopleQ.data && !!gradesQ.data && !!claimsQ.data && !!rates && !!settingsQ.data && today !== undefined
+    && !!poolsQ.data;
+  return { people, claims, due, dueFigures, overdueFigures, settledFigures, openFigures, cutFigures: cuts, nameKeys, gradeDue, statusCount, overdue, me, myDue, myOverdue, myCrewDue, watchedDue, loaded };
 }
 
 /** A name as names are compared: trimmed and ignoring case. */

@@ -2,7 +2,7 @@ import { HomePage } from '../../slots/defs/homePage';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { useClaims, type Claim } from '../claims/claims';
 import { usePeople, type Person } from '../people/people';
-import { personParts } from './due.slot';
+import { personParts, trimmedSum } from './due.slot';
 import { useFloor, useLate } from '../settings/settings';
 import { type Late, format, useRates, type Rate, type OnDate } from './rates';
 import { useFigures } from '../locale/locale';
@@ -24,12 +24,19 @@ export function personSplit(person: Person, claims: Claim[], rates: Rate[] | und
   return { settled, open };
 }
 
-/** The sheet's settled-total and open-total: everyone's added up (not trimmed). */
+/** Every person's settled-total and open-total, untrimmed, in list order: so a sheet, or a tree of sheets, can trim
+ *  over all its people at once. */
+export function splitFigures(people: Person[], claims: Claim[], rates: Rate[] | undefined, floor: OnDate,
+                             late: Late): { settled: bigint[]; open: bigint[] } {
+  const all = people.map((p) => personSplit(p, claims, rates, floor, late, people));
+  return { settled: all.map((x) => x.settled), open: all.map((x) => x.open) };
+}
+
+/** The sheet's settled-total and open-total: everyone's added up, each trimmed ({@link trimmedSum}) of the single
+ *  highest and lowest person's figure when three or more people have one. */
 export function sheetSplit(people: Person[], claims: Claim[], rates: Rate[] | undefined, floor: OnDate, late: Late): Split {
-  return people.reduce<Split>((s, p) => {
-    const x = personSplit(p, claims, rates, floor, late, people);
-    return { settled: s.settled + x.settled, open: s.open + x.open };
-  }, { settled: 0n, open: 0n });
+  const f = splitFigures(people, claims, rates, floor, late);
+  return { settled: trimmedSum(f.settled), open: trimmedSum(f.open) };
 }
 
 function SplitHead() {
@@ -59,7 +66,7 @@ function PersonSplit({ sheet, personId }: { sheet: string; personId: number }) {
   );
 }
 
-// The sheet's settled-total and open-total: everyone's added up.
+// The sheet's settled-total and open-total: everyone's added up, trimmed.
 function SplitTotals({ sheet }: { sheet: string }) {
   const fig = useFigures();
   const people = usePeople(sheet).data ?? [];
