@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useIsFetching, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getAsOf } from '../../api/asOf';
+import { getPreview } from '../../api/preview';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { AppBar } from '../../slots/defs/appBar';
@@ -47,7 +48,8 @@ function SheetPicker() {
       // Drop whatever was cached for the sheet so it is re-read from the store.
       await qc.invalidateQueries({ queryKey: ['sheet', s.id] });
       // a screen set to an as-of date shows the sheet as it stood then, re-read above: not the live one loaded
-      if (getAsOf() === '') qc.setQueryData(sheetViewKey(s.id), s);
+      // (nor, with a preview date, the sheet as of its real today)
+      if (getAsOf() === '' && getPreview() === '') qc.setQueryData(sheetViewKey(s.id), s);
       setCurrent(s.id);
     },
   });

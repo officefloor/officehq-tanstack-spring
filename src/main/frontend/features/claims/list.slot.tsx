@@ -1,3 +1,4 @@
+import { getPreview } from '../../api/preview';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
@@ -142,8 +143,11 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
     // only when the store's claims change
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [claims.data, me]);
-  const putClaim = (c: Claim) =>
+  const putClaim = (c: Claim) => {
     qc.setQueryData<Claim[]>(claimsKey(sheet), (all) => all?.map((x) => (x.id === c.id ? c : x)));
+    // a change answers with the claim as of the sheet's real today: a screen set to a preview date re-reads it
+    if (getPreview() !== '') void qc.invalidateQueries({ queryKey: claimsKey(sheet) });
+  };
 
   const submitOnce = useSubmitOnce();
   const actOnce = useSubmitOnce();

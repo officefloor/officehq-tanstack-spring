@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { getAsOf } from '../../api/asOf';
+import { getPreview } from '../../api/preview';
 import { HttpError, postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { AppBar } from '../../slots/defs/appBar';
@@ -33,13 +34,16 @@ function SheetToday() {
         queryKey: ['sheet', s.id],
         predicate: (q) => JSON.stringify(q.queryKey) !== JSON.stringify(view),
       });
-      qc.setQueryData(view, s);
+      // a screen set to a preview date shows the sheet as if that were its today: the view is re-read with it
+      if (getPreview() === '') qc.setQueryData(view, s);
+      else await qc.invalidateQueries({ queryKey: view });
     },
   });
 
   const archive = useMutation({
     mutationFn: () => postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}/archive`, {}),
-    onSuccess: (s) => qc.setQueryData(sheetViewKey(s.id), s),
+    onSuccess: (s) =>
+      getPreview() === '' ? qc.setQueryData(sheetViewKey(s.id), s) : qc.invalidateQueries({ queryKey: sheetViewKey(s.id) }),
   });
 
   // Clone the sheet to another id (a steward only, to an id never used). The last clone made from this screen shows

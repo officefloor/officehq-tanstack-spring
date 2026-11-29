@@ -1,3 +1,4 @@
+import { getPreview } from '../../api/preview';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson, putJson } from '../../api/http';
@@ -146,7 +147,8 @@ function SettingsPanel({ sheet }: { sheet: string }) {
       setTouched(new Set());
       // the last save answers with every setting as stored, so it is shown as is (no re-read that would leave the
       // sheet half-loaded just as the new value shows)
-      if (saved) qc.setQueryData(settingsKey(sheet), saved);
+      // (a screen set to a preview date re-reads them, with it)
+      if (saved && getPreview() === '') qc.setQueryData(settingsKey(sheet), saved);
       else await qc.invalidateQueries({ queryKey: settingsKey(sheet) });
       // a new parent brings the rates the sheet falls back on
       if (parent) await qc.invalidateQueries({ queryKey: ratesKey(sheet) });

@@ -94,10 +94,15 @@ public class StatementService {
         ClaimFigures.Book book;
         Person then;
         List<AsOfStore.Held> theirs;
+        // every claim on the sheet then, and the people by id: for the parts this person holds of others' claims
+        List<Claim> everyClaim;
+        Map<Long, Person> everyone = new HashMap<>();
         if (asOf == null || asOf.equals(today)) {
             book = claimService.live(sheetId);
             then = person;
             theirs = mine.stream().map(c -> new AsOfStore.Held(c.getId(), c)).toList();
+            everyClaim = claims.findBySheetIdOrderByIdDesc(sheetId);
+            people.findBySheetIdOrderByPositionAscIdAsc(sheetId).forEach(p -> everyone.put(p.getId(), p));
         } else {
             AsOfStore.State state = asOfStore.at(sheetId, asOf);
             book = state.book();
@@ -106,6 +111,8 @@ public class StatementService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "the person was not on the sheet then");
             }
             theirs = state.claims().stream().filter(h -> h.claim().getPersonId() == personId).toList();
+            everyClaim = state.claims().stream().map(AsOfStore.Held::claim).toList();
+            everyone.putAll(state.people());
         }
         LocalDate on = book.today();
 
@@ -120,10 +127,23 @@ public class StatementService {
             // the sheet's today (a claim already bound keeps the figure it was bound to)
             BigDecimal due = ClaimFigures.figureOf(book, then, h.claim());
             if (due != null) {
-                total = total.add(due);
+                // their part: the claim's due less the parts of the people it is shared with
+                total = total.add(h.claim().partFor(personId, due));
                 anyFigure = true;
             }
             bound.put(h.id(), due);
+        }
+        // the parts this person holds of other people's claims, counted as those claims count for their own person
+        // (such a claim is bound by its own person's statement, not by this one)
+        for (Claim c : everyClaim) {
+            if (c.getPersonId() == personId || c.getShares().isEmpty()) continue;
+            if (c.getShares().stream().noneMatch(s -> s.getPersonId() == personId)) continue;
+            Person owner = everyone.get(c.getPersonId());
+            if (owner == null || !ClaimFigures.countsLive(owner, c, on)) continue;
+            BigDecimal part = c.partFor(personId, ClaimFigures.figureOf(book, owner, c));
+            if (part == null) continue;
+            total = total.add(part);
+            anyFigure = true;
         }
         for (Claim c : mine) {
             if (bound.containsKey(c.getId())) c.bind(true, bound.get(c.getId()));
