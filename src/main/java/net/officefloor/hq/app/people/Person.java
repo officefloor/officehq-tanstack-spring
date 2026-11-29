@@ -85,6 +85,14 @@ public class Person {
     @Column(name = "origin_on")
     private LocalDate originOn;
 
+    /** The reason of the person's flag; null: never flagged. */
+    @Column(name = "flag_reason")
+    private String flagReason;
+
+    /** The date the person's flag is in force until, inclusive; null: never flagged. */
+    @Column(name = "flag_until")
+    private LocalDate flagUntil;
+
     /** Raised by the store on every saved change (optimistic locking). */
     @Version
     @Column(name = "version", nullable = false)
@@ -216,4 +224,16 @@ public class Person {
     }
     /** Add a hold from {@code from} to {@code to} (null: open-ended). */
     public void hold(LocalDate from, LocalDate to) { holds.add(new PersonHold(from, to)); }
+
+    /** Flag the person with {@code reason} until {@code until}, replacing any earlier flag. */
+    public void flag(String reason, LocalDate until) {
+        this.flagReason = reason;
+        this.flagUntil = until;
+    }
+    /** Whether the person's flag is in force on {@code today}: today on or before its until-date. */
+    public boolean flaggedOn(LocalDate today) {
+        return flagReason != null && flagUntil != null && !today.isAfter(flagUntil);
+    }
+    /** The reason of the flag in force on {@code today}; null when none is. */
+    public String flagShownOn(LocalDate today) { return flaggedOn(today) ? flagReason : null; }
 }

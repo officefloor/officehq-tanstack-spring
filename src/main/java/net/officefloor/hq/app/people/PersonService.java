@@ -297,7 +297,9 @@ public class PersonService {
         } else if (java.util.Objects.equals(person.termsOn(today), days)) {
             termsChanged = false;
         } else {
-            termsChanged = !java.util.Objects.equals(person.getTerms(), days);
+            // terms other than those the row showed (in force on the sheet's today) are a change, even when the
+            // undated terms already held them
+            termsChanged = true;
             person.setTerms(days);
         }
         String contactKey = uniqueContact(sheetId, contact, id);
@@ -411,6 +413,31 @@ public class PersonService {
         Person saved = people.saveAndFlush(person);
         events.publishEvent(PersonChanged.held(user, saved, start));
         rollup.audit(sheetId, user, before);
+        return saved;
+    }
+
+    /** A steward flags a person with {@code reason} (trimmed) until {@code until}, replacing any earlier flag: while
+     *  the sheet's today is on or before it, only a steward may open their claims. Refused (403, nothing written) when
+     *  the user is not a steward; (400) when the reason is blank or the date is not a real date. */
+    @Transactional
+    public Person flag(String sheetId, String user, long id, String reason, String until) {
+        sheets.load(sheetId, user);
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward flags a person");
+        }
+        Person person = people.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        String trimmed = reason == null ? "" : reason.trim();
+        if (trimmed.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "reason required");
+        }
+        if (until == null || until.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "until date required");
+        }
+        LocalDate end = parseDate(until);
+        person.flag(trimmed, end);
+        Person saved = people.saveAndFlush(person);
+        events.publishEvent(PersonChanged.flagged(user, saved, trimmed, end));
         return saved;
     }
 

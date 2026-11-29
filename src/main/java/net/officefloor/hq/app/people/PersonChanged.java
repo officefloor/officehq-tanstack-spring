@@ -40,6 +40,11 @@ public record PersonChanged(String event, String sheetId, String user, String fi
         return new PersonChanged("PERSON_HELD", p.getSheetId(), user, "name=" + p.getName() + " from=" + from);
     }
 
+    static PersonChanged flagged(String user, Person p, String reason, java.time.LocalDate until) {
+        return new PersonChanged("PERSON_FLAGGED", p.getSheetId(), user,
+                "name=" + p.getName() + " reason=" + reason + " until=" + until);
+    }
+
     static PersonChanged patronAdded(String user, Person p, Person patron) {
         return new PersonChanged("PATRON_ADDED", p.getSheetId(), user, "name=" + p.getName() + " patron=" + patron.getName());
     }

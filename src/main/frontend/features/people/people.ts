@@ -48,6 +48,9 @@ export type Person = {
   /** Whether the person's name or an alias is used, as a name or alias, on another sheet of the sheet's tree (its
    *  ancestors and descendants): every edit of them is refused until it renames them out of the clash. */
   clashing: boolean;
+  /** The reason of the person's flag while it is in force (the sheet's today on or before its until-date); null when
+   *  none is. Only a steward may then open their claims. */
+  flag: string | null;
 };
 
 /** Names (and aliases) compare without regard to case. */

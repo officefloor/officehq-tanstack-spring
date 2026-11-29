@@ -209,6 +209,11 @@ public class ClaimService {
         if (next == ClaimStatus.VOID && claim.getStatus() == ClaimStatus.SETTLED) return voidSettled(sheetId, user, claim, reason);
         // the permission matrix: which roles may open, settle or void a claim
         if (next == ClaimStatus.OPEN) settings.requireMay(sheetId, user, "open");
+        // while the person's flag is in force only a steward opens their claims
+        if (next == ClaimStatus.OPEN && personOf(sheetId, claim.getPersonId()).flaggedOn(sheets.today(sheetId))
+                && settings.roleOf(sheetId, user) != net.officefloor.hq.app.settings.Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward opens a flagged person's claim");
+        }
         else if (next == ClaimStatus.SETTLED) settings.requireMay(sheetId, user, "settle");
         else if (next == ClaimStatus.VOID) settings.requireMay(sheetId, user, "void");
         periods.requireOpen(sheetId, claim.getDueBy());
