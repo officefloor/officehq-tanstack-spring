@@ -21,6 +21,11 @@ public record PersonChanged(String event, String sheetId, String user, String fi
                 + (contactChanged ? " contact=" + (p.getContact() == null ? "" : p.getContact()) : ""));
     }
 
+    /** {@code position}: the person's new place in the list, counting from 1. */
+    static PersonChanged moved(String user, Person p, int position) {
+        return new PersonChanged("PERSON_MOVED", p.getSheetId(), user, "name=" + p.getName() + " position=" + position);
+    }
+
     static PersonChanged retired(String user, Person p) {
         return new PersonChanged("PERSON_RETIRED", p.getSheetId(), user,
                 "name=" + p.getName() + " from=" + p.getRetiredFrom());

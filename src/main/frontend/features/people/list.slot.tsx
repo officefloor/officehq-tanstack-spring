@@ -3,7 +3,7 @@ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
 import { EDITING_PARAM, announceEditOpened, SHOW_RETIRED_PARAM, isRetired, usePeople } from './people';
 
-// Every person on the sheet (retired people only while "show retired" is on), in the order they were added, with their name and grade; other
+// Every person on the sheet (retired people only while "show retired" is on), in list order (their positions), with their name and grade; other
 // features add columns to it (slots/defs/personRow.ts).
 function PeopleList({ sheet }: { sheet: string }) {
   const people = usePeople(sheet);

@@ -50,10 +50,10 @@ public class PersonService {
         this.events = events;
     }
 
-    /** The sheet's people in the order they were added. */
+    /** The sheet's people in list order (by their positions). */
     @Transactional(readOnly = true)
     public List<Person> list(String sheetId) {
-        return people.findBySheetIdOrderByIdAsc(sheetId);
+        return people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
     }
 
     /** The person on the sheet with this id. */
@@ -94,12 +94,12 @@ public class PersonService {
     public java.util.Set<Long> clashingIds(String sheetId) {
         java.util.Set<String> used = new java.util.HashSet<>();
         for (String other : settings.tree(sheetId)) {
-            people.findBySheetIdOrderByIdAsc(other).forEach(p -> used.add(keyOf(p.getName())));
+            people.findBySheetIdOrderByPositionAscIdAsc(other).forEach(p -> used.add(keyOf(p.getName())));
             aliases.findBySheetIdOrderByIdAsc(other).forEach(a -> used.add(keyOf(a.getAlias())));
         }
         java.util.Set<Long> ids = new java.util.HashSet<>();
         if (used.isEmpty()) return ids;
-        people.findBySheetIdOrderByIdAsc(sheetId).forEach(p -> {
+        people.findBySheetIdOrderByPositionAscIdAsc(sheetId).forEach(p -> {
             if (used.contains(keyOf(p.getName()))) ids.add(p.getId());
         });
         aliases.findBySheetIdOrderByIdAsc(sheetId).forEach(a -> {
@@ -192,13 +192,44 @@ public class PersonService {
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = uniqueName(sheetId, name, null);
         String contactKey = uniqueContact(sheetId, contact, null);
-        Person person = new Person(sheetId, trimmed, grade);
+        Person person = new Person(sheetId, trimmed, grade, people.nextPosition(sheetId));
         person.setTerms(days);
         person.setContact(contactKey);
         Person saved = people.saveAndFlush(person);
         events.publishEvent(PersonChanged.added(user, saved, grade));
         rollup.audit(sheetId, user, before);
         return saved;
+    }
+
+    /** Swap the person with the one above ({@code up}) or below them in the list. Refused for the top person moving up
+     *  and the bottom person moving down; a refusal writes nothing. The person, at their new place. */
+    @Transactional
+    public Person move(String sheetId, String user, long id, boolean up) {
+        sheets.load(sheetId, user);
+        Person person = people.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        List<Person> listed = list(sheetId);
+        int at = -1;
+        for (int i = 0; i < listed.size(); i++) if (listed.get(i).getId().equals(person.getId())) at = i;
+        int to = up ? at - 1 : at + 1;
+        if (at < 0 || to < 0 || to >= listed.size()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    up ? "already at the top" : "already at the bottom");
+        }
+        Person other = people.lockByIdAndSheetId(listed.get(to).getId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "the list changed"));
+        long mine = person.getPosition();
+        long theirs = other.getPosition();
+        if (mine == theirs) {
+            // a tie (kept in the order added): spread the list out so each person has a place of their own
+            for (int i = 0; i < listed.size(); i++) people.placeAt(listed.get(i).getId(), i + 1L);
+            mine = at + 1L;
+            theirs = to + 1L;
+        }
+        people.placeAt(person.getId(), theirs);
+        people.placeAt(other.getId(), mine);
+        events.publishEvent(PersonChanged.moved(user, person, to + 1));
+        return people.findByIdAndSheetId(id, sheetId).orElseThrow();
     }
 
     /** Change a person's name and record their grade from {@code from} (blank: the sheet's today), keeping the grades

@@ -79,7 +79,7 @@ export const isRetired = (p: Person) => p.retiredFrom !== null;
 /** Under ['sheet', id], so loading the sheet re-reads it from the store. */
 export const peopleKey = (sheet: string) => ['sheet', sheet, 'people'] as const;
 
-/** The sheet's people, in the order they were added. */
+/** The sheet's people, in list order: by their positions, a new person at the end. */
 export function usePeople(sheet: string) {
   const live = useLiveReads();
   return useQuery({

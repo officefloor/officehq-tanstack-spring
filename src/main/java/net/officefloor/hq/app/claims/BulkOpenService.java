@@ -61,7 +61,7 @@ public class BulkOpenService {
     /** The selected claims on the sheet in list order: people as listed, a person's claims newest first. */
     List<Claim> inListOrder(String sheetId, Set<Long> selected) {
         Map<Long, Integer> personOrder = new HashMap<>();
-        List<Person> listed = people.findBySheetIdOrderByIdAsc(sheetId);
+        List<Person> listed = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
         for (int i = 0; i < listed.size(); i++) personOrder.put(listed.get(i).getId(), i);
         // claims come newest first; a stable sort by person keeps that order within each person
         List<Claim> ordered = new ArrayList<>(claims.findBySheetIdOrderByListedDesc(sheetId).stream()

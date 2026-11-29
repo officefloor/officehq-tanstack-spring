@@ -188,7 +188,7 @@ public class PersonTransferService {
         // the person and their aliases
         theirAliases.forEach(a -> a.transferTo(to));
         aliases.saveAllAndFlush(theirAliases);
-        person.transferTo(to);
+        person.transferTo(to, people.nextPosition(to));
         Person saved = people.saveAndFlush(person);
 
         events.publishEvent(PersonChanged.transferredOut(user, sheetId, saved, to));

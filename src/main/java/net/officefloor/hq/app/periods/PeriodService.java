@@ -174,7 +174,7 @@ public class PeriodService {
 
     /** Each person's due-total for the period now (by person id). */
     private Map<Long, BigDecimal> figuresOf(String sheetId, Period period) {
-        Map<Long, Person> byId = people.findBySheetIdOrderByIdAsc(sheetId).stream()
+        Map<Long, Person> byId = people.findBySheetIdOrderByPositionAscIdAsc(sheetId).stream()
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
         Map<Long, BigDecimal> totals = new java.util.LinkedHashMap<>();
         for (Person person : byId.values()) totals.put(person.getId(), BigDecimal.ZERO.setScale(2));

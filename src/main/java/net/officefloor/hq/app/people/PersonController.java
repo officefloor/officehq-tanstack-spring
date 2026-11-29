@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/** The people on a sheet: listed in the order they were added, added and edited through one form. */
+/** The people on a sheet: listed by their positions (a new person at the end), added and edited through one form. */
 @RestController
 @RequestMapping("/api/sheets/{sheet}/people")
 public class PersonController {
@@ -196,6 +196,16 @@ public class PersonController {
         // a viewer's bulk action goes through with nothing done
         if (!settings.roleOf(sheet, user).mayChange()) return new BulkGradeResult(0);
         return new BulkGradeResult(service.bulkGrade(sheet, user, body.ids(), body.grade(), body.from()));
+    }
+
+    /** A move: the person swaps places with the one above ({@code up}) or below them. */
+    public record MoveForm(@NotNull @Pattern(regexp = "up|down") String direction) {}
+
+    @PostMapping("/{id}/move")
+    public PersonView move(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                           @Valid @RequestBody MoveForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return view(sheet, user, service.move(sheet, user, id, "up".equals(body.direction())));
     }
 
     @PostMapping("/{id}/retire")

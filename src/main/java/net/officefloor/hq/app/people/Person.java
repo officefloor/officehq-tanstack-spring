@@ -34,6 +34,10 @@ public class Person {
     @Column(name = "name", nullable = false)
     private String name;
 
+    /** The person's place in the sheet's list, lowest first; a new person goes to the end. */
+    @Column(name = "position", nullable = false)
+    private long position;
+
     /** The grades recorded for the person, each from its date; the first applies from the beginning of time. */
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @JoinColumn(name = "person_id", nullable = false)
@@ -65,7 +69,12 @@ public class Person {
     protected Person() {}
 
     public Person(String sheetId, String name, Grade grade) {
+        this(sheetId, name, grade, 0);
+    }
+
+    public Person(String sheetId, String name, Grade grade, long position) {
         this.sheetId = sheetId;
+        this.position = position;
         this.name = name;
         this.grades.add(new PersonGrade(null, grade));
     }
@@ -73,6 +82,8 @@ public class Person {
     public Long getId() { return id; }
     public String getSheetId() { return sheetId; }
     public String getName() { return name; }
+    /** The person's place in the sheet's list, lowest first. */
+    public long getPosition() { return position; }
     /** The grades recorded for the person. */
     public List<PersonGrade> getGrades() { return List.copyOf(grades); }
 
@@ -124,8 +135,9 @@ public class Person {
     }
     public void setRetiredFrom(LocalDate retiredFrom) { this.retiredFrom = retiredFrom; }
     /** Move the person to {@code sheetId}, keeping their grades, terms and contact; their holds are dropped. */
-    void transferTo(String sheetId) {
+    void transferTo(String sheetId, long position) {
         this.sheetId = sheetId;
+        this.position = position;
         this.holds.clear();
     }
     /** Add a hold from {@code from} to {@code to} (null: open-ended). */

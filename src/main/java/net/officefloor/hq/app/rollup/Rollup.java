@@ -38,7 +38,7 @@ public class Rollup {
     /** One person's figures, as shown. */
     record Figures(String name, String claimed, String dueTotal, String overdueTotal) {}
 
-    /** The sheet's figures at one moment: people in the order they were added, then the totals. */
+    /** The sheet's figures at one moment: people in list order, then the totals. */
     public record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal, String overdueTotal) {}
 
     private final PersonRepository people;
@@ -70,7 +70,7 @@ public class Rollup {
         List<BigDecimal> dues = new ArrayList<>();
         List<BigDecimal> overdues = new ArrayList<>();
         var cap = Setting.capOf(settings.today(sheetId, Setting.CAP));
-        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             List<Claim> counted = all.stream()
                     .filter(c -> c.getPersonId().equals(p.getId()) && ClaimFigures.countsLive(p, c, today)).toList();
             BigDecimal claimed = zero();
