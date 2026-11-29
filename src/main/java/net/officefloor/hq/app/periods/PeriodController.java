@@ -32,13 +32,16 @@ public class PeriodController {
     /** A period as the screen shows it, its dates as YYYY-MM-DD; when closed, its due-total and each person's (by
      *  person id) fixed then. */
     public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal,
-                             Map<Long, String> closedFigures, boolean softClosed, Integer cap) {
+                             Map<Long, String> closedFigures, boolean softClosed, Integer cap,
+                             Map<Long, String> closedCarried) {
         static PeriodView of(Period p) {
             Map<Long, String> figures = new TreeMap<>();
             p.getClosedFigures().forEach((person, f) -> figures.put(person, f.setScale(2).toPlainString()));
+            Map<Long, String> carried = new TreeMap<>();
+            p.getClosedCarried().forEach((person, f) -> carried.put(person, f.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFrom().toString(), p.getTo().toString(), p.isClosed(),
                     p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), figures,
-                    p.isSoftClosed(), p.getCap());
+                    p.isSoftClosed(), p.getCap(), carried);
         }
     }
 

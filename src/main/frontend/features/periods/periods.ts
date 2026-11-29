@@ -17,6 +17,8 @@ export type Period = {
   closedTotal: string | null;
   /** Each person's due-total for the period (by person id), fixed when it was closed; empty while it is open. */
   closedFigures?: Record<string, string>;
+  /** Each person's carried figure for the period (by person id), fixed when it was closed; empty while it is open. */
+  closedCarried?: Record<string, string>;
   /** The most OPEN or PENDING claims a person may have in it (by due-by); null for no cap. */
   cap?: number | null;
 };
@@ -76,12 +78,17 @@ export function personPeriodDue(p: Period, person: Person, claims: Claim[], rate
     .reduce((s, c) => s + (claimDue(c, grades, rates, floor, late) ?? 0n), 0n);
 }
 
-/** A person's carried figure for a period, in hundredths: the due figures (as shown now) of their claims that belong
+/** A person's carried figure for a period, in hundredths: once closed or soft-closed, the figure fixed for them then
+ *  (0 for a person added after); otherwise the due figures (as shown now) of their claims that belong
  *  (by due-by) to a period ending before this one starts, that count at the end of this period's last day
  *  ({@link countsInPeriod}) and were then still OPEN or PENDING ({@link statusAt}), added up (an n/a figure adding
  *  nothing). */
 export function personPeriodCarried(p: Period, periods: Period[], person: Person, claims: Claim[],
                                     rates: Rate[] | undefined, floor: OnDate, late: Late): bigint {
+  if (p.closed || p.softClosed) {
+    const fixed = p.closedCarried?.[String(person.id)];
+    return fixed === undefined ? 0n : hundredths(fixed);
+  }
   const held = heldOf(person);
   const grades = gradesOf(person);
   return claims

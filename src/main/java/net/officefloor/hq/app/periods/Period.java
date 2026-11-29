@@ -55,6 +55,13 @@ public class Period {
     @Column(name = "total", precision = 14, scale = 2)
     private Map<Long, BigDecimal> closedFigures = new HashMap<>();
 
+    /** Each person's carried figure for the period, fixed when it was closed (by person id); empty while it is open. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_person_carried", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "person_id")
+    @Column(name = "carried", precision = 14, scale = 2)
+    private Map<Long, BigDecimal> closedCarried = new HashMap<>();
+
     /** The most OPEN or PENDING claims a person may have in the period (by due-by); null for no cap. */
     @Column(name = "open_cap")
     private Integer cap;
@@ -85,24 +92,28 @@ public class Period {
     public boolean isFixed() { return closed || softClosed; }
     public BigDecimal getClosedTotal() { return closedTotal; }
     public Map<Long, BigDecimal> getClosedFigures() { return closedFigures; }
+    public Map<Long, BigDecimal> getClosedCarried() { return closedCarried; }
 
-    /** Close the period, fixing each person's due-total for it (by person id) and its own, their sum. */
-    public void close(Map<Long, BigDecimal> figures) {
-        fixFigures(figures);
+    /** Close the period, fixing each person's due-total for it (by person id) and its own, their sum, and each
+     *  person's carried figure for it. */
+    public void close(Map<Long, BigDecimal> figures, Map<Long, BigDecimal> carried) {
+        fixFigures(figures, carried);
         this.closed = true;
         this.softClosed = false;
     }
 
     /** Soft-close the period, fixing its figures as {@link #close} does while claims dated inside it stay changeable. */
-    public void softClose(Map<Long, BigDecimal> figures) {
-        fixFigures(figures);
+    public void softClose(Map<Long, BigDecimal> figures, Map<Long, BigDecimal> carried) {
+        fixFigures(figures, carried);
         this.closed = false;
         this.softClosed = true;
     }
 
-    private void fixFigures(Map<Long, BigDecimal> figures) {
+    private void fixFigures(Map<Long, BigDecimal> figures, Map<Long, BigDecimal> carried) {
         this.closedFigures.clear();
         this.closedFigures.putAll(figures);
+        this.closedCarried.clear();
+        this.closedCarried.putAll(carried);
         this.closedTotal = figures.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
     }
 
@@ -112,6 +123,7 @@ public class Period {
         this.softClosed = false;
         this.closedTotal = null;
         this.closedFigures.clear();
+        this.closedCarried.clear();
     }
 
     /** Whether {@code date} falls in this period, from and to inclusive. */

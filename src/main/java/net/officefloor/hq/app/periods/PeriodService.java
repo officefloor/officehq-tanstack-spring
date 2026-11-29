@@ -11,6 +11,7 @@ import net.officefloor.hq.app.claims.ClaimFigures;
 import net.officefloor.hq.app.claims.ClaimLogEntry;
 import net.officefloor.hq.app.claims.ClaimLogRepository;
 import net.officefloor.hq.app.claims.ClaimRepository;
+import net.officefloor.hq.app.claims.ClaimStatus;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.settings.SettingService;
@@ -150,7 +151,7 @@ public class PeriodService {
         if (period.isFixed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is already closed");
         }
-        period.softClose(figuresOf(sheetId, period));
+        period.softClose(figuresOf(sheetId, period), carriedOf(sheetId, period));
         Period saved = periods.saveAndFlush(period);
         events.publishEvent(PeriodChanged.softClosed(user, saved));
         return saved;
@@ -182,7 +183,7 @@ public class PeriodService {
 
     /** Fix an open (or soft-closed) period's due-totals afresh and close it. */
     private Period fix(String sheetId, String user, Period period, boolean auto) {
-        period.close(figuresOf(sheetId, period));
+        period.close(figuresOf(sheetId, period), carriedOf(sheetId, period));
         Period saved = periods.saveAndFlush(period);
         events.publishEvent(PeriodChanged.closed(user, saved, auto));
         return saved;
@@ -201,6 +202,34 @@ public class PeriodService {
             Person person = byId.get(c.getPersonId());
             if (person == null || !period.contains(c.getDueBy())
                     || !ClaimFigures.countsAt(person, c, logs.get(c.getId()), period.getTo(), today)) continue;
+            BigDecimal f = figures.figureOf(sheetId, person, c);
+            if (f != null) totals.merge(person.getId(), f, BigDecimal::add);
+        }
+        totals.replaceAll((k, v) -> v.setScale(2));
+        return totals;
+    }
+
+    /** Each person's carried figure for the period now (by person id): the figures (as they are now) of their claims
+     *  belonging (by due-by) to a period of the sheet ending before this one starts, that count at the end of this
+     *  period's last day and were then still OPEN or PENDING, by their status log (an n/a figure adding nothing). */
+    private Map<Long, BigDecimal> carriedOf(String sheetId, Period period) {
+        Map<Long, Person> byId = people.findBySheetIdOrderByPositionAscIdAsc(sheetId).stream()
+                .collect(Collectors.toMap(Person::getId, Function.identity()));
+        Map<Long, BigDecimal> totals = new java.util.LinkedHashMap<>();
+        for (Person person : byId.values()) totals.put(person.getId(), BigDecimal.ZERO.setScale(2));
+        LocalDate today = sheets.today(sheetId);
+        List<Period> all = periods.findBySheetIdOrderByFromAsc(sheetId);
+        Map<Long, List<ClaimLogEntry>> logs = log.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .collect(Collectors.groupingBy(ClaimLogEntry::getClaimId));
+        for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+            Person person = byId.get(c.getPersonId());
+            if (person == null || c.getDueBy() == null) continue;
+            Period home = all.stream().filter(p -> p.contains(c.getDueBy())).findFirst().orElse(null);
+            if (home == null || !home.getTo().isBefore(period.getFrom())) continue;
+            List<ClaimLogEntry> entries = logs.get(c.getId());
+            ClaimStatus status = ClaimFigures.statusAt(c, entries, period.getTo()).orElse(null);
+            if (status != ClaimStatus.OPEN && status != ClaimStatus.PENDING) continue;
+            if (!ClaimFigures.countsAt(person, c, entries, period.getTo(), today)) continue;
             BigDecimal f = figures.figureOf(sheetId, person, c);
             if (f != null) totals.merge(person.getId(), f, BigDecimal::add);
         }

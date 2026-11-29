@@ -1,6 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
-import { LiveReads } from '../../api/liveReads';
 import { HomePage } from '../../slots/defs/homePage';
 import { useSheetFigures } from '../header/header.slot';
 import { format } from '../rates/rates';
@@ -22,21 +21,15 @@ function SheetFigures({ sheet, report }: { sheet: string; report: (sheet: string
 
 // Consolidated figures over the sheet and all its descendants (the sheets naming it as their parent, and theirs): the
 // number of people, and each sheet's due-total and overdue-total as that sheet shows them, added up. A sheet with no
-// children shows its own figures. They are the store's figures now, whatever as-of date the screen is set to.
+// children shows its own figures. While the screen is set to an as-of date they are as of it: every sheet of the tree
+// read as it stood at the end of that day, with that date as its today (each read carries the as-of date).
 function Consolidated({ sheet }: { sheet: string }) {
-  return (
-    <LiveReads.Provider value={true}>
-      <LiveConsolidated sheet={sheet} />
-    </LiveReads.Provider>
-  );
-}
-
-function LiveConsolidated({ sheet }: { sheet: string }) {
   const fig = useFigures();
   const qc = useQueryClient();
   const descendants = useDescendants(sheet);
   const [ready, setReady] = useState<string[] | undefined>(undefined);
-  // Loading the sheet re-reads its descendants; their own data is re-read with them, so the figures are the store's now.
+  // Loading the sheet re-reads its descendants; their own data is re-read with them, so the figures are the store's
+  // (as of the screen's as-of date, when set).
   useEffect(() => {
     if (!descendants.data) return;
     let live = true;
