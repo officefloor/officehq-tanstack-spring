@@ -1,0 +1,101 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Claim.java b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+index fc83f6c4..b9a2aa4c 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+@@ -44,8 +44,8 @@ public class Claim {
+     @Column(name = "claim_number")
+     private Integer sheetNumber;
+ 
+-    /** The number shown, given when the claim is opened and kept (voided too): the sheet-wide number, or
+-     *  {@code <period name>-<n>} / {@code X-<n>} when numbered within a period. None while DRAFT. */
++    /** The number shown, given when the claim is settled (or approved) and kept (voided too): the sheet-wide number, or
++     *  {@code <period name>-<n>} / {@code X-<n>} when numbered within a period. None before settlement. */
+     @Column(name = "number_label")
+     private String number;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java b/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java
+index 2a7201cb..cd7becfa 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java
+@@ -121,7 +121,7 @@ public record ClaimChanged(String event, String sheetId, String user, String per
+     /** An OPEN claim split: named with its remaining amount, its line ends with the number of the new claim. */
+     static ClaimChanged split(String user, String person, Claim c, String into) {
+         return new ClaimChanged("CLAIM_SPLIT", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),
+-                c.getNumber(), "into=" + into);
++                c.getNumber(), "into=" + (into == null ? "" : into));
+     }
+ 
+     /** A proof added to a claim: its line ends with the claim's proofs count now, then {@code kind=<kind>} when a
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index e681b719..2a0fc4ff 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -266,11 +266,10 @@ public class ClaimService {
+             next = ClaimStatus.REVIEW;
+         }
+         Rollup.Snapshot before = rollup.snapshot(sheetId);
+-        // a claim keeps its number once opened, voided too; a number is never given out again
+-        if (next == ClaimStatus.OPEN) {
+-            number(sheetId, claim);
+-            claim.setOpenedBy(user);
+-        }
++        if (next == ClaimStatus.OPEN) claim.setOpenedBy(user);
++        // a claim takes its number when it is settled (not when it goes PENDING) and keeps it, voided too; a number
++        // is never given out again, and a claim numbered before keeps the number it has
++        if (next == ClaimStatus.SETTLED && claim.getNumber() == null) number(sheetId, claim);
+         Person person = personOf(sheetId, claim.getPersonId());
+         // settling fixes the due at its figure now, its late charge frozen in (worked out while still OPEN); later
+         // rate, grade, late percent or today changes do not alter it
+@@ -470,7 +469,7 @@ public class ClaimService {
+ 
+     /** Split {@code amount} (more than 0.00, less than the claim's amount) off an OPEN claim: the claim keeps the rest
+      *  and loses any figure a statement bound it to; a new OPEN claim of the amount, with the same date and note, the
+-     *  next number, opened by the user and due by its date plus the terms in force then, records the number it was
++     *  no number (until settled), opened by the user and due by its date plus the terms in force then, records the number it was
+      *  split from. Refused (403, nothing written) when the user's role may not open a claim; (409) when the claim is
+      *  not OPEN, is deferred, is dated inside a closed period, or the amount is out of range. */
+     @Transactional
+@@ -501,7 +500,7 @@ public class ClaimService {
+         part.fixDueBy(part.getDueBy(), termsOf(sheetId, person));
+         // a late entry when the period of the due-by it is fixed with is soft-closed
+         part.setLateEntry(periods.softClosedOn(sheetId, part.getDueBy()));
+-        number(sheetId, part);
++        // the part is unnumbered until it is settled
+         part.setStatus(ClaimStatus.OPEN);
+         part.setOpenedBy(user);
+         part.setSplitFrom(kept.getNumber());
+@@ -554,6 +553,8 @@ public class ClaimService {
+         Rollup.Snapshot before = rollup.snapshot(sheetId);
+         Person person = personOf(sheetId, claim.getPersonId());
+         BigDecimal settledDue = figureOf(sheetId, person, claim);
++        // an approved claim takes its number now, unless numbered before
++        if (claim.getNumber() == null) number(sheetId, claim);
+         claim.setStatus(ClaimStatus.SETTLED);
+         claim.setSettledDue(settledDue);
+         Claim saved = claims.saveAndFlush(claim);
+@@ -564,7 +565,7 @@ public class ClaimService {
+         return saved;
+     }
+ 
+-    /** A steward reviews a REVIEW claim: it is OPEN, taking its number now (CLAIM_REVIEWED, then CLAIM_OPENED); who
++    /** A steward reviews a REVIEW claim: it is OPEN, still unnumbered (CLAIM_REVIEWED, then CLAIM_OPENED); who
+      *  opened it is kept. Refused (403, nothing written) when the user is not a steward; (409) when it is not REVIEW or
+      *  is dated inside a closed period. */
+     @Transactional
+@@ -581,7 +582,6 @@ public class ClaimService {
+         Rollup.Snapshot before = rollup.snapshot(sheetId);
+         Person person = personOf(sheetId, claim.getPersonId());
+         events.publishEvent(ClaimChanged.reviewed(user, person.getName(), claim));
+-        number(sheetId, claim);
+         claim.setStatus(ClaimStatus.OPEN);
+         Claim saved = claims.saveAndFlush(claim);
+         logStatus(sheetId, user, person, saved);
+@@ -946,7 +946,7 @@ public class ClaimService {
+         number(sheetId, claim);
+     }
+ 
+-    /** Give a claim being opened its number: within its period (or the X sequence when its due-by is in no period)
++    /** Give a claim being settled its number: within its period (or the X sequence when its due-by is in no period)
+      *  while the sheet's period-numbering-from setting is a date on or before its today; otherwise FY<yyyy>-<n>, the
+      *  next number within the fiscal year of its due-by (counting from 1) of the sequence shared by the sheets of its
+      *  tree (its ancestors and descendants). Taken under the sheet row's lock, so no number is given twice. */
