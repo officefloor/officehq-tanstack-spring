@@ -3,7 +3,7 @@ import { isActive } from '../active/active';
 import { useClaims, useVoidReasons } from '../claims/claims';
 import { GRADES, gradeOn, isRetired, usePeople } from '../people/people';
 import { periodDueTotal, usePeriods } from '../periods/periods';
-import { format, useRates } from '../rates/rates';
+import { format, hundredths, useRates } from '../rates/rates';
 import { personDue } from '../rates/due.slot';
 import { useCap, useFloor, useLate } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
@@ -12,7 +12,7 @@ import { useSheetToday } from '../sheet/today';
 export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
 
 // The sheet's summary, worked from the same figures the lists show: per grade, the people on it on the sheet's today
-// (retired people left out), their due-totals added up (an n/a one adding nothing) and how many of them are active; per period, its due-total; per
+// (retired people left out), their due-totals added up (an n/a one adding nothing) and how many of them are active; per period, its due-total and its change from the period before it by from-date; per
 // status, how many claims have it; per void reason on the sheet's list, how many VOID claims were voided with it.
 function Summary({ sheet }: { sheet: string }) {
   const people = usePeople(sheet);
@@ -26,6 +26,16 @@ function Summary({ sheet }: { sheet: string }) {
   const voidReasons = useVoidReasons(sheet).data ?? [];
   const allClaims = claims.data ?? [];
   const unretired = (people.data ?? []).filter((p) => !isRetired(p));
+  // Each period's due-total, and its change from the period before it by from-date (none for the earliest).
+  const periodRows = (periods.data ?? []).map((p) => ({
+    p,
+    total: periodDueTotal(p, allClaims, people.data, rates, floor, late),
+  }));
+  const byFrom = [...periodRows].sort((a, b) => (a.p.from < b.p.from ? -1 : a.p.from > b.p.from ? 1 : 0));
+  const changeOf = new Map<number, string>();
+  byFrom.forEach((r, i) => {
+    changeOf.set(r.p.id, i === 0 ? '' : format(hundredths(r.total) - hundredths(byFrom[i - 1].total)));
+  });
 
   return (
     <section data-testid="summary">
@@ -64,15 +74,15 @@ function Summary({ sheet }: { sheet: string }) {
           <tr>
             <th>Period</th>
             <th>Due total</th>
+            <th>Change</th>
           </tr>
         </thead>
         <tbody>
-          {(periods.data ?? []).map((p) => (
+          {periodRows.map(({ p, total }) => (
             <tr key={p.id}>
               <td>{p.name}</td>
-              <td data-testid={`summary-period-${p.name}-due-total`}>
-                {periodDueTotal(p, allClaims, people.data, rates, floor, late)}
-              </td>
+              <td data-testid={`summary-period-${p.name}-due-total`}>{total}</td>
+              <td data-testid={`summary-period-${p.name}-change`}>{changeOf.get(p.id)}</td>
             </tr>
           ))}
         </tbody>
