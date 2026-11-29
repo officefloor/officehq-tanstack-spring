@@ -63,6 +63,11 @@ function PoolRow({ sheet, pool, all }: { sheet: string; pool: Pool; all: Pool[] 
             <span data-testid="pool-member-name">{m.pool != null ? `${POOL_PREFIX}${m.name}` : m.name}</span>{' '}
             <span data-testid="pool-share">{fig(m.share)}</span>{' '}
             cut: <span data-testid="pool-cut">{fig(m.cut)}</span>
+            {(m.history ?? []).map((h) => (
+              <span key={h.period}>
+                {' '}{h.period}: <span data-testid={`pool-cut-${h.period}`}>{fig(h.cut)}</span>
+              </span>
+            ))}
             {(m.from != null || m.to != null) && ` (${m.from ?? '…'} – ${m.to ?? '…'})`}
             {m.retired && ' (retired: no cut)'}
           </li>

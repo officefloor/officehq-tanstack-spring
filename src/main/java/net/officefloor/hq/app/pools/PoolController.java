@@ -39,22 +39,24 @@ public class PoolController {
     private static final String ID = "[A-Za-z0-9._-]{1,200}";
 
     private final PoolService service;
+    private final CutHistory history;
 
-    public PoolController(PoolService service) {
+    public PoolController(PoolService service, CutHistory history) {
         this.service = service;
+        this.history = history;
     }
 
     @GetMapping
     public List<PoolService.PoolView> list(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
         CurrentUser.require(session);
-        return service.list(sheet);
+        return history.list(sheet);
     }
 
     @PostMapping
     public List<PoolService.PoolView> add(@PathVariable @Pattern(regexp = ID) String sheet,
                                           @Valid @RequestBody PoolForm body, HttpSession session) {
         service.add(sheet, CurrentUser.require(session), body.name());
-        return service.list(sheet);
+        return history.list(sheet);
     }
 
     @PostMapping("/members")
@@ -68,7 +70,7 @@ public class PoolController {
                 body.from(), body.to());
         else service.addPoolMember(sheet, user, body.pool(), body.memberPool(), body.shareValue(),
                 body.from(), body.to());
-        return service.list(sheet);
+        return history.list(sheet);
     }
 
     /** An add that raced another to the same pool or member: refused, nothing written. */

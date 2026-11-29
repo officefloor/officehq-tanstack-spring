@@ -87,6 +87,18 @@ public class AsOfReads extends OncePerRequestFilter {
         }
     }
 
+    /** Run {@code work} holding the sheet's as-of lock: no other read showing the sheet as of a date swaps its rows
+     *  meanwhile (the lock is re-entrant, so this may be called from inside such a read). */
+    public <T> T holding(String sheetId, java.util.function.Supplier<T> work) {
+        ReentrantLock lock = locks.computeIfAbsent(sheetId, k -> new ReentrantLock());
+        lock.lock();
+        try {
+            return work.get();
+        } finally {
+            lock.unlock();
+        }
+    }
+
     private static final class Failed extends RuntimeException {
         Failed(Exception cause) {
             super(cause);

@@ -17,6 +17,9 @@ export type PoolMember = {
    *  is left out: not in the total share, and no cut. */
   from: string | null;
   to: string | null;
+  /** For every period whose to-date is on or before the sheet's today (by from-date): the member's cut as it stood at
+   *  the end of that period (null: none then). */
+  history: { period: string; cut: string | null }[];
 };
 
 /** A member's key: the person's id, or pool-<name> for a pool. */

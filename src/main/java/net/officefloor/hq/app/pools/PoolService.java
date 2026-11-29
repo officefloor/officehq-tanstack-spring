@@ -55,7 +55,22 @@ public class PoolService {
     /** A member: a person (personId, name), or a pool (pool: its name, also in name; personId null). Its cut of its
      *  pool's pot (null: none — the pool is unbalanced or has no pot). */
     public record MemberView(Long personId, String pool, String name, String share, boolean retired, String cut,
-                             String from, String to) {}
+                             String from, String to, List<PeriodCut> history) {
+        public MemberView(Long personId, String pool, String name, String share, boolean retired, String cut,
+                          String from, String to) {
+            this(personId, pool, name, share, retired, cut, from, to, List.of());
+        }
+
+        /** The member's key within its pool: the person's id, or pool-&lt;name&gt; for a pool. */
+        public String key() { return pool != null ? "pool-" + pool : String.valueOf(personId); }
+
+        public MemberView withHistory(List<PeriodCut> cuts) {
+            return new MemberView(personId, pool, name, share, retired, cut, from, to, List.copyOf(cuts));
+        }
+    }
+
+    /** A member's cut as it stood at the end of a period (null: none then). */
+    public record PeriodCut(String period, String cut) {}
 
     /** A pool; {@code crew}: it is a crew's pool (its members are the crew's, at equal shares; its id is the crew's
      *  id, negated, so it never clashes with a pool's). */
