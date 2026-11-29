@@ -75,7 +75,7 @@ public class StatementService {
      * was on or before it count ({@link AsOfStore}). Record their due-total then — the sum of the figures of their
      * claims that counted then (held to the sheet's cap then), n/a when the grade in force then has no rate then and
      * none of those claims has a figure — and bind every claim of theirs that counted then (an OPEN claim of a person
-     * on hold does not) to the figure it had then; every other claim of theirs is unbound (live again). Refused (409,
+     * on hold does not) to the due it showed then, late charge included; every other claim of theirs is unbound (live again). Refused (409,
      * nothing written) when {@code asOf} is after the sheet's today, or the person was not on the sheet at the end of it.
      */
     @Transactional
@@ -116,14 +116,14 @@ public class StatementService {
         Map<Long, BigDecimal> bound = new HashMap<>();
         for (AsOfStore.Held h : theirs) {
             if (!ClaimFigures.countsLive(then, h.claim(), on)) continue;
-            // the total counts each claim's due then, late charge and all; the claim is bound only to the
-            // figure under it, so its late charge keeps following the sheet's today
+            // each claim is bound to its due as shown then, late charge and all, so its late charge no longer follows
+            // the sheet's today (a claim already bound keeps the figure it was bound to)
             BigDecimal due = ClaimFigures.figureOf(book, then, h.claim());
             if (due != null) {
                 total = total.add(due);
                 anyFigure = true;
             }
-            bound.put(h.id(), ClaimFigures.boundFigureOf(book, then, h.claim()));
+            bound.put(h.id(), due);
         }
         for (Claim c : mine) {
             if (bound.containsKey(c.getId())) c.bind(true, bound.get(c.getId()));

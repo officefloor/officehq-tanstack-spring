@@ -145,8 +145,8 @@ function addDays(date: string, days: number): string {
 }
 
 /** An OPEN (or PENDING) claim's late charge in hundredths: for every full 30 days its due-by (fixed
- *  when it was created; else its date plus the terms) is before the sheet's today, the late percent in force on that boundary date (the due-by plus 30, 60, 90 ... days) of its figure plus the charges of the boundaries before it (compounding), rounded by the claim's policy rounding, the charges added up. Never bound by a statement: it follows the
- *  sheet's today; 0 when not overdue. */
+ *  when it was created; else its date plus the terms) is before the sheet's today, the late percent in force on that boundary date (the due-by plus 30, 60, 90 ... days) of its figure plus the charges of the boundaries before it (compounding), rounded by the claim's policy rounding, the charges added up. It follows the sheet's today (a claim a
+ *  statement binds shows the due it was bound to instead); 0 when not overdue. */
 export function lateCharge(claim: { date: string; dueBy?: string; roundDate?: string; status?: string; amount?: string; deferred?: boolean; waived?: boolean }, figure: bigint, late: Late | undefined, grace = 0): bigint {
   if (late === undefined || late.today === undefined || !(claim.status === 'OPEN' || claim.status === 'PENDING')) return 0n;
   if (claim.deferred) return 0n; // a deferred claim is not overdue
@@ -167,9 +167,9 @@ export function lateCharge(claim: { date: string; dueBy?: string; roundDate?: st
   return total;
 }
 
-/** A claim's due in hundredths: the one fixed when it was settled (its late charge frozen in); otherwise the greater of
- *  the sheet's floor in force on the claim's date and its figure — the one its person's latest statement bound it to,
- *  otherwise live: its amount at the rate, in force on the claim's date, of its person's grade in force on the claim's
+/** A claim's due in hundredths: the one fixed when it was settled (its late charge frozen in); else, while its
+ *  person's latest statement binds it, the due it showed then (late charge included); otherwise the greater of the
+ *  sheet's floor in force on the claim's date and its figure — its amount at the rate, in force on the claim's date, of its person's grade in force on the claim's
  *  date — plus its late charge (when `late` is given); a correction takes neither floor nor charge. Undefined when no
  *  rate of the grade applies then (or the bound figure was n/a). */
 export function claimDue(
@@ -180,6 +180,8 @@ export function claimDue(
   late?: Late,
 ): bigint | undefined {
   if (claim.settledDue !== null) return hundredths(claim.settledDue);
+  // bound by a statement: the due as shown then, late charge included (it no longer follows the sheet's today)
+  if (claim.stated) return claim.statedDue === null ? undefined : hundredths(claim.statedDue);
   const figure = boundFigure(claim, grade, rates, roundsHalfUp(claim, late));
   if (figure === undefined) return undefined;
   if (hundredths(claim.amount) < 0n) return figure; // a correction has no floor and no late charge

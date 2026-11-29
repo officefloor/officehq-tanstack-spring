@@ -901,7 +901,7 @@ public class ClaimService {
         return figures.live(sheetId);
     }
 
-    /** The figure under a claim's due, which a statement binds: its due without its late charge. */
+    /** The figure under a claim's due: the due a statement bound it to, else its rate figure without its late charge. */
     public BigDecimal boundFigureOf(String sheetId, Person person, Claim claim) {
         return figures.boundFigureOf(sheetId, person, claim);
     }

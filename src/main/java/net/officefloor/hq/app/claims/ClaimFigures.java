@@ -174,9 +174,10 @@ public class ClaimFigures {
                 && (person.heldOn(claim.getDate()) || person.retiredOn(today)));
     }
 
-    /** The claim's due: the due fixed when it was settled (its late charge frozen in); otherwise the greater of the
-     *  sheet's floor in force on its date and its {@link #boundFigureOf figure} plus its {@link #lateCharge late charge}
-     *  (a correction: its figure alone, no floor and no charge). Null when the figure is n/a. */
+    /** The claim's due: the due fixed when it was settled (its late charge frozen in); else, while a statement binds
+     *  it, the due as shown when it was bound (late charge included; null when that was n/a); otherwise the greater of
+     *  the sheet's floor in force on its date and its {@link #boundFigureOf figure} plus its {@link #lateCharge late
+     *  charge} (a correction: its figure alone, no floor and no charge). Null when the figure is n/a. */
     public BigDecimal figureOf(String sheetId, Person person, Claim claim) {
         return figureOf(live(sheetId), person, claim);
     }
@@ -184,12 +185,13 @@ public class ClaimFigures {
     /** {@link #figureOf} worked out from {@code book}. */
     public static BigDecimal figureOf(Book book, Person person, Claim claim) {
         if (claim.getSettledDue() != null) return claim.getSettledDue();
+        if (claim.isStated()) return claim.getStatedDue(); // bound as shown, late charge and all
         BigDecimal figure = boundFigureOf(book, person, claim);
         if (figure == null) return null;
         return floored(book, claim, figure.add(lateCharge(book, person, claim, figure)));
     }
 
-    /** The figure under a claim's due, which a statement binds: the figure its person's latest statement bound it to;
+    /** The figure under a claim's due: the due its person's latest statement bound it to (late charge included);
      *  otherwise its rate figure (no floor). Null when that figure is n/a. (A settled claim: its settled due.) */
     public BigDecimal boundFigureOf(String sheetId, Person person, Claim claim) {
         return boundFigureOf(live(sheetId), person, claim);
@@ -217,8 +219,8 @@ public class ClaimFigures {
 
     /** An OPEN (or PENDING) claim's late charge: for every full 30 days its due-by (fixed
      *  when it was created) is before the sheet's today, the late percent in force on that boundary date of {@code figure} plus the charges of the boundaries before it (compounding),
-     *  rounded by the claim's {@link #rounding}, the charges added up; never bound by a statement, it follows the
-     *  sheet's today. Zero when not overdue. */
+     *  rounded by the claim's {@link #rounding}, the charges added up; it follows the sheet's today (a claim a statement
+     *  binds shows the due it was bound to instead). Zero when not overdue. */
     private static BigDecimal lateCharge(Book book, Person person, Claim claim, BigDecimal figure) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
         if (!claim.getStatus().isOpen()) return zero;
