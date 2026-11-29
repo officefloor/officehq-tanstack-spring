@@ -1,0 +1,230 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Claim.java b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+index 9759a57a..91386f39 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+@@ -251,8 +251,15 @@ public class Claim {
+         bind(false, null);
+     }
+ 
+-    /** Move the claim, as its person is transferred, to {@code sheetId}: it loses its number (given anew there), any
+-     *  figure a statement bound, its reference, its settle batch and its edit lock. */
++    /** Move the claim, as its person is merged into another, to that person, listed as their newest claim
++     *  ({@code listed}); it keeps any figure a statement bound it to. */
++    public void mergeInto(Long personId, long listed) {
++        this.personId = personId;
++        this.listed = listed;
++    }
++
++    /** Move the claim, as its person is transferred, to {@code sheetId}: it loses its number (given anew there), its
++     *  reference, its settle batch and its edit lock; it keeps any figure a statement bound it to. */
+     public void transferTo(String sheetId) {
+         this.sheetId = sheetId;
+         this.sheetNumber = null;
+@@ -261,7 +268,6 @@ public class Claim {
+         this.numberInSeq = null;
+         this.settleBatch = null;
+         setRef(null);
+-        bind(false, null);
+         unlock();
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonService.java b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+index e32af216..9706e4a1 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+@@ -387,11 +387,13 @@ public class PersonService {
+ 
+     /**
+      * A steward merges a person into another on the sheet. The merged person's claims move to the other (numbers and
+-     * dates kept), listed after the other's claims in the order they were added, each losing any figure a statement
++     * dates kept), listed after the other's claims in the order they were added, each keeping any figure a statement
+      * bound; the merged name and aliases become the other's aliases; the merged person's patrons are added to the
+      * other's (not the other themselves, no repeats), and anyone naming the merged person as patron names the other
+      * instead (no repeats); their pool memberships move to the other (shares added where the other is already a
+-     * member). Their statements, holds, watchers and contact are dropped, and they leave the sheet. Refused (403,
++     * member). Their statements become the other's, listed before the other's own (the other's last statement stays
++     * theirs, or, having none, becomes the merged person's); their holds, watchers and contact are dropped, and they
++     * leave the sheet. Refused (403,
+      * nothing written) when the user is not a steward; (409) for the same person, or when either is retired.
+      */
+     @Transactional
+@@ -415,9 +417,9 @@ public class PersonService {
+         }
+         Rollup.Snapshot before = rollup.snapshot(sheetId);
+ 
+-        // claims: added to the other's list after their own, in the order they were added; bound figures dropped
++        // claims: added to the other's list after their own, in the order they were added; bound figures kept
+         List<Claim> moved = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId());
+-        for (Claim c : moved) c.reassign(into.getId(), claims.nextListed());
++        for (Claim c : moved) c.mergeInto(into.getId(), claims.nextListed());
+         claims.saveAllAndFlush(moved);
+ 
+         // aliases: the merged name, then the merged aliases
+@@ -459,9 +461,8 @@ public class PersonService {
+             poolMembers.flush();
+         }
+ 
+-        // statements and watchers dropped; holds, grades and contact go with the person
+-        statements.deleteAll(statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId()));
+-        statements.flush();
++        // statements handed to the other, before their own; watchers dropped; holds, grades and contact go with the person
++        statements.handOver(sheetId, from.getId(), sheetId, into.getId());
+         watches.deleteAll(watches.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId()));
+         watches.flush();
+         people.delete(from);
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/people/PersonTransferService.java
+index 51e59690..2572f10b 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonTransferService.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonTransferService.java
+@@ -33,13 +33,14 @@ import org.springframework.web.server.ResponseStatusException;
+ /**
+  * A steward transfers a person to another sheet by id. The person arrives there with every grade they were given,
+  * their terms, contact and aliases, and their claims with status, dates, notes, tags, comments, frozen figures and
+- * logs; each numbered claim takes the next number of the other sheet, in the order the claims were opened (the sheet's
+- * today when each was opened, then the order they were added). Figures a statement bound, references and settle
+- * batches are not carried, nor are statements or holds. The person leaves this sheet entirely: patron links (either
++ * logs and any figure a statement bound them to; each numbered claim takes the next number of the other sheet, in the order the claims were opened (the sheet's
++ * today when each was opened, then the order they were added). References and settle batches are not carried, nor are
++ * statements or holds. The person leaves this sheet entirely: patron links (either
+  * way), pool memberships and watches are dropped. When a name or alias of theirs is already a name or alias on the
+  * other sheet, they merge on arrival into the person holding it, exactly as a merge does: their claims follow the
+- * other's in the order they were added, losing figures a statement bound; their name and aliases become the other's
+- * aliases; their contact and holds are dropped.
++ * other's in the order they were added, keeping figures a statement bound; their statements become the other's,
++ * listed before the other's own; their name and aliases become the other's aliases; their contact and holds are
++ * dropped.
+  */
+ @Service
+ public class PersonTransferService {
+@@ -150,15 +151,20 @@ public class PersonTransferService {
+         Rollup.Snapshot beforeHere = rollup.snapshot(sheetId);
+         Rollup.Snapshot beforeThere = rollup.snapshot(to);
+ 
+-        // what leaves this sheet with the person: patron links, pool memberships, statements and watches dropped
++        // what leaves this sheet with the person: patron links, pool memberships and watches dropped; their statements
++        // go to the one they merge into on arrival, else are dropped
+         patrons.deleteAll(patrons.findBySheetIdOrderByIdAsc(sheetId).stream()
+                 .filter(pp -> pp.getPersonId().equals(person.getId()) || pp.getPatronId().equals(person.getId()))
+                 .toList());
+         patrons.flush();
+         poolMembers.deleteAll(poolMembers.findByPersonIdOrderByIdAsc(person.getId()));
+         poolMembers.flush();
+-        statements.deleteAll(statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, person.getId()));
+-        statements.flush();
++        if (into != null) {
++            statements.handOver(sheetId, person.getId(), to, into.getId());
++        } else {
++            statements.deleteAll(statements.findBySheetIdAndPersonIdOrderByPlaceAscIdAsc(sheetId, person.getId()));
++            statements.flush();
++        }
+         watches.deleteAll(watches.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, person.getId()));
+         watches.flush();
+ 
+@@ -227,9 +233,9 @@ public class PersonTransferService {
+         }
+ 
+         // merged on arrival, exactly as a merge: the claims go after the other's own in the order they were added,
+-        // each losing any figure a statement bound; the arriving name, then their aliases, become the other's
++        // each keeping any figure a statement bound; their statements went before the other's own; the arriving name, then their aliases, become the other's
+         // aliases; their contact and holds are dropped and they leave this sheet
+-        for (Claim c : moved) c.reassign(into.getId(), claims.nextListed());
++        for (Claim c : moved) c.mergeInto(into.getId(), claims.nextListed());
+         claims.saveAllAndFlush(moved);
+         aliases.deleteAll(theirAliases);
+         aliases.flush();
+diff --git a/src/main/java/net/officefloor/hq/app/statements/Statement.java b/src/main/java/net/officefloor/hq/app/statements/Statement.java
+index ef7d8237..16b470c4 100644
+--- a/src/main/java/net/officefloor/hq/app/statements/Statement.java
++++ b/src/main/java/net/officefloor/hq/app/statements/Statement.java
+@@ -41,6 +41,11 @@ public class Statement {
+     @Column(name = "as_of")
+     private LocalDate asOf;
+ 
++    /** The statement's place in its person's list (oldest first, by place then id): 0 when taken; lower for those
++     *  received from a person merged into theirs, so they come before the person's own. */
++    @Column(name = "place", nullable = false)
++    private long place;
++
+     protected Statement() {}
+ 
+     public Statement(String sheetId, Long personId, LocalDate takenOn, BigDecimal dueTotal, int claimCount, String takenBy) {
+@@ -66,6 +71,14 @@ public class Statement {
+     public int getClaimCount() { return claimCount; }
+     public String getTakenBy() { return takenBy; }
+     public LocalDate getAsOf() { return asOf; }
++    public long getPlace() { return place; }
++
++    /** Hand the statement to {@code personId} on {@code sheetId} (a merge, or a merge on arrival), at {@code place}. */
++    public void moveTo(String sheetId, Long personId, long place) {
++        this.sheetId = sheetId;
++        this.personId = personId;
++        this.place = place;
++    }
+     /** The statement's date: the date it was taken as of, else the sheet's today when it was taken. */
+     public LocalDate getStatementDate() { return asOf != null ? asOf : takenOn; }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statements/StatementRepository.java b/src/main/java/net/officefloor/hq/app/statements/StatementRepository.java
+index 74c56595..6f7e7c27 100644
+--- a/src/main/java/net/officefloor/hq/app/statements/StatementRepository.java
++++ b/src/main/java/net/officefloor/hq/app/statements/StatementRepository.java
+@@ -7,11 +7,25 @@ import org.springframework.data.jpa.repository.JpaRepository;
+ public interface StatementRepository extends JpaRepository<Statement, Long> {
+ 
+     /** The sheet's statements, oldest first. */
+-    List<Statement> findBySheetIdOrderByIdAsc(String sheetId);
++    List<Statement> findBySheetIdOrderByPlaceAscIdAsc(String sheetId);
+ 
+     /** The person's statements, oldest first. */
+-    List<Statement> findBySheetIdAndPersonIdOrderByIdAsc(String sheetId, Long personId);
++    List<Statement> findBySheetIdAndPersonIdOrderByPlaceAscIdAsc(String sheetId, Long personId);
+ 
+     /** The person's last statement, if any. */
+-    Optional<Statement> findFirstBySheetIdAndPersonIdOrderByIdDesc(String sheetId, Long personId);
++    Optional<Statement> findFirstBySheetIdAndPersonIdOrderByPlaceDescIdDesc(String sheetId, Long personId);
++
++    /**
++     * Hand the statements of {@code fromId} on {@code fromSheet} to {@code intoId} on {@code intoSheet}, placed before
++     * the receiver's own (their order kept), so the receiver's last statement stays theirs — or, having none, becomes
++     * the other's.
++     */
++    default void handOver(String fromSheet, Long fromId, String intoSheet, Long intoId) {
++        List<Statement> moved = findBySheetIdAndPersonIdOrderByPlaceAscIdAsc(fromSheet, fromId);
++        if (moved.isEmpty()) return;
++        List<Statement> own = findBySheetIdAndPersonIdOrderByPlaceAscIdAsc(intoSheet, intoId);
++        long shift = own.isEmpty() ? 0 : own.get(0).getPlace() - moved.get(moved.size() - 1).getPlace() - 1;
++        for (Statement s : moved) s.moveTo(intoSheet, intoId, s.getPlace() + shift);
++        saveAllAndFlush(moved);
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statements/StatementService.java b/src/main/java/net/officefloor/hq/app/statements/StatementService.java
+index 8c106bd1..a0621852 100644
+--- a/src/main/java/net/officefloor/hq/app/statements/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statements/StatementService.java
+@@ -60,7 +60,7 @@ public class StatementService {
+     /** The sheet's statements, oldest first. */
+     @Transactional(readOnly = true)
+     public List<Statement> list(String sheetId) {
+-        return statements.findBySheetIdOrderByIdAsc(sheetId);
++        return statements.findBySheetIdOrderByPlaceAscIdAsc(sheetId);
+     }
+ 
+     /** Take a statement for the person now. */
+@@ -155,7 +155,7 @@ public class StatementService {
+         }
+         Person person = people.lockByIdAndSheetId(personId, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+-        Statement last = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId)
++        Statement last = statements.findFirstBySheetIdAndPersonIdOrderByPlaceDescIdDesc(sheetId, personId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "no statement to cancel"));
+         Rollup.Snapshot before = rollup.snapshot(sheetId);
+         List<Claim> bound = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId).stream()
+diff --git a/src/main/resources/db/migration/V68__statement_place.sql b/src/main/resources/db/migration/V68__statement_place.sql
+new file mode 100644
+index 00000000..b6efca24
+--- /dev/null
++++ b/src/main/resources/db/migration/V68__statement_place.sql
+@@ -0,0 +1,4 @@
++-- A statement's place in its person's list (oldest first, by place, then id). Statements taken are placed 0; those a
++-- person receives from another merged into them are placed before their own, keeping their order, so a person's last
++-- statement stays their own (or, having none, becomes the other's).
++ALTER TABLE statement ADD COLUMN place BIGINT DEFAULT 0 NOT NULL;

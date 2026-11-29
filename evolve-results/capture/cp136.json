@@ -1,0 +1,74 @@
+{
+  "checkpoint": 136,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp136_bindings-follow",
+  "phase": "mid",
+  "type": "mutative",
+  "mutates": [
+    107,
+    108,
+    111,
+    128
+  ],
+  "replaced_tests": [
+    "cp107_merge-people.spec.ts::merge people",
+    "cp108_patron-shares.spec.ts::patron shares scenario 1",
+    "cp111_transfer-person.spec.ts::transfer person",
+    "cp128_transfer-merges.spec.ts::transfer merges"
+  ],
+  "request": {
+    "spec": "Claims that move with a merge or a transfer now keep the figure a statement bound them to, and\nthe receiving person's statement count becomes their own plus the other's; the receiving person's\nlast statement stays theirs (or, having none, becomes the other's).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nClaims that move with a merge or a transfer now keep the figure a statement bound them to, and\nthe receiving person's statement count becomes their own plus the other's; the receiving person's\nlast statement stays theirs (or, having none, becomes the other's).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "73cb3962863dc1462077d81cbb4a40f279fdc801",
+  "reset_sha": "",
+  "preagent_sha": "c7af1ebeec5c6a34a4e650534c4f3d5ac895ddfe",
+  "prev_sha": "c7af1ebeec5c6a34a4e650534c4f3d5ac895ddfe",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8080022000000001,
+    "input_tokens": 36,
+    "output_tokens": 10267,
+    "cache_read_tokens": 767711,
+    "cache_creation_tokens": 56122,
+    "num_turns": 20,
+    "duration_ms": 331712,
+    "duration_api_ms": 118178,
+    "model": "claude-opus-5-5",
+    "session_id": "694c5f65-9d8a-4a68-ba8b-0ff613475982",
+    "stop_reason": "success",
+    "result_text": "I made the change and all 4 tests in `bin/e2e` pass.\n\n**What now happens on a merge or a transfer**\n- **Claims keep their figures.** Moved claims keep the figure a statement bound them to. Merges, merges on arrival during a transfer, and plain transfers to another sheet all work this way now; before, all three made the claims live again. Moving a single claim to another person still clears its figure, as before.\n- **Statements follow the merged person.** The receiving person's statement count becomes their own plus the other's. The other's statements are listed before the receiver's own, so the receiver's last statement stays theirs. If the receiver has none, the other's last statement becomes theirs.\n\n**How it's done**\n- A new migration, `V68__statement_place.sql`, adds a `place` column to statements. Statements are now listed by `place`, then id. Received statements get lower places than the receiver's own, keeping their order.\n- `StatementRepository.handOver(...)` moves the statements. `PersonService.merge` and the merge-on-arrival path in `PersonTransferService` call it instead of deleting the merged person's statements.\n- `Claim.mergeInto(...)` moves a claim without clearing its figure, and `Claim.transferTo` no longer clears it either. I updated the doc comments to match.\n- No front-end change was needed: it shows statements in the order the server lists them.\n\n**Decision for you:** when a person moves to another sheet without merging into anyone there, their statements are still dropped, as before. The request only talks about counts for a receiving person, so I left this alone. Their claims arrive still bound to statement figures, but the person shows 0 statements, which is a little inconsistent. If you'd rather they bring their statements along, it's a one-line change in `PersonTransferService`, but the tests don't cover that case.\n\n**Side effect:** a steward cancelling the receiver's last statement makes all of the receiver's bound claims live again. That includes the moved ones, because cancel already clears every bound claim of the person.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8080022000000001,
+        "num_turns": 20,
+        "duration_ms": 331712,
+        "duration_api_ms": 118178,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp136.agent.jsonl",
+  "agent_diff_file": "cp136.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
