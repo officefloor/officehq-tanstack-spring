@@ -107,6 +107,29 @@ public class SheetService {
         return n;
     }
 
+    /**
+     * Give out the next number of fiscal year {@code fy}'s sequence the sheets of a tree share: one after the last
+     * number given within that fiscal year on the sheet or any of the {@code others} (the other sheets of its tree),
+     * so the first is 1. Every sheet of the tree is locked, in id order, until the caller's transaction commits.
+     */
+    @Transactional
+    public int nextFiscalClaimNumber(String id, java.util.Collection<String> others, int fy) {
+        java.util.TreeSet<String> tree = new java.util.TreeSet<>(others);
+        tree.add(id);
+        int last = 0;
+        for (String sheet : tree) {
+            if (sheets.lockById(sheet) == null) {
+                if (sheet.equals(id)) throw new IllegalStateException("no sheet " + id);
+                continue;
+            }
+            Integer given = sheets.lastFiscalClaimNumber(sheet, fy);
+            if (given != null) last = Math.max(last, given);
+        }
+        int n = last + 1;
+        sheets.setLastFiscalClaimNumber(id, fy, n);
+        return n;
+    }
+
     /** Give out the sheet's next bulk settle batch number: 1 for the first, then 2, and so on (held, like the claim
      *  number, by the sheet row's lock until the caller's transaction commits). */
     @Transactional

@@ -786,11 +786,17 @@ public class ClaimService {
     }
 
     /** Give a claim being opened its number: within its period (or the X sequence when its due-by is in no period)
-     *  while the sheet's period-numbering-from setting is a date on or before its today; otherwise the next number of
-     *  the sheet-wide sequence shared by the sheets of its tree (its ancestors and descendants). Taken under the sheet row's lock, so no number is given twice. */
+     *  while the sheet's period-numbering-from setting is a date on or before its today; otherwise FY<yyyy>-<n>, the
+     *  next number within the fiscal year of its due-by (counting from 1) of the sequence shared by the sheets of its
+     *  tree (its ancestors and descendants). Taken under the sheet row's lock, so no number is given twice. */
     private void number(String sheetId, Claim claim) {
         if (!periodNumbering(sheetId)) {
-            claim.numberSheetWide(sheets.nextClaimNumber(sheetId, settings.tree(sheetId)));
+            // the fiscal year of the date that places it in a period (its due-by), by the sheet's fiscal start month
+            LocalDate on = claim.getDueBy() != null ? claim.getDueBy() : claim.getDate();
+            int start = settings.fiscalStartMonth(sheetId);
+            int fy = on.getMonthValue() >= start ? on.getYear() : on.getYear() - 1;
+            int n = sheets.nextFiscalClaimNumber(sheetId, settings.tree(sheetId), fy);
+            claim.numberInSequence("FY" + fy, n, "FY" + fy + "-" + n);
             return;
         }
         sheets.lock(sheetId);

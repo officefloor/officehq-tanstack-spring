@@ -31,4 +31,14 @@ public interface SheetRepository extends JpaRepository<Sheet, String> {
 
     @Query(value = "SELECT last_settle_batch FROM sheet WHERE id = :id", nativeQuery = true)
     int lastSettleBatch(@Param("id") String id);
+
+    /** The last claim number the sheet gave out within fiscal year {@code fy}; null when none. */
+    @Query(value = "SELECT last_number FROM sheet_fy_claim_number WHERE sheet_id = :id AND fiscal_year = :fy", nativeQuery = true)
+    Integer lastFiscalClaimNumber(@Param("id") String id, @Param("fy") int fy);
+
+    /** Set the last claim number the sheet gave out within fiscal year {@code fy} (the caller holds the sheet row's lock). */
+    @Modifying
+    @Query(value = "MERGE INTO sheet_fy_claim_number (sheet_id, fiscal_year, last_number) KEY (sheet_id, fiscal_year)"
+            + " VALUES (:id, :fy, :n)", nativeQuery = true)
+    int setLastFiscalClaimNumber(@Param("id") String id, @Param("fy") int fy, @Param("n") int n);
 }
