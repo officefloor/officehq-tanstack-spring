@@ -28,9 +28,11 @@ public class PoolController {
 
     public record PoolForm(@Size(max = 200) String name) {}
 
-    /** A member to add: a person by id, or (memberPool) another pool by name — exactly one of the two. */
+    /** A member to add: a person by id, or (memberPool) another pool by name — exactly one of the two — with optional
+     *  from- and to-dates (blank: unbounded on that side). */
     public record MemberForm(@NotNull @Size(max = 200) String pool, Long personId, @Size(max = 200) String memberPool,
-                             @NotNull @Pattern(regexp = "\\s*\\d{1,3}(\\.\\d{1,2})?\\s*") String share) {
+                             @NotNull @Pattern(regexp = "\\s*\\d{1,3}(\\.\\d{1,2})?\\s*") String share,
+                             @Size(max = 20) String from, @Size(max = 20) String to) {
         BigDecimal shareValue() { return new BigDecimal(share.trim()).setScale(2, RoundingMode.UNNECESSARY); }
     }
 
@@ -62,8 +64,10 @@ public class PoolController {
         if ((body.personId() == null) == (body.memberPool() == null)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "choose a person or a pool");
         }
-        if (body.personId() != null) service.addMember(sheet, user, body.pool(), body.personId(), body.shareValue());
-        else service.addPoolMember(sheet, user, body.pool(), body.memberPool(), body.shareValue());
+        if (body.personId() != null) service.addMember(sheet, user, body.pool(), body.personId(), body.shareValue(),
+                body.from(), body.to());
+        else service.addPoolMember(sheet, user, body.pool(), body.memberPool(), body.shareValue(),
+                body.from(), body.to());
         return service.list(sheet);
     }
 

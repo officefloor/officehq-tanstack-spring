@@ -13,6 +13,10 @@ export type PoolMember = {
   share: string;
   retired: boolean;
   cut: string | null;
+  /** The membership's from- and to-dates (null: unbounded on that side). Out of force on the sheet's today, the member
+   *  is left out: not in the total share, and no cut. */
+  from: string | null;
+  to: string | null;
 };
 
 /** A member's key: the person's id, or pool-<name> for a pool. */
