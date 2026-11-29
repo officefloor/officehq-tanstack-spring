@@ -26,9 +26,9 @@ export function isOverdueOf(claim: Claim, person: Person | undefined, terms: num
 /** A person's overdue claims that count (an OPEN claim of a person on hold does not), their number and the sum of
  *  their dues in hundredths (rounded by the sheet's policy date, as each claim's due is), late charges included (an n/a due adds nothing). */
 export function personOverdue(person: Person, claims: Claim[], rates: Rate[] | undefined, floor: OnDate, terms: number,
-                              today: string | undefined, latePct: OnDate, policyDate?: string, grace?: Grace): { count: number; total: bigint } {
+                              today: string | undefined, latePct: OnDate, policyDate?: string, grace?: Grace, rounding?: OnDate): { count: number; total: bigint } {
   const held = heldOf(person);
-  const late = { pct: latePct, terms, today, policyDate, grace };
+  const late = { pct: latePct, terms, today, policyDate, grace, rounding };
   const overdue = claims.filter((c) => c.personId === person.id && counts(c, held) && isOverdueOf(c, person, terms, today, grace));
   return {
     count: overdue.length,
@@ -39,11 +39,11 @@ export function personOverdue(person: Person, claims: Claim[], rates: Rate[] | u
 /** The sheet's overdue count and overdue-total: everyone's added up, the total trimmed of the single highest and
  *  lowest person's overdue-total when there are three or more people ({@link trimmedSum}). */
 export function sheetOverdue(people: Person[], claims: Claim[], rates: Rate[] | undefined, floor: OnDate, terms: number,
-                             today: string | undefined, latePct: OnDate, policyDate?: string, grace?: Grace): { count: number; total: bigint } {
+                             today: string | undefined, latePct: OnDate, policyDate?: string, grace?: Grace, rounding?: OnDate): { count: number; total: bigint } {
   let count = 0;
   const totals: bigint[] = [];
   for (const p of people) {
-    const o = personOverdue(p, claims, rates, floor, terms, today, latePct, policyDate, grace);
+    const o = personOverdue(p, claims, rates, floor, terms, today, latePct, policyDate, grace, rounding);
     count += o.count;
     totals.push(o.total);
   }

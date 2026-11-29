@@ -41,7 +41,7 @@ function PersonOverdue({ sheet, personId }: { sheet: string; personId: number })
   const terms = useTerms(sheet);
   const today = useSheetToday(sheet);
   const late = useLate(sheet);
-  const o = person ? personOverdue(person, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace) : { count: 0, total: 0n };
+  const o = person ? personOverdue(person, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding) : { count: 0, total: 0n };
   return (
     <>
       <td data-testid="person-overdue-count">{o.count}</td>
@@ -59,7 +59,7 @@ function OverdueTotals({ sheet }: { sheet: string }) {
   const terms = useTerms(sheet);
   const today = useSheetToday(sheet);
   const late = useLate(sheet);
-  const { count, total } = sheetOverdue(people, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace);
+  const { count, total } = sheetOverdue(people, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding);
   return (
     <p>
       Overdue: <strong data-testid="rollup-overdue-count">{count}</strong>, overdue total:{' '}

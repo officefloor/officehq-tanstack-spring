@@ -97,6 +97,14 @@ public class Setting {
      *  blank: the sheet's today. */
     public static final String POLICY_DATE = "policy-date";
 
+    /** The rounding mode ({@code half-up} or {@code half-even}): a claim whose rounding date has one in force rounds
+     *  every live figure by it in place of the policy date's rule; blank: none (the policy date decides). Dated. */
+    public static final String ROUNDING = "rounding";
+
+    /** The rounding mode values a setting accepts. */
+    public static final String HALF_UP = "half-up";
+    public static final String HALF_EVEN = "half-even";
+
     /** Period numbering from (YYYY-MM-DD): while the sheet's today is on or after it, a claim opened is numbered within
      *  its period; blank: off (sheet-wide numbers). */
     public static final String PERIOD_NUMBERING_FROM = "period-numbering-from";
@@ -124,7 +132,7 @@ public class Setting {
      *  grade's, the late percent): its values are recorded from a from-date, in {@link DatedSetting}. The policy date,
      *  period numbering from and the entry date are not dated. */
     public static boolean isDated(String key) {
-        return CLERK_LIMIT.equals(key) || CAP.equals(key) || PROOF_THRESHOLD.equals(key) || NOTE_THRESHOLD.equals(key) || FLOOR.equals(key) || TERMS.equals(key) || LATE_PCT.equals(key)
+        return CLERK_LIMIT.equals(key) || CAP.equals(key) || PROOF_THRESHOLD.equals(key) || NOTE_THRESHOLD.equals(key) || FLOOR.equals(key) || TERMS.equals(key) || LATE_PCT.equals(key) || ROUNDING.equals(key)
                 || isGradeTerms(key) || isGradeGrace(key) || isGradeProofThreshold(key);
     }
 

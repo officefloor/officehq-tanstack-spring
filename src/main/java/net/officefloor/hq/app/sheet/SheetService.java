@@ -56,8 +56,9 @@ public class SheetService {
         Sheet sheet = load(id, user);
         Rollup.Snapshot before = rollup.snapshot(id);
         if (!today.equals(sheet.getToday())) {
-            rollup.auditSnapshot(id, user, sheet.getToday(), before);
+            // the day's record (for the as-of views) is taken before its snapshots are written as the today leaves it
             events.publishEvent(new TodayChanging(id, sheet.getToday()));
+            rollup.auditSnapshot(id, user, sheet.getToday(), before);
         }
         LocalDate from = sheet.getToday();
         sheet.setToday(today);

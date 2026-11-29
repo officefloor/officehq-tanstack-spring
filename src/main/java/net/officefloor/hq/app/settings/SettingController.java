@@ -99,6 +99,7 @@ public class SettingController {
             values.put(Setting.proofThresholdOf(g), service.value(sheet, Setting.proofThresholdOf(g)).orElse(null));
         }
         values.put(Setting.LATE_PCT, service.value(sheet, Setting.LATE_PCT).orElse(Setting.DEFAULT_LATE_PCT));
+        values.put(Setting.ROUNDING, service.value(sheet, Setting.ROUNDING).orElse(null));
         values.put(Setting.POLICY_DATE, service.value(sheet, Setting.POLICY_DATE).orElse(null));
         values.put(Setting.PERIOD_NUMBERING_FROM, service.value(sheet, Setting.PERIOD_NUMBERING_FROM).orElse(null));
         values.put(Setting.GRACE_DAYS, service.value(sheet, Setting.GRACE_DAYS).orElse(null));
@@ -122,7 +123,7 @@ public class SettingController {
                             @Valid @RequestBody SettingForm body, HttpSession session) {
         String user = CurrentUser.require(session);
         if (!Setting.CLERK_LIMIT.equals(key) && !Setting.POT.equals(key) && !Setting.CAP.equals(key) && !Setting.ALERT_THRESHOLD.equals(key) && !Setting.PROOF_THRESHOLD.equals(key) && !Setting.NOTE_THRESHOLD.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
-                && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key)
+                && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key) && !Setting.ROUNDING.equals(key)
                 && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.ENTRY_DATE.equals(key) && !Setting.FISCAL_START_MONTH.equals(key) && !Setting.PARENT.equals(key) && !Setting.isGradeTerms(key) && !Setting.isGradeGrace(key) && !Setting.isGradeProofThreshold(key) && !Setting.isPerm(key)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
         }
@@ -141,6 +142,14 @@ public class SettingController {
         if (Setting.PARENT.equals(key)) {
             if (!raw.isEmpty() && !raw.matches(ID)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a sheet id");
             service.setParent(sheet, user, raw.isEmpty() ? null : raw);
+            return settings(sheet, session);
+        }
+        // the rounding mode is half-up or half-even, or blank (none: the policy date decides)
+        if (Setting.ROUNDING.equals(key)) {
+            if (!raw.isEmpty() && !Setting.HALF_UP.equals(raw) && !Setting.HALF_EVEN.equals(raw)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the rounding mode is half-up or half-even");
+            }
+            service.set(sheet, user, key, raw.isEmpty() ? null : raw, from);
             return settings(sheet, session);
         }
         // the terms are always a whole number of days

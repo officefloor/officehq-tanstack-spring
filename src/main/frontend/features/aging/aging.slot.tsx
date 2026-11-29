@@ -19,11 +19,11 @@ export type Aged = { upTo30: bigint; upTo60: bigint; over60: bigint };
 /** A person's OPEN and PENDING claims that count, their dues in hundredths (late charges included; an n/a due adds
  *  nothing) split by the claim's age on the sheet's today: 0–30 days (a claim dated after today included), 31–60, 61+. */
 export function personAged(person: Person, claims: Claim[], rates: Rate[] | undefined, floor: OnDate, terms: number,
-                           today: string | undefined, latePct: OnDate, policyDate?: string, grace?: Grace): Aged {
+                           today: string | undefined, latePct: OnDate, policyDate?: string, grace?: Grace, rounding?: OnDate): Aged {
   const aged: Aged = { upTo30: 0n, upTo60: 0n, over60: 0n };
   if (today === undefined) return aged;
   const held = heldOf(person);
-  const late = { pct: latePct, terms, today, policyDate, grace };
+  const late = { pct: latePct, terms, today, policyDate, grace, rounding };
   for (const c of claims) {
     if (c.personId !== person.id || !isOpen(c) || !counts(c, held)) continue;
     const due = claimDue(c, gradesOf(person), rates, floor, late) ?? 0n;
@@ -55,7 +55,7 @@ function PersonAged({ sheet, personId }: { sheet: string; personId: number }) {
   const today = useSheetToday(sheet);
   const late = useLate(sheet);
   const a = person
-    ? personAged(person, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace)
+    ? personAged(person, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding)
     : { upTo30: 0n, upTo60: 0n, over60: 0n };
   return (
     <>

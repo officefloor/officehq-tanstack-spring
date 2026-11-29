@@ -13,7 +13,7 @@ export type DatedValue = { from: string; value: string | null };
 export type Settings = { values: Record<string, string | null>; dated?: Record<string, DatedValue[]> };
 
 /** The settings that carry a figure, and so are saved from a from-date. */
-export const DATED_KEYS = ['clerk-limit', 'cap', 'proof-threshold', 'note-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct'] as const;
+export const DATED_KEYS = ['clerk-limit', 'cap', 'proof-threshold', 'note-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct', 'rounding'] as const;
 
 /** A dated setting's value in force on a date: the one recorded with the latest from-date on or before it; before every
  *  from-date (or when blank) `start`, the sheet's starting value. */
@@ -31,7 +31,7 @@ export type RoleRow = { user: string; role: string };
 /** The permission matrix: for each action, the roles that may take it (blank: the standing rule). */
 export const PERM_KEYS = ['perm-open', 'perm-settle', 'perm-void', 'perm-reassign', 'perm-close', 'perm-reopen'] as const;
 
-export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct', 'policy-date', 'period-numbering-from', 'grace-days', 'entry-date', 'fiscal-start-month', 'parent', ...PERM_KEYS] as const;
+export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct', 'rounding', 'policy-date', 'period-numbering-from', 'grace-days', 'entry-date', 'fiscal-start-month', 'parent', ...PERM_KEYS] as const;
 
 /** A permission the form accepts: blank (the standing rule) or a comma separated list of roles. */
 export const PERM = /^(\s*(clerk|steward)\s*(,\s*(clerk|steward)\s*)*)?$/;
@@ -125,6 +125,9 @@ export const GRADE_TERMS = /^(\d{1,4})?$/;
 /** A late percent the form accepts: a percent with up to two decimals. */
 export const LATE_PCT = /^\d{1,5}(\.\d{1,2})?$/;
 
+/** A rounding mode the form accepts: blank (none: the policy date decides), half-up or half-even. */
+export const ROUNDING = /^(half-up|half-even)?$/;
+
 /** A policy date the form accepts: blank (the sheet's today) or a date YYYY-MM-DD. */
 export const POLICY_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
 
@@ -166,5 +169,7 @@ export function useLate(sheet: string): Late {
   const policyDate = settings?.['policy-date'] || today;
   // a grade's grace in force on a date (blank or never set: none)
   const grace = (grade: Grade, date: string) => Number(valueOn(data, `grace-${grade}`, date, '0'));
-  return { pct, terms: useTerms(sheet), today, policyDate, grace };
+  // the rounding mode in force on a date (blank or never set: none, the policy date decides)
+  const rounding = (date: string) => valueOn(data, 'rounding', date, '');
+  return { pct, terms: useTerms(sheet), today, policyDate, grace, rounding };
 }

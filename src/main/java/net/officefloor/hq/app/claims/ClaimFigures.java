@@ -79,14 +79,18 @@ public class ClaimFigures {
         return book.dateOfClaimNumbered(claim.getCorrects()).orElse(claim.getDate());
     }
 
-    /** How the claim's live figures round: half up when its {@link #roundDate rounding date} is before the sheet's
-     *  policy date, otherwise half to even. */
+    /** How the claim's live figures round: by the rounding mode in force on its {@link #roundDate rounding date} when
+     *  one is; otherwise half up when that date is before the sheet's policy date, else half to even. */
     public RoundingMode rounding(String sheetId, Claim claim) {
         return rounding(live(sheetId), claim);
     }
 
     static RoundingMode rounding(Book book, Claim claim) {
-        return roundDate(book, claim).isBefore(book.policyDate()) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
+        LocalDate on = roundDate(book, claim);
+        java.util.Optional<String> mode = book.dated(Setting.ROUNDING, on);
+        if (mode.isPresent() && Setting.HALF_UP.equals(mode.get())) return RoundingMode.HALF_UP;
+        if (mode.isPresent() && Setting.HALF_EVEN.equals(mode.get())) return RoundingMode.HALF_EVEN;
+        return on.isBefore(book.policyDate()) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
     }
 
     /** The sheet's late percent in force on a date (a claim's date): charged on an overdue claim's figure for every full

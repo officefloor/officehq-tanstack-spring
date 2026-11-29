@@ -26,11 +26,11 @@ export function useSheetFigures(sheet: string) {
   const cap = useCap(sheet);
   const terms = useTerms(sheet);
   const due = sheetDue(people, claims, rates, today, floor, late, cap);
-  const overdue = sheetOverdue(people, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace);
+  const overdue = sheetOverdue(people, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding);
   const user = useSession().data?.user ?? null;
   const me = user === null ? undefined : findByNameOrAlias(people, user);
   const myDue = me && personDue(me, claims, rates, today, floor, late, cap);
-  const myOverdue = me && personOverdue(me, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace).total;
+  const myOverdue = me && personOverdue(me, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding).total;
   const loaded = !!peopleQ.data && !!claimsQ.data && !!rates && !!settingsQ.data && today !== undefined;
   return { people, claims, due, overdue, me, myDue, myOverdue, loaded };
 }

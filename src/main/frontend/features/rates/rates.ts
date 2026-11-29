@@ -94,7 +94,7 @@ export function keepsFigure(claim: { settledDue: string | null; stated: boolean;
 /** What a claim's live figures are worked from: the sheet's late percent (two decimals), its terms (days) and its today
  *  (for the late charge), and its policy date (the sheet's today when blank): a claim whose rounding date is before it
  *  rounds half up, otherwise half to even. */
-export type Late = { pct: OnDate; terms: number; today: string | undefined; policyDate?: string; grace?: Grace };
+export type Late = { pct: OnDate; terms: number; today: string | undefined; policyDate?: string; grace?: Grace; rounding?: OnDate };
 
 /** A grade's grace in days in force on a date (0: none): a claim is late only once its due-by plus the grace of its
  *  person's grade in force on its date is before the sheet's today. */
@@ -109,12 +109,18 @@ export function graceDays(claim: { date: string }, grade: GradeOn | undefined, g
 /** A dated setting's value (e.g. the floor, the late percent) in force on a date (YYYY-MM-DD). */
 export type OnDate = (date: string) => string;
 
-/** Whether a claim's live figures round half up: its rounding date (its own date, or for a correction the date of the
+/** Whether a claim's live figures round half up: the rounding mode in force on its rounding date is half-up; with
+ *  none in force, its rounding date (its own date, or for a correction the date of the
  *  claim it corrects) is before the sheet's policy date. */
 export function roundsHalfUp(claim: { date: string; roundDate?: string }, late: Late | undefined): boolean {
+  const on = claim.roundDate ?? claim.date;
+  // a rounding mode in force on the rounding date decides, in place of the policy date
+  const mode = late?.rounding?.(on);
+  if (mode === 'half-up') return true;
+  if (mode === 'half-even') return false;
   const policy = late?.policyDate ?? late?.today;
   if (policy === undefined) return false;
-  return (claim.roundDate ?? claim.date) < policy;
+  return on < policy;
 }
 
 /** Whole days from one date (YYYY-MM-DD) to another, worked in UTC so no time zone shifts it. */
