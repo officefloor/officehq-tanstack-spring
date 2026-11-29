@@ -1,0 +1,64 @@
+{
+  "checkpoint": 195,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp195_statement-export",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A button on each person's row downloads their statement as a CSV file: a header line\nnumber,date,amount,figure,status then one line per claim of theirs bound by their last statement,\noldest first, with the bound figure as the claim shows it.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA button on each person's row downloads their statement as a CSV file: a header line\nnumber,date,amount,figure,status then one line per claim of theirs bound by their last statement,\noldest first, with the bound figure as the claim shows it.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "da81263c2de58405a829dbf77b8da652f60d8716",
+  "reset_sha": "",
+  "preagent_sha": "79d46d5ed9bcaab2b5455befd64039f687c441e6",
+  "prev_sha": "79d46d5ed9bcaab2b5455befd64039f687c441e6",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6227778000000002,
+    "input_tokens": 36,
+    "output_tokens": 5269,
+    "cache_read_tokens": 709869,
+    "cache_creation_tokens": 46910,
+    "num_turns": 20,
+    "duration_ms": 228963,
+    "duration_api_ms": 57152,
+    "model": "claude-opus-5-5",
+    "session_id": "08702aec-af80-4c4e-a36c-837f0f348c0f",
+    "stop_reason": "success",
+    "result_text": "Each person's row now has a button that downloads their statement as a CSV file. All 4 acceptance tests pass under `bin/e2e`.\n\n**What the button does** (`data-testid=\"person-export-statement\"`): it sits next to the existing Statement and Cancel statement buttons. The file has the header `number,date,amount,figure,status`, then one line per claim bound by the person's last statement, oldest first. The figure is the one the claim row shows: a settled claim's fixed figure, otherwise the figure the statement bound it to. If there is no figure, it writes `n/a`.\n\n**Where the change is:** it's front-end only, all in `src/main/frontend/features/statements/statement.slot.tsx`. The store already records which claims a statement bound and at what figure, so no server or database change was needed. I reused the people export's CSV quoting and the claim list's figure calculation, so the CSV matches the screen.\n\nTwo choices to be aware of:\n- **Order:** \"oldest first\" is the claim list in reverse, since the list shows newest first. It is not sorted by claim date.\n- **Number format:** amounts and figures are plain two-decimal numbers, as in the existing people export. If a locale setting shows figures differently on screen (e.g. a comma for the decimal point), the CSV won't follow it.\n\nThe button only reads data that's already loaded, so it writes nothing to the audit file and can't be refused.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6227778000000002,
+        "num_turns": 20,
+        "duration_ms": 228963,
+        "duration_api_ms": 57152,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp195.agent.jsonl",
+  "agent_diff_file": "cp195.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
