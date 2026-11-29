@@ -1,0 +1,50 @@
+import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+import { useClaims, type Claim } from '../claims/claims';
+import { usePeople, type Person } from '../people/people';
+import { personOverdue } from '../overdue/overdue';
+import { useFloor, useLate, useTerms } from '../settings/settings';
+import { useSheetToday } from '../sheet/today';
+import { type OnDate, type Rate, type Late, useRates } from './rates';
+import { personSplit } from './split.slot';
+
+/** Rounds n / d (d > 0) half to even, to a whole number. */
+function divHalfEven(n: bigint, d: bigint): bigint {
+  const neg = n < 0n;
+  const abs = neg ? -n : n;
+  let q = abs / d;
+  const r = (abs % d) * 2n;
+  if (r > d || (r === d && q % 2n === 1n)) q += 1n;
+  return neg ? -q : q;
+}
+
+/** A person's score: their settled figures (the due of their counted SETTLED claims, in hundredths) divided by 100,
+ *  minus 5 for every overdue claim of theirs that counts, rounded half to even to a whole number. */
+export function personScore(person: Person, claims: Claim[], rates: Rate[] | undefined, floor: OnDate, terms: number,
+                            today: string | undefined, late: Late): bigint {
+  const { settled } = personSplit(person, claims, rates, floor, late);
+  const { count } = personOverdue(person, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding);
+  // settled is in hundredths: settled / 100 (as money) / 100 = settled / 10000; the overdue part is whole.
+  return divHalfEven(settled, 10000n) - 5n * BigInt(count);
+}
+
+function ScoreHead() {
+  return <th>Score</th>;
+}
+
+// A person's score.
+function PersonScore({ sheet, personId }: { sheet: string; personId: number }) {
+  const person = usePeople(sheet).data?.find((p) => p.id === personId);
+  const claims = useClaims(sheet).data ?? [];
+  const rates = useRates(sheet).data;
+  const floor = useFloor(sheet);
+  const terms = useTerms(sheet);
+  const today = useSheetToday(sheet);
+  const late = useLate(sheet);
+  const score = person ? personScore(person, claims, rates, floor, terms, today, late) : 0n;
+  return <td data-testid="person-score">{score.toString()}</td>;
+}
+
+export const contributions = [
+  PeopleHead.fill({ order: 17.2, Component: ScoreHead }),
+  PersonCells.fill({ order: 17.2, Component: PersonScore }),
+];
