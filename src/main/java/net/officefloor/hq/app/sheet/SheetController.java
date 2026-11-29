@@ -56,6 +56,13 @@ public class SheetController {
         return SheetView.of(service.load(id, user));
     }
 
+    /** Whether a sheet with this id has ever been loaded (asking does not start it). */
+    @GetMapping("/{id}/exists")
+    public boolean exists(@PathVariable @Pattern(regexp = ID) String id, HttpSession session) {
+        CurrentUser.require(session);
+        return service.exists(id);
+    }
+
     @PostMapping("/{id}/today")
     public SheetView setToday(@PathVariable @Pattern(regexp = ID) String id,
                               @Valid @RequestBody SetToday body, HttpSession session) {
