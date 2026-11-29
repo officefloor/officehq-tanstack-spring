@@ -3,7 +3,14 @@ package net.officefloor.hq.app.people;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import net.officefloor.hq.app.claims.Claim;
+import net.officefloor.hq.app.claims.ClaimRepository;
+import net.officefloor.hq.app.pools.PoolMember;
+import net.officefloor.hq.app.pools.PoolMemberRepository;
 import net.officefloor.hq.app.rollup.Rollup;
+import net.officefloor.hq.app.settings.Role;
+import net.officefloor.hq.app.settings.SettingService;
+import net.officefloor.hq.app.statements.StatementRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -21,10 +28,19 @@ public class PersonService {
     private final PersonWatchRepository watches;
     private final PersonAliasRepository aliases;
     private final ApplicationEventPublisher events;
+    private final ClaimRepository claims;
+    private final StatementRepository statements;
+    private final PoolMemberRepository poolMembers;
+    private final SettingService settings;
 
     public PersonService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches,
                          PersonAliasRepository aliases, SheetService sheets, Rollup rollup,
-                         ApplicationEventPublisher events) {
+                         ApplicationEventPublisher events, ClaimRepository claims, StatementRepository statements,
+                         PoolMemberRepository poolMembers, SettingService settings) {
+        this.claims = claims;
+        this.statements = statements;
+        this.poolMembers = poolMembers;
+        this.settings = settings;
         this.aliases = aliases;
         this.watches = watches;
         this.people = people;
@@ -227,6 +243,101 @@ public class PersonService {
         events.publishEvent(PersonChanged.held(user, saved, start));
         rollup.audit(sheetId, user, before);
         return saved;
+    }
+
+    /**
+     * A steward merges a person into another on the sheet. The merged person's claims move to the other (numbers and
+     * dates kept), listed after the other's claims in the order they were added, each losing any figure a statement
+     * bound; the merged name and aliases become the other's aliases; the merged person's patrons are added to the
+     * other's (not the other themselves, no repeats), and anyone naming the merged person as patron names the other
+     * instead (no repeats); their pool memberships move to the other (shares added where the other is already a
+     * member). Their statements, holds, watchers and contact are dropped, and they leave the sheet. Refused (403,
+     * nothing written) when the user is not a steward; (409) for the same person, or when either is retired.
+     */
+    @Transactional
+    public Person merge(String sheetId, String user, long id, long intoId) {
+        sheets.load(sheetId, user);
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward merges people");
+        }
+        if (id == intoId) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a person cannot be merged into themselves");
+        }
+        // locked in id order, so two merges of the same pair cannot deadlock
+        Person first = people.lockByIdAndSheetId(Math.min(id, intoId), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        Person second = people.lockByIdAndSheetId(Math.max(id, intoId), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        Person from = first.getId() == id ? first : second;
+        Person into = first.getId() == id ? second : first;
+        if (from.isRetired() || into.isRetired()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a retired person cannot be merged");
+        }
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+
+        // claims: added to the other's list after their own, in the order they were added; bound figures dropped
+        List<Claim> moved = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId());
+        for (Claim c : moved) c.reassign(into.getId(), claims.nextListed());
+        claims.saveAllAndFlush(moved);
+
+        // aliases: the merged name, then the merged aliases
+        List<PersonAlias> oldAliases = aliases.findByPersonIdOrderByIdAsc(from.getId());
+        aliases.deleteAll(oldAliases);
+        aliases.flush();
+
+        // patrons: worked out before the merged person's rows go
+        List<PersonPatron> all = patrons.findBySheetIdOrderByIdAsc(sheetId);
+        java.util.Set<List<Long>> kept = new java.util.HashSet<>();
+        for (PersonPatron pp : all) {
+            if (!pp.getPersonId().equals(from.getId()) && !pp.getPatronId().equals(from.getId())) {
+                kept.add(List.of(pp.getPersonId(), pp.getPatronId()));
+            }
+        }
+        java.util.LinkedHashSet<List<Long>> added = new java.util.LinkedHashSet<>();
+        for (PersonPatron pp : all) {
+            Long person = pp.getPersonId().equals(from.getId()) ? into.getId() : pp.getPersonId();
+            Long patron = pp.getPatronId().equals(from.getId()) ? into.getId() : pp.getPatronId();
+            if (person.equals(pp.getPersonId()) && patron.equals(pp.getPatronId())) continue;
+            List<Long> pair = List.of(person, patron);
+            if (!person.equals(patron) && !kept.contains(pair)) added.add(pair);
+        }
+        patrons.deleteAll(all.stream().filter(pp -> pp.getPersonId().equals(from.getId())
+                || pp.getPatronId().equals(from.getId())).toList());
+        patrons.flush();
+
+        // pool memberships: moved, or the share added to the other's
+        for (PoolMember m : poolMembers.findByPersonIdOrderByIdAsc(from.getId())) {
+            var theirs = poolMembers.findByPoolIdAndPersonId(m.getPoolId(), into.getId());
+            if (theirs.isPresent()) {
+                theirs.get().setShare(theirs.get().getShare().add(m.getShare()));
+                poolMembers.save(theirs.get());
+                poolMembers.delete(m);
+            } else {
+                m.setPersonId(into.getId());
+                poolMembers.save(m);
+            }
+            poolMembers.flush();
+        }
+
+        // statements and watchers dropped; holds, grades and contact go with the person
+        statements.deleteAll(statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId()));
+        statements.flush();
+        watches.deleteAll(watches.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId()));
+        watches.flush();
+        people.delete(from);
+        people.flush();
+
+        aliases.saveAndFlush(new PersonAlias(sheetId, into.getId(), from.getName()));
+        for (PersonAlias a : oldAliases) {
+            aliases.saveAndFlush(new PersonAlias(sheetId, into.getId(), a.getAlias()));
+        }
+        for (List<Long> pair : added) {
+            patrons.saveAndFlush(new PersonPatron(sheetId, pair.get(0), pair.get(1)));
+        }
+
+        events.publishEvent(PersonChanged.merged(user, from, into));
+        rollup.audit(sheetId, user, before);
+        return into;
     }
 
     /** A person's own terms: a whole number of days, or blank for none. */

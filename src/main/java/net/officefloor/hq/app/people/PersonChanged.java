@@ -38,6 +38,11 @@ public record PersonChanged(String event, String sheetId, String user, String fi
         return new PersonChanged("PERSON_ALIAS_ADDED", p.getSheetId(), user, "name=" + p.getName() + " alias=" + alias);
     }
 
+    static PersonChanged merged(String user, Person from, Person into) {
+        return new PersonChanged("PERSON_MERGED", into.getSheetId(), user,
+                "from=" + from.getName() + " into=" + into.getName());
+    }
+
     static PersonChanged watched(String user, Person p) {
         return new PersonChanged("PERSON_WATCHED", p.getSheetId(), user, "name=" + p.getName());
     }

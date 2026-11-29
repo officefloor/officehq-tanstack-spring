@@ -188,6 +188,17 @@ public class PersonController {
         return view(sheet, user, service.hold(sheet, user, id, body.from(), body.to()));
     }
 
+    /** A merge: the person on the sheet the row's person is merged into, by id. */
+    public record MergeForm(@NotNull Long intoId) {}
+
+    /** Merge the person into another (steward only): the person leaves the sheet; the other, as listed, is returned. */
+    @PostMapping("/{id}/merge")
+    public PersonView merge(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                            @Valid @RequestBody MergeForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return view(sheet, user, service.merge(sheet, user, id, body.intoId()));
+    }
+
     /** A save that raced another save of the same person: refused as edited by someone else. */
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     public ResponseEntity<Void> editedMeanwhile(ObjectOptimisticLockingFailureException e) {
