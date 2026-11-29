@@ -26,9 +26,10 @@ function PersonStatement({ sheet, personId }: { sheet: string; personId: number 
   const statements = useStatements(sheet);
   const mine = (statements.data ?? []).filter((s) => s.personId === personId);
   const last = mine.at(-1);
-  // one line per standing statement, oldest first by its date (those a merge or transfer brought over among them);
-  // the sort is stable, so statements of the same date keep the store's order
-  const lines = [...mine].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  // one line per standing statement, oldest first by when it was taken (the sheet's today then — one taken as of an
+  // earlier date goes by when it was taken, not that date; those a merge or transfer brought over among them); the
+  // sort is stable, so statements taken the same day keep the store's order
+  const lines = [...mine].sort((a, b) => (a.takenOn < b.takenOn ? -1 : a.takenOn > b.takenOn ? 1 : 0));
   const once = useSubmitOnce();
   const [asOf, setAsOf] = useState('');
   const take = useMutation({

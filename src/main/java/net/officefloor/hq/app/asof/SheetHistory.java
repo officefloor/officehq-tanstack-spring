@@ -119,6 +119,22 @@ public class SheetHistory {
         jdbc.update("update sheet set today = ? where id = ?", Date.valueOf(asOf), sheetId);
     }
 
+    /** Whether an ancestor of {@code sheetId} is left as it is now when {@code sheetId} is shown as of {@code asOf}: it
+     *  has no history of its own (its today has never moved), and it already existed when the record of
+     *  {@code sheetId} shown for that date was taken. Otherwise it is shown as it stood then like any sheet. */
+    @Transactional(readOnly = true)
+    public boolean keptAsNow(String ancestorId, String sheetId, LocalDate asOf) {
+        boolean ownPast = !jdbc.queryForList("select 1 from asof_sheet_state where sheet_id = ? limit 1", Integer.class,
+                ancestorId).isEmpty();
+        if (ownPast) return false;
+        List<java.sql.Timestamp> recorded = jdbc.queryForList(
+                "select recorded_at from asof_sheet_state where sheet_id = ? and end_of <= ? order by id desc limit 1",
+                java.sql.Timestamp.class, sheetId, Date.valueOf(asOf));
+        List<java.sql.Timestamp> created = jdbc.queryForList("select created_at from sheet where id = ?",
+                java.sql.Timestamp.class, ancestorId);
+        return !recorded.isEmpty() && !created.isEmpty() && !created.get(0).after(recorded.get(0));
+    }
+
     /** Whether {@code asOf} is before the sheet's today (a sheet never loaded has no past). */
     @Transactional(readOnly = true)
     public boolean isPast(String sheetId, LocalDate asOf) {

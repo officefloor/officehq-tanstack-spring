@@ -272,6 +272,16 @@ public class SettingController {
         return service.roles(sheet).stream().map(RoleView::of).toList();
     }
 
+    /** The signed-in user's role on the sheet: clerk, steward or viewer (a steward while a delegation covers the sheet's
+     *  today). As of a date, the role they had then. */
+    public record MyRoleView(String role) {}
+
+    @GetMapping("/my-role")
+    public MyRoleView myRole(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return new MyRoleView(service.roleOf(sheet, user).label());
+    }
+
     @PutMapping("/roles")
     public RoleView setRole(@PathVariable @Pattern(regexp = ID) String sheet, @Valid @RequestBody RoleForm body,
                             HttpSession session) {

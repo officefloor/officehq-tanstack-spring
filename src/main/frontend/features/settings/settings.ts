@@ -82,6 +82,18 @@ export function useRoles(sheet: string) {
   });
 }
 
+export const myRoleKey = (sheet: string) => ['sheet', sheet, 'my-role'] as const;
+
+/** The signed-in user's role on the sheet (a steward while a delegation covers its today); as of the screen's as-of
+ *  date, the role they had then. */
+export function useMyRole(sheet: string) {
+  const live = useLiveReads();
+  return useQuery({
+    queryKey: liveKey(myRoleKey(sheet), live),
+    queryFn: () => getJson<{ role: string }>(`/api/sheets/${encodeURIComponent(sheet)}/my-role`, live),
+  });
+}
+
 /** A clerk limit the form accepts: blank (no limit) or an amount with up to two decimals. */
 export const LIMIT = /^(\d{1,10}(\.\d{1,2})?)?$/;
 

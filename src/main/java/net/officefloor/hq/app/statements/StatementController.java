@@ -24,11 +24,11 @@ public class StatementController {
 
     /** A statement as the screen shows it: its date — the date it was taken as of, else the sheet's today when taken (YYYY-MM-DD), the due-total then with two
      *  decimals (null: n/a) and how many claims counted. */
-    public record StatementView(long id, long personId, String date, String dueTotal, int claims) {
+    public record StatementView(long id, long personId, String date, String dueTotal, int claims, String takenOn) {
         static StatementView of(Statement s) {
             return new StatementView(s.getId(), s.getPersonId(), s.getStatementDate().toString(),
                     s.getDueTotal() == null ? null : s.getDueTotal().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    s.getClaimCount());
+                    s.getClaimCount(), s.getTakenOn().toString());
         }
     }
 
