@@ -55,11 +55,15 @@ public class ClaimController {
         }
     }
 
-    /** A claim, its amount with two decimals and its date as YYYY-MM-DD. */
-    public record ClaimView(Long id, Long personId, String amount, String date, String note) {
+    /** A status change, made by the signed-in user. */
+    public record StatusRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
+    /** A claim, its amount with two decimals, its date as YYYY-MM-DD and its status. */
+    public record ClaimView(Long id, Long personId, String amount, String date, String note, String status) {
         static ClaimView of(Claim claim) {
             return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
-                    claim.getDate().toString(), claim.getNote());
+                    claim.getDate().toString(), claim.getNote(), claim.getStatus().name());
         }
     }
 
@@ -88,5 +92,26 @@ public class ClaimController {
             @Valid @RequestBody ClaimRequest request) {
         return ClaimView.of(service.update(sheetId.trim(), request.user(), id, request.amountValue(),
                 request.dateValue(), request.noteValue()));
+    }
+
+    /** Open a DRAFT claim. */
+    @PostMapping("/claims/{id}/open")
+    public ClaimView open(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody StatusRequest request) {
+        return ClaimView.of(service.changeStatus(sheetId.trim(), request.user(), id, ClaimStatus.OPEN));
+    }
+
+    /** Settle an OPEN claim. */
+    @PostMapping("/claims/{id}/settle")
+    public ClaimView settle(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody StatusRequest request) {
+        return ClaimView.of(service.changeStatus(sheetId.trim(), request.user(), id, ClaimStatus.SETTLED));
+    }
+
+    /** Void a DRAFT or OPEN claim. */
+    @PostMapping("/claims/{id}/void")
+    public ClaimView voidClaim(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody StatusRequest request) {
+        return ClaimView.of(service.changeStatus(sheetId.trim(), request.user(), id, ClaimStatus.VOID));
     }
 }

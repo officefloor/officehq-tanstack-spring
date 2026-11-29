@@ -2,8 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getJson, postJson, putJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 
-/** A claim: its amount with two decimals ("10.00"), its date (YYYY-MM-DD) and its note. */
-export type Claim = { id: number; personId: number; amount: string; date: string; note: string };
+/** A claim's status: DRAFT -> OPEN -> SETTLED, and DRAFT or OPEN -> VOID. */
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+/** A status change a claim's buttons ask for. */
+export type ClaimAction = 'open' | 'settle' | 'void';
+
+/** A claim: its amount with two decimals ("10.00"), its date (YYYY-MM-DD), its note and its status. */
+export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus };
 export type ClaimFields = { amount: string; date: string; note: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */
@@ -34,14 +39,29 @@ export function useSaveClaim(sheet: string, personId: number) {
   });
 }
 
+/** Change a claim's status; the server refuses a change its current status does not allow. */
+export function useClaimAction(sheet: string, id: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (action: ClaimAction) => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/${action}`, { user }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+}
+
+/** Whether a claim counts toward claimed, due-total and every total: only OPEN and SETTLED ones do. */
+export function counts(claim: Claim): boolean {
+  return claim.status === 'OPEN' || claim.status === 'SETTLED';
+}
+
 /** An amount of two decimals ("13.50") as whole cents, so sums are exact. */
 function cents(amount: string): number {
   const [whole, frac = ''] = amount.split('.');
   return Number(whole) * 100 + Number((frac + '00').slice(0, 2));
 }
 
-/** The sum of the claims' amounts, with two decimals. */
+/** The sum of the counting (OPEN and SETTLED) claims' amounts, with two decimals. */
 export function claimed(claims: Claim[]): string {
-  const total = claims.reduce((sum, c) => sum + cents(c.amount), 0);
+  const total = claims.filter(counts).reduce((sum, c) => sum + cents(c.amount), 0);
   return `${Math.floor(total / 100)}.${String(total % 100).padStart(2, '0')}`;
 }

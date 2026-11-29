@@ -60,6 +60,25 @@ public class ClaimService {
         return claim;
     }
 
+    /** Change a claim's status; refused (writing nothing) when its current status does not allow it. */
+    @Transactional
+    public Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        claim.changeStatus(next);
+        claims.flush();
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        String event = switch (next) {
+            case OPEN -> "CLAIM_OPENED";
+            case SETTLED -> "CLAIM_SETTLED";
+            case VOID -> "CLAIM_VOIDED";
+            case DRAFT -> throw new IllegalStateException();
+        };
+        auditClaim(event, user, person, claim);
+        return claim;
+    }
+
     /** Records a claim change: the person's name, the amount with two decimals and the date. */
     private void auditClaim(String event, String user, Person person, Claim claim) {
         audit.change(event, claim.getSheetId(), user, "person=" + person.getName(),

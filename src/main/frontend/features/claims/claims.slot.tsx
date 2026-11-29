@@ -3,8 +3,71 @@ import { PersonRow } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { type Person, usePeople } from '../people/people';
 import { due, dueOf, fromHundredths, hundredths, type Rate, rateOf, useRates } from '../rates/rates';
-import { type Claim, claimed, useClaims } from './claims';
+import { HttpError } from '../../api/http';
+import { type Claim, type ClaimAction, claimed, useClaimAction, useClaims } from './claims';
 import { ClaimForm } from './ClaimForm';
+
+/** A claim's row: its fields, its due, its status and the buttons that change it. */
+function ClaimRow({
+  sheet,
+  claim: c,
+  pct,
+  editing,
+  onEdit,
+  onCancel,
+}: {
+  sheet: string;
+  claim: Claim;
+  pct: string | undefined;
+  editing: boolean;
+  onEdit: () => void;
+  onCancel: () => void;
+}) {
+  const action = useClaimAction(sheet, c.id);
+  const act = (a: ClaimAction) => {
+    action.reset();
+    action.mutate(a);
+  };
+  return (
+    <tr data-testid={`claim-row-${c.id}`}>
+      <td data-testid="claim-amount">{c.amount}</td>
+      <td data-testid="claim-date">{c.date}</td>
+      <td data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</td>
+      <td>
+        Due <span data-testid="claim-due">{due(c.amount, pct)}</span>
+      </td>
+      <td data-testid="claim-status">{c.status}</td>
+      <td>
+        {editing ? (
+          <button type="button" data-testid="claim-cancel" onClick={() => { action.reset(); onCancel(); }}>
+            Cancel
+          </button>
+        ) : (
+          <button type="button" data-testid="claim-edit" onClick={() => { action.reset(); onEdit(); }}>
+            Edit
+          </button>
+        )}{' '}
+        {/* always offered: a change the status does not allow is refused with the claim's error */}
+        <button type="button" data-testid="claim-open" disabled={action.isPending} onClick={() => act('open')}>
+          Open
+        </button>{' '}
+        <button type="button" data-testid="claim-settle" disabled={action.isPending} onClick={() => act('settle')}>
+          Settle
+        </button>{' '}
+        <button type="button" data-testid="claim-void" disabled={action.isPending} onClick={() => act('void')}>
+          Void
+        </button>
+        {action.isError && (
+          <p data-testid="claim-error">
+            {action.error instanceof HttpError && action.error.status === 409
+              ? `A ${c.status} claim cannot be changed that way.`
+              : 'Could not change the claim.'}
+          </p>
+        )}
+      </td>
+    </tr>
+  );
+}
 
 /** A person's claims: what they have claimed, their claims newest first, and the claim form. */
 function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) {
@@ -36,25 +99,15 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         <table data-testid="claims-list">
           <tbody>
             {mine.map((c) => (
-              <tr key={c.id} data-testid={`claim-row-${c.id}`}>
-                <td data-testid="claim-amount">{c.amount}</td>
-                <td data-testid="claim-date">{c.date}</td>
-                <td data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</td>
-                <td>
-                  Due <span data-testid="claim-due">{due(c.amount, pct)}</span>
-                </td>
-                <td>
-                  {editing?.id === c.id ? (
-                    <button type="button" data-testid="claim-cancel" onClick={() => setEditing(undefined)}>
-                      Cancel
-                    </button>
-                  ) : (
-                    <button type="button" data-testid="claim-edit" onClick={() => setEditing(c.id)}>
-                      Edit
-                    </button>
-                  )}
-                </td>
-              </tr>
+              <ClaimRow
+                key={c.id}
+                sheet={sheet}
+                claim={c}
+                pct={pct}
+                editing={editing?.id === c.id}
+                onEdit={() => setEditing(c.id)}
+                onCancel={() => setEditing(undefined)}
+              />
             ))}
           </tbody>
         </table>
