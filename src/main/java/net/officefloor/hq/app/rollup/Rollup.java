@@ -146,6 +146,13 @@ public class Rollup {
         return f != null && !NA.equals(f.dueTotal()) && new BigDecimal(f.dueTotal()).compareTo(threshold) > 0;
     }
 
+    /** Publish the TOTALS line: the sheet's totals as they stand now, whether or not they moved. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void auditTotals(String sheetId, String user) {
+        Snapshot now = snapshot(sheetId);
+        events.publishEvent(new TotalsChanged(sheetId, user, now.claimedTotal(), now.dueTotal(), now.overdueTotal()));
+    }
+
     /** Publish a ROLLUP line for every person, in list order, then the TOTALS line: the sheet's figures as they stand
      *  now, whether or not anything moved (a sheet made whole at once, as a clone is). */
     @Transactional(propagation = Propagation.MANDATORY)

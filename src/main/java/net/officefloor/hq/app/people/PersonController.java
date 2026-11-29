@@ -298,6 +298,16 @@ public class PersonController {
         return ResponseEntity.noContent().build();
     }
 
+    /** Undo the transfer that brought the person here (steward only, on the sheet-today they arrived): the person is
+     *  transferred back to the sheet they came from and leaves this sheet. */
+    @PostMapping("/{id}/transfer-undo")
+    public ResponseEntity<Void> transferUndo(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                                             HttpSession session) {
+        String user = CurrentUser.require(session);
+        transfers.undo(sheet, user, id);
+        return ResponseEntity.noContent().build();
+    }
+
     /** A save that raced another save of the same person: refused as edited by someone else. */
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     public ResponseEntity<Void> editedMeanwhile(ObjectOptimisticLockingFailureException e) {

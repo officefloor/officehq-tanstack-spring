@@ -68,6 +68,11 @@ public record PersonChanged(String event, String sheetId, String user, String fi
         return new PersonChanged("PERSON_TRANSFERRED", sheetId, user, "name=" + name + " from=" + from);
     }
 
+    /** Written on the sheet the person was transferred back from, as their transfer there is undone. */
+    static PersonChanged transferUndone(String user, String sheetId, String name, String to) {
+        return new PersonChanged("PERSON_TRANSFER_UNDONE", sheetId, user, "name=" + name + " to=" + to);
+    }
+
     static PersonChanged watched(String user, Person p) {
         return new PersonChanged("PERSON_WATCHED", p.getSheetId(), user, "name=" + p.getName());
     }

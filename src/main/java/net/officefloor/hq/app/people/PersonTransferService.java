@@ -99,6 +99,11 @@ public class PersonTransferService {
      *  as a merge does; refused (409) when that matches more than one person there, or a retired one. */
     @Transactional
     public void transfer(String sheetId, String user, long id, String toSheet) {
+        move(sheetId, user, id, toSheet);
+    }
+
+    /** The transfer; true when the person arrived as themselves (not merged on arrival). */
+    private boolean move(String sheetId, String user, long id, String toSheet) {
         sheets.load(sheetId, user);
         if (settings.roleOf(sheetId, user) != Role.STEWARD) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward transfers a person");
@@ -164,9 +169,15 @@ public class PersonTransferService {
         poolMembers.flush();
         if (into != null) {
             statements.handOver(sheetId, person.getId(), to, into.getId());
+            statements.dropAway(person.getId(), null);
         } else {
-            statements.deleteAll(statements.findBySheetIdAndPersonIdOrderByPlaceAscIdAsc(sheetId, person.getId()));
-            statements.flush();
+            // left behind (not listed) so that undoing the transfer brings them back; any left on a sheet before
+            // that is not where they are going are dropped
+            statements.dropAway(person.getId(), to);
+            List<net.officefloor.hq.app.statements.Statement> left =
+                    statements.findBySheetIdAndPersonIdOrderByPlaceAscIdAsc(sheetId, person.getId());
+            left.forEach(s -> s.setAway(true));
+            statements.saveAllAndFlush(left);
         }
         watches.deleteAll(watches.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, person.getId()));
         watches.flush();
@@ -229,14 +240,14 @@ public class PersonTransferService {
             // the person and their aliases
             theirAliases.forEach(a -> a.transferTo(to));
             aliases.saveAllAndFlush(theirAliases);
-            person.transferTo(to, people.nextPosition(to));
+            person.transferTo(to, people.nextPosition(to), sheets.today(to));
             Person saved = people.saveAndFlush(person);
 
             events.publishEvent(PersonChanged.transferredOut(user, sheetId, saved, to));
             rollup.audit(sheetId, user, beforeHere);
             events.publishEvent(PersonChanged.transferredIn(user, saved, sheetId));
             rollup.audit(to, user, beforeThere);
-            return;
+            return true;
         }
 
         // merged on arrival, exactly as a merge: the claims go after the other's own in the order they were added,
@@ -257,6 +268,32 @@ public class PersonTransferService {
         events.publishEvent(PersonChanged.arrived(user, to, name, sheetId));
         events.publishEvent(PersonChanged.merged(user, person, into));
         rollup.audit(to, user, beforeThere);
+        return false;
+    }
+
+    /** Undo the transfer that brought the person to this sheet: a steward, on the same sheet-today they arrived,
+     *  transfers them back to the sheet they came from, exactly as a transfer does, and this sheet then writes
+     *  PERSON_TRANSFER_UNDONE (and its totals). Refused (403) for anyone but a steward; (409) for a person who did not
+     *  arrive by transfer, or any later day. Nothing is written when refused. */
+    @Transactional
+    public void undo(String sheetId, String user, long id) {
+        sheets.load(sheetId, user);
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward undoes a transfer");
+        }
+        Person person = people.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        String from = person.getOriginSheet();
+        if (from == null || person.getOriginOn() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the person did not arrive by transfer");
+        }
+        if (!person.getOriginOn().equals(sheets.today(sheetId))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a transfer is undone only on the day it arrived");
+        }
+        String name = person.getName();
+        if (move(sheetId, user, id, from)) statements.bringBack(from, id);
+        events.publishEvent(PersonChanged.transferUndone(user, sheetId, name, from));
+        rollup.auditTotals(sheetId, user);
     }
 
     /** Whether another sheet of {@code sheetId}'s tree uses the name as a name or alias of anyone but the person

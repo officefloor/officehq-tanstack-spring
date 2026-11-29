@@ -46,6 +46,11 @@ public class Statement {
     @Column(name = "place", nullable = false)
     private long place;
 
+    /** Left behind on the sheet its person was transferred from: not listed, kept so undoing that transfer brings it
+     *  back. */
+    @Column(name = "away", nullable = false)
+    private boolean away;
+
     protected Statement() {}
 
     public Statement(String sheetId, Long personId, LocalDate takenOn, BigDecimal dueTotal, int claimCount, String takenBy) {
@@ -72,6 +77,8 @@ public class Statement {
     public String getTakenBy() { return takenBy; }
     public LocalDate getAsOf() { return asOf; }
     public long getPlace() { return place; }
+    public boolean isAway() { return away; }
+    public void setAway(boolean away) { this.away = away; }
 
     /** Hand the statement to {@code personId} on {@code sheetId} (a merge, or a merge on arrival), at {@code place}. */
     public void moveTo(String sheetId, Long personId, long place) {

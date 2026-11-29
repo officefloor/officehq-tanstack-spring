@@ -27,6 +27,17 @@ function PersonTransfer({ sheet, personId }: { sheet: string; personId: number }
     },
   });
   const rowActionTaken = usePersonRowAction(sheet, personId, transfer.reset);
+  // A steward undoes the transfer that brought the person here, on the same sheet-today they arrived: they are
+  // transferred back to the sheet they came from. Anyone else, any later day, or a person who did not arrive by
+  // transfer is refused with the row's error.
+  const undo = useMutation({
+    mutationFn: () =>
+      postJson<void>(`/api/sheets/${encodeURIComponent(sheet)}/people/${personId}/transfer-undo`, {}),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['sheet', sheet] });
+    },
+  });
+  const undoActionTaken = usePersonRowAction(sheet, personId, undo.reset);
 
   return (
     <td>
@@ -37,6 +48,7 @@ function PersonTransfer({ sheet, personId }: { sheet: string; personId: number }
         onChange={(e) => {
           setTo(e.target.value);
           transfer.reset();
+          undo.reset();
         }}
       />
       <button
@@ -46,6 +58,7 @@ function PersonTransfer({ sheet, personId }: { sheet: string; personId: number }
         onClick={() =>
           once(() => {
             transfer.reset();
+            undo.reset();
             rowActionTaken();
             return transfer.mutateAsync(to.trim());
           })
@@ -53,6 +66,25 @@ function PersonTransfer({ sheet, personId }: { sheet: string; personId: number }
       >
         Transfer
       </button>
+      <button
+        type="button"
+        data-testid="person-transfer-undo"
+        disabled={undo.isPending}
+        onClick={() =>
+          once(() => {
+            undo.reset();
+            undoActionTaken();
+            return undo.mutateAsync();
+          })
+        }
+      >
+        Undo transfer
+      </button>
+      {undo.isError && (
+        <span data-testid="person-error" role="alert">
+          {' '}Only a steward may undo the transfer that brought this person here, on the same day they arrived.
+        </span>
+      )}
       {transfer.isError && (
         <span data-testid="person-error" role="alert">
           {' '}Only a steward may transfer a person who is not retired, to another sheet where none of their names is

@@ -494,6 +494,7 @@ public class PersonService {
         statements.handOver(sheetId, from.getId(), sheetId, into.getId());
         watches.deleteAll(watches.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId()));
         watches.flush();
+        statements.dropAway(from.getId(), null);
         people.delete(from);
         people.flush();
 

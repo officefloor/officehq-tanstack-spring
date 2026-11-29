@@ -81,6 +81,10 @@ public class Person {
     @Column(name = "origin_sheet")
     private String originSheet;
 
+    /** The sheet's today on which the person arrived by that transfer; null: none. */
+    @Column(name = "origin_on")
+    private LocalDate originOn;
+
     /** Raised by the store on every saved change (optimistic locking). */
     @Version
     @Column(name = "version", nullable = false)
@@ -182,6 +186,8 @@ public class Person {
     public String getContact() { return contact; }
     /** The sheet the person was transferred from; null: they were not transferred here. */
     public String getOriginSheet() { return originSheet; }
+    /** The sheet's today on which the person arrived by transfer; null: they were not transferred here. */
+    public LocalDate getOriginOn() { return originOn; }
     public void setContact(String contact) { this.contact = contact; }
     /** The person's tags, sorted; empty when none. */
     public List<String> getTags() {
@@ -201,8 +207,9 @@ public class Person {
     }
     public void setRetiredFrom(LocalDate retiredFrom) { this.retiredFrom = retiredFrom; }
     /** Move the person to {@code sheetId}, keeping their grades, terms and contact; their holds are dropped. */
-    void transferTo(String sheetId, long position) {
+    void transferTo(String sheetId, long position, LocalDate on) {
         this.originSheet = this.sheetId;
+        this.originOn = on;
         this.sheetId = sheetId;
         this.position = position;
         this.holds.clear();
