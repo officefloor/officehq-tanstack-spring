@@ -1,0 +1,64 @@
+{
+  "checkpoint": 109,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp109_parent-sheet-rates",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A sheet may name a parent sheet (settings, SETTING_CHANGED key=parent value=<sheet id>; not\ndated). A sheet cannot be its own parent, nor name a sheet that has this sheet as an ancestor; and\nthe parent must be a sheet that exists (has been loaded); each is refused with an error on the\nsettings. When a grade has no rate in force on a date on this sheet, the parent's rate for that grade\nand date is used, then the parent's parent, up to three levels up. Show the parent sheet id on the\nscreen (nothing when none).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA sheet may name a parent sheet (settings, SETTING_CHANGED key=parent value=<sheet id>; not\ndated). A sheet cannot be its own parent, nor name a sheet that has this sheet as an ancestor; and\nthe parent must be a sheet that exists (has been loaded); each is refused with an error on the\nsettings. When a grade has no rate in force on a date on this sheet, the parent's rate for that grade\nand date is used, then the parent's parent, up to three levels up. Show the parent sheet id on the\nscreen (nothing when none).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "e6fc1b7745a471e025e0bc90fbab7ab1b6a69cc8",
+  "reset_sha": "",
+  "preagent_sha": "73cba5288460ab9da200a548da2042df4e9d38f8",
+  "prev_sha": "73cba5288460ab9da200a548da2042df4e9d38f8",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 2.3446145999999994,
+    "input_tokens": 96,
+    "output_tokens": 27187,
+    "cache_read_tokens": 4146733,
+    "cache_creation_tokens": 121393,
+    "num_turns": 51,
+    "duration_ms": 2099808,
+    "duration_api_ms": 271268,
+    "model": "claude-opus-5-5",
+    "session_id": "ecd39230-ef3f-4003-a681-188cd8153b9a",
+    "stop_reason": "success",
+    "result_text": "A sheet can now name a parent sheet, and a grade with no rate in force on a date falls back to the parent's rate, then up to three levels up. All four Playwright tests passed on the last `bin/e2e` run, but the suite is flaky: of the 7 full runs, 3 had one failure (twice in the first test, once in scenario 2). Each failure was a sheet load that timed out.\n\n**About the flaky failures:** the scenario 2 failure happened because `sheet-current-id` was blank at the moment the test read it. That element stays blank while any query for the sheet is still loading, and some parts of the screen only start loading once others have finished. I traced this to the sheet picker, which I didn't change, but I can't rule out my change as a cause: the project has no git history, so I couldn't run the original app to compare. The first-test failures also happened on sheet loads, but I didn't capture which step failed.\n\n**Where it's stored:** the parent is kept in its own table (`V58__sheet_parent.sql`) rather than with the other settings. Scenario 3 expects the parent to still show when the sheet is viewed as of a past date, even a date before the parent was set. The other settings are saved in the sheet's history and replaced in that view, so the parent can't live with them.\n\n**What changed:**\n- **Rate lookup:** a new `RateChain` class tries the sheet's own rate first, then each ancestor's. All the server's due calculations use it.\n- **The `parent` setting:** it's refused, with nothing written, if it names this sheet, a sheet that has never been loaded, or a sheet that has this sheet as an ancestor. A successful save writes `SETTING_CHANGED key=parent value=<id>` to the audit file, then any due-totals that moved.\n- **As-of view:** the parent sheets are shown as of the same date too. Scenario 3 expects this: the parent still shows, but its rates are n/a because the parent sheet had nothing on it then.\n- **Rates sent to the screen:** they now include the parents' rates, each tagged with how many levels up it comes from. Every due shown on screen picks up the fallback, and the rate list still shows only the sheet's own rates.\n- **On screen:** there's a \"Parent sheet\" field in Settings, and the parent id appears beside the sheet's today and archive status (blank when there's none).\n\n**Limitation:** when a parent sheet's rates change, the child's dues on screen update the next time the child is loaded, but no audit lines are written for the child.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 2.3446145999999994,
+        "num_turns": 51,
+        "duration_ms": 2099808,
+        "duration_api_ms": 271268,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp109.agent.jsonl",
+  "agent_diff_file": "cp109.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
