@@ -1,0 +1,64 @@
+{
+  "checkpoint": 3,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp03_people",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Keep a list of people on the sheet. Each has a name (required; an empty name is refused with an\nerror on the form) and a grade, one of A, B or C. People are added through a form, and an\nexisting person can be edited through the same form (opening a person's editor fills the form\nwith their values). Show all the people in the order they were added, each with their name and\ngrade.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nKeep a list of people on the sheet. Each has a name (required; an empty name is refused with an\nerror on the form) and a grade, one of A, B or C. People are added through a form, and an\nexisting person can be edited through the same form (opening a person's editor fills the form\nwith their values). Show all the people in the order they were added, each with their name and\ngrade.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "f7d1ebfed030ed70942f71bf56707a727542d6ca",
+  "reset_sha": "",
+  "preagent_sha": "1dee7009591c733553b4fb0b84ce09afda0bc9ed",
+  "prev_sha": "1dee7009591c733553b4fb0b84ce09afda0bc9ed",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5821337999999999,
+    "input_tokens": 20,
+    "output_tokens": 8331,
+    "cache_read_tokens": 336089,
+    "cache_creation_tokens": 43527,
+    "num_turns": 11,
+    "duration_ms": 159632,
+    "duration_api_ms": 69329,
+    "model": "claude-opus-5-5",
+    "session_id": "c2ddfa78-b90d-42d8-8fee-7822ac68ccb8",
+    "stop_reason": "success",
+    "result_text": "I've added the list of people to the sheet. `bin/e2e` passes and the TypeScript typecheck is clean.\n\n**Server (Spring)**\n- **Storage:** a new migration, `V3__people.sql`, adds a `person` table with an id, the sheet id, a name and a grade. People are listed in id order, which is the order they were added.\n- **Code:** the new package `net.officefloor.hq.app.person` holds the entity, repository, service and controller.\n- **Endpoints:** `GET /api/sheets/{sheetId}/people` lists them, `POST` adds one and `PUT /{id}` saves an edit.\n- **Validation:** a blank name is refused, and the grade must be A, B or C. A refusal returns a 400 and writes nothing.\n- **Names are saved exactly as typed.** `\" ada \"` keeps its spaces, as the test expects.\n\n**Front end**\n- **Where it shows:** I added a new slot region, `sheet.body`, that appears once a sheet is loaded. The people section fills it from `features/people/people.slot.tsx`.\n- **The form:** one form with `person-form-name`, a grade select (`person-form-grade`), `person-form-submit` and `person-form-error` both adds and edits.\n- **Errors:** an empty name is caught in the browser before anything is sent. The error clears as soon as the form is changed or submitted again.\n- **Editing:** the `person-edit-<id>` button opens that person's editor and fills the form with their values. Which person is being edited is kept in the URL (`editPerson`), following the app's conventions. While editing, a cancel button (`person-form-cancel`) appears.\n- **Rows:** each person shows as `person-row-<id>` with their name (`person-name`) and grade (`person-grade`), in the order they were added.\n\nAdding or editing a person writes no audit records, because the spec doesn't expect any.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5821337999999999,
+        "num_turns": 11,
+        "duration_ms": 159632,
+        "duration_api_ms": 69329,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp03.agent.jsonl",
+  "agent_diff_file": "cp03.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
