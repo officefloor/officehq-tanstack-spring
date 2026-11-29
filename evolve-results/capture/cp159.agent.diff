@@ -1,0 +1,82 @@
+diff --git a/src/main/frontend/features/periods/periods.ts b/src/main/frontend/features/periods/periods.ts
+index 45ccbeab..88e90555 100644
+--- a/src/main/frontend/features/periods/periods.ts
++++ b/src/main/frontend/features/periods/periods.ts
+@@ -76,6 +76,25 @@ export function personPeriodDue(p: Period, person: Person, claims: Claim[], rate
+     .reduce((s, c) => s + (claimDue(c, grades, rates, floor, late) ?? 0n), 0n);
+ }
+ 
++/** A person's carried figure for a period, in hundredths: the due figures (as shown now) of their claims that belong
++ *  (by due-by) to a period ending before this one starts, that count at the end of this period's last day
++ *  ({@link countsInPeriod}) and were then still OPEN or PENDING ({@link statusAt}), added up (an n/a figure adding
++ *  nothing). */
++export function personPeriodCarried(p: Period, periods: Period[], person: Person, claims: Claim[],
++                                    rates: Rate[] | undefined, floor: OnDate, late: Late): bigint {
++  const held = heldOf(person);
++  const grades = gradesOf(person);
++  return claims
++    .filter((c) => {
++      if (c.personId !== person.id) return false;
++      const home = periodOf(periods, c.dueBy);
++      if (!home || home.to >= p.from) return false;
++      const status = statusAt(c, p.to);
++      return (status === 'OPEN' || status === 'PENDING') && countsInPeriod(c, p, held);
++    })
++    .reduce((s, c) => s + (claimDue(c, grades, rates, floor, late) ?? 0n), 0n);
++}
++
+ /** A period's due-total as shown: the sum of the people's due-totals for it ({@link personPeriodDue}). */
+ export function periodDueTotal(p: Period, claims: Claim[], people: Person[] | undefined, rates: Rate[] | undefined,
+                                floor: OnDate, late: Late): string {
+diff --git a/src/main/frontend/features/periods/personPeriods.slot.tsx b/src/main/frontend/features/periods/personPeriods.slot.tsx
+index 58e96a7f..134c80cb 100644
+--- a/src/main/frontend/features/periods/personPeriods.slot.tsx
++++ b/src/main/frontend/features/periods/personPeriods.slot.tsx
+@@ -1,19 +1,24 @@
++import { Fragment } from 'react';
+ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+ import { useClaims } from '../claims/claims';
+ import { usePeople } from '../people/people';
+ import { format, useRates } from '../rates/rates';
+ import { useFloor, useLate } from '../settings/settings';
+-import { personPeriodDue, usePeriods } from './periods';
++import { personPeriodCarried, personPeriodDue, usePeriods } from './periods';
+ import { useFigures } from '../locale/locale';
+ 
+ // One column per period of the sheet: the person's due-total for it — the due of their counted claims dated in it,
+-// or once the period is closed the figure fixed for them then (0.00 for a person added after).
++// or once the period is closed the figure fixed for them then (0.00 for a person added after); and beside it the
++// figure carried into it — their still OPEN or PENDING claims belonging to earlier periods.
+ function PeriodHeads({ sheet }: { sheet: string }) {
+   const periods = usePeriods(sheet);
+   return (
+     <>
+       {(periods.data ?? []).map((p) => (
+-        <th key={p.id}>{p.name} due</th>
++        <Fragment key={p.id}>
++          <th>{p.name} due</th>
++          <th>{p.name} carried</th>
++        </Fragment>
+       ))}
+     </>
+   );
+@@ -31,9 +36,16 @@ function PersonPeriods({ sheet, personId }: { sheet: string; personId: number })
+   return (
+     <>
+       {(periods.data ?? []).map((p) => (
+-        <td key={p.id} data-testid={`person-period-${p.name}-due-total`}>
+-          {person ? fig(format(personPeriodDue(p, person, claims.data ?? [], rates.data, floor, late))) : ''}
+-        </td>
++        <Fragment key={p.id}>
++          <td data-testid={`person-period-${p.name}-due-total`}>
++            {person ? fig(format(personPeriodDue(p, person, claims.data ?? [], rates.data, floor, late))) : ''}
++          </td>
++          <td data-testid={`person-period-${p.name}-carried`}>
++            {person
++              ? fig(format(personPeriodCarried(p, periods.data ?? [], person, claims.data ?? [], rates.data, floor, late)))
++              : ''}
++          </td>
++        </Fragment>
+       ))}
+     </>
+   );

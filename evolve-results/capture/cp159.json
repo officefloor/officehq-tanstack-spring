@@ -1,0 +1,64 @@
+{
+  "checkpoint": 159,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp159_carried-figures",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Each person's row shows, for every period, a carried figure: the due of their claims that count\nwhich belong to a period ending before this period starts and were still OPEN or\nPENDING at the end of this period (by the status log, as the period figures count). A period with\nnothing carried shows 0.00.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nEach person's row shows, for every period, a carried figure: the due of their claims that count\nwhich belong to a period ending before this period starts and were still OPEN or\nPENDING at the end of this period (by the status log, as the period figures count). A period with\nnothing carried shows 0.00.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "af9974cdb0c4922c30568d63a02f0c5c403bb3e9",
+  "reset_sha": "",
+  "preagent_sha": "28385dd3939f54604fd32addcda07dcffe032cf0",
+  "prev_sha": "28385dd3939f54604fd32addcda07dcffe032cf0",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5748232,
+    "input_tokens": 8,
+    "output_tokens": 871,
+    "cache_read_tokens": 144588,
+    "cache_creation_tokens": 1007,
+    "num_turns": 3,
+    "duration_ms": 14523,
+    "duration_api_ms": 96119,
+    "model": "claude-opus-5-5",
+    "session_id": "dcc18d73-fb7c-4393-82e1-2bf09fde90bf",
+    "stop_reason": "success",
+    "result_text": "Each person's row now shows a carried figure for every period, and all 4 acceptance tests pass.\n\n**What changed** (front end only; no database or server changes were needed):\n- **`src/main/frontend/features/periods/periods.ts`**: a new function, `personPeriodCarried`, works out the figure. It adds up the due of a person's claims that meet all of these:\n  - the claim belongs to an earlier period, judged by its due-by date like the existing period figures, and that period ends before this one starts;\n  - its status at the end of this period, read from the status log, was OPEN or PENDING;\n  - it counts under the same rules as the period due figures, so a held person's open claims are left out.\n\n  If nothing is carried, it shows 0.00.\n- **`src/main/frontend/features/periods/personPeriods.slot.tsx`**: each period now has a \"carried\" column next to its \"due\" column, with the test id `person-period-<name>-carried`.\n\n**Choices you may want to check:**\n- **Amount used:** the carried figure uses each claim's due as the app shows it now. A later rate change is reflected, while a settled claim keeps the due fixed when it was settled. The test's expected values (for example 5.00 and 4.00 after the rate change) confirm this.\n- **Claims outside any period:** a claim whose due-by date isn't in any period is never carried.\n- **Closed periods:** the carried figure is always worked out from the current data, even for a closed period. Unlike the period's due figure, it is not fixed when the period closes.\n\nOn the first run the Java server crashed while starting, a fault inside Java itself rather than in my code. I deleted the crash files it left in the project folder (`hs_err_pid1902284.log` and a core dump) and ran the tests again, and that run passed.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5748232,
+        "num_turns": 3,
+        "duration_ms": 14523,
+        "duration_api_ms": 96119,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp159.agent.jsonl",
+  "agent_diff_file": "cp159.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
