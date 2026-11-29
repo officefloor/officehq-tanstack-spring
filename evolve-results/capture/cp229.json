@@ -1,0 +1,64 @@
+{
+  "checkpoint": 229,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp229_grades-editable",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Grades can be added (an entry and a button; GRADE_ADDED grade=<grade>): a code of one to three\ncapital letters not yet a grade; anything else is refused. A new grade appears in every grade\nselect, the summary, the rates and the rate calendar.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nGrades can be added (an entry and a button; GRADE_ADDED grade=<grade>): a code of one to three\ncapital letters not yet a grade; anything else is refused. A new grade appears in every grade\nselect, the summary, the rates and the rate calendar.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "897aab4c6e4bdcebdef1aa40035ea79ad3da91eb",
+  "reset_sha": "",
+  "preagent_sha": "2100a176595b403e37442da9f287e280eee8c759",
+  "prev_sha": "2100a176595b403e37442da9f287e280eee8c759",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 2.5782976000000004,
+    "input_tokens": 106,
+    "output_tokens": 32041,
+    "cache_read_tokens": 4640188,
+    "cache_creation_tokens": 126127,
+    "num_turns": 54,
+    "duration_ms": 931810,
+    "duration_api_ms": 309270,
+    "model": "claude-opus-5-5",
+    "session_id": "1d4418df-4c2d-4a33-9d44-836bc9c0a362",
+    "stop_reason": "success",
+    "result_text": "You can now add grades, and all 4 Playwright tests pass with `bin/e2e`.\n\n**What it does:** the Grades panel has a code entry (`grade-add-code`) and an Add grade button (`grade-add`). The code is trimmed and must be one to three capital letters that isn't already a grade on the sheet. Anything else (a repeat, lowercase, four letters, `E1`) shows `grade-error` and writes nothing. A successful add writes `GRADE_ADDED sheet=<id> by=<user> grade=<code>` to the audit file. Grades are kept per sheet: every sheet has A, B and C, plus whatever it adds.\n\n**How it's built:**\n- **Data:** grades used to be a fixed `enum` of A, B and C, and the database only allowed those three letters. `Grade` is now a value class holding the code; there is one object per code, so the existing `==` comparisons still work. A new `sheet_grade` table holds each sheet's added grades. A migration (`V104__grade_codes.java`) removes the A/B/C limits and widens the grade columns to three characters.\n- **Server:** `GET/POST /api/sheets/{sheet}/grades` lists and adds grades. Anywhere a grade is chosen (adding or editing a person, setting a rate, both imports, retire, merge, the default-grade setting) now refuses a grade the sheet doesn't have, before anything is written. Per-grade settings like `terms-<grade>` now accept any grade code, and cloning a sheet copies its added grades.\n- **Front end:** a shared `useGrades(sheet)` hook in `people.ts` feeds every grade select, the summary, the current rates, the rate calendar, compare, the header figures and the consolidated totals. Consolidated adds up whatever grades exist across the sheet and the sheets under it.\n\n**One behaviour to know about:** when the screen is set to a past (\"as-of\") date, the list of grades is still today's. It is always read as the store holds it now, not as it stood on that date. Scenario 2 of the test requires this: it expects grade D to show while viewing a date before D was added.\n\n**Not done:**\n- **Settings form:** the per-grade fields (terms, grace, proof threshold, clerk limit) still only show A, B and C. The server accepts these settings for any grade, but the form has no fields for added grades.\n- **Transfers:** a person on an added grade who is moved to a sheet that doesn't have that grade keeps it there. That sheet's grade tables won't have a row for it.\n\nThe type checker reports three errors in `header.slot.tsx`, `periods.slot.tsx` and `statement.slot.tsx`. They are in lines I didn't change and they don't stop the build.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 2.5782976000000004,
+        "num_turns": 54,
+        "duration_ms": 931810,
+        "duration_api_ms": 309270,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp229.agent.jsonl",
+  "agent_diff_file": "cp229.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
