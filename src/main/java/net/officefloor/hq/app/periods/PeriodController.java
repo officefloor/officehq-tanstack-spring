@@ -33,7 +33,7 @@ public class PeriodController {
      *  person id) fixed then. */
     public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal,
                              Map<Long, String> closedFigures, boolean softClosed, Integer cap,
-                             Map<Long, String> closedCarried, Map<Long, String> openings) {
+                             Map<Long, String> closedCarried, Map<Long, String> openings, boolean locked) {
         static PeriodView of(Period p) {
             Map<Long, String> figures = new TreeMap<>();
             p.getClosedFigures().forEach((person, f) -> figures.put(person, f.setScale(2).toPlainString()));
@@ -43,7 +43,7 @@ public class PeriodController {
             p.getOpenings().forEach((person, f) -> openings.put(person, f.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFrom().toString(), p.getTo().toString(), p.isClosed(),
                     p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), figures,
-                    p.isSoftClosed(), p.getCap(), carried, openings);
+                    p.isSoftClosed(), p.getCap(), carried, openings, p.isLocked());
         }
     }
 
@@ -137,6 +137,20 @@ public class PeriodController {
     public PeriodView reopen(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
         String user = CurrentUser.require(session);
         return PeriodView.of(service.reopen(sheet, user, id));
+    }
+
+    /** Lock a period (a steward's only), so it cannot be reopened; refused (403) for anyone else, (409) when locked. */
+    @PostMapping("/{id}/lock")
+    public PeriodView lock(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return PeriodView.of(service.setLocked(sheet, user, id, true));
+    }
+
+    /** Unlock a locked period (a steward's only); refused (403) for anyone else, (409) when not locked. */
+    @PostMapping("/{id}/unlock")
+    public PeriodView unlock(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return PeriodView.of(service.setLocked(sheet, user, id, false));
     }
 
     /** The opening balance paste: lines of name,period,amount. */

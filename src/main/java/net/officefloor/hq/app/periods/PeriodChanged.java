@@ -23,6 +23,14 @@ public record PeriodChanged(String event, String sheetId, String user, String fi
                 "period=" + p.getName() + " total=" + p.getClosedTotal().toPlainString());
     }
 
+    static PeriodChanged locked(String user, Period p) {
+        return new PeriodChanged("PERIOD_LOCKED", p.getSheetId(), user, "period=" + p.getName());
+    }
+
+    static PeriodChanged unlocked(String user, Period p) {
+        return new PeriodChanged("PERIOD_UNLOCKED", p.getSheetId(), user, "period=" + p.getName());
+    }
+
     static PeriodChanged reopened(String user, Period p) {
         return new PeriodChanged("PERIOD_REOPENED", p.getSheetId(), user, "period=" + p.getName());
     }

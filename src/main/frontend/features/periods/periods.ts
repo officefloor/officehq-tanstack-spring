@@ -14,6 +14,8 @@ export type Period = {
   closed: boolean;
   /** Soft-closed: its figures are fixed as for a close, but claims dated inside it can still change. */
   softClosed: boolean;
+  /** Locked by a steward: a locked period cannot be reopened. */
+  locked?: boolean;
   closedTotal: string | null;
   /** Each person's due-total for the period (by person id), fixed when it was closed; empty while it is open. */
   closedFigures?: Record<string, string>;

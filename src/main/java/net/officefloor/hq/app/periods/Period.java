@@ -44,6 +44,10 @@ public class Period {
     @Column(name = "soft_closed", nullable = false)
     private boolean softClosed;
 
+    /** Locked by a steward: while locked the period cannot be reopened. */
+    @Column(name = "locked", nullable = false)
+    private boolean locked;
+
     /** The due-total fixed when the period was closed; null while it is open. */
     @Column(name = "closed_total", precision = 14, scale = 2)
     private BigDecimal closedTotal;
@@ -95,6 +99,8 @@ public class Period {
     public LocalDate getTo() { return to; }
     public boolean isClosed() { return closed; }
     public boolean isSoftClosed() { return softClosed; }
+    public boolean isLocked() { return locked; }
+    public void setLocked(boolean locked) { this.locked = locked; }
     /** Whether its figures are fixed: closed, or soft-closed. */
     public boolean isFixed() { return closed || softClosed; }
     public BigDecimal getClosedTotal() { return closedTotal; }
