@@ -65,6 +65,19 @@ export function sheetDue(people: Person[], claims: Claim[], rates: Rate[] | unde
   return trimmedSum(figures);
 }
 
+/** Every person's due-total on the sheet (capped; undefined: n/a), by person id, as their rows show it. */
+export function usePersonDues(sheet: string): Map<number, bigint | undefined> {
+  const people = usePeople(sheet);
+  const claims = useClaims(sheet);
+  const rates = useRates(sheet);
+  const today = useSheetToday(sheet);
+  const floor = useFloor(sheet);
+  const late = useLate(sheet);
+  const cap = useCap(sheet);
+  return new Map((people.data ?? []).map((p) =>
+    [p.id, personDue(p, claims.data ?? [], rates.data, today, floor, late, cap)]));
+}
+
 function DueHead() {
   return <th>Due</th>;
 }

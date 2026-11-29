@@ -1,15 +1,17 @@
 import { HomePage } from '../../slots/defs/homePage';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
+import { useSortedPeople } from './sort';
 import { EDITING_PARAM, announceEditOpened, SHOW_RETIRED_PARAM, isRetired, usePeople } from './people';
 
-// Every person on the sheet (retired people only while "show retired" is on), in list order (their positions), with their name and grade; other
+// Every person on the sheet (retired people only while "show retired" is on), in the screen's sort (list order, their positions, by default), with their name and grade; other
 // features add columns to it (slots/defs/personRow.ts).
 function PeopleList({ sheet }: { sheet: string }) {
   const people = usePeople(sheet);
   const [, setEditing] = useSearchParam(EDITING_PARAM, asString);
   const [showRetired] = useSearchParam(SHOW_RETIRED_PARAM, asFlag);
-  const listed = (people.data ?? []).filter((p) => showRetired || !isRetired(p));
+  // shown in the screen's sort; the list order itself is unchanged
+  const listed = useSortedPeople(sheet, (people.data ?? []).filter((p) => showRetired || !isRetired(p)));
 
   return (
     <table data-testid="people">
