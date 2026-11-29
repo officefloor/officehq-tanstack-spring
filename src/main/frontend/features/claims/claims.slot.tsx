@@ -36,6 +36,7 @@ function ClaimRow({
       <td>
         Due <span data-testid="claim-due">{due(c.amount, pct)}</span>
       </td>
+      <td data-testid="claim-number">{c.number ?? ''}</td>
       <td data-testid="claim-status">{c.status}</td>
       <td>
         {editing ? (

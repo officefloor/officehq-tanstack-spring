@@ -39,6 +39,10 @@ public class Claim {
     @Column(nullable = false, length = 10)
     private ClaimStatus status = ClaimStatus.DRAFT;
 
+    /** The sheet's number given when opened; none while a draft or once voided. */
+    @Column(name = "claim_number")
+    private Long number;
+
     protected Claim() {
     }
 
@@ -80,6 +84,14 @@ public class Claim {
 
     public ClaimStatus getStatus() {
         return status;
+    }
+
+    public Long getNumber() {
+        return number;
+    }
+
+    public void setNumber(Long number) {
+        this.number = number;
     }
 
     /** Move to the given status; refused when the current status does not allow it. */

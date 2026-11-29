@@ -59,11 +59,13 @@ public class ClaimController {
     public record StatusRequest(@NotBlank @Size(max = 200) String user) {
     }
 
-    /** A claim, its amount with two decimals, its date as YYYY-MM-DD and its status. */
-    public record ClaimView(Long id, Long personId, String amount, String date, String note, String status) {
+    /** A claim, its amount with two decimals, its date as YYYY-MM-DD, its status and its number (null when none). */
+    public record ClaimView(Long id, Long personId, String amount, String date, String note, String status,
+            Long number) {
         static ClaimView of(Claim claim) {
             return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
-                    claim.getDate().toString(), claim.getNote(), claim.getStatus().name());
+                    claim.getDate().toString(), claim.getNote(), claim.getStatus().name(),
+                    claim.getNumber());
         }
     }
 

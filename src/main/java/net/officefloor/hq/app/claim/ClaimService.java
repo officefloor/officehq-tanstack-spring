@@ -66,6 +66,13 @@ public class ClaimService {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
         claim.changeStatus(next);
+        Long number = claim.getNumber();
+        if (next == ClaimStatus.OPEN) {
+            number = sheets.nextClaimNumber(sheetId);
+            claim.setNumber(number);
+        } else if (next == ClaimStatus.VOID) {
+            claim.setNumber(null);
+        }
         claims.flush();
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
@@ -75,13 +82,23 @@ public class ClaimService {
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalStateException();
         };
-        auditClaim(event, user, person, claim);
+        auditClaim(event, user, person, claim, number);
         return claim;
     }
 
-    /** Records a claim change: the person's name, the amount with two decimals and the date. */
     private void auditClaim(String event, String user, Person person, Claim claim) {
-        audit.change(event, claim.getSheetId(), user, "person=" + person.getName(),
-                "amount=" + claim.getAmount().setScale(2).toPlainString(), "date=" + claim.getDate());
+        auditClaim(event, user, person, claim, claim.getNumber());
+    }
+
+    /** Records a claim change: the person's name, the amount with two decimals, the date and its number if any. */
+    private void auditClaim(String event, String user, Person person, Claim claim, Long number) {
+        String person_ = "person=" + person.getName();
+        String amount = "amount=" + claim.getAmount().setScale(2).toPlainString();
+        String date = "date=" + claim.getDate();
+        if (number == null) {
+            audit.change(event, claim.getSheetId(), user, person_, amount, date);
+        } else {
+            audit.change(event, claim.getSheetId(), user, person_, amount, date, "number=" + number);
+        }
     }
 }

@@ -8,7 +8,9 @@ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
 export type ClaimAction = 'open' | 'settle' | 'void';
 
 /** A claim: its amount with two decimals ("10.00"), its date (YYYY-MM-DD), its note and its status. */
-export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus };
+export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;
+  /** The sheet's number given when opened; null for a draft or a voided claim. */
+  number: number | null };
 export type ClaimFields = { amount: string; date: string; note: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */

@@ -33,6 +33,15 @@ public class SheetService {
                 .orElseThrow(() -> new SheetNotFoundException(id));
     }
 
+    /** Give out the sheet's next claim number; the sheet is locked so two at once never share one. */
+    @Transactional
+    public long nextClaimNumber(String id) {
+        Sheet sheet = sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
+        long number = sheet.nextClaimNumber();
+        sheets.flush();
+        return number;
+    }
+
     /** Change the sheet's today. */
     @Transactional
     public Sheet setToday(String id, LocalDate today) {
