@@ -66,8 +66,8 @@ public class AsOfStore {
         }, key);
         long mark = ((Number) key.getKeyList().get(0).values().iterator().next()).longValue();
         jdbc.update("insert into asof_claim (mark_id, claim_id, person_id, amount, claim_date, status, settled_due, stated,"
-                + " stated_due, corrects, number_label, due_by, deferred_until) select ?, id, person_id, amount, claim_date,"
-                + " status, settled_due, stated, stated_due, corrects, number_label, due_by, deferred_until from claim"
+                + " stated_due, corrects, number_label, due_by, deferred_until, added_seq) select ?, id, person_id, amount, claim_date,"
+                + " status, settled_due, stated, stated_due, corrects, number_label, due_by, deferred_until, added_seq from claim"
                 + " where sheet_id = ?", mark, sheetId);
         jdbc.update("insert into asof_person (mark_id, person_id, name, retired_from, terms)"
                 + " select ?, id, name, retired_from, terms from person where sheet_id = ?", mark, sheetId);
@@ -77,8 +77,8 @@ public class AsOfStore {
         jdbc.update("insert into asof_person_hold (mark_id, person_id, from_date, to_date) select ?, h.person_id,"
                 + " h.from_date, h.to_date from person_hold h join person p on p.id = h.person_id where p.sheet_id = ?",
                 mark, sheetId);
-        jdbc.update("insert into asof_rate (mark_id, grade, from_date, to_date, rate)"
-                + " select ?, grade, from_date, to_date, rate from rate where sheet_id = ?", mark, sheetId);
+        jdbc.update("insert into asof_rate (mark_id, grade, from_date, to_date, rate, forward_seq)"
+                + " select ?, grade, from_date, to_date, rate, forward_seq from rate where sheet_id = ?", mark, sheetId);
         jdbc.update("insert into asof_setting (mark_id, setting_key, from_date, setting_value)"
                 + " select ?, setting_key, from_date, setting_value from sheet_setting_dated where sheet_id = ?",
                 mark, sheetId);
@@ -126,7 +126,7 @@ public class AsOfStore {
         Map<String, LocalDate> numbered = new HashMap<>();
         if (mark != null) {
             jdbc.query("select claim_id, person_id, amount, claim_date, status, settled_due, stated, stated_due, corrects,"
-                    + " number_label, due_by, deferred_until from asof_claim where mark_id = ? order by claim_id", rs -> {
+                    + " number_label, due_by, deferred_until, added_seq from asof_claim where mark_id = ? order by claim_id", rs -> {
                 Claim c = new Claim(sheetId, rs.getLong(2), rs.getBigDecimal(3), toDate(rs.getDate(4)), "",
                         toDate(rs.getDate(11)));
                 c.setStatus(ClaimStatus.valueOf(rs.getString(5)));
@@ -134,6 +134,7 @@ public class AsOfStore {
                 c.bind(rs.getBoolean(7), rs.getBigDecimal(8));
                 c.setCorrects(rs.getString(9));
                 c.setDeferredUntil(toDate(rs.getDate(12)));
+                c.setAddedSeq(rs.getLong(13));
                 String number = rs.getString(10);
                 if (number != null) numbered.put(number, c.getDate());
                 claims.add(new Held(rs.getLong(1), c));
@@ -144,8 +145,10 @@ public class AsOfStore {
         List<Rate> rates = new ArrayList<>();
         List<Object[]> dated = new ArrayList<>();
         if (mark != null) {
-            jdbc.query("select grade, from_date, to_date, rate from asof_rate where mark_id = ?", rs -> {
+            jdbc.query("select grade, from_date, to_date, rate, forward_seq from asof_rate where mark_id = ?", rs -> {
                 Rate r = new Rate(sheetId, Grade.valueOf(rs.getString(1)), toDate(rs.getDate(2)), rs.getBigDecimal(4));
+                long forward = rs.getLong(5);
+                r.setForwardSeq(rs.wasNull() ? null : forward);
                 r.setTo(toDate(rs.getDate(3)));
                 rates.add(r);
             }, mark);
@@ -168,9 +171,9 @@ public class AsOfStore {
                         .map(d -> (String) d[2])
                         .filter(v -> !v.isBlank());
             }
-            public Optional<Rate> rateInForce(Grade grade, LocalDate on) {
+            public Optional<Rate> rateInForce(Grade grade, LocalDate on, long addedSeq) {
                 return rates.stream()
-                        .filter(r -> r.getGrade() == grade && r.appliesOn(on))
+                        .filter(r -> r.getGrade() == grade && r.appliesOn(on) && r.appliesTo(addedSeq))
                         .max(Comparator.comparing(Rate::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())))
                         .filter(r -> !r.endedBy(on));
             }

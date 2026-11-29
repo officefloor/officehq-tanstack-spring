@@ -22,8 +22,13 @@ public interface RateRepository extends JpaRepository<Rate, Long> {
      *  as the beginning of time); empty when every rate starts after it, the grade has none, or that rate's to-date is
      *  before it. */
     default Optional<Rate> inForce(String sheetId, Grade grade, LocalDate on) {
+        return inForce(sheetId, grade, on, Long.MAX_VALUE);
+    }
+
+    /** {@link #inForce} for a claim added at {@code addedSeq}: a forward-only rate saved after it is passed over. */
+    default Optional<Rate> inForce(String sheetId, Grade grade, LocalDate on, long addedSeq) {
         return findBySheetIdAndGrade(sheetId, grade).stream()
-                .filter(r -> r.appliesOn(on))
+                .filter(r -> r.appliesOn(on) && r.appliesTo(addedSeq))
                 .max(Comparator.comparing(Rate::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())))
                 .filter(r -> !r.endedBy(on));
     }

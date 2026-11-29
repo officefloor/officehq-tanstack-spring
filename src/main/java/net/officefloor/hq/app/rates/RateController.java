@@ -28,14 +28,14 @@ import org.springframework.web.server.ResponseStatusException;
 public class RateController {
 
     /** A rate as the screen shows it: the percent with two decimals, and its from-date as YYYY-MM-DD (null: from the beginning). */
-    public record RateView(Grade grade, String rate, String from, String to, int level, int version) {
+    public record RateView(Grade grade, String rate, String from, String to, int level, int version, Long forwardSeq) {
         static RateView of(Rate r) { return of(r, 0); }
 
         /** A rate of the sheet ({@code level} 0) or of its ancestor that many levels up, which it falls back on. */
         static RateView of(Rate r, int level) {
             return new RateView(r.getGrade(), r.getRate().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     r.getFrom() == null ? null : r.getFrom().toString(),
-                    r.getTo() == null ? null : r.getTo().toString(), level, r.getVersion());
+                    r.getTo() == null ? null : r.getTo().toString(), level, r.getVersion(), r.getForwardSeq());
         }
     }
 

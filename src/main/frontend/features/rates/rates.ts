@@ -7,7 +7,9 @@ import type { Grade, GradeOn } from '../people/people';
  *  (YYYY-MM-DD; null: from the beginning of time) through its to-date (null: until the grade's next one). */
 /** `version` is how many versions the rate has (this is its newest, the one in force). */
 /** `level` is 0 for the sheet's own rate, or how many levels up the ancestor sheet it falls back on is (1 to 3). */
-export type Rate = { grade: Grade; rate: string; from: string | null; to: string | null; level?: number; version?: number };
+/** `forwardSeq` is set on a forward-only rate (saved with a from-date on or after the sheet's today): it applies only to
+ *  claims whose `addedSeq` is greater (added after it was saved); null or absent: it applies to every claim. */
+export type Rate = { grade: Grade; rate: string; from: string | null; to: string | null; level?: number; version?: number; forwardSeq?: number | null };
 
 /** Under ['sheet', id], so loading the sheet re-reads it from the store. */
 export const ratesKey = (sheet: string) => ['sheet', sheet, 'rates'] as const;
@@ -24,12 +26,15 @@ export function useRates(sheet: string) {
 /** A grade's rate in force on a date (YYYY-MM-DD): the one whose from-date is the latest on or
  *  before it, a rate with no from-date applying from the beginning; undefined when none applies, or
  *  that rate's to-date is before the date. */
-export function rateOn(rates: Rate[] | undefined, grade: Grade, date: string | undefined): string | undefined {
+/** With `addedSeq` (a claim's place in the order claims are added), a forward-only rate saved after that claim was
+ *  added is passed over; without it, every rate counts (the rate in force). */
+export function rateOn(rates: Rate[] | undefined, grade: Grade, date: string | undefined, addedSeq?: number): string | undefined {
   if (date === undefined) return undefined;
   // the sheet's own rate first; when it has none in force, its parent's, then the parent's parent, and so on
-  const levels = [...new Set((rates ?? []).map((r) => r.level ?? 0))].sort((a, b) => a - b);
+  const applying = (rates ?? []).filter((r) => addedSeq === undefined || r.forwardSeq == null || addedSeq > r.forwardSeq);
+  const levels = [...new Set(applying.map((r) => r.level ?? 0))].sort((a, b) => a - b);
   for (const level of levels) {
-    const found = rateAtLevel((rates ?? []).filter((r) => (r.level ?? 0) === level), grade, date);
+    const found = rateAtLevel(applying.filter((r) => (r.level ?? 0) === level), grade, date);
     if (found !== undefined) return found;
   }
   return undefined;
@@ -167,7 +172,7 @@ export function lateCharge(claim: { date: string; dueBy?: string; roundDate?: st
  *  date — plus its late charge (when `late` is given); a correction takes neither floor nor charge. Undefined when no
  *  rate of the grade applies then (or the bound figure was n/a). */
 export function claimDue(
-  claim: { amount: string; date: string; dueBy?: string; roundDate?: string; status?: string; settledDue: string | null; stated: boolean; statedDue: string | null; deferred?: boolean },
+  claim: { amount: string; date: string; dueBy?: string; roundDate?: string; status?: string; settledDue: string | null; stated: boolean; statedDue: string | null; deferred?: boolean; addedSeq?: number },
   grade: GradeOn | undefined,
   rates: Rate[] | undefined,
   floor: OnDate,
@@ -185,14 +190,14 @@ export function claimDue(
 /** The figure under a claim's due (which a statement binds): bound by its person's latest statement (not while PENDING),
  *  else live: the rate figure alone (no floor). */
 function boundFigure(
-  claim: { amount: string; date: string; status?: string; stated: boolean; statedDue: string | null },
+  claim: { amount: string; date: string; status?: string; stated: boolean; statedDue: string | null; addedSeq?: number },
   grade: GradeOn | undefined,
   rates: Rate[] | undefined,
   halfUp: boolean,
 ): bigint | undefined {
   // a PENDING claim is not bound by a statement: it shows its live figure until approved or rejected
   if (claim.stated && claim.status !== 'PENDING') return claim.statedDue === null ? undefined : hundredths(claim.statedDue);
-  const rate = grade === undefined ? undefined : rateOn(rates, grade(claim.date), claim.date);
+  const rate = grade === undefined ? undefined : rateOn(rates, grade(claim.date), claim.date, claim.addedSeq);
   if (rate === undefined) return undefined;
   return dueOn(hundredths(claim.amount), rate, halfUp);
 }

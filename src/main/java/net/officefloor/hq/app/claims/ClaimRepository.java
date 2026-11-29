@@ -15,6 +15,10 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     List<Claim> findBySheetIdOrderByListedDesc(String sheetId);
 
     /** The next listing key, taken by a claim moved to another person. */
+    /** The next place in the order claims are added and forward-only rates saved. */
+    @Query(value = "select next value for added_seq", nativeQuery = true)
+    long nextAddedSeq();
+
     @Query(value = "select next value for claim_listed_seq", nativeQuery = true)
     long nextListed();
 

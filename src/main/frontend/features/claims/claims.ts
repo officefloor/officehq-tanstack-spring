@@ -73,6 +73,9 @@ export type Claim = {
   lines: string[];
   /** The bulk settle batch that settled it (to SETTLED or PENDING); null when settled one at a time, or never. */
   settleBatch: number | null;
+  /** Its place in the order claims are added and forward-only rates saved: a forward-only rate applies to it only when
+   *  saved before it was added (its `forwardSeq` is less). */
+  addedSeq: number;
 };
 
 /** A hold on a person, from `from` (null: from the beginning of time) to `to` (null: open-ended), both inclusive. */

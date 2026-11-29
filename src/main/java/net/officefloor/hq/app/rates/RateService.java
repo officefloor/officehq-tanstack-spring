@@ -22,9 +22,11 @@ public class RateService {
     private final ApplicationEventPublisher events;
     private final RateChain chain;
     private final RateVersionRepository versions;
+    private final net.officefloor.hq.app.claims.ClaimRepository claims;
 
     public RateService(RateRepository rates, SheetService sheets, Rollup rollup, ApplicationEventPublisher events, RateChain chain,
-                       RateVersionRepository versions) {
+                       RateVersionRepository versions, net.officefloor.hq.app.claims.ClaimRepository claims) {
+        this.claims = claims;
         this.versions = versions;
         this.chain = chain;
         this.rates = rates;
@@ -70,6 +72,13 @@ public class RateService {
         }
         r.setRate(rate);
         r.setTo(to);
+        // saved with a from-date on or after the sheet's today: forward-only, applying only to claims added after it
+        // (one saved forward-only again keeps the place it was first saved at, so no claim on the sheet loses it)
+        if (from != null && !from.isBefore(sheets.today(sheetId))) {
+            if (r.getForwardSeq() == null) r.setForwardSeq(claims.nextAddedSeq());
+        } else {
+            r.setForwardSeq(null);
+        }
         Rate saved = rates.saveAndFlush(r);
         events.publishEvent(RateChanged.set(user, saved));
         rollup.audit(sheetId, user, before);

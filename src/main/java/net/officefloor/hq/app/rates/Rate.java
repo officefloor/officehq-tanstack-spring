@@ -42,6 +42,11 @@ public class Rate {
     @Column(name = "version", nullable = false)
     private int version = 1;
 
+    /** Forward-only (saved with a from-date on or after the sheet's today): its place in the order claims are added and
+     *  forward-only rates saved, when it was saved; it applies only to claims added after. Null: applies to every claim. */
+    @Column(name = "forward_seq")
+    private Long forwardSeq;
+
     protected Rate() {}
 
     public Rate(String sheetId, Grade grade, LocalDate from, BigDecimal rate) {
@@ -64,6 +69,16 @@ public class Rate {
         return toDate != null && on.isAfter(toDate);
     }
     public BigDecimal getRate() { return rate; }
+
+    public Long getForwardSeq() { return forwardSeq; }
+
+    public void setForwardSeq(Long forwardSeq) { this.forwardSeq = forwardSeq; }
+
+    /** Whether this rate may apply to a claim added at {@code addedSeq}: it is not forward-only, or the claim was added
+     *  after it was saved. */
+    public boolean appliesTo(long addedSeq) {
+        return forwardSeq == null || addedSeq > forwardSeq;
+    }
 
     public void setRate(BigDecimal rate) { this.rate = rate; }
 

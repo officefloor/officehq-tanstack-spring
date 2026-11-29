@@ -42,7 +42,7 @@ public class ClaimController {
                             List<String> log, boolean deferred, String deferredUntil, int proofs,
                             String splitFrom, String lockedBy, boolean lateEntry, String remindedOn, String ref,
                             List<String> tags, String voidReason, List<String> comments, String editedBy,
-                            Integer settleBatch, List<String> lines) {
+                            Integer settleBatch, List<String> lines, long addedSeq) {
         static ClaimView of(Claim c, LocalDate roundDate, List<String> log, LocalDate today, List<String> comments,
                             List<String> lines) {
             boolean deferred = c.deferredOn(today);
@@ -55,7 +55,8 @@ public class ClaimController {
                     deferred, c.getDeferredUntil() == null ? null : c.getDeferredUntil().toString(), c.getProofs(),
                     c.getSplitFrom(), c.lockedByOn(today), c.isLateEntry(),
                     c.getRemindedOn() == null ? null : c.getRemindedOn().toString(), c.getRef(),
-                    c.getTags(), c.getVoidReason(), comments, c.getEditedBy(), c.getSettleBatch(), lines);
+                    c.getTags(), c.getVoidReason(), comments, c.getEditedBy(), c.getSettleBatch(), lines,
+                    c.getAddedSeq());
         }
     }
 

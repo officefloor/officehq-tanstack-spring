@@ -110,6 +110,7 @@ public class ClaimService {
         String reference = refOf(ref);
         requireRefFree(sheetId, reference, null);
         Claim claim = new Claim(sheetId, personId, amount, on, noteOf(note), dueBy);
+        claim.setAddedSeq(claims.nextAddedSeq());
         claim.fixDueBy(dueBy, termsOf(sheetId, person, on));
         claim.setCorrects(correctsNumber);
         claim.setRef(reference);
@@ -417,6 +418,8 @@ public class ClaimService {
         part.setStatus(ClaimStatus.OPEN);
         part.setOpenedBy(user);
         part.setSplitFrom(kept.getNumber());
+        // a part of a claim already on the sheet keeps the rates that applied to it
+        part.setAddedSeq(kept.getAddedSeq());
         // a claim split off another carries its tags
         part.setTags(kept.getTags());
         Claim saved = claims.saveAndFlush(part);

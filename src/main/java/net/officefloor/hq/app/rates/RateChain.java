@@ -40,8 +40,13 @@ public class RateChain {
 
     /** The grade's rate in force on {@code on}: the sheet's own, else the nearest ancestor's (up to three levels up). */
     public Optional<Rate> inForce(String sheetId, Grade grade, LocalDate on) {
+        return inForce(sheetId, grade, on, Long.MAX_VALUE);
+    }
+
+    /** {@link #inForce} for a claim added at {@code addedSeq}: a forward-only rate saved after it is passed over. */
+    public Optional<Rate> inForce(String sheetId, Grade grade, LocalDate on, long addedSeq) {
         for (String s : chain(sheetId)) {
-            Optional<Rate> r = rates.inForce(s, grade, on);
+            Optional<Rate> r = rates.inForce(s, grade, on, addedSeq);
             if (r.isPresent()) return r;
         }
         return Optional.empty();

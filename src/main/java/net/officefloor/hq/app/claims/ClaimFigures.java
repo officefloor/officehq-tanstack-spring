@@ -44,7 +44,12 @@ public class ClaimFigures {
         /** A dated setting's value in force on a date; empty when blank or nothing is recorded on or before it. */
         java.util.Optional<String> dated(String key, LocalDate on);
         /** A grade's rate in force on a date. */
-        java.util.Optional<net.officefloor.hq.app.rates.Rate> rateInForce(net.officefloor.hq.app.people.Grade grade, LocalDate on);
+        default java.util.Optional<net.officefloor.hq.app.rates.Rate> rateInForce(net.officefloor.hq.app.people.Grade grade, LocalDate on) {
+            return rateInForce(grade, on, Long.MAX_VALUE);
+        }
+        /** A grade's rate in force on a date for a claim added at {@code addedSeq}: a forward-only rate saved after
+         *  the claim was added is passed over. */
+        java.util.Optional<net.officefloor.hq.app.rates.Rate> rateInForce(net.officefloor.hq.app.people.Grade grade, LocalDate on, long addedSeq);
     }
 
     /** The sheet as it is now. */
@@ -56,8 +61,8 @@ public class ClaimFigures {
                 return claims.findFirstBySheetIdAndNumber(sheetId, number).map(Claim::getDate);
             }
             public java.util.Optional<String> dated(String key, LocalDate on) { return dated.on(sheetId, key, on); }
-            public java.util.Optional<net.officefloor.hq.app.rates.Rate> rateInForce(net.officefloor.hq.app.people.Grade grade, LocalDate on) {
-                return rates.inForce(sheetId, grade, on);
+            public java.util.Optional<net.officefloor.hq.app.rates.Rate> rateInForce(net.officefloor.hq.app.people.Grade grade, LocalDate on, long addedSeq) {
+                return rates.inForce(sheetId, grade, on, addedSeq);
             }
         };
     }
@@ -268,7 +273,7 @@ public class ClaimFigures {
     private static BigDecimal dueOn(Book book, Person person, Claim claim) {
         BigDecimal amount = claim.getAmount();
         RoundingMode mode = rounding(book, claim);
-        return book.rateInForce(person.gradeOn(claim.getDate()), claim.getDate())
+        return book.rateInForce(person.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedSeq())
                 .map(r -> amount.multiply(r.getRate()).movePointLeft(2).setScale(2, mode))
                 .orElse(null);
     }

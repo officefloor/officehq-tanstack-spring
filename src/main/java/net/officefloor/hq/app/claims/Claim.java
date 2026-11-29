@@ -106,6 +106,11 @@ public class Claim {
     @Column(name = "proofs", nullable = false)
     private int proofs;
 
+    /** Its place in the order claims are added and forward-only rates saved (see {@code Rate#appliesTo}): taken when
+     *  the claim is added; a claim split off another keeps the place of the claim it was split from. */
+    @Column(name = "added_seq", nullable = false)
+    private long addedSeq;
+
     /** A claim split off another: the number of the claim it was split from; else null. */
     @Column(name = "split_from")
     private String splitFrom;
@@ -185,6 +190,10 @@ public class Claim {
     public String getNumberSeq() { return numberSeq; }
     public Integer getNumberInSeq() { return numberInSeq; }
     public String getSplitFrom() { return splitFrom; }
+
+    public long getAddedSeq() { return addedSeq; }
+
+    public void setAddedSeq(long addedSeq) { this.addedSeq = addedSeq; }
     public void setSplitFrom(String splitFrom) { this.splitFrom = splitFrom; }
     public String getRef() { return ref; }
     public String getVoidReason() { return voidReason; }
