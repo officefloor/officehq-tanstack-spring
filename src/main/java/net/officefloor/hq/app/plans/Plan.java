@@ -73,6 +73,26 @@ public class Plan {
         return out;
     }
 
+    /** The first {@code count} plan dates after {@code after} and on or before the end, in date order. */
+    public List<LocalDate> datesAfter(LocalDate after, int count) {
+        List<LocalDate> out = new ArrayList<>();
+        if (dayOfMonth != null) {
+            YearMonth m = YearMonth.from(after.isBefore(startDate) ? startDate : after);
+            for (; out.size() < count && !m.atDay(1).isAfter(endDate); m = m.plusMonths(1)) {
+                LocalDate d = m.atDay(Math.min(dayOfMonth, m.lengthOfMonth()));
+                if (!d.isBefore(startDate) && d.isAfter(after) && !d.isAfter(endDate)) out.add(d);
+            }
+            return out;
+        }
+        LocalDate d = startDate;
+        if (!d.isAfter(after)) {
+            long steps = java.time.temporal.ChronoUnit.DAYS.between(startDate, after) / everyDays + 1;
+            d = startDate.plusDays(steps * everyDays);
+        }
+        for (; out.size() < count && !d.isAfter(endDate); d = d.plusDays(everyDays)) out.add(d);
+        return out;
+    }
+
     public Long getId() { return id; }
     public String getSheetId() { return sheetId; }
     public long getPersonId() { return personId; }

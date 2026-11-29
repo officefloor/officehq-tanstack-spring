@@ -26,12 +26,13 @@ import org.springframework.web.server.ResponseStatusException;
 public class PlanController {
 
     /** A plan as the screen shows it: the amount with two decimals, dates as YYYY-MM-DD, and how many claims it has
-     *  made so far. */
+     *  made so far and its next dates after the sheet's today. */
     public record PlanView(long id, long personId, String amount, String start, Integer every, Integer day, String end,
-                           int generated) {
-        static PlanView of(Plan p, int generated) {
+                           int generated, List<String> nextDates) {
+        static PlanView of(Plan p, int generated, List<LocalDate> nextDates) {
             return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    p.getStartDate().toString(), p.getEveryDays(), p.getDayOfMonth(), p.getEndDate().toString(), generated);
+                    p.getStartDate().toString(), p.getEveryDays(), p.getDayOfMonth(), p.getEndDate().toString(), generated,
+                    nextDates.stream().map(LocalDate::toString).toList());
         }
     }
 
@@ -58,7 +59,7 @@ public class PlanController {
     @GetMapping("/plans")
     public List<PlanView> list(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
         CurrentUser.require(session);
-        return service.list(sheet).stream().map(l -> PlanView.of(l.plan(), l.generated())).toList();
+        return service.list(sheet).stream().map(l -> PlanView.of(l.plan(), l.generated(), l.nextDates())).toList();
     }
 
     @PostMapping("/people/{personId}/plans")
@@ -68,7 +69,7 @@ public class PlanController {
         LocalDate start = body.start() == null || body.start().isBlank() ? null : date(body.start());
         Plan p = service.add(sheet, user, personId, new BigDecimal(body.amount().trim()), start,
                 number(body.every()), number(body.day()), date(body.end()));
-        return PlanView.of(p, 0);
+        return PlanView.of(p, 0, service.nextDates(sheet, p));
     }
 
     @PostMapping("/plans/generate")

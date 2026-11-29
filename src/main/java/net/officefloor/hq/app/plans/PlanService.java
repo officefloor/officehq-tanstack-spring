@@ -44,8 +44,11 @@ public class PlanService {
         this.eachClaim.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    /** A plan as listed: the plan and how many claims it has made so far. */
-    public record Listed(Plan plan, int generated) {}
+    /** A plan as listed: the plan, how many claims it has made so far, and its next dates after the sheet's today. */
+    public record Listed(Plan plan, int generated, List<LocalDate> nextDates) {}
+
+    /** How many next dates a listed plan shows. */
+    static final int NEXT_DATES = 5;
 
     /** The sheet's plans, in the order they were added, each with how many claims it has made. */
     @Transactional(readOnly = true)
@@ -55,7 +58,15 @@ public class PlanService {
         for (PlanClaim c : made.findByPlanIdIn(all.stream().map(Plan::getId).toList())) {
             counts.merge(c.getPlanId(), 1, Integer::sum);
         }
-        return all.stream().map(p -> new Listed(p, counts.getOrDefault(p.getId(), 0))).toList();
+        LocalDate today = sheets.today(sheetId);
+        return all.stream().map(p -> new Listed(p, counts.getOrDefault(p.getId(), 0),
+                p.datesAfter(today, NEXT_DATES))).toList();
+    }
+
+    /** A plan's next dates: the first few plan dates after the sheet's today and on or before its end. */
+    @Transactional(readOnly = true)
+    public List<LocalDate> nextDates(String sheetId, Plan plan) {
+        return plan.datesAfter(sheets.today(sheetId), NEXT_DATES);
     }
 
     /** Add a plan to a person on the sheet, either every N days or monthly on a day of the month; a blank start takes

@@ -13,7 +13,8 @@ function PlansHead() {
 
 type PlanBody = { amount: string; start: string; every: string; day: string; end: string };
 
-// A person's plans, a line each with how many claims it has made so far, and the form that adds one: an amount, a
+// A person's plans, a line each with how many claims it has made so far and its next five dates after the sheet's
+// today (on or before the end), and the form that adds one: an amount, a
 // start date (blank: the sheet's today), either every N days (a whole number, at least 1) or monthly on a day of the
 // month (1 to 31; a day beyond a month's length falls on its last day) — the other left blank — and an end date not
 // before the start.
@@ -54,6 +55,7 @@ function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
               <span data-testid="plan-amount-shown">{p.amount}</span> from {p.start}{' '}
               {p.day != null ? `monthly on day ${p.day}` : `every ${p.every} days`} to {p.end}
               {' '}— made <span data-testid="plan-generated">{p.generated}</span>
+              {' '}— next: <span data-testid="plan-next-dates">{p.nextDates.join(', ')}</span>
             </li>
           ))}
         </ul>
