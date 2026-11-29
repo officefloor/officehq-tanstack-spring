@@ -1,0 +1,205 @@
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+new file mode 100644
+index 00000000..b684af49
+--- /dev/null
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -0,0 +1,59 @@
++import { useQueryClient } from '@tanstack/react-query';
++import { useCallback, useEffect, useState } from 'react';
++import { HomePage } from '../../slots/defs/homePage';
++import { useSheetFigures } from '../header/header.slot';
++import { format } from '../rates/rates';
++import { useDescendants } from './consolidated';
++
++type Figures = { people: number; due: bigint; overdue: bigint };
++
++// One sheet's own figures, worked exactly as that sheet's header shows them, handed up once read.
++function SheetFigures({ sheet, report }: { sheet: string; report: (sheet: string, f: Figures | undefined) => void }) {
++  const { people, due, overdue, loaded } = useSheetFigures(sheet);
++  const count = people.length;
++  useEffect(() => {
++    report(sheet, loaded ? { people: count, due, overdue: overdue.total } : undefined);
++  }, [sheet, report, loaded, count, due, overdue.total]);
++  useEffect(() => () => report(sheet, undefined), [sheet, report]);
++  return null;
++}
++
++// Consolidated figures over the sheet and all its descendants (the sheets naming it as their parent, and theirs): the
++// number of people, and each sheet's due-total and overdue-total as that sheet shows them, added up. A sheet with no
++// children shows its own figures.
++function Consolidated({ sheet }: { sheet: string }) {
++  const qc = useQueryClient();
++  const descendants = useDescendants(sheet);
++  const [ready, setReady] = useState<string[] | undefined>(undefined);
++  // Loading the sheet re-reads its descendants; their own data is re-read with them, so the figures are the store's now.
++  useEffect(() => {
++    if (!descendants.data) return;
++    let live = true;
++    setReady(undefined);
++    const ids = descendants.data;
++    Promise.all(ids.map((d) => qc.invalidateQueries({ queryKey: ['sheet', d] }))).then(() => {
++      if (live) setReady(ids);
++    });
++    return () => {
++      live = false;
++    };
++  }, [qc, descendants.data, descendants.dataUpdatedAt]);
++  const [figures, setFigures] = useState<Record<string, Figures | undefined>>({});
++  const report = useCallback((s: string, f: Figures | undefined) => {
++    setFigures((prev) => (prev[s] === f || (prev[s] && f && prev[s]!.people === f.people && prev[s]!.due === f.due && prev[s]!.overdue === f.overdue) ? prev : { ...prev, [s]: f }));
++  }, []);
++  const sheets = ready ? [sheet, ...ready] : undefined;
++  const all = sheets?.map((s) => figures[s]);
++  const done = all !== undefined && all.every((f) => f !== undefined);
++  const sum = done ? all!.reduce((a, f) => ({ people: a.people + f!.people, due: a.due + f!.due, overdue: a.overdue + f!.overdue }), { people: 0, due: 0n, overdue: 0n }) : undefined;
++  return (
++    <section data-testid="consolidated">
++      {sheets?.map((s) => <SheetFigures key={s} sheet={s} report={report} />)}
++      Consolidated — People: <strong data-testid="consolidated-people-count">{sum ? sum.people : ''}</strong>
++      {' · '}Due total: <strong data-testid="consolidated-due-total">{sum ? format(sum.due) : ''}</strong>
++      {' · '}Overdue total: <strong data-testid="consolidated-overdue-total">{sum ? format(sum.overdue) : ''}</strong>
++    </section>
++  );
++}
++
++export const contribution = HomePage.fill({ order: -99, Component: Consolidated });
+diff --git a/src/main/frontend/features/consolidated/consolidated.ts b/src/main/frontend/features/consolidated/consolidated.ts
+new file mode 100644
+index 00000000..1000c4de
+--- /dev/null
++++ b/src/main/frontend/features/consolidated/consolidated.ts
+@@ -0,0 +1,13 @@
++import { useQuery } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++
++/** Under ['sheet', id], so loading the sheet re-reads it from the store. */
++export const descendantsKey = (sheet: string) => ['sheet', sheet, 'descendants'] as const;
++
++/** The sheet's descendants: the sheets naming it as their parent, theirs, and so on; nearest first. */
++export function useDescendants(sheet: string) {
++  return useQuery({
++    queryKey: descendantsKey(sheet),
++    queryFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheet)}/descendants`),
++  });
++}
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+index b3dd4821..c3debce9 100644
+--- a/src/main/frontend/features/header/header.slot.tsx
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -4,17 +4,20 @@ import { sheetOverdue } from '../overdue/overdue';
+ import { usePeople } from '../people/people';
+ import { format, useRates } from '../rates/rates';
+ import { sheetDue } from '../rates/due.slot';
+-import { useCap, useFloor, useLate, useTerms } from '../settings/settings';
++import { useCap, useFloor, useLate, useSettings, useTerms } from '../settings/settings';
+ import { useSheetToday } from '../sheet/today';
+ import { STATUSES } from '../summary/summary.slot';
+ 
+-// The sheet's header, shown at the top at all times: how many people are on the sheet (retired ones included), how
+-// many claims are in each status, and the sheet's due-total and overdue-total — each worked by the same function as
+-// the figure it repeats (the summary's status counts, the rollup totals).
+-function Header({ sheet }: { sheet: string }) {
+-  const people = usePeople(sheet).data ?? [];
+-  const claims = useClaims(sheet).data ?? [];
+-  const rates = useRates(sheet).data;
++/** A sheet's own figures as its header shows them: how many people are on it (retired ones included), its due-total and
++ *  its overdue-total (in hundredths); `loaded` once everything they are worked from has been read. */
++export function useSheetFigures(sheet: string) {
++  const peopleQ = usePeople(sheet);
++  const claimsQ = useClaims(sheet);
++  const ratesQ = useRates(sheet);
++  const settingsQ = useSettings(sheet);
++  const people = peopleQ.data ?? [];
++  const claims = claimsQ.data ?? [];
++  const rates = ratesQ.data;
+   const today = useSheetToday(sheet);
+   const floor = useFloor(sheet);
+   const late = useLate(sheet);
+@@ -22,6 +25,15 @@ function Header({ sheet }: { sheet: string }) {
+   const terms = useTerms(sheet);
+   const due = sheetDue(people, claims, rates, today, floor, late, cap);
+   const overdue = sheetOverdue(people, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace);
++  const loaded = !!peopleQ.data && !!claimsQ.data && !!rates && !!settingsQ.data && today !== undefined;
++  return { people, claims, due, overdue, loaded };
++}
++
++// The sheet's header, shown at the top at all times: how many people are on the sheet (retired ones included), how
++// many claims are in each status, and the sheet's due-total and overdue-total — each worked by the same function as
++// the figure it repeats (the summary's status counts, the rollup totals).
++function Header({ sheet }: { sheet: string }) {
++  const { people, claims, due, overdue } = useSheetFigures(sheet);
+   return (
+     <header data-testid="header">
+       People: <strong data-testid="header-people-count">{people.length}</strong>
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingController.java b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+index b57343be..f843bd80 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingController.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+@@ -67,6 +67,13 @@ public class SettingController {
+         this.service = service;
+     }
+ 
++    /** The sheet's descendants (its children, their children, and so on), nearest first. */
++    @GetMapping("/descendants")
++    public List<String> descendants(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
++        CurrentUser.require(session);
++        return service.descendants(sheet);
++    }
++
+     @GetMapping("/settings")
+     public SettingsView settings(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
+         CurrentUser.require(session);
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingService.java b/src/main/java/net/officefloor/hq/app/settings/SettingService.java
+index aef12285..22622a7e 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingService.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingService.java
+@@ -46,6 +46,12 @@ public class SettingService {
+         return settings.findById(new Setting.Key(sheetId, key)).map(Setting::getValue);
+     }
+ 
++    /** The sheet's descendants: the sheets naming it as their parent, theirs, and so on; nearest first. */
++    @Transactional(readOnly = true)
++    public List<String> descendants(String sheetId) {
++        return parents.descendantsOf(sheetId);
++    }
++
+     /** Every value recorded for the dated settings, by key, oldest from-date first. */
+     @Transactional(readOnly = true)
+     public List<DatedSetting> history(String sheetId) {
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SheetParentRepository.java b/src/main/java/net/officefloor/hq/app/settings/SheetParentRepository.java
+index 231f7bf4..3ff415dd 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SheetParentRepository.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SheetParentRepository.java
+@@ -1,6 +1,10 @@
+ package net.officefloor.hq.app.settings;
+ 
++import java.util.ArrayList;
++import java.util.LinkedHashSet;
++import java.util.List;
+ import java.util.Optional;
++import java.util.Set;
+ import org.springframework.data.jpa.repository.JpaRepository;
+ 
+ public interface SheetParentRepository extends JpaRepository<SheetParent, String> {
+@@ -9,4 +13,21 @@ public interface SheetParentRepository extends JpaRepository<SheetParent, String
+     default Optional<String> parentOf(String sheetId) {
+         return findById(sheetId).map(SheetParent::getParentId);
+     }
++
++    /** The sheets naming this one as their parent. */
++    List<SheetParent> findByParentIdOrderByChildId(String parentId);
++
++    /** The sheet's descendants — its children, their children, and so on — each once, nearest first; never the sheet
++     *  itself. */
++    default List<String> descendantsOf(String sheetId) {
++        Set<String> seen = new LinkedHashSet<>();
++        seen.add(sheetId);
++        List<String> queue = new ArrayList<>(List.of(sheetId));
++        for (int i = 0; i < queue.size(); i++) {
++            for (SheetParent child : findByParentIdOrderByChildId(queue.get(i))) {
++                if (seen.add(child.getChildId())) queue.add(child.getChildId());
++            }
++        }
++        return queue.subList(1, queue.size());
++    }
+ }
