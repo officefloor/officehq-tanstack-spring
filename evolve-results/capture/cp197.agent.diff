@@ -1,0 +1,94 @@
+diff --git a/src/main/frontend/features/audit/activity.slot.tsx b/src/main/frontend/features/audit/activity.slot.tsx
+new file mode 100644
+index 00000000..b4ed518c
+--- /dev/null
++++ b/src/main/frontend/features/audit/activity.slot.tsx
+@@ -0,0 +1,44 @@
++import { useMutation } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++import { HomePage } from '../../slots/defs/homePage';
++
++// The sheet's activity: for every user and every event in the sheet's audit lines, `<user> <EVENT> <count>`,
++// sorted by user then event, read when Show is pressed. It reads the file; it records nothing.
++function Activity({ sheet }: { sheet: string }) {
++  const show = useMutation({
++    mutationFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheet)}/audit/activity`),
++  });
++
++  return (
++    <section data-testid="activity">
++      <h2>Activity</h2>
++      <button
++        type="button"
++        data-testid="activity-show"
++        disabled={show.isPending}
++        onClick={() => {
++          show.reset();
++          show.mutate();
++        }}
++      >
++        Show
++      </button>
++      {show.isError && (
++        <span data-testid="activity-error" role="alert">
++          {' '}The activity could not be read.
++        </span>
++      )}
++      {show.isSuccess && (
++        <ol data-testid="activity-lines">
++          {show.data.map((line) => (
++            <li key={line} data-testid="activity-line">
++              {line}
++            </li>
++          ))}
++        </ol>
++      )}
++    </section>
++  );
++}
++
++export const contribution = HomePage.fill({ order: 51, Component: Activity });
+diff --git a/src/main/java/net/officefloor/hq/app/audit/AuditController.java b/src/main/java/net/officefloor/hq/app/audit/AuditController.java
+index b9f87bc6..10547776 100644
+--- a/src/main/java/net/officefloor/hq/app/audit/AuditController.java
++++ b/src/main/java/net/officefloor/hq/app/audit/AuditController.java
+@@ -32,6 +32,13 @@ public class AuditController {
+         return service.lines(sheet, name);
+     }
+ 
++    /** The sheet's activity: one line {@code <user> <EVENT> <count>} per user and event, by user then event. */
++    @GetMapping("/activity")
++    public List<String> activity(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
++        CurrentUser.require(session);
++        return service.activity(sheet);
++    }
++
+     /** A claim's timeline: the audit lines about it, newest first, as the file holds them. */
+     @GetMapping("/claims/{id}")
+     public ResponseEntity<List<String>> claimTimeline(@PathVariable @Pattern(regexp = ID) String sheet,
+diff --git a/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java b/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java
+index 7935a4b7..97d85bc4 100644
+--- a/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java
++++ b/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java
+@@ -120,4 +120,21 @@ public class AuditViewService {
+         }
+         return false;
+     }
++
++    /**
++     * The sheet's activity: for every user and every event in the sheet's lines, one line {@code <user> <EVENT> <count>},
++     * sorted by user then event.
++     */
++    public List<String> activity(String sheetId) {
++        java.util.SortedMap<String, java.util.SortedMap<String, Integer>> counts = new java.util.TreeMap<>();
++        for (String line : audit.lines()) {
++            String[] fields = FIELD.split(line);
++            if (fields.length < 3 || !fields[1].equals("sheet=" + sheetId) || !fields[2].startsWith("by=")) continue;
++            String user = fields[2].substring(3);
++            counts.computeIfAbsent(user, u -> new java.util.TreeMap<>()).merge(fields[0], 1, Integer::sum);
++        }
++        List<String> out = new ArrayList<>();
++        counts.forEach((user, events) -> events.forEach((event, n) -> out.add(user + " " + event + " " + n)));
++        return out;
++    }
+ }
