@@ -85,7 +85,7 @@ public class Rollup {
             BigDecimal overdue = zero();
             boolean anyFigure = false;
             for (Claim c : counted) {
-                claimed = claimed.add(c.getAmount());
+                if (c.getCorrects() == null) claimed = claimed.add(c.getAmount()); // a correction is not claimed
                 BigDecimal f = figures.figureOf(sheetId, p, c);
                 if (f != null) {
                     due = due.add(f);
