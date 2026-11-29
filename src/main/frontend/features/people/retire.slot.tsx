@@ -5,6 +5,7 @@ import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { asFlag, useSearchParam } from '../../url/useSearchParam';
+import { poolsKey } from '../pools/pools';
 import { usePersonRowAction } from './rowAction';
 import { SHOW_RETIRED_PARAM, peopleKey, usePeople, type Person } from './people';
 
@@ -45,6 +46,8 @@ function PersonRetired({ sheet, personId }: { sheet: string; personId: number })
     onSuccess: async () => {
       setFrom('');
       await qc.invalidateQueries({ queryKey: peopleKey(sheet) });
+      // a retired member's share counts as 0.00 toward each pool's total
+      await qc.invalidateQueries({ queryKey: poolsKey(sheet) });
     },
   });
   const rowActionTaken = usePersonRowAction(sheet, personId, retire.reset);
