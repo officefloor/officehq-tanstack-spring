@@ -1,7 +1,7 @@
 import { HomePage } from '../../slots/defs/homePage';
 import { useClaims } from '../claims/claims';
 import { sheetOverdue } from '../overdue/overdue';
-import { usePeople, type Person } from '../people/people';
+import { GRADES, gradeOn, isRetired, usePeople, type Grade, type Person } from '../people/people';
 import { NA, format, useRates } from '../rates/rates';
 import { personDue, sheetDue, usePersonDues } from '../rates/due.slot';
 import { crewDue, useCrews } from '../crews/crews';
@@ -38,8 +38,23 @@ export function useSheetFigures(sheet: string) {
   // The due-totals of the crews `me` leads, added up; undefined when they lead none.
   const myCrews = me ? (crewsQ.data ?? []).filter((c) => c.lead?.id === me.id) : [];
   const myCrewDue = myCrews.length === 0 ? undefined : myCrews.reduce<bigint>((s, c) => s + crewDue(c, dues), 0n);
+  // Per grade, the due-totals of the unretired people on it on the sheet's today added up, as the summary shows them.
+  const unretired = people.filter((p) => !isRetired(p));
+  const gradeDue = Object.fromEntries(
+    GRADES.map((g) => [
+      g,
+      unretired
+        .filter((p) => (today === undefined ? p.grade : gradeOn(p, today)) === g)
+        .reduce<bigint>((s, p) => s + (personDue(p, claims, rates, today, floor, late, cap) ?? 0n), 0n),
+    ]),
+  ) as Record<Grade, bigint>;
+  // Per status, how many claims have it.
+  const statusCount = Object.fromEntries(STATUSES.map((st) => [st, claims.filter((c) => c.status === st).length])) as Record<
+    (typeof STATUSES)[number],
+    number
+  >;
   const loaded = !!peopleQ.data && !!claimsQ.data && !!rates && !!settingsQ.data && today !== undefined;
-  return { people, claims, due, overdue, me, myDue, myOverdue, myCrewDue, loaded };
+  return { people, claims, due, gradeDue, statusCount, overdue, me, myDue, myOverdue, myCrewDue, loaded };
 }
 
 /** The person on the sheet with this name or alias, as names are compared: trimmed and ignoring case. */
