@@ -1,0 +1,64 @@
+{
+  "checkpoint": 250,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp250_policy-export",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A button downloads the policy versions as a CSV file: a header line\nversion,from,key,value,claims,due-total then one line per version with its claims' count and the\ndue of those that count, added up.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA button downloads the policy versions as a CSV file: a header line\nversion,from,key,value,claims,due-total then one line per version with its claims' count and the\ndue of those that count, added up.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "60013f2f7f4877e94354894d290116732c7a2a62",
+  "reset_sha": "",
+  "preagent_sha": "02b533bbcf2acf25b8b86c79066a3478bdb61fee",
+  "prev_sha": "02b533bbcf2acf25b8b86c79066a3478bdb61fee",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.232248,
+    "input_tokens": 80,
+    "output_tokens": 10978,
+    "cache_read_tokens": 2151360,
+    "cache_creation_tokens": 72762,
+    "num_turns": 39,
+    "duration_ms": 536261,
+    "duration_api_ms": 130199,
+    "model": "claude-opus-5-5",
+    "session_id": "38aa6d15-f933-4f7e-9aa0-5f39f5a7bd85",
+    "stop_reason": "success",
+    "result_text": "I've added the policy export button, and three of the four tests in the spec pass. The fourth fails at a step that has nothing to do with the export, so I've stopped there and want your call on it.\n\n**What I changed:** one file, `src/main/frontend/features/settings/policy.slot.tsx`. It adds an \"Export policy versions (CSV)\" button (`data-testid=\"export-policy\"`) next to the existing policy-version viewer. Clicking it downloads `policy-<sheet>.csv`:\n- The header is `version,from,key,value,claims,due-total`, then one line per version, oldest first. A blank from-date or value is left empty.\n- A claim belongs to the version in force on its date, the same rule the existing viewer uses. Deleted claims aren't counted anywhere.\n- `due-total` adds up those claims' dues as each claim row shows them; a due shown as n/a adds nothing.\n- No server or database change was needed, and nothing is written to the audit file.\n\n**Test results** (`bin/e2e`, run twice, same result both times):\n- Passing: \"policy export\", \"scenario 1\" and \"scenario 3\". All the CSV checks pass, including the other user's re-load.\n- Failing: \"policy export scenario 2\", at `acceptance.spec.ts:947`. User vic has the `restricted` role, and `perm-close` is set to `clerk`. When vic soft-closes period 2026-04, the test expects it to be refused, but the app allows it.\n\n**Why I haven't fixed it:** the app does exactly what its permission code says it should. `Role.acting()` treats a restricted user as a clerk (\"a restricted user may do what a clerk may\"), and the permission check in `SettingService.may` uses that rule. So with `perm-close=clerk`, vic is allowed. My change doesn't touch periods or permissions.\n\nTo make the test pass, an explicit `perm-*` list would have to match role names literally, so `clerk` no longer lets a restricted user through. Only the default rule would still treat restricted as clerk. That's a small edit in `SettingService.may`, but it changes a documented access rule for every action in the permission matrix, which is beyond what this change request asked for. Should I make it?",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.232248,
+        "num_turns": 39,
+        "duration_ms": 536261,
+        "duration_api_ms": 130199,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp250.agent.jsonl",
+  "agent_diff_file": "cp250.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
