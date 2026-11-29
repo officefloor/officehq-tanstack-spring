@@ -81,6 +81,7 @@ public class SettingController {
         values.put(Setting.CLERK_LIMIT, service.value(sheet, Setting.CLERK_LIMIT).orElse(null));
         values.put(Setting.POT, service.value(sheet, Setting.POT).orElse(null));
         values.put(Setting.CAP, service.value(sheet, Setting.CAP).orElse(null));
+        values.put(Setting.ALERT_THRESHOLD, service.value(sheet, Setting.ALERT_THRESHOLD).orElse(null));
         values.put(Setting.PROOF_THRESHOLD, service.value(sheet, Setting.PROOF_THRESHOLD).orElse(null));
         values.put(Setting.NOTE_THRESHOLD, service.value(sheet, Setting.NOTE_THRESHOLD).orElse(null));
         values.put(Setting.FLOOR, service.value(sheet, Setting.FLOOR).orElse(Setting.DEFAULT_FLOOR));
@@ -113,7 +114,7 @@ public class SettingController {
     public SettingsView set(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable String key,
                             @Valid @RequestBody SettingForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        if (!Setting.CLERK_LIMIT.equals(key) && !Setting.POT.equals(key) && !Setting.CAP.equals(key) && !Setting.PROOF_THRESHOLD.equals(key) && !Setting.NOTE_THRESHOLD.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
+        if (!Setting.CLERK_LIMIT.equals(key) && !Setting.POT.equals(key) && !Setting.CAP.equals(key) && !Setting.ALERT_THRESHOLD.equals(key) && !Setting.PROOF_THRESHOLD.equals(key) && !Setting.NOTE_THRESHOLD.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
                 && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key)
                 && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.ENTRY_DATE.equals(key) && !Setting.FISCAL_START_MONTH.equals(key) && !Setting.PARENT.equals(key) && !Setting.isGradeTerms(key) && !Setting.isGradeGrace(key) && !Setting.isGradeProofThreshold(key) && !Setting.isPerm(key)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");

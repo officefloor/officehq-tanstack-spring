@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import net.officefloor.hq.app.claims.Claim;
 import net.officefloor.hq.app.claims.ClaimFigures;
 import net.officefloor.hq.app.claims.ClaimRepository;
@@ -16,6 +17,7 @@ import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.rates.RateChain;
 import net.officefloor.hq.app.settings.Setting;
 import net.officefloor.hq.app.settings.DatedSettings;
+import net.officefloor.hq.app.settings.SettingRepository;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import org.springframework.context.ApplicationEventPublisher;
@@ -48,9 +50,12 @@ public class Rollup {
     private final ClaimFigures figures;
     private final DatedSettings settings;
     private final ApplicationEventPublisher events;
+    private final SettingRepository undated;
 
     public Rollup(PersonRepository people, ClaimRepository claims, RateChain rates, SheetRepository sheets,
-                  ClaimFigures figures, DatedSettings settings, ApplicationEventPublisher events) {
+                  ClaimFigures figures, DatedSettings settings, ApplicationEventPublisher events,
+                  SettingRepository undated) {
+        this.undated = undated;
         this.settings = settings;
         this.people = people;
         this.claims = claims;
@@ -117,6 +122,26 @@ public class Rollup {
             events.publishEvent(new TotalsChanged(sheetId, user, after.claimedTotal(), after.dueTotal(),
                     after.overdueTotal()));
         }
+        alerts(sheetId, user, before, after);
+    }
+
+    /** Publish an ALERT line, in list order, for each person whose due-total went from at or below the sheet's alert
+     *  threshold (or none: n/a, or not yet listed) to above it; nothing when the threshold is blank. The threshold in
+     *  force now is the one both sides are measured against, so a change of the threshold alone alerts no one. */
+    private void alerts(String sheetId, String user, Snapshot before, Snapshot after) {
+        Optional<BigDecimal> threshold = undated.findById(new Setting.Key(sheetId, Setting.ALERT_THRESHOLD))
+                .map(Setting::getValue).filter(v -> v != null && !v.isBlank()).map(BigDecimal::new);
+        if (threshold.isEmpty()) return;
+        after.people().forEach((id, now) -> {
+            Figures was = before == null ? null : before.people().get(id);
+            if (above(now, threshold.get()) && !above(was, threshold.get())) {
+                events.publishEvent(new AlertRaised(sheetId, user, now.name(), now.dueTotal()));
+            }
+        });
+    }
+
+    private static boolean above(Figures f, BigDecimal threshold) {
+        return f != null && !NA.equals(f.dueTotal()) && new BigDecimal(f.dueTotal()).compareTo(threshold) > 0;
     }
 
     /** Publish a ROLLUP line for every person, in list order, then the TOTALS line: the sheet's figures as they stand
@@ -127,6 +152,7 @@ public class Rollup {
         now.people().values().forEach(f -> events.publishEvent(new RollupChanged(sheetId, user, f.name(), f.claimed(),
                 f.dueTotal(), f.overdueTotal())));
         events.publishEvent(new TotalsChanged(sheetId, user, now.claimedTotal(), now.dueTotal(), now.overdueTotal()));
+        alerts(sheetId, user, null, now);
     }
 
     /** Publish a SNAPSHOT line for each person, in list order, with their due-total as it stood in {@code at}. */

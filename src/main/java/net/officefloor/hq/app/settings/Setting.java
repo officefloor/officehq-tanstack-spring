@@ -26,6 +26,10 @@ public class Setting {
     /** The pot: an amount (two decimals) cut between each balanced pool's members by share; blank: none. Not dated. */
     public static final String POT = "pot";
 
+    /** The alert threshold: an amount (two decimals); after a change's roll-up lines, an ALERT is written for each
+     *  person whose due-total went from at or below it (or none) to above it; blank: off. Not dated. */
+    public static final String ALERT_THRESHOLD = "alert-threshold";
+
     /** The cap in force: empty when blank or never set. */
     public static java.util.Optional<java.math.BigDecimal> capOf(java.util.Optional<String> value) {
         return value.filter(v -> !v.isBlank()).map(java.math.BigDecimal::new);

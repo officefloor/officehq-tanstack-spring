@@ -31,7 +31,7 @@ export type RoleRow = { user: string; role: string };
 /** The permission matrix: for each action, the roles that may take it (blank: the standing rule). */
 export const PERM_KEYS = ['perm-open', 'perm-settle', 'perm-void', 'perm-reassign', 'perm-close', 'perm-reopen'] as const;
 
-export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'proof-threshold', 'note-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct', 'policy-date', 'period-numbering-from', 'grace-days', 'entry-date', 'fiscal-start-month', 'parent', ...PERM_KEYS] as const;
+export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct', 'policy-date', 'period-numbering-from', 'grace-days', 'entry-date', 'fiscal-start-month', 'parent', ...PERM_KEYS] as const;
 
 /** A permission the form accepts: blank (the standing rule) or a comma separated list of roles. */
 export const PERM = /^(\s*(clerk|steward)\s*(,\s*(clerk|steward)\s*)*)?$/;
@@ -87,6 +87,9 @@ export const POT = LIMIT;
 
 /** A cap the form accepts: blank (no cap) or an amount with up to two decimals. */
 export const CAP = LIMIT;
+
+/** An alert threshold the form accepts: blank (off) or an amount with up to two decimals. */
+export const ALERT_THRESHOLD = LIMIT;
 
 /** A proof threshold the form accepts: blank (none) or an amount with up to two decimals. */
 export const PROOF_THRESHOLD = LIMIT;
