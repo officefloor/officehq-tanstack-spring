@@ -1,0 +1,64 @@
+{
+  "checkpoint": 143,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp143_fiscal-year",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has a fiscal year start month (settings, 1 to 12, 1 unless set, not dated;\nSETTING_CHANGED key=fiscal-start-month value=<month>; anything else is refused). A fiscal year is\nnamed FY<yyyy> by the calendar year its first day falls in; show on each period the fiscal year its\nfrom-date falls in. A year entry and a button generate that fiscal year's twelve monthly periods\nexactly as the period generator does; show how many were made.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has a fiscal year start month (settings, 1 to 12, 1 unless set, not dated;\nSETTING_CHANGED key=fiscal-start-month value=<month>; anything else is refused). A fiscal year is\nnamed FY<yyyy> by the calendar year its first day falls in; show on each period the fiscal year its\nfrom-date falls in. A year entry and a button generate that fiscal year's twelve monthly periods\nexactly as the period generator does; show how many were made.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "381fbea51131558f4fa70c2b6a5d37f45f7c9c6c",
+  "reset_sha": "",
+  "preagent_sha": "660dd2555006b7266a8ddf2e5be12d60aea76b2f",
+  "prev_sha": "660dd2555006b7266a8ddf2e5be12d60aea76b2f",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.9912638,
+    "input_tokens": 38,
+    "output_tokens": 9657,
+    "cache_read_tokens": 988379,
+    "cache_creation_tokens": 75037,
+    "num_turns": 20,
+    "duration_ms": 370850,
+    "duration_api_ms": 110820,
+    "model": "claude-opus-5-5",
+    "session_id": "4967e1f0-a4c5-4dd8-a0a2-35101f7e3d78",
+    "stop_reason": "success",
+    "result_text": "I've added the fiscal year start month setting, a fiscal year label on each period, and a button that generates a fiscal year's monthly periods. `bin/e2e` passes all 4 tests.\n\n**Setting** (`settings/SettingController.java`, `SettingService.java`, `Setting.java`): `fiscal-start-month` is an undated setting that shows `1` until it is set. It accepts only 1 to 12; anything else, including blank, is refused and nothing is written. A successful save writes `SETTING_CHANGED key=fiscal-start-month value=<month>` to the audit file. It is a field on the settings form, and its error message now mentions the 1-to-12 rule. Settings are stored as plain key/value rows, so the database schema didn't change.\n\n**Fiscal year on each period** (`periods/periods.ts`, `periods.slot.tsx`): the new `period-fy` column shows `FY<yyyy>` for the fiscal year the period's from-date falls in. A from-date in a month before the start month belongs to the previous year's FY. The screen works this out from the current setting, so the column updates as soon as the setting is saved.\n\n**Generate fiscal year:**\n- **Screen:** a year box and a \"Generate fiscal year\" button sit next to the monthly generator. They share its \"made\" count and error message, as the test expects.\n- **Server:** a new `POST /periods/generate-fy` endpoint takes a four-digit year. `PeriodService.generateFiscalYear` passes the first day of the start month in that year and the end of the eleventh month after it to the existing `generate`. Months that clash with an existing period are skipped exactly as before, and each period made is audited as `PERIOD_ADDED`. In the main test, a start month of 4 and year 2026 makes 11 periods because P2 already covers April 2026; pressing it again makes 0.\n\nOne quirk: the fiscal-year box sits inside the monthly generator's form. Pressing Enter in that box runs the monthly date-range generate, not the fiscal year one. Clicking the button works correctly.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.9912638,
+        "num_turns": 20,
+        "duration_ms": 370850,
+        "duration_api_ms": 110820,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp143.agent.jsonl",
+  "agent_diff_file": "cp143.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
