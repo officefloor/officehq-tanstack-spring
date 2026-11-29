@@ -46,6 +46,12 @@ public class SettingService {
         return settings.findById(new Setting.Key(sheetId, key)).map(Setting::getValue);
     }
 
+    /** The sheet's descendants: the sheets naming it as their parent, theirs, and so on; nearest first. */
+    @Transactional(readOnly = true)
+    public List<String> descendants(String sheetId) {
+        return parents.descendantsOf(sheetId);
+    }
+
     /** Every value recorded for the dated settings, by key, oldest from-date first. */
     @Transactional(readOnly = true)
     public List<DatedSetting> history(String sheetId) {

@@ -67,6 +67,13 @@ public class SettingController {
         this.service = service;
     }
 
+    /** The sheet's descendants (its children, their children, and so on), nearest first. */
+    @GetMapping("/descendants")
+    public List<String> descendants(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
+        CurrentUser.require(session);
+        return service.descendants(sheet);
+    }
+
     @GetMapping("/settings")
     public SettingsView settings(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
         CurrentUser.require(session);
