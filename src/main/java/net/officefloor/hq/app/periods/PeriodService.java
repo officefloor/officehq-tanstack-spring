@@ -35,12 +35,16 @@ public class PeriodService {
     private final SettingService settings;
     private final ClaimLogRepository log;
     private final net.officefloor.hq.app.people.PersonService personService;
+    private final net.officefloor.hq.app.pools.FrozenCuts frozenCuts;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, ClaimRepository claims, PersonRepository people,
                          ClaimFigures figures, ApplicationEventPublisher events, SettingService settings,
                          ClaimLogRepository log, @org.springframework.context.annotation.Lazy
-                         net.officefloor.hq.app.people.PersonService personService) {
+                         net.officefloor.hq.app.people.PersonService personService,
+                         @org.springframework.context.annotation.Lazy
+                         net.officefloor.hq.app.pools.FrozenCuts frozenCuts) {
         this.personService = personService;
+        this.frozenCuts = frozenCuts;
         this.log = log;
         this.settings = settings;
         this.periods = periods;
@@ -211,7 +215,7 @@ public class PeriodService {
         return made;
     }
 
-    /** Close a period, fixing each person's due-total for it now, and its own (their sum): the figures (as they are now)
+    /** Close a period, fixing each pool member's cut for it as it stands now, each person's due-total for it now, and its own (their sum): the figures (as they are now)
      *  of the claims due by a date inside it that counted at the end of its last day, by their status log (an n/a figure adding
      *  nothing). Refused (409, nothing written) when it is already closed. */
     @Transactional
@@ -244,6 +248,7 @@ public class PeriodService {
         }
         period.softClose(figuresOf(sheetId, period), carriedOf(sheetId, period));
         Period saved = periods.saveAndFlush(period);
+        frozenCuts.freeze(sheetId, saved.getId());
         events.publishEvent(PeriodChanged.softClosed(user, saved));
         return saved;
     }
@@ -276,6 +281,7 @@ public class PeriodService {
     private Period fix(String sheetId, String user, Period period, boolean auto) {
         period.close(figuresOf(sheetId, period), carriedOf(sheetId, period));
         Period saved = periods.saveAndFlush(period);
+        frozenCuts.freeze(sheetId, saved.getId());
         events.publishEvent(PeriodChanged.closed(user, saved, auto));
         return saved;
     }
@@ -392,6 +398,7 @@ public class PeriodService {
         }
         period.reopen();
         Period saved = periods.saveAndFlush(period);
+        frozenCuts.clear(saved.getId());
         events.publishEvent(PeriodChanged.reopened(user, saved));
         return saved;
     }

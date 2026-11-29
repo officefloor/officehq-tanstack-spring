@@ -20,8 +20,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The sheet's pools with each member's cut history: for every period whose to-date is on or before the sheet's today,
- * the member's cut as it stood at the end of that period — the pool, its members, the pot and the holds as they were
+ * The sheet's pools with each member's cut history: for every closed or soft-closed period, the member's cut fixed
+ * when it closed (none for a member not in the pool then); for every other period whose to-date is on or before the
+ * sheet's today, the member's cut as it stood at the end of that period — the pool, its members, the pot and the holds as they were
  * then (see {@link SheetHistory}), with that day as the sheet's today — none when there was none.
  *
  * <p>Each past period is worked out inside one transaction that is rolled back: the sheet as it stood then is put in
@@ -39,10 +40,12 @@ public class CutHistory {
     private final JdbcTemplate jdbc;
     private final EntityManager entityManager;
     private final TransactionTemplate transactions;
+    private final FrozenCuts frozen;
 
     public CutHistory(PoolService pools, PeriodRepository periods, SheetService sheets, SheetHistory history,
                       AsOfReads asOfReads, JdbcTemplate jdbc, EntityManager entityManager,
-                      PlatformTransactionManager transactionManager) {
+                      PlatformTransactionManager transactionManager, FrozenCuts frozen) {
+        this.frozen = frozen;
         this.pools = pools;
         this.periods = periods;
         this.sheets = sheets;
@@ -62,13 +65,15 @@ public class CutHistory {
             if (now.isEmpty()) return now;
             LocalDate today = sheets.today(sheetId);
             List<Period> past = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
-                    .filter(p -> !p.getTo().isAfter(today)).toList();
+                    .filter(p -> p.isFixed() || !p.getTo().isAfter(today)).toList();
             if (past.isEmpty()) return now;
             // pool name -> member key -> period name -> cut
             Map<String, Map<String, Map<String, String>>> then = new HashMap<>();
             Map<LocalDate, Map<String, Map<String, String>>> byDay = new HashMap<>();
             for (Period p : past) {
-                Map<String, Map<String, String>> cuts = byDay.computeIfAbsent(p.getTo(), day -> cutsAt(sheetId, day));
+                // a closed or soft-closed period: the cuts fixed when it closed
+                Map<String, Map<String, String>> cuts = p.isFixed() ? frozen.of(p.getId())
+                        : byDay.computeIfAbsent(p.getTo(), day -> cutsAt(sheetId, day));
                 cuts.forEach((pool, members) -> members.forEach((key, cut) -> then
                         .computeIfAbsent(pool, k -> new HashMap<>())
                         .computeIfAbsent(key, k -> new LinkedHashMap<>())
