@@ -645,10 +645,11 @@ public class ClaimService {
         return saved;
     }
 
-    /** Add a proof to a claim: its proofs count goes up by one. Refused (409, nothing written) when the claim is SETTLED
-     *  or VOID, or dated inside a closed period. */
+    /** Add a proof of {@code kind} (null: none chosen, a receipt) to a claim: its proofs count, and its count of the
+     *  kind, go up by one. Refused (409, nothing written) when the claim is SETTLED or VOID, or dated inside a closed
+     *  period. */
     @Transactional
-    public Claim addProof(String sheetId, String user, long id) {
+    public Claim addProof(String sheetId, String user, long id, ProofKind kind) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID) {
@@ -656,9 +657,9 @@ public class ClaimService {
         }
         periods.requireOpen(sheetId, claim.getDueBy());
         Person person = personOf(sheetId, claim.getPersonId());
-        claim.addProof();
+        claim.addProof(kind == null ? ProofKind.RECEIPT : kind);
         Claim saved = claims.saveAndFlush(claim);
-        events.publishEvent(ClaimChanged.proofAdded(user, person.getName(), saved));
+        events.publishEvent(ClaimChanged.proofAdded(user, person.getName(), saved, kind));
         return saved;
     }
 
@@ -755,18 +756,22 @@ public class ClaimService {
         return lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId).stream().map(ClaimLine::line).toList();
     }
 
-    /** Refused (409, nothing written) when the claim has no proof and its due is above the proof threshold in force on
-     *  its date — its person's grade's (the grade in force on that date) when one is set, else the sheet's (a due of n/a
-     *  is within any threshold; no threshold: none needed). */
+    /** Refused (409, nothing written) when the claim has no proof — or, while the sheet's proof kinds are set, no proof
+     *  of one of the listed kinds — and its due is above the proof threshold in force on its date — its person's
+     *  grade's (the grade in force on that date) when one is set, else the sheet's (a due of n/a is within any
+     *  threshold; no threshold: none needed). */
     private void requireProof(String sheetId, Claim claim) {
-        if (claim.getProofs() > 0) return;
+        boolean lacking = claim.getProofs() == 0
+                || settings.proofKinds(sheetId).stream().map(ProofKind::of).flatMap(java.util.Optional::stream)
+                        .anyMatch(k -> claim.proofsOf(k) == 0);
+        if (!lacking) return;
         Person person = personOf(sheetId, claim.getPersonId());
         BigDecimal threshold = settings.proofThreshold(sheetId, person == null ? null : person.gradeOn(claim.getDate()),
                 claim.getDate()).orElse(null);
         if (threshold == null) return;
         BigDecimal due = figureOf(sheetId, person, claim);
         if (due != null && due.compareTo(threshold) > 0) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "a claim above the proof threshold needs a proof");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a claim above the proof threshold needs a proof of each listed kind");
         }
     }
 

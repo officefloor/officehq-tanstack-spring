@@ -8,7 +8,7 @@ import { CLAIM_AMOUNT, claimsKey, tagsKey, useClaims, useVoidReasons, type Claim
 import { gradesOf, usePeople } from '../people/people';
 import { NA, claimDue, format, useRates } from '../rates/rates';
 import { useSession } from '../session/session';
-import { isReviewLate, useDelegations, useFloor, useLate, useReviewSla, useRoles } from '../settings/settings';
+import { isReviewLate, useDelegations, useFloor, useLate, useProofKinds, useReviewSla, useRoles } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 import { periodOf, usePeriods } from '../periods/periods';
 import { useTemplates } from './templates';
@@ -67,6 +67,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const [redateTo, setRedateTo] = useState<Record<number, string>>({});
   // The amount typed for splitting off each claim, by claim id.
   const [splitOff, setSplitOff] = useState<Record<number, string>>({});
+  // The kind chosen for each claim's next proof, by claim id ('' while none is chosen: a receipt).
+  const [proofKind, setProofKind] = useState<Record<number, string>>({});
   // The comment typed for each claim, by claim id.
   const [commentText, setCommentText] = useState<Record<number, string>>({});
   // The line typed for each DRAFT claim (its label, quantity and unit amount), by claim id.
@@ -100,6 +102,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const delegations = useDelegations(sheet);
   const today = useSheetToday(sheet);
   const reviewSla = useReviewSla(sheet);
+  const proofKinds = useProofKinds(sheet);
   // a viewer acts as a steward while a delegation to them covers the sheet's today
   const delegated = today !== undefined
     && (delegations.data ?? []).some((d) => d.user === me && d.from <= today && today <= d.to);
@@ -157,7 +160,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   // A status change on one of the claims: refused by the store when the claim's status does not
   // allow it, shown as that claim's error until the next action on it.
   const act = useMutation({
-    mutationFn: async ({ id, action, reason, personId, until, amount, date, text, line }: { id: number; action: StatusAction; reason?: string; personId?: string; until?: string; amount?: string; date?: string; text?: string; line?: LineFields }) => {
+    mutationFn: async ({ id, action, reason, personId, until, amount, date, text, line, kind }: { id: number; action: StatusAction; reason?: string; personId?: string; until?: string; amount?: string; date?: string; text?: string; line?: LineFields; kind?: string }) => {
       if (action === 'comment' && !(text ?? '').trim()) throw new HttpError('empty comment', 400);
       if (action === 'line' && (!(line?.label ?? '').trim() || !/^\s*\d{1,6}\s*$/.test(line?.qty ?? '') || Number(line?.qty) < 1
         || !/^\s*\d{1,10}(\.\d{1,2})?\s*$/.test(line?.unit ?? ''))) throw new HttpError('line', 400);
@@ -169,6 +172,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                 : action === 'redate' ? { date: date ?? '' }
                   : action === 'comment' ? { text: text ?? '' }
                   : action === 'line' ? { label: line?.label ?? '', qty: line?.qty ?? '', unit: line?.unit ?? '' }
+                  : action === 'proof' ? { kind: kind ? kind : null }
                   : {});
     },
     onSuccess: async (_c, { id, action }) => {
@@ -179,6 +183,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
       if (action === 'split') setSplitOff((d) => ({ ...d, [id]: '' }));
       if (action === 'redate') setRedateTo((d) => ({ ...d, [id]: '' }));
       if (action === 'comment') setCommentText((d) => ({ ...d, [id]: '' }));
+      if (action === 'proof') setProofKind((d) => ({ ...d, [id]: '' }));
       if (action === 'line') setLineFor((d) => ({ ...d, [id]: { label: '', qty: '', unit: '' } }));
       await qc.invalidateQueries({ queryKey: claimsKey(sheet) });
     },
@@ -197,6 +202,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         date: action === 'redate' ? redateTo[id] ?? '' : undefined,
         text: action === 'comment' ? commentText[id] ?? '' : undefined,
         line: action === 'line' ? lineOf(id) : undefined,
+        kind: action === 'proof' ? proofKind[id] ?? '' : undefined,
       });
     });
   };
@@ -371,6 +377,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             until <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
             split from <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
             proofs <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
+            (receipts <span data-testid="claim-proofs-receipt">{c.proofsReceipt ?? 0}</span>,{' '}
+            photos <span data-testid="claim-proofs-photo">{c.proofsPhoto ?? 0}</span>){' '}
             late entry <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
             review late <span data-testid="claim-review-late">{isReviewLate(c, reviewSla, today) ? 'yes' : 'no'}</span>{' '}
             waived <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
@@ -391,6 +399,19 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             >
               Remind
             </button>{' '}
+            <select
+              data-testid="claim-proof-kind"
+              value={proofKind[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setProofKind((d) => ({ ...d, [c.id]: v }));
+                if (act.variables?.id === c.id) act.reset();
+              }}
+            >
+              <option value="">Proof kind… (receipt)</option>
+              <option value="receipt">receipt</option>
+              <option value="photo">photo</option>
+            </select>{' '}
             <button
               type="button"
               data-testid="claim-proof"
@@ -642,6 +663,12 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                     && (c.proofs ?? 0) === 0 && act.error instanceof HttpError && act.error.status === 409
                     && (c.status === 'OPEN' || c.status === 'PENDING')
                   ? 'This claim needs a proof before it can be settled or approved (its due is above the proof threshold), unless it is due inside a closed period.'
+                  : (act.variables.action === 'settle' || act.variables.action === 'approve') && !c.deferred
+                    && ((c.proofsReceipt ?? 0) === 0 || (c.proofsPhoto ?? 0) === 0)
+                    && act.error instanceof HttpError && act.error.status === 409
+                    && (c.status === 'OPEN' || c.status === 'PENDING') && proofKinds.length > 0
+                    && proofKinds.some((k) => (k === 'photo' ? c.proofsPhoto ?? 0 : c.proofsReceipt ?? 0) === 0)
+                  ? `This claim needs a proof of each listed kind (${proofKinds.join(', ')}) before it can be settled or approved (its due is above the proof threshold), unless it is due inside a closed period.`
                   : act.variables.action === 'open' && c.status === 'DRAFT'
                     && act.error instanceof HttpError && act.error.status === 409 && atCap(c)
                   ? `This person already has ${periodOf(periods.data, c.dueBy)?.cap} OPEN or PENDING claims in period ${periodOf(periods.data, c.dueBy)?.name}, its cap; this one cannot be opened.`

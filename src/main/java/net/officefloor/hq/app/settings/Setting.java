@@ -140,6 +140,10 @@ public class Setting {
      *  has no rate in force on a date on it — then the parent's parent, up to three levels up; blank: none. Not dated. */
     public static final String PARENT = "parent";
 
+    /** The proof kinds: a comma separated list of proof kinds (receipt, photo); while set, a claim above the proof
+     *  threshold needs at least one proof of each listed kind before it is settled or approved; blank: none. Not dated. */
+    public static final String PROOF_KINDS = "proof-kinds";
+
     /** Whether a key is dated (a setting that carries a figure: the clerk limit, the cap, the floor, the terms and each
      *  grade's, the late percent): its values are recorded from a from-date, in {@link DatedSetting}. The policy date,
      *  period numbering from and the entry date are not dated. */

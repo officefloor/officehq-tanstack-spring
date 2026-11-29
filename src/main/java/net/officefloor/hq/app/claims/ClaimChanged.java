@@ -119,10 +119,11 @@ public record ClaimChanged(String event, String sheetId, String user, String per
                 c.getNumber(), "into=" + into);
     }
 
-    /** A proof added to a claim: its line ends with the claim's proofs count now. */
-    static ClaimChanged proofAdded(String user, String person, Claim c) {
+    /** A proof added to a claim: its line ends with the claim's proofs count now, then {@code kind=<kind>} when a
+     *  kind was chosen (null: none chosen, a receipt). */
+    static ClaimChanged proofAdded(String user, String person, Claim c, ProofKind chosen) {
         return new ClaimChanged("CLAIM_PROOF_ADDED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),
-                c.getNumber(), "proofs=" + c.getProofs());
+                c.getNumber(), "proofs=" + c.getProofs() + (chosen == null ? "" : " kind=" + chosen.label()));
     }
 
     /** A SETTLED claim a steward re-settled: its line ends with the due it was settled at before and now. */

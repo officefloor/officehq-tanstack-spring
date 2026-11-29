@@ -113,6 +113,13 @@ public class SettingService {
         return value(sheetId, Setting.ENTRY_DATE).filter(v -> !v.isBlank()).map(java.time.LocalDate::parse);
     }
 
+    /** The proof kinds listed (each receipt or photo); empty when blank (none). */
+    @Transactional(readOnly = true)
+    public List<String> proofKinds(String sheetId) {
+        return value(sheetId, Setting.PROOF_KINDS).filter(v -> !v.isBlank())
+                .map(v -> List.of(v.split(","))).orElse(List.of());
+    }
+
     /** The fiscal year start month, 1 to 12 (1 unless set). */
     @Transactional(readOnly = true)
     public int fiscalStartMonth(String sheetId) {

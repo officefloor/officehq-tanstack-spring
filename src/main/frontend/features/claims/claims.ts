@@ -53,6 +53,10 @@ export type Claim = {
   /** How many proofs it carries. A claim whose due is above the proof threshold in force on its date cannot be settled
    *  or approved while it has none. */
   proofs: number;
+  /** How many of its proofs are receipts (a proof added with no kind chosen is a receipt). */
+  proofsReceipt: number;
+  /** How many of its proofs are photos. */
+  proofsPhoto: number;
   /** A claim split off another: the number of the claim it was split from; else null. */
   splitFrom: string | null;
   /** Who has the claim's editor open on the sheet's today, locking it for everyone else; null when unlocked. */

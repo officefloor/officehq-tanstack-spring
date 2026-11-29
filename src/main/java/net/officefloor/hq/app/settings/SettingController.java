@@ -109,6 +109,7 @@ public class SettingController {
         values.put(Setting.ENTRY_DATE, service.value(sheet, Setting.ENTRY_DATE).orElse(null));
         values.put(Setting.FISCAL_START_MONTH,
                 service.value(sheet, Setting.FISCAL_START_MONTH).orElse(Setting.DEFAULT_FISCAL_START_MONTH));
+        values.put(Setting.PROOF_KINDS, service.value(sheet, Setting.PROOF_KINDS).orElse(null));
         values.put(Setting.PARENT, service.value(sheet, Setting.PARENT).orElse(null));
         for (String action : Setting.PERM_ACTIONS) {
             values.put(Setting.permOf(action), service.value(sheet, Setting.permOf(action)).orElse(null));
@@ -127,7 +128,7 @@ public class SettingController {
         String user = CurrentUser.require(session);
         if (!Setting.CLERK_LIMIT.equals(key) && !Setting.POT.equals(key) && !Setting.CAP.equals(key) && !Setting.ALERT_THRESHOLD.equals(key) && !Setting.PROOF_THRESHOLD.equals(key) && !Setting.NOTE_THRESHOLD.equals(key) && !Setting.REVIEW_THRESHOLD.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
                 && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key) && !Setting.ROUNDING.equals(key)
-                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.ESCALATE_AFTER.equals(key) && !Setting.REVIEW_SLA.equals(key) && !Setting.ENTRY_DATE.equals(key) && !Setting.FISCAL_START_MONTH.equals(key) && !Setting.PARENT.equals(key) && !Setting.isGradeTerms(key) && !Setting.isGradeGrace(key) && !Setting.isGradeProofThreshold(key) && !Setting.isPerm(key)) {
+                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.ESCALATE_AFTER.equals(key) && !Setting.REVIEW_SLA.equals(key) && !Setting.ENTRY_DATE.equals(key) && !Setting.FISCAL_START_MONTH.equals(key) && !Setting.PARENT.equals(key) && !Setting.PROOF_KINDS.equals(key) && !Setting.isGradeTerms(key) && !Setting.isGradeGrace(key) && !Setting.isGradeProofThreshold(key) && !Setting.isPerm(key)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
         }
         String raw = body.value() == null ? "" : body.value().trim();
@@ -229,6 +230,21 @@ public class SettingController {
                 }
             }
             service.set(sheet, user, key, roles.isEmpty() ? null : String.join(",", roles), from);
+            return settings(sheet, session);
+        }
+        // the proof kinds are a comma separated list of proof kinds (receipt, photo), or blank (none)
+        if (Setting.PROOF_KINDS.equals(key)) {
+            java.util.LinkedHashSet<String> kinds = new java.util.LinkedHashSet<>();
+            if (!raw.isEmpty()) {
+                for (String part : raw.split(",", -1)) {
+                    String label = part.trim();
+                    if (net.officefloor.hq.app.claims.ProofKind.of(label).isEmpty()) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the proof kinds list kinds: receipt, photo");
+                    }
+                    kinds.add(label);
+                }
+            }
+            service.set(sheet, user, key, kinds.isEmpty() ? null : String.join(",", kinds), from);
             return settings(sheet, session);
         }
         // the floor always has a value: an amount with up to two decimals

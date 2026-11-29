@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /** People's claims on a sheet: listed newest first, added from a person's row and edited through the same form. */
 @RestController
@@ -40,6 +41,7 @@ public class ClaimController {
                             String number, String settledDue, String openedBy, boolean stated,
                             String statedDue, String corrects, String roundDate, String dueBy,
                             List<String> log, boolean deferred, String deferredUntil, int proofs,
+                            int proofsReceipt, int proofsPhoto,
                             String splitFrom, String lockedBy, boolean lateEntry, String remindedOn, String ref,
                             List<String> tags, String voidReason, List<String> comments, String editedBy,
                             Integer settleBatch, List<String> lines, long addedSeq, String reviewOn,
@@ -54,6 +56,7 @@ public class ClaimController {
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getCorrects(), roundDate.toString(), c.getDueBy().toString(), log,
                     deferred, c.getDeferredUntil() == null ? null : c.getDeferredUntil().toString(), c.getProofs(),
+                    c.proofsOf(ProofKind.RECEIPT), c.proofsOf(ProofKind.PHOTO),
                     c.getSplitFrom(), c.lockedByOn(today), c.isLateEntry(),
                     c.getRemindedOn() == null ? null : c.getRemindedOn().toString(), c.getRef(),
                     c.getTags(), c.getVoidReason(), comments, c.getEditedBy(), c.getSettleBatch(), lines,
@@ -332,10 +335,17 @@ public class ClaimController {
         return view(service.redate(sheet, CurrentUser.require(session), id, body.dateValue()));
     }
 
-    /** Add a proof to a DRAFT, OPEN or PENDING claim: its proofs count goes up by one. */
+    /** A proof's kind: receipt or photo (blank or absent: none chosen, a receipt). */
+    public record ProofForm(@Size(max = 40) String kind) {}
+
+    /** Add a proof of a kind to a DRAFT, OPEN or PENDING claim: its proofs count goes up by one. */
     @PostMapping("/claims/{id}/proof")
-    public ClaimView addProof(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
-        return view(service.addProof(sheet, CurrentUser.require(session), id));
+    public ClaimView addProof(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                              @Valid @RequestBody(required = false) ProofForm body, HttpSession session) {
+        String raw = body == null || body.kind() == null ? "" : body.kind().trim();
+        ProofKind kind = raw.isEmpty() ? null : ProofKind.of(raw)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "a proof's kind is receipt or photo"));
+        return view(service.addProof(sheet, CurrentUser.require(session), id, kind));
     }
 
     /** A comment's text: not blank once trimmed. */

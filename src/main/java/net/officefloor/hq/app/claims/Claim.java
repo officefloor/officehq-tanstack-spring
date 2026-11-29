@@ -114,6 +114,14 @@ public class Claim {
     @Column(name = "proofs", nullable = false)
     private int proofs;
 
+    /** How many of its proofs are receipts. */
+    @Column(name = "proofs_receipt", nullable = false)
+    private int proofsReceipt;
+
+    /** How many of its proofs are photos. */
+    @Column(name = "proofs_photo", nullable = false)
+    private int proofsPhoto;
+
     /** Its place in the order claims are added and forward-only rates saved (see {@code Rate#appliesTo}): taken when
      *  the claim is added; a claim split off another keeps the place of the claim it was split from. */
     @Column(name = "added_seq", nullable = false)
@@ -195,6 +203,11 @@ public class Claim {
     public String getCorrects() { return corrects; }
     public LocalDate getDeferredUntil() { return deferredUntil; }
     public int getProofs() { return proofs; }
+
+    /** How many of the claim's proofs are of {@code kind}. */
+    public int proofsOf(ProofKind kind) {
+        return kind == ProofKind.PHOTO ? proofsPhoto : proofsReceipt;
+    }
     public LocalDate getRemindedOn() { return remindedOn; }
     public void setRemindedOn(LocalDate remindedOn) { this.remindedOn = remindedOn; }
     public LocalDate getReviewOn() { return reviewOn; }
@@ -238,8 +251,12 @@ public class Claim {
         return ref == null ? null : ref.toLowerCase(java.util.Locale.ROOT);
     }
 
-    /** Raise the claim's proofs count by one. */
-    public void addProof() { this.proofs++; }
+    /** Raise the claim's proofs count, and its count of {@code kind}, by one. */
+    public void addProof(ProofKind kind) {
+        this.proofs++;
+        if (kind == ProofKind.PHOTO) this.proofsPhoto++;
+        else this.proofsReceipt++;
+    }
     public void setDeferredUntil(LocalDate deferredUntil) { this.deferredUntil = deferredUntil; }
 
     /** Whether the claim is deferred on {@code today}: OPEN and deferred until a date after it. */
