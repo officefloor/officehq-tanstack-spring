@@ -1,0 +1,193 @@
+diff --git a/src/main/frontend/features/claims/list.slot.tsx b/src/main/frontend/features/claims/list.slot.tsx
+index 0fcd456e..6c0862c7 100644
+--- a/src/main/frontend/features/claims/list.slot.tsx
++++ b/src/main/frontend/features/claims/list.slot.tsx
+@@ -14,7 +14,7 @@ import { periodOf, usePeriods } from '../periods/periods';
+ import { useTemplates } from './templates';
+ import { useFigures } from '../locale/locale';
+ 
+-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'review' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'redate' | 'remind' | 'comment' | 'line' | 'delete' | 'restore' | 'waive' | 'hold';
++type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'review' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'settle-part' | 'redate' | 'remind' | 'comment' | 'line' | 'delete' | 'restore' | 'waive' | 'hold';
+ const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
+   { action: 'open', label: 'Open' },
+   { action: 'settle', label: 'Settle' },
+@@ -26,7 +26,7 @@ const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
+   { action: 'restore', label: 'Restore' },
+ ];
+ const DONE: Record<StatusAction, string> = {
+-  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', review: 'reviewed', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', redate: 're-dated', remind: 'reminded', comment: 'commented', line: 'given a line', delete: 'deleted', restore: 'restored', waive: 'waived', hold: 'held or released',
++  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', review: 'reviewed', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', 'settle-part': 'part-settled', redate: 're-dated', remind: 'reminded', comment: 'commented', line: 'given a line', delete: 'deleted', restore: 'restored', waive: 'waived', hold: 'held or released',
+ };
+ 
+ type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
+@@ -67,6 +67,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+   const [redateTo, setRedateTo] = useState<Record<number, string>>({});
+   // The amount typed for splitting off each claim, by claim id.
+   const [splitOff, setSplitOff] = useState<Record<number, string>>({});
++  // The amount typed for settling part of each claim, by claim id.
++  const [settlePartOf, setSettlePartOf] = useState<Record<number, string>>({});
+   // The kind chosen for each claim's next proof, by claim id ('' while none is chosen: a receipt).
+   const [proofKind, setProofKind] = useState<Record<number, string>>({});
+   // The comment typed for each claim, by claim id.
+@@ -168,7 +170,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+         action === 'reject' || action === 'void' ? { reason: reason ?? '' }
+           : action === 'reassign' ? { personId: personId ? Number(personId) : null }
+             : action === 'defer' ? { until: until ?? '' }
+-              : action === 'split' ? { amount: amount ?? '' }
++              : action === 'split' || action === 'settle-part' ? { amount: amount ?? '' }
+                 : action === 'redate' ? { date: date ?? '' }
+                   : action === 'comment' ? { text: text ?? '' }
+                   : action === 'line' ? { label: line?.label ?? '', qty: line?.qty ?? '', unit: line?.unit ?? '' }
+@@ -181,6 +183,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+       if (action === 'reassign') setMoveTo((m) => ({ ...m, [id]: '' }));
+       if (action === 'defer') setDeferTo((d) => ({ ...d, [id]: '' }));
+       if (action === 'split') setSplitOff((d) => ({ ...d, [id]: '' }));
++      if (action === 'settle-part') setSettlePartOf((d) => ({ ...d, [id]: '' }));
+       if (action === 'redate') setRedateTo((d) => ({ ...d, [id]: '' }));
+       if (action === 'comment') setCommentText((d) => ({ ...d, [id]: '' }));
+       if (action === 'proof') setProofKind((d) => ({ ...d, [id]: '' }));
+@@ -198,7 +201,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+         reason: action === 'reject' ? reasons[id] ?? '' : action === 'void' ? voidWhy[id] ?? '' : undefined,
+         personId: action === 'reassign' ? moveTo[id] ?? '' : undefined,
+         until: action === 'defer' ? deferTo[id] ?? '' : undefined,
+-        amount: action === 'split' ? splitOff[id] ?? '' : undefined,
++        amount: action === 'split' ? splitOff[id] ?? '' : action === 'settle-part' ? settlePartOf[id] ?? '' : undefined,
+         date: action === 'redate' ? redateTo[id] ?? '' : undefined,
+         text: action === 'comment' ? commentText[id] ?? '' : undefined,
+         line: action === 'line' ? lineOf(id) : undefined,
+@@ -548,6 +551,24 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+             >
+               Split
+             </button>{' '}
++            <input
++              data-testid="claim-settle-part-amount"
++              placeholder="Settle part amount"
++              value={settlePartOf[c.id] ?? ''}
++              onChange={(e) => {
++                const v = e.target.value;
++                setSettlePartOf((d) => ({ ...d, [c.id]: v }));
++                if (act.variables?.id === c.id) act.reset();
++              }}
++            />{' '}
++            <button
++              type="button"
++              data-testid="claim-settle-part"
++              disabled={act.isPending && act.variables?.id === c.id}
++              onClick={() => changeStatus(c.id, 'settle-part')}
++            >
++              Settle part
++            </button>{' '}
+             <input
+               data-testid="claim-inline-amount"
+               placeholder="Amount"
+@@ -654,6 +675,12 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+                     : act.error instanceof HttpError && act.error.status === 400
+                       ? 'Enter the amount to split off with up to two decimals.'
+                       : <>Only an OPEN claim, not deferred and not due inside a closed period, can be split, by an amount more than 0.00 and less than its amount.</>
++                  : act.variables.action === 'settle-part'
++                  ? act.error instanceof HttpError && act.error.status === 403
++                    ? 'Your role may not split or settle this claim, or you opened or last edited it, so you cannot settle part of it.'
++                    : act.error instanceof HttpError && act.error.status === 400
++                      ? 'Enter the amount to settle with up to two decimals.'
++                      : <>Only an OPEN claim, not deferred and not due inside a closed period, can be part-settled, by an amount more than 0.00 and less than its amount, with a proof when it is above the proof threshold.</>
+                   : act.variables.action === 'waive'
+                   ? act.error instanceof HttpError && act.error.status === 403
+                     ? 'Only a steward can waive a claim\'s late charge.'
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+index 143859ed..83f1cc13 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+@@ -402,6 +402,13 @@ public class ClaimController {
+         return view(service.split(sheet, CurrentUser.require(session), id, body.amountValue()));
+     }
+ 
++    /** Settle part of an OPEN claim: the amount is split off and the new claim settled at once; the new claim is returned. */
++    @PostMapping("/claims/{id}/settle-part")
++    public ClaimView settlePart(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
++                                @Valid @RequestBody SplitForm body, HttpSession session) {
++        return view(service.partSettle(sheet, CurrentUser.require(session), id, body.amountValue()));
++    }
++
+     /** A void's reason, chosen from the sheet's void reasons (blank or absent: none). */
+     public record VoidForm(@Size(max = 200) String reason) {}
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index fb840804..8a027987 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -39,13 +39,15 @@ public class ClaimService {
+     private final VoidReasonService voidReasons;
+     private final ClaimCommentRepository comments;
+     private final ClaimLineRepository lines;
++    private final jakarta.persistence.EntityManager entities;
+ 
+     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets,
+                         ClaimFigures figures, Rollup rollup, PeriodService periods, SettingService settings,
+                         ApplicationEventPublisher events, ClaimLogRepository log, WatchNotices notices,
+                         RetiredNumberRepository retired, HolidayService holidays, SheetTagRepository sheetTags,
+                         VoidReasonService voidReasons, ClaimCommentRepository comments,
+-                        ClaimLineRepository lines) {
++                        ClaimLineRepository lines, jakarta.persistence.EntityManager entities) {
++        this.entities = entities;
+         this.lines = lines;
+         this.comments = comments;
+         this.voidReasons = voidReasons;
+@@ -205,6 +207,13 @@ public class ClaimService {
+     }
+ 
+     private Claim changeStatus(String sheetId, String user, long id, ClaimStatus next, String voidReason) {
++        return changeStatus(sheetId, user, id, next, voidReason, false);
++    }
++
++    /** As {@link #changeStatus}; {@code judgedElsewhere}: the four-eyes and proof rules were judged on another claim
++     *  (the original of a part-settle), so they are not judged again on this one. */
++    private Claim changeStatus(String sheetId, String user, long id, ClaimStatus next, String voidReason,
++                               boolean judgedElsewhere) {
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+         String reason = next == ClaimStatus.VOID ? voidReasons.required(sheetId, voidReason) : null;
+@@ -228,11 +237,11 @@ public class ClaimService {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "a deferred claim cannot be settled yet");
+         }
+         // four eyes: whoever opened or last edited a claim cannot also settle it
+-        if (next == ClaimStatus.SETTLED && claim.openedOrEditedBy(user)) {
++        if (next == ClaimStatus.SETTLED && !judgedElsewhere && claim.openedOrEditedBy(user)) {
+             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the user who opened or last edited a claim cannot settle it");
+         }
+         // a claim above the proof threshold needs a proof before it is settled, whatever the clerk limit
+-        if (next == ClaimStatus.SETTLED) requireProof(sheetId, claim);
++        if (next == ClaimStatus.SETTLED && !judgedElsewhere) requireProof(sheetId, claim);
+         // a claim above the note threshold needs a note before it is opened
+         if (next == ClaimStatus.OPEN) requireNote(sheetId, claim);
+         // a period's cap on the OPEN or PENDING claims each person may have in it
+@@ -493,6 +502,30 @@ public class ClaimService {
+         return saved;
+     }
+ 
++    /** Part-settle an OPEN claim: {@code amount} is split off it exactly as {@link #split} does, and the new claim is
++     *  settled at once by the user exactly as {@link #changeStatus} does (PENDING when the clerk limit says so). The
++     *  four-eyes and proof rules are judged on the original claim (the new claim's opener is the user). A split or a
++     *  settle that would be refused refuses the whole action, nothing written. The new claim is returned. */
++    @Transactional
++    public Claim partSettle(String sheetId, String user, long id, BigDecimal amount) {
++        Claim claim = claims.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        settings.requireMay(sheetId, user, "settle");
++        if (claim.getStatus() != ClaimStatus.OPEN) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot be part-settled");
++        }
++        // four eyes, judged on the original: whoever opened or last edited it cannot settle part of it
++        if (claim.openedOrEditedBy(user)) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the user who opened or last edited a claim cannot settle it");
++        }
++        // the proof rule, judged on the original
++        requireProof(sheetId, claim);
++        Claim part = split(sheetId, user, id, amount);
++        // the store gave the new claim its place in the list on insert: read it back before it is changed again
++        entities.refresh(part);
++        return changeStatus(sheetId, user, part.getId(), ClaimStatus.SETTLED, null, true);
++    }
++
+     /** A steward approves a PENDING claim: it becomes SETTLED, its due fixed at its (live) figure now. Refused (403,
+      *  nothing written) when the user is not a steward or opened or last edited the claim; (409) when it is not PENDING or is dated
+      *  inside a closed period. */
