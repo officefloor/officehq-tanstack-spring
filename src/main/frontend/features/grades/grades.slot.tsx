@@ -19,6 +19,8 @@ function Grades({ sheet }: { sheet: string }) {
     queryFn: () => getJson<GradeRow[]>(`/api/sheets/${encodeURIComponent(sheet)}/grades`),
   });
   const [grade, setGrade] = useState('A');
+  const [from, setFrom] = useState('A');
+  const [into, setInto] = useState('B');
 
   const submitOnce = useSubmitOnce();
   const retire = useMutation({
@@ -28,6 +30,20 @@ function Grades({ sheet }: { sheet: string }) {
       await qc.invalidateQueries({ queryKey: gradesKey(sheet) });
     },
   });
+  // Merges one grade into another: everyone on the first (in force today) is given the other from the sheet's
+  // today, as the person form would. Shows how many were changed; the count is cleared while a new press runs.
+  const merge = useMutation({
+    mutationFn: (body: { from: string; into: string }) =>
+      postJson<{ changed: number }>(`/api/sheets/${encodeURIComponent(sheet)}/grades/merge`, body),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['sheet', sheet] });
+    },
+  });
+  const options = (grades.data ?? [{ grade: 'A' }, { grade: 'B' }, { grade: 'C' }]).map((g) => (
+    <option key={g.grade} value={g.grade}>
+      {g.grade}
+    </option>
+  ));
 
   return (
     <section data-testid="grades">
@@ -46,6 +62,7 @@ function Grades({ sheet }: { sheet: string }) {
           e.preventDefault();
           submitOnce(() => {
             retire.reset();
+            merge.reset();
             return retire.mutateAsync(grade);
           });
         }}
@@ -67,12 +84,62 @@ function Grades({ sheet }: { sheet: string }) {
         <button type="submit" data-testid="grade-retire" disabled={retire.isPending}>
           Retire grade
         </button>
-        {retire.isError && (
+        {(retire.isError || merge.isError) && (
           <span data-testid="grade-error" role="alert">
-            {' '}That grade is already retired.
+            {' '}
+            {merge.isError
+              ? 'The grade could not be merged: only a steward merges, into a different grade.'
+              : 'That grade is already retired.'}
           </span>
         )}
       </form>
+      <p data-testid="grade-merge-form">
+        <label>
+          Merge grade{' '}
+          <select
+            data-testid="grade-merge-from"
+            value={from}
+            onChange={(e) => {
+              setFrom(e.target.value);
+              merge.reset();
+            }}
+          >
+            {options}
+          </select>
+        </label>{' '}
+        <label>
+          into{' '}
+          <select
+            data-testid="grade-merge-into"
+            value={into}
+            onChange={(e) => {
+              setInto(e.target.value);
+              merge.reset();
+            }}
+          >
+            {options}
+          </select>
+        </label>{' '}
+        <button
+          type="button"
+          data-testid="grade-merge"
+          disabled={merge.isPending}
+          onClick={() =>
+            submitOnce(() => {
+              merge.reset();
+              retire.reset();
+              return merge.mutateAsync({ from, into });
+            })
+          }
+        >
+          Merge
+        </button>
+        {merge.isSuccess && (
+          <>
+            {' '}Changed: <strong data-testid="grade-merged">{merge.data.changed}</strong>
+          </>
+        )}
+      </p>
     </section>
   );
 }
