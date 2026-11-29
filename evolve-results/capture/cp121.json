@@ -1,0 +1,64 @@
+{
+  "checkpoint": 121,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp121_history-follows",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A transferred person shows the sheet they came from (nothing for anyone else), and the audit\nviewer, filtered by their name, lists after this sheet's lines about them the lines about them\nfrom the sheet they came from, newest first, each as that sheet's file holds it.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA transferred person shows the sheet they came from (nothing for anyone else), and the audit\nviewer, filtered by their name, lists after this sheet's lines about them the lines about them\nfrom the sheet they came from, newest first, each as that sheet's file holds it.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "5fabf050e26341ea61697741f7e5250b6cb2c2a9",
+  "reset_sha": "",
+  "preagent_sha": "da29c242d8a24e1cbe601015ebed534408e17c74",
+  "prev_sha": "da29c242d8a24e1cbe601015ebed534408e17c74",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.544303,
+    "input_tokens": 26,
+    "output_tokens": 5421,
+    "cache_read_tokens": 451495,
+    "cache_creation_tokens": 43185,
+    "num_turns": 14,
+    "duration_ms": 292634,
+    "duration_api_ms": 53296,
+    "model": "claude-opus-5-5",
+    "session_id": "853ae646-c239-4feb-822b-a9373ef8be15",
+    "stop_reason": "success",
+    "result_text": "The change is in, and all 4 acceptance tests pass with `bin/e2e`.\n\n**What it does now**\n- **Where someone came from:** a person moved in from another sheet shows that sheet's id in a new \"From sheet\" column (`person-origin`). For everyone else the cell is empty.\n- **Audit viewer:** when you filter by a name and the person with that name on this sheet was transferred in, you first see this sheet's lines about them, newest first. After those come the lines about them from the sheet they came from, also newest first and exactly as that sheet's audit file holds them. The name match ignores case, so \"ada\" finds Ada.\n\n**How it's built**\n- **Stored data:** a new migration, `V62__person_origin.sql`, adds an `origin_sheet` column to the person table. A transfer fills it with the sheet the person left. It is only filled in on transfers from now on, so people transferred before this change show no origin.\n- **Server:** `Person` and `PersonView` carry the new origin field. `AuditViewService` looks up the person by name on this sheet and, if they have an origin, adds that sheet's matching lines after this sheet's.\n- **Front end:** the new cell is in `features/people/list.slot.tsx`, with the matching field in `people.ts`.\n\n**Limits to know about**\n- It only goes back one sheet. If someone moved A \u2192 B \u2192 C, viewing them on C shows C's and B's lines, but not A's. That follows the request's wording (\"the sheet they came from\"). Making it follow the whole chain would be a small change if you want it.\n- The person is looked up by their main name, not by an alias.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.544303,
+        "num_turns": 14,
+        "duration_ms": 292634,
+        "duration_api_ms": 53296,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp121.agent.jsonl",
+  "agent_diff_file": "cp121.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
