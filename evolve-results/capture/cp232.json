@@ -1,0 +1,68 @@
+{
+  "checkpoint": 232,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp232_grade-merge-retroactive",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    225
+  ],
+  "replaced_tests": [
+    "cp225_grade-merge.spec.ts::grade merge"
+  ],
+  "request": {
+    "spec": "A grade merge is now retroactive: for every person it moves, every grade record of theirs on the\nmerged grade becomes the other grade, so all their claims, whatever their date, use the other\ngrade's rates (and its terms and thresholds) from then on. Frozen figures and figures bound by a\nstatement are unchanged.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA grade merge is now retroactive: for every person it moves, every grade record of theirs on the\nmerged grade becomes the other grade, so all their claims, whatever their date, use the other\ngrade's rates (and its terms and thresholds) from then on. Frozen figures and figures bound by a\nstatement are unchanged.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "c1756404c081d4dff8de296af92f0c4f581a066f",
+  "reset_sha": "",
+  "preagent_sha": "115fd8e232df02f38cae91296039b16c3d0c896b",
+  "prev_sha": "115fd8e232df02f38cae91296039b16c3d0c896b",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.4574848,
+    "input_tokens": 26,
+    "output_tokens": 4845,
+    "cache_read_tokens": 420724,
+    "cache_creation_tokens": 34542,
+    "num_turns": 14,
+    "duration_ms": 270427,
+    "duration_api_ms": 49327,
+    "model": "claude-opus-5-5",
+    "session_id": "b30850d8-5cb2-4c52-8a7d-5ae917dc56a6",
+    "stop_reason": "success",
+    "result_text": "A grade merge is now retroactive, and `bin/e2e` passes all 4 tests.\n\n**What changed** (server only; the screen didn't need any changes):\n- **`people/Person.java`**: a new `regrade(from, into)` method turns every grade record of the person on the merged grade into the other grade, whatever its from-date.\n- **`people/PersonService.java`**: a new `regrade(sheetId, ids, from, into)` locks each moved person, applies that rewrite and saves. It has to run inside the merge's transaction, so a refused merge still writes nothing. It writes no audit lines of its own.\n- **`people/GradeService.java`**: `merge` works as before, giving each moved person the other grade from the sheet's today through `bulkGrade`, so the `PERSON_EDITED` / `ROLLUP` / `TOTALS` lines are unchanged. It then calls `regrade` for the people it moved, before the merge's final rollup audit. Because of that, the extra `ROLLUP` / `TOTALS` lines the test expects show the older claims now at the other grade's rates.\n\nRates, terms and thresholds all look up the person's grade on the relevant date, so they now resolve to the other grade for every claim. I didn't change the logic for frozen figures or figures bound by a statement, so they stay as they were.\n\nI also updated the comment on the merge action in `features/grades/grades.slot.tsx` to describe the new behaviour. That edit came after the test run; it's only a comment, but `bin/e2e` hasn't been run since.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.4574848,
+        "num_turns": 14,
+        "duration_ms": 270427,
+        "duration_api_ms": 49327,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp232.agent.jsonl",
+  "agent_diff_file": "cp232.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

@@ -1,0 +1,76 @@
+diff --git a/src/main/frontend/features/grades/grades.slot.tsx b/src/main/frontend/features/grades/grades.slot.tsx
+index 038d7689..76a829c2 100644
+--- a/src/main/frontend/features/grades/grades.slot.tsx
++++ b/src/main/frontend/features/grades/grades.slot.tsx
+@@ -38,7 +38,8 @@ function Grades({ sheet }: { sheet: string }) {
+     },
+   });
+   // Merges one grade into another: everyone on the first (in force today) is given the other from the sheet's
+-  // today, as the person form would. Shows how many were changed; the count is cleared while a new press runs.
++  // today, as the person form would, and then, retroactively, every grade record of theirs on the first becomes the
++  // other (so all their claims, whatever their date, use the other's rates). Shows how many were changed; the count is cleared while a new press runs.
+   const merge = useMutation({
+     mutationFn: (body: { from: string; into: string }) =>
+       postJson<{ changed: number }>(`/api/sheets/${encodeURIComponent(sheet)}/grades/merge`, body),
+diff --git a/src/main/java/net/officefloor/hq/app/people/GradeService.java b/src/main/java/net/officefloor/hq/app/people/GradeService.java
+index 96e57671..c850fce4 100644
+--- a/src/main/java/net/officefloor/hq/app/people/GradeService.java
++++ b/src/main/java/net/officefloor/hq/app/people/GradeService.java
+@@ -105,7 +105,7 @@ public class GradeService {
+ 
+     /** Merge grade {@code from} into {@code into}: every person whose grade in force on the sheet's today is
+      *  {@code from} is given {@code into} from the sheet's today, each in list order exactly as saving them through
+-     *  the person form would, in one transaction: a refusal for any one writes nothing; then the rollup lines of the merge as a whole. Refused (403, nothing written)
++     *  the person form would, in one transaction: a refusal for any one writes nothing; then, retroactively, every grade record of theirs on {@code from} becomes {@code into}; then the rollup lines of the merge as a whole. Refused (403, nothing written)
+      *  when the user is not a steward; (409) for the same grade twice. How many people were changed. */
+     @Transactional
+     public int merge(String sheetId, String user, Grade from, Grade into) {
+@@ -125,6 +125,8 @@ public class GradeService {
+         java.util.List<Long> ids = people.list(sheetId).stream()
+                 .filter(p -> p.gradeOn(today) == from).map(Person::getId).toList();
+         int changed = people.bulkGrade(sheetId, user, ids, into, null);
++        // retroactive: every grade record of each person moved on the merged grade becomes the other grade
++        people.regrade(sheetId, ids, from, into);
+         // the merge as a whole: the rollup lines of everything it changed
+         rollup.audit(sheetId, user, before);
+         return changed;
+diff --git a/src/main/java/net/officefloor/hq/app/people/Person.java b/src/main/java/net/officefloor/hq/app/people/Person.java
+index e66ed240..e1f9bede 100644
+--- a/src/main/java/net/officefloor/hq/app/people/Person.java
++++ b/src/main/java/net/officefloor/hq/app/people/Person.java
+@@ -217,6 +217,12 @@ public class Person {
+         }
+         grades.add(new PersonGrade(from, grade));
+     }
++    /** A grade merge, retroactively: every grade record of the person on {@code from} becomes {@code into}. */
++    void regrade(Grade from, Grade into) {
++        for (PersonGrade g : grades) {
++            if (g.getGrade() == from) g.setGrade(into);
++        }
++    }
+     public void setRetiredFrom(LocalDate retiredFrom) { this.retiredFrom = retiredFrom; }
+     /** Move the person to {@code sheetId}, keeping their grades, terms and contact; their holds are dropped. */
+     void transferTo(String sheetId, long position, LocalDate on) {
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonService.java b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+index dea12cb9..fe77d54e 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+@@ -369,6 +369,18 @@ public class PersonService {
+         return chosen.size();
+     }
+ 
++    /** A grade merge, retroactively: every grade record of each of {@code ids} on {@code from} becomes {@code into}.
++     *  Writes no audit line of its own (the merge audits its rollup as a whole). */
++    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
++    public void regrade(String sheetId, java.util.Collection<Long> ids, Grade from, Grade into) {
++        for (Long id : ids) {
++            Person person = people.lockByIdAndSheetId(id, sheetId)
++                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++            person.regrade(from, into);
++            people.saveAndFlush(person);
++        }
++    }
++
+     /** Retire the selected people from {@code from} (blank: the sheet's today), each in list order exactly as the
+      *  row's retire would, in one transaction: a refusal for any one writes nothing. How many were retired. */
+     @Transactional
