@@ -112,6 +112,21 @@ public class PoolService {
         boolean cuts() { return counts() && !retired() && !held; }
     }
 
+    /** Each person's cut total, by person id: their cuts across every pool (and crew) they are a member of, added up;
+     *  a pool that shows no cut for them adds nothing. A person with no cut is not in the map. */
+    @Transactional(readOnly = true)
+    public Map<Long, BigDecimal> cutTotals(String sheetId) {
+        Map<Long, BigDecimal> out = new HashMap<>();
+        for (PoolView pool : list(sheetId)) {
+            for (MemberView m : pool.members()) {
+                if (m.pool() == null && m.personId() != null && m.cut() != null) {
+                    out.merge(m.personId(), new BigDecimal(m.cut()), BigDecimal::add);
+                }
+            }
+        }
+        return out;
+    }
+
     /** The sheet's pools, in the order they were added, each with its members in the order they were added. A pool
      *  in no pool has the sheet's pot; a pool in another has its cut there as its pot. */
     @Transactional(readOnly = true)

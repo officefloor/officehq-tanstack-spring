@@ -7,6 +7,19 @@ import { useSheetToday } from '../sheet/today';
 import { useCap, useFloor, useLate } from '../settings/settings';
 import { NA, claimDue, type Late, format, hundredths, rateOn, useRates, type Rate, type OnDate } from './rates';
 import { useFigures } from '../locale/locale';
+import { usePools, type Pool } from '../pools/pools';
+import { personCutTotal } from '../pools/cuts.slot';
+
+/** The sheet's cap as the due-totals are held to it: its amount (two decimals) and the pools whose cuts it also
+ *  covers; undefined when there is no cap. */
+export type DueCap = { amount: string; pools: Pool[] } | undefined;
+
+/** The sheet's cap ({@link DueCap}): the cap covers a person's due-total plus their cut total. */
+export function useDueCap(sheet: string): DueCap {
+  const cap = useCap(sheet);
+  const pools = usePools(sheet);
+  return cap === undefined ? undefined : { amount: cap, pools: pools.data ?? [] };
+}
 
 /** The sum of a person's figures in hundredths, before the cap: the sum of their counted (OPEN, PENDING and SETTLED; not an open one dated within a hold) claims' already-rounded due
  *  figures — a settled claim's fixed figure, else the figure a statement bound it to, otherwise its live due — 0.00
@@ -36,25 +49,27 @@ export function personParts(person: Person, claims: Claim[], rates: Rate[] | und
   return out;
 }
 
-/** A sum held to the sheet's cap (two decimals; undefined: no cap); an n/a one is not capped. */
-function capped(sum: bigint | undefined, cap: string | undefined): bigint | undefined {
+/** A person's sum held to the sheet's cap less their cut total, not below 0.00 (undefined: no cap); an n/a one is
+ *  not capped. */
+function capped(sum: bigint | undefined, cap: DueCap, personId: number): bigint | undefined {
   if (sum === undefined || cap === undefined) return sum;
-  const most = hundredths(cap);
+  let most = hundredths(cap.amount) - personCutTotal(cap.pools, personId);
+  if (most < 0n) most = 0n;
   return sum > most ? most : sum;
 }
 
 /** The sum of a person's figures in hundredths, before the cap: the sum of their figures ({@link personSum}) held to the sheet's cap; undefined
  *  (n/a) when that sum is, which is not capped. Everything that adds up due-totals adds this one. */
 export function personDue(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
-                          floor: OnDate, late: Late, cap: string | undefined, people?: Person[]): bigint | undefined {
-  return capped(personSum(person, claims, rates, today, floor, late, people), cap);
+                          floor: OnDate, late: Late, cap: DueCap, people?: Person[]): bigint | undefined {
+  return capped(personSum(person, claims, rates, today, floor, late, people), cap, person.id);
 }
 
-/** A person's excess in hundredths: how far the sum of their figures is above the cap; 0 otherwise (or n/a). */
+/** A person's excess in hundredths: how far the sum of their figures is above the cap less their cut total; 0 otherwise (or n/a). */
 export function personExcess(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
-                             floor: OnDate, late: Late, cap: string | undefined, people?: Person[]): bigint {
+                             floor: OnDate, late: Late, cap: DueCap, people?: Person[]): bigint {
   const sum = personSum(person, claims, rates, today, floor, late, people);
-  return sum === undefined ? 0n : sum - (capped(sum, cap) ?? sum);
+  return sum === undefined ? 0n : sum - (capped(sum, cap, person.id) ?? sum);
 }
 
 /** The sum of a sheet's per-person figures, trimmed: with three or more figures, the single highest and the single
@@ -74,7 +89,7 @@ export function trimmedSum(figures: bigint[]): bigint {
 /** The sheet's due-total in hundredths: everyone's (capped) due-total added up, skipping those that are n/a, and
  *  trimmed ({@link trimmedSum}). */
 export function sheetDue(people: Person[], claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
-                         floor: OnDate, late: Late, cap: string | undefined): bigint {
+                         floor: OnDate, late: Late, cap: DueCap): bigint {
   const figures = people.map((p) => personDue(p, claims, rates, today, floor, late, cap, people))
     .filter((d): d is bigint => d !== undefined);
   return trimmedSum(figures);
@@ -88,7 +103,7 @@ export function usePersonDues(sheet: string): Map<number, bigint | undefined> {
   const today = useSheetToday(sheet);
   const floor = useFloor(sheet);
   const late = useLate(sheet);
-  const cap = useCap(sheet);
+  const cap = useDueCap(sheet);
   return new Map((people.data ?? []).map((p) =>
     [p.id, personDue(p, claims.data ?? [], rates.data, today, floor, late, cap, people.data)]));
 }
@@ -109,7 +124,7 @@ function PersonDue({ sheet, personId }: { sheet: string; personId: number }) {
   const today = useSheetToday(sheet);
   const floor = useFloor(sheet);
   const late = useLate(sheet);
-  const cap = useCap(sheet);
+  const cap = useDueCap(sheet);
   const due = person && personDue(person, claims.data ?? [], rates.data, today, floor, late, cap, people.data);
   if (!shown) return null;
   return <td data-testid="person-due-total">{due === undefined ? NA : fig(format(due))}</td>;
@@ -131,7 +146,7 @@ function PersonExcess({ sheet, personId }: { sheet: string; personId: number }) 
   const today = useSheetToday(sheet);
   const floor = useFloor(sheet);
   const late = useLate(sheet);
-  const cap = useCap(sheet);
+  const cap = useDueCap(sheet);
   const excess = person ? personExcess(person, claims.data ?? [], rates.data, today, floor, late, cap, people.data) : 0n;
   if (!shown) return null;
   return <td data-testid="person-excess">{fig(format(excess))}</td>;
@@ -147,7 +162,7 @@ function DueTotal({ sheet }: { sheet: string }) {
   const floor = useFloor(sheet);
   const today = useSheetToday(sheet);
   const late = useLate(sheet);
-  const cap = useCap(sheet);
+  const cap = useDueCap(sheet);
   const total = sheetDue(people.data ?? [], claims.data ?? [], rates, today, floor, late, cap);
   return (
     <p>

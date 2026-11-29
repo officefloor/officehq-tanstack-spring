@@ -4,8 +4,8 @@ import { useClaims, useVoidReasons } from '../claims/claims';
 import { GRADES, gradeOn, isRetired, usePeople } from '../people/people';
 import { periodDueTotal, usePeriods } from '../periods/periods';
 import { format, hundredths, useRates } from '../rates/rates';
-import { personDue } from '../rates/due.slot';
-import { isReviewLate, useCap, useFloor, useLate, useReviewSla } from '../settings/settings';
+import { personDue, useDueCap } from '../rates/due.slot';
+import { isReviewLate, useFloor, useLate, useReviewSla } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 import { useFigures } from '../locale/locale';
 
@@ -24,7 +24,7 @@ function Summary({ sheet }: { sheet: string }) {
   const today = useSheetToday(sheet);
   const floor = useFloor(sheet);
   const late = useLate(sheet);
-  const cap = useCap(sheet);
+  const cap = useDueCap(sheet);
   const reviewSla = useReviewSla(sheet);
   const voidReasons = useVoidReasons(sheet).data ?? [];
   const allClaims = claims.data ?? [];

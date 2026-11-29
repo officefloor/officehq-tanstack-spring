@@ -20,7 +20,7 @@ public class Setting {
     /** The clerk limit: the largest due (two decimals) a clerk may settle; blank: no limit. */
     public static final String CLERK_LIMIT = "clerk-limit";
 
-    /** The cap: the most (two decimals) a person's due-total comes to — any more is their excess; blank: no cap. */
+    /** The cap: the most (two decimals) a person's due-total plus their cut total comes to — their due-total is held to the cap less their cut total (not below 0.00), any more is their excess; blank: no cap. */
     public static final String CAP = "cap";
 
     /** The pot: an amount (two decimals) cut between each balanced pool's members by share; blank: none. Not dated. */
@@ -39,6 +39,14 @@ public class Setting {
     public static java.math.BigDecimal capped(java.math.BigDecimal due, java.util.Optional<java.math.BigDecimal> cap) {
         if (due == null || cap.isEmpty()) return due;
         return due.compareTo(cap.get()) > 0 ? cap.get() : due;
+    }
+
+    /** A due-total held to the cap less the person's cut total (not below 0.00): the cap covers their due-total plus
+     *  their cut total (n/a, null, is not capped). */
+    public static java.math.BigDecimal capped(java.math.BigDecimal due, java.util.Optional<java.math.BigDecimal> cap,
+                                              java.math.BigDecimal cutTotal) {
+        java.math.BigDecimal cut = cutTotal == null ? java.math.BigDecimal.ZERO : cutTotal;
+        return capped(due, cap.map(c -> c.subtract(cut).max(java.math.BigDecimal.ZERO.setScale(2))));
     }
 
     /** A grade's own clerk limit ({@code clerk-limit-<grade>}), an amount: for a claim whose person's grade on the

@@ -129,9 +129,9 @@ public class StatementService {
             if (bound.containsKey(c.getId())) c.bind(true, bound.get(c.getId()));
             else c.bind(false, null);
         }
-        // the due-total is held to the sheet's cap (an n/a one is not capped)
+        // the due-total is held to the sheet's cap less the person's cut total (an n/a one is not capped)
         BigDecimal dueTotal = Setting.capped(rateThen || anyFigure ? total : null,
-                Setting.capOf(book.dated(Setting.CAP, on)));
+                Setting.capOf(book.dated(Setting.CAP, on)), rollup.cutTotals(sheetId).get(personId));
         claims.saveAllAndFlush(mine);
         Statement saved = statements.saveAndFlush(
                 new Statement(sheetId, personId, today, dueTotal, bound.size(), user, asOf));

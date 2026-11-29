@@ -1,8 +1,8 @@
 import { HomePage } from '../../slots/defs/homePage';
 import { useClaims } from '../claims/claims';
 import { NA, format, useRates } from '../rates/rates';
-import { personDue } from '../rates/due.slot';
-import { useCap, useFloor, useLate } from '../settings/settings';
+import { personDue, useDueCap } from '../rates/due.slot';
+import { useFloor, useLate } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 import { gradeOn, usePeople } from './people';
 
@@ -20,7 +20,7 @@ function ExportPeople({ sheet }: { sheet: string }) {
   const today = useSheetToday(sheet);
   const floor = useFloor(sheet);
   const late = useLate(sheet);
-  const cap = useCap(sheet);
+  const cap = useDueCap(sheet);
 
   const download = () => {
     const lines = ['name,grade,retired-from,due-total'];

@@ -3,9 +3,9 @@ import { counts, useClaims } from '../claims/claims';
 import { gradesOf, heldOf, usePeople, type Person } from '../people/people';
 import { usePeriods, type Period } from '../periods/periods';
 import { claimDue, format, hundredths, useRates, type Late, type OnDate, type Rate } from '../rates/rates';
-import { personDue } from '../rates/due.slot';
+import { personDue, useDueCap } from '../rates/due.slot';
 import type { Claim } from '../claims/claims';
-import { useCap, useFloor, useLate } from '../settings/settings';
+import { useFloor, useLate } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 import { useFigures } from '../locale/locale';
 
@@ -35,7 +35,7 @@ function ClassicSummary({ sheet }: { sheet: string }) {
   const today = useSheetToday(sheet);
   const floor = useFloor(sheet);
   const late = useLate(sheet);
-  const cap = useCap(sheet);
+  const cap = useDueCap(sheet);
   const total = people.reduce((s, x) => s + (personDue(x, claims, rates, today, floor, late, cap, people) ?? 0n), 0n);
   return (
     <section data-testid="classic-summary">

@@ -20,6 +20,8 @@ import net.officefloor.hq.app.settings.DatedSettings;
 import net.officefloor.hq.app.settings.SettingRepository;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
+import net.officefloor.hq.app.pools.PoolService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -52,10 +54,12 @@ public class Rollup {
     private final ApplicationEventPublisher events;
     private final SettingRepository undated;
     private final PersonSnapshotRepository snapshots;
+    private final ObjectProvider<PoolService> pools;
 
     public Rollup(PersonRepository people, ClaimRepository claims, RateChain rates, SheetRepository sheets,
                   ClaimFigures figures, DatedSettings settings, ApplicationEventPublisher events,
-                  SettingRepository undated, PersonSnapshotRepository snapshots) {
+                  SettingRepository undated, PersonSnapshotRepository snapshots, ObjectProvider<PoolService> pools) {
+        this.pools = pools;
         this.snapshots = snapshots;
         this.undated = undated;
         this.settings = settings;
@@ -65,6 +69,13 @@ public class Rollup {
         this.sheets = sheets;
         this.figures = figures;
         this.events = events;
+    }
+
+    /** Each person's cut total now, by person id (a person with none is not in the map): the cap covers a person's
+     *  due-total plus their cut total. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Map<Long, BigDecimal> cutTotals(String sheetId) {
+        return pools.getObject().cutTotals(sheetId);
     }
 
     /** The sheet's figures now. */
@@ -77,6 +88,7 @@ public class Rollup {
         List<BigDecimal> dues = new ArrayList<>();
         List<BigDecimal> overdues = new ArrayList<>();
         var cap = Setting.capOf(settings.today(sheetId, Setting.CAP));
+        Map<Long, BigDecimal> cuts = cap.isPresent() ? cutTotals(sheetId) : Map.of();
         List<Person> listed = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
         Map<Long, Person> byId = new java.util.HashMap<>();
         listed.forEach(x -> byId.put(x.getId(), x));
@@ -123,7 +135,7 @@ public class Rollup {
             }
             overdues.add(overdue);
             boolean rateToday = rates.inForce(sheetId, p.gradeOn(today), today).isPresent();
-            BigDecimal shownDue = Setting.capped(rateToday || anyFigure ? due : null, cap);
+            BigDecimal shownDue = Setting.capped(rateToday || anyFigure ? due : null, cap, cuts.get(p.getId()));
             claimedTotal = claimedTotal.add(claimed);
             if (shownDue != null) dues.add(shownDue);
             byPerson.put(p.getId(), new Figures(p.getName(), format(claimed), shownDue == null ? NA : format(shownDue),
