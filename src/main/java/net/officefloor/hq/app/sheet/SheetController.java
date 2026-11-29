@@ -2,6 +2,8 @@ package net.officefloor.hq.app.sheet;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import java.time.LocalDate;
 import jakarta.validation.constraints.Size;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,9 +18,12 @@ public class SheetController {
     public record LoadRequest(@NotBlank @Size(max = 200) String user) {
     }
 
-    public record SheetView(String id) {
+    public record TodayRequest(@NotBlank @Size(max = 200) String user, @NotNull LocalDate today) {
+    }
+
+    public record SheetView(String id, LocalDate today) {
         static SheetView of(Sheet sheet) {
-            return new SheetView(sheet.getId());
+            return new SheetView(sheet.getId(), sheet.getToday());
         }
     }
 
@@ -32,5 +37,11 @@ public class SheetController {
     @PostMapping("/{id}/load")
     public SheetView load(@PathVariable String id, @Valid @RequestBody LoadRequest request) {
         return SheetView.of(service.load(id.trim(), request.user().trim()));
+    }
+
+    /** Change the sheet's today. */
+    @PostMapping("/{id}/today")
+    public SheetView setToday(@PathVariable String id, @Valid @RequestBody TodayRequest request) {
+        return SheetView.of(service.setToday(id.trim(), request.today()));
     }
 }

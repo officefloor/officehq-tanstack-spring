@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useSheet, useSheetParam } from './session';
+import { SheetToday } from './SheetToday';
 
 /** Choose a sheet by typing its id and loading it; the active sheet id shows once loaded. */
 export function SheetPicker() {
@@ -25,9 +26,12 @@ export function SheetPicker() {
       </form>
       {loaded.isError && <p data-testid="sheet-error">Could not load the sheet.</p>}
       {loaded.data && loaded.data.id === sheet && !loaded.isFetching && (
-        <p>
-          Sheet: <strong data-testid="sheet-current-id">{loaded.data.id}</strong>
-        </p>
+        <>
+          <p>
+            Sheet: <strong data-testid="sheet-current-id">{loaded.data.id}</strong>
+          </p>
+          <SheetToday key={loaded.data.id} view={loaded.data} />
+        </>
       )}
     </section>
   );
