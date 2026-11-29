@@ -4,7 +4,6 @@ import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import net.officefloor.hq.app.session.CurrentUser;
@@ -19,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The sheet's grades: each with whether it is retired, and the action that retires one. */
+/** The sheet's grades: each with whether it is retired, and the actions that add, retire and merge them. */
 @RestController
 @RequestMapping("/api/sheets/{sheet}/grades")
 public class GradeController {
@@ -27,6 +26,8 @@ public class GradeController {
     public record GradeView(Grade grade, boolean retired) {}
 
     public record RetireForm(@NotNull Grade grade) {}
+
+    public record AddForm(@NotNull String grade) {}
 
     public record MergeForm(@NotNull Grade from, @NotNull Grade into) {}
 
@@ -45,7 +46,14 @@ public class GradeController {
     public List<GradeView> list(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
         CurrentUser.require(session);
         Set<Grade> retired = service.retired(sheet);
-        return Arrays.stream(Grade.values()).map(g -> new GradeView(g, retired.contains(g))).toList();
+        return service.grades(sheet).stream().map(g -> new GradeView(g, retired.contains(g))).toList();
+    }
+
+    @PostMapping
+    public GradeView add(@PathVariable @Pattern(regexp = ID) String sheet, @Valid @RequestBody AddForm body,
+                         HttpSession session) {
+        String user = CurrentUser.require(session);
+        return new GradeView(service.add(sheet, user, body.grade()), false);
     }
 
     @PostMapping("/retire")
@@ -62,7 +70,7 @@ public class GradeController {
         return new MergeResult(service.merge(sheet, user, body.from(), body.into()));
     }
 
-    /** A retire that raced another for the same grade: refused, nothing written. */
+    /** An add or retire that raced another for the same grade: refused, nothing written. */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Void> refused(DataIntegrityViolationException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT).build();

@@ -28,7 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Cloning a sheet to another id: a steward only, and only to an id never used (no sheet with it has been loaded).
- * The clone gets the sheet's today, settings (its parent included), roles, rates, holidays, void reasons, templates,
+ * The clone gets the sheet's today, settings (its parent included), roles, the grades it added, rates, holidays, void reasons, templates,
  * people (with their grades, holds, retirements, aliases and patrons), pools, crews, periods (all open) and claims (with their
  * status, frozen figures, dates, notes, tags, logs and comments). Statements are not copied, so no claim of the clone is
  * bound to a statement. The claims are numbered afresh by the clone's own numbering, in the order the originals were
@@ -104,6 +104,7 @@ public class SheetCloneService {
         Map<Long, Long> rates = copyRows("rate", "sheet_id = ?", from, r -> r.put("SHEET_ID", to));
         copyRows("rate_version", "rate_id in (select id from rate where sheet_id = ?)", from,
                 r -> mapId(r, "RATE_ID", rates));
+        copyRows("sheet_grade", "sheet_id = ?", from, r -> r.put("SHEET_ID", to));
         copyRows("holiday", "sheet_id = ?", from, r -> r.put("SHEET_ID", to));
         copyRows("void_reason", "sheet_id = ?", from, r -> r.put("SHEET_ID", to));
         copyRows("claim_template", "sheet_id = ?", from, r -> r.put("SHEET_ID", to));

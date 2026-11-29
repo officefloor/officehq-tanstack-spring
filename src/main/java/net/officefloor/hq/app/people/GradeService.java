@@ -18,20 +18,69 @@ import org.springframework.web.server.ResponseStatusException;
 public class GradeService {
 
     private final GradeRetiredRepository retired;
+    private final SheetGradeRepository added;
     private final SheetService sheets;
     private final ApplicationEventPublisher events;
     private final PersonService people;
     private final SettingService settings;
     private final Rollup rollup;
 
-    public GradeService(GradeRetiredRepository retired, SheetService sheets, ApplicationEventPublisher events,
+    public GradeService(GradeRetiredRepository retired, SheetGradeRepository added, SheetService sheets, ApplicationEventPublisher events,
                         PersonService people, SettingService settings, Rollup rollup) {
         this.rollup = rollup;
         this.retired = retired;
+        this.added = added;
         this.sheets = sheets;
         this.events = events;
         this.people = people;
         this.settings = settings;
+    }
+
+    /** The sheet's grades: the standard ones (A, B and C), then those the sheet added, in the order added. */
+    @Transactional(readOnly = true)
+    public java.util.List<Grade> grades(String sheetId) {
+        return gradesOf(added, sheetId);
+    }
+
+    /** The sheet's grades, read through {@code added}: the standard ones, then those the sheet added. */
+    public static java.util.List<Grade> gradesOf(SheetGradeRepository added, String sheetId) {
+        java.util.List<Grade> all = new java.util.ArrayList<>(Grade.values());
+        for (SheetGrade g : added.findBySheetIdOrderById(sheetId)) {
+            if (!all.contains(g.getGrade())) all.add(g.getGrade());
+        }
+        return all;
+    }
+
+    /** Whether {@code grade} is one of the sheet's grades. */
+    public static boolean isGradeOf(SheetGradeRepository added, String sheetId, Grade grade) {
+        return grade != null && (grade.isStandard() || added.existsBySheetIdAndGrade(sheetId, grade));
+    }
+
+    /** Refused (422, nothing written) unless {@code grade} is one of the sheet's grades. */
+    @Transactional(readOnly = true)
+    public void requireGrade(String sheetId, Grade grade) {
+        if (!isGradeOf(added, sheetId, grade)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "no such grade on the sheet");
+        }
+    }
+
+    /** Add a grade to the sheet: {@code code}, trimmed, is one to three capital letters (400 otherwise) and not yet one
+     *  of the sheet's grades (409 otherwise); refused, nothing is written. */
+    @Transactional
+    public Grade add(String sheetId, String user, String code) {
+        String trimmed = code == null ? "" : code.trim();
+        if (!trimmed.matches(Grade.CODE)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a grade is one to three capital letters");
+        }
+        Grade grade = Grade.valueOf(trimmed);
+        sheets.load(sheetId, user);
+        sheets.lock(sheetId);
+        if (isGradeOf(added, sheetId, grade)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "that grade already exists");
+        }
+        added.saveAndFlush(new SheetGrade(sheetId, grade));
+        events.publishEvent(GradeChanged.added(sheetId, user, grade));
+        return grade;
     }
 
     /** The sheet's retired grades. */
@@ -45,6 +94,7 @@ public class GradeService {
     public GradeRetired retire(String sheetId, String user, Grade grade) {
         sheets.load(sheetId, user);
         sheets.lock(sheetId);
+        requireGrade(sheetId, grade);
         if (retired.existsBySheetIdAndGrade(sheetId, grade)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "that grade is already retired");
         }
@@ -67,6 +117,8 @@ public class GradeService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a grade cannot be merged into itself");
         }
         sheets.lock(sheetId);
+        requireGrade(sheetId, from);
+        requireGrade(sheetId, into);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         events.publishEvent(GradeChanged.merged(sheetId, user, from, into));
         LocalDate today = sheets.today(sheetId);

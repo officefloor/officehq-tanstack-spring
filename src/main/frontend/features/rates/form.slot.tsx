@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
-import { GRADES, type Grade } from '../people/people';
+import { useGrades, type Grade } from '../people/people';
 import { useSheetToday } from '../sheet/today';
 import { NA, PERCENT, rateOn, ratesKey, useRates, type Rate } from './rates';
 import { useFigures } from '../locale/locale';
@@ -14,6 +14,7 @@ const FROM = /^(\d{4}-\d{2}-\d{2})?$/;
 // The sheet's rates: each grade's rate in force on the sheet's today, every rate with its
 // from-date and to-date, and one form that sets a rate for a grade and from-date (replacing one already set).
 function Rates({ sheet }: { sheet: string }) {
+  const grades = useGrades(sheet);
   const fig = useFigures();
   const qc = useQueryClient();
   const rates = useRates(sheet);
@@ -53,7 +54,7 @@ function Rates({ sheet }: { sheet: string }) {
           </tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <tr key={g}>
               <td>{g}</td>
               <td data-testid={`rate-current-${g}`}>{fig(rateOn(rates.data, g, today) ?? NA)}</td>
@@ -103,7 +104,7 @@ function Rates({ sheet }: { sheet: string }) {
               save.reset();
             }}
           >
-            {GRADES.map((g) => (
+            {grades.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>

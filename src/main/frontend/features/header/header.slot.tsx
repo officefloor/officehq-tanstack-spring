@@ -1,7 +1,7 @@
 import { HomePage } from '../../slots/defs/homePage';
 import { reviewsAssignedTo, useClaims } from '../claims/claims';
 import { sheetOverdue } from '../overdue/overdue';
-import { GRADES, gradeOn, isRetired, usePeople, type Grade, type Person } from '../people/people';
+import { gradeOn, useGradeRows, isRetired, usePeople, type Grade, type Person } from '../people/people';
 import { NA, format, useRates } from '../rates/rates';
 import { personDue, sheetDue, usePersonDues, useDueCap } from '../rates/due.slot';
 import { crewDue, useCrews } from '../crews/crews';
@@ -19,6 +19,7 @@ export function useSheetFigures(sheet: string) {
   const claimsQ = useClaims(sheet);
   const ratesQ = useRates(sheet);
   const settingsQ = useSettings(sheet);
+  const gradesQ = useGradeRows(sheet);
   const people = peopleQ.data ?? [];
   const claims = claimsQ.data ?? [];
   const rates = ratesQ.data;
@@ -42,10 +43,10 @@ export function useSheetFigures(sheet: string) {
   const watchedDue = people
     .filter((p) => p.watched)
     .reduce<bigint>((s, p) => s + (personDue(p, claims, rates, today, floor, late, cap, people) ?? 0n), 0n);
-  // Per grade, the due-totals of the unretired people on it on the sheet's today added up, as the summary shows them.
+  // Per grade of the sheet, the due-totals of the unretired people on it on the sheet's today added up, as the summary shows them.
   const unretired = people.filter((p) => !isRetired(p));
   const gradeDue = Object.fromEntries(
-    GRADES.map((g) => [
+    (gradesQ.data ?? []).map(({ grade: g }) => [
       g,
       unretired
         .filter((p) => (today === undefined ? p.grade : gradeOn(p, today)) === g)
@@ -64,7 +65,7 @@ export function useSheetFigures(sheet: string) {
     (p) => personOverdue(p, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding).total,
   );
   const nameKeys = people.map((p) => [p.name, ...(p.aliases ?? [])].map(nameKey).filter((k) => k !== ''));
-  const loaded = !!peopleQ.data && !!claimsQ.data && !!rates && !!settingsQ.data && today !== undefined;
+  const loaded = !!peopleQ.data && !!gradesQ.data && !!claimsQ.data && !!rates && !!settingsQ.data && today !== undefined;
   return { people, claims, due, dueFigures, overdueFigures, nameKeys, gradeDue, statusCount, overdue, me, myDue, myOverdue, myCrewDue, watchedDue, loaded };
 }
 

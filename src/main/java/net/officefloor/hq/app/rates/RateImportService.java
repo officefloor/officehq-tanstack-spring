@@ -24,8 +24,10 @@ public class RateImportService {
     private record Line(Grade grade, BigDecimal rate, LocalDate from, LocalDate to) {}
 
     private final RateService rates;
+    private final net.officefloor.hq.app.people.SheetGradeRepository sheetGrades;
 
-    public RateImportService(RateService rates) {
+    public RateImportService(RateService rates, net.officefloor.hq.app.people.SheetGradeRepository sheetGrades) {
+        this.sheetGrades = sheetGrades;
         this.rates = rates;
     }
 
@@ -33,6 +35,9 @@ public class RateImportService {
     @Transactional
     public int importRates(String sheetId, String user, String text) {
         List<Line> lines = parse(text);
+        for (Line l : lines) {
+            if (!net.officefloor.hq.app.people.GradeService.isGradeOf(sheetGrades, sheetId, l.grade())) throw refused();
+        }
         for (Line l : lines) rates.set(sheetId, user, l.grade(), l.from(), l.to(), l.rate());
         return lines.size();
     }

@@ -1,7 +1,7 @@
 import { HomePage } from '../../slots/defs/homePage';
 import { isActive } from '../active/active';
 import { useClaims, useVoidReasons } from '../claims/claims';
-import { GRADES, gradeOn, isRetired, usePeople } from '../people/people';
+import { useGrades, gradeOn, isRetired, usePeople } from '../people/people';
 import { periodDueTotal, usePeriods } from '../periods/periods';
 import { format, hundredths, useRates } from '../rates/rates';
 import { personDue, useDueCap } from '../rates/due.slot';
@@ -16,6 +16,7 @@ export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'
 // (retired people left out), their due-totals added up (an n/a one adding nothing) and how many of them are active; per period, its due-total and its change from the period before it by from-date; per
 // status, how many claims have it; per void reason on the sheet's list, how many VOID claims were voided with it.
 function Summary({ sheet }: { sheet: string }) {
+  const grades = useGrades(sheet);
   const fig = useFigures();
   const people = usePeople(sheet);
   const claims = useClaims(sheet);
@@ -53,7 +54,7 @@ function Summary({ sheet }: { sheet: string }) {
           </tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => {
+          {grades.map((g) => {
             const onGrade = unretired.filter((p) => (today === undefined ? p.grade : gradeOn(p, today)) === g);
             const due = onGrade.reduce(
               (s, p) => s + (personDue(p, allClaims, rates, today, floor, late, cap, people.data) ?? 0n),

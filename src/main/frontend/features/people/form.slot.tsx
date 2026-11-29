@@ -5,13 +5,14 @@ import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 import { tagsKey } from '../claims/claims';
-import { EDITING_PARAM, GRADES, onEditOpened, peopleKey, usePeople, type Grade, type Person } from './people';
+import { useGrades, EDITING_PARAM, onEditOpened, peopleKey, usePeople, type Grade, type Person } from './people';
 
 // One form adds a person, or — with a person's editor open (`?person=<id>`) — saves that person.
 // Opening the editor fills the form with the person's values and remembers the version it loaded;
 // a save is refused (412) when someone else has saved the person since, and the form then shows
 // the person's current values (and their version, so saving again goes through).
 function PersonForm({ sheet }: { sheet: string }) {
+  const grades = useGrades(sheet);
   const qc = useQueryClient();
   const people = usePeople(sheet);
   const [editing, setEditing] = useSearchParam(EDITING_PARAM, asString);
@@ -182,7 +183,7 @@ function PersonForm({ sheet }: { sheet: string }) {
             save.reset();
           }}
         >
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>

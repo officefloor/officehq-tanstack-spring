@@ -28,9 +28,12 @@ public class ImportPeopleService {
     private record Line(String name, Grade grade, String terms, String contact) {}
 
     private final PersonService people;
+    private final SheetGradeRepository sheetGrades;
     private final net.officefloor.hq.app.settings.SettingService settings;
 
-    public ImportPeopleService(PersonService people, net.officefloor.hq.app.settings.SettingService settings) {
+    public ImportPeopleService(PersonService people, net.officefloor.hq.app.settings.SettingService settings,
+                               SheetGradeRepository sheetGrades) {
+        this.sheetGrades = sheetGrades;
         this.settings = settings;
         this.people = people;
     }
@@ -49,6 +52,9 @@ public class ImportPeopleService {
             lines.add(parse(raw, defaultGrade));
         }
         if (lines.isEmpty()) throw refused(HttpStatus.BAD_REQUEST, "nothing to import");
+        for (Line l : lines) {
+            if (!GradeService.isGradeOf(sheetGrades, sheetId, l.grade())) throw refused(HttpStatus.BAD_REQUEST, "not a grade");
+        }
         Set<String> names = new HashSet<>();
         Set<String> contacts = new HashSet<>();
         for (Line l : lines) {

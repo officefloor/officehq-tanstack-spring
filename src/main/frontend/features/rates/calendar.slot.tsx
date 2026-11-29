@@ -1,5 +1,5 @@
 import { HomePage } from '../../slots/defs/homePage';
-import { GRADES } from '../people/people';
+import { useGrades } from '../people/people';
 import { useSheetToday } from '../sheet/today';
 import { useFigures } from '../locale/locale';
 import { NA, rateOn, useRates } from './rates';
@@ -9,6 +9,7 @@ const MONTHS = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11'
 // The rate calendar: for each grade and each month of the calendar year of the sheet's today, the
 // rate in force on the first day of that month (n/a when none), resolved as the rates table does.
 function RateCalendar({ sheet }: { sheet: string }) {
+  const grades = useGrades(sheet);
   const fig = useFigures();
   const rates = useRates(sheet);
   const today = useSheetToday(sheet);
@@ -28,7 +29,7 @@ function RateCalendar({ sheet }: { sheet: string }) {
           </tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <tr key={g}>
               <td>{g}</td>
               {MONTHS.map((m) => (

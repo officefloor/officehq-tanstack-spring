@@ -35,6 +35,7 @@ public class PersonService {
     private final PoolMemberRepository poolMembers;
     private final SettingService settings;
     private final GradeRetiredRepository retiredGrades;
+    private final SheetGradeRepository sheetGrades;
     private final net.officefloor.hq.app.claims.SheetTagRepository sheetTags;
     private final net.officefloor.hq.app.crews.CrewRepository crews;
     private final net.officefloor.hq.app.crews.CrewMemberRepository crewMembers;
@@ -46,8 +47,9 @@ public class PersonService {
                          net.officefloor.hq.app.claims.SheetTagRepository sheetTags,
                          net.officefloor.hq.app.crews.CrewRepository crews,
                          net.officefloor.hq.app.crews.CrewMemberRepository crewMembers,
-                         GradeRetiredRepository retiredGrades) {
+                         GradeRetiredRepository retiredGrades, SheetGradeRepository sheetGrades) {
         this.retiredGrades = retiredGrades;
+        this.sheetGrades = sheetGrades;
         this.crews = crews;
         this.crewMembers = crewMembers;
         this.sheetTags = sheetTags;
@@ -200,8 +202,11 @@ public class PersonService {
         return person;
     }
 
-    /** Refused (422, nothing written) when {@code grade} is retired on the sheet. */
+    /** Refused (422, nothing written) when {@code grade} is not one of the sheet's grades or is retired on it. */
     private void refuseRetired(String sheetId, Grade grade) {
+        if (grade != null && !GradeService.isGradeOf(sheetGrades, sheetId, grade)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "no such grade on the sheet");
+        }
         if (grade != null && retiredGrades.existsBySheetIdAndGrade(sheetId, grade)) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "that grade is retired");
         }

@@ -1,28 +1,35 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getJson, postJson } from '../../api/http';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
+import { GRADES, gradesKey, useGradeRows, type GradeRow } from '../people/people';
 
-/** A grade of the sheet and whether it is retired. */
-export type GradeRow = { grade: string; retired: boolean };
-
-/** Under ['sheet', id], so loading the sheet re-reads it from the store. */
-const gradesKey = (sheet: string) => ['sheet', sheet, 'grades'] as const;
-
-// The sheet's grades, each with whether it is retired, and the action that retires one. A retired grade cannot be
-// chosen for a new person or in an edit; people already on it keep it.
+// The sheet's grades, each with whether it is retired, and the actions that add one, retire one and merge one into
+// another. A grade added is a code of one to three capital letters not yet a grade of the sheet; it then appears in
+// every grade select and table. A retired grade cannot be chosen for a new person or in an edit; people already on it
+// keep it.
 function Grades({ sheet }: { sheet: string }) {
   const qc = useQueryClient();
-  const grades = useQuery({
-    queryKey: gradesKey(sheet),
-    queryFn: () => getJson<GradeRow[]>(`/api/sheets/${encodeURIComponent(sheet)}/grades`),
-  });
+  const grades = useGradeRows(sheet);
+  const [code, setCode] = useState('');
   const [grade, setGrade] = useState('A');
   const [from, setFrom] = useState('A');
   const [into, setInto] = useState('B');
 
   const submitOnce = useSubmitOnce();
+  // Adds a grade: the code typed, trimmed; refused unless it is one to three capital letters not yet a grade.
+  const add = useMutation({
+    mutationFn: (g: string) => {
+      const trimmed = g.trim();
+      if (!/^[A-Z]{1,3}$/.test(trimmed)) return Promise.reject(new Error('a grade is one to three capital letters'));
+      return postJson<GradeRow>(`/api/sheets/${encodeURIComponent(sheet)}/grades`, { grade: trimmed });
+    },
+    onSuccess: async () => {
+      setCode('');
+      await qc.invalidateQueries({ queryKey: gradesKey(sheet) });
+    },
+  });
   const retire = useMutation({
     mutationFn: (g: string) =>
       postJson<GradeRow>(`/api/sheets/${encodeURIComponent(sheet)}/grades/retire`, { grade: g }),
@@ -39,11 +46,17 @@ function Grades({ sheet }: { sheet: string }) {
       await qc.invalidateQueries({ queryKey: ['sheet', sheet] });
     },
   });
-  const options = (grades.data ?? [{ grade: 'A' }, { grade: 'B' }, { grade: 'C' }]).map((g) => (
-    <option key={g.grade} value={g.grade}>
-      {g.grade}
+  const codes = grades.data ? grades.data.map((g) => g.grade) : GRADES;
+  const options = codes.map((g) => (
+    <option key={g} value={g}>
+      {g}
     </option>
   ));
+  const resetAll = () => {
+    add.reset();
+    retire.reset();
+    merge.reset();
+  };
 
   return (
     <section data-testid="grades">
@@ -57,12 +70,37 @@ function Grades({ sheet }: { sheet: string }) {
         ))}
       </ul>
       <form
+        data-testid="grade-add-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitOnce(() => {
+            resetAll();
+            return add.mutateAsync(code);
+          });
+        }}
+      >
+        <label>
+          New grade{' '}
+          <input
+            data-testid="grade-add-code"
+            value={code}
+            placeholder="1-3 capital letters"
+            onChange={(e) => {
+              setCode(e.target.value);
+              add.reset();
+            }}
+          />
+        </label>{' '}
+        <button type="submit" data-testid="grade-add" disabled={add.isPending}>
+          Add grade
+        </button>
+      </form>
+      <form
         data-testid="grade-retire-form"
         onSubmit={(e) => {
           e.preventDefault();
           submitOnce(() => {
-            retire.reset();
-            merge.reset();
+            resetAll();
             return retire.mutateAsync(grade);
           });
         }}
@@ -75,21 +113,19 @@ function Grades({ sheet }: { sheet: string }) {
             retire.reset();
           }}
         >
-          {(grades.data ?? [{ grade: 'A' }, { grade: 'B' }, { grade: 'C' }]).map((g) => (
-            <option key={g.grade} value={g.grade}>
-              {g.grade}
-            </option>
-          ))}
+          {options}
         </select>{' '}
         <button type="submit" data-testid="grade-retire" disabled={retire.isPending}>
           Retire grade
         </button>
-        {(retire.isError || merge.isError) && (
+        {(add.isError || retire.isError || merge.isError) && (
           <span data-testid="grade-error" role="alert">
             {' '}
-            {merge.isError
-              ? 'The grade could not be merged: only a steward merges, into a different grade.'
-              : 'That grade is already retired.'}
+            {add.isError
+              ? 'The grade could not be added: a grade is one to three capital letters, not yet a grade.'
+              : merge.isError
+                ? 'The grade could not be merged: only a steward merges, into a different grade.'
+                : 'That grade is already retired.'}
           </span>
         )}
       </form>
@@ -126,8 +162,7 @@ function Grades({ sheet }: { sheet: string }) {
           disabled={merge.isPending}
           onClick={() =>
             submitOnce(() => {
-              merge.reset();
-              retire.reset();
+              resetAll();
               return merge.mutateAsync({ from, into });
             })
           }

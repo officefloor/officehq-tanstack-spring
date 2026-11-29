@@ -174,8 +174,9 @@ export function useFiscalStartMonth(sheet: string): number {
   return Number(useSettings(sheet).data?.values['fiscal-start-month'] || DEFAULT_FISCAL_START_MONTH);
 }
 
-/** A default grade the form accepts: blank (A) or one of the grades. */
-export const DEFAULT_GRADE = /^(A|B|C)?$/;
+/** A default grade the form accepts: blank (A) or a grade code (one to three capital letters); the server refuses one
+ *  that is not a grade of the sheet. */
+export const DEFAULT_GRADE = /^([A-Z]{1,3})?$/;
 
 /** Grace days the form accepts: blank (off) or a whole number of days. */
 export const GRACE_DAYS = /^(\d{1,4})?$/;

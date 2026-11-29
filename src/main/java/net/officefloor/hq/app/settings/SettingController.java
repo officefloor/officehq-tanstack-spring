@@ -63,9 +63,11 @@ public class SettingController {
     private static final String AMOUNT = "\\d{1,10}(\\.\\d{1,2})?";
 
     private final SettingService service;
+    private final net.officefloor.hq.app.people.SheetGradeRepository sheetGrades;
 
-    public SettingController(SettingService service) {
+    public SettingController(SettingService service, net.officefloor.hq.app.people.SheetGradeRepository sheetGrades) {
         this.service = service;
+        this.sheetGrades = sheetGrades;
     }
 
     /** The sheet's descendants (its children, their children, and so on), nearest first. */
@@ -95,7 +97,7 @@ public class SettingController {
         values.put(Setting.REVIEW_THRESHOLD, service.value(sheet, Setting.REVIEW_THRESHOLD).orElse(null));
         values.put(Setting.FLOOR, service.value(sheet, Setting.FLOOR).orElse(Setting.DEFAULT_FLOOR));
         values.put(Setting.TERMS, service.value(sheet, Setting.TERMS).orElse(Setting.DEFAULT_TERMS));
-        for (net.officefloor.hq.app.people.Grade g : net.officefloor.hq.app.people.Grade.values()) {
+        for (net.officefloor.hq.app.people.Grade g : net.officefloor.hq.app.people.GradeService.gradesOf(sheetGrades, sheet)) {
             values.put(Setting.termsOf(g), service.value(sheet, Setting.termsOf(g)).orElse(null));
             values.put(Setting.graceOf(g), service.value(sheet, Setting.graceOf(g)).orElse(null));
             values.put(Setting.proofThresholdOf(g), service.value(sheet, Setting.proofThresholdOf(g)).orElse(null));
@@ -165,7 +167,7 @@ public class SettingController {
         }
         // the default grade is one of the grades, or blank (A)
         if (Setting.DEFAULT_GRADE.equals(key)) {
-            if (!raw.isEmpty() && java.util.Arrays.stream(net.officefloor.hq.app.people.Grade.values()).noneMatch(g -> g.name().equals(raw))) {
+            if (!raw.isEmpty() && net.officefloor.hq.app.people.GradeService.gradesOf(sheetGrades, sheet).stream().noneMatch(g -> g.name().equals(raw))) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the default grade is one of the grades");
             }
             service.set(sheet, user, key, raw.isEmpty() ? null : raw, from);

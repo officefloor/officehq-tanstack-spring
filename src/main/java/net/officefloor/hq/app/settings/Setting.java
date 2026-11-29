@@ -56,9 +56,17 @@ public class Setting {
         return CLERK_LIMIT + "-" + grade.name();
     }
 
+    /** Whether {@code key} is the same per-grade setting as {@code ofA} (that setting's key for grade A), for any grade
+     *  code: it is that key with A replaced by a code of one to three capital letters. */
+    private static boolean gradeKey(String key, String ofA) {
+        String prefix = ofA.substring(0, ofA.length() - 1);
+        return key != null && key.startsWith(prefix)
+                && key.substring(prefix.length()).matches(net.officefloor.hq.app.people.Grade.CODE);
+    }
+
     /** Whether a key is a grade's own clerk limit. */
     public static boolean isGradeClerkLimit(String key) {
-        return java.util.Arrays.stream(net.officefloor.hq.app.people.Grade.values()).anyMatch(g -> clerkLimitOf(g).equals(key));
+        return gradeKey(key, clerkLimitOf(net.officefloor.hq.app.people.Grade.A));
     }
 
     /** The proof threshold: a claim whose due is above the threshold in force on its date cannot be settled or approved
@@ -74,7 +82,7 @@ public class Setting {
 
     /** Whether a key is a grade's own proof threshold. */
     public static boolean isGradeProofThreshold(String key) {
-        return java.util.Arrays.stream(net.officefloor.hq.app.people.Grade.values()).anyMatch(g -> proofThresholdOf(g).equals(key));
+        return gradeKey(key, proofThresholdOf(net.officefloor.hq.app.people.Grade.A));
     }
 
     /** The note threshold: a claim whose due is above the threshold in force on its date cannot be opened while its
@@ -98,7 +106,7 @@ public class Setting {
 
     /** Whether a key is a grade's own terms. */
     public static boolean isGradeTerms(String key) {
-        return java.util.Arrays.stream(net.officefloor.hq.app.people.Grade.values()).anyMatch(g -> termsOf(g).equals(key));
+        return gradeKey(key, termsOf(net.officefloor.hq.app.people.Grade.A));
     }
 
     /** A grade's grace ({@code grace-<grade>}), in days: a claim whose person's grade in force on its date has a grace
@@ -110,7 +118,7 @@ public class Setting {
 
     /** Whether a key is a grade's grace. */
     public static boolean isGradeGrace(String key) {
-        return java.util.Arrays.stream(net.officefloor.hq.app.people.Grade.values()).anyMatch(g -> graceOf(g).equals(key));
+        return gradeKey(key, graceOf(net.officefloor.hq.app.people.Grade.A));
     }
 
     /** The late percent (two decimals): charged on an overdue claim's figure for every full 30 days it is overdue;

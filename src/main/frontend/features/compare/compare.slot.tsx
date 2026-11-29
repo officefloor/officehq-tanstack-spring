@@ -4,7 +4,7 @@ import { getJson } from '../../api/http';
 import { HomePage } from '../../slots/defs/homePage';
 import { useSheetFigures } from '../header/header.slot';
 import { useFigures } from '../locale/locale';
-import { GRADES, type Grade } from '../people/people';
+import { useGrades, type Grade } from '../people/people';
 import { format } from '../rates/rates';
 
 /** What the last press of compare asked for: the other sheet, whether it exists, and which press it was. */
@@ -13,6 +13,7 @@ type Target = { other: string; exists: boolean; press: number };
 // The lines, one per grade of this sheet: the grade, this sheet's summary due-total for it and the other sheet's
 // (0.00 when the other sheet has no one on it). Shown once both sheets' figures are read.
 function Lines({ sheet, other }: { sheet: string; other: string }) {
+  const grades = useGrades(sheet);
   const fig = useFigures();
   const mine = useSheetFigures(sheet);
   const theirs = useSheetFigures(other);
@@ -20,7 +21,7 @@ function Lines({ sheet, other }: { sheet: string; other: string }) {
   const due = (g: Grade, f: Record<Grade, bigint>) => fig(format(f[g] ?? 0n));
   return (
     <ul data-testid="compare-lines">
-      {GRADES.map((g) => (
+      {grades.map((g) => (
         <li key={g} data-testid="compare-line">
           {`${g} ${due(g, mine.gradeDue)} ${due(g, theirs.gradeDue)}`}
         </li>

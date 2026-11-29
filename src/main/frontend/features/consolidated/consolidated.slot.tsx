@@ -6,7 +6,7 @@ import { format } from '../rates/rates';
 import { trimmedSum } from '../rates/due.slot';
 import { useDescendants } from './consolidated';
 import { useFigures } from '../locale/locale';
-import { GRADES, type Grade } from '../people/people';
+import { useGrades, type Grade } from '../people/people';
 import { STATUSES } from '../summary/summary.slot';
 
 type Status = (typeof STATUSES)[number];
@@ -20,12 +20,15 @@ type Figures = {
 };
 
 const sameList = <T,>(a: T[], b: T[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+/** Whether two sets of per-grade figures hold the same grades with the same figures. */
+const sameGrades = (a: Record<Grade, bigint>, b: Record<Grade, bigint>) =>
+  Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((g) => a[g] === b[g]);
 const sameFigures = (a: Figures, b: Figures) =>
   sameList(a.people.map((k) => k.join('\n')), b.people.map((k) => k.join('\n'))) &&
   sameList(a.due, b.due) &&
   sameList(a.overdue, b.overdue) &&
   a.overdueCount === b.overdueCount &&
-  GRADES.every((g) => a.grades[g] === b.grades[g]) &&
+  sameGrades(a.grades, b.grades) &&
   STATUSES.every((st) => a.statuses[st] === b.statuses[st]);
 
 // One sheet's own figures, worked exactly as that sheet's header shows them, handed up once read.
@@ -35,7 +38,7 @@ function SheetFigures({ sheet, report }: { sheet: string; report: (sheet: string
   const peopleKey = nameKeys.map((k) => k.join('\n')).join('\t');
   const dueKey = dueFigures.join(',');
   const overdueKey = overdueFigures.join(',');
-  const gradeKey = GRADES.map((g) => String(gradeDue[g])).join(',');
+  const gradeKey = Object.entries(gradeDue).map(([g, d]) => `${g}=${d}`).join(',');
   const statusKey = STATUSES.map((st) => statusCount[st]).join(',');
   useEffect(() => {
     report(sheet, loaded ? { people: nameKeys, due: dueFigures, overdue: overdueFigures, overdueCount, grades: gradeDue, statuses: statusCount } : undefined);
@@ -44,6 +47,13 @@ function SheetFigures({ sheet, report }: { sheet: string; report: (sheet: string
   }, [sheet, report, loaded, peopleKey, dueKey, overdueKey, overdueCount, gradeKey, statusKey]);
   useEffect(() => () => report(sheet, undefined), [sheet, report]);
   return null;
+}
+
+/** Per-grade figures added up, grade by grade: a grade one side lacks counts 0 there. */
+function addGrades(a: Record<Grade, bigint>, b: Record<Grade, bigint>): Record<Grade, bigint> {
+  const sum: Record<Grade, bigint> = { ...a };
+  for (const [g, d] of Object.entries(b)) sum[g] = (sum[g] ?? 0n) + d;
+  return sum;
 }
 
 /** How many distinct people there are: people whose names or aliases match (as names are compared) are one person. */
@@ -93,7 +103,7 @@ export function useTreeFigures(sheet: string): { sum: Figures | undefined; probe
     due: [],
     overdue: [],
     overdueCount: 0,
-    grades: Object.fromEntries(GRADES.map((g) => [g, 0n])) as Record<Grade, bigint>,
+    grades: {},
     statuses: Object.fromEntries(STATUSES.map((st) => [st, 0])) as Record<Status, number>,
   };
   const sum = done
@@ -103,7 +113,7 @@ export function useTreeFigures(sheet: string): { sum: Figures | undefined; probe
           due: [...a.due, ...f!.due],
           overdue: [...a.overdue, ...f!.overdue],
           overdueCount: a.overdueCount + f!.overdueCount,
-          grades: Object.fromEntries(GRADES.map((g) => [g, a.grades[g] + f!.grades[g]])) as Record<Grade, bigint>,
+          grades: addGrades(a.grades, f!.grades),
           statuses: Object.fromEntries(STATUSES.map((st) => [st, a.statuses[st] + f!.statuses[st]])) as Record<Status, number>,
         }),
         zero,
@@ -121,15 +131,18 @@ export function useTreeFigures(sheet: string): { sum: Figures | undefined; probe
 function Consolidated({ sheet }: { sheet: string }) {
   const fig = useFigures();
   const { sum, probes } = useTreeFigures(sheet);
+  // the sheet's own grades, then any other grade a sheet under it has
+  const own = useGrades(sheet);
+  const grades = [...own, ...Object.keys(sum?.grades ?? {}).filter((g) => !own.includes(g))];
   return (
     <section data-testid="consolidated">
       {probes}
       Consolidated — People: <strong data-testid="consolidated-people-count">{sum ? distinctPeople(sum.people) : ''}</strong>
       {' · '}Due total: <strong data-testid="consolidated-due-total">{sum ? fig(format(trimmedSum(sum.due))) : ''}</strong>
       {' · '}Overdue total: <strong data-testid="consolidated-overdue-total">{sum ? fig(format(trimmedSum(sum.overdue))) : ''}</strong>
-      {GRADES.map((g) => (
+      {grades.map((g) => (
         <span key={g}>
-          {' · '}Grade {g} due: <strong data-testid={`consolidated-grade-${g}-due-total`}>{sum ? fig(format(sum.grades[g])) : ''}</strong>
+          {' · '}Grade {g} due: <strong data-testid={`consolidated-grade-${g}-due-total`}>{sum ? fig(format(sum.grades[g] ?? 0n)) : ''}</strong>
         </span>
       ))}
       {STATUSES.map((st) => (

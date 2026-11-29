@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { HomePage } from '../../slots/defs/homePage';
 import { useClaims, type Claim } from '../claims/claims';
-import { GRADES, gradesOf, usePeople, type Grade, type Person } from '../people/people';
+import { useGrades, gradesOf, usePeople, type Grade, type Person } from '../people/people';
 import { useFloor, useLate } from '../settings/settings';
 import { PERCENT, claimDue, fixed, format, type Late, type OnDate, type Rate, useRates } from './rates';
 import { useFigures } from '../locale/locale';
@@ -38,6 +38,7 @@ export function ratePreview(grade: Grade, pct: string, people: Person[], claims:
 // The rates panel's preview: a grade, a candidate rate and a button that shows how many open claims would change
 // due, and by how much in all, were that rate the grade's on every date.
 function RatePreviewForm({ sheet }: { sheet: string }) {
+  const grades = useGrades(sheet);
   const fig = useFigures();
   const people = usePeople(sheet).data ?? [];
   const claims = useClaims(sheet).data ?? [];
@@ -79,7 +80,7 @@ function RatePreviewForm({ sheet }: { sheet: string }) {
             clear();
           }}
         >
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>

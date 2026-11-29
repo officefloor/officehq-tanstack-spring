@@ -4,8 +4,31 @@ import { getJson } from '../../api/http';
 import { liveKey, useLiveReads } from '../../api/liveReads';
 import type { Held, Hold } from '../claims/claims';
 
-export const GRADES = ['A', 'B', 'C'] as const;
-export type Grade = (typeof GRADES)[number];
+/** The standard grades every sheet has; a sheet may add more of its own (see {@link useGrades}). */
+export const GRADES: readonly Grade[] = ['A', 'B', 'C'];
+/** A grade's code: one to three capital letters. */
+export type Grade = string;
+
+/** A grade of the sheet and whether it is retired. */
+export type GradeRow = { grade: Grade; retired: boolean };
+
+/** Under ['sheet', id], so loading the sheet re-reads it from the store. */
+export const gradesKey = (sheet: string) => ['sheet', sheet, 'grades'] as const;
+
+/** The sheet's grades, each with whether it is retired: the standard ones, then those the sheet added. Always read
+ *  as the store holds them now (a live read), so a screen set to an as-of date still lists every grade of the sheet. */
+export function useGradeRows(sheet: string) {
+  return useQuery({
+    queryKey: gradesKey(sheet),
+    queryFn: () => getJson<GradeRow[]>(`/api/sheets/${encodeURIComponent(sheet)}/grades`, true),
+  });
+}
+
+/** The sheet's grade codes, in order: the standard ones until the sheet's grades are read. */
+export function useGrades(sheet: string): readonly Grade[] {
+  const data = useGradeRows(sheet).data;
+  return useMemo(() => (data ? data.map((g) => g.grade) : GRADES), [data]);
+}
 
 /** `version` rises with every saved change; a save carries the version its editor loaded. `retiredFrom` is the
  *  date the person is retired from (null: not retired); a person with one set counts as retired at once. `held`: the

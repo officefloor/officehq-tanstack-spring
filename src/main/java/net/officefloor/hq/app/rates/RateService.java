@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class RateService {
 
     private final RateRepository rates;
+    private final net.officefloor.hq.app.people.SheetGradeRepository sheetGrades;
     private final SheetService sheets;
     private final Rollup rollup;
     private final ApplicationEventPublisher events;
@@ -24,12 +25,13 @@ public class RateService {
     private final RateVersionRepository versions;
     private final net.officefloor.hq.app.claims.ClaimRepository claims;
 
-    public RateService(RateRepository rates, SheetService sheets, Rollup rollup, ApplicationEventPublisher events, RateChain chain,
+    public RateService(net.officefloor.hq.app.people.SheetGradeRepository sheetGrades, RateRepository rates, SheetService sheets, Rollup rollup, ApplicationEventPublisher events, RateChain chain,
                        RateVersionRepository versions, net.officefloor.hq.app.claims.ClaimRepository claims) {
         this.claims = claims;
         this.versions = versions;
         this.chain = chain;
         this.rates = rates;
+        this.sheetGrades = sheetGrades;
         this.sheets = sheets;
         this.rollup = rollup;
         this.events = events;
@@ -42,6 +44,13 @@ public class RateService {
                 .sorted(Comparator.comparing(Rate::getGrade)
                         .thenComparing(Rate::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())))
                 .toList();
+    }
+
+    /** Refused (422, nothing written) unless {@code grade} is one of the sheet's grades. */
+    public void requireGrade(String sheetId, Grade grade) {
+        if (!net.officefloor.hq.app.people.GradeService.isGradeOf(sheetGrades, sheetId, grade)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "no such grade on the sheet");
+        }
     }
 
     /** The sheet, then the ancestors whose rates it falls back on, nearest first. */
@@ -58,6 +67,7 @@ public class RateService {
         if (from != null && to != null && to.isBefore(from)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "to-date before from-date");
         }
+        requireGrade(sheetId, grade);
         sheets.load(sheetId, user);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         Rate r = (from == null

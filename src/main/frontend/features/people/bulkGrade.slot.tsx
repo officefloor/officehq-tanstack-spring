@@ -4,7 +4,7 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
-import { GRADES, type Grade } from './people';
+import { useGrades, type Grade } from './people';
 
 // The people selected for a bulk action, per sheet: kept on the screen only, shared by each person's
 // checkbox and the bulk grade panel.
@@ -64,6 +64,7 @@ function PersonSelect({ sheet, personId }: { sheet: string; personId: number }) 
 // saving them through the person form would. Shows how many were changed; the count is cleared while a
 // new press runs. A refusal changes nobody.
 function BulkGrade({ sheet }: { sheet: string }) {
+  const grades = useGrades(sheet);
   const qc = useQueryClient();
   const ids = usePersonSelection(sheet);
   const [grade, setGrade] = useState<Grade>('A');
@@ -91,7 +92,7 @@ function BulkGrade({ sheet }: { sheet: string }) {
             run.reset();
           }}
         >
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>

@@ -4,7 +4,7 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { usePersonRowAction } from './rowAction';
-import { GRADES, peopleKey, usePeople, type Grade, type Person } from './people';
+import { useGrades, peopleKey, usePeople, type Grade, type Person } from './people';
 
 function InlineGradeHead() {
   return <th>Set grade</th>;
@@ -13,6 +13,7 @@ function InlineGradeHead() {
 // A grade select and save on the person's row: records the chosen grade from the sheet's today exactly as saving
 // the person through the person form would. A refusal shows the row's error and changes nothing.
 function InlineGrade({ sheet, personId }: { sheet: string; personId: number }) {
+  const grades = useGrades(sheet);
   const qc = useQueryClient();
   const people = usePeople(sheet);
   const person = people.data?.find((p) => p.id === personId);
@@ -41,7 +42,7 @@ function InlineGrade({ sheet, personId }: { sheet: string; personId: number }) {
           save.reset();
         }}
       >
-        {GRADES.map((g) => (
+        {grades.map((g) => (
           <option key={g} value={g}>
             {g}
           </option>
