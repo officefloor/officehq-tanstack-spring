@@ -106,7 +106,7 @@ public class ClaimService {
         periods.requireOpen(sheetId, dueBy);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         requireNotRetired(person, on);
-        String correctsNumber = correctsOf(sheetId, personId, amount, corrects);
+        String correctsNumber = correctsOf(sheetId, personId, amount, corrects, null);
         String reference = refOf(ref);
         requireRefFree(sheetId, reference, null);
         Claim claim = new Claim(sheetId, personId, amount, on, noteOf(note), dueBy);
@@ -155,7 +155,7 @@ public class ClaimService {
         // an edit leaves the due-by, and so the claim's period, as it is
         periods.requireOpen(sheetId, claim.getDueBy());
         requireNotRetired(personOf(sheetId, claim.getPersonId()), on);
-        String correctsNumber = correctsOf(sheetId, claim.getPersonId(), amount, corrects);
+        String correctsNumber = correctsOf(sheetId, claim.getPersonId(), amount, corrects, claim.getId());
         String reference = ref == null ? claim.getRef() : refOf(ref);
         requireRefFree(sheetId, reference, claim.getId());
         Rollup.Snapshot before = rollup.snapshot(sheetId);
@@ -290,6 +290,11 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a claim is restored only on the day it was deleted");
         }
         periods.requireOpen(sheetId, claim.getDueBy());
+        // a restored correction counts against its target again
+        if (claim.getCorrects() != null && claim.isCorrection()) {
+            requireWithinRemains(claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, claim.getPersonId()),
+                    claim.getAmount(), claim.getCorrects(), claim.getId());
+        }
         return moveDeleted(sheetId, user, claim, ClaimStatus.DRAFT);
     }
 
@@ -890,20 +895,43 @@ public class ClaimService {
     }
 
     /** The number a claim of {@code amount} corrects: for a correction (a negative amount), {@code corrects}, which must
-     *  be the number of a SETTLED claim of the same person — refused (409, nothing written) otherwise; for any other
-     *  claim none (null), whatever was given. */
-    private String correctsOf(String sheetId, long personId, BigDecimal amount, String corrects) {
+     *  be the number of a SETTLED claim of the same person, and the correction may not exceed what remains of it — its
+     *  amount less the corrections already made against it (VOID or DELETED ones, and the claim {@code selfId} being
+     *  edited, left out) — refused (409, nothing written) otherwise; for any other claim none (null), whatever was given. */
+    private String correctsOf(String sheetId, long personId, BigDecimal amount, String corrects, Long selfId) {
         if (amount.signum() >= 0) return null;
         if (corrects == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a correction must name the claim it corrects");
         }
-        boolean settled = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId).stream()
-                .anyMatch(c -> corrects.equals(c.getNumber()) && c.getStatus() == ClaimStatus.SETTLED);
-        if (!settled) {
+        List<Claim> his = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId);
+        Claim target = his.stream()
+                .filter(c -> corrects.equals(c.getNumber()) && c.getStatus() == ClaimStatus.SETTLED)
+                .findFirst().orElse(null);
+        if (target == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a correction must name a SETTLED claim of the same person");
         }
+        requireWithinRemains(his, amount, corrects, selfId);
         return corrects;
+    }
+
+    /** Refused (409, nothing written) when a correction of {@code amount} would exceed what remains of the claim
+     *  numbered {@code corrects} among {@code his}: its amount less the corrections already made against it (VOID or
+     *  DELETED ones, and the claim {@code selfId}, left out). */
+    private static void requireWithinRemains(List<Claim> his, BigDecimal amount, String corrects, Long selfId) {
+        Claim target = his.stream().filter(c -> corrects.equals(c.getNumber())).findFirst().orElse(null);
+        if (target == null) return;
+        BigDecimal remains = target.getAmount();
+        for (Claim c : his) {
+            if (!corrects.equals(c.getCorrects()) || !c.isCorrection()) continue;
+            if (c.getStatus() == ClaimStatus.VOID || c.getStatus() == ClaimStatus.DELETED) continue;
+            if (selfId != null && selfId.equals(c.getId())) continue;
+            remains = remains.add(c.getAmount());
+        }
+        if (amount.negate().compareTo(remains) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a correction may not exceed what remains of the claim it corrects (" + remains.max(BigDecimal.ZERO).setScale(2) + ")");
+        }
     }
 
     /** Refused (409, nothing written) when the claim would be dated after its person's retirement date. */
