@@ -1,0 +1,84 @@
+package net.officefloor.hq.app.plans;
+
+import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.List;
+import net.officefloor.hq.app.session.CurrentUser;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+/** People's plans: added from a person's row, and generated into DRAFT claims from one button on the screen. */
+@RestController
+@RequestMapping("/api/sheets/{sheet}")
+public class PlanController {
+
+    /** A plan as the screen shows it: the amount with two decimals, dates as YYYY-MM-DD, and how many claims it has
+     *  made so far. */
+    public record PlanView(long id, long personId, String amount, String start, int every, String end, int generated) {
+        static PlanView of(Plan p, int generated) {
+            return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                    p.getStartDate().toString(), p.getEveryDays(), p.getEndDate().toString(), generated);
+        }
+    }
+
+    /** An amount the claim form accepts without a correction (0.00 or more, up to two decimals), a start date (blank:
+     *  the sheet's today), every N days (a whole number, at least 1) and an end date. */
+    public record PlanForm(@NotNull @Pattern(regexp = "\\s*\\d{1,10}(\\.\\d{1,2})?\\s*") String amount,
+                           @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String start,
+                           @NotNull @Pattern(regexp = "\\s*\\d{1,6}\\s*") String every,
+                           @NotBlank @Pattern(regexp = "\\s*\\d{4}-\\d{2}-\\d{2}\\s*") String end) {}
+
+    /** How many claims a press of the generate button made. */
+    public record Generated(int made) {}
+
+    private static final String ID = "[A-Za-z0-9._-]{1,200}";
+
+    private final PlanService service;
+
+    public PlanController(PlanService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/plans")
+    public List<PlanView> list(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
+        CurrentUser.require(session);
+        return service.list(sheet).stream().map(l -> PlanView.of(l.plan(), l.generated())).toList();
+    }
+
+    @PostMapping("/people/{personId}/plans")
+    public PlanView add(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long personId,
+                        @Valid @RequestBody PlanForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        LocalDate start = body.start() == null || body.start().isBlank() ? null : date(body.start());
+        Plan p = service.add(sheet, user, personId, new BigDecimal(body.amount().trim()), start,
+                Integer.parseInt(body.every().trim()), date(body.end()));
+        return PlanView.of(p, 0);
+    }
+
+    @PostMapping("/plans/generate")
+    public Generated generate(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return new Generated(service.generate(sheet, user));
+    }
+
+    private static LocalDate date(String text) {
+        try {
+            return LocalDate.parse(text.trim());
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date");
+        }
+    }
+}

@@ -1,0 +1,141 @@
+import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { postJson } from '../../api/http';
+import { useSubmitOnce } from '../../api/useSubmitOnce';
+import { HomePage } from '../../slots/defs/homePage';
+import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+import { usePersonRowAction } from '../people/rowAction';
+import { plansKey, usePlans, type Plan } from './plans';
+
+function PlansHead() {
+  return <th>Plans</th>;
+}
+
+type PlanBody = { amount: string; start: string; every: string; end: string };
+
+// A person's plans, a line each with how many claims it has made so far, and the form that adds one: an amount, a
+// start date (blank: the sheet's today), every N days (a whole number, at least 1) and an end date not before the
+// start.
+function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
+  const qc = useQueryClient();
+  const plans = usePlans(sheet);
+  const mine = (plans.data ?? []).filter((p) => p.personId === personId);
+  const [form, setForm] = useState<PlanBody>({ amount: '', start: '', every: '', end: '' });
+  const once = useSubmitOnce();
+  const add = useMutation({
+    mutationFn: (body: PlanBody) =>
+      postJson<Plan>(`/api/sheets/${encodeURIComponent(sheet)}/people/${personId}/plans`, body),
+    onSuccess: async () => {
+      setForm({ amount: '', start: '', every: '', end: '' });
+      await qc.invalidateQueries({ queryKey: plansKey(sheet) });
+    },
+  });
+  const rowActionTaken = usePersonRowAction(sheet, personId, add.reset);
+  const field = (key: keyof PlanBody, placeholder: string) => (
+    <input
+      data-testid={`plan-form-${key}`}
+      placeholder={placeholder}
+      size={10}
+      value={form[key]}
+      onChange={(e) => {
+        setForm({ ...form, [key]: e.target.value });
+        add.reset();
+      }}
+    />
+  );
+
+  return (
+    <td>
+      {mine.length > 0 && (
+        <ul>
+          {mine.map((p) => (
+            <li key={p.id} data-testid={`plan-row-${p.id}`}>
+              <span data-testid="plan-amount-shown">{p.amount}</span> from {p.start} every {p.every} days to {p.end}
+              {' '}— made <span data-testid="plan-generated">{p.generated}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          once(() => {
+            add.reset();
+            rowActionTaken();
+            return add.mutateAsync({
+              amount: form.amount.trim(),
+              start: form.start.trim(),
+              every: form.every.trim(),
+              end: form.end.trim(),
+            });
+          });
+        }}
+      >
+        {field('amount', 'amount')}
+        {field('start', 'start YYYY-MM-DD')}
+        {field('every', 'every N days')}
+        {field('end', 'end YYYY-MM-DD')}
+        <button type="submit" data-testid="plan-form-submit" disabled={add.isPending}>
+          Add plan
+        </button>
+        {add.isError && (
+          <span data-testid="plan-error" role="alert">
+            {' '}Enter an amount of 0.00 or more with up to two decimals, real dates as YYYY-MM-DD with the end not
+            before the start, and every as a whole number of days, at least 1.
+          </span>
+        )}
+      </form>
+    </td>
+  );
+}
+
+type Generated = { made: number };
+
+// Makes, for every plan on the sheet in the order they were added, a DRAFT claim of the plan's amount for each plan
+// date up to its end and the sheet's today that has none yet, by the claim form's rules (a date the form refuses is
+// skipped and tried again next time). Shows how many were made; the count is cleared while a new press runs.
+function GeneratePlans({ sheet }: { sheet: string }) {
+  const qc = useQueryClient();
+  const once = useSubmitOnce();
+  const run = useMutation({
+    mutationFn: () => postJson<Generated>(`/api/sheets/${encodeURIComponent(sheet)}/plans/generate`, {}),
+    // the count shows once the claims and plans it made are re-read from the store and on the screen
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['sheet', sheet] });
+    },
+  });
+
+  return (
+    <p>
+      <button
+        type="button"
+        data-testid="plan-generate"
+        disabled={run.isPending}
+        onClick={() =>
+          once(() => {
+            run.reset();
+            return run.mutateAsync();
+          })
+        }
+      >
+        Generate plan claims
+      </button>
+      {run.isSuccess && (
+        <>
+          {' '}Made: <strong data-testid="plan-generated-count">{run.data.made}</strong>
+        </>
+      )}
+      {run.isError && (
+        <span data-testid="plan-generate-error" role="alert">
+          {' '}The plans' claims could not be generated.
+        </span>
+      )}
+    </p>
+  );
+}
+
+export const contributions = [
+  PeopleHead.fill({ order: 21, Component: PlansHead }),
+  PersonCells.fill({ order: 21, Component: PersonPlans }),
+  HomePage.fill({ order: 17.5, Component: GeneratePlans }),
+];
