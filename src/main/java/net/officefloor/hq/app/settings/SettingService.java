@@ -120,6 +120,12 @@ public class SettingService {
                 .orElse(Setting.DEFAULT_FISCAL_START_MONTH));
     }
 
+    /** The escalation gap in days; empty when blank (off). */
+    @Transactional(readOnly = true)
+    public Optional<Integer> escalateAfter(String sheetId) {
+        return value(sheetId, Setting.ESCALATE_AFTER).filter(v -> !v.isBlank()).map(Integer::valueOf);
+    }
+
     /** The grace days; empty when blank (off). */
     @Transactional(readOnly = true)
     public Optional<Integer> graceDays(String sheetId) {

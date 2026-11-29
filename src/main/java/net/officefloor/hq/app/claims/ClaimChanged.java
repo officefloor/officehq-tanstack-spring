@@ -79,6 +79,11 @@ public record ClaimChanged(String event, String sheetId, String user, String per
         return of("REMIND", user, person, c, c.getNumber());
     }
 
+    /** A reminded claim escalated: named like every claim line. */
+    static ClaimChanged escalated(String user, String person, Claim c) {
+        return of("ESCALATE", user, person, c, c.getNumber());
+    }
+
     /** A PENDING claim a steward approved: it is SETTLED, its line ending with the due it was settled at. */
     static ClaimChanged approved(String user, String person, Claim c) {
         return new ClaimChanged("CLAIM_APPROVED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),

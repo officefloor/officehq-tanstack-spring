@@ -117,6 +117,10 @@ public class Setting {
      *  when the today is changed, every open period whose to-date plus the grace days is before it is closed; blank: off. */
     public static final String GRACE_DAYS = "grace-days";
 
+    /** The escalation gap: a whole number of days; reminding a claim whose previous reminder was at least this many
+     *  days before the sheet's today escalates it (once per claim ever); blank: off. Not dated. */
+    public static final String ESCALATE_AFTER = "escalate-after";
+
     /** The fiscal year start month: a month number 1 to 12; a fiscal year runs twelve months from the first day of
      *  that month, named FY&lt;yyyy&gt; by the calendar year its first day falls in. Never blank. Not dated. */
     public static final String FISCAL_START_MONTH = "fiscal-start-month";

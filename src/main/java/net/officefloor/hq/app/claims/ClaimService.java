@@ -380,9 +380,15 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a claim is reminded once per day");
         }
         Person person = personOf(sheetId, claim.getPersonId());
+        LocalDate previous = claim.getRemindedOn();
+        java.util.Optional<Integer> gap = settings.escalateAfter(sheetId);
+        boolean escalate = !claim.isEscalated() && previous != null && gap.isPresent()
+                && !previous.plusDays(gap.get()).isAfter(today);
         claim.setRemindedOn(today);
+        if (escalate) claim.setEscalated(true);
         Claim saved = claims.saveAndFlush(claim);
         events.publishEvent(ClaimChanged.reminded(user, person.getName(), saved));
+        if (escalate) events.publishEvent(ClaimChanged.escalated(user, person.getName(), saved));
         return saved;
     }
 
