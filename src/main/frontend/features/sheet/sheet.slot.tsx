@@ -29,8 +29,14 @@ function SheetPicker() {
   // change made on it leave the id showing.
   const [settling, setSettling] = useState(true);
   useEffect(() => {
-    if (settling && fullyRead) setSettling(false);
-  }, [settling, fullyRead]);
+    if (!settling || !fullyRead) return;
+    // The panels of a newly loaded sheet mount in the same render that first finds it read, and start their reads
+    // only once mounted: look again after that, so the id waits for every panel's read.
+    const t = setTimeout(() => {
+      if (qc.isFetching({ queryKey: ['sheet', current] }) === 0) setSettling(false);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [settling, fullyRead, qc, current]);
   const read = current !== '' && (settling ? fullyRead : true);
   const submitOnce = useSubmitOnce();
   const load = useMutation({
