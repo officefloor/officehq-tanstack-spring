@@ -1,0 +1,204 @@
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 7bfd277f..880119d3 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -11,6 +11,7 @@ import {
+   POLICY_DATE,
+   PERIOD_NUMBERING_FROM,
+   GRACE_DAYS,
++  ESCALATE_AFTER,
+   FISCAL_START_MONTH,
+   DEFAULT_FISCAL_START_MONTH,
+   ENTRY_DATE,
+@@ -46,13 +47,13 @@ import { useFigures } from '../locale/locale';
+ 
+ type Key = (typeof SETTING_KEYS)[number];
+ type Fields = Record<Key, string>;
+-const EMPTY: Fields = { 'clerk-limit': '', pot: '', cap: '', 'alert-threshold': '', 'proof-threshold': '', 'note-threshold': '', 'review-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'late-pct': '', rounding: '', 'policy-date': '', 'period-numbering-from': '', 'grace-days': '', 'entry-date': '', 'fiscal-start-month': '', parent: '', 'perm-open': '', 'perm-settle': '', 'perm-void': '', 'perm-reassign': '', 'perm-close': '', 'perm-reopen': '' };
++const EMPTY: Fields = { 'clerk-limit': '', pot: '', cap: '', 'alert-threshold': '', 'proof-threshold': '', 'note-threshold': '', 'review-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'late-pct': '', rounding: '', 'policy-date': '', 'period-numbering-from': '', 'grace-days': '', 'escalate-after': '', 'entry-date': '', 'fiscal-start-month': '', parent: '', 'perm-open': '', 'perm-settle': '', 'perm-void': '', 'perm-reassign': '', 'perm-close': '', 'perm-reopen': '' };
+ type DatedKey = (typeof DATED_KEYS)[number];
+ const isDated = (k: Key): k is DatedKey => (DATED_KEYS as readonly string[]).includes(k);
+ /** A from-date the form accepts: blank (the sheet's today) or a date YYYY-MM-DD. */
+ const FROM = /^(\d{4}-\d{2}-\d{2})?$/;
+ const NO_FROM: Record<DatedKey, string> = { 'clerk-limit': '', cap: '', 'proof-threshold': '', 'note-threshold': '', 'review-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'late-pct': '', rounding: '' };
+-const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, pot: POT, cap: CAP, 'alert-threshold': ALERT_THRESHOLD, 'proof-threshold': PROOF_THRESHOLD, 'note-threshold': NOTE_THRESHOLD, 'review-threshold': REVIEW_THRESHOLD, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'grace-A': GRADE_TERMS, 'grace-B': GRADE_TERMS, 'grace-C': GRADE_TERMS, 'proof-threshold-A': PROOF_THRESHOLD, 'proof-threshold-B': PROOF_THRESHOLD, 'proof-threshold-C': PROOF_THRESHOLD, 'late-pct': LATE_PCT, rounding: ROUNDING, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM, 'grace-days': GRACE_DAYS, 'entry-date': ENTRY_DATE, 'fiscal-start-month': FISCAL_START_MONTH, parent: PARENT, 'perm-open': PERM, 'perm-settle': PERM, 'perm-void': PERM, 'perm-reassign': PERM, 'perm-close': PERM, 'perm-reopen': PERM };
++const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, pot: POT, cap: CAP, 'alert-threshold': ALERT_THRESHOLD, 'proof-threshold': PROOF_THRESHOLD, 'note-threshold': NOTE_THRESHOLD, 'review-threshold': REVIEW_THRESHOLD, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'grace-A': GRADE_TERMS, 'grace-B': GRADE_TERMS, 'grace-C': GRADE_TERMS, 'proof-threshold-A': PROOF_THRESHOLD, 'proof-threshold-B': PROOF_THRESHOLD, 'proof-threshold-C': PROOF_THRESHOLD, 'late-pct': LATE_PCT, rounding: ROUNDING, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM, 'grace-days': GRACE_DAYS, 'escalate-after': ESCALATE_AFTER, 'entry-date': ENTRY_DATE, 'fiscal-start-month': FISCAL_START_MONTH, parent: PARENT, 'perm-open': PERM, 'perm-settle': PERM, 'perm-void': PERM, 'perm-reassign': PERM, 'perm-close': PERM, 'perm-reopen': PERM };
+ const DEFAULTS: Record<Key, string | null> = {
+   'clerk-limit': null,
+   pot: null,
+@@ -77,6 +78,7 @@ const DEFAULTS: Record<Key, string | null> = {
+   'policy-date': null,
+   'period-numbering-from': null,
+   'grace-days': null,
++  'escalate-after': null,
+   'entry-date': null,
+   'fiscal-start-month': DEFAULT_FISCAL_START_MONTH,
+   parent: null,
+@@ -211,6 +213,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
+         {field('policy-date', 'Policy date', 'YYYY-MM-DD (blank: today)')}
+         {field('period-numbering-from', 'Period numbering from', 'YYYY-MM-DD (blank: off)')}
+         {field('grace-days', 'Grace days', 'days (blank: off)')}
++        {field('escalate-after', 'Escalate after (days)', 'days since the last reminder (blank: off)')}
+         {field('entry-date', 'Entry date', 'YYYY-MM-DD (blank: off, new claims dated today)')}
+         {field('fiscal-start-month', 'Fiscal year start month', '1 to 12')}
+         {field('parent', 'Parent sheet', 'sheet id (blank: none)')}
+diff --git a/src/main/frontend/features/settings/settings.ts b/src/main/frontend/features/settings/settings.ts
+index 7518e0bb..90aeb27a 100644
+--- a/src/main/frontend/features/settings/settings.ts
++++ b/src/main/frontend/features/settings/settings.ts
+@@ -31,7 +31,7 @@ export type RoleRow = { user: string; role: string };
+ /** The permission matrix: for each action, the roles that may take it (blank: the standing rule). */
+ export const PERM_KEYS = ['perm-open', 'perm-settle', 'perm-void', 'perm-reassign', 'perm-close', 'perm-reopen'] as const;
+ 
+-export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'review-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct', 'rounding', 'policy-date', 'period-numbering-from', 'grace-days', 'entry-date', 'fiscal-start-month', 'parent', ...PERM_KEYS] as const;
++export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'review-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct', 'rounding', 'policy-date', 'period-numbering-from', 'grace-days', 'escalate-after', 'entry-date', 'fiscal-start-month', 'parent', ...PERM_KEYS] as const;
+ 
+ /** A permission the form accepts: blank (the standing rule) or a comma separated list of roles. */
+ export const PERM = /^(\s*(clerk|steward)\s*(,\s*(clerk|steward)\s*)*)?$/;
+@@ -162,6 +162,9 @@ export function useFiscalStartMonth(sheet: string): number {
+ /** Grace days the form accepts: blank (off) or a whole number of days. */
+ export const GRACE_DAYS = /^(\d{1,4})?$/;
+ 
++/** An escalation gap the form accepts: blank (off) or a whole number of days. */
++export const ESCALATE_AFTER = /^(\d{1,4})?$/;
++
+ /** What a claim's live figures are worked from: the sheet's late percent (in force on the claim's date), terms and today (for its late charge), and its
+  *  policy date (blank: the sheet's today), which decides how each claim rounds. */
+ export function useLate(sheet: string): Late {
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Claim.java b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+index c07dac18..863b0b51 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+@@ -102,6 +102,10 @@ public class Claim {
+     @Column(name = "reminded_on")
+     private LocalDate remindedOn;
+ 
++    /** Whether the claim has ever been escalated (a reminder at least the escalation gap after the one before). */
++    @Column(name = "escalated", nullable = false)
++    private boolean escalated;
++
+     /** How many proofs the claim carries: raised by one at a time while it is DRAFT, OPEN or PENDING. */
+     @Column(name = "proofs", nullable = false)
+     private int proofs;
+@@ -185,6 +189,8 @@ public class Claim {
+     public int getProofs() { return proofs; }
+     public LocalDate getRemindedOn() { return remindedOn; }
+     public void setRemindedOn(LocalDate remindedOn) { this.remindedOn = remindedOn; }
++    public boolean isEscalated() { return escalated; }
++    public void setEscalated(boolean escalated) { this.escalated = escalated; }
+     public boolean isLateEntry() { return lateEntry; }
+     public void setLateEntry(boolean lateEntry) { this.lateEntry = lateEntry; }
+     public String getNumberSeq() { return numberSeq; }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java b/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java
+index d38f768e..56f50299 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java
+@@ -79,6 +79,11 @@ public record ClaimChanged(String event, String sheetId, String user, String per
+         return of("REMIND", user, person, c, c.getNumber());
+     }
+ 
++    /** A reminded claim escalated: named like every claim line. */
++    static ClaimChanged escalated(String user, String person, Claim c) {
++        return of("ESCALATE", user, person, c, c.getNumber());
++    }
++
+     /** A PENDING claim a steward approved: it is SETTLED, its line ending with the due it was settled at. */
+     static ClaimChanged approved(String user, String person, Claim c) {
+         return new ClaimChanged("CLAIM_APPROVED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 0614c663..242b9b1a 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -380,9 +380,15 @@ public class ClaimService {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "a claim is reminded once per day");
+         }
+         Person person = personOf(sheetId, claim.getPersonId());
++        LocalDate previous = claim.getRemindedOn();
++        java.util.Optional<Integer> gap = settings.escalateAfter(sheetId);
++        boolean escalate = !claim.isEscalated() && previous != null && gap.isPresent()
++                && !previous.plusDays(gap.get()).isAfter(today);
+         claim.setRemindedOn(today);
++        if (escalate) claim.setEscalated(true);
+         Claim saved = claims.saveAndFlush(claim);
+         events.publishEvent(ClaimChanged.reminded(user, person.getName(), saved));
++        if (escalate) events.publishEvent(ClaimChanged.escalated(user, person.getName(), saved));
+         return saved;
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/settings/Setting.java b/src/main/java/net/officefloor/hq/app/settings/Setting.java
+index 854fcc91..e40a5b2b 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/Setting.java
++++ b/src/main/java/net/officefloor/hq/app/settings/Setting.java
+@@ -117,6 +117,10 @@ public class Setting {
+      *  when the today is changed, every open period whose to-date plus the grace days is before it is closed; blank: off. */
+     public static final String GRACE_DAYS = "grace-days";
+ 
++    /** The escalation gap: a whole number of days; reminding a claim whose previous reminder was at least this many
++     *  days before the sheet's today escalates it (once per claim ever); blank: off. Not dated. */
++    public static final String ESCALATE_AFTER = "escalate-after";
++
+     /** The fiscal year start month: a month number 1 to 12; a fiscal year runs twelve months from the first day of
+      *  that month, named FY&lt;yyyy&gt; by the calendar year its first day falls in. Never blank. Not dated. */
+     public static final String FISCAL_START_MONTH = "fiscal-start-month";
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingController.java b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+index 1625179c..389ef9db 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingController.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+@@ -104,6 +104,7 @@ public class SettingController {
+         values.put(Setting.POLICY_DATE, service.value(sheet, Setting.POLICY_DATE).orElse(null));
+         values.put(Setting.PERIOD_NUMBERING_FROM, service.value(sheet, Setting.PERIOD_NUMBERING_FROM).orElse(null));
+         values.put(Setting.GRACE_DAYS, service.value(sheet, Setting.GRACE_DAYS).orElse(null));
++        values.put(Setting.ESCALATE_AFTER, service.value(sheet, Setting.ESCALATE_AFTER).orElse(null));
+         values.put(Setting.ENTRY_DATE, service.value(sheet, Setting.ENTRY_DATE).orElse(null));
+         values.put(Setting.FISCAL_START_MONTH,
+                 service.value(sheet, Setting.FISCAL_START_MONTH).orElse(Setting.DEFAULT_FISCAL_START_MONTH));
+@@ -125,7 +126,7 @@ public class SettingController {
+         String user = CurrentUser.require(session);
+         if (!Setting.CLERK_LIMIT.equals(key) && !Setting.POT.equals(key) && !Setting.CAP.equals(key) && !Setting.ALERT_THRESHOLD.equals(key) && !Setting.PROOF_THRESHOLD.equals(key) && !Setting.NOTE_THRESHOLD.equals(key) && !Setting.REVIEW_THRESHOLD.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
+                 && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key) && !Setting.ROUNDING.equals(key)
+-                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.ENTRY_DATE.equals(key) && !Setting.FISCAL_START_MONTH.equals(key) && !Setting.PARENT.equals(key) && !Setting.isGradeTerms(key) && !Setting.isGradeGrace(key) && !Setting.isGradeProofThreshold(key) && !Setting.isPerm(key)) {
++                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.ESCALATE_AFTER.equals(key) && !Setting.ENTRY_DATE.equals(key) && !Setting.FISCAL_START_MONTH.equals(key) && !Setting.PARENT.equals(key) && !Setting.isGradeTerms(key) && !Setting.isGradeGrace(key) && !Setting.isGradeProofThreshold(key) && !Setting.isPerm(key)) {
+             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
+         }
+         String raw = body.value() == null ? "" : body.value().trim();
+@@ -167,6 +168,14 @@ public class SettingController {
+             service.set(sheet, user, key, raw.isEmpty() ? null : String.valueOf(Integer.parseInt(raw)), from);
+             return settings(sheet, session);
+         }
++        // the escalation gap is a whole number of days, or blank (off)
++        if (Setting.ESCALATE_AFTER.equals(key)) {
++            if (!raw.isEmpty() && !raw.matches(DAYS)) {
++                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the escalation gap is a number of days");
++            }
++            service.set(sheet, user, key, raw.isEmpty() ? null : String.valueOf(Integer.parseInt(raw)), from);
++            return settings(sheet, session);
++        }
+         // the fiscal year start month is always a month number, 1 to 12
+         if (Setting.FISCAL_START_MONTH.equals(key)) {
+             int month = raw.matches("\\d{1,2}") ? Integer.parseInt(raw) : 0;
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingService.java b/src/main/java/net/officefloor/hq/app/settings/SettingService.java
+index d8b7f18d..3987404d 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingService.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingService.java
+@@ -120,6 +120,12 @@ public class SettingService {
+                 .orElse(Setting.DEFAULT_FISCAL_START_MONTH));
+     }
+ 
++    /** The escalation gap in days; empty when blank (off). */
++    @Transactional(readOnly = true)
++    public Optional<Integer> escalateAfter(String sheetId) {
++        return value(sheetId, Setting.ESCALATE_AFTER).filter(v -> !v.isBlank()).map(Integer::valueOf);
++    }
++
+     /** The grace days; empty when blank (off). */
+     @Transactional(readOnly = true)
+     public Optional<Integer> graceDays(String sheetId) {
+diff --git a/src/main/resources/db/migration/V80__claim_escalated.sql b/src/main/resources/db/migration/V80__claim_escalated.sql
+new file mode 100644
+index 00000000..478fa7be
+--- /dev/null
++++ b/src/main/resources/db/migration/V80__claim_escalated.sql
+@@ -0,0 +1,3 @@
++-- A claim is escalated at most once ever: when reminded at least the sheet's escalation gap (escalate-after) days
++-- after its previous reminder.
++ALTER TABLE claim ADD COLUMN escalated BOOLEAN NOT NULL DEFAULT FALSE;
