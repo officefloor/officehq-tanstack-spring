@@ -35,6 +35,9 @@ export type Person = {
   contact: string | null;
   /** The other names the person is found by, in the order added. */
   aliases: string[];
+  /** Whether the person's name or an alias is used, as a name or alias, on another sheet of the sheet's tree (its
+   *  ancestors and descendants): every edit of them is refused until it renames them out of the clash. */
+  clashing: boolean;
 };
 
 /** Names (and aliases) compare without regard to case. */
@@ -87,6 +90,18 @@ export function usePeople(sheet: string) {
 
 /** The person whose editor is open (`?person=<id>`), shared by the list and the form. */
 export const EDITING_PARAM = 'person';
+
+/** Pressing a person's Edit button announces it here, so the person form fills afresh with the person's values even
+ *  when that person's editor is already open (say after a refused save). */
+const EDIT_OPENED = 'officehq:person-edit-opened';
+export const announceEditOpened = (personId: number): void => {
+  window.dispatchEvent(new CustomEvent(EDIT_OPENED, { detail: personId }));
+};
+export const onEditOpened = (listener: (personId: number) => void): (() => void) => {
+  const handler = (e: Event) => listener((e as CustomEvent<number>).detail);
+  window.addEventListener(EDIT_OPENED, handler);
+  return () => window.removeEventListener(EDIT_OPENED, handler);
+};
 
 /** Whether retired people are listed (`?retired=true`); off when the screen is first opened. */
 export const SHOW_RETIRED_PARAM = 'retired';

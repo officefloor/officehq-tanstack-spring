@@ -58,7 +58,7 @@ function PersonAliases({ sheet, personId }: { sheet: string; personId: number })
       </button>
       {add.isError && (
         <span data-testid="person-error" role="alert">
-          {' '}Enter an alias that is not already a name or alias on the sheet.
+          {' '}Enter an alias that is not already a name or alias on the sheet or its tree.
         </span>
       )}
     </td>

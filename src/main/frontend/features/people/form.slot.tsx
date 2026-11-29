@@ -4,7 +4,7 @@ import { HttpError, postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
 import { asString, useSearchParam } from '../../url/useSearchParam';
-import { EDITING_PARAM, GRADES, peopleKey, usePeople, type Grade, type Person } from './people';
+import { EDITING_PARAM, GRADES, onEditOpened, peopleKey, usePeople, type Grade, type Person } from './people';
 
 // One form adds a person, or — with a person's editor open (`?person=<id>`) — saves that person.
 // Opening the editor fills the form with the person's values and remembers the version it loaded;
@@ -93,6 +93,28 @@ function PersonForm({ sheet }: { sheet: string }) {
       await qc.invalidateQueries({ queryKey: peopleKey(sheet) });
     },
   });
+
+  // Edit pressed again for the person already open (say after a refused save): fill the form afresh from the store
+  const editingRef = useRef(editingPerson);
+  editingRef.current = editingPerson;
+  const resetSave = useRef(save.reset);
+  resetSave.current = save.reset;
+  useEffect(
+    () =>
+      onEditOpened((personId) => {
+        const open = editingRef.current;
+        if (!open || open.id !== personId) return;
+        resetSave.current();
+        setName(open.name);
+        setGrade(open.grade);
+        setGradeFrom('');
+        setTerms(open.terms === null || open.terms === undefined ? '' : String(open.terms));
+        setContact(open.contact ?? '');
+        setVersion(open.version);
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
 
   const close = () => {
     save.reset();
@@ -193,7 +215,7 @@ function PersonForm({ sheet }: { sheet: string }) {
           {save.error instanceof HttpError && save.error.status === 412
             ? 'Someone else saved this person meanwhile; the form now shows their current values.'
             : save.error instanceof HttpError && save.error.status === 409
-              ? 'That name or contact is already in use on this sheet.'
+              ? 'That name or contact is already in use on this sheet or its tree (a clashing person must be renamed).'
               : save.error instanceof HttpError && save.error.status === 400
                 ? 'Enter a name, and terms as a whole number of days (or leave them blank).'
                 : 'Enter a name.'}

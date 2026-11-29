@@ -1,7 +1,7 @@
 import { HomePage } from '../../slots/defs/homePage';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
-import { EDITING_PARAM, SHOW_RETIRED_PARAM, isRetired, usePeople } from './people';
+import { EDITING_PARAM, announceEditOpened, SHOW_RETIRED_PARAM, isRetired, usePeople } from './people';
 
 // Every person on the sheet (retired people only while "show retired" is on), in the order they were added, with their name and grade; other
 // features add columns to it (slots/defs/personRow.ts).
@@ -32,7 +32,10 @@ function PeopleList({ sheet }: { sheet: string }) {
             <td data-testid="person-contact">{p.contact ?? ''}</td>
             <PersonCells.Slot sheet={sheet} personId={p.id} />
             <td>
-              <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => setEditing(String(p.id))}>
+              <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => {
+                  setEditing(String(p.id));
+                  announceEditOpened(p.id);
+                }}>
                 Edit
               </button>
             </td>

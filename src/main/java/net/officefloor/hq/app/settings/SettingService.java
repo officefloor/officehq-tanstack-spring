@@ -52,6 +52,20 @@ public class SettingService {
         return parents.descendantsOf(sheetId);
     }
 
+    /** The other sheets of the sheet's tree: its ancestors (parent, the parent's parent, and so on), then its
+     *  descendants; each once, never the sheet itself. */
+    @Transactional(readOnly = true)
+    public List<String> tree(String sheetId) {
+        java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<>();
+        seen.add(sheetId);
+        for (Optional<String> at = parents.parentOf(sheetId); at.isPresent() && seen.add(at.get());
+             at = parents.parentOf(at.get())) {
+        }
+        seen.addAll(parents.descendantsOf(sheetId));
+        seen.remove(sheetId);
+        return List.copyOf(seen);
+    }
+
     /** Every value recorded for the dated settings, by key, oldest from-date first. */
     @Transactional(readOnly = true)
     public List<DatedSetting> history(String sheetId) {

@@ -70,8 +70,43 @@ public class PersonService {
                 .flatMap(a -> people.findByIdAndSheetId(a.getPersonId(), sheetId)));
     }
 
+    /** Whether any other sheet of the sheet's tree (its ancestors and descendants) has this name as a person's name
+     *  or alias, ignoring case. */
+    @Transactional(readOnly = true)
+    public boolean usedInTree(String sheetId, String name) {
+        String trimmed = name.trim();
+        for (String other : settings.tree(sheetId)) {
+            if (people.nameInUse(other, trimmed, null) || aliases.aliasInUse(other, trimmed)) return true;
+        }
+        return false;
+    }
+
+    /** The ids of the people on the sheet who clash: whose name or an alias is used, as a name or alias, on another
+     *  sheet of the sheet's tree (ignoring case). */
+    @Transactional(readOnly = true)
+    public java.util.Set<Long> clashingIds(String sheetId) {
+        java.util.Set<String> used = new java.util.HashSet<>();
+        for (String other : settings.tree(sheetId)) {
+            people.findBySheetIdOrderByIdAsc(other).forEach(p -> used.add(keyOf(p.getName())));
+            aliases.findBySheetIdOrderByIdAsc(other).forEach(a -> used.add(keyOf(a.getAlias())));
+        }
+        java.util.Set<Long> ids = new java.util.HashSet<>();
+        if (used.isEmpty()) return ids;
+        people.findBySheetIdOrderByIdAsc(sheetId).forEach(p -> {
+            if (used.contains(keyOf(p.getName()))) ids.add(p.getId());
+        });
+        aliases.findBySheetIdOrderByIdAsc(sheetId).forEach(a -> {
+            if (used.contains(keyOf(a.getAlias()))) ids.add(a.getPersonId());
+        });
+        return ids;
+    }
+
+    private static String keyOf(String name) {
+        return name.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
     /** Give the person an alias (trimmed); refused when blank, or when it equals, ignoring case, any name or alias
-     *  on the sheet. */
+     *  on the sheet or on another sheet of its tree. */
     @Transactional
     public Person addAlias(String sheetId, String user, long id, String alias) {
         sheets.load(sheetId, user);
@@ -81,7 +116,8 @@ public class PersonService {
         if (trimmed.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "alias required");
         }
-        if (people.nameInUse(sheetId, trimmed, null) || aliases.aliasInUse(sheetId, trimmed)) {
+        if (people.nameInUse(sheetId, trimmed, null) || aliases.aliasInUse(sheetId, trimmed)
+                || usedInTree(sheetId, trimmed)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "name already in use");
         }
         aliases.saveAndFlush(new PersonAlias(sheetId, person.getId(), trimmed));
@@ -175,6 +211,12 @@ public class PersonService {
         boolean fromBlank = from == null || from.isBlank();
         LocalDate on = fromBlank ? today : parseDate(from);
         person.setName(uniqueName(sheetId, name, id));
+        // a person whose alias clashes with another sheet of the tree is refused every edit until it no longer does
+        for (PersonAlias a : aliases.findByPersonIdOrderByIdAsc(person.getId())) {
+            if (usedInTree(sheetId, a.getAlias())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "an alias clashes on the sheet's tree");
+            }
+        }
         boolean termsChanged = !java.util.Objects.equals(person.getTerms(), days);
         person.setTerms(days);
         String contactKey = uniqueContact(sheetId, contact, id);
@@ -369,10 +411,11 @@ public class PersonService {
     }
 
     /** The name without surrounding spaces; refused when another person on the sheet has it, or anyone on the sheet
-     *  has it as an alias, ignoring case. */
+     *  has it as an alias, or any other sheet of its tree has it as a name or alias, ignoring case. */
     private String uniqueName(String sheetId, String name, Long exceptId) {
         String trimmed = name.trim();
-        if (people.nameInUse(sheetId, trimmed, exceptId) || aliases.aliasInUse(sheetId, trimmed)) {
+        if (people.nameInUse(sheetId, trimmed, exceptId) || aliases.aliasInUse(sheetId, trimmed)
+                || usedInTree(sheetId, trimmed)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "name already in use");
         }
         return trimmed;

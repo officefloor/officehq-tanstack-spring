@@ -114,7 +114,7 @@ public class PersonTransferService {
         names.add(person.getName());
         theirAliases.forEach(a -> names.add(a.getAlias()));
         for (String n : names) {
-            if (people.nameInUse(to, n, null) || aliases.aliasInUse(to, n)) {
+            if (people.nameInUse(to, n, null) || aliases.aliasInUse(to, n) || treeUses(to, person.getId(), n)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "name already on the other sheet");
             }
         }
@@ -195,5 +195,17 @@ public class PersonTransferService {
         rollup.audit(sheetId, user, beforeHere);
         events.publishEvent(PersonChanged.transferredIn(user, saved, sheetId));
         rollup.audit(to, user, beforeThere);
+    }
+
+    /** Whether another sheet of {@code sheetId}'s tree uses the name as a name or alias of anyone but the person
+     *  {@code exceptId} (ignoring case). */
+    private boolean treeUses(String sheetId, long exceptId, String name) {
+        String key = name.trim().toLowerCase(java.util.Locale.ROOT);
+        for (String other : settings.tree(sheetId)) {
+            if (people.nameInUse(other, name, exceptId)) return true;
+            if (aliases.findBySheetIdOrderByIdAsc(other).stream().anyMatch(a -> a.getPersonId() != exceptId
+                    && a.getAlias().trim().toLowerCase(java.util.Locale.ROOT).equals(key))) return true;
+        }
+        return false;
     }
 }
