@@ -1,14 +1,16 @@
 import { HomePage } from '../../slots/defs/homePage';
 import { total, useClaims } from './claims';
 import { useFigures } from '../locale/locale';
+import { useRetiredReached } from '../people/people';
 
 // The sheet's claimed-total: everyone's claimed added up (OPEN and SETTLED claims only, corrections left out).
 function ClaimedTotal({ sheet }: { sheet: string }) {
   const fig = useFigures();
   const claims = useClaims(sheet);
+  const retired = useRetiredReached(sheet);
   return (
     <p>
-      Claimed total: <strong data-testid="rollup-claimed-total">{fig(total(claims.data ?? []))}</strong>
+      Claimed total: <strong data-testid="rollup-claimed-total">{fig(total(claims.data ?? [], retired))}</strong>
     </p>
   );
 }

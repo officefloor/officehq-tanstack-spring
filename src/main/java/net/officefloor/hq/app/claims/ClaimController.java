@@ -95,19 +95,21 @@ public class ClaimController {
     private final BulkSettleService bulkSettle;
     private final BulkReassignService bulkReassign;
     private final BulkRedateService bulkRedate;
+    private final BulkVoidService bulkVoid;
     private final PasteClaimsService paste;
 
     private final ClaimFigures figures;
     private final SheetService sheets;
 
     public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen,
-                           BulkSettleService bulkSettle, BulkReassignService bulkReassign, BulkRedateService bulkRedate, ClaimFigures figures, PasteClaimsService paste,
+                           BulkSettleService bulkSettle, BulkReassignService bulkReassign, BulkRedateService bulkRedate, BulkVoidService bulkVoid, ClaimFigures figures, PasteClaimsService paste,
                            SheetService sheets) {
         this.sheets = sheets;
         this.paste = paste;
         this.bulkSettle = bulkSettle;
         this.bulkReassign = bulkReassign;
         this.bulkRedate = bulkRedate;
+        this.bulkVoid = bulkVoid;
         this.service = service;
         this.bulkOpen = bulkOpen;
         this.quickAdd = quickAdd;
@@ -417,5 +419,16 @@ public class ClaimController {
     public ClaimView voidClaim(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
                                @Valid @RequestBody(required = false) VoidForm body, HttpSession session) {
         return view(service.voidClaim(sheet, CurrentUser.require(session), id, body == null ? null : body.reason()));
+    }
+
+    /** The claims selected to void together, and the one reason chosen (blank or absent: none). */
+    public record BulkVoidForm(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @Size(max = 200) String reason) {}
+
+    /** Void the selected claims together, in list order, each exactly as the row's void; each that cannot be voided
+     *  is left as it is. */
+    @PostMapping("/claims/bulk-void")
+    public BulkVoidService.Result bulkVoid(@PathVariable @Pattern(regexp = ID) String sheet,
+                                           @Valid @RequestBody BulkVoidForm body, HttpSession session) {
+        return bulkVoid.voidAll(sheet, CurrentUser.require(session), body.ids(), body.reason());
     }
 }

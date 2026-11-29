@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { liveKey, useLiveReads } from '../../api/liveReads';
@@ -86,6 +87,13 @@ export const heldIds = (people: Person[] | undefined): Held => new Map((people ?
 
 /** The holds of one person (a retirement reached counting as one over all time), by their id. */
 export const heldOf = (person: Person): Held => new Map([[person.id, holdsOf(person)]]);
+
+/** The ids of the people whose retirement date is reached on the sheet's today: their OPEN and PENDING claims count
+ *  in no total, claimed included. */
+export function useRetiredReached(sheet: string): Set<number> {
+  const people = usePeople(sheet).data;
+  return useMemo(() => new Set((people ?? []).filter((p) => p.retiredReached).map((p) => p.id)), [people]);
+}
 
 export const isRetired = (p: Person) => p.retiredFrom !== null;
 

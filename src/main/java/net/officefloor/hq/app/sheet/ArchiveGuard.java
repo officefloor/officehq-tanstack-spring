@@ -23,7 +23,7 @@ public class ArchiveGuard implements WebMvcConfigurer, HandlerInterceptor {
 
     /** Requests still made on an archived sheet: loading it, cloning it (which changes only the clone), and the bulk
      *  actions (which do nothing on it). */
-    private static final Set<String> PASSED = Set.of("/load", "/clone", "/claims/bulk-open", "/claims/bulk-settle", "/claims/bulk-reassign");
+    private static final Set<String> PASSED = Set.of("/load", "/clone", "/claims/bulk-open", "/claims/bulk-settle", "/claims/bulk-reassign", "/claims/bulk-void");
 
     private final SheetArchiveService archives;
 

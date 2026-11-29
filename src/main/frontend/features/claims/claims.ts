@@ -140,13 +140,15 @@ export const AMOUNT = /^\d{1,10}(\.\d{1,2})?$/;
 export const CLAIM_AMOUNT = /^-?\d{1,10}(\.\d{1,2})?$/;
 
 /** Whether a claim counts toward claimed and the claimed-total: as `counts`, except a hold (the claim's own or its
- *  person's) does not take it out — only the due figures leave the totals while held. */
-export const countsClaimed = (c: Claim): boolean => counts({ ...c, held: false });
+ *  person's) does not take it out — only the due figures leave the totals while held. An OPEN or PENDING claim (not
+ *  bound by a statement) of a person whose retirement date is reached (`retired`: their ids) counts in none. */
+export const countsClaimed = (c: Claim, retired?: Set<number>): boolean =>
+  counts({ ...c, held: false }) && (c.stated || !isOpen(c) || !retired?.has(c.personId));
 
-/** The sum of the claimed claims' amounts (held ones included), leaving out corrections (claims that correct another),
+/** The sum of the claimed claims' amounts (held ones included; `retired`: as `countsClaimed`), leaving out corrections (claims that correct another),
  *  with two decimals; added in whole cents so no rounding creeps in. */
-export function total(claims: Claim[]): string {
-  const cents = claims.filter((c) => countsClaimed(c) && !c.corrects).reduce((sum, c) => sum + Math.round(Number(c.amount) * 100), 0);
+export function total(claims: Claim[], retired?: Set<number>): string {
+  const cents = claims.filter((c) => countsClaimed(c, retired) && !c.corrects).reduce((sum, c) => sum + Math.round(Number(c.amount) * 100), 0);
   return (cents / 100).toFixed(2);
 }
 
