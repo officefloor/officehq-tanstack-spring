@@ -35,6 +35,8 @@ public class PersonAlias {
     }
 
     public Long getId() { return id; }
+    /** Move the alias, as its person is transferred, to {@code sheetId}. */
+    void transferTo(String sheetId) { this.sheetId = sheetId; }
     public String getSheetId() { return sheetId; }
     public Long getPersonId() { return personId; }
     public String getAlias() { return alias; }

@@ -43,6 +43,8 @@ public class ClaimComment {
     }
 
     public Long getClaimId() { return claimId; }
+    /** Move the comment, as its claim is transferred, to {@code sheetId}. */
+    public void transferTo(String sheetId) { this.sheetId = sheetId; }
     public String getText() { return text; }
 
     /** The line as shown: {@code <user> on <date>: <text>}. */

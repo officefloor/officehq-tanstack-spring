@@ -123,6 +123,11 @@ public class Person {
         grades.add(new PersonGrade(from, grade));
     }
     public void setRetiredFrom(LocalDate retiredFrom) { this.retiredFrom = retiredFrom; }
+    /** Move the person to {@code sheetId}, keeping their grades, terms and contact; their holds are dropped. */
+    void transferTo(String sheetId) {
+        this.sheetId = sheetId;
+        this.holds.clear();
+    }
     /** Add a hold from {@code from} to {@code to} (null: open-ended). */
     public void hold(LocalDate from, LocalDate to) { holds.add(new PersonHold(from, to)); }
 }

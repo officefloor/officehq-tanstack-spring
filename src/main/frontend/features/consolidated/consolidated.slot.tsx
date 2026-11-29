@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
+import { LiveReads } from '../../api/liveReads';
 import { HomePage } from '../../slots/defs/homePage';
 import { useSheetFigures } from '../header/header.slot';
 import { format } from '../rates/rates';
@@ -20,8 +21,16 @@ function SheetFigures({ sheet, report }: { sheet: string; report: (sheet: string
 
 // Consolidated figures over the sheet and all its descendants (the sheets naming it as their parent, and theirs): the
 // number of people, and each sheet's due-total and overdue-total as that sheet shows them, added up. A sheet with no
-// children shows its own figures.
+// children shows its own figures. They are the store's figures now, whatever as-of date the screen is set to.
 function Consolidated({ sheet }: { sheet: string }) {
+  return (
+    <LiveReads.Provider value={true}>
+      <LiveConsolidated sheet={sheet} />
+    </LiveReads.Provider>
+  );
+}
+
+function LiveConsolidated({ sheet }: { sheet: string }) {
   const qc = useQueryClient();
   const descendants = useDescendants(sheet);
   const [ready, setReady] = useState<string[] | undefined>(undefined);

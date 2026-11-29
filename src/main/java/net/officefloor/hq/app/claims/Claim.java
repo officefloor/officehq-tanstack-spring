@@ -251,6 +251,20 @@ public class Claim {
         bind(false, null);
     }
 
+    /** Move the claim, as its person is transferred, to {@code sheetId}: it loses its number (given anew there), any
+     *  figure a statement bound, its reference, its settle batch and its edit lock. */
+    public void transferTo(String sheetId) {
+        this.sheetId = sheetId;
+        this.sheetNumber = null;
+        this.number = null;
+        this.numberSeq = null;
+        this.numberInSeq = null;
+        this.settleBatch = null;
+        setRef(null);
+        bind(false, null);
+        unlock();
+    }
+
     public void setSettledDue(BigDecimal settledDue) { this.settledDue = settledDue; }
     public void setOpenedBy(String openedBy) { this.openedBy = openedBy; }
     public void setEditedBy(String editedBy) { this.editedBy = editedBy; }

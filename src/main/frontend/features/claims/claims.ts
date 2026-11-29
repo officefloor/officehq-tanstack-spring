@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
+import { liveKey, useLiveReads } from '../../api/liveReads';
 
 /** Where a claim is in its life: DRAFT → OPEN → SETTLED, and DRAFT, OPEN or PENDING → VOID (a steward may also void a
  *  SETTLED claim within 7 days of its settlement). A clerk settling a claim
@@ -95,9 +96,10 @@ export const claimsKey = (sheet: string) => ['sheet', sheet, 'claims'] as const;
 
 /** Every claim on the sheet, newest first. */
 export function useClaims(sheet: string) {
+  const live = useLiveReads();
   return useQuery({
-    queryKey: claimsKey(sheet),
-    queryFn: () => getJson<Claim[]>(`/api/sheets/${encodeURIComponent(sheet)}/claims`),
+    queryKey: liveKey(claimsKey(sheet), live),
+    queryFn: () => getJson<Claim[]>(`/api/sheets/${encodeURIComponent(sheet)}/claims`, live),
   });
 }
 

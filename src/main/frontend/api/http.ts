@@ -9,9 +9,10 @@ export class HttpError extends Error {
   }
 }
 
-async function send<T>(path: string, init?: RequestInit): Promise<T> {
-  // A screen set to an as-of date says so with every request: reads answer as of then, changes are refused.
-  const asOf = getAsOf();
+async function send<T>(path: string, init?: RequestInit, live = false): Promise<T> {
+  // A screen set to an as-of date says so with every request: reads answer as of then, changes are refused. A live
+  // read (see liveReads.ts) asks for the store's figures now.
+  const asOf = live ? '' : getAsOf();
   const res = await fetch(
     path,
     asOf === '' ? init : { ...init, headers: { ...(init?.headers as Record<string, string>), [AS_OF_HEADER]: asOf } },
@@ -22,8 +23,9 @@ async function send<T>(path: string, init?: RequestInit): Promise<T> {
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
 
-export function getJson<T>(path: string): Promise<T> {
-  return send<T>(path);
+/** `live`: ignore the screen's as-of date (the store's figures now). */
+export function getJson<T>(path: string, live = false): Promise<T> {
+  return send<T>(path, undefined, live);
 }
 
 export function postJson<T>(path: string, body: unknown): Promise<T> {

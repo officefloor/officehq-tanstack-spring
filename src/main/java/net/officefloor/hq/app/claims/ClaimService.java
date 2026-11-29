@@ -660,6 +660,12 @@ public class ClaimService {
         return claim;
     }
 
+    /** Give a claim transferred to the sheet the next number there, as opening it there now would. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void numberTransferred(String sheetId, Claim claim) {
+        number(sheetId, claim);
+    }
+
     /** Give a claim being opened its number: within its period (or the X sequence when its due-by is in no period)
      *  while the sheet's period-numbering-from setting is a date on or before its today; otherwise the next sheet-wide
      *  number. Taken under the sheet row's lock, so no number is given twice. */

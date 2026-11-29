@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
+import { liveKey, useLiveReads } from '../../api/liveReads';
 import type { Late, OnDate } from '../rates/rates';
 import type { Grade } from '../people/people';
 import { useSheetToday } from '../sheet/today';
@@ -64,9 +65,10 @@ export function useDelegations(sheet: string) {
 export const DELEGATE_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
 
 export function useSettings(sheet: string) {
+  const live = useLiveReads();
   return useQuery({
-    queryKey: settingsKey(sheet),
-    queryFn: () => getJson<Settings>(`/api/sheets/${encodeURIComponent(sheet)}/settings`),
+    queryKey: liveKey(settingsKey(sheet), live),
+    queryFn: () => getJson<Settings>(`/api/sheets/${encodeURIComponent(sheet)}/settings`, live),
   });
 }
 

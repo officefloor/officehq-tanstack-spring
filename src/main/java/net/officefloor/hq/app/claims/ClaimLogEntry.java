@@ -53,6 +53,8 @@ public class ClaimLogEntry {
     }
 
     public Long getId() { return id; }
+    /** Move the entry, as its claim is transferred, to {@code sheetId}. */
+    public void transferTo(String sheetId) { this.sheetId = sheetId; }
     public Long getClaimId() { return claimId; }
     public ClaimStatus getStatus() { return status; }
     public LocalDate getOnDate() { return onDate; }

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
+import { liveKey, useLiveReads } from '../../api/liveReads';
 import { useSession } from '../session/session';
 
 /** `lastSettleBatch`: the number of the sheet's last bulk settle batch; null when there has been none. */
@@ -9,10 +10,11 @@ export const sheetViewKey = (sheet: string) => ['sheet', sheet, 'view'] as const
 
 /** The active sheet as the store holds it, including its "today" (YYYY-MM-DD). */
 export function useSheetView(sheet: string) {
+  const live = useLiveReads();
   const session = useSession();
   return useQuery({
-    queryKey: sheetViewKey(sheet),
-    queryFn: () => getJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}`),
+    queryKey: liveKey(sheetViewKey(sheet), live),
+    queryFn: () => getJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}`, live),
     enabled: sheet !== '' && !!session.data?.user,
   });
 }

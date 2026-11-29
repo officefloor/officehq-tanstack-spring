@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
+import { liveKey, useLiveReads } from '../../api/liveReads';
 import type { Grade, GradeOn } from '../people/people';
 
 /** A grade's rate as the store holds it: a percent with two decimals, in force from its from-date
@@ -12,9 +13,10 @@ export const ratesKey = (sheet: string) => ['sheet', sheet, 'rates'] as const;
 
 /** The sheet's rates; a grade without one has no rate. */
 export function useRates(sheet: string) {
+  const live = useLiveReads();
   return useQuery({
-    queryKey: ratesKey(sheet),
-    queryFn: () => getJson<Rate[]>(`/api/sheets/${encodeURIComponent(sheet)}/rates`),
+    queryKey: liveKey(ratesKey(sheet), live),
+    queryFn: () => getJson<Rate[]>(`/api/sheets/${encodeURIComponent(sheet)}/rates`, live),
   });
 }
 

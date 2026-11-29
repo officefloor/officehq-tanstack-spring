@@ -43,6 +43,16 @@ public record PersonChanged(String event, String sheetId, String user, String fi
                 "from=" + from.getName() + " into=" + into.getName());
     }
 
+    /** Written on the sheet the person left. */
+    static PersonChanged transferredOut(String user, String sheetId, Person p, String to) {
+        return new PersonChanged("PERSON_TRANSFERRED", sheetId, user, "name=" + p.getName() + " to=" + to);
+    }
+
+    /** Written on the sheet the person arrived on. */
+    static PersonChanged transferredIn(String user, Person p, String from) {
+        return new PersonChanged("PERSON_TRANSFERRED", p.getSheetId(), user, "name=" + p.getName() + " from=" + from);
+    }
+
     static PersonChanged watched(String user, Person p) {
         return new PersonChanged("PERSON_WATCHED", p.getSheetId(), user, "name=" + p.getName());
     }

@@ -80,9 +80,12 @@ public class PersonController {
     private final PersonService service;
     private final SheetService sheets;
     private final net.officefloor.hq.app.settings.SettingService settings;
+    private final PersonTransferService transfers;
 
     public PersonController(PersonService service, SheetService sheets,
-                            net.officefloor.hq.app.settings.SettingService settings) {
+                            net.officefloor.hq.app.settings.SettingService settings,
+                            PersonTransferService transfers) {
+        this.transfers = transfers;
         this.service = service;
         this.sheets = sheets;
         this.settings = settings;
@@ -197,6 +200,18 @@ public class PersonController {
                             @Valid @RequestBody MergeForm body, HttpSession session) {
         String user = CurrentUser.require(session);
         return view(sheet, user, service.merge(sheet, user, id, body.intoId()));
+    }
+
+    /** A transfer: the id of the sheet the row's person is transferred to. */
+    public record TransferForm(@NotBlank @Pattern(regexp = ID) String toSheet) {}
+
+    /** Transfer the person to another sheet (steward only): the person leaves this sheet. */
+    @PostMapping("/{id}/transfer")
+    public ResponseEntity<Void> transfer(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                                         @Valid @RequestBody TransferForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        transfers.transfer(sheet, user, id, body.toSheet());
+        return ResponseEntity.noContent().build();
     }
 
     /** A save that raced another save of the same person: refused as edited by someone else. */

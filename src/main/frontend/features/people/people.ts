@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
+import { liveKey, useLiveReads } from '../../api/liveReads';
 import type { Held, Hold } from '../claims/claims';
 
 export const GRADES = ['A', 'B', 'C'] as const;
@@ -77,9 +78,10 @@ export const peopleKey = (sheet: string) => ['sheet', sheet, 'people'] as const;
 
 /** The sheet's people, in the order they were added. */
 export function usePeople(sheet: string) {
+  const live = useLiveReads();
   return useQuery({
-    queryKey: peopleKey(sheet),
-    queryFn: () => getJson<Person[]>(`/api/sheets/${encodeURIComponent(sheet)}/people`),
+    queryKey: liveKey(peopleKey(sheet), live),
+    queryFn: () => getJson<Person[]>(`/api/sheets/${encodeURIComponent(sheet)}/people`, live),
   });
 }
 
