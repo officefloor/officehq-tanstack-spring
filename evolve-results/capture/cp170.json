@@ -1,0 +1,64 @@
+{
+  "checkpoint": 170,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp170_rate-calendar",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Show a rate calendar: for each grade and each month of the sheet's today's calendar year, the\nrate in force on the first day of that month (n/a when none).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nShow a rate calendar: for each grade and each month of the sheet's today's calendar year, the\nrate in force on the first day of that month (n/a when none).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "23832b877154fd6387133aef73de8fd7e2ab43aa",
+  "reset_sha": "",
+  "preagent_sha": "6034f83c178e5066af960794b022c0337b9ddecf",
+  "prev_sha": "6034f83c178e5066af960794b022c0337b9ddecf",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.3864088,
+    "input_tokens": 22,
+    "output_tokens": 2705,
+    "cache_read_tokens": 340744,
+    "cache_creation_tokens": 33009,
+    "num_turns": 11,
+    "duration_ms": 254659,
+    "duration_api_ms": 51239,
+    "model": "claude-opus-5-5",
+    "session_id": "b6f591e0-2347-4b96-a749-0687fdab5b79",
+    "stop_reason": "success",
+    "result_text": "I added the rate calendar and all 4 acceptance tests pass with `bin/e2e`.\n\nIt's one new file, `src/main/frontend/features/rates/calendar.slot.tsx`, which puts a \"Rate calendar\" table on the home page just under the Rates table. It has a row for each grade (A, B, C) and a column for each month of the year the sheet's today falls in. Each cell shows the rate in force on the 1st of that month, or `n/a`, under the test ids `rate-month-<grade>-<YYYY-MM>`.\n\nThe cells use the same rate lookup as the existing \"Rate % today\" column, so the two always agree. That includes to-dates ending a rate and falling back to a parent sheet's rate. The rates and the sheet's today are already on the page, so I didn't need to change the server, the stored data or the audit file.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.3864088,
+        "num_turns": 11,
+        "duration_ms": 254659,
+        "duration_api_ms": 51239,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp170.agent.jsonl",
+  "agent_diff_file": "cp170.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
