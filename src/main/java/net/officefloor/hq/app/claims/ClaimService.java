@@ -39,13 +39,15 @@ public class ClaimService {
     private final VoidReasonService voidReasons;
     private final ClaimCommentRepository comments;
     private final ClaimLineRepository lines;
+    private final jakarta.persistence.EntityManager entities;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets,
                         ClaimFigures figures, Rollup rollup, PeriodService periods, SettingService settings,
                         ApplicationEventPublisher events, ClaimLogRepository log, WatchNotices notices,
                         RetiredNumberRepository retired, HolidayService holidays, SheetTagRepository sheetTags,
                         VoidReasonService voidReasons, ClaimCommentRepository comments,
-                        ClaimLineRepository lines) {
+                        ClaimLineRepository lines, jakarta.persistence.EntityManager entities) {
+        this.entities = entities;
         this.lines = lines;
         this.comments = comments;
         this.voidReasons = voidReasons;
@@ -205,6 +207,13 @@ public class ClaimService {
     }
 
     private Claim changeStatus(String sheetId, String user, long id, ClaimStatus next, String voidReason) {
+        return changeStatus(sheetId, user, id, next, voidReason, false);
+    }
+
+    /** As {@link #changeStatus}; {@code judgedElsewhere}: the four-eyes and proof rules were judged on another claim
+     *  (the original of a part-settle), so they are not judged again on this one. */
+    private Claim changeStatus(String sheetId, String user, long id, ClaimStatus next, String voidReason,
+                               boolean judgedElsewhere) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         String reason = next == ClaimStatus.VOID ? voidReasons.required(sheetId, voidReason) : null;
@@ -228,11 +237,11 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a deferred claim cannot be settled yet");
         }
         // four eyes: whoever opened or last edited a claim cannot also settle it
-        if (next == ClaimStatus.SETTLED && claim.openedOrEditedBy(user)) {
+        if (next == ClaimStatus.SETTLED && !judgedElsewhere && claim.openedOrEditedBy(user)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the user who opened or last edited a claim cannot settle it");
         }
         // a claim above the proof threshold needs a proof before it is settled, whatever the clerk limit
-        if (next == ClaimStatus.SETTLED) requireProof(sheetId, claim);
+        if (next == ClaimStatus.SETTLED && !judgedElsewhere) requireProof(sheetId, claim);
         // a claim above the note threshold needs a note before it is opened
         if (next == ClaimStatus.OPEN) requireNote(sheetId, claim);
         // a period's cap on the OPEN or PENDING claims each person may have in it
@@ -491,6 +500,30 @@ public class ClaimService {
         events.publishEvent(ClaimChanged.statusChanged(user, person.getName(), saved));
         rollup.audit(sheetId, user, before);
         return saved;
+    }
+
+    /** Part-settle an OPEN claim: {@code amount} is split off it exactly as {@link #split} does, and the new claim is
+     *  settled at once by the user exactly as {@link #changeStatus} does (PENDING when the clerk limit says so). The
+     *  four-eyes and proof rules are judged on the original claim (the new claim's opener is the user). A split or a
+     *  settle that would be refused refuses the whole action, nothing written. The new claim is returned. */
+    @Transactional
+    public Claim partSettle(String sheetId, String user, long id, BigDecimal amount) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        settings.requireMay(sheetId, user, "settle");
+        if (claim.getStatus() != ClaimStatus.OPEN) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot be part-settled");
+        }
+        // four eyes, judged on the original: whoever opened or last edited it cannot settle part of it
+        if (claim.openedOrEditedBy(user)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the user who opened or last edited a claim cannot settle it");
+        }
+        // the proof rule, judged on the original
+        requireProof(sheetId, claim);
+        Claim part = split(sheetId, user, id, amount);
+        // the store gave the new claim its place in the list on insert: read it back before it is changed again
+        entities.refresh(part);
+        return changeStatus(sheetId, user, part.getId(), ClaimStatus.SETTLED, null, true);
     }
 
     /** A steward approves a PENDING claim: it becomes SETTLED, its due fixed at its (live) figure now. Refused (403,

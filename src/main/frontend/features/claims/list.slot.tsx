@@ -14,7 +14,7 @@ import { periodOf, usePeriods } from '../periods/periods';
 import { useTemplates } from './templates';
 import { useFigures } from '../locale/locale';
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'review' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'redate' | 'remind' | 'comment' | 'line' | 'delete' | 'restore' | 'waive' | 'hold';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'review' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'settle-part' | 'redate' | 'remind' | 'comment' | 'line' | 'delete' | 'restore' | 'waive' | 'hold';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'open', label: 'Open' },
   { action: 'settle', label: 'Settle' },
@@ -26,7 +26,7 @@ const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'restore', label: 'Restore' },
 ];
 const DONE: Record<StatusAction, string> = {
-  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', review: 'reviewed', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', redate: 're-dated', remind: 'reminded', comment: 'commented', line: 'given a line', delete: 'deleted', restore: 'restored', waive: 'waived', hold: 'held or released',
+  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', review: 'reviewed', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', 'settle-part': 'part-settled', redate: 're-dated', remind: 'reminded', comment: 'commented', line: 'given a line', delete: 'deleted', restore: 'restored', waive: 'waived', hold: 'held or released',
 };
 
 type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
@@ -67,6 +67,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const [redateTo, setRedateTo] = useState<Record<number, string>>({});
   // The amount typed for splitting off each claim, by claim id.
   const [splitOff, setSplitOff] = useState<Record<number, string>>({});
+  // The amount typed for settling part of each claim, by claim id.
+  const [settlePartOf, setSettlePartOf] = useState<Record<number, string>>({});
   // The kind chosen for each claim's next proof, by claim id ('' while none is chosen: a receipt).
   const [proofKind, setProofKind] = useState<Record<number, string>>({});
   // The comment typed for each claim, by claim id.
@@ -168,7 +170,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         action === 'reject' || action === 'void' ? { reason: reason ?? '' }
           : action === 'reassign' ? { personId: personId ? Number(personId) : null }
             : action === 'defer' ? { until: until ?? '' }
-              : action === 'split' ? { amount: amount ?? '' }
+              : action === 'split' || action === 'settle-part' ? { amount: amount ?? '' }
                 : action === 'redate' ? { date: date ?? '' }
                   : action === 'comment' ? { text: text ?? '' }
                   : action === 'line' ? { label: line?.label ?? '', qty: line?.qty ?? '', unit: line?.unit ?? '' }
@@ -181,6 +183,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
       if (action === 'reassign') setMoveTo((m) => ({ ...m, [id]: '' }));
       if (action === 'defer') setDeferTo((d) => ({ ...d, [id]: '' }));
       if (action === 'split') setSplitOff((d) => ({ ...d, [id]: '' }));
+      if (action === 'settle-part') setSettlePartOf((d) => ({ ...d, [id]: '' }));
       if (action === 'redate') setRedateTo((d) => ({ ...d, [id]: '' }));
       if (action === 'comment') setCommentText((d) => ({ ...d, [id]: '' }));
       if (action === 'proof') setProofKind((d) => ({ ...d, [id]: '' }));
@@ -198,7 +201,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         reason: action === 'reject' ? reasons[id] ?? '' : action === 'void' ? voidWhy[id] ?? '' : undefined,
         personId: action === 'reassign' ? moveTo[id] ?? '' : undefined,
         until: action === 'defer' ? deferTo[id] ?? '' : undefined,
-        amount: action === 'split' ? splitOff[id] ?? '' : undefined,
+        amount: action === 'split' ? splitOff[id] ?? '' : action === 'settle-part' ? settlePartOf[id] ?? '' : undefined,
         date: action === 'redate' ? redateTo[id] ?? '' : undefined,
         text: action === 'comment' ? commentText[id] ?? '' : undefined,
         line: action === 'line' ? lineOf(id) : undefined,
@@ -549,6 +552,24 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
               Split
             </button>{' '}
             <input
+              data-testid="claim-settle-part-amount"
+              placeholder="Settle part amount"
+              value={settlePartOf[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setSettlePartOf((d) => ({ ...d, [c.id]: v }));
+                if (act.variables?.id === c.id) act.reset();
+              }}
+            />{' '}
+            <button
+              type="button"
+              data-testid="claim-settle-part"
+              disabled={act.isPending && act.variables?.id === c.id}
+              onClick={() => changeStatus(c.id, 'settle-part')}
+            >
+              Settle part
+            </button>{' '}
+            <input
               data-testid="claim-inline-amount"
               placeholder="Amount"
               value={inlineAmount[c.id] ?? ''}
@@ -654,6 +675,12 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                     : act.error instanceof HttpError && act.error.status === 400
                       ? 'Enter the amount to split off with up to two decimals.'
                       : <>Only an OPEN claim, not deferred and not due inside a closed period, can be split, by an amount more than 0.00 and less than its amount.</>
+                  : act.variables.action === 'settle-part'
+                  ? act.error instanceof HttpError && act.error.status === 403
+                    ? 'Your role may not split or settle this claim, or you opened or last edited it, so you cannot settle part of it.'
+                    : act.error instanceof HttpError && act.error.status === 400
+                      ? 'Enter the amount to settle with up to two decimals.'
+                      : <>Only an OPEN claim, not deferred and not due inside a closed period, can be part-settled, by an amount more than 0.00 and less than its amount, with a proof when it is above the proof threshold.</>
                   : act.variables.action === 'waive'
                   ? act.error instanceof HttpError && act.error.status === 403
                     ? 'Only a steward can waive a claim\'s late charge.'

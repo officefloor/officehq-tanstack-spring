@@ -402,6 +402,13 @@ public class ClaimController {
         return view(service.split(sheet, CurrentUser.require(session), id, body.amountValue()));
     }
 
+    /** Settle part of an OPEN claim: the amount is split off and the new claim settled at once; the new claim is returned. */
+    @PostMapping("/claims/{id}/settle-part")
+    public ClaimView settlePart(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                                @Valid @RequestBody SplitForm body, HttpSession session) {
+        return view(service.partSettle(sheet, CurrentUser.require(session), id, body.amountValue()));
+    }
+
     /** A void's reason, chosen from the sheet's void reasons (blank or absent: none). */
     public record VoidForm(@Size(max = 200) String reason) {}
 
