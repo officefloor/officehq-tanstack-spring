@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { liveKey, useLiveReads } from '../../api/liveReads';
+import type { GradeOn } from '../people/people';
+import { hundredths, rateOn, roundsHalfUp, type Late, type Rate } from '../rates/rates';
 
 /** Where a claim is in its life: DRAFT → OPEN → SETTLED, and DRAFT, OPEN or PENDING → VOID (a steward may also void a
  *  SETTLED claim within 7 days of its settlement). A DRAFT may be DELETED — counted nowhere, not edited, opened or voided —
@@ -90,7 +92,8 @@ export type Claim = {
    *  saved before it was added (its `forwardSeq` is less). */
   addedSeq: number;
   /** The people it is shared with, in the order they were added: each holder and their percent of its due (two
-   *  decimals). A holder's part is its due times their share divided by 100, rounded half to even; its own person
+   *  decimals). A holder's part is the amount times their share / 100 times the rate of their own grade in force on
+   *  its date / 100, rounded like the claim (a settled claim: its settled due times the share / 100); its own person
    *  keeps the due less the holders' parts. */
   shares?: ClaimShare[];
 };
@@ -98,15 +101,39 @@ export type Claim = {
 /** A share of a claim: the holder's person id and their percent (two decimals). */
 export type ClaimShare = { personId: number; share: string };
 
+/** How a holder's part is worked out: each holder's grades by person id (undefined: not on the sheet), the sheet's
+ *  rates, and what decides how the claim rounds. */
+export type PartBasis = { gradeOf: (personId: number) => GradeOn | undefined; rates: Rate[] | undefined; late?: Late };
+
+/** A holder's part of a claim, in hundredths: a settled claim keeps its parts as frozen (its settled due times the
+ *  share / 100, rounded half to even); otherwise the claim's amount times their share / 100 times the rate of the
+ *  holder's own grade in force on the claim's date / 100, rounded like the claim; undefined when that grade has no rate. */
+function holderPart(c: Claim, s: ClaimShare, basis: PartBasis): bigint | undefined {
+  if (c.settledDue !== null) return shareOf(hundredths(c.settledDue), s.share);
+  const grade = basis.gradeOf(s.personId);
+  const rate = grade === undefined ? undefined : rateOn(basis.rates, grade(c.date), c.date, c.addedSeq);
+  if (rate === undefined) return undefined;
+  // amount (hundredths) x share (hundredths of a percent) x rate (hundredths of a percent): 1e8 of a hundredth
+  const product = hundredths(c.amount) * hundredths(s.share) * hundredths(rate);
+  const neg = product < 0n;
+  const abs = neg ? -product : product;
+  const unit = 100_000_000n;
+  let q = abs / unit;
+  const r = abs % unit;
+  const half = unit / 2n;
+  if (r > half || (r === half && (roundsHalfUp(c, basis.late) || q % 2n === 1n))) q += 1n;
+  return neg ? -q : q;
+}
+
 /** A person's part, in hundredths, of a claim's due (hundredths; undefined: n/a): for its own person the due less the
- *  holders' parts; for a holder their part (the due times their share / 100, rounded half to even); otherwise undefined. */
-export function partOf(c: Claim, personId: number, due: bigint | undefined): bigint | undefined {
+ *  holders' parts (0.00 for a holder whose grade has no rate); for a holder their part ({@link holderPart}; undefined
+ *  when their grade has no rate); otherwise undefined. */
+export function partOf(c: Claim, personId: number, due: bigint | undefined, basis: PartBasis): bigint | undefined {
   if (due === undefined) return undefined;
   const shares = c.shares ?? [];
-  const part = (s: ClaimShare) => shareOf(due, s.share);
-  if (c.personId === personId) return shares.reduce((d, s) => d - part(s), due);
+  if (c.personId === personId) return shares.reduce((d, s) => d - (holderPart(c, s, basis) ?? 0n), due);
   const mine = shares.find((s) => s.personId === personId);
-  return mine === undefined ? undefined : part(mine);
+  return mine === undefined ? undefined : holderPart(c, mine, basis);
 }
 
 /** A due (hundredths) times a share (two decimals) divided by 100, rounded half to even; in hundredths. */

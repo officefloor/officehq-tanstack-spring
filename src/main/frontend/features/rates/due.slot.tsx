@@ -44,7 +44,8 @@ export function personParts(person: Person, claims: Claim[], rates: Rate[] | und
     if (!concerns(c, person.id)) continue;
     const owner = c.personId === person.id ? person : people?.find((p) => p.id === c.personId);
     if (owner === undefined || !counts(c, heldOf(owner))) continue;
-    out.push({ claim: c, part: partOf(c, person.id, claimDue(c, gradesOf(owner), rates, floor, late)) });
+    const gradeOf = (id: number) => gradesOf(id === person.id ? person : people?.find((p) => p.id === id));
+    out.push({ claim: c, part: partOf(c, person.id, claimDue(c, gradesOf(owner), rates, floor, late), { gradeOf, rates, late }) });
   }
   return out;
 }

@@ -108,7 +108,7 @@ public class Rollup {
                 if (!ClaimFigures.countsLive(p, c, today)) continue;
                 BigDecimal whole = figures.figureOf(sheetId, p, c);
                 // their part: the claim's due less the parts of the people it is shared with
-                BigDecimal f = c.partFor(p.getId(), whole);
+                BigDecimal f = figures.partFor(sheetId, byId::get, c, p.getId(), whole);
                 boolean isOverdue = figures.isOverdue(sheetId, p, c, today);
                 if (isOverdue) overdueCount++;
                 if (f != null && c.getCorrects() == null
@@ -125,7 +125,7 @@ public class Rollup {
                 Person owner = byId.get(c.getPersonId());
                 if (owner == null || !ClaimFigures.countsLive(owner, c, today)) continue;
                 if (c.getShares().stream().noneMatch(s -> s.getPersonId().equals(p.getId()))) continue;
-                BigDecimal f = c.partFor(p.getId(), figures.figureOf(sheetId, owner, c));
+                BigDecimal f = figures.partFor(sheetId, byId::get, c, p.getId(), figures.figureOf(sheetId, owner, c));
                 if (f == null) continue;
                 if (c.getCorrects() == null && c.getStatus() == net.officefloor.hq.app.claims.ClaimStatus.SETTLED) {
                     settled = settled.add(f);

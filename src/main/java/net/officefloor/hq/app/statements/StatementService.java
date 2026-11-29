@@ -128,7 +128,7 @@ public class StatementService {
             BigDecimal due = ClaimFigures.figureOf(book, then, h.claim());
             if (due != null) {
                 // their part: the claim's due less the parts of the people it is shared with
-                total = total.add(h.claim().partFor(personId, due));
+                total = total.add(ClaimFigures.partFor(book, everyone::get, h.claim(), personId, due));
                 anyFigure = true;
             }
             bound.put(h.id(), due);
@@ -140,7 +140,7 @@ public class StatementService {
             if (c.getShares().stream().noneMatch(s -> s.getPersonId() == personId)) continue;
             Person owner = everyone.get(c.getPersonId());
             if (owner == null || !ClaimFigures.countsLive(owner, c, on)) continue;
-            BigDecimal part = c.partFor(personId, ClaimFigures.figureOf(book, owner, c));
+            BigDecimal part = ClaimFigures.partFor(book, everyone::get, c, personId, ClaimFigures.figureOf(book, owner, c));
             if (part == null) continue;
             total = total.add(part);
             anyFigure = true;

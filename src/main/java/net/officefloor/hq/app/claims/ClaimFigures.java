@@ -291,4 +291,45 @@ public class ClaimFigures {
                 .map(r -> amount.multiply(r.getRate()).movePointLeft(2).setScale(2, mode))
                 .orElse(null);
     }
+
+    /** A holder's part of a shared claim: the claim's amount times their share divided by 100, times the rate of the
+     *  holder's own grade in force on the claim's date divided by 100, rounded like the claim; empty when the holder's
+     *  grade has no rate then (their part is then 0.00 to the claim's own person). A settled claim keeps its parts as
+     *  frozen: its settled due times the share divided by 100. */
+    static java.util.Optional<BigDecimal> holderPart(Book book, Claim claim, ClaimShare share, Person holder) {
+        if (claim.getSettledDue() != null) return java.util.Optional.of(share.partOf(claim.getSettledDue()));
+        if (holder == null) return java.util.Optional.empty();
+        RoundingMode mode = rounding(book, claim);
+        return book.rateInForce(holder.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedSeq())
+                .map(r -> claim.getAmount().multiply(share.getShare()).movePointLeft(2)
+                        .multiply(r.getRate()).movePointLeft(2).setScale(2, mode));
+    }
+
+    /** The part {@code personId} has of a claim whose due is {@code due}: for its own person the due less the holders'
+     *  {@link #holderPart parts} (0.00 for a holder whose grade has no rate); for a holder their part (null when their
+     *  grade has no rate); else null. Null when the due is n/a. */
+    public static BigDecimal partFor(Book book, java.util.function.Function<Long, Person> people, Claim claim,
+                                     Long personId, BigDecimal due) {
+        if (due == null) return null;
+        BigDecimal zero = BigDecimal.ZERO.setScale(2);
+        if (personId.equals(claim.getPersonId())) {
+            BigDecimal parts = zero;
+            for (ClaimShare s : claim.getShares()) {
+                parts = parts.add(holderPart(book, claim, s, people.apply(s.getPersonId())).orElse(zero));
+            }
+            return due.subtract(parts);
+        }
+        for (ClaimShare s : claim.getShares()) {
+            if (s.getPersonId().equals(personId)) {
+                return holderPart(book, claim, s, people.apply(personId)).orElse(null);
+            }
+        }
+        return null;
+    }
+
+    /** {@link #partFor(Book, java.util.function.Function, Claim, Long, BigDecimal)} on the sheet as it is now. */
+    public BigDecimal partFor(String sheetId, java.util.function.Function<Long, Person> people, Claim claim,
+                              Long personId, BigDecimal due) {
+        return partFor(live(sheetId), people, claim, personId, due);
+    }
 }

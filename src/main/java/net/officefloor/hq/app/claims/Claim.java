@@ -397,18 +397,4 @@ public class Claim {
     public BigDecimal sharedPct() {
         return shares.stream().map(ClaimShare::getShare).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
     }
-
-    /** The holders' parts of a due added up (0.00 with none). */
-    public BigDecimal sharedPartOf(BigDecimal due) {
-        return shares.stream().map(s -> s.partOf(due)).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
-    }
-
-    /** The part of a due {@code personId} has of this claim: the due less the holders' parts for its own person, a
-     *  holder's part for a holder, else null (none). */
-    public BigDecimal partFor(Long personId, BigDecimal due) {
-        if (due == null) return null;
-        if (personId.equals(this.personId)) return due.subtract(sharedPartOf(due));
-        for (ClaimShare s : shares) if (s.getPersonId().equals(personId)) return s.partOf(due);
-        return null;
-    }
 }
