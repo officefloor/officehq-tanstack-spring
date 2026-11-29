@@ -1,0 +1,59 @@
+package net.officefloor.hq.app.rate;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.IdClass;
+import jakarta.persistence.Table;
+import java.io.Serializable;
+import java.math.BigDecimal;
+
+/** A sheet's rate for a grade: a percent with two decimals. */
+@Entity
+@Table(name = "rate")
+@IdClass(Rate.Key.class)
+public class Rate {
+
+    /** The rate's identity: one rate per grade on a sheet. */
+    public record Key(String sheetId, String grade) implements Serializable {
+        public Key() {
+            this(null, null);
+        }
+    }
+
+    @Id
+    @Column(name = "sheet_id", nullable = false)
+    private String sheetId;
+
+    @Id
+    @Column(nullable = false)
+    private String grade;
+
+    @Column(nullable = false, precision = 7, scale = 2)
+    private BigDecimal pct;
+
+    protected Rate() {
+    }
+
+    public Rate(String sheetId, String grade, BigDecimal pct) {
+        this.sheetId = sheetId;
+        this.grade = grade;
+        this.pct = pct;
+    }
+
+    public String getSheetId() {
+        return sheetId;
+    }
+
+    public String getGrade() {
+        return grade;
+    }
+
+    public BigDecimal getPct() {
+        return pct;
+    }
+
+    public void setPct(BigDecimal pct) {
+        this.pct = pct;
+    }
+}
