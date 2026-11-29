@@ -31,7 +31,7 @@ export type RoleRow = { user: string; role: string };
 /** The permission matrix: for each action, the roles that may take it (blank: the standing rule). */
 export const PERM_KEYS = ['perm-open', 'perm-settle', 'perm-void', 'perm-reassign', 'perm-close', 'perm-reopen'] as const;
 
-export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'review-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'clerk-limit-A', 'clerk-limit-B', 'clerk-limit-C', 'late-pct', 'rounding', 'policy-date', 'period-numbering-from', 'grace-days', 'escalate-after', 'review-sla', 'entry-date', 'fiscal-start-month', 'parent', 'proof-kinds', 'default-grade', ...PERM_KEYS] as const;
+export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'review-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'clerk-limit-A', 'clerk-limit-B', 'clerk-limit-C', 'late-pct', 'rounding', 'policy-date', 'period-numbering-from', 'grace-days', 'escalate-after', 'review-sla', 'score-mid', 'score-high', 'entry-date', 'fiscal-start-month', 'parent', 'proof-kinds', 'default-grade', ...PERM_KEYS] as const;
 
 /** The proof kinds the form accepts: blank (none) or a comma separated list of proof kinds. */
 export const PROOF_KINDS = /^(\s*(receipt|photo)\s*(,\s*(receipt|photo)\s*)*)?$/;
@@ -185,6 +185,18 @@ export const ESCALATE_AFTER = /^(\d{1,4})?$/;
 
 /** A review SLA the form accepts: blank (none) or a whole number of days. */
 export const REVIEW_SLA = /^(\d{1,4})?$/;
+
+/** A score threshold the form accepts: blank (no band) or a whole number. */
+export const SCORE_THRESHOLD = /^(-?\d{1,9})?$/;
+
+/** The sheet's score thresholds; undefined while either is blank (no band). */
+export function useScoreThresholds(sheet: string): { mid: bigint; high: bigint } | undefined {
+  const values = useSettings(sheet).data?.values;
+  const mid = values?.['score-mid'];
+  const high = values?.['score-high'];
+  if (mid == null || mid === '' || high == null || high === '') return undefined;
+  return { mid: BigInt(mid), high: BigInt(high) };
+}
 
 /** The sheet's review SLA in days; undefined when blank (none). */
 export function useReviewSla(sheet: string): number | undefined {

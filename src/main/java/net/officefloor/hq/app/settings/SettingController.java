@@ -57,6 +57,7 @@ public class SettingController {
     }
 
     private static final String ID = "[A-Za-z0-9._-]{1,200}";
+    private static final String SCORE = "-?\\d{1,9}";
     private static final String DAYS = "\\d{1,4}";
     private static final String PERCENT = "\\d{1,5}(\\.\\d{1,2})?";
     private static final String AMOUNT = "\\d{1,10}(\\.\\d{1,2})?";
@@ -107,6 +108,8 @@ public class SettingController {
         values.put(Setting.GRACE_DAYS, service.value(sheet, Setting.GRACE_DAYS).orElse(null));
         values.put(Setting.ESCALATE_AFTER, service.value(sheet, Setting.ESCALATE_AFTER).orElse(null));
         values.put(Setting.REVIEW_SLA, service.value(sheet, Setting.REVIEW_SLA).orElse(null));
+        values.put(Setting.SCORE_MID, service.value(sheet, Setting.SCORE_MID).orElse(null));
+        values.put(Setting.SCORE_HIGH, service.value(sheet, Setting.SCORE_HIGH).orElse(null));
         values.put(Setting.ENTRY_DATE, service.value(sheet, Setting.ENTRY_DATE).orElse(null));
         values.put(Setting.FISCAL_START_MONTH,
                 service.value(sheet, Setting.FISCAL_START_MONTH).orElse(Setting.DEFAULT_FISCAL_START_MONTH));
@@ -130,7 +133,7 @@ public class SettingController {
         String user = CurrentUser.require(session);
         if (!Setting.CLERK_LIMIT.equals(key) && !Setting.POT.equals(key) && !Setting.CAP.equals(key) && !Setting.ALERT_THRESHOLD.equals(key) && !Setting.PROOF_THRESHOLD.equals(key) && !Setting.NOTE_THRESHOLD.equals(key) && !Setting.REVIEW_THRESHOLD.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
                 && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key) && !Setting.ROUNDING.equals(key)
-                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.ESCALATE_AFTER.equals(key) && !Setting.REVIEW_SLA.equals(key) && !Setting.ENTRY_DATE.equals(key) && !Setting.FISCAL_START_MONTH.equals(key) && !Setting.PARENT.equals(key) && !Setting.PROOF_KINDS.equals(key) && !Setting.DEFAULT_GRADE.equals(key) && !Setting.isGradeTerms(key) && !Setting.isGradeGrace(key) && !Setting.isGradeProofThreshold(key) && !Setting.isGradeClerkLimit(key) && !Setting.isPerm(key)) {
+                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.ESCALATE_AFTER.equals(key) && !Setting.REVIEW_SLA.equals(key) && !Setting.SCORE_MID.equals(key) && !Setting.SCORE_HIGH.equals(key) && !Setting.ENTRY_DATE.equals(key) && !Setting.FISCAL_START_MONTH.equals(key) && !Setting.PARENT.equals(key) && !Setting.PROOF_KINDS.equals(key) && !Setting.DEFAULT_GRADE.equals(key) && !Setting.isGradeTerms(key) && !Setting.isGradeGrace(key) && !Setting.isGradeProofThreshold(key) && !Setting.isGradeClerkLimit(key) && !Setting.isPerm(key)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
         }
         String raw = body.value() == null ? "" : body.value().trim();
@@ -192,6 +195,14 @@ public class SettingController {
         if (Setting.REVIEW_SLA.equals(key)) {
             if (!raw.isEmpty() && !raw.matches(DAYS)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the review SLA is a number of days");
+            }
+            service.set(sheet, user, key, raw.isEmpty() ? null : String.valueOf(Integer.parseInt(raw)), from);
+            return settings(sheet, session);
+        }
+        // a score threshold is a whole number (it may be negative), or blank (no band)
+        if (Setting.SCORE_MID.equals(key) || Setting.SCORE_HIGH.equals(key)) {
+            if (!raw.isEmpty() && !raw.matches(SCORE)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a score threshold is a whole number");
             }
             service.set(sheet, user, key, raw.isEmpty() ? null : String.valueOf(Integer.parseInt(raw)), from);
             return settings(sheet, session);

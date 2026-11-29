@@ -137,6 +137,11 @@ public class Setting {
      *  sheet's today is review-late; blank: none. Not dated. */
     public static final String REVIEW_SLA = "review-sla";
 
+    /** The score thresholds: whole numbers; while both are set each person shows a band (HIGH at or above the high
+     *  threshold, MID at or above the mid one, else LOW); blank: no band. Not dated. */
+    public static final String SCORE_MID = "score-mid";
+    public static final String SCORE_HIGH = "score-high";
+
     /** The fiscal year start month: a month number 1 to 12; a fiscal year runs twelve months from the first day of
      *  that month, named FY&lt;yyyy&gt; by the calendar year its first day falls in. Never blank. Not dated. */
     public static final String FISCAL_START_MONTH = "fiscal-start-month";

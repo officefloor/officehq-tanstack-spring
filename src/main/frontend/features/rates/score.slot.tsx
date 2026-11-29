@@ -2,7 +2,7 @@ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { useClaims, type Claim } from '../claims/claims';
 import { usePeople, type Person } from '../people/people';
 import { personOverdue } from '../overdue/overdue';
-import { useFloor, useLate, useTerms } from '../settings/settings';
+import { useFloor, useLate, useScoreThresholds, useTerms } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 import { type OnDate, type Rate, type Late, useRates } from './rates';
 import { personSplit } from './split.slot';
@@ -44,7 +44,35 @@ function PersonScore({ sheet, personId }: { sheet: string; personId: number }) {
   return <td data-testid="person-score">{score.toString()}</td>;
 }
 
+/** A score's band against the thresholds: HIGH at or above the high one, MID at or above the mid one, else LOW. */
+export function scoreBand(score: bigint, t: { mid: bigint; high: bigint }): string {
+  if (score >= t.high) return 'HIGH';
+  if (score >= t.mid) return 'MID';
+  return 'LOW';
+}
+
+function BandHead() {
+  return <th>Band</th>;
+}
+
+// A person's band: shown only while both score thresholds are set.
+function PersonBand({ sheet, personId }: { sheet: string; personId: number }) {
+  const person = usePeople(sheet).data?.find((p) => p.id === personId);
+  const claims = useClaims(sheet).data ?? [];
+  const rates = useRates(sheet).data;
+  const floor = useFloor(sheet);
+  const terms = useTerms(sheet);
+  const today = useSheetToday(sheet);
+  const late = useLate(sheet);
+  const thresholds = useScoreThresholds(sheet);
+  const band = person && thresholds
+    ? scoreBand(personScore(person, claims, rates, floor, terms, today, late), thresholds) : '';
+  return <td data-testid="person-band">{band}</td>;
+}
+
 export const contributions = [
   PeopleHead.fill({ order: 17.2, Component: ScoreHead }),
   PersonCells.fill({ order: 17.2, Component: PersonScore }),
+  PeopleHead.fill({ order: 17.3, Component: BandHead }),
+  PersonCells.fill({ order: 17.3, Component: PersonBand }),
 ];
