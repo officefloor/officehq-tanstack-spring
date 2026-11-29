@@ -62,6 +62,13 @@ public class Period {
     @Column(name = "carried", precision = 14, scale = 2)
     private Map<Long, BigDecimal> closedCarried = new HashMap<>();
 
+    /** Each person's opening balance for the period (by person id): pasted amounts, added to their carried figure. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_person_opening", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "person_id")
+    @Column(name = "opening", precision = 14, scale = 2)
+    private Map<Long, BigDecimal> openings = new HashMap<>();
+
     /** The most OPEN or PENDING claims a person may have in the period (by due-by); null for no cap. */
     @Column(name = "open_cap")
     private Integer cap;
@@ -93,6 +100,13 @@ public class Period {
     public BigDecimal getClosedTotal() { return closedTotal; }
     public Map<Long, BigDecimal> getClosedFigures() { return closedFigures; }
     public Map<Long, BigDecimal> getClosedCarried() { return closedCarried; }
+    public Map<Long, BigDecimal> getOpenings() { return openings; }
+
+    /** Add {@code amount} to the person's opening balance for the period. */
+    public void addOpening(long personId, BigDecimal amount) {
+        openings.merge(personId, amount, BigDecimal::add);
+        openings.replaceAll((k, v) -> v.setScale(2));
+    }
 
     /** Close the period, fixing each person's due-total for it (by person id) and its own, their sum, and each
      *  person's carried figure for it. */

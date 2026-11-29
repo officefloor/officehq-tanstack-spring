@@ -33,15 +33,17 @@ public class PeriodController {
      *  person id) fixed then. */
     public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal,
                              Map<Long, String> closedFigures, boolean softClosed, Integer cap,
-                             Map<Long, String> closedCarried) {
+                             Map<Long, String> closedCarried, Map<Long, String> openings) {
         static PeriodView of(Period p) {
             Map<Long, String> figures = new TreeMap<>();
             p.getClosedFigures().forEach((person, f) -> figures.put(person, f.setScale(2).toPlainString()));
             Map<Long, String> carried = new TreeMap<>();
             p.getClosedCarried().forEach((person, f) -> carried.put(person, f.setScale(2).toPlainString()));
+            Map<Long, String> openings = new TreeMap<>();
+            p.getOpenings().forEach((person, f) -> openings.put(person, f.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFrom().toString(), p.getTo().toString(), p.isClosed(),
                     p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), figures,
-                    p.isSoftClosed(), p.getCap(), carried);
+                    p.isSoftClosed(), p.getCap(), carried, openings);
         }
     }
 
@@ -135,6 +137,20 @@ public class PeriodController {
     public PeriodView reopen(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
         String user = CurrentUser.require(session);
         return PeriodView.of(service.reopen(sheet, user, id));
+    }
+
+    /** The opening balance paste: lines of name,period,amount. */
+    public record OpeningImportForm(@NotNull @Size(max = 100_000) String text) {}
+
+    /** How many opening balance lines went through. */
+    public record OpeningImported(int done) {}
+
+    /** Paste opening balances; refused (400, nothing written) when any line is bad. */
+    @PostMapping("/openings/import")
+    public OpeningImported importOpenings(@PathVariable @Pattern(regexp = ID) String sheet,
+                                          @Valid @RequestBody OpeningImportForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return new OpeningImported(service.importOpenings(sheet, user, body.text()));
     }
 
     /** An add that raced another to the same name (or broke a rule the store checks): refused, nothing written. */

@@ -26,4 +26,10 @@ public record PeriodChanged(String event, String sheetId, String user, String fi
     static PeriodChanged reopened(String user, Period p) {
         return new PeriodChanged("PERIOD_REOPENED", p.getSheetId(), user, "period=" + p.getName());
     }
+
+    /** An opening balance pasted: the person's name, the period's and the amount added. */
+    static PeriodChanged openingSet(String user, Period p, String name, java.math.BigDecimal amount) {
+        return new PeriodChanged("OPENING_SET", p.getSheetId(), user,
+                "name=" + name + " period=" + p.getName() + " amount=" + amount.setScale(2).toPlainString());
+    }
 }

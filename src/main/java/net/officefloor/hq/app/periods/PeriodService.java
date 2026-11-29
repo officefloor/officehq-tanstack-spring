@@ -34,10 +34,13 @@ public class PeriodService {
     private final ApplicationEventPublisher events;
     private final SettingService settings;
     private final ClaimLogRepository log;
+    private final net.officefloor.hq.app.people.PersonService personService;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, ClaimRepository claims, PersonRepository people,
                          ClaimFigures figures, ApplicationEventPublisher events, SettingService settings,
-                         ClaimLogRepository log) {
+                         ClaimLogRepository log, @org.springframework.context.annotation.Lazy
+                         net.officefloor.hq.app.people.PersonService personService) {
+        this.personService = personService;
         this.log = log;
         this.settings = settings;
         this.periods = periods;
@@ -209,7 +212,7 @@ public class PeriodService {
         return totals;
     }
 
-    /** Each person's carried figure for the period now (by person id): the figures (as they are now) of their claims
+    /** Each person's carried figure for the period now (by person id): their opening balance for it, and the figures (as they are now) of their claims
      *  belonging (by due-by) to a period of the sheet ending before this one starts, that count at the end of this
      *  period's last day and were then still OPEN or PENDING, by their status log (an n/a figure adding nothing). */
     private Map<Long, BigDecimal> carriedOf(String sheetId, Period period) {
@@ -221,6 +224,10 @@ public class PeriodService {
         List<Period> all = periods.findBySheetIdOrderByFromAsc(sheetId);
         Map<Long, List<ClaimLogEntry>> logs = log.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .collect(Collectors.groupingBy(ClaimLogEntry::getClaimId));
+        // the opening balances pasted for the period
+        period.getOpenings().forEach((personId, amount) -> {
+            if (byId.containsKey(personId)) totals.merge(personId, amount, BigDecimal::add);
+        });
         for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
             Person person = byId.get(c.getPersonId());
             if (person == null || c.getDueBy() == null) continue;
@@ -235,6 +242,48 @@ public class PeriodService {
         }
         totals.replaceAll((k, v) -> v.setScale(2));
         return totals;
+    }
+
+    /** The opening balance paste: lines of name,period,amount — a person on the sheet by name or alias (ignoring
+     *  case), a period of the sheet by name, an amount of 0.00 or more with up to two decimals; blank lines skipped.
+     *  Every line is checked first; any bad line refuses the paste (400, nothing written). Otherwise each line adds its
+     *  amount to the person's opening balance for the period, in order, each audited as OPENING_SET. Returns how many
+     *  lines went through. */
+    @Transactional
+    public int importOpenings(String sheetId, String user, String text) {
+        sheets.load(sheetId, user);
+        sheets.lock(sheetId);
+        Map<String, Period> byName = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .collect(Collectors.toMap(Period::getName, Function.identity()));
+        record Line(Person person, Period period, BigDecimal amount) {}
+        List<Line> lines = new java.util.ArrayList<>();
+        for (String raw : (text == null ? "" : text).split("\\r?\\n|\\r", -1)) {
+            if (raw.isBlank()) continue;
+            String[] f = raw.split(",", -1);
+            if (f.length != 3) throw badOpening("a line needs a name, a period and an amount");
+            String name = f[0].trim();
+            if (name.isEmpty()) throw badOpening("a line needs a name");
+            Person person = personService.findByNameOrAlias(sheetId, name)
+                    .orElseThrow(() -> badOpening("no one of that name on the sheet"));
+            Period period = byName.get(f[1].trim());
+            if (period == null) throw badOpening("no period of that name on the sheet");
+            String amount = f[2].trim();
+            if (!OPENING_AMOUNT.matcher(amount).matches()) throw badOpening("not an amount of 0.00 or more");
+            lines.add(new Line(person, period, new BigDecimal(amount).setScale(2)));
+        }
+        if (lines.isEmpty()) throw badOpening("nothing to paste");
+        for (Line l : lines) {
+            l.period().addOpening(l.person().getId(), l.amount());
+            periods.saveAndFlush(l.period());
+            events.publishEvent(PeriodChanged.openingSet(user, l.period(), l.person().getName(), l.amount()));
+        }
+        return lines.size();
+    }
+
+    private static final java.util.regex.Pattern OPENING_AMOUNT = java.util.regex.Pattern.compile("\\d{1,10}(\\.\\d{1,2})?");
+
+    private static ResponseStatusException badOpening(String reason) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
     }
 
     /** Reopen a closed or soft-closed period, so its due-total is live again. Refused (nothing written): 403 unless
