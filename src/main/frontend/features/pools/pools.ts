@@ -1,10 +1,21 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
-/** A member of a pool: a person on the sheet with their share percent (two decimals). `retired`: the person has a
- *  retirement date set, so their share counts as 0.00 toward the pool's total. `cut`: their cut of the sheet's pot
- *  (null: none — the pool is unbalanced or there is no pot). */
-export type PoolMember = { personId: number; name: string; share: string; retired: boolean; cut: string | null };
+/** A member of a pool: a person on the sheet (personId), or another pool (`pool`: its name; personId null), with its
+ *  share percent (two decimals). `retired`: the person has a retirement date set, so their share counts as 0.00 toward
+ *  the pool's total. `cut`: its cut of the pool's pot — the sheet's pot for a pool in no pool, else the pool's cut in
+ *  the pool above (null: none — the pool is unbalanced or has no pot). */
+export type PoolMember = {
+  personId: number | null;
+  pool: string | null;
+  name: string;
+  share: string;
+  retired: boolean;
+  cut: string | null;
+};
+
+/** A member's key: the person's id, or pool-<name> for a pool. */
+export const memberKey = (m: PoolMember) => (m.pool != null ? `pool-${m.pool}` : String(m.personId));
 
 /** A pool: its members in the order added, the total of their shares (a retired member's counting as 0.00), and
  *  whether that total is exactly 100.00. */

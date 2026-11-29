@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /** The sheet's pools: added from the screen by name, and members added to each from its row. */
 @RestController
@@ -27,7 +28,8 @@ public class PoolController {
 
     public record PoolForm(@Size(max = 200) String name) {}
 
-    public record MemberForm(@NotNull @Size(max = 200) String pool, @NotNull Long personId,
+    /** A member to add: a person by id, or (memberPool) another pool by name — exactly one of the two. */
+    public record MemberForm(@NotNull @Size(max = 200) String pool, Long personId, @Size(max = 200) String memberPool,
                              @NotNull @Pattern(regexp = "\\s*\\d{1,3}(\\.\\d{1,2})?\\s*") String share) {
         BigDecimal shareValue() { return new BigDecimal(share.trim()).setScale(2, RoundingMode.UNNECESSARY); }
     }
@@ -56,7 +58,12 @@ public class PoolController {
     @PostMapping("/members")
     public List<PoolService.PoolView> addMember(@PathVariable @Pattern(regexp = ID) String sheet,
                                                 @Valid @RequestBody MemberForm body, HttpSession session) {
-        service.addMember(sheet, CurrentUser.require(session), body.pool(), body.personId(), body.shareValue());
+        String user = CurrentUser.require(session);
+        if ((body.personId() == null) == (body.memberPool() == null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "choose a person or a pool");
+        }
+        if (body.personId() != null) service.addMember(sheet, user, body.pool(), body.personId(), body.shareValue());
+        else service.addPoolMember(sheet, user, body.pool(), body.memberPool(), body.shareValue());
         return service.list(sheet);
     }
 
