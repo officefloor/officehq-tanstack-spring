@@ -1,6 +1,8 @@
 package net.officefloor.hq.app.claims;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -8,6 +10,8 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonService;
+import net.officefloor.hq.app.settings.SettingService;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +24,12 @@ import org.springframework.web.server.ResponseStatusException;
  * (that part is not part of the note); a reference already used on the sheet, or by an earlier line of the paste
  * (ignoring case), refuses the paste. Every line is held to the claim form's rules: all lines are parsed first, then
  * all are added in one transaction, so any refused line refuses the whole paste and writes nothing.
+ * <p>
+ * Pasted claims arrive OPEN: each line, in paste order, is added and then opened by the signed-in user exactly as the
+ * open button would (so numbered in paste order); any refusal the open button gives refuses the whole paste. A line
+ * whose person, date (blank: the date an add would take) and note match one of that person's claims as they stood
+ * before the paste — not VOID or DELETED — updates that claim instead: the newest matching DRAFT is edited to the
+ * line's amount (when it differs) and opened; a line whose matches include no DRAFT refuses the paste.
  */
 @Service
 public class PasteClaimsService {
@@ -35,10 +45,17 @@ public class PasteClaimsService {
 
     private final PersonService people;
     private final ClaimService claimService;
+    private final SettingService settings;
+    private final SheetService sheets;
+    private final jakarta.persistence.EntityManager entities;
 
-    public PasteClaimsService(PersonService people, ClaimService claimService) {
+    public PasteClaimsService(PersonService people, ClaimService claimService, SettingService settings,
+                              SheetService sheets, jakarta.persistence.EntityManager entities) {
+        this.entities = entities;
         this.people = people;
         this.claimService = claimService;
+        this.settings = settings;
+        this.sheets = sheets;
     }
 
     /** Add a DRAFT claim per line; how many were added. Refused (400/409, nothing written) when any line fails. */
@@ -57,8 +74,31 @@ public class PasteClaimsService {
                 throw refused(HttpStatus.CONFLICT, "a reference is given twice in the paste");
             }
         }
+        // the claims as they stood before the paste, newest first: lines never match what the paste itself adds
+        List<Claim> before = claimService.list(sheetId).stream()
+                .filter(c -> c.getStatus() != ClaimStatus.VOID && c.getStatus() != ClaimStatus.DELETED)
+                .toList();
         for (Line l : lines) {
-            claimService.add(sheetId, user, l.personId(), l.amount(), l.date(), l.note(), null, l.ref());
+            LocalDate on = dateOf(sheetId, l.date());
+            List<Claim> matches = before.stream()
+                    .filter(c -> c.getPersonId() == l.personId() && on.equals(c.getDate())
+                            && l.note().equals(c.getNote() == null ? "" : c.getNote().trim()))
+                    .toList();
+            Claim claim;
+            if (matches.isEmpty()) {
+                claim = claimService.add(sheetId, user, l.personId(), l.amount(), l.date(), l.note(), null, l.ref());
+                // re-read what the store gave the new row (its place in the list) before opening it in this transaction
+                entities.refresh(claim);
+            } else {
+                Claim draft = matches.stream().filter(c -> c.getStatus() == ClaimStatus.DRAFT).findFirst()
+                        .orElseThrow(() -> refused(HttpStatus.CONFLICT, "a line matches a claim that is no longer a DRAFT"));
+                claim = draft;
+                if (draft.getAmount().compareTo(l.amount()) != 0) {
+                    claim = claimService.update(sheetId, user, draft.getId(), l.amount(), draft.getDate().toString(),
+                            draft.getNote(), null, l.ref());
+                }
+            }
+            claimService.changeStatus(sheetId, user, claim.getId(), ClaimStatus.OPEN);
         }
         return lines.size();
     }
@@ -86,6 +126,18 @@ public class PasteClaimsService {
         Person person = people.findByNameOrAlias(sheetId, name)
                 .orElseThrow(() -> refused(HttpStatus.CONFLICT, "no one of that name on the sheet"));
         return new Line(person.getId(), new BigDecimal(parts[1].trim()), date, note, ref);
+    }
+
+    /** The date a line's claim takes: its own, or (blank) the sheet's entry date while set, else its today. */
+    private LocalDate dateOf(String sheetId, String date) {
+        if (date == null || date.isBlank()) {
+            return settings.entryDate(sheetId).orElseGet(() -> sheets.today(sheetId));
+        }
+        try {
+            return LocalDate.parse(date.trim());
+        } catch (DateTimeParseException e) {
+            throw refused(HttpStatus.BAD_REQUEST, "not a date");
+        }
     }
 
     private static ResponseStatusException refused(HttpStatus status, String reason) {

@@ -125,10 +125,10 @@ public class ClaimController {
     /** The paste box: lines of name,amount,date,note. */
     public record PasteForm(@NotNull @Size(max = 200000) String text) {}
 
-    /** How many claims a paste added. */
+    /** How many lines of a paste went through. */
     public record PasteResult(int added) {}
 
-    /** Paste lines of claims: a DRAFT claim per line, in order; any refused line refuses them all. */
+    /** Paste lines of claims: each added (or a matching DRAFT updated) and opened, in order; any refused line refuses them all. */
     @PostMapping("/claims/paste")
     public PasteResult paste(@PathVariable @Pattern(regexp = ID) String sheet,
                              @Valid @RequestBody PasteForm body, HttpSession session) {

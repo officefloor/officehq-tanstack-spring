@@ -7,9 +7,11 @@ import { HomePage } from '../../slots/defs/homePage';
 type Result = { added: number };
 
 // The paste box: lines of name,amount,date,note (the note may hold commas; a blank date is the
-// sheet's today; the note may be absent), each a DRAFT claim for the named person, in order. Every
-// line is checked first by the claim form's rules: one bad line refuses the paste and adds nothing.
-// Shows how many were added; the count is cleared while a new press runs.
+// sheet's today; the note may be absent), each a claim for the named person, added and opened in
+// order as the open button would. A line matching one of the person's claims (same date and note)
+// updates that DRAFT and opens it instead. Every line is checked first by the claim form's rules:
+// one bad line, or one the open button would refuse, refuses the paste and changes nothing.
+// Shows how many lines went through; the count is cleared while a new press runs.
 function PasteClaims({ sheet }: { sheet: string }) {
   const qc = useQueryClient();
   const [text, setText] = useState('');
@@ -49,18 +51,20 @@ function PasteClaims({ sheet }: { sheet: string }) {
         }}
       />{' '}
       <button type="submit" data-testid="paste-submit" disabled={run.isPending}>
-        Add pasted claims
+        Add and open pasted claims
       </button>
       {run.isSuccess && (
         <>
-          {' '}Added: <strong data-testid="paste-added">{run.data.added}</strong>
+          {' '}Went through: <strong data-testid="paste-added">{run.data.added}</strong>
         </>
       )}
       {run.isError && (
         <span data-testid="paste-error" role="alert">
-          {' '}Nothing was added: every line needs a name on the sheet and an amount of up to two decimals, and
+          {' '}Nothing was changed: every line needs a name on the sheet and an amount of up to two decimals, and
           may not be due inside a closed period or after the person's retirement; a reference (a note ending in
-          " #reference") may not already be used on the sheet or twice in the paste.
+          " #reference") may not already be used on the sheet or twice in the paste; each claim must be one you
+          may open (a note above the note threshold, within the period's cap); and a line matching a claim with
+          the same date and note must match a DRAFT.
         </span>
       )}
     </form>
