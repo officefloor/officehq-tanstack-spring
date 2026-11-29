@@ -1,0 +1,159 @@
+diff --git a/src/main/frontend/features/people/bulkHold.slot.tsx b/src/main/frontend/features/people/bulkHold.slot.tsx
+new file mode 100644
+index 00000000..3aa0b09f
+--- /dev/null
++++ b/src/main/frontend/features/people/bulkHold.slot.tsx
+@@ -0,0 +1,84 @@
++import { useState } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSubmitOnce } from '../../api/useSubmitOnce';
++import { HomePage } from '../../slots/defs/homePage';
++import { poolsKey } from '../pools/pools';
++import { clearPersonSelection, usePersonSelection } from './bulkGrade.slot';
++
++// Holds every selected person from a date (blank: the sheet's today) to an optional date (blank: open-ended), in list
++// order, exactly as each row's hold would. Shows how many were held; the count is cleared while a new press runs.
++// A refusal changes nobody.
++function BulkHold({ sheet }: { sheet: string }) {
++  const qc = useQueryClient();
++  const ids = usePersonSelection(sheet);
++  const [from, setFrom] = useState('');
++  const [to, setTo] = useState('');
++  const once = useSubmitOnce();
++  const run = useMutation({
++    mutationFn: (body: { ids: number[]; from: string; to: string }) =>
++      postJson<{ held: number }>(`/api/sheets/${encodeURIComponent(sheet)}/people/bulk-hold`, body),
++    onSuccess: async () => {
++      clearPersonSelection(sheet);
++      setFrom('');
++      setTo('');
++      await qc.invalidateQueries({ queryKey: poolsKey(sheet) });
++      await qc.invalidateQueries({ queryKey: ['sheet', sheet] });
++    },
++  });
++
++  return (
++    <p>
++      <label>
++        Hold from{' '}
++        <input
++          data-testid="bulk-hold-from"
++          placeholder="YYYY-MM-DD"
++          value={from}
++          onChange={(e) => {
++            setFrom(e.target.value);
++            run.reset();
++          }}
++        />
++      </label>{' '}
++      <label>
++        to{' '}
++        <input
++          data-testid="bulk-hold-to"
++          placeholder="YYYY-MM-DD"
++          value={to}
++          onChange={(e) => {
++            setTo(e.target.value);
++            run.reset();
++          }}
++        />
++      </label>{' '}
++      <button
++        type="button"
++        data-testid="bulk-hold"
++        disabled={run.isPending}
++        onClick={() =>
++          once(() => {
++            run.reset();
++            return run.mutateAsync({ ids: [...ids], from: from.trim(), to: to.trim() });
++          })
++        }
++      >
++        Hold selected people ({ids.size})
++      </button>
++      {run.isSuccess && (
++        <>
++          {' '}Held: <strong data-testid="bulk-held">{run.data.held}</strong>
++        </>
++      )}
++      {run.isError && (
++        <span data-testid="person-error" role="alert">
++          {' '}The selected people could not be held; enter real dates as YYYY-MM-DD, the to-date not before the
++          from-date.
++        </span>
++      )}
++    </p>
++  );
++}
++
++export const contributions = [HomePage.fill({ order: 19, Component: BulkHold })];
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonController.java b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+index c0715456..365d8441 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+@@ -243,6 +243,21 @@ public class PersonController {
+         return new BulkRetireResult(service.bulkRetire(sheet, user, body.ids(), body.from()));
+     }
+ 
++    /** A bulk hold: the selected people, from this date (blank: the sheet's today) to this one (blank: open-ended). */
++    public record BulkHoldForm(@NotNull List<Long> ids, @Size(max = 20) String from, @Size(max = 20) String to) {}
++
++    /** How many people were held. */
++    public record BulkHoldResult(int held) {}
++
++    @PostMapping("/bulk-hold")
++    public BulkHoldResult bulkHold(@PathVariable @Pattern(regexp = ID) String sheet,
++                                   @Valid @RequestBody BulkHoldForm body, HttpSession session) {
++        String user = CurrentUser.require(session);
++        // a viewer's bulk action goes through with nothing done
++        if (!settings.roleOf(sheet, user).mayChange()) return new BulkHoldResult(0);
++        return new BulkHoldResult(service.bulkHold(sheet, user, body.ids(), body.from(), body.to()));
++    }
++
+     /** A move: the person swaps places with the one above ({@code up}) or below them. */
+     public record MoveForm(@NotNull @Pattern(regexp = "up|down") String direction) {}
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonService.java b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+index fe77d54e..405dd119 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+@@ -432,6 +432,25 @@ public class PersonService {
+         return saved;
+     }
+ 
++    /** Hold the selected people from {@code from} (blank: the sheet's today) to {@code to} (blank: open-ended), each in
++     *  list order exactly as the row's hold would, in one transaction: a refusal for any one writes nothing. How many
++     *  were held. */
++    @Transactional
++    public int bulkHold(String sheetId, String user, java.util.Collection<Long> ids, String from, String to) {
++        LocalDate start = from == null || from.isBlank() ? sheets.today(sheetId) : parseDate(from);
++        LocalDate end = to == null || to.isBlank() ? null : parseDate(to);
++        if (end != null && end.isBefore(start)) {
++            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "to-date before from-date");
++        }
++        java.util.Set<Long> selected = java.util.Set.copyOf(ids);
++        List<Person> chosen = list(sheetId).stream().filter(p -> selected.contains(p.getId())).toList();
++        if (chosen.size() != selected.size()) {
++            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person");
++        }
++        for (Person p : chosen) hold(sheetId, user, p.getId(), from, to);
++        return chosen.size();
++    }
++
+     /** Add a hold on a person from {@code from} (blank: the sheet's today) to {@code to} (blank: open-ended): while it is
+      *  in force they get no pool cut (their claims still count in every total). Refused when the to-date is before the from-date. */
+     @Transactional
+diff --git a/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java b/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java
+index 9b968615..e87e24bd 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java
++++ b/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java
+@@ -23,7 +23,7 @@ public class ViewerGuard implements WebMvcConfigurer, HandlerInterceptor {
+     private static final Pattern SHEET_PATH = Pattern.compile("^/api/sheets/([^/]+)(/.*)?$");
+ 
+     /** Requests a viewer may still make: reading (loading) a sheet, and the bulk actions generating plan claims and generating periods (which do nothing for one). */
+-    private static final Set<String> PASSED = Set.of("/load", "/claims/bulk-open", "/claims/bulk-settle", "/claims/bulk-reassign", "/claims/bulk-void", "/people/bulk-grade", "/people/bulk-retire", "/plans/generate", "/periods/generate");
++    private static final Set<String> PASSED = Set.of("/load", "/claims/bulk-open", "/claims/bulk-settle", "/claims/bulk-reassign", "/claims/bulk-void", "/people/bulk-grade", "/people/bulk-retire", "/people/bulk-hold", "/plans/generate", "/periods/generate");
+ 
+     private final SettingService settings;
+ 
