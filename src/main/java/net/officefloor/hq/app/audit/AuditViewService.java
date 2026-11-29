@@ -4,7 +4,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import java.math.RoundingMode;
+import java.util.Optional;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claims.Claim;
+import net.officefloor.hq.app.claims.ClaimRepository;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.settings.SheetParentRepository;
@@ -23,11 +27,53 @@ public class AuditViewService {
     private final Audit audit;
     private final PersonRepository people;
     private final SheetParentRepository parents;
+    private final ClaimRepository claims;
 
-    public AuditViewService(Audit audit, PersonRepository people, SheetParentRepository parents) {
+    public AuditViewService(Audit audit, PersonRepository people, SheetParentRepository parents, ClaimRepository claims) {
         this.audit = audit;
         this.people = people;
         this.parents = parents;
+        this.claims = claims;
+    }
+
+    /**
+     * A claim's timeline: the sheet's lines about it, newest first, as the file holds them (empty when the sheet has no
+     * such claim). For a numbered claim, the lines carrying {@code number=} its number; for a claim with no number, the
+     * lines carrying no number that name its person, amount and date together.
+     */
+    public Optional<List<String>> claimTimeline(String sheetId, long claimId) {
+        Optional<Claim> found = claims.findByIdAndSheetId(claimId, sheetId);
+        if (found.isEmpty()) return Optional.empty();
+        Claim c = found.get();
+        String number = c.getNumber();
+        String person = people.findByIdAndSheetId(c.getPersonId(), sheetId).map(Person::getName).orElse(null);
+        String amount = "amount=" + c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+        String date = "date=" + c.getDate();
+        List<String> out = new ArrayList<>();
+        for (String line : audit.lines()) {
+            String[] fields = FIELD.split(line);
+            if (fields.length < 2 || !fields[1].equals("sheet=" + sheetId)) continue;
+            boolean about;
+            if (number != null) {
+                about = has(fields, "number=" + number);
+            } else {
+                about = person != null && !hasKey(fields, "number=")
+                        && has(fields, "person=" + person) && has(fields, amount) && has(fields, date);
+            }
+            if (about) out.add(line);
+        }
+        java.util.Collections.reverse(out);
+        return Optional.of(out);
+    }
+
+    private static boolean has(String[] fields, String field) {
+        for (int i = 2; i < fields.length; i++) if (fields[i].equals(field)) return true;
+        return false;
+    }
+
+    private static boolean hasKey(String[] fields, String key) {
+        for (int i = 2; i < fields.length; i++) if (fields[i].startsWith(key)) return true;
+        return false;
     }
 
     /**

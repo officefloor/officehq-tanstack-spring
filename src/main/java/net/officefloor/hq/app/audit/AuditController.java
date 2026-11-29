@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpSession;
 import jakarta.validation.constraints.Pattern;
 import java.util.List;
 import net.officefloor.hq.app.session.CurrentUser;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,5 +30,13 @@ public class AuditController {
                               HttpSession session) {
         CurrentUser.require(session);
         return service.lines(sheet, name);
+    }
+
+    /** A claim's timeline: the audit lines about it, newest first, as the file holds them. */
+    @GetMapping("/claims/{id}")
+    public ResponseEntity<List<String>> claimTimeline(@PathVariable @Pattern(regexp = ID) String sheet,
+                                                      @PathVariable long id, HttpSession session) {
+        CurrentUser.require(session);
+        return ResponseEntity.of(service.claimTimeline(sheet, id));
     }
 }
