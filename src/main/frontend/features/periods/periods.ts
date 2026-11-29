@@ -76,6 +76,25 @@ export function personPeriodDue(p: Period, person: Person, claims: Claim[], rate
     .reduce((s, c) => s + (claimDue(c, grades, rates, floor, late) ?? 0n), 0n);
 }
 
+/** A person's carried figure for a period, in hundredths: the due figures (as shown now) of their claims that belong
+ *  (by due-by) to a period ending before this one starts, that count at the end of this period's last day
+ *  ({@link countsInPeriod}) and were then still OPEN or PENDING ({@link statusAt}), added up (an n/a figure adding
+ *  nothing). */
+export function personPeriodCarried(p: Period, periods: Period[], person: Person, claims: Claim[],
+                                    rates: Rate[] | undefined, floor: OnDate, late: Late): bigint {
+  const held = heldOf(person);
+  const grades = gradesOf(person);
+  return claims
+    .filter((c) => {
+      if (c.personId !== person.id) return false;
+      const home = periodOf(periods, c.dueBy);
+      if (!home || home.to >= p.from) return false;
+      const status = statusAt(c, p.to);
+      return (status === 'OPEN' || status === 'PENDING') && countsInPeriod(c, p, held);
+    })
+    .reduce((s, c) => s + (claimDue(c, grades, rates, floor, late) ?? 0n), 0n);
+}
+
 /** A period's due-total as shown: the sum of the people's due-totals for it ({@link personPeriodDue}). */
 export function periodDueTotal(p: Period, claims: Claim[], people: Person[] | undefined, rates: Rate[] | undefined,
                                floor: OnDate, late: Late): string {
