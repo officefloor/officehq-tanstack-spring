@@ -61,6 +61,10 @@ public class Person {
     @Column(name = "contact")
     private String contact;
 
+    /** The sheet the person was transferred from (the last transfer that brought them here); null: none. */
+    @Column(name = "origin_sheet")
+    private String originSheet;
+
     /** Raised by the store on every saved change (optimistic locking). */
     @Version
     @Column(name = "version", nullable = false)
@@ -122,6 +126,8 @@ public class Person {
     public void setTerms(Integer terms) { this.terms = terms; }
     /** The person's contact; null: none. */
     public String getContact() { return contact; }
+    /** The sheet the person was transferred from; null: they were not transferred here. */
+    public String getOriginSheet() { return originSheet; }
     public void setContact(String contact) { this.contact = contact; }
     /** Record the grade from {@code from}, replacing any grade already recorded from that same date. */
     public void gradeFrom(LocalDate from, Grade grade) {
@@ -136,6 +142,7 @@ public class Person {
     public void setRetiredFrom(LocalDate retiredFrom) { this.retiredFrom = retiredFrom; }
     /** Move the person to {@code sheetId}, keeping their grades, terms and contact; their holds are dropped. */
     void transferTo(String sheetId, long position) {
+        this.originSheet = this.sheetId;
         this.sheetId = sheetId;
         this.position = position;
         this.holds.clear();

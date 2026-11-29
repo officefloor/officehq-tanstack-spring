@@ -19,6 +19,7 @@ function PeopleList({ sheet }: { sheet: string }) {
           <th>Grade</th>
           <th>Terms</th>
           <th>Contact</th>
+          <th>From sheet</th>
           <PeopleHead.Slot sheet={sheet} />
           <th />
         </tr>
@@ -30,6 +31,7 @@ function PeopleList({ sheet }: { sheet: string }) {
             <td data-testid="person-grade">{p.grade}</td>
             <td data-testid="person-terms">{p.terms ?? ''}</td>
             <td data-testid="person-contact">{p.contact ?? ''}</td>
+            <td data-testid="person-origin">{p.origin ?? ''}</td>
             <PersonCells.Slot sheet={sheet} personId={p.id} />
             <td>
               <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => {

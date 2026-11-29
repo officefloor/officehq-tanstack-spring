@@ -39,7 +39,7 @@ public class PersonController {
     public record PersonView(long id, String name, Grade grade, long version, String retiredFrom, boolean held,
                              List<Long> patronIds, List<GradeView> grades, List<HoldView> holds,
                              boolean watched, Integer terms, boolean retiredReached, String contact,
-                             List<String> aliases, boolean clashing) {
+                             List<String> aliases, boolean clashing, String origin) {
         /** {@code today}: the sheet's today, on which the grade shown is in force; {@code watched}: whether the
          *  signed-in user watches the person; {@code retiredReached}: whether the retirement date is reached on today
          *  (their OPEN and PENDING claims then count in no live total). */
@@ -52,7 +52,7 @@ public class PersonController {
                     p.getHolds().stream().map(h -> new HoldView(
                             h.getFromDate() == null ? null : h.getFromDate().toString(),
                             h.getToDate() == null ? null : h.getToDate().toString())).toList(), watched, p.getTerms(),
-                    p.retiredOn(today), p.getContact(), aliases, clashing);
+                    p.retiredOn(today), p.getContact(), aliases, clashing, p.getOriginSheet());
         }
     }
 

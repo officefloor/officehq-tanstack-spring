@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.people.Person;
+import net.officefloor.hq.app.people.PersonRepository;
 import org.springframework.stereotype.Service;
 
 /**
@@ -18,17 +20,31 @@ public class AuditViewService {
     private static final Pattern FIELD = Pattern.compile(" (?=[A-Za-z][A-Za-z0-9_-]*=)");
 
     private final Audit audit;
+    private final PersonRepository people;
 
-    public AuditViewService(Audit audit) {
+    public AuditViewService(Audit audit, PersonRepository people) {
         this.audit = audit;
+        this.people = people;
     }
 
     /**
      * The sheet's lines, newest first. With a name (blank means none), only the lines about that person: those carrying
-     * {@code name=} or {@code person=} that name, compared as names are (case and surrounding spaces ignored).
+     * {@code name=} or {@code person=} that name, compared as names are (case and surrounding spaces ignored); when
+     * the person of that name here was transferred from another sheet, that sheet's lines about them follow, newest
+     * first, as its file holds them.
      */
     public List<String> lines(String sheetId, String name) {
         String wanted = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
+        List<String> out = linesOf(sheetId, wanted);
+        if (!wanted.isEmpty()) {
+            String origin = people.findByName(sheetId, name.trim()).map(Person::getOriginSheet).orElse(null);
+            if (origin != null && !origin.equals(sheetId)) out.addAll(linesOf(origin, wanted));
+        }
+        return out;
+    }
+
+    /** The sheet's lines, newest first; with {@code wanted} (a lower-cased name, blank: none) only those about them. */
+    private List<String> linesOf(String sheetId, String wanted) {
         List<String> out = new ArrayList<>();
         for (String line : audit.lines()) {
             String[] fields = FIELD.split(line);

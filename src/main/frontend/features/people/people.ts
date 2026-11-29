@@ -31,6 +31,8 @@ export type Person = {
   /** Whether the person's retirement date is reached on the sheet's today: their OPEN and PENDING claims then count
    *  in no live total, as a hold's would. */
   retiredReached: boolean;
+  /** The sheet the person was transferred from; null: they were not transferred here. */
+  origin: string | null;
   /** The person's contact, trimmed and lower-cased; null: none. */
   contact: string | null;
   /** The other names the person is found by, in the order added. */
