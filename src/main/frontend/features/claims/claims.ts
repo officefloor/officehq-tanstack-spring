@@ -139,10 +139,14 @@ export const AMOUNT = /^\d{1,10}(\.\d{1,2})?$/;
 /** An amount the claim form accepts: AMOUNT, or a negative one (a correction). */
 export const CLAIM_AMOUNT = /^-?\d{1,10}(\.\d{1,2})?$/;
 
-/** The sum of the counted claims' amounts, leaving out corrections (claims that correct another), with two decimals;
- *  added in whole cents so no rounding creeps in. */
-export function total(claims: Claim[], held?: Held): string {
-  const cents = claims.filter((c) => counts(c, held) && !c.corrects).reduce((sum, c) => sum + Math.round(Number(c.amount) * 100), 0);
+/** Whether a claim counts toward claimed and the claimed-total: as `counts`, except a hold (the claim's own or its
+ *  person's) does not take it out — only the due figures leave the totals while held. */
+export const countsClaimed = (c: Claim): boolean => counts({ ...c, held: false });
+
+/** The sum of the claimed claims' amounts (held ones included), leaving out corrections (claims that correct another),
+ *  with two decimals; added in whole cents so no rounding creeps in. */
+export function total(claims: Claim[]): string {
+  const cents = claims.filter((c) => countsClaimed(c) && !c.corrects).reduce((sum, c) => sum + Math.round(Number(c.amount) * 100), 0);
   return (cents / 100).toFixed(2);
 }
 

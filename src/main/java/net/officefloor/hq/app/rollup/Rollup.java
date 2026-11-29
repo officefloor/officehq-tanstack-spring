@@ -78,14 +78,17 @@ public class Rollup {
         List<BigDecimal> overdues = new ArrayList<>();
         var cap = Setting.capOf(settings.today(sheetId, Setting.CAP));
         for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
-            List<Claim> counted = all.stream()
-                    .filter(c -> c.getPersonId().equals(p.getId()) && ClaimFigures.countsLive(p, c, today)).toList();
+            List<Claim> theirs = all.stream().filter(c -> c.getPersonId().equals(p.getId())).toList();
             BigDecimal claimed = zero();
             BigDecimal due = zero();
             BigDecimal overdue = zero();
             boolean anyFigure = false;
-            for (Claim c : counted) {
-                if (c.getCorrects() == null) claimed = claimed.add(c.getAmount()); // a correction is not claimed
+            for (Claim c : theirs) {
+                // a held claim still counts in claimed; a correction is not claimed
+                if (c.getCorrects() == null && ClaimFigures.countsClaimed(p, c, today)) claimed = claimed.add(c.getAmount());
+            }
+            for (Claim c : theirs) {
+                if (!ClaimFigures.countsLive(p, c, today)) continue;
                 BigDecimal f = figures.figureOf(sheetId, p, c);
                 if (f != null) {
                     due = due.add(f);

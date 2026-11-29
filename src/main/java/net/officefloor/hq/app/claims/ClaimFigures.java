@@ -151,6 +151,16 @@ public class ClaimFigures {
                 && (claim.isHeld() || person.heldOn(claim.getDate()) || person.retiredOn(today)));
     }
 
+    /** Whether the claim counts in claimed (a person's claimed and the sheet's claimed-total): as {@link #countsLive},
+     *  except that a hold (the claim's own or one of its person's) does not take it out; only the due figures leave the
+     *  totals while held. */
+    public static boolean countsClaimed(Person person, Claim claim, LocalDate today) {
+        if (!claim.getStatus().counts()) return false;
+        if (claim.deferredOn(today)) return false;
+        if (claim.isStated()) return true;
+        return !(claim.getStatus().isOpen() && person.retiredOn(today));
+    }
+
     /** The status a claim had at the end of {@code end}, as its status log (oldest first) records it: the last entry
      *  made on or before that day; empty when the claim was added after it. A claim with no log at all (added before
      *  the log was kept) is taken at its status now. */
