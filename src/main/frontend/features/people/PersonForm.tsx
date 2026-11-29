@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { HttpError } from '../../api/http';
 import { GRADES, type Person, useEditingPerson, useSavePerson } from './people';
 
 /** The person form: adds a person, or, when `editing` is given, saves that person's editor. */
@@ -74,7 +75,13 @@ export function PersonForm({ sheet, editing }: { sheet: string; editing?: Person
         </button>
       )}
       {(invalid || save.isError) && (
-        <p data-testid="person-form-error">{invalid ? 'A name is required.' : 'Could not save the person.'}</p>
+        <p data-testid="person-form-error">
+          {invalid
+            ? 'A name is required.'
+            : save.error instanceof HttpError && save.error.status === 409
+              ? 'That name is already in use on this sheet.'
+              : 'Could not save the person.'}
+        </p>
       )}
     </form>
   );
