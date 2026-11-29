@@ -152,6 +152,14 @@ public class PlanService {
     @Transactional
     public Plan add(String sheetId, String user, long personId, BigDecimal amount, LocalDate start, Integer every,
                     Integer day, LocalDate end) {
+        return add(sheetId, user, personId, amount, start, every, day, end, null);
+    }
+
+    /** {@link #add}, naming one of the sheet's descendants (null: none) whose person of the same name the plan's
+     *  claims are generated for; refused (400, nothing written) when the sheet named is not a descendant. */
+    @Transactional
+    public Plan add(String sheetId, String user, long personId, BigDecimal amount, LocalDate start, Integer every,
+                    Integer day, LocalDate end, String targetSheet) {
         sheets.load(sheetId, user);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -162,7 +170,9 @@ public class PlanService {
         if (day != null && (day < 1 || day > 31))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the day of the month must be 1 to 31");
         if (end.isBefore(from)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the end is before the start");
-        Plan saved = plans.saveAndFlush(new Plan(sheetId, personId, amount, from, every, day, end));
+        if (targetSheet != null && !settings.descendants(sheetId).contains(targetSheet))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the sheet is not a descendant of this sheet");
+        Plan saved = plans.saveAndFlush(new Plan(sheetId, personId, amount, from, every, day, end, targetSheet));
         events.publishEvent(PlanChanged.added(user, person.getName(), saved));
         return saved;
     }
@@ -177,21 +187,35 @@ public class PlanService {
         LocalDate today = sheets.today(sheetId);
         int count = 0;
         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
+            Target target = targetOf(sheetId, plan);
+            if (target == null) continue;   // no person of the same name on the sheet the plan names
             List<PlanPause> its = pauses.findByPlanId(plan.getId());
             for (LocalDate on : plan.datesUpTo(today)) {
                 if (skipped(its, on)) continue;
                 if (made.existsByPlanIdAndOnDate(plan.getId(), on)) continue;
-                if (makeOne(sheetId, user, plan, on)) count++;
+                if (makeOne(target, user, plan, on)) count++;
             }
         }
         return count;
     }
 
-    private boolean makeOne(String sheetId, String user, Plan plan, LocalDate on) {
+    /** Where a plan's claims are made: a sheet and the person on it. */
+    private record Target(String sheetId, long personId) {}
+
+    /** The plan's own sheet and person; or, for a plan naming a descendant, that sheet and its person of the plan
+     *  person's name (null when there is none). */
+    private Target targetOf(String sheetId, Plan plan) {
+        if (plan.getTargetSheetId() == null) return new Target(sheetId, plan.getPersonId());
+        String name = personName(sheetId, plan);
+        return people.findByName(plan.getTargetSheetId(), name)
+                .map(p -> new Target(plan.getTargetSheetId(), p.getId())).orElse(null);
+    }
+
+    private boolean makeOne(Target target, String user, Plan plan, LocalDate on) {
         try {
             return Boolean.TRUE.equals(eachClaim.execute(status -> {
                 if (made.existsByPlanIdAndOnDate(plan.getId(), on)) return false;
-                Claim claim = claims.add(sheetId, user, plan.getPersonId(), plan.getAmount(), on.toString(), "", null, null);
+                Claim claim = claims.add(target.sheetId(), user, target.personId(), plan.getAmount(), on.toString(), "", null, null);
                 made.saveAndFlush(new PlanClaim(plan.getId(), on, claim.getId()));
                 return true;
             }));

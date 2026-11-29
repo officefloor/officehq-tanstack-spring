@@ -19,6 +19,8 @@ export type Plan = {
   paused: boolean;
   /** Its amount changes, oldest first: the sheet's today when made and the new amount with two decimals. */
   changes: { date: string; amount: string }[];
+  /** The descendant sheet its claims are generated on (for the person of the same name); null: this sheet. */
+  sheet: string | null;
 };
 
 /** Under ['sheet', id], so loading the sheet re-reads it from the store. */

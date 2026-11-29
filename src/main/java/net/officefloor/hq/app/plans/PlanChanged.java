@@ -11,7 +11,8 @@ public record PlanChanged(String event, String sheetId, String user, String fiel
                 "name=" + name + " amount=" + p.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString()
                         + " start=" + p.getStartDate()
                         + (p.getDayOfMonth() != null ? " day=" + p.getDayOfMonth() : " every=" + p.getEveryDays())
-                        + " end=" + p.getEndDate());
+                        + " end=" + p.getEndDate()
+                        + (p.getTargetSheetId() != null ? " sheet=" + p.getTargetSheetId() : ""));
     }
 
     static PlanChanged amountChanged(String user, String name, Plan p) {

@@ -29,7 +29,8 @@ public class PlanController {
     /** A plan as the screen shows it: the amount with two decimals, dates as YYYY-MM-DD, and how many claims it has
      *  made so far and its next dates after the sheet's today. */
     public record PlanView(long id, long personId, String amount, String start, Integer every, Integer day, String end,
-                           int generated, List<String> nextDates, boolean paused, List<ChangeView> changes) {
+                           int generated, List<String> nextDates, boolean paused, List<ChangeView> changes,
+                           String sheet) {
         static PlanView of(Plan p, int generated, List<LocalDate> nextDates, boolean paused) {
             return of(p, generated, nextDates, paused, List.of());
         }
@@ -38,7 +39,7 @@ public class PlanController {
             return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     p.getStartDate().toString(), p.getEveryDays(), p.getDayOfMonth(), p.getEndDate().toString(), generated,
                     nextDates.stream().map(LocalDate::toString).toList(), paused,
-                    changes.stream().map(ChangeView::of).toList());
+                    changes.stream().map(ChangeView::of).toList(), p.getTargetSheetId());
         }
     }
 
@@ -59,7 +60,8 @@ public class PlanController {
                            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String start,
                            @Pattern(regexp = "\\s*(\\d{1,6})?\\s*") String every,
                            @Pattern(regexp = "\\s*(\\d{1,6})?\\s*") String day,
-                           @NotBlank @Pattern(regexp = "\\s*\\d{4}-\\d{2}-\\d{2}\\s*") String end) {}
+                           @NotBlank @Pattern(regexp = "\\s*\\d{4}-\\d{2}-\\d{2}\\s*") String end,
+                           @Pattern(regexp = "\\s*([A-Za-z0-9._-]{1,200})?\\s*") String sheet) {}
 
     /** How many claims a press of the generate button made. */
     public record Generated(int made) {}
@@ -84,7 +86,8 @@ public class PlanController {
         String user = CurrentUser.require(session);
         LocalDate start = body.start() == null || body.start().isBlank() ? null : date(body.start());
         Plan p = service.add(sheet, user, personId, new BigDecimal(body.amount().trim()), start,
-                number(body.every()), number(body.day()), date(body.end()));
+                number(body.every()), number(body.day()), date(body.end()),
+                body.sheet() == null || body.sheet().isBlank() ? null : body.sheet().trim());
         return PlanView.of(p, 0, service.nextDates(sheet, p), false);
     }
 

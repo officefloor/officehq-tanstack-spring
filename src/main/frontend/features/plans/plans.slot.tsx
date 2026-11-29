@@ -12,24 +12,25 @@ function PlansHead() {
   return <th>Plans</th>;
 }
 
-type PlanBody = { amount: string; start: string; every: string; day: string; end: string };
+type PlanBody = { amount: string; start: string; every: string; day: string; end: string; sheet: string };
 
 // A person's plans, a line each with how many claims it has made so far and its next five dates after the sheet's
 // today (on or before the end), and the form that adds one: an amount, a
 // start date (blank: the sheet's today), either every N days (a whole number, at least 1) or monthly on a day of the
 // month (1 to 31; a day beyond a month's length falls on its last day) — the other left blank — and an end date not
-// before the start.
+// before the start; and optionally one of the sheet's descendants (a sheet id), whose person of the same name the
+// plan's claims are then generated for, by that sheet's rules.
 function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
   const qc = useQueryClient();
   const plans = usePlans(sheet);
   const mine = (plans.data ?? []).filter((p) => p.personId === personId);
-  const [form, setForm] = useState<PlanBody>({ amount: '', start: '', every: '', day: '', end: '' });
+  const [form, setForm] = useState<PlanBody>({ amount: '', start: '', every: '', day: '', end: '', sheet: '' });
   const once = useSubmitOnce();
   const add = useMutation({
     mutationFn: (body: PlanBody) =>
       postJson<Plan>(`/api/sheets/${encodeURIComponent(sheet)}/people/${personId}/plans`, body),
     onSuccess: async () => {
-      setForm({ amount: '', start: '', every: '', day: '', end: '' });
+      setForm({ amount: '', start: '', every: '', day: '', end: '', sheet: '' });
       await qc.invalidateQueries({ queryKey: plansKey(sheet) });
     },
   });
@@ -68,6 +69,7 @@ function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
               every: form.every.trim(),
               day: form.day.trim(),
               end: form.end.trim(),
+              sheet: form.sheet.trim(),
             });
           });
         }}
@@ -77,13 +79,15 @@ function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
         {field('every', 'every N days')}
         {field('day', 'or day of month')}
         {field('end', 'end YYYY-MM-DD')}
+        {field('sheet', 'descendant sheet id')}
         <button type="submit" data-testid="plan-form-submit" disabled={add.isPending}>
           Add plan
         </button>
         {add.isError && (
           <span data-testid="plan-error" role="alert">
             {' '}Enter an amount of 0.00 or more with up to two decimals, real dates as YYYY-MM-DD with the end not
-            before the start, and either every as a whole number of days, at least 1, or a day of the month from 1 to 31.
+            before the start, either every as a whole number of days, at least 1, or a day of the month from 1 to 31, and
+            a sheet left blank or one of this sheet's descendants.
           </span>
         )}
       </form>
@@ -122,6 +126,7 @@ function PlanLine({ sheet, plan: p }: { sheet: string; plan: Plan }) {
     <li data-testid={`plan-row-${p.id}`}>
       <span data-testid="plan-amount-shown">{fig(p.amount)}</span> from {p.start}{' '}
       {p.day != null ? `monthly on day ${p.day}` : `every ${p.every} days`} to {p.end}
+      {p.sheet != null && <> on sheet {p.sheet}</>}
       {' '}— made <span data-testid="plan-generated">{p.generated}</span>
       {' '}— next: <span data-testid="plan-next-dates">{p.nextDates.join(', ')}</span>
       {' '}— paused: <span data-testid="plan-paused">{p.paused ? 'yes' : 'no'}</span>{' '}
