@@ -228,7 +228,7 @@ public class SettingService {
                     return rs;
                 })
                 .orElseGet(() -> Setting.standingRoles(action));
-        return allowed.contains(role);
+        return allowed.contains(role.acting());
     }
 
     /** Refused (403, nothing written) unless the user's role may take {@code action}. */

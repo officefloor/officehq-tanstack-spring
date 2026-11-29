@@ -320,7 +320,7 @@ function RolesPanel({ sheet }: { sheet: string }) {
           <input
             data-testid="role-form-role"
             list="role-options"
-            placeholder="clerk, steward or viewer"
+            placeholder="clerk, steward, viewer or restricted"
             value={role}
             onChange={(e) => {
               setRole(e.target.value);
@@ -338,7 +338,7 @@ function RolesPanel({ sheet }: { sheet: string }) {
         </button>
         {save.isError && (
           <span data-testid="role-form-error" role="alert">
-            {' '}Enter a user name and a role: clerk, steward or viewer (a viewer sees everything and changes nothing).
+            {' '}Enter a user name and a role: clerk, steward, viewer or restricted (a viewer sees everything and changes nothing; a restricted user sees only the people of their crews).
           </span>
         )}
       </form>

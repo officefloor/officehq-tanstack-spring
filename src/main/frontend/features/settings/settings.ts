@@ -47,7 +47,7 @@ export const DEFAULT_TERMS = '14';
 /** The late percent a sheet starts with. */
 export const DEFAULT_LATE_PCT = '0.00';
 
-export const ROLES = ['clerk', 'steward', 'viewer'] as const;
+export const ROLES = ['clerk', 'steward', 'viewer', 'restricted'] as const;
 
 /** Under ['sheet', id], so loading the sheet re-reads them from the store. */
 export const settingsKey = (sheet: string) => ['sheet', sheet, 'settings'] as const;

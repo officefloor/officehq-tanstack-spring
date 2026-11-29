@@ -44,7 +44,7 @@ public class SettingController {
      *  may carry a from-date (YYYY-MM-DD; blank: the sheet's today). */
     public record SettingForm(@Size(max = 200) String value, @Size(max = 20) String from) {}
 
-    /** A user name and a role: clerk, steward or viewer. */
+    /** A user name and a role: clerk, steward, viewer or restricted. */
     public record RoleForm(@NotBlank @Size(max = 200) String user, @NotNull String role) {}
 
     /** A user name, and a from-date and a to-date (YYYY-MM-DD; blank: the sheet's today). */
@@ -297,7 +297,7 @@ public class SettingController {
                             HttpSession session) {
         String user = CurrentUser.require(session);
         Role role = Role.of(body.role().trim())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "a role is clerk, steward or viewer"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "a role is clerk, steward, viewer or restricted"));
         return RoleView.of(service.setRole(sheet, user, body.user().trim(), role));
     }
 
