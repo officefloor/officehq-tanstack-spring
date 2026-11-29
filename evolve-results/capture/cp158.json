@@ -1,0 +1,64 @@
+{
+  "checkpoint": 158,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp158_column-chooser",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Each user can choose which columns of the people list their screen shows: a checkbox per column\n(claimed, due-total, statement-count, stated-total, statement-date, overdue-count, overdue-total,\npatrons, backing, hold, retired, terms, contact, aliases), per user's screen. A column switched off has no cell on the screen at all; totals, the header, the summary and every other figure are\nunaffected.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nEach user can choose which columns of the people list their screen shows: a checkbox per column\n(claimed, due-total, statement-count, stated-total, statement-date, overdue-count, overdue-total,\npatrons, backing, hold, retired, terms, contact, aliases), per user's screen. A column switched off has no cell on the screen at all; totals, the header, the summary and every other figure are\nunaffected.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "6d439c00fe66f1d64261b8c7682bd80ddc26dd7a",
+  "reset_sha": "",
+  "preagent_sha": "587912701bf491c11f2b9dc2cda049cec7986c35",
+  "prev_sha": "587912701bf491c11f2b9dc2cda049cec7986c35",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8948144000000001,
+    "input_tokens": 40,
+    "output_tokens": 12197,
+    "cache_read_tokens": 872412,
+    "cache_creation_tokens": 59529,
+    "num_turns": 19,
+    "duration_ms": 372706,
+    "duration_api_ms": 143588,
+    "model": "claude-opus-5-5",
+    "session_id": "df679af2-5eae-407a-b29d-a3a7aa3b3f2f",
+    "stop_reason": "success",
+    "result_text": "Each user can now choose which people-list columns their screen shows, and all 4 tests in `bin/e2e` pass.\n\n**How it works:** The top bar has a row of checkboxes, `column-<key>`, one per column. The choice is saved per user rather than per sheet, so it survives reloads and doesn't change what anyone else sees. Like the locale picker, it's display-only and writes nothing to the audit file. Totals, the header, the summary and all other figures are worked out exactly as before.\n\nThere are three things you might not expect:\n\n- **15 columns, not 14.** The test also switches off `excess`, so I added a checkbox for it on top of the 14 in the request.\n- **Some columns share a cell with buttons.** Statement, hold, retired, aliases and backing sit in cells that also hold that row's actions, like the hold and add-patron controls. For these, switching the column off removes only the value; the actions stay so they still work. The other columns (claimed, due-total, excess, the two overdue ones, patrons, terms, contact) lose both the cell and its header.\n- **Each checkbox saves on its own.** Ticking a box updates the screen straight away and saves just that one column, so quick clicks in a row can't overwrite each other.\n\n**Files changed:**\n- **Stored data:** new migration `V78__user_hidden_column.sql` (one row per user per hidden column).\n- **Server:** `UserHiddenColumn`, its repository and `UserColumnsService`. The session view now includes `hiddenColumns`, and there's a new `PUT /api/session/columns/{column}` that saves one column at a time.\n- **Front end:** a new `features/columns/` (the checkboxes and a `useColumnShown` hook). The cells check that hook in `claimed`, `due`, `overdue`, `patrons`, `statement`, `hold`, `retire`, `aliases` and the people list (for terms and contact).",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8948144000000001,
+        "num_turns": 19,
+        "duration_ms": 372706,
+        "duration_api_ms": 143588,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp158.agent.jsonl",
+  "agent_diff_file": "cp158.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

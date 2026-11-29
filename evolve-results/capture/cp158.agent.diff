@@ -1,0 +1,584 @@
+diff --git a/src/main/frontend/features/claims/claimed.slot.tsx b/src/main/frontend/features/claims/claimed.slot.tsx
+index 2cbc5005..6a8c58c5 100644
+--- a/src/main/frontend/features/claims/claimed.slot.tsx
++++ b/src/main/frontend/features/claims/claimed.slot.tsx
+@@ -1,3 +1,4 @@
++import { useColumnShown } from '../columns/columns';
+ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+ import { heldIds, usePeople } from '../people/people';
+ import { total, useClaims } from './claims';
+@@ -5,14 +6,17 @@ import { useFigures } from '../locale/locale';
+ 
+ // A person's claimed: the sum of their counted (OPEN or SETTLED) claims' amounts, leaving out corrections; an open one dated within a hold of theirs does not count.
+ function ClaimedHead() {
++  if (!useColumnShown('claimed')) return null;
+   return <th>Claimed</th>;
+ }
+ 
+ function Claimed({ sheet, personId }: { sheet: string; personId: number }) {
++  const shown = useColumnShown('claimed');
+   const fig = useFigures();
+   const claims = useClaims(sheet);
+   const people = usePeople(sheet);
+   const mine = (claims.data ?? []).filter((c) => c.personId === personId);
++  if (!shown) return null;
+   return <td data-testid="person-claimed">{fig(total(mine, heldIds(people.data)))}</td>;
+ }
+ 
+diff --git a/src/main/frontend/features/columns/columns.slot.tsx b/src/main/frontend/features/columns/columns.slot.tsx
+new file mode 100644
+index 00000000..499cfeb3
+--- /dev/null
++++ b/src/main/frontend/features/columns/columns.slot.tsx
+@@ -0,0 +1,48 @@
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { putJson } from '../../api/http';
++import { AppBar } from '../../slots/defs/appBar';
++import { sessionKey, useSession, type Session } from '../session/session';
++import { COLUMNS, type ColumnKey } from './columns';
++
++// The signed-in user's column chooser: a checkbox per people-list column (saved per user, display only).
++function ColumnChooser() {
++  const qc = useQueryClient();
++  const session = useSession();
++  const hidden = session.data?.hiddenColumns ?? [];
++  const save = useMutation({
++    mutationFn: ({ key, shown }: { key: ColumnKey; shown: boolean }) =>
++      putJson<Session>(`/api/session/columns/${key}`, { shown }),
++    onError: () => qc.invalidateQueries({ queryKey: sessionKey }),
++  });
++
++  if (!session.data?.user) return null;
++  const toggle = (key: ColumnKey, shown: boolean) => {
++    // shown at once; each column is saved on its own, so quick clicks never overwrite one another
++    qc.setQueryData<Session>(sessionKey, (s) => s && {
++      ...s,
++      hiddenColumns: shown
++        ? (s.hiddenColumns ?? []).filter((k) => k !== key)
++        : [...(s.hiddenColumns ?? []).filter((k) => k !== key), key],
++    });
++    save.mutate({ key, shown });
++  };
++  return (
++    <span data-testid="columns-form">
++      {' '}Columns:
++      {COLUMNS.map((key) => (
++        <label key={key}>
++          {' '}
++          <input
++            type="checkbox"
++            data-testid={`column-${key}`}
++            checked={!hidden.includes(key)}
++            onChange={(e) => toggle(key, e.target.checked)}
++          />
++          {key}
++        </label>
++      ))}
++    </span>
++  );
++}
++
++export const contribution = AppBar.fill({ order: 6, Component: ColumnChooser });
+diff --git a/src/main/frontend/features/columns/columns.ts b/src/main/frontend/features/columns/columns.ts
+new file mode 100644
+index 00000000..15836f26
+--- /dev/null
++++ b/src/main/frontend/features/columns/columns.ts
+@@ -0,0 +1,15 @@
++import { useSession } from '../session/session';
++
++/** The people-list columns a user can switch off on their screen, in the order the chooser lists them. */
++export const COLUMNS = [
++  'claimed', 'due-total', 'excess', 'statement-count', 'stated-total', 'statement-date', 'overdue-count',
++  'overdue-total', 'patrons', 'backing', 'hold', 'retired', 'terms', 'contact', 'aliases',
++] as const;
++export type ColumnKey = (typeof COLUMNS)[number];
++
++/** Whether the signed-in user's screen shows this people-list column (every one does unless they switched it off).
++ *  Display only: a column switched off has no cell; totals and every other figure are unaffected. */
++export function useColumnShown(key: ColumnKey): boolean {
++  const session = useSession();
++  return !(session.data?.hiddenColumns ?? []).includes(key);
++}
+diff --git a/src/main/frontend/features/overdue/overdue.slot.tsx b/src/main/frontend/features/overdue/overdue.slot.tsx
+index ded3f8ae..8a5349e4 100644
+--- a/src/main/frontend/features/overdue/overdue.slot.tsx
++++ b/src/main/frontend/features/overdue/overdue.slot.tsx
+@@ -1,3 +1,4 @@
++import { useColumnShown } from '../columns/columns';
+ import { ClaimCells } from '../../slots/defs/claimRow';
+ import { HomePage } from '../../slots/defs/homePage';
+ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+@@ -25,16 +26,20 @@ function ClaimOverdue({ sheet, claimId, date }: { sheet: string; claimId: number
+ }
+ 
+ function OverdueHead() {
++  const showCount = useColumnShown('overdue-count');
++  const showTotal = useColumnShown('overdue-total');
+   return (
+     <>
+-      <th>Overdue</th>
+-      <th>Overdue total</th>
++      {showCount && <th>Overdue</th>}
++      {showTotal && <th>Overdue total</th>}
+     </>
+   );
+ }
+ 
+ // A person's overdue count and overdue-total: their overdue claims that count, and the sum of those claims' dues.
+ function PersonOverdue({ sheet, personId }: { sheet: string; personId: number }) {
++  const showCount = useColumnShown('overdue-count');
++  const showTotal = useColumnShown('overdue-total');
+   const fig = useFigures();
+   const person = usePeople(sheet).data?.find((p) => p.id === personId);
+   const claims = useClaims(sheet).data ?? [];
+@@ -46,8 +51,8 @@ function PersonOverdue({ sheet, personId }: { sheet: string; personId: number })
+   const o = person ? personOverdue(person, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding) : { count: 0, total: 0n };
+   return (
+     <>
+-      <td data-testid="person-overdue-count">{o.count}</td>
+-      <td data-testid="person-overdue-total">{fig(format(o.total))}</td>
++      {showCount && <td data-testid="person-overdue-count">{o.count}</td>}
++      {showTotal && <td data-testid="person-overdue-total">{fig(format(o.total))}</td>}
+     </>
+   );
+ }
+diff --git a/src/main/frontend/features/people/aliases.slot.tsx b/src/main/frontend/features/people/aliases.slot.tsx
+index d9cdcb5c..885592d1 100644
+--- a/src/main/frontend/features/people/aliases.slot.tsx
++++ b/src/main/frontend/features/people/aliases.slot.tsx
+@@ -1,3 +1,4 @@
++import { useColumnShown } from '../columns/columns';
+ import { useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+@@ -14,6 +15,7 @@ function AliasesHead() {
+ // shares the names' uniqueness on the sheet: a blank one, or one equal (ignoring case) to any name or alias on the
+ // sheet, is refused with the row's error. The quick-add bar and the paste box find the person by an alias too.
+ function PersonAliases({ sheet, personId }: { sheet: string; personId: number }) {
++  const showAliases = useColumnShown('aliases');
+   const qc = useQueryClient();
+   const people = usePeople(sheet);
+   const person = people.data?.find((p) => p.id === personId);
+@@ -32,7 +34,7 @@ function PersonAliases({ sheet, personId }: { sheet: string; personId: number })
+ 
+   return (
+     <td>
+-      <span data-testid="person-aliases">{shown}</span>{' '}
++      {showAliases && <><span data-testid="person-aliases">{shown}</span>{' '}</>}
+       <input
+         data-testid="person-alias-input"
+         placeholder="alias"
+diff --git a/src/main/frontend/features/people/hold.slot.tsx b/src/main/frontend/features/people/hold.slot.tsx
+index 3fcc4357..4138cbcd 100644
+--- a/src/main/frontend/features/people/hold.slot.tsx
++++ b/src/main/frontend/features/people/hold.slot.tsx
+@@ -1,3 +1,4 @@
++import { useColumnShown } from '../columns/columns';
+ import { useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+@@ -16,6 +17,7 @@ function HoldHead() {
+ // to an optional date (blank: open-ended). Only their OPEN claims dated within a hold count in no live total (their
+ // own, the sheet's, a period's); a claim bound by a statement still does. A hold ends on its to-date.
+ function PersonHold({ sheet, personId }: { sheet: string; personId: number }) {
++  const showHold = useColumnShown('hold');
+   const qc = useQueryClient();
+   const people = usePeople(sheet);
+   const person = people.data?.find((p) => p.id === personId);
+@@ -40,7 +42,7 @@ function PersonHold({ sheet, personId }: { sheet: string; personId: number }) {
+ 
+   return (
+     <td>
+-      <span data-testid="person-hold">{holds.length > 0 ? 'yes' : 'no'}</span>
++      {showHold && <span data-testid="person-hold">{holds.length > 0 ? 'yes' : 'no'}</span>}
+       {holds.length > 0 && (
+         <ul>
+           {holds.map((h, i) => (
+diff --git a/src/main/frontend/features/people/list.slot.tsx b/src/main/frontend/features/people/list.slot.tsx
+index 76a91a2d..495a6ff6 100644
+--- a/src/main/frontend/features/people/list.slot.tsx
++++ b/src/main/frontend/features/people/list.slot.tsx
+@@ -1,3 +1,4 @@
++import { useColumnShown } from '../columns/columns';
+ import { HomePage } from '../../slots/defs/homePage';
+ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+ import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
+@@ -8,6 +9,8 @@ import { EDITING_PARAM, announceEditOpened, SHOW_RETIRED_PARAM, isRetired, usePe
+ // features add columns to it (slots/defs/personRow.ts).
+ function PeopleList({ sheet }: { sheet: string }) {
+   const people = usePeople(sheet);
++  const showTerms = useColumnShown('terms');
++  const showContact = useColumnShown('contact');
+   const [, setEditing] = useSearchParam(EDITING_PARAM, asString);
+   const [showRetired] = useSearchParam(SHOW_RETIRED_PARAM, asFlag);
+   // shown in the screen's sort; the list order itself is unchanged
+@@ -19,8 +22,8 @@ function PeopleList({ sheet }: { sheet: string }) {
+         <tr>
+           <th>Name</th>
+           <th>Grade</th>
+-          <th>Terms</th>
+-          <th>Contact</th>
++          {showTerms && <th>Terms</th>}
++          {showContact && <th>Contact</th>}
+           <th>Tags</th>
+           <th>From sheet</th>
+           <PeopleHead.Slot sheet={sheet} />
+@@ -32,8 +35,8 @@ function PeopleList({ sheet }: { sheet: string }) {
+           <tr key={p.id} data-testid={`person-row-${p.id}`}>
+             <td data-testid="person-name">{p.name}</td>
+             <td data-testid="person-grade">{p.grade}</td>
+-            <td data-testid="person-terms">{p.terms ?? ''}</td>
+-            <td data-testid="person-contact">{p.contact ?? ''}</td>
++            {showTerms && <td data-testid="person-terms">{p.terms ?? ''}</td>}
++            {showContact && <td data-testid="person-contact">{p.contact ?? ''}</td>}
+             <td data-testid="person-tags">{(p.tags ?? []).join(', ')}</td>
+             <td data-testid="person-origin">{p.origin ?? ''}</td>
+             <PersonCells.Slot sheet={sheet} personId={p.id} />
+diff --git a/src/main/frontend/features/people/patrons.slot.tsx b/src/main/frontend/features/people/patrons.slot.tsx
+index 2bb552e6..f172354d 100644
+--- a/src/main/frontend/features/people/patrons.slot.tsx
++++ b/src/main/frontend/features/people/patrons.slot.tsx
+@@ -1,3 +1,4 @@
++import { useColumnShown } from '../columns/columns';
+ import { useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+@@ -35,9 +36,10 @@ export function patronShares(count: number): bigint[] {
+ }
+ 
+ function PatronsHead() {
++  const showPatrons = useColumnShown('patrons');
+   return (
+     <>
+-      <th>Patrons</th>
++      {showPatrons && <th>Patrons</th>}
+       <th>Backing</th>
+     </>
+   );
+@@ -49,6 +51,8 @@ function PatronsHead() {
+ // even: a patron's figure is their SETTLED claims dated within the 90 days up to and including the sheet's today, each
+ // at its frozen figure (skipping one that is n/a); 0.00 with none.
+ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number }) {
++  const showPatrons = useColumnShown('patrons');
++  const showBacking = useColumnShown('backing');
+   const fig = useFigures();
+   const qc = useQueryClient();
+   const people = usePeople(sheet);
+@@ -90,9 +94,9 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
+ 
+   return (
+     <>
+-      <td data-testid="person-patrons">{named.map((n) => `${n.name} ${format(n.share)}`).join(', ')}</td>
++      {showPatrons && <td data-testid="person-patrons">{named.map((n) => `${n.name} ${format(n.share)}`).join(', ')}</td>}
+       <td>
+-        <span data-testid="person-backing">{fig(format(backing))}</span>{' '}
++        {showBacking && <><span data-testid="person-backing">{fig(format(backing))}</span>{' '}</>}
+         <select
+           data-testid="person-patron-select"
+           value={chosen}
+diff --git a/src/main/frontend/features/people/retire.slot.tsx b/src/main/frontend/features/people/retire.slot.tsx
+index 9c130377..2be8ee9f 100644
+--- a/src/main/frontend/features/people/retire.slot.tsx
++++ b/src/main/frontend/features/people/retire.slot.tsx
+@@ -1,3 +1,4 @@
++import { useColumnShown } from '../columns/columns';
+ import { useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+@@ -36,6 +37,7 @@ function RetiredHead() {
+ // today). A person with a retirement date counts as retired at once, whatever the date. A retired person can be
+ // unretired on the sheet's today: the retirement is then kept on the row as a past one, "<from> to <today>".
+ function PersonRetired({ sheet, personId }: { sheet: string; personId: number }) {
++  const showRetired = useColumnShown('retired');
+   const qc = useQueryClient();
+   const people = usePeople(sheet);
+   const person = people.data?.find((p) => p.id === personId);
+@@ -69,7 +71,7 @@ function PersonRetired({ sheet, personId }: { sheet: string; personId: number })
+ 
+   return (
+     <td>
+-      <span data-testid="person-retired">{retiredFrom !== null ? 'yes' : 'no'}</span>{' '}
++      {showRetired && <><span data-testid="person-retired">{retiredFrom !== null ? 'yes' : 'no'}</span>{' '}</>}
+       <span data-testid="person-retired-from">{retiredFrom ?? ''}</span>{' '}
+       <input
+         data-testid="person-retire-date"
+diff --git a/src/main/frontend/features/rates/due.slot.tsx b/src/main/frontend/features/rates/due.slot.tsx
+index 86a9c41f..a767035a 100644
+--- a/src/main/frontend/features/rates/due.slot.tsx
++++ b/src/main/frontend/features/rates/due.slot.tsx
+@@ -1,3 +1,4 @@
++import { useColumnShown } from '../columns/columns';
+ import { HomePage } from '../../slots/defs/homePage';
+ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+ import { counts, useClaims, type Claim } from '../claims/claims';
+@@ -80,11 +81,13 @@ export function usePersonDues(sheet: string): Map<number, bigint | undefined> {
+ }
+ 
+ function DueHead() {
++  if (!useColumnShown('due-total')) return null;
+   return <th>Due</th>;
+ }
+ 
+ // A person's due-total: the sum of their claims' due figures; n/a when their grade has no rate on the sheet's today and no settled figure.
+ function PersonDue({ sheet, personId }: { sheet: string; personId: number }) {
++  const shown = useColumnShown('due-total');
+   const fig = useFigures();
+   const people = usePeople(sheet);
+   const claims = useClaims(sheet);
+@@ -95,15 +98,18 @@ function PersonDue({ sheet, personId }: { sheet: string; personId: number }) {
+   const late = useLate(sheet);
+   const cap = useCap(sheet);
+   const due = person && personDue(person, claims.data ?? [], rates.data, today, floor, late, cap);
++  if (!shown) return null;
+   return <td data-testid="person-due-total">{due === undefined ? NA : fig(format(due))}</td>;
+ }
+ 
+ function ExcessHead() {
++  if (!useColumnShown('excess')) return null;
+   return <th>Excess</th>;
+ }
+ 
+ // A person's excess: how far the sum of their figures is above the sheet's cap; 0.00 when not above it (or no cap).
+ function PersonExcess({ sheet, personId }: { sheet: string; personId: number }) {
++  const shown = useColumnShown('excess');
+   const fig = useFigures();
+   const people = usePeople(sheet);
+   const claims = useClaims(sheet);
+@@ -114,6 +120,7 @@ function PersonExcess({ sheet, personId }: { sheet: string; personId: number })
+   const late = useLate(sheet);
+   const cap = useCap(sheet);
+   const excess = person ? personExcess(person, claims.data ?? [], rates.data, today, floor, late, cap) : 0n;
++  if (!shown) return null;
+   return <td data-testid="person-excess">{fig(format(excess))}</td>;
+ }
+ 
+diff --git a/src/main/frontend/features/session/session.ts b/src/main/frontend/features/session/session.ts
+index ac6d8c76..2f2f7a77 100644
+--- a/src/main/frontend/features/session/session.ts
++++ b/src/main/frontend/features/session/session.ts
+@@ -1,7 +1,7 @@
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ 
+-export type Session = { user: string | null; locale?: string };
++export type Session = { user: string | null; locale?: string; hiddenColumns?: string[] };
+ 
+ export const sessionKey = ['session'] as const;
+ 
+diff --git a/src/main/frontend/features/statements/statement.slot.tsx b/src/main/frontend/features/statements/statement.slot.tsx
+index b9bc0a15..9b6bbf78 100644
+--- a/src/main/frontend/features/statements/statement.slot.tsx
++++ b/src/main/frontend/features/statements/statement.slot.tsx
+@@ -1,3 +1,4 @@
++import { useColumnShown } from '../columns/columns';
+ import { useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { deleteJson, postJson } from '../../api/http';
+@@ -17,6 +18,9 @@ function StatementHead() {
+ // one — binding their counted claims to the figures they have now, or (a date given beside it, on or before the sheet's
+ // today) to the figures they had at the end of that date.
+ function PersonStatement({ sheet, personId }: { sheet: string; personId: number }) {
++  const showCount = useColumnShown('statement-count');
++  const showStated = useColumnShown('stated-total');
++  const showDate = useColumnShown('statement-date');
+   const fig = useFigures();
+   const qc = useQueryClient();
+   const statements = useStatements(sheet);
+@@ -53,9 +57,9 @@ function PersonStatement({ sheet, personId }: { sheet: string; personId: number
+ 
+   return (
+     <td>
+-      <span data-testid="person-statement-count">{mine.length}</span>{' '}
+-      <span data-testid="person-stated-total">{last ? fig(last.dueTotal ?? NA) : ''}</span>{' '}
+-      <span data-testid="person-statement-date">{last?.date ?? ''}</span>{' '}
++      {showCount && <><span data-testid="person-statement-count">{mine.length}</span>{' '}</>}
++      {showStated && <><span data-testid="person-stated-total">{last ? fig(last.dueTotal ?? NA) : ''}</span>{' '}</>}
++      {showDate && <><span data-testid="person-statement-date">{last?.date ?? ''}</span>{' '}</>}
+       <input
+         type="date"
+         aria-label="Statement as of"
+diff --git a/src/main/java/net/officefloor/hq/app/session/SessionController.java b/src/main/java/net/officefloor/hq/app/session/SessionController.java
+index 710defb9..6b95c736 100644
+--- a/src/main/java/net/officefloor/hq/app/session/SessionController.java
++++ b/src/main/java/net/officefloor/hq/app/session/SessionController.java
+@@ -6,6 +6,10 @@ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+ import jakarta.validation.constraints.Pattern;
+ import jakarta.validation.constraints.Size;
++import java.util.List;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.server.ResponseStatusException;
+ import org.springframework.web.bind.annotation.DeleteMapping;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PostMapping;
+@@ -25,18 +29,33 @@ public class SessionController {
+     public record SignIn(@NotBlank @Size(max = 200) String name) {}
+ 
+     /** Who is signed in, and the locale the screen shows them figures in. */
+-    public record SessionView(String user, String locale) {}
++    public record SessionView(String user, String locale, List<String> hiddenColumns) {}
++
++    public record ColumnForm(@NotNull Boolean shown) {}
+ 
+     public record LocaleForm(@NotNull @Pattern(regexp = "en|de") String locale) {}
+ 
+     private final UserLocaleService locales;
++    private final UserColumnsService columns;
+ 
+-    public SessionController(UserLocaleService locales) {
++    public SessionController(UserLocaleService locales, UserColumnsService columns) {
+         this.locales = locales;
++        this.columns = columns;
+     }
+ 
+     private SessionView view(String user) {
+-        return new SessionView(user, locales.of(user));
++        return new SessionView(user, locales.of(user), columns.hidden(user));
++    }
++
++    /** Switch one people-list column on or off on the signed-in user's screen (saved per user; display only, no audit record). */
++    @PutMapping("/columns/{column}")
++    public SessionView setColumn(@PathVariable String column, @Valid @RequestBody ColumnForm body, HttpSession session) {
++        String user = CurrentUser.require(session);
++        if (!UserColumnsService.COLUMNS.contains(column)) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "no such column");
++        }
++        columns.set(user, column, body.shown());
++        return view(user);
+     }
+ 
+     @GetMapping
+diff --git a/src/main/java/net/officefloor/hq/app/session/UserColumnsService.java b/src/main/java/net/officefloor/hq/app/session/UserColumnsService.java
+new file mode 100644
+index 00000000..ae23d566
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/session/UserColumnsService.java
+@@ -0,0 +1,40 @@
++package net.officefloor.hq.app.session;
++
++import java.util.List;
++import java.util.Set;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/** Which people-list columns each user's screen shows, saved per user (not per sheet). Display only: no audit record. */
++@Service
++public class UserColumnsService {
++
++    /** The columns a user can switch off. */
++    public static final Set<String> COLUMNS = Set.of("claimed", "due-total", "excess", "statement-count", "stated-total",
++            "statement-date", "overdue-count", "overdue-total", "patrons", "backing", "hold", "retired", "terms",
++            "contact", "aliases");
++
++    private final UserHiddenColumnRepository repository;
++
++    public UserColumnsService(UserHiddenColumnRepository repository) {
++        this.repository = repository;
++    }
++
++    /** The columns the user has switched off; none unless they chose some. */
++    @Transactional(readOnly = true)
++    public List<String> hidden(String user) {
++        if (user == null) return List.of();
++        return repository.findByUserOrderByColumn(user).stream().map(UserHiddenColumn::getColumn).toList();
++    }
++
++    /** Switch one column on or off for the user. */
++    @Transactional
++    public void set(String user, String column, boolean shown) {
++        UserHiddenColumn.Key key = new UserHiddenColumn.Key(user, column);
++        if (shown) {
++            repository.deleteById(key);
++        } else if (!repository.existsById(key)) {
++            repository.save(new UserHiddenColumn(user, column));
++        }
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/session/UserHiddenColumn.java b/src/main/java/net/officefloor/hq/app/session/UserHiddenColumn.java
+new file mode 100644
+index 00000000..cd8c1c1b
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/session/UserHiddenColumn.java
+@@ -0,0 +1,54 @@
++package net.officefloor.hq.app.session;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.IdClass;
++import jakarta.persistence.Table;
++import java.io.Serializable;
++import java.util.Objects;
++
++/** A people-list column a user has switched off on their screen. */
++@Entity
++@Table(name = "user_hidden_column")
++@IdClass(UserHiddenColumn.Key.class)
++public class UserHiddenColumn {
++
++    public static class Key implements Serializable {
++        private String user;
++        private String column;
++
++        protected Key() {}
++
++        public Key(String user, String column) {
++            this.user = user;
++            this.column = column;
++        }
++
++        @Override
++        public boolean equals(Object o) {
++            return o instanceof Key k && Objects.equals(user, k.user) && Objects.equals(column, k.column);
++        }
++
++        @Override
++        public int hashCode() { return Objects.hash(user, column); }
++    }
++
++    @Id
++    @Column(name = "user_name", nullable = false)
++    private String user;
++
++    @Id
++    @Column(name = "column_key", nullable = false)
++    private String column;
++
++    protected UserHiddenColumn() {}
++
++    public UserHiddenColumn(String user, String column) {
++        this.user = user;
++        this.column = column;
++    }
++
++    public String getUser() { return user; }
++    public String getColumn() { return column; }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/session/UserHiddenColumnRepository.java b/src/main/java/net/officefloor/hq/app/session/UserHiddenColumnRepository.java
+new file mode 100644
+index 00000000..a5865a0e
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/session/UserHiddenColumnRepository.java
+@@ -0,0 +1,8 @@
++package net.officefloor.hq.app.session;
++
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface UserHiddenColumnRepository extends JpaRepository<UserHiddenColumn, UserHiddenColumn.Key> {
++    List<UserHiddenColumn> findByUserOrderByColumn(String user);
++}
+diff --git a/src/main/resources/db/migration/V78__user_hidden_column.sql b/src/main/resources/db/migration/V78__user_hidden_column.sql
+new file mode 100644
+index 00000000..c7443007
+--- /dev/null
++++ b/src/main/resources/db/migration/V78__user_hidden_column.sql
+@@ -0,0 +1,6 @@
++-- The people-list columns each signed-in user has switched off on their screen (display only); every column shows unless listed.
++CREATE TABLE user_hidden_column (
++    user_name  VARCHAR(200) NOT NULL,
++    column_key VARCHAR(40)  NOT NULL,
++    PRIMARY KEY (user_name, column_key)
++);
