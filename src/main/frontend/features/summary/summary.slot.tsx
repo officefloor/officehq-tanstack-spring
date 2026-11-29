@@ -5,7 +5,7 @@ import { GRADES, gradeOn, isRetired, usePeople } from '../people/people';
 import { periodDueTotal, usePeriods } from '../periods/periods';
 import { format, hundredths, useRates } from '../rates/rates';
 import { personDue } from '../rates/due.slot';
-import { useCap, useFloor, useLate } from '../settings/settings';
+import { isReviewLate, useCap, useFloor, useLate, useReviewSla } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 import { useFigures } from '../locale/locale';
 
@@ -25,6 +25,7 @@ function Summary({ sheet }: { sheet: string }) {
   const floor = useFloor(sheet);
   const late = useLate(sheet);
   const cap = useCap(sheet);
+  const reviewSla = useReviewSla(sheet);
   const voidReasons = useVoidReasons(sheet).data ?? [];
   const allClaims = claims.data ?? [];
   const unretired = (people.data ?? []).filter((p) => !isRetired(p));
@@ -105,6 +106,12 @@ function Summary({ sheet }: { sheet: string }) {
           ))}
         </tbody>
       </table>
+      <p>
+        Late in review:{' '}
+        <span data-testid="summary-review-late-count">
+          {allClaims.filter((c) => isReviewLate(c, reviewSla, today)).length}
+        </span>
+      </p>
       <table data-testid="summary-void-reasons">
         <thead>
           <tr>

@@ -121,6 +121,10 @@ public class Setting {
      *  days before the sheet's today escalates it (once per claim ever); blank: off. Not dated. */
     public static final String ESCALATE_AFTER = "escalate-after";
 
+    /** The review SLA: a whole number of days; a REVIEW claim whose review day plus this many days is before the
+     *  sheet's today is review-late; blank: none. Not dated. */
+    public static final String REVIEW_SLA = "review-sla";
+
     /** The fiscal year start month: a month number 1 to 12; a fiscal year runs twelve months from the first day of
      *  that month, named FY&lt;yyyy&gt; by the calendar year its first day falls in. Never blank. Not dated. */
     public static final String FISCAL_START_MONTH = "fiscal-start-month";

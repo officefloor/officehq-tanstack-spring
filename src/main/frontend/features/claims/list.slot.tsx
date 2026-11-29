@@ -8,7 +8,7 @@ import { CLAIM_AMOUNT, claimsKey, tagsKey, useClaims, useVoidReasons, type Claim
 import { gradesOf, usePeople } from '../people/people';
 import { NA, claimDue, format, useRates } from '../rates/rates';
 import { useSession } from '../session/session';
-import { useDelegations, useFloor, useLate, useRoles } from '../settings/settings';
+import { isReviewLate, useDelegations, useFloor, useLate, useReviewSla, useRoles } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 import { periodOf, usePeriods } from '../periods/periods';
 import { useTemplates } from './templates';
@@ -99,6 +99,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   };
   const delegations = useDelegations(sheet);
   const today = useSheetToday(sheet);
+  const reviewSla = useReviewSla(sheet);
   // a viewer acts as a steward while a delegation to them covers the sheet's today
   const delegated = today !== undefined
     && (delegations.data ?? []).some((d) => d.user === me && d.from <= today && today <= d.to);
@@ -371,6 +372,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             split from <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
             proofs <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
             late entry <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
+            review late <span data-testid="claim-review-late">{isReviewLate(c, reviewSla, today) ? 'yes' : 'no'}</span>{' '}
             reminded <span data-testid="claim-reminded">{c.remindedOn ?? ''}</span>{' '}
             <button
               type="button"

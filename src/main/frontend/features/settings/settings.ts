@@ -31,7 +31,7 @@ export type RoleRow = { user: string; role: string };
 /** The permission matrix: for each action, the roles that may take it (blank: the standing rule). */
 export const PERM_KEYS = ['perm-open', 'perm-settle', 'perm-void', 'perm-reassign', 'perm-close', 'perm-reopen'] as const;
 
-export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'review-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct', 'rounding', 'policy-date', 'period-numbering-from', 'grace-days', 'escalate-after', 'entry-date', 'fiscal-start-month', 'parent', ...PERM_KEYS] as const;
+export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'review-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct', 'rounding', 'policy-date', 'period-numbering-from', 'grace-days', 'escalate-after', 'review-sla', 'entry-date', 'fiscal-start-month', 'parent', ...PERM_KEYS] as const;
 
 /** A permission the form accepts: blank (the standing rule) or a comma separated list of roles. */
 export const PERM = /^(\s*(clerk|steward)\s*(,\s*(clerk|steward)\s*)*)?$/;
@@ -164,6 +164,24 @@ export const GRACE_DAYS = /^(\d{1,4})?$/;
 
 /** An escalation gap the form accepts: blank (off) or a whole number of days. */
 export const ESCALATE_AFTER = /^(\d{1,4})?$/;
+
+/** A review SLA the form accepts: blank (none) or a whole number of days. */
+export const REVIEW_SLA = /^(\d{1,4})?$/;
+
+/** The sheet's review SLA in days; undefined when blank (none). */
+export function useReviewSla(sheet: string): number | undefined {
+  const v = useSettings(sheet).data?.values['review-sla'];
+  return v == null || v === '' ? undefined : Number(v);
+}
+
+/** Whether a claim is review-late: REVIEW, and its review day plus the SLA days is before the sheet's today. */
+export function isReviewLate(c: { status: string; reviewOn: string | null }, sla: number | undefined,
+                             today: string | undefined): boolean {
+  if (c.status !== 'REVIEW' || sla === undefined || today === undefined || c.reviewOn == null) return false;
+  const d = new Date(c.reviewOn + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + sla);
+  return d.toISOString().slice(0, 10) < today;
+}
 
 /** What a claim's live figures are worked from: the sheet's late percent (in force on the claim's date), terms and today (for its late charge), and its
  *  policy date (blank: the sheet's today), which decides how each claim rounds. */

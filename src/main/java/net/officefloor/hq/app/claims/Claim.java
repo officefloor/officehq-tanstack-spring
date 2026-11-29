@@ -102,6 +102,10 @@ public class Claim {
     @Column(name = "reminded_on")
     private LocalDate remindedOn;
 
+    /** The day (the sheet's today then) the claim last went to REVIEW; null when never in review. */
+    @Column(name = "review_on")
+    private LocalDate reviewOn;
+
     /** Whether the claim has ever been escalated (a reminder at least the escalation gap after the one before). */
     @Column(name = "escalated", nullable = false)
     private boolean escalated;
@@ -189,6 +193,8 @@ public class Claim {
     public int getProofs() { return proofs; }
     public LocalDate getRemindedOn() { return remindedOn; }
     public void setRemindedOn(LocalDate remindedOn) { this.remindedOn = remindedOn; }
+    public LocalDate getReviewOn() { return reviewOn; }
+    public void setReviewOn(LocalDate reviewOn) { this.reviewOn = reviewOn; }
     public boolean isEscalated() { return escalated; }
     public void setEscalated(boolean escalated) { this.escalated = escalated; }
     public boolean isLateEntry() { return lateEntry; }

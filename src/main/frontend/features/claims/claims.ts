@@ -71,6 +71,8 @@ export type Claim = {
   comments: string[];
   /** Its lines, oldest first, as `<label> <qty> x <unit>`; with lines, its amount is their quantities times unit amounts, added up. */
   lines: string[];
+  /** The day (the sheet's today then) it last went to REVIEW; null when never in review. */
+  reviewOn: string | null;
   /** The bulk settle batch that settled it (to SETTLED or PENDING); null when settled one at a time, or never. */
   settleBatch: number | null;
   /** Its place in the order claims are added and forward-only rates saved: a forward-only rate applies to it only when

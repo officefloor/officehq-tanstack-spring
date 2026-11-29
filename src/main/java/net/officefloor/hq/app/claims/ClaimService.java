@@ -234,6 +234,7 @@ public class ClaimService {
         // a claim above the review threshold in force on its date goes to REVIEW, unnumbered, until a steward reviews it
         if (next == ClaimStatus.OPEN && aboveReview(sheetId, claim)) {
             claim.setOpenedBy(user);
+            claim.setReviewOn(sheets.today(sheetId));
             next = ClaimStatus.REVIEW;
         }
         Rollup.Snapshot before = rollup.snapshot(sheetId);
