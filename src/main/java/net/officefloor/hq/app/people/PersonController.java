@@ -53,7 +53,7 @@ public class PersonController {
                             g.getFromDate() == null ? null : g.getFromDate().toString(), g.getGrade())).toList(),
                     p.getHolds().stream().map(h -> new HoldView(
                             h.getFromDate() == null ? null : h.getFromDate().toString(),
-                            h.getToDate() == null ? null : h.getToDate().toString())).toList(), watched, p.getTerms(),
+                            h.getToDate() == null ? null : h.getToDate().toString())).toList(), watched, p.termsOn(today),
                     p.retiredOn(today), p.getContact(), aliases, clashing, p.getOriginSheet(),
                     p.getRetirements().stream().map(r -> new RetirementView(
                             r.getFromDate().toString(), r.getToDate().toString())).toList(), p.getTags(),
@@ -84,10 +84,11 @@ public class PersonController {
 
     /** An add or a save; a save carries the version of the person its editor loaded, and records the grade from
      *  {@code gradeFrom} (blank: the sheet's today). An add's grade applies from the beginning of time.
-     *  {@code terms}: the person's own terms in days, blank for none. */
+     *  {@code terms}: the person's own terms in days, blank for none, recorded from {@code termsFrom} (blank: from the
+     *  beginning of time). */
     public record PersonForm(@NotBlank @Size(max = 200) String name, @NotNull Grade grade, Long version,
                              @Size(max = 20) String gradeFrom, @Size(max = 20) String terms,
-                             @Size(max = 200) String contact, @Size(max = 1000) String tags) {}
+                             @Size(max = 20) String termsFrom, @Size(max = 200) String contact, @Size(max = 1000) String tags) {}
 
     private static final String ID = "[A-Za-z0-9._-]{1,200}";
 
@@ -197,7 +198,7 @@ public class PersonController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "version required");
         }
         return view(sheet, user, service.update(sheet, user, id, body.version(), body.name(), body.grade(),
-                body.gradeFrom(), body.terms(), body.contact(), body.tags()));
+                body.gradeFrom(), body.terms(), body.termsFrom(), body.contact(), body.tags()));
     }
 
     /** The grade chosen on a person's row. */

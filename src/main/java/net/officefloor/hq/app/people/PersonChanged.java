@@ -13,11 +13,12 @@ public record PersonChanged(String event, String sheetId, String user, String fi
     }
 
     /** {@code grade}: the grade in force on the sheet's today after the save; {@code termsChanged}: the save changed
-     *  the person's own terms (shown, empty when cleared); {@code contactChanged}: the save changed the person's
+     *  the person's own terms ({@code terms}: those in force on the sheet's today, shown, empty when none); {@code contactChanged}: the save changed the person's
      *  contact (shown, empty when cleared). */
-    static PersonChanged edited(String user, Person p, Grade grade, boolean termsChanged, boolean contactChanged) {
+    static PersonChanged edited(String user, Person p, Grade grade, Integer terms, boolean termsChanged,
+                                boolean contactChanged) {
         return new PersonChanged("PERSON_EDITED", p.getSheetId(), user, nameAndGrade(p, grade)
-                + (termsChanged ? " terms=" + (p.getTerms() == null ? "" : p.getTerms()) : "")
+                + (termsChanged ? " terms=" + (terms == null ? "" : terms) : "")
                 + (contactChanged ? " contact=" + (p.getContact() == null ? "" : p.getContact()) : ""));
     }
 

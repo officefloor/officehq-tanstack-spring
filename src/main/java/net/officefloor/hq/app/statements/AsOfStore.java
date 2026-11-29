@@ -74,6 +74,9 @@ public class AsOfStore {
         jdbc.update("insert into asof_person_grade (mark_id, person_id, from_date, grade) select ?, g.person_id,"
                 + " g.from_date, g.grade from person_grade g join person p on p.id = g.person_id where p.sheet_id = ?",
                 mark, sheetId);
+        jdbc.update("insert into asof_person_terms (mark_id, person_id, from_date, terms) select ?, t.person_id,"
+                + " t.from_date, t.terms from person_terms t join person p on p.id = t.person_id where p.sheet_id = ?",
+                mark, sheetId);
         jdbc.update("insert into asof_person_hold (mark_id, person_id, from_date, to_date) select ?, h.person_id,"
                 + " h.from_date, h.to_date from person_hold h join person p on p.id = h.person_id where p.sheet_id = ?",
                 mark, sheetId);
@@ -115,6 +118,11 @@ public class AsOfStore {
                         p.setTerms(rs.wasNull() ? null : terms);
                         people.put(id, p);
                     }, mark);
+            jdbc.query("select person_id, from_date, terms from asof_person_terms where mark_id = ?", rs -> {
+                Person p = people.get(rs.getLong(1));
+                int terms = rs.getInt(3);
+                if (p != null) p.termsFrom(toDate(rs.getDate(2)), rs.wasNull() ? null : terms);
+            }, mark);
             jdbc.query("select person_id, from_date, to_date from asof_person_hold where mark_id = ?", rs -> {
                 Person p = people.get(rs.getLong(1));
                 if (p != null) p.hold(toDate(rs.getDate(2)), toDate(rs.getDate(3)));

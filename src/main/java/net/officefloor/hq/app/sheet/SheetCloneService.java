@@ -115,6 +115,7 @@ public class SheetCloneService {
         });
         String ofSheet = "person_id in (select id from person where sheet_id = ?)";
         copyRows("person_grade", ofSheet, from, r -> mapId(r, "PERSON_ID", people));
+        copyRows("person_terms", ofSheet, from, r -> mapId(r, "PERSON_ID", people));
         copyRows("person_hold", ofSheet, from, r -> mapId(r, "PERSON_ID", people));
         copyRows("person_retirement", ofSheet, from, r -> mapId(r, "PERSON_ID", people));
         copyRows("person_alias", "sheet_id = ?", from, r -> {

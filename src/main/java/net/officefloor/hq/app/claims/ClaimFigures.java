@@ -122,10 +122,11 @@ public class ClaimFigures {
         return terms(sheetId, on);
     }
 
-    /** The terms in days of a claim of the person dated {@code on}: the person's own terms, else their grade's terms in
+    /** The terms in days of a claim of the person dated {@code on}: the person's own terms in force then, else their grade's terms in
      *  force then, else the sheet's terms then. */
     public int terms(String sheetId, net.officefloor.hq.app.people.Person person, LocalDate on) {
-        if (person.getTerms() != null) return person.getTerms();
+        Integer own = person.termsOn(on);
+        if (own != null) return own;
         return terms(sheetId, person.gradeOn(on), on);
     }
 

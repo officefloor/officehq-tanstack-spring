@@ -79,7 +79,7 @@ public class ImportPeopleService {
                 // only when the line gives them
                 Person current = people.findById(sheetId, p.getId());
                 String terms = l.terms() != null ? l.terms()
-                        : current.getTerms() == null ? null : String.valueOf(current.getTerms());
+                        : PersonService.termsText(current.getTerms());
                 String contact = l.contact() != null ? l.contact() : current.getContact();
                 people.update(sheetId, user, current.getId(), current.getVersion(), current.getName(), l.grade(),
                         null, terms, contact);

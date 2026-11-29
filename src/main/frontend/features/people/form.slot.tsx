@@ -21,6 +21,8 @@ function PersonForm({ sheet }: { sheet: string }) {
   const [gradeFrom, setGradeFrom] = useState('');
   // the person's own terms in days; blank: none
   const [terms, setTerms] = useState('');
+  // the date saved terms apply from; blank: from the beginning of time
+  const [termsFrom, setTermsFrom] = useState('');
   // the person's contact; blank: none
   const [contact, setContact] = useState('');
   // the person's tags, comma separated; blank: none
@@ -33,6 +35,7 @@ function PersonForm({ sheet }: { sheet: string }) {
       setName(editingPerson.name);
       setGrade(editingPerson.grade);
       setGradeFrom('');
+        setTermsFrom('');
       setTerms(editingPerson.terms === null || editingPerson.terms === undefined ? '' : String(editingPerson.terms));
       setContact(editingPerson.contact ?? '');
       setTags((editingPerson.tags ?? []).join(', '));
@@ -50,7 +53,7 @@ function PersonForm({ sheet }: { sheet: string }) {
   const base = `/api/sheets/${encodeURIComponent(sheet)}/people`;
   const submitOnce = useSubmitOnce();
   const save = useMutation({
-    mutationFn: (body: { name: string; grade: Grade; version?: number; gradeFrom?: string; terms: string; contact: string; tags: string }) => {
+    mutationFn: (body: { name: string; grade: Grade; version?: number; gradeFrom?: string; terms: string; termsFrom?: string; contact: string; tags: string }) => {
       if (body.name.trim() === '') return Promise.reject(new Error('name required'));
       return editingPerson
         ? putJson<Person>(`${base}/${editingPerson.id}`, body)
@@ -63,6 +66,7 @@ function PersonForm({ sheet }: { sheet: string }) {
         setName('');
         setGrade('A');
         setGradeFrom('');
+        setTermsFrom('');
         setTerms('');
         setContact('');
     setTags('');
@@ -94,6 +98,7 @@ function PersonForm({ sheet }: { sheet: string }) {
       setName('');
       setGrade('A');
       setGradeFrom('');
+        setTermsFrom('');
       setTerms('');
       setContact('');
     setTags('');
@@ -121,6 +126,7 @@ function PersonForm({ sheet }: { sheet: string }) {
         setName(open.name);
         setGrade(open.grade);
         setGradeFrom('');
+        setTermsFrom('');
         setTerms(open.terms === null || open.terms === undefined ? '' : String(open.terms));
         setContact(open.contact ?? '');
         setTags((open.tags ?? []).join(', '));
@@ -135,6 +141,7 @@ function PersonForm({ sheet }: { sheet: string }) {
     setName('');
     setGrade('A');
     setGradeFrom('');
+        setTermsFrom('');
     setTerms('');
     setContact('');
     setTags('');
@@ -149,7 +156,7 @@ function PersonForm({ sheet }: { sheet: string }) {
         e.preventDefault();
         submitOnce(() => {
           save.reset();
-          return save.mutateAsync(editingPerson ? { name, grade, version, gradeFrom, terms, contact, tags } : { name, grade, terms, contact, tags });
+          return save.mutateAsync(editingPerson ? { name, grade, version, gradeFrom, terms, termsFrom, contact, tags } : { name, grade, terms, contact, tags });
         });
       }}
     >
@@ -202,6 +209,18 @@ function PersonForm({ sheet }: { sheet: string }) {
           value={terms}
           onChange={(e) => {
             setTerms(e.target.value);
+            save.reset();
+          }}
+        />
+      </label>{' '}
+      <label>
+        Terms from{' '}
+        <input
+          data-testid="person-form-terms-from"
+          type="date"
+          value={termsFrom}
+          onChange={(e) => {
+            setTermsFrom(e.target.value);
             save.reset();
           }}
         />

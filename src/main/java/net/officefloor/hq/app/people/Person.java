@@ -63,6 +63,12 @@ public class Person {
     @Column(name = "terms")
     private Integer terms;
 
+    /** The person's own terms recorded from a from-date, each in force until the next; before the first, {@link #terms}. */
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @JoinColumn(name = "person_id", nullable = false)
+    @OrderBy("fromDate")
+    private Set<PersonTerms> datedTerms = new LinkedHashSet<>();
+
     /** The person's contact, trimmed and lower-cased; null: none. */
     @Column(name = "contact")
     private String contact;
@@ -148,6 +154,30 @@ public class Person {
     /** The person's own terms in days; null: none. */
     public Integer getTerms() { return terms; }
     public void setTerms(Integer terms) { this.terms = terms; }
+    /** The person's own terms recorded from a from-date. */
+    public List<PersonTerms> getDatedTerms() { return List.copyOf(datedTerms); }
+    /** The person's own terms in force on {@code date}: those recorded with the latest from-date on or before it, else
+     *  their undated terms; null: none (their grade's terms, or the sheet's, apply). */
+    public Integer termsOn(LocalDate date) {
+        PersonTerms latest = datedTerms.stream()
+                .filter(t -> !t.getFromDate().isAfter(date))
+                .max(Comparator.comparing(PersonTerms::getFromDate))
+                .orElse(null);
+        return latest == null ? terms : latest.getTerms();
+    }
+    /** Record the terms (null: none) from {@code from}, replacing any recorded from that same date. Whether it changed
+     *  anything. */
+    public boolean termsFrom(LocalDate from, Integer days) {
+        for (PersonTerms t : datedTerms) {
+            if (t.getFromDate().equals(from)) {
+                if (java.util.Objects.equals(t.getTerms(), days)) return false;
+                t.setTerms(days);
+                return true;
+            }
+        }
+        datedTerms.add(new PersonTerms(from, days));
+        return true;
+    }
     /** The person's contact; null: none. */
     public String getContact() { return contact; }
     /** The sheet the person was transferred from; null: they were not transferred here. */

@@ -262,7 +262,19 @@ public class PersonService {
     @Transactional
     public Person update(String sheetId, String user, long id, long version, String name, Grade grade, String from,
                          String terms, String contact, String tags) {
+        return update(sheetId, user, id, version, name, grade, from, terms, null, contact, tags);
+    }
+
+    /** {@link #update}, with the date the terms are recorded from: {@code termsFrom} set records {@code terms} (blank:
+     *  none) from that date, keeping those already recorded (replacing any from that same date); blank records them
+     *  from the beginning of time, as before, except terms left as the row showed them (those in force on the sheet's
+     *  today), which record nothing. */
+    @Transactional
+    public Person update(String sheetId, String user, long id, long version, String name, Grade grade, String from,
+                         String terms, String termsFrom, String contact, String tags) {
         Integer days = termsOf(terms);
+        boolean termsDated = termsFrom != null && !termsFrom.isBlank();
+        LocalDate termsOn = termsDated ? parseDate(termsFrom) : null;
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         Rollup.Snapshot before = rollup.snapshot(sheetId);
@@ -279,8 +291,15 @@ public class PersonService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "an alias clashes on the sheet's tree");
             }
         }
-        boolean termsChanged = !java.util.Objects.equals(person.getTerms(), days);
-        person.setTerms(days);
+        boolean termsChanged;
+        if (termsDated) {
+            termsChanged = person.termsFrom(termsOn, days);
+        } else if (java.util.Objects.equals(person.termsOn(today), days)) {
+            termsChanged = false;
+        } else {
+            termsChanged = !java.util.Objects.equals(person.getTerms(), days);
+            person.setTerms(days);
+        }
         String contactKey = uniqueContact(sheetId, contact, id);
         boolean contactChanged = !java.util.Objects.equals(person.getContact(), contactKey);
         person.setContact(contactKey);
@@ -290,7 +309,7 @@ public class PersonService {
         }
         Person saved = people.saveAndFlush(person);
         remember(sheetId, saved.getTags());
-        events.publishEvent(PersonChanged.edited(user, saved, saved.gradeOn(today), termsChanged,
+        events.publishEvent(PersonChanged.edited(user, saved, saved.gradeOn(today), saved.termsOn(today), termsChanged,
                 contactChanged));
         rollup.audit(sheetId, user, before);
         return saved;
@@ -303,7 +322,7 @@ public class PersonService {
         Person p = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         return update(sheetId, user, p.getId(), p.getVersion(), p.getName(), grade, null,
-                p.getTerms() == null ? null : String.valueOf(p.getTerms()), p.getContact());
+                termsText(p.termsOn(sheets.today(sheetId))), p.getContact());
     }
 
     /** Give the selected people {@code grade} from {@code from} (blank: the sheet's today), each in list order exactly
@@ -319,7 +338,7 @@ public class PersonService {
         }
         for (Person p : chosen) {
             update(sheetId, user, p.getId(), p.getVersion(), p.getName(), grade, from,
-                    p.getTerms() == null ? null : String.valueOf(p.getTerms()), p.getContact());
+                    termsText(p.termsOn(sheets.today(sheetId))), p.getContact());
         }
         return chosen.size();
     }
@@ -490,6 +509,9 @@ public class PersonService {
         rollup.audit(sheetId, user, before);
         return into;
     }
+
+    /** Terms as the person form shows them: blank for none. */
+    static String termsText(Integer days) { return days == null ? null : String.valueOf(days); }
 
     /** A person's own terms: a whole number of days, or blank for none. */
     private static Integer termsOf(String text) {

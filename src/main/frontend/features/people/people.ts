@@ -32,7 +32,7 @@ export type Person = {
   patronIds: number[];
   /** Whether the signed-in user watches the person. */
   watched: boolean;
-  /** The person's own terms in days; null: none (their grade's terms, or the sheet's, apply). */
+  /** The person's own terms in days in force on the sheet's today; null: none (their grade's terms, or the sheet's, apply). */
   terms: number | null;
   /** Whether the person's retirement date is reached on the sheet's today: their OPEN and PENDING claims then count
    *  in no live total, as a hold's would. */
