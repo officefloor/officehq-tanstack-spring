@@ -143,10 +143,12 @@ function SettingsPanel({ sheet }: { sheet: string }) {
       }
       return { saved, parent: changes.some(([k]) => k === 'parent') };
     },
-    onSuccess: async ({ saved, parent }) => {
-      setFields(EMPTY);
-      setFroms(NO_FROM);
-      setTouched(new Set());
+    onSuccess: async ({ saved, parent }, changes) => {
+      // only the settings this save sent are cleared: a field visited while it was in flight stays to be saved next
+      const sent = new Set(changes.map(([k]) => k));
+      setFields((f) => ({ ...f, ...Object.fromEntries([...sent].map((k) => [k, EMPTY[k]])) }));
+      setFroms((f) => ({ ...f, ...Object.fromEntries([...sent].filter((k) => k in NO_FROM).map((k) => [k, NO_FROM[k as DatedKey]])) }));
+      setTouched((t) => new Set([...t].filter((k) => !sent.has(k))));
       // the last save answers with every setting as stored, so it is shown as is (no re-read that would leave the
       // sheet half-loaded just as the new value shows)
       // (a screen set to a preview date re-reads them, with it)
