@@ -8,5 +8,7 @@ public interface PlanClaimRepository extends JpaRepository<PlanClaim, Long> {
 
     List<PlanClaim> findByPlanIdIn(List<Long> planIds);
 
+    List<PlanClaim> findByPlanId(long planId);
+
     boolean existsByPlanIdAndOnDate(long planId, LocalDate onDate);
 }

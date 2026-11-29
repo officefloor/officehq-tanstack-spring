@@ -6,7 +6,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.claims.Claim;
+import net.officefloor.hq.app.claims.ClaimRepository;
 import net.officefloor.hq.app.claims.ClaimService;
+import net.officefloor.hq.app.claims.ClaimStatus;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.settings.SettingService;
@@ -35,10 +37,12 @@ public class PlanService {
     private final ApplicationEventPublisher events;
     private final SettingService settings;
     private final TransactionTemplate eachClaim;
+    private final ClaimRepository claimRepo;
 
     public PlanService(PlanRepository plans, PlanClaimRepository made, PlanPauseRepository pauses, PlanChangeRepository changes, PersonRepository people, ClaimService claims,
                        SheetService sheets, ApplicationEventPublisher events, PlatformTransactionManager tx,
-                       SettingService settings) {
+                       SettingService settings, ClaimRepository claimRepo) {
+        this.claimRepo = claimRepo;
         this.settings = settings;
         this.plans = plans;
         this.made = made;
@@ -124,16 +128,39 @@ public class PlanService {
     }
 
     /** Change a plan's amount from the sheet's today: the claims generated from then on take the new amount, those
-     *  already generated keep theirs. The change is kept in the plan's list of changes. 404 when the plan is not on
-     *  the sheet. */
-    @Transactional
+     *  already generated that are still DRAFT take it too — each edited as the claim form would edit it, in its own
+     *  transaction after the plan's change (one the form refuses keeps its amount) — and those in any other status
+     *  keep theirs. The change is kept in the plan's list of changes. 404 when the plan is not on the sheet. */
     public void changeAmount(String sheetId, String user, long planId, BigDecimal amount) {
-        sheets.load(sheetId, user);
-        Plan plan = find(sheetId, planId);
-        plan.changeAmount(amount);
-        plans.saveAndFlush(plan);
-        changes.saveAndFlush(new PlanChange(planId, sheets.today(sheetId), amount));
-        events.publishEvent(PlanChanged.amountChanged(user, personName(sheetId, plan), plan));
+        Plan plan = eachClaim.execute(status -> {
+            sheets.load(sheetId, user);
+            Plan p = find(sheetId, planId);
+            p.changeAmount(amount);
+            plans.saveAndFlush(p);
+            changes.saveAndFlush(new PlanChange(planId, sheets.today(sheetId), amount));
+            events.publishEvent(PlanChanged.amountChanged(user, personName(sheetId, p), p));
+            return p;
+        });
+        String claimSheet = plan.getTargetSheetId() == null ? sheetId : plan.getTargetSheetId();
+        List<PlanClaim> its = new java.util.ArrayList<>(made.findByPlanId(planId));
+        its.sort(java.util.Comparator.comparing(PlanClaim::getOnDate).thenComparing(PlanClaim::getId));
+        for (PlanClaim pc : its) editDraft(claimSheet, user, pc.getClaimId(), amount);
+    }
+
+    /** Give one generated claim, while it is still DRAFT, the plan's new amount as the claim form would: its date,
+     *  note, reference and tags kept. A claim the form refuses is left as it is (nothing written). */
+    private void editDraft(String sheetId, String user, long claimId, BigDecimal amount) {
+        try {
+            eachClaim.executeWithoutResult(status -> {
+                Claim claim = claimRepo.findByIdAndSheetId(claimId, sheetId).orElse(null);
+                if (claim == null || claim.getStatus() != ClaimStatus.DRAFT) return;
+                if (claim.getAmount().compareTo(amount) == 0) return;
+                claims.update(sheetId, user, claimId, amount, claim.getDate().toString(), claim.getNote(),
+                        claim.getCorrects(), null, null);
+            });
+        } catch (ResponseStatusException | DataIntegrityViolationException e) {
+            // refused by the claim form's rules: the claim keeps its amount
+        }
     }
 
     private Plan find(String sheetId, long planId) {

@@ -98,7 +98,8 @@ function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
 // One plan: its amount, dates, how many claims it has made, its next dates, whether it is paused, and the buttons that
 // pause it (from the sheet's today) and resume it. Pausing a paused plan or resuming a running one is refused. Its
 // amount can be changed (0.00 or more with up to two decimals): the claims generated from then on take the new amount,
-// and the plan lists its changes, oldest first, as "<date> amount=<amount>".
+// those already generated that are still DRAFT take it too (each edited as the claim form would), and the plan lists
+// its changes, oldest first, as "<date> amount=<amount>".
 function PlanLine({ sheet, plan: p }: { sheet: string; plan: Plan }) {
   const fig = useFigures();
   const qc = useQueryClient();
@@ -111,7 +112,8 @@ function PlanLine({ sheet, plan: p }: { sheet: string; plan: Plan }) {
         : postJson<void>(`/api/sheets/${encodeURIComponent(sheet)}/plans/${p.id}/${what}`, {}),
     onSuccess: async (_d, what) => {
       if (what === 'amount') setAmount('');
-      await qc.invalidateQueries({ queryKey: plansKey(sheet) });
+      // a new amount reaches the plan's DRAFT claims too: the whole sheet is re-read
+      await qc.invalidateQueries({ queryKey: what === 'amount' ? ['sheet', sheet] : plansKey(sheet) });
     },
   });
   const rowActionTaken = usePersonRowAction(sheet, p.personId, act.reset);
