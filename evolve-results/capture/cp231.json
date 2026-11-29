@@ -1,0 +1,64 @@
+{
+  "checkpoint": 231,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp231_period-export",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A button downloads the period figures as a CSV file: a header line person,period,figure,carried\nthen one line per person and period, people in list order and periods in the order added, with the\nfigures as the rows show them.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA button downloads the period figures as a CSV file: a header line person,period,figure,carried\nthen one line per person and period, people in list order and periods in the order added, with the\nfigures as the rows show them.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "1e7b40c6fabae77da21ce119f057da797f3e2e70",
+  "reset_sha": "",
+  "preagent_sha": "7c100fdcd89aa4795cc88331355fb4a5085a8545",
+  "prev_sha": "7c100fdcd89aa4795cc88331355fb4a5085a8545",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.3320386,
+    "input_tokens": 22,
+    "output_tokens": 3232,
+    "cache_read_tokens": 287553,
+    "cache_creation_tokens": 26225,
+    "num_turns": 11,
+    "duration_ms": 266656,
+    "duration_api_ms": 33827,
+    "model": "claude-opus-5-5",
+    "session_id": "403a5522-c28a-45db-835e-1586914a2019",
+    "stop_reason": "success",
+    "result_text": "I added an \"Export periods (CSV)\" button (`data-testid=\"export-periods\"`), and all 4 tests in `bin/e2e` pass.\n\nThe file starts with the header `person,period,figure,carried`, then has one line per person and period:\n- **People** come in list order. Like the existing people export, retired people are included even when the list hides them, and the list's on-screen sort is ignored.\n- **Periods** come in the order they were added. The period columns on screen are ordered by start date instead, so the two orders can differ.\n- **Figures** are each person's due-total and carried amount for the period, worked out the same way the row's period columns do. Closed and soft-closed periods use the figures fixed when they were closed.\n- **Formatting:** figures always use a decimal point, whatever the user's locale, as the other exports do. A value containing a comma is wrapped in quotes, e.g. `\"Lee, Jo\"`.\n\nThis was a front-end change only, with no server or database changes. The new code is in `src/main/frontend/features/periods/export.slot.tsx`, and the button sits after the pools export.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.3320386,
+        "num_turns": 11,
+        "duration_ms": 266656,
+        "duration_api_ms": 33827,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp231.agent.jsonl",
+  "agent_diff_file": "cp231.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
