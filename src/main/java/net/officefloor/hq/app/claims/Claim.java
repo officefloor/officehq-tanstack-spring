@@ -106,6 +106,10 @@ public class Claim {
     @Column(name = "review_on")
     private LocalDate reviewOn;
 
+    /** The day (the sheet's today then) the claim last went to PENDING; null when never pending. */
+    @Column(name = "pending_on")
+    private LocalDate pendingOn;
+
     /** The user name a steward assigned the claim's review to (trimmed); null when never assigned. */
     @Column(name = "review_assigned", length = 200)
     private String reviewAssigned;
@@ -226,6 +230,8 @@ public class Claim {
     public void setRemindedOn(LocalDate remindedOn) { this.remindedOn = remindedOn; }
     public LocalDate getReviewOn() { return reviewOn; }
     public void setReviewOn(LocalDate reviewOn) { this.reviewOn = reviewOn; }
+    public LocalDate getPendingOn() { return pendingOn; }
+    public void setPendingOn(LocalDate pendingOn) { this.pendingOn = pendingOn; }
     public String getReviewAssigned() { return reviewAssigned; }
     public void setReviewAssigned(String reviewAssigned) { this.reviewAssigned = reviewAssigned; }
     public boolean isEscalated() { return escalated; }

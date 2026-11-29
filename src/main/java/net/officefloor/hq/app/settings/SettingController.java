@@ -111,6 +111,7 @@ public class SettingController {
         values.put(Setting.ESCALATE_AFTER, service.value(sheet, Setting.ESCALATE_AFTER).orElse(null));
         values.put(Setting.MAX_OPEN, service.value(sheet, Setting.MAX_OPEN).orElse(null));
         values.put(Setting.REVIEW_SLA, service.value(sheet, Setting.REVIEW_SLA).orElse(null));
+        values.put(Setting.PENDING_SLA, service.value(sheet, Setting.PENDING_SLA).orElse(null));
         values.put(Setting.SCORE_MID, service.value(sheet, Setting.SCORE_MID).orElse(null));
         values.put(Setting.SCORE_HIGH, service.value(sheet, Setting.SCORE_HIGH).orElse(null));
         values.put(Setting.SCORE_LOG, service.value(sheet, Setting.SCORE_LOG).orElse(null));
@@ -137,7 +138,7 @@ public class SettingController {
         String user = CurrentUser.require(session);
         if (!Setting.CLERK_LIMIT.equals(key) && !Setting.POT.equals(key) && !Setting.CAP.equals(key) && !Setting.ALERT_THRESHOLD.equals(key) && !Setting.PROOF_THRESHOLD.equals(key) && !Setting.NOTE_THRESHOLD.equals(key) && !Setting.REVIEW_THRESHOLD.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
                 && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key) && !Setting.ROUNDING.equals(key)
-                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.ESCALATE_AFTER.equals(key) && !Setting.MAX_OPEN.equals(key) && !Setting.REVIEW_SLA.equals(key) && !Setting.SCORE_MID.equals(key) && !Setting.SCORE_HIGH.equals(key) && !Setting.SCORE_LOG.equals(key) && !Setting.ENTRY_DATE.equals(key) && !Setting.FISCAL_START_MONTH.equals(key) && !Setting.PARENT.equals(key) && !Setting.PROOF_KINDS.equals(key) && !Setting.DEFAULT_GRADE.equals(key) && !Setting.isGradeTerms(key) && !Setting.isGradeGrace(key) && !Setting.isGradeProofThreshold(key) && !Setting.isGradeClerkLimit(key) && !Setting.isPerm(key)) {
+                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.ESCALATE_AFTER.equals(key) && !Setting.MAX_OPEN.equals(key) && !Setting.REVIEW_SLA.equals(key) && !Setting.PENDING_SLA.equals(key) && !Setting.SCORE_MID.equals(key) && !Setting.SCORE_HIGH.equals(key) && !Setting.SCORE_LOG.equals(key) && !Setting.ENTRY_DATE.equals(key) && !Setting.FISCAL_START_MONTH.equals(key) && !Setting.PARENT.equals(key) && !Setting.PROOF_KINDS.equals(key) && !Setting.DEFAULT_GRADE.equals(key) && !Setting.isGradeTerms(key) && !Setting.isGradeGrace(key) && !Setting.isGradeProofThreshold(key) && !Setting.isGradeClerkLimit(key) && !Setting.isPerm(key)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
         }
         String raw = body.value() == null ? "" : body.value().trim();
@@ -207,6 +208,14 @@ public class SettingController {
         if (Setting.REVIEW_SLA.equals(key)) {
             if (!raw.isEmpty() && !raw.matches(DAYS)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the review SLA is a number of days");
+            }
+            service.set(sheet, user, key, raw.isEmpty() ? null : String.valueOf(Integer.parseInt(raw)), from);
+            return settings(sheet, session);
+        }
+        // the pending SLA is a whole number of days, or blank (none)
+        if (Setting.PENDING_SLA.equals(key)) {
+            if (!raw.isEmpty() && !raw.matches(DAYS)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the pending SLA is a number of days");
             }
             service.set(sheet, user, key, raw.isEmpty() ? null : String.valueOf(Integer.parseInt(raw)), from);
             return settings(sheet, session);

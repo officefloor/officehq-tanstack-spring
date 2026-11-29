@@ -261,6 +261,8 @@ public class ClaimService {
         // the sheet's maximum of OPEN or PENDING claims per person
         if (next == ClaimStatus.OPEN) requireUnderMaxOpen(sheetId, claim);
         if (next == ClaimStatus.SETTLED && aboveLimit(sheetId, user, claim)) next = ClaimStatus.PENDING;
+        // the pending day is the sheet's today each time the claim goes to PENDING (the latest time counts)
+        if (next == ClaimStatus.PENDING) claim.setPendingOn(sheets.today(sheetId));
         // a claim above the review threshold in force on its date goes to REVIEW, unnumbered, until a steward reviews it
         if (next == ClaimStatus.OPEN && aboveReview(sheetId, claim)) {
             claim.setOpenedBy(user);

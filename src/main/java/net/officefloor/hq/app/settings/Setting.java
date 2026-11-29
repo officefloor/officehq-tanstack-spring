@@ -157,6 +157,10 @@ public class Setting {
      *  sheet's today is review-late; blank: none. Not dated. */
     public static final String REVIEW_SLA = "review-sla";
 
+    /** The pending SLA: a whole number of days; a PENDING claim whose pending day plus this many days is before the
+     *  sheet's today is pending-late; blank: none. Not dated. */
+    public static final String PENDING_SLA = "pending-sla";
+
     /** The score thresholds: whole numbers; while both are set each person shows a band (HIGH at or above the high
      *  threshold, MID at or above the mid one, else LOW); blank: no band. Not dated. */
     public static final String SCORE_MID = "score-mid";

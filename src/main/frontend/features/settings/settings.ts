@@ -31,7 +31,7 @@ export type RoleRow = { user: string; role: string };
 /** The permission matrix: for each action, the roles that may take it (blank: the standing rule). */
 export const PERM_KEYS = ['perm-open', 'perm-settle', 'perm-void', 'perm-reassign', 'perm-close', 'perm-reopen'] as const;
 
-export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'review-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'clerk-limit-A', 'clerk-limit-B', 'clerk-limit-C', 'late-pct', 'rounding', 'policy-date', 'period-numbering-from', 'grace-days', 'escalate-after', 'max-open', 'review-sla', 'score-mid', 'score-high', 'score-log', 'entry-date', 'fiscal-start-month', 'parent', 'proof-kinds', 'default-grade', ...PERM_KEYS] as const;
+export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'review-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'clerk-limit-A', 'clerk-limit-B', 'clerk-limit-C', 'late-pct', 'rounding', 'policy-date', 'period-numbering-from', 'grace-days', 'escalate-after', 'max-open', 'review-sla', 'pending-sla', 'score-mid', 'score-high', 'score-log', 'entry-date', 'fiscal-start-month', 'parent', 'proof-kinds', 'default-grade', ...PERM_KEYS] as const;
 
 /** The proof kinds the form accepts: blank (none) or a comma separated list of proof kinds. */
 export const PROOF_KINDS = /^(\s*(receipt|photo)\s*(,\s*(receipt|photo)\s*)*)?$/;
@@ -211,6 +211,12 @@ export function useReviewSla(sheet: string): number | undefined {
   return v == null || v === '' ? undefined : Number(v);
 }
 
+/** The sheet's pending SLA in days; undefined when blank (none). */
+export function usePendingSla(sheet: string): number | undefined {
+  const v = useSettings(sheet).data?.values['pending-sla'];
+  return v == null || v === '' ? undefined : Number(v);
+}
+
 /** The proof kinds listed (a claim above the proof threshold needs a proof of each); empty when none. */
 export function useProofKinds(sheet: string): string[] {
   const v = useSettings(sheet).data?.values['proof-kinds'];
@@ -222,6 +228,15 @@ export function isReviewLate(c: { status: string; reviewOn: string | null }, sla
                              today: string | undefined): boolean {
   if (c.status !== 'REVIEW' || sla === undefined || today === undefined || c.reviewOn == null) return false;
   const d = new Date(c.reviewOn + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + sla);
+  return d.toISOString().slice(0, 10) < today;
+}
+
+/** Whether a claim is pending-late: PENDING, and its pending day plus the SLA days is before the sheet's today. */
+export function isPendingLate(c: { status: string; pendingOn: string | null }, sla: number | undefined,
+                              today: string | undefined): boolean {
+  if (c.status !== 'PENDING' || sla === undefined || today === undefined || c.pendingOn == null) return false;
+  const d = new Date(c.pendingOn + 'T00:00:00Z');
   d.setUTCDate(d.getUTCDate() + sla);
   return d.toISOString().slice(0, 10) < today;
 }

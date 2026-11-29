@@ -45,7 +45,8 @@ public class ClaimController {
                             String splitFrom, String lockedBy, boolean lateEntry, String remindedOn, String ref,
                             List<String> tags, String voidReason, List<String> comments, String editedBy,
                             Integer settleBatch, List<String> lines, long addedSeq, String reviewOn,
-                            boolean waived, boolean held, List<ShareView> shares, String reviewAssigned) {
+                            boolean waived, boolean held, List<ShareView> shares, String reviewAssigned,
+                            String pendingOn) {
         static ClaimView of(Claim c, LocalDate roundDate, List<String> log, LocalDate today, List<String> comments,
                             List<String> lines) {
             boolean deferred = c.deferredOn(today);
@@ -63,7 +64,7 @@ public class ClaimController {
                     c.getAddedSeq(), c.getReviewOn() == null ? null : c.getReviewOn().toString(),
                     c.isWaived(), c.isHeld(), c.getShares().stream().map(s -> new ShareView(s.getPersonId(),
                             s.getShare().setScale(2, RoundingMode.UNNECESSARY).toPlainString())).toList(),
-                    c.getReviewAssigned());
+                    c.getReviewAssigned(), c.getPendingOn() == null ? null : c.getPendingOn().toString());
         }
     }
 

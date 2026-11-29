@@ -5,7 +5,7 @@ import { useGrades, gradeOn, isRetired, usePeople } from '../people/people';
 import { periodDueTotal, usePeriods } from '../periods/periods';
 import { format, hundredths, useRates } from '../rates/rates';
 import { personDue, useDueCap } from '../rates/due.slot';
-import { isReviewLate, useFloor, useLate, useReviewSla } from '../settings/settings';
+import { isPendingLate, isReviewLate, useFloor, useLate, usePendingSla, useReviewSla } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 import { useFigures } from '../locale/locale';
 
@@ -27,6 +27,7 @@ function Summary({ sheet }: { sheet: string }) {
   const late = useLate(sheet);
   const cap = useDueCap(sheet);
   const reviewSla = useReviewSla(sheet);
+  const pendingSla = usePendingSla(sheet);
   const voidReasons = useVoidReasons(sheet).data ?? [];
   const allClaims = claims.data ?? [];
   const unretired = (people.data ?? []).filter((p) => !isRetired(p));
@@ -111,6 +112,12 @@ function Summary({ sheet }: { sheet: string }) {
         Late in review:{' '}
         <span data-testid="summary-review-late-count">
           {allClaims.filter((c) => isReviewLate(c, reviewSla, today)).length}
+        </span>
+      </p>
+      <p>
+        Late pending approval:{' '}
+        <span data-testid="summary-pending-late-count">
+          {allClaims.filter((c) => isPendingLate(c, pendingSla, today)).length}
         </span>
       </p>
       <table data-testid="summary-void-reasons">

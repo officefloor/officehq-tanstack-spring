@@ -81,6 +81,7 @@ export type Claim = {
   lines: string[];
   /** The day (the sheet's today then) it last went to REVIEW; null when never in review. */
   reviewOn: string | null;
+  pendingOn: string | null;
   /** The user a steward assigned its review to (trimmed); null when never assigned. Kept once it leaves REVIEW. */
   reviewAssigned?: string | null;
   /** The bulk settle batch that settled it (to SETTLED or PENDING); null when settled one at a time, or never. */

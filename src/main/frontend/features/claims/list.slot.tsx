@@ -9,7 +9,7 @@ import { CLAIM_AMOUNT, claimsKey, tagsKey, useClaims, useVoidReasons, type Claim
 import { gradesOf, usePeople } from '../people/people';
 import { NA, claimDue, format, useRates } from '../rates/rates';
 import { useSession } from '../session/session';
-import { isReviewLate, useDelegations, useFloor, useLate, useProofKinds, useReviewSla, useRoles } from '../settings/settings';
+import { isPendingLate, isReviewLate, useDelegations, useFloor, useLate, usePendingSla, useProofKinds, useReviewSla, useRoles } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 import { periodOf, usePeriods } from '../periods/periods';
 import { useTemplates } from './templates';
@@ -112,6 +112,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const delegations = useDelegations(sheet);
   const today = useSheetToday(sheet);
   const reviewSla = useReviewSla(sheet);
+  const pendingSla = usePendingSla(sheet);
   const proofKinds = useProofKinds(sheet);
   // a viewer acts as a steward while a delegation to them covers the sheet's today
   const delegated = today !== undefined
@@ -408,6 +409,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             photos <span data-testid="claim-proofs-photo">{c.proofsPhoto ?? 0}</span>){' '}
             late entry <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
             review late <span data-testid="claim-review-late">{isReviewLate(c, reviewSla, today) ? 'yes' : 'no'}</span>{' '}
+            pending late <span data-testid="claim-pending-late">{isPendingLate(c, pendingSla, today) ? 'yes' : 'no'}</span>{' '}
             review assigned to <span data-testid="claim-review-assigned">{c.reviewAssigned ?? ''}</span>{' '}
             <input
               data-testid="claim-review-user"
