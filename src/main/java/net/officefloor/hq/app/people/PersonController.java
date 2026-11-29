@@ -40,7 +40,7 @@ public class PersonController {
                              List<Long> patronIds, List<GradeView> grades, List<HoldView> holds,
                              boolean watched, Integer terms, boolean retiredReached, String contact,
                              List<String> aliases, boolean clashing, String origin,
-                             List<RetirementView> retirements) {
+                             List<RetirementView> retirements, List<String> tags) {
         /** {@code today}: the sheet's today, on which the grade shown is in force; {@code watched}: whether the
          *  signed-in user watches the person; {@code retiredReached}: whether the retirement date is reached on today
          *  (their OPEN and PENDING claims then count in no live total). */
@@ -55,7 +55,7 @@ public class PersonController {
                             h.getToDate() == null ? null : h.getToDate().toString())).toList(), watched, p.getTerms(),
                     p.retiredOn(today), p.getContact(), aliases, clashing, p.getOriginSheet(),
                     p.getRetirements().stream().map(r -> new RetirementView(
-                            r.getFromDate().toString(), r.getToDate().toString())).toList());
+                            r.getFromDate().toString(), r.getToDate().toString())).toList(), p.getTags());
         }
     }
 
@@ -82,7 +82,7 @@ public class PersonController {
      *  {@code terms}: the person's own terms in days, blank for none. */
     public record PersonForm(@NotBlank @Size(max = 200) String name, @NotNull Grade grade, Long version,
                              @Size(max = 20) String gradeFrom, @Size(max = 20) String terms,
-                             @Size(max = 200) String contact) {}
+                             @Size(max = 200) String contact, @Size(max = 1000) String tags) {}
 
     private static final String ID = "[A-Za-z0-9._-]{1,200}";
 
@@ -161,7 +161,7 @@ public class PersonController {
     public PersonView add(@PathVariable @Pattern(regexp = ID) String sheet,
                           @Valid @RequestBody PersonForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        return view(sheet, user, service.add(sheet, user, body.name(), body.grade(), body.terms(), body.contact()));
+        return view(sheet, user, service.add(sheet, user, body.name(), body.grade(), body.terms(), body.contact(), body.tags()));
     }
 
     /** The import box: lines of name,grade,terms,contact. */
@@ -186,7 +186,7 @@ public class PersonController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "version required");
         }
         return view(sheet, user, service.update(sheet, user, id, body.version(), body.name(), body.grade(),
-                body.gradeFrom(), body.terms(), body.contact()));
+                body.gradeFrom(), body.terms(), body.contact(), body.tags()));
     }
 
     /** A bulk grade: the selected people, the grade, and the date it applies from (blank: the sheet's today). */

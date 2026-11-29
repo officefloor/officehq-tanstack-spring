@@ -4,6 +4,7 @@ import { HttpError, postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
 import { asString, useSearchParam } from '../../url/useSearchParam';
+import { tagsKey } from '../claims/claims';
 import { EDITING_PARAM, GRADES, onEditOpened, peopleKey, usePeople, type Grade, type Person } from './people';
 
 // One form adds a person, or — with a person's editor open (`?person=<id>`) — saves that person.
@@ -22,6 +23,8 @@ function PersonForm({ sheet }: { sheet: string }) {
   const [terms, setTerms] = useState('');
   // the person's contact; blank: none
   const [contact, setContact] = useState('');
+  // the person's tags, comma separated; blank: none
+  const [tags, setTags] = useState('');
   const [version, setVersion] = useState<number | undefined>(undefined);
 
   const editingPerson = editing === '' ? undefined : people.data?.find((p) => String(p.id) === editing);
@@ -32,6 +35,7 @@ function PersonForm({ sheet }: { sheet: string }) {
       setGradeFrom('');
       setTerms(editingPerson.terms === null || editingPerson.terms === undefined ? '' : String(editingPerson.terms));
       setContact(editingPerson.contact ?? '');
+      setTags((editingPerson.tags ?? []).join(', '));
       setVersion(editingPerson.version);
     }
     // fill once per opened person, not on every re-read of the list
@@ -46,7 +50,7 @@ function PersonForm({ sheet }: { sheet: string }) {
   const base = `/api/sheets/${encodeURIComponent(sheet)}/people`;
   const submitOnce = useSubmitOnce();
   const save = useMutation({
-    mutationFn: (body: { name: string; grade: Grade; version?: number; gradeFrom?: string; terms: string; contact: string }) => {
+    mutationFn: (body: { name: string; grade: Grade; version?: number; gradeFrom?: string; terms: string; contact: string; tags: string }) => {
       if (body.name.trim() === '') return Promise.reject(new Error('name required'));
       return editingPerson
         ? putJson<Person>(`${base}/${editingPerson.id}`, body)
@@ -61,6 +65,9 @@ function PersonForm({ sheet }: { sheet: string }) {
         setGradeFrom('');
         setTerms('');
         setContact('');
+    setTags('');
+        setTags('');
+      setTags('');
         setVersion(undefined);
         setEditing(undefined);
         return;
@@ -74,6 +81,7 @@ function PersonForm({ sheet }: { sheet: string }) {
         setGrade(current.grade);
         setTerms(current.terms === null || current.terms === undefined ? '' : String(current.terms));
         setContact(current.contact ?? '');
+        setTags((current.tags ?? []).join(', '));
         setVersion(current.version);
       }
     },
@@ -88,9 +96,14 @@ function PersonForm({ sheet }: { sheet: string }) {
       setGradeFrom('');
       setTerms('');
       setContact('');
+    setTags('');
+      setTags('');
       setVersion(undefined);
       setEditing(undefined);
-      await qc.invalidateQueries({ queryKey: peopleKey(sheet) });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: peopleKey(sheet) }),
+        qc.invalidateQueries({ queryKey: tagsKey(sheet) }),
+      ]);
     },
   });
 
@@ -110,6 +123,7 @@ function PersonForm({ sheet }: { sheet: string }) {
         setGradeFrom('');
         setTerms(open.terms === null || open.terms === undefined ? '' : String(open.terms));
         setContact(open.contact ?? '');
+        setTags((open.tags ?? []).join(', '));
         setVersion(open.version);
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -123,6 +137,7 @@ function PersonForm({ sheet }: { sheet: string }) {
     setGradeFrom('');
     setTerms('');
     setContact('');
+    setTags('');
     setVersion(undefined);
     setEditing(undefined);
   };
@@ -134,7 +149,7 @@ function PersonForm({ sheet }: { sheet: string }) {
         e.preventDefault();
         submitOnce(() => {
           save.reset();
-          return save.mutateAsync(editingPerson ? { name, grade, version, gradeFrom, terms, contact } : { name, grade, terms, contact });
+          return save.mutateAsync(editingPerson ? { name, grade, version, gradeFrom, terms, contact, tags } : { name, grade, terms, contact, tags });
         });
       }}
     >
@@ -198,6 +213,18 @@ function PersonForm({ sheet }: { sheet: string }) {
           value={contact}
           onChange={(e) => {
             setContact(e.target.value);
+            save.reset();
+          }}
+        />
+      </label>{' '}
+      <label>
+        Tags{' '}
+        <input
+          data-testid="person-form-tags"
+          placeholder="Tags, comma separated"
+          value={tags}
+          onChange={(e) => {
+            setTags(e.target.value);
             save.reset();
           }}
         />

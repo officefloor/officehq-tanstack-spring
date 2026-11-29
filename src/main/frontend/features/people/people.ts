@@ -38,6 +38,8 @@ export type Person = {
   origin: string | null;
   /** The person's contact, trimmed and lower-cased; null: none. */
   contact: string | null;
+  /** The person's tags: trimmed, lower-cased, repeats dropped, sorted. */
+  tags: string[];
   /** The other names the person is found by, in the order added. */
   aliases: string[];
   /** Whether the person's name or an alias is used, as a name or alias, on another sheet of the sheet's tree (its

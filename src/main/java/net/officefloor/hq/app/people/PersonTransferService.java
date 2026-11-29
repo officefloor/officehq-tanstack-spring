@@ -206,6 +206,8 @@ public class PersonTransferService {
             if (c.getSplitFrom() != null) c.setSplitFrom(renumbered.get(c.getSplitFrom()));
         }
         claims.saveAllAndFlush(moved);
+        // a person arriving as themselves brings their own tags too
+        if (into == null) tags.addAll(person.getTags());
         for (String t : tags.stream().distinct().toList()) {
             if (!sheetTags.existsBySheetIdAndTag(to, t)) sheetTags.saveAndFlush(new SheetTag(to, t));
         }

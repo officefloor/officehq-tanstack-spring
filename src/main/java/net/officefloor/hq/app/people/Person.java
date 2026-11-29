@@ -67,6 +67,10 @@ public class Person {
     @Column(name = "contact")
     private String contact;
 
+    /** The person's tags: trimmed, lower-cased, repeats dropped, sorted and joined by commas; empty when none. */
+    @Column(name = "tags", nullable = false, length = 1000)
+    private String tags = "";
+
     /** The sheet the person was transferred from (the last transfer that brought them here); null: none. */
     @Column(name = "origin_sheet")
     private String originSheet;
@@ -149,6 +153,12 @@ public class Person {
     /** The sheet the person was transferred from; null: they were not transferred here. */
     public String getOriginSheet() { return originSheet; }
     public void setContact(String contact) { this.contact = contact; }
+    /** The person's tags, sorted; empty when none. */
+    public List<String> getTags() {
+        return tags == null || tags.isEmpty() ? List.of() : List.of(tags.split(","));
+    }
+    /** Give the person {@code tags} (already normalised and sorted). */
+    public void setTags(List<String> tags) { this.tags = String.join(",", tags); }
     /** Record the grade from {@code from}, replacing any grade already recorded from that same date. */
     public void gradeFrom(LocalDate from, Grade grade) {
         for (PersonGrade g : grades) {

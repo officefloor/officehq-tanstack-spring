@@ -6,7 +6,8 @@ import { counts, useClaims, useTags } from './claims';
 
 // For every tag ever used on the sheet, its due-total: the due figures of the claims that count (OPEN, PENDING and
 // SETTLED; not an open one dated within its person's hold, nor a deferred one) which carry it, added up — a claim with
-// two tags counts in both, and an n/a figure adds nothing.
+// two tags counts in both, and an n/a figure adds nothing. A claim carries its own tags and its person's: a tag both
+// carry counts it once.
 function TagTotals({ sheet }: { sheet: string }) {
   const tags = useTags(sheet).data ?? [];
   const claims = useClaims(sheet).data ?? [];
@@ -19,9 +20,12 @@ function TagTotals({ sheet }: { sheet: string }) {
     const held = heldOf(p);
     const grades = gradesOf(p);
     for (const c of claims) {
-      if (c.personId !== p.id || !(c.tags ?? []).length || !counts(c, held)) continue;
+      if (c.personId !== p.id) continue;
+      // the claim's own tags and its person's, each counted once
+      const carried = new Set([...(c.tags ?? []), ...(p.tags ?? [])]);
+      if (!carried.size || !counts(c, held)) continue;
       const due = claimDue(c, grades, rates, floor, late) ?? 0n;
-      for (const t of c.tags) totals.set(t, (totals.get(t) ?? 0n) + due);
+      for (const t of carried) totals.set(t, (totals.get(t) ?? 0n) + due);
     }
   }
   return (

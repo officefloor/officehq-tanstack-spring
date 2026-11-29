@@ -5,6 +5,8 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import net.officefloor.hq.app.claims.Claim;
 import net.officefloor.hq.app.claims.ClaimRepository;
+import net.officefloor.hq.app.claims.ClaimService;
+import net.officefloor.hq.app.claims.SheetTag;
 import net.officefloor.hq.app.pools.PoolMember;
 import net.officefloor.hq.app.pools.PoolMemberRepository;
 import net.officefloor.hq.app.rollup.Rollup;
@@ -32,11 +34,14 @@ public class PersonService {
     private final StatementRepository statements;
     private final PoolMemberRepository poolMembers;
     private final SettingService settings;
+    private final net.officefloor.hq.app.claims.SheetTagRepository sheetTags;
 
     public PersonService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches,
                          PersonAliasRepository aliases, SheetService sheets, Rollup rollup,
                          ApplicationEventPublisher events, ClaimRepository claims, StatementRepository statements,
-                         PoolMemberRepository poolMembers, SettingService settings) {
+                         PoolMemberRepository poolMembers, SettingService settings,
+                         net.officefloor.hq.app.claims.SheetTagRepository sheetTags) {
+        this.sheetTags = sheetTags;
         this.claims = claims;
         this.statements = statements;
         this.poolMembers = poolMembers;
@@ -189,6 +194,14 @@ public class PersonService {
     /** Add a person to the sheet. */
     @Transactional
     public Person add(String sheetId, String user, String name, Grade grade, String terms, String contact) {
+        return add(sheetId, user, name, grade, terms, contact, null);
+    }
+
+    /** {@link #add}, with the person's tags: a comma separated text, each tag trimmed and lower-cased, repeats and
+     *  blanks dropped (null: none). */
+    @Transactional
+    public Person add(String sheetId, String user, String name, Grade grade, String terms, String contact,
+                      String tags) {
         Integer days = termsOf(terms);
         sheets.load(sheetId, user);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
@@ -197,7 +210,9 @@ public class PersonService {
         Person person = new Person(sheetId, trimmed, grade, people.nextPosition(sheetId));
         person.setTerms(days);
         person.setContact(contactKey);
+        person.setTags(ClaimService.tagsOf(tags));
         Person saved = people.saveAndFlush(person);
+        remember(sheetId, saved.getTags());
         events.publishEvent(PersonChanged.added(user, saved, grade));
         rollup.audit(sheetId, user, before);
         return saved;
@@ -240,6 +255,13 @@ public class PersonService {
     @Transactional
     public Person update(String sheetId, String user, long id, long version, String name, Grade grade, String from,
                          String terms, String contact) {
+        return update(sheetId, user, id, version, name, grade, from, terms, contact, null);
+    }
+
+    /** {@link #update}, with the person's tags: a null {@code tags} keeps them; otherwise as on {@link #add}. */
+    @Transactional
+    public Person update(String sheetId, String user, long id, long version, String name, Grade grade, String from,
+                         String terms, String contact, String tags) {
         Integer days = termsOf(terms);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -262,10 +284,12 @@ public class PersonService {
         String contactKey = uniqueContact(sheetId, contact, id);
         boolean contactChanged = !java.util.Objects.equals(person.getContact(), contactKey);
         person.setContact(contactKey);
+        if (tags != null) person.setTags(ClaimService.tagsOf(tags));
         if (!(fromBlank && person.gradeOn(today) == grade)) {
             person.gradeFrom(on, grade);
         }
         Person saved = people.saveAndFlush(person);
+        remember(sheetId, saved.getTags());
         events.publishEvent(PersonChanged.edited(user, saved, saved.gradeOn(today), termsChanged,
                 contactChanged));
         rollup.audit(sheetId, user, before);
@@ -493,5 +517,12 @@ public class PersonService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "name already in use");
         }
         return trimmed;
+    }
+
+    /** Keep {@code tags} among those used on the sheet. */
+    private void remember(String sheetId, List<String> tags) {
+        for (String t : tags) {
+            if (!sheetTags.existsBySheetIdAndTag(sheetId, t)) sheetTags.saveAndFlush(new SheetTag(sheetId, t));
+        }
     }
 }
