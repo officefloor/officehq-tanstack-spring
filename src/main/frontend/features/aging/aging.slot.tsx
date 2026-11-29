@@ -1,3 +1,4 @@
+import { HomePage } from '../../slots/defs/homePage';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { counts, isOpen, useClaims, type Claim } from '../claims/claims';
 import { gradesOf, heldOf, usePeople, type Person } from '../people/people';
@@ -36,6 +37,15 @@ export function personAged(person: Person, claims: Claim[], rates: Rate[] | unde
   return aged;
 }
 
+/** The sheet's age buckets: everyone's added up (not trimmed). */
+export function sheetAged(people: Person[], claims: Claim[], rates: Rate[] | undefined, floor: OnDate, terms: number,
+                          today: string | undefined, latePct: OnDate, policyDate?: string, grace?: Grace, rounding?: OnDate): Aged {
+  return people.reduce<Aged>((s, p) => {
+    const a = personAged(p, claims, rates, floor, terms, today, latePct, policyDate, grace, rounding);
+    return { upTo30: s.upTo30 + a.upTo30, upTo60: s.upTo60 + a.upTo60, over60: s.over60 + a.over60 };
+  }, { upTo30: 0n, upTo60: 0n, over60: 0n });
+}
+
 function AgedHead() {
   return (
     <>
@@ -68,7 +78,28 @@ function PersonAged({ sheet, personId }: { sheet: string; personId: number }) {
   );
 }
 
+// The sheet's due of OPEN and PENDING claims that count, by age: everyone's buckets added up.
+function SheetAged({ sheet }: { sheet: string }) {
+  const fig = useFigures();
+  const people = usePeople(sheet).data ?? [];
+  const claims = useClaims(sheet).data ?? [];
+  const rates = useRates(sheet).data;
+  const floor = useFloor(sheet);
+  const terms = useTerms(sheet);
+  const today = useSheetToday(sheet);
+  const late = useLate(sheet);
+  const a = sheetAged(people, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding);
+  return (
+    <p>
+      Aged 0–30: <strong data-testid="rollup-aged-0-30">{fig(format(a.upTo30))}</strong>, 31–60:{' '}
+      <strong data-testid="rollup-aged-31-60">{fig(format(a.upTo60))}</strong>, 61+:{' '}
+      <strong data-testid="rollup-aged-61">{fig(format(a.over60))}</strong>
+    </p>
+  );
+}
+
 export const contributions = [
+  HomePage.fill({ order: 31.6, Component: SheetAged }),
   PeopleHead.fill({ order: 17.5, Component: AgedHead }),
   PersonCells.fill({ order: 17.5, Component: PersonAged }),
 ];
