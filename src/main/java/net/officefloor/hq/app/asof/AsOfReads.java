@@ -58,7 +58,9 @@ public class AsOfReads extends OncePerRequestFilter {
         String sheetId = m.group(1);
         // the sheet and the ancestors whose rates it falls back on are each shown as they stood then; their locks are
         // taken in one order, so two as-of reads never wait on each other in a circle
-        List<String> shown = rates.chain(sheetId);
+        // (as of a date on or after the sheet's own today, the sheet is as it is now: its ancestors are left as they are
+        // now too, whatever their own today)
+        List<String> shown = history.isPast(sheetId, asOf.get()) ? rates.chain(sheetId) : List.of(sheetId);
         List<ReentrantLock> held = new ArrayList<>();
         for (String id : new TreeSet<>(shown)) held.add(locks.computeIfAbsent(id, k -> new ReentrantLock()));
         held.forEach(ReentrantLock::lock);

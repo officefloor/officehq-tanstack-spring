@@ -26,6 +26,9 @@ function PersonStatement({ sheet, personId }: { sheet: string; personId: number 
   const statements = useStatements(sheet);
   const mine = (statements.data ?? []).filter((s) => s.personId === personId);
   const last = mine.at(-1);
+  // one line per standing statement, oldest first by its date (those a merge or transfer brought over among them);
+  // the sort is stable, so statements of the same date keep the store's order
+  const lines = [...mine].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const once = useSubmitOnce();
   const [asOf, setAsOf] = useState('');
   const take = useMutation({
@@ -60,6 +63,13 @@ function PersonStatement({ sheet, personId }: { sheet: string; personId: number 
       {showCount && <><span data-testid="person-statement-count">{mine.length}</span>{' '}</>}
       {showStated && <><span data-testid="person-stated-total">{last ? fig(last.dueTotal ?? NA) : ''}</span>{' '}</>}
       {showDate && <><span data-testid="person-statement-date">{last?.date ?? ''}</span>{' '}</>}
+      <div data-testid="person-statement-line">
+        {lines.map((s) => (
+          <div key={s.id} data-testid="person-statement-line-line">
+            {`${s.date} ${fig(s.dueTotal ?? NA)}`}
+          </div>
+        ))}
+      </div>
       <input
         type="date"
         aria-label="Statement as of"

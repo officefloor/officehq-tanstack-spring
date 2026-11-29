@@ -119,6 +119,13 @@ public class SheetHistory {
         jdbc.update("update sheet set today = ? where id = ?", Date.valueOf(asOf), sheetId);
     }
 
+    /** Whether {@code asOf} is before the sheet's today (a sheet never loaded has no past). */
+    @Transactional(readOnly = true)
+    public boolean isPast(String sheetId, LocalDate asOf) {
+        List<Date> today = jdbc.queryForList("select today from sheet where id = ?", Date.class, sheetId);
+        return !today.isEmpty() && asOf.isBefore(today.get(0).toLocalDate());
+    }
+
     private static Object[] appended(List<Object> values, Object last) {
         List<Object> all = new ArrayList<>(values);
         all.add(last);
