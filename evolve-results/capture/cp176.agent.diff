@@ -1,0 +1,125 @@
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index 07e37dea..df0a8daf 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -145,8 +145,8 @@ function addDays(date: string, days: number): string {
+ }
+ 
+ /** An OPEN (or PENDING) claim's late charge in hundredths: for every full 30 days its due-by (fixed
+- *  when it was created; else its date plus the terms) is before the sheet's today, the late percent in force on that boundary date (the due-by plus 30, 60, 90 ... days) of its figure plus the charges of the boundaries before it (compounding), rounded by the claim's policy rounding, the charges added up. Never bound by a statement: it follows the
+- *  sheet's today; 0 when not overdue. */
++ *  when it was created; else its date plus the terms) is before the sheet's today, the late percent in force on that boundary date (the due-by plus 30, 60, 90 ... days) of its figure plus the charges of the boundaries before it (compounding), rounded by the claim's policy rounding, the charges added up. It follows the sheet's today (a claim a
++ *  statement binds shows the due it was bound to instead); 0 when not overdue. */
+ export function lateCharge(claim: { date: string; dueBy?: string; roundDate?: string; status?: string; amount?: string; deferred?: boolean; waived?: boolean }, figure: bigint, late: Late | undefined, grace = 0): bigint {
+   if (late === undefined || late.today === undefined || !(claim.status === 'OPEN' || claim.status === 'PENDING')) return 0n;
+   if (claim.deferred) return 0n; // a deferred claim is not overdue
+@@ -167,9 +167,9 @@ export function lateCharge(claim: { date: string; dueBy?: string; roundDate?: st
+   return total;
+ }
+ 
+-/** A claim's due in hundredths: the one fixed when it was settled (its late charge frozen in); otherwise the greater of
+- *  the sheet's floor in force on the claim's date and its figure — the one its person's latest statement bound it to,
+- *  otherwise live: its amount at the rate, in force on the claim's date, of its person's grade in force on the claim's
++/** A claim's due in hundredths: the one fixed when it was settled (its late charge frozen in); else, while its
++ *  person's latest statement binds it, the due it showed then (late charge included); otherwise the greater of the
++ *  sheet's floor in force on the claim's date and its figure — its amount at the rate, in force on the claim's date, of its person's grade in force on the claim's
+  *  date — plus its late charge (when `late` is given); a correction takes neither floor nor charge. Undefined when no
+  *  rate of the grade applies then (or the bound figure was n/a). */
+ export function claimDue(
+@@ -180,6 +180,8 @@ export function claimDue(
+   late?: Late,
+ ): bigint | undefined {
+   if (claim.settledDue !== null) return hundredths(claim.settledDue);
++  // bound by a statement: the due as shown then, late charge included (it no longer follows the sheet's today)
++  if (claim.stated) return claim.statedDue === null ? undefined : hundredths(claim.statedDue);
+   const figure = boundFigure(claim, grade, rates, roundsHalfUp(claim, late));
+   if (figure === undefined) return undefined;
+   if (hundredths(claim.amount) < 0n) return figure; // a correction has no floor and no late charge
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java b/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java
+index 46eca24d..f300326c 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java
+@@ -174,9 +174,10 @@ public class ClaimFigures {
+                 && (person.heldOn(claim.getDate()) || person.retiredOn(today)));
+     }
+ 
+-    /** The claim's due: the due fixed when it was settled (its late charge frozen in); otherwise the greater of the
+-     *  sheet's floor in force on its date and its {@link #boundFigureOf figure} plus its {@link #lateCharge late charge}
+-     *  (a correction: its figure alone, no floor and no charge). Null when the figure is n/a. */
++    /** The claim's due: the due fixed when it was settled (its late charge frozen in); else, while a statement binds
++     *  it, the due as shown when it was bound (late charge included; null when that was n/a); otherwise the greater of
++     *  the sheet's floor in force on its date and its {@link #boundFigureOf figure} plus its {@link #lateCharge late
++     *  charge} (a correction: its figure alone, no floor and no charge). Null when the figure is n/a. */
+     public BigDecimal figureOf(String sheetId, Person person, Claim claim) {
+         return figureOf(live(sheetId), person, claim);
+     }
+@@ -184,12 +185,13 @@ public class ClaimFigures {
+     /** {@link #figureOf} worked out from {@code book}. */
+     public static BigDecimal figureOf(Book book, Person person, Claim claim) {
+         if (claim.getSettledDue() != null) return claim.getSettledDue();
++        if (claim.isStated()) return claim.getStatedDue(); // bound as shown, late charge and all
+         BigDecimal figure = boundFigureOf(book, person, claim);
+         if (figure == null) return null;
+         return floored(book, claim, figure.add(lateCharge(book, person, claim, figure)));
+     }
+ 
+-    /** The figure under a claim's due, which a statement binds: the figure its person's latest statement bound it to;
++    /** The figure under a claim's due: the due its person's latest statement bound it to (late charge included);
+      *  otherwise its rate figure (no floor). Null when that figure is n/a. (A settled claim: its settled due.) */
+     public BigDecimal boundFigureOf(String sheetId, Person person, Claim claim) {
+         return boundFigureOf(live(sheetId), person, claim);
+@@ -217,8 +219,8 @@ public class ClaimFigures {
+ 
+     /** An OPEN (or PENDING) claim's late charge: for every full 30 days its due-by (fixed
+      *  when it was created) is before the sheet's today, the late percent in force on that boundary date of {@code figure} plus the charges of the boundaries before it (compounding),
+-     *  rounded by the claim's {@link #rounding}, the charges added up; never bound by a statement, it follows the
+-     *  sheet's today. Zero when not overdue. */
++     *  rounded by the claim's {@link #rounding}, the charges added up; it follows the sheet's today (a claim a statement
++     *  binds shows the due it was bound to instead). Zero when not overdue. */
+     private static BigDecimal lateCharge(Book book, Person person, Claim claim, BigDecimal figure) {
+         BigDecimal zero = BigDecimal.ZERO.setScale(2);
+         if (!claim.getStatus().isOpen()) return zero;
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 3f894a62..2edd2d35 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -901,7 +901,7 @@ public class ClaimService {
+         return figures.live(sheetId);
+     }
+ 
+-    /** The figure under a claim's due, which a statement binds: its due without its late charge. */
++    /** The figure under a claim's due: the due a statement bound it to, else its rate figure without its late charge. */
+     public BigDecimal boundFigureOf(String sheetId, Person person, Claim claim) {
+         return figures.boundFigureOf(sheetId, person, claim);
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/statements/StatementService.java b/src/main/java/net/officefloor/hq/app/statements/StatementService.java
+index a0621852..d73e8722 100644
+--- a/src/main/java/net/officefloor/hq/app/statements/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statements/StatementService.java
+@@ -75,7 +75,7 @@ public class StatementService {
+      * was on or before it count ({@link AsOfStore}). Record their due-total then — the sum of the figures of their
+      * claims that counted then (held to the sheet's cap then), n/a when the grade in force then has no rate then and
+      * none of those claims has a figure — and bind every claim of theirs that counted then (an OPEN claim of a person
+-     * on hold does not) to the figure it had then; every other claim of theirs is unbound (live again). Refused (409,
++     * on hold does not) to the due it showed then, late charge included; every other claim of theirs is unbound (live again). Refused (409,
+      * nothing written) when {@code asOf} is after the sheet's today, or the person was not on the sheet at the end of it.
+      */
+     @Transactional
+@@ -116,14 +116,14 @@ public class StatementService {
+         Map<Long, BigDecimal> bound = new HashMap<>();
+         for (AsOfStore.Held h : theirs) {
+             if (!ClaimFigures.countsLive(then, h.claim(), on)) continue;
+-            // the total counts each claim's due then, late charge and all; the claim is bound only to the
+-            // figure under it, so its late charge keeps following the sheet's today
++            // each claim is bound to its due as shown then, late charge and all, so its late charge no longer follows
++            // the sheet's today (a claim already bound keeps the figure it was bound to)
+             BigDecimal due = ClaimFigures.figureOf(book, then, h.claim());
+             if (due != null) {
+                 total = total.add(due);
+                 anyFigure = true;
+             }
+-            bound.put(h.id(), ClaimFigures.boundFigureOf(book, then, h.claim()));
++            bound.put(h.id(), due);
+         }
+         for (Claim c : mine) {
+             if (bound.containsKey(c.getId())) c.bind(true, bound.get(c.getId()));
