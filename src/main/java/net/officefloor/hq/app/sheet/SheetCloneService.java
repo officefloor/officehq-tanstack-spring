@@ -99,6 +99,8 @@ public class SheetCloneService {
                 + " select ?, user_name, role from sheet_role where sheet_id = ?", to, from);
         jdbc.update("insert into sheet_parent (child_id, parent_id)"
                 + " select ?, parent_id from sheet_parent where child_id = ?", to, from);
+        // the clone falls back on the sheet it was cloned from for a rate neither it nor its parents have
+        jdbc.update("insert into sheet_source (clone_id, source_id) values (?, ?)", to, from);
         Map<Long, Long> rates = copyRows("rate", "sheet_id = ?", from, r -> r.put("SHEET_ID", to));
         copyRows("rate_version", "rate_id in (select id from rate where sheet_id = ?)", from,
                 r -> mapId(r, "RATE_ID", rates));

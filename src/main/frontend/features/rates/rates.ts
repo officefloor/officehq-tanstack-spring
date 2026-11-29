@@ -6,7 +6,7 @@ import type { Grade, GradeOn } from '../people/people';
 /** A grade's rate as the store holds it: a percent with two decimals, in force from its from-date
  *  (YYYY-MM-DD; null: from the beginning of time) through its to-date (null: until the grade's next one). */
 /** `version` is how many versions the rate has (this is its newest, the one in force). */
-/** `level` is 0 for the sheet's own rate, or how many levels up the ancestor sheet it falls back on is (1 to 3). */
+/** `level` is 0 for the sheet's own rate, or the place in the order the sheet falls back on of the sheet the rate is from: its parents (up to three levels), then for a clone the sheet it was cloned from and its parents, and so on. */
 /** `forwardSeq` is set on a forward-only rate (saved with a from-date on or after the sheet's today): it applies only to
  *  claims whose `addedSeq` is greater (added after it was saved); null or absent: it applies to every claim. */
 export type Rate = { grade: Grade; rate: string; from: string | null; to: string | null; level?: number; version?: number; forwardSeq?: number | null };
