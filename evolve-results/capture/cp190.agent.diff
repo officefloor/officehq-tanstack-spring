@@ -1,0 +1,305 @@
+diff --git a/src/main/frontend/features/claims/bulkVoid.slot.tsx b/src/main/frontend/features/claims/bulkVoid.slot.tsx
+new file mode 100644
+index 00000000..da008886
+--- /dev/null
++++ b/src/main/frontend/features/claims/bulkVoid.slot.tsx
+@@ -0,0 +1,78 @@
++import { useState } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSubmitOnce } from '../../api/useSubmitOnce';
++import { HomePage } from '../../slots/defs/homePage';
++import { clearSelection, useSelection } from './bulkOpen.slot';
++import { useVoidReasons } from './claims';
++
++type Result = { voided: number; refused: number };
++
++// Voids every selected claim that can be voided, in list order (people in list order, a person's
++// claims newest first), each exactly as the row's void does, with the reason chosen beside it (the
++// select shows while the sheet has void reasons). Shows how many were voided and how many refused;
++// the counts are cleared while a new press runs.
++function BulkVoid({ sheet }: { sheet: string }) {
++  const qc = useQueryClient();
++  const ids = useSelection(sheet);
++  const once = useSubmitOnce();
++  const reasons = useVoidReasons(sheet).data ?? [];
++  const [reason, setReason] = useState('');
++  const run = useMutation({
++    mutationFn: (v: { ids: number[]; reason: string }) =>
++      postJson<Result>(`/api/sheets/${encodeURIComponent(sheet)}/claims/bulk-void`, v),
++    onSuccess: async () => {
++      clearSelection(sheet);
++      await qc.invalidateQueries({ queryKey: ['sheet', sheet] });
++    },
++  });
++
++  return (
++    <p>
++      {reasons.length > 0 && (
++        <>
++          <select
++            data-testid="bulk-void-reason"
++            aria-label="Void reason for selected claims"
++            value={reason}
++            onChange={(e) => {
++              setReason(e.target.value);
++              run.reset();
++            }}
++          >
++            <option value="">Void reason…</option>
++            {reasons.map((r) => (
++              <option key={r} value={r}>{r}</option>
++            ))}
++          </select>{' '}
++        </>
++      )}
++      <button
++        type="button"
++        data-testid="bulk-void"
++        disabled={run.isPending}
++        onClick={() =>
++          once(() => {
++            run.reset();
++            return run.mutateAsync({ ids: [...ids], reason: reasons.includes(reason) ? reason : '' });
++          })
++        }
++      >
++        Void selected claims ({ids.size})
++      </button>
++      {run.isSuccess && (
++        <>
++          {' '}Voided: <strong data-testid="bulk-voided">{run.data.voided}</strong>
++          {' '}Refused: <strong data-testid="bulk-void-refused">{run.data.refused}</strong>
++        </>
++      )}
++      {run.isError && (
++        <span data-testid="bulk-void-error" role="alert">
++          {' '}The selected claims could not be voided; try again.
++        </span>
++      )}
++    </p>
++  );
++}
++
++export const contribution = HomePage.fill({ order: 17.4, Component: BulkVoid });
+diff --git a/src/main/frontend/features/claims/claimed.slot.tsx b/src/main/frontend/features/claims/claimed.slot.tsx
+index 646ef099..4b36486c 100644
+--- a/src/main/frontend/features/claims/claimed.slot.tsx
++++ b/src/main/frontend/features/claims/claimed.slot.tsx
+@@ -2,6 +2,7 @@ import { useColumnShown } from '../columns/columns';
+ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+ import { total, useClaims } from './claims';
+ import { useFigures } from '../locale/locale';
++import { useRetiredReached } from '../people/people';
+ 
+ // A person's claimed: the sum of their counted (OPEN or SETTLED) claims' amounts, leaving out corrections (held ones included).
+ function ClaimedHead() {
+@@ -13,9 +14,10 @@ function Claimed({ sheet, personId }: { sheet: string; personId: number }) {
+   const shown = useColumnShown('claimed');
+   const fig = useFigures();
+   const claims = useClaims(sheet);
++  const retired = useRetiredReached(sheet);
+   const mine = (claims.data ?? []).filter((c) => c.personId === personId);
+   if (!shown) return null;
+-  return <td data-testid="person-claimed">{fig(total(mine))}</td>;
++  return <td data-testid="person-claimed">{fig(total(mine, retired))}</td>;
+ }
+ 
+ export const contributions = [
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 8d606d2c..03613501 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -140,13 +140,15 @@ export const AMOUNT = /^\d{1,10}(\.\d{1,2})?$/;
+ export const CLAIM_AMOUNT = /^-?\d{1,10}(\.\d{1,2})?$/;
+ 
+ /** Whether a claim counts toward claimed and the claimed-total: as `counts`, except a hold (the claim's own or its
+- *  person's) does not take it out — only the due figures leave the totals while held. */
+-export const countsClaimed = (c: Claim): boolean => counts({ ...c, held: false });
++ *  person's) does not take it out — only the due figures leave the totals while held. An OPEN or PENDING claim (not
++ *  bound by a statement) of a person whose retirement date is reached (`retired`: their ids) counts in none. */
++export const countsClaimed = (c: Claim, retired?: Set<number>): boolean =>
++  counts({ ...c, held: false }) && (c.stated || !isOpen(c) || !retired?.has(c.personId));
+ 
+-/** The sum of the claimed claims' amounts (held ones included), leaving out corrections (claims that correct another),
++/** The sum of the claimed claims' amounts (held ones included; `retired`: as `countsClaimed`), leaving out corrections (claims that correct another),
+  *  with two decimals; added in whole cents so no rounding creeps in. */
+-export function total(claims: Claim[]): string {
+-  const cents = claims.filter((c) => countsClaimed(c) && !c.corrects).reduce((sum, c) => sum + Math.round(Number(c.amount) * 100), 0);
++export function total(claims: Claim[], retired?: Set<number>): string {
++  const cents = claims.filter((c) => countsClaimed(c, retired) && !c.corrects).reduce((sum, c) => sum + Math.round(Number(c.amount) * 100), 0);
+   return (cents / 100).toFixed(2);
+ }
+ 
+diff --git a/src/main/frontend/features/claims/total.slot.tsx b/src/main/frontend/features/claims/total.slot.tsx
+index fef3ba3b..87f417f4 100644
+--- a/src/main/frontend/features/claims/total.slot.tsx
++++ b/src/main/frontend/features/claims/total.slot.tsx
+@@ -1,14 +1,16 @@
+ import { HomePage } from '../../slots/defs/homePage';
+ import { total, useClaims } from './claims';
+ import { useFigures } from '../locale/locale';
++import { useRetiredReached } from '../people/people';
+ 
+ // The sheet's claimed-total: everyone's claimed added up (OPEN and SETTLED claims only, corrections left out).
+ function ClaimedTotal({ sheet }: { sheet: string }) {
+   const fig = useFigures();
+   const claims = useClaims(sheet);
++  const retired = useRetiredReached(sheet);
+   return (
+     <p>
+-      Claimed total: <strong data-testid="rollup-claimed-total">{fig(total(claims.data ?? []))}</strong>
++      Claimed total: <strong data-testid="rollup-claimed-total">{fig(total(claims.data ?? [], retired))}</strong>
+     </p>
+   );
+ }
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 0ceaaa96..2a1d105e 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -1,3 +1,4 @@
++import { useMemo } from 'react';
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { liveKey, useLiveReads } from '../../api/liveReads';
+@@ -87,6 +88,13 @@ export const heldIds = (people: Person[] | undefined): Held => new Map((people ?
+ /** The holds of one person (a retirement reached counting as one over all time), by their id. */
+ export const heldOf = (person: Person): Held => new Map([[person.id, holdsOf(person)]]);
+ 
++/** The ids of the people whose retirement date is reached on the sheet's today: their OPEN and PENDING claims count
++ *  in no total, claimed included. */
++export function useRetiredReached(sheet: string): Set<number> {
++  const people = usePeople(sheet).data;
++  return useMemo(() => new Set((people ?? []).filter((p) => p.retiredReached).map((p) => p.id)), [people]);
++}
++
+ export const isRetired = (p: Person) => p.retiredFrom !== null;
+ 
+ /** Under ['sheet', id], so loading the sheet re-reads it from the store. */
+diff --git a/src/main/java/net/officefloor/hq/app/claims/BulkVoidService.java b/src/main/java/net/officefloor/hq/app/claims/BulkVoidService.java
+new file mode 100644
+index 00000000..6a8be826
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claims/BulkVoidService.java
+@@ -0,0 +1,52 @@
++package net.officefloor.hq.app.claims;
++
++import java.util.Collection;
++import java.util.Set;
++import net.officefloor.hq.app.settings.SettingService;
++import net.officefloor.hq.app.sheet.SheetArchiveService;
++import org.springframework.stereotype.Service;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Voids the selected claims together. Each is voided in its own transaction, in list order — the people in the
++ * order the list shows them, a person's claims newest first — exactly as the row's void does (with its CLAIM_VOIDED
++ * and rollup lines), with the one reason chosen. A claim that cannot be voided (its status, a missing or unknown
++ * reason, or not on the sheet) is left as it is and counted as refused; its refusal writes nothing.
++ */
++@Service
++public class BulkVoidService {
++
++    /** How many of the selected claims were voided, and how many were refused. */
++    public record Result(int voided, int refused) {}
++
++    private final BulkOpenService bulkOpen;
++    private final ClaimService claimService;
++    private final SettingService settings;
++    private final SheetArchiveService archives;
++
++    public BulkVoidService(BulkOpenService bulkOpen, ClaimService claimService, SettingService settings,
++                           SheetArchiveService archives) {
++        this.bulkOpen = bulkOpen;
++        this.claimService = claimService;
++        this.settings = settings;
++        this.archives = archives;
++    }
++
++    public Result voidAll(String sheetId, String user, Collection<Long> ids, String reason) {
++        Set<Long> selected = Set.copyOf(ids);
++        // a viewer's bulk action goes through with nothing done: every selected claim refused
++        if (!settings.roleOf(sheetId, user).mayChange()) return new Result(0, selected.size());
++        // on an archived sheet likewise
++        if (archives.isArchived(sheetId)) return new Result(0, selected.size());
++        int voided = 0;
++        for (Claim c : bulkOpen.inListOrder(sheetId, selected)) {
++            try {
++                claimService.voidClaim(sheetId, user, c.getId(), reason);
++                voided++;
++            } catch (ResponseStatusException refused) {
++                // left as it is
++            }
++        }
++        return new Result(voided, selected.size() - voided);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+index 83f1cc13..06f538dd 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+@@ -95,19 +95,21 @@ public class ClaimController {
+     private final BulkSettleService bulkSettle;
+     private final BulkReassignService bulkReassign;
+     private final BulkRedateService bulkRedate;
++    private final BulkVoidService bulkVoid;
+     private final PasteClaimsService paste;
+ 
+     private final ClaimFigures figures;
+     private final SheetService sheets;
+ 
+     public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen,
+-                           BulkSettleService bulkSettle, BulkReassignService bulkReassign, BulkRedateService bulkRedate, ClaimFigures figures, PasteClaimsService paste,
++                           BulkSettleService bulkSettle, BulkReassignService bulkReassign, BulkRedateService bulkRedate, BulkVoidService bulkVoid, ClaimFigures figures, PasteClaimsService paste,
+                            SheetService sheets) {
+         this.sheets = sheets;
+         this.paste = paste;
+         this.bulkSettle = bulkSettle;
+         this.bulkReassign = bulkReassign;
+         this.bulkRedate = bulkRedate;
++        this.bulkVoid = bulkVoid;
+         this.service = service;
+         this.bulkOpen = bulkOpen;
+         this.quickAdd = quickAdd;
+@@ -418,4 +420,15 @@ public class ClaimController {
+                                @Valid @RequestBody(required = false) VoidForm body, HttpSession session) {
+         return view(service.voidClaim(sheet, CurrentUser.require(session), id, body == null ? null : body.reason()));
+     }
++
++    /** The claims selected to void together, and the one reason chosen (blank or absent: none). */
++    public record BulkVoidForm(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @Size(max = 200) String reason) {}
++
++    /** Void the selected claims together, in list order, each exactly as the row's void; each that cannot be voided
++     *  is left as it is. */
++    @PostMapping("/claims/bulk-void")
++    public BulkVoidService.Result bulkVoid(@PathVariable @Pattern(regexp = ID) String sheet,
++                                           @Valid @RequestBody BulkVoidForm body, HttpSession session) {
++        return bulkVoid.voidAll(sheet, CurrentUser.require(session), body.ids(), body.reason());
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java b/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java
+index c7af1991..9fbd930d 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java
++++ b/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java
+@@ -23,7 +23,7 @@ public class ViewerGuard implements WebMvcConfigurer, HandlerInterceptor {
+     private static final Pattern SHEET_PATH = Pattern.compile("^/api/sheets/([^/]+)(/.*)?$");
+ 
+     /** Requests a viewer may still make: reading (loading) a sheet, and the bulk actions and generating plan claims (which do nothing for one). */
+-    private static final Set<String> PASSED = Set.of("/load", "/claims/bulk-open", "/claims/bulk-settle", "/claims/bulk-reassign", "/people/bulk-grade", "/people/bulk-retire", "/plans/generate");
++    private static final Set<String> PASSED = Set.of("/load", "/claims/bulk-open", "/claims/bulk-settle", "/claims/bulk-reassign", "/claims/bulk-void", "/people/bulk-grade", "/people/bulk-retire", "/plans/generate");
+ 
+     private final SettingService settings;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/ArchiveGuard.java b/src/main/java/net/officefloor/hq/app/sheet/ArchiveGuard.java
+index 3877e80b..a0b0b84f 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/ArchiveGuard.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/ArchiveGuard.java
+@@ -23,7 +23,7 @@ public class ArchiveGuard implements WebMvcConfigurer, HandlerInterceptor {
+ 
+     /** Requests still made on an archived sheet: loading it, cloning it (which changes only the clone), and the bulk
+      *  actions (which do nothing on it). */
+-    private static final Set<String> PASSED = Set.of("/load", "/clone", "/claims/bulk-open", "/claims/bulk-settle", "/claims/bulk-reassign");
++    private static final Set<String> PASSED = Set.of("/load", "/clone", "/claims/bulk-open", "/claims/bulk-settle", "/claims/bulk-reassign", "/claims/bulk-void");
+ 
+     private final SheetArchiveService archives;
+ 
