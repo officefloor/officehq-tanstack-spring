@@ -1,0 +1,66 @@
+{
+  "checkpoint": 246,
+  "checkpoint_id": "cp246_claim-counts-per-person",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 4,
+  "branch": "evolve/202611221-ts/just-solve/chain4",
+  "commit_sha": "afde22f26b9e841cedd84e03c83ed07c3f9ab38c",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-11-29T14:23:39",
+  "seconds": 196,
+  "build_log_file": "cp246.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp246_claim-counts-per-person.spec.ts::claim counts per person": true,
+      "cp246_claim-counts-per-person.spec.ts::claim counts per person scenario 1": true,
+      "cp246_claim-counts-per-person.spec.ts::claim counts per person scenario 2": true,
+      "cp246_claim-counts-per-person.spec.ts::claim counts per person scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp246_claim-counts-per-person.spec.ts::claim counts per person",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 13066,
+        "failure": ""
+      },
+      {
+        "test_id": "cp246_claim-counts-per-person.spec.ts::claim counts per person scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 27867,
+        "failure": ""
+      },
+      {
+        "test_id": "cp246_claim-counts-per-person.spec.ts::claim counts per person scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 19301,
+        "failure": ""
+      },
+      {
+        "test_id": "cp246_claim-counts-per-person.spec.ts::claim counts per person scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 45073,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "checkpoint": 233,
+  "checkpoint_id": "cp233_due-by-override",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 4,
+  "branch": "evolve/202611221-ts/just-solve/chain4",
+  "commit_sha": "a61f97f4b00908770717a15cac6189e18f33358c",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-11-29T10:58:30",
+  "seconds": 200,
+  "build_log_file": "cp233.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp233_due-by-override.spec.ts::due by override": true,
+      "cp233_due-by-override.spec.ts::due by override scenario 1": true,
+      "cp233_due-by-override.spec.ts::due by override scenario 2": true,
+      "cp233_due-by-override.spec.ts::due by override scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp233_due-by-override.spec.ts::due by override",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 11971,
+        "failure": ""
+      },
+      {
+        "test_id": "cp233_due-by-override.spec.ts::due by override scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 63131,
+        "failure": ""
+      },
+      {
+        "test_id": "cp233_due-by-override.spec.ts::due by override scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 23441,
+        "failure": ""
+      },
+      {
+        "test_id": "cp233_due-by-override.spec.ts::due by override scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 19351,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}
