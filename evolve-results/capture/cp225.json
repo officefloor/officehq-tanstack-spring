@@ -1,0 +1,64 @@
+{
+  "checkpoint": 225,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp225_grade-merge",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can merge a grade into another (two selects and a button; GRADE_MERGED from=<grade>\ninto=<grade>; the same grade twice, or anyone else, is refused): every person whose grade in force\ntoday is the merged grade is given the other from the sheet's today, each exactly as the person\nform would (PERSON_EDITED and the rollup lines, in list order).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can merge a grade into another (two selects and a button; GRADE_MERGED from=<grade>\ninto=<grade>; the same grade twice, or anyone else, is refused): every person whose grade in force\ntoday is the merged grade is given the other from the sheet's today, each exactly as the person\nform would (PERSON_EDITED and the rollup lines, in list order).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "b95af2dbe12e94fca36da4c14d46e66e25becebf",
+  "reset_sha": "",
+  "preagent_sha": "948276b18882e8d55a3c60e3872ff87127a695f9",
+  "prev_sha": "948276b18882e8d55a3c60e3872ff87127a695f9",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7117896000000001,
+    "input_tokens": 40,
+    "output_tokens": 8826,
+    "cache_read_tokens": 788948,
+    "cache_creation_tokens": 47165,
+    "num_turns": 20,
+    "duration_ms": 531387,
+    "duration_api_ms": 82205,
+    "model": "claude-opus-5-5",
+    "session_id": "6ed2dc8e-fa5b-4c4d-af38-eaba54ab8ac6",
+    "stop_reason": "success",
+    "result_text": "Grade merge is in, and all 4 tests in `bin/e2e` pass.\n\n**Server** (`people/GradeService.java`, `GradeController.java`, `GradeChanged.java`)\n- New endpoint `POST /api/sheets/{sheet}/grades/merge` takes `{from, into}` and returns how many people were changed.\n- Only a steward can merge (anyone else gets 403), and merging a grade into itself is refused (409). Either refusal writes nothing to the store or the audit file.\n- A merge writes `GRADE_MERGED from=<grade> into=<grade>`. Then everyone whose grade in force today is the merged grade gets the other grade from the sheet's today, in list order. This reuses the existing bulk-grade path, so each person is edited exactly as the person form would do it, with `PERSON_EDITED` and its rollup lines. It all runs in one transaction, so if any one edit is refused (for example, merging into a retired grade), nothing is written.\n\n**One thing you might not expect:** the test wants the rollup lines twice. For Ada, the expected audit has `ROLLUP`/`TOTALS` once from her edit, then the same pair again. So the merge takes a rollup snapshot before it starts and writes rollup lines for the whole merge at the end. When nobody's figures change, as when Cam's figures were already fixed by a statement, those extra lines don't appear. I matched the test here; the change request itself doesn't mention this second pass.\n\n**Front end** (`features/grades/grades.slot.tsx`)\n- The Grades panel has two new selects (`grade-merge-from`, `grade-merge-into`) and a `grade-merge` button.\n- After a merge it shows the number of people changed in `grade-merged`. The number clears when the button is pressed again.\n- A refused merge shows the panel's existing `grade-error` element, which retire also uses. The error clears when either form is changed or submitted again.\n- After a merge the whole sheet is reloaded from the store.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7117896000000001,
+        "num_turns": 20,
+        "duration_ms": 531387,
+        "duration_api_ms": 82205,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp225.agent.jsonl",
+  "agent_diff_file": "cp225.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
