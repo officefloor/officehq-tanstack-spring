@@ -32,6 +32,13 @@ public class AuditController {
         return service.lines(sheet, name);
     }
 
+    /** The sheet's activity: one line {@code <user> <EVENT> <count>} per user and event, by user then event. */
+    @GetMapping("/activity")
+    public List<String> activity(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
+        CurrentUser.require(session);
+        return service.activity(sheet);
+    }
+
     /** A claim's timeline: the audit lines about it, newest first, as the file holds them. */
     @GetMapping("/claims/{id}")
     public ResponseEntity<List<String>> claimTimeline(@PathVariable @Pattern(regexp = ID) String sheet,

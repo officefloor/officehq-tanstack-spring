@@ -120,4 +120,21 @@ public class AuditViewService {
         }
         return false;
     }
+
+    /**
+     * The sheet's activity: for every user and every event in the sheet's lines, one line {@code <user> <EVENT> <count>},
+     * sorted by user then event.
+     */
+    public List<String> activity(String sheetId) {
+        java.util.SortedMap<String, java.util.SortedMap<String, Integer>> counts = new java.util.TreeMap<>();
+        for (String line : audit.lines()) {
+            String[] fields = FIELD.split(line);
+            if (fields.length < 3 || !fields[1].equals("sheet=" + sheetId) || !fields[2].startsWith("by=")) continue;
+            String user = fields[2].substring(3);
+            counts.computeIfAbsent(user, u -> new java.util.TreeMap<>()).merge(fields[0], 1, Integer::sum);
+        }
+        List<String> out = new ArrayList<>();
+        counts.forEach((user, events) -> events.forEach((event, n) -> out.add(user + " " + event + " " + n)));
+        return out;
+    }
 }
