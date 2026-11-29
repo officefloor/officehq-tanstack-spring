@@ -1,0 +1,46 @@
+diff --git a/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java b/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java
+index b7b07cf9..ce8c34ad 100644
+--- a/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java
++++ b/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java
+@@ -7,6 +7,7 @@ import java.util.regex.Pattern;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.people.Person;
+ import net.officefloor.hq.app.people.PersonRepository;
++import net.officefloor.hq.app.settings.SheetParentRepository;
+ import org.springframework.stereotype.Service;
+ 
+ /**
+@@ -21,15 +22,18 @@ public class AuditViewService {
+ 
+     private final Audit audit;
+     private final PersonRepository people;
++    private final SheetParentRepository parents;
+ 
+-    public AuditViewService(Audit audit, PersonRepository people) {
++    public AuditViewService(Audit audit, PersonRepository people, SheetParentRepository parents) {
+         this.audit = audit;
+         this.people = people;
++        this.parents = parents;
+     }
+ 
+     /**
+      * The sheet's lines, newest first. With a name (blank means none), only the lines about that person: those carrying
+-     * {@code name=} or {@code person=} that name, compared as names are (case and surrounding spaces ignored); when
++     * {@code name=} or {@code person=} that name, compared as names are (case and surrounding spaces ignored); the
++     * matching lines of the sheet's descendants follow (sheets by id, each sheet's lines newest first); then, when
+      * the person of that name here was transferred from another sheet, that sheet's lines about them follow, newest
+      * first, as its file holds them.
+      */
+@@ -37,8 +41,11 @@ public class AuditViewService {
+         String wanted = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
+         List<String> out = linesOf(sheetId, wanted);
+         if (!wanted.isEmpty()) {
++            List<String> descendants = new ArrayList<>(parents.descendantsOf(sheetId));
++            java.util.Collections.sort(descendants);
++            for (String d : descendants) out.addAll(linesOf(d, wanted));
+             String origin = people.findByName(sheetId, name.trim()).map(Person::getOriginSheet).orElse(null);
+-            if (origin != null && !origin.equals(sheetId)) out.addAll(linesOf(origin, wanted));
++            if (origin != null && !origin.equals(sheetId) && !descendants.contains(origin)) out.addAll(linesOf(origin, wanted));
+         }
+         return out;
+     }
