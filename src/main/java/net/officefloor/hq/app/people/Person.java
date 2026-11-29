@@ -217,6 +217,12 @@ public class Person {
         }
         grades.add(new PersonGrade(from, grade));
     }
+    /** A grade merge, retroactively: every grade record of the person on {@code from} becomes {@code into}. */
+    void regrade(Grade from, Grade into) {
+        for (PersonGrade g : grades) {
+            if (g.getGrade() == from) g.setGrade(into);
+        }
+    }
     public void setRetiredFrom(LocalDate retiredFrom) { this.retiredFrom = retiredFrom; }
     /** Move the person to {@code sheetId}, keeping their grades, terms and contact; their holds are dropped. */
     void transferTo(String sheetId, long position, LocalDate on) {

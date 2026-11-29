@@ -105,7 +105,7 @@ public class GradeService {
 
     /** Merge grade {@code from} into {@code into}: every person whose grade in force on the sheet's today is
      *  {@code from} is given {@code into} from the sheet's today, each in list order exactly as saving them through
-     *  the person form would, in one transaction: a refusal for any one writes nothing; then the rollup lines of the merge as a whole. Refused (403, nothing written)
+     *  the person form would, in one transaction: a refusal for any one writes nothing; then, retroactively, every grade record of theirs on {@code from} becomes {@code into}; then the rollup lines of the merge as a whole. Refused (403, nothing written)
      *  when the user is not a steward; (409) for the same grade twice. How many people were changed. */
     @Transactional
     public int merge(String sheetId, String user, Grade from, Grade into) {
@@ -125,6 +125,8 @@ public class GradeService {
         java.util.List<Long> ids = people.list(sheetId).stream()
                 .filter(p -> p.gradeOn(today) == from).map(Person::getId).toList();
         int changed = people.bulkGrade(sheetId, user, ids, into, null);
+        // retroactive: every grade record of each person moved on the merged grade becomes the other grade
+        people.regrade(sheetId, ids, from, into);
         // the merge as a whole: the rollup lines of everything it changed
         rollup.audit(sheetId, user, before);
         return changed;

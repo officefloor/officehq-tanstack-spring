@@ -369,6 +369,18 @@ public class PersonService {
         return chosen.size();
     }
 
+    /** A grade merge, retroactively: every grade record of each of {@code ids} on {@code from} becomes {@code into}.
+     *  Writes no audit line of its own (the merge audits its rollup as a whole). */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void regrade(String sheetId, java.util.Collection<Long> ids, Grade from, Grade into) {
+        for (Long id : ids) {
+            Person person = people.lockByIdAndSheetId(id, sheetId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+            person.regrade(from, into);
+            people.saveAndFlush(person);
+        }
+    }
+
     /** Retire the selected people from {@code from} (blank: the sheet's today), each in list order exactly as the
      *  row's retire would, in one transaction: a refusal for any one writes nothing. How many were retired. */
     @Transactional

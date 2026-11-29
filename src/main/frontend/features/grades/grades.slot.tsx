@@ -38,7 +38,8 @@ function Grades({ sheet }: { sheet: string }) {
     },
   });
   // Merges one grade into another: everyone on the first (in force today) is given the other from the sheet's
-  // today, as the person form would. Shows how many were changed; the count is cleared while a new press runs.
+  // today, as the person form would, and then, retroactively, every grade record of theirs on the first becomes the
+  // other (so all their claims, whatever their date, use the other's rates). Shows how many were changed; the count is cleared while a new press runs.
   const merge = useMutation({
     mutationFn: (body: { from: string; into: string }) =>
       postJson<{ changed: number }>(`/api/sheets/${encodeURIComponent(sheet)}/grades/merge`, body),
