@@ -1,0 +1,338 @@
+diff --git a/src/main/frontend/features/people/transfer.slot.tsx b/src/main/frontend/features/people/transfer.slot.tsx
+index 31885729..d8dd1188 100644
+--- a/src/main/frontend/features/people/transfer.slot.tsx
++++ b/src/main/frontend/features/people/transfer.slot.tsx
+@@ -27,6 +27,17 @@ function PersonTransfer({ sheet, personId }: { sheet: string; personId: number }
+     },
+   });
+   const rowActionTaken = usePersonRowAction(sheet, personId, transfer.reset);
++  // A steward undoes the transfer that brought the person here, on the same sheet-today they arrived: they are
++  // transferred back to the sheet they came from. Anyone else, any later day, or a person who did not arrive by
++  // transfer is refused with the row's error.
++  const undo = useMutation({
++    mutationFn: () =>
++      postJson<void>(`/api/sheets/${encodeURIComponent(sheet)}/people/${personId}/transfer-undo`, {}),
++    onSuccess: async () => {
++      await qc.invalidateQueries({ queryKey: ['sheet', sheet] });
++    },
++  });
++  const undoActionTaken = usePersonRowAction(sheet, personId, undo.reset);
+ 
+   return (
+     <td>
+@@ -37,6 +48,7 @@ function PersonTransfer({ sheet, personId }: { sheet: string; personId: number }
+         onChange={(e) => {
+           setTo(e.target.value);
+           transfer.reset();
++          undo.reset();
+         }}
+       />
+       <button
+@@ -46,6 +58,7 @@ function PersonTransfer({ sheet, personId }: { sheet: string; personId: number }
+         onClick={() =>
+           once(() => {
+             transfer.reset();
++            undo.reset();
+             rowActionTaken();
+             return transfer.mutateAsync(to.trim());
+           })
+@@ -53,6 +66,25 @@ function PersonTransfer({ sheet, personId }: { sheet: string; personId: number }
+       >
+         Transfer
+       </button>
++      <button
++        type="button"
++        data-testid="person-transfer-undo"
++        disabled={undo.isPending}
++        onClick={() =>
++          once(() => {
++            undo.reset();
++            undoActionTaken();
++            return undo.mutateAsync();
++          })
++        }
++      >
++        Undo transfer
++      </button>
++      {undo.isError && (
++        <span data-testid="person-error" role="alert">
++          {' '}Only a steward may undo the transfer that brought this person here, on the same day they arrived.
++        </span>
++      )}
+       {transfer.isError && (
+         <span data-testid="person-error" role="alert">
+           {' '}Only a steward may transfer a person who is not retired, to another sheet where none of their names is
+diff --git a/src/main/java/net/officefloor/hq/app/people/Person.java b/src/main/java/net/officefloor/hq/app/people/Person.java
+index 84c3afb8..b69a1c04 100644
+--- a/src/main/java/net/officefloor/hq/app/people/Person.java
++++ b/src/main/java/net/officefloor/hq/app/people/Person.java
+@@ -81,6 +81,10 @@ public class Person {
+     @Column(name = "origin_sheet")
+     private String originSheet;
+ 
++    /** The sheet's today on which the person arrived by that transfer; null: none. */
++    @Column(name = "origin_on")
++    private LocalDate originOn;
++
+     /** Raised by the store on every saved change (optimistic locking). */
+     @Version
+     @Column(name = "version", nullable = false)
+@@ -182,6 +186,8 @@ public class Person {
+     public String getContact() { return contact; }
+     /** The sheet the person was transferred from; null: they were not transferred here. */
+     public String getOriginSheet() { return originSheet; }
++    /** The sheet's today on which the person arrived by transfer; null: they were not transferred here. */
++    public LocalDate getOriginOn() { return originOn; }
+     public void setContact(String contact) { this.contact = contact; }
+     /** The person's tags, sorted; empty when none. */
+     public List<String> getTags() {
+@@ -201,8 +207,9 @@ public class Person {
+     }
+     public void setRetiredFrom(LocalDate retiredFrom) { this.retiredFrom = retiredFrom; }
+     /** Move the person to {@code sheetId}, keeping their grades, terms and contact; their holds are dropped. */
+-    void transferTo(String sheetId, long position) {
++    void transferTo(String sheetId, long position, LocalDate on) {
+         this.originSheet = this.sheetId;
++        this.originOn = on;
+         this.sheetId = sheetId;
+         this.position = position;
+         this.holds.clear();
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonChanged.java b/src/main/java/net/officefloor/hq/app/people/PersonChanged.java
+index 43db3db8..90828592 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonChanged.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonChanged.java
+@@ -68,6 +68,11 @@ public record PersonChanged(String event, String sheetId, String user, String fi
+         return new PersonChanged("PERSON_TRANSFERRED", sheetId, user, "name=" + name + " from=" + from);
+     }
+ 
++    /** Written on the sheet the person was transferred back from, as their transfer there is undone. */
++    static PersonChanged transferUndone(String user, String sheetId, String name, String to) {
++        return new PersonChanged("PERSON_TRANSFER_UNDONE", sheetId, user, "name=" + name + " to=" + to);
++    }
++
+     static PersonChanged watched(String user, Person p) {
+         return new PersonChanged("PERSON_WATCHED", p.getSheetId(), user, "name=" + p.getName());
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonController.java b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+index 5233e31e..ed622e00 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+@@ -298,6 +298,16 @@ public class PersonController {
+         return ResponseEntity.noContent().build();
+     }
+ 
++    /** Undo the transfer that brought the person here (steward only, on the sheet-today they arrived): the person is
++     *  transferred back to the sheet they came from and leaves this sheet. */
++    @PostMapping("/{id}/transfer-undo")
++    public ResponseEntity<Void> transferUndo(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
++                                             HttpSession session) {
++        String user = CurrentUser.require(session);
++        transfers.undo(sheet, user, id);
++        return ResponseEntity.noContent().build();
++    }
++
+     /** A save that raced another save of the same person: refused as edited by someone else. */
+     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+     public ResponseEntity<Void> editedMeanwhile(ObjectOptimisticLockingFailureException e) {
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonService.java b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+index 7ebd1565..6fae2748 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+@@ -494,6 +494,7 @@ public class PersonService {
+         statements.handOver(sheetId, from.getId(), sheetId, into.getId());
+         watches.deleteAll(watches.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId()));
+         watches.flush();
++        statements.dropAway(from.getId(), null);
+         people.delete(from);
+         people.flush();
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/people/PersonTransferService.java
+index 93ab7029..04bc1a52 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonTransferService.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonTransferService.java
+@@ -99,6 +99,11 @@ public class PersonTransferService {
+      *  as a merge does; refused (409) when that matches more than one person there, or a retired one. */
+     @Transactional
+     public void transfer(String sheetId, String user, long id, String toSheet) {
++        move(sheetId, user, id, toSheet);
++    }
++
++    /** The transfer; true when the person arrived as themselves (not merged on arrival). */
++    private boolean move(String sheetId, String user, long id, String toSheet) {
+         sheets.load(sheetId, user);
+         if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward transfers a person");
+@@ -164,9 +169,15 @@ public class PersonTransferService {
+         poolMembers.flush();
+         if (into != null) {
+             statements.handOver(sheetId, person.getId(), to, into.getId());
++            statements.dropAway(person.getId(), null);
+         } else {
+-            statements.deleteAll(statements.findBySheetIdAndPersonIdOrderByPlaceAscIdAsc(sheetId, person.getId()));
+-            statements.flush();
++            // left behind (not listed) so that undoing the transfer brings them back; any left on a sheet before
++            // that is not where they are going are dropped
++            statements.dropAway(person.getId(), to);
++            List<net.officefloor.hq.app.statements.Statement> left =
++                    statements.findBySheetIdAndPersonIdOrderByPlaceAscIdAsc(sheetId, person.getId());
++            left.forEach(s -> s.setAway(true));
++            statements.saveAllAndFlush(left);
+         }
+         watches.deleteAll(watches.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, person.getId()));
+         watches.flush();
+@@ -229,14 +240,14 @@ public class PersonTransferService {
+             // the person and their aliases
+             theirAliases.forEach(a -> a.transferTo(to));
+             aliases.saveAllAndFlush(theirAliases);
+-            person.transferTo(to, people.nextPosition(to));
++            person.transferTo(to, people.nextPosition(to), sheets.today(to));
+             Person saved = people.saveAndFlush(person);
+ 
+             events.publishEvent(PersonChanged.transferredOut(user, sheetId, saved, to));
+             rollup.audit(sheetId, user, beforeHere);
+             events.publishEvent(PersonChanged.transferredIn(user, saved, sheetId));
+             rollup.audit(to, user, beforeThere);
+-            return;
++            return true;
+         }
+ 
+         // merged on arrival, exactly as a merge: the claims go after the other's own in the order they were added,
+@@ -257,6 +268,32 @@ public class PersonTransferService {
+         events.publishEvent(PersonChanged.arrived(user, to, name, sheetId));
+         events.publishEvent(PersonChanged.merged(user, person, into));
+         rollup.audit(to, user, beforeThere);
++        return false;
++    }
++
++    /** Undo the transfer that brought the person to this sheet: a steward, on the same sheet-today they arrived,
++     *  transfers them back to the sheet they came from, exactly as a transfer does, and this sheet then writes
++     *  PERSON_TRANSFER_UNDONE (and its totals). Refused (403) for anyone but a steward; (409) for a person who did not
++     *  arrive by transfer, or any later day. Nothing is written when refused. */
++    @Transactional
++    public void undo(String sheetId, String user, long id) {
++        sheets.load(sheetId, user);
++        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward undoes a transfer");
++        }
++        Person person = people.lockByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        String from = person.getOriginSheet();
++        if (from == null || person.getOriginOn() == null) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the person did not arrive by transfer");
++        }
++        if (!person.getOriginOn().equals(sheets.today(sheetId))) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "a transfer is undone only on the day it arrived");
++        }
++        String name = person.getName();
++        if (move(sheetId, user, id, from)) statements.bringBack(from, id);
++        events.publishEvent(PersonChanged.transferUndone(user, sheetId, name, from));
++        rollup.auditTotals(sheetId, user);
+     }
+ 
+     /** Whether another sheet of {@code sheetId}'s tree uses the name as a name or alias of anyone but the person
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/Rollup.java b/src/main/java/net/officefloor/hq/app/rollup/Rollup.java
+index b06b32d6..e5c83f9f 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/Rollup.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/Rollup.java
+@@ -146,6 +146,13 @@ public class Rollup {
+         return f != null && !NA.equals(f.dueTotal()) && new BigDecimal(f.dueTotal()).compareTo(threshold) > 0;
+     }
+ 
++    /** Publish the TOTALS line: the sheet's totals as they stand now, whether or not they moved. */
++    @Transactional(propagation = Propagation.MANDATORY)
++    public void auditTotals(String sheetId, String user) {
++        Snapshot now = snapshot(sheetId);
++        events.publishEvent(new TotalsChanged(sheetId, user, now.claimedTotal(), now.dueTotal(), now.overdueTotal()));
++    }
++
+     /** Publish a ROLLUP line for every person, in list order, then the TOTALS line: the sheet's figures as they stand
+      *  now, whether or not anything moved (a sheet made whole at once, as a clone is). */
+     @Transactional(propagation = Propagation.MANDATORY)
+diff --git a/src/main/java/net/officefloor/hq/app/statements/Statement.java b/src/main/java/net/officefloor/hq/app/statements/Statement.java
+index 16b470c4..47a76512 100644
+--- a/src/main/java/net/officefloor/hq/app/statements/Statement.java
++++ b/src/main/java/net/officefloor/hq/app/statements/Statement.java
+@@ -46,6 +46,11 @@ public class Statement {
+     @Column(name = "place", nullable = false)
+     private long place;
+ 
++    /** Left behind on the sheet its person was transferred from: not listed, kept so undoing that transfer brings it
++     *  back. */
++    @Column(name = "away", nullable = false)
++    private boolean away;
++
+     protected Statement() {}
+ 
+     public Statement(String sheetId, Long personId, LocalDate takenOn, BigDecimal dueTotal, int claimCount, String takenBy) {
+@@ -72,6 +77,8 @@ public class Statement {
+     public String getTakenBy() { return takenBy; }
+     public LocalDate getAsOf() { return asOf; }
+     public long getPlace() { return place; }
++    public boolean isAway() { return away; }
++    public void setAway(boolean away) { this.away = away; }
+ 
+     /** Hand the statement to {@code personId} on {@code sheetId} (a merge, or a merge on arrival), at {@code place}. */
+     public void moveTo(String sheetId, Long personId, long place) {
+diff --git a/src/main/java/net/officefloor/hq/app/statements/StatementRepository.java b/src/main/java/net/officefloor/hq/app/statements/StatementRepository.java
+index 6f7e7c27..a92a3e5c 100644
+--- a/src/main/java/net/officefloor/hq/app/statements/StatementRepository.java
++++ b/src/main/java/net/officefloor/hq/app/statements/StatementRepository.java
+@@ -3,17 +3,45 @@ package net.officefloor.hq.app.statements;
+ import java.util.List;
+ import java.util.Optional;
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Query;
+ 
+ public interface StatementRepository extends JpaRepository<Statement, Long> {
+ 
+     /** The sheet's statements, oldest first. */
++    @Query("select s from Statement s where s.sheetId = ?1 and s.away = false order by s.place asc, s.id asc")
+     List<Statement> findBySheetIdOrderByPlaceAscIdAsc(String sheetId);
+ 
+     /** The person's statements, oldest first. */
++    @Query("select s from Statement s where s.sheetId = ?1 and s.personId = ?2 and s.away = false"
++            + " order by s.place asc, s.id asc")
+     List<Statement> findBySheetIdAndPersonIdOrderByPlaceAscIdAsc(String sheetId, Long personId);
+ 
+     /** The person's last statement, if any. */
+-    Optional<Statement> findFirstBySheetIdAndPersonIdOrderByPlaceDescIdDesc(String sheetId, Long personId);
++    default Optional<Statement> findFirstBySheetIdAndPersonIdOrderByPlaceDescIdDesc(String sheetId, Long personId) {
++        List<Statement> all = findBySheetIdAndPersonIdOrderByPlaceAscIdAsc(sheetId, personId);
++        return all.isEmpty() ? Optional.empty() : Optional.of(all.get(all.size() - 1));
++    }
++
++    /** The person's statements left behind on sheets they were transferred from (away), oldest first. */
++    @Query("select s from Statement s where s.personId = ?1 and s.away = true order by s.place asc, s.id asc")
++    List<Statement> findAwayByPersonId(Long personId);
++
++    /** Drop the person's statements left behind on sheets other than {@code keepSheet} (null: on every sheet). */
++    default void dropAway(Long personId, String keepSheet) {
++        List<Statement> gone = findAwayByPersonId(personId).stream()
++                .filter(s -> keepSheet == null || !keepSheet.equals(s.getSheetId())).toList();
++        if (gone.isEmpty()) return;
++        deleteAll(gone);
++        flush();
++    }
++
++    /** Bring back the person's statements left behind on {@code sheetId}, as they were. */
++    default void bringBack(String sheetId, Long personId) {
++        List<Statement> back = findAwayByPersonId(personId).stream()
++                .filter(s -> sheetId.equals(s.getSheetId())).toList();
++        back.forEach(s -> s.setAway(false));
++        saveAllAndFlush(back);
++    }
+ 
+     /**
+      * Hand the statements of {@code fromId} on {@code fromSheet} to {@code intoId} on {@code intoSheet}, placed before
+diff --git a/src/main/resources/db/migration/V86__person_origin_on.sql b/src/main/resources/db/migration/V86__person_origin_on.sql
+new file mode 100644
+index 00000000..76dbf365
+--- /dev/null
++++ b/src/main/resources/db/migration/V86__person_origin_on.sql
+@@ -0,0 +1,6 @@
++-- The sheet's today on which a transferred person arrived (with origin_sheet); null for anyone else.
++ALTER TABLE person ADD COLUMN origin_on DATE;
++
++-- A statement left behind on the sheet its person was transferred from: kept (not listed, not counted) so that undoing
++-- that transfer brings it back; dropped when the person next leaves for elsewhere, or is merged away.
++ALTER TABLE statement ADD COLUMN away BOOLEAN DEFAULT FALSE NOT NULL;

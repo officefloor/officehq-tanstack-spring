@@ -1,0 +1,64 @@
+{
+  "checkpoint": 175,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp175_transfer-undo",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "On the sheet a transfer brought a person to, a steward can undo it on the same sheet-today they\narrived (a button on the row; any later day, anyone else, or a person who did not arrive by transfer\nis refused with an error on the row): the person is transferred back to the sheet they came from by\nexactly the transfer rules and lines, and this sheet then writes PERSON_TRANSFER_UNDONE name=<name>\nto=<sheet id>.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nOn the sheet a transfer brought a person to, a steward can undo it on the same sheet-today they\narrived (a button on the row; any later day, anyone else, or a person who did not arrive by transfer\nis refused with an error on the row): the person is transferred back to the sheet they came from by\nexactly the transfer rules and lines, and this sheet then writes PERSON_TRANSFER_UNDONE name=<name>\nto=<sheet id>.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "0bee1a4fdb902dc7354d0de45b9b17c312e75b5b",
+  "reset_sha": "",
+  "preagent_sha": "fb3e56e2b9f3b1fcf5b456d5eb3d70880ab0cc57",
+  "prev_sha": "fb3e56e2b9f3b1fcf5b456d5eb3d70880ab0cc57",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.1356956,
+    "input_tokens": 50,
+    "output_tokens": 15290,
+    "cache_read_tokens": 1345238,
+    "cache_creation_tokens": 70081,
+    "num_turns": 25,
+    "duration_ms": 738507,
+    "duration_api_ms": 148796,
+    "model": "claude-opus-5-5",
+    "session_id": "8c4e3523-ddb9-4b7e-8500-b6ae158b311b",
+    "stop_reason": "success",
+    "result_text": "A steward can now undo a transfer from the row of the person on the sheet they arrived on. `bin/e2e` passes all 4 tests in the spec, and I re-ran it after my last edit.\n\n**How it behaves**\n- Each person row has a new **Undo transfer** button (`person-transfer-undo`). It works only for a steward on the same sheet-today the person arrived. Anyone else, a later day, or a person who didn't arrive by transfer gets the row's `person-error`, and nothing is written.\n- On success, the person goes back to the sheet they came from through the existing transfer code, so the same rules and audit lines apply. This sheet then writes `PERSON_TRANSFER_UNDONE name=<name> to=<sheet>` followed by a `TOTALS` line.\n- That `TOTALS` line is always written, even when the totals didn't change. Normally `TOTALS` only appears when totals move, but the test expects it here.\n\n**Changes**\n- **Stored data:** a new migration, `V86__person_origin_on.sql`, adds two columns:\n  - `person.origin_on`: the sheet-today the person arrived, set by every transfer. People who arrived before this change have no date, so the undo refuses them.\n  - `statement.away`, explained below.\n- **Server:** `PersonTransferService.undo`, a new endpoint `POST /api/sheets/{sheet}/people/{id}/transfer-undo` in `PersonController`, the new audit event in `PersonChanged`, and `Rollup.auditTotals`.\n- **Front end:** the button and its error are in `features/people/transfer.slot.tsx`.\n\n**One change to existing transfer behaviour.** The test expects the person's statement (count 1, claim shown as stated) to come back with the undo. A transfer used to delete the person's statements on the sheet they left; now it keeps them hidden:\n- They are not listed or counted anywhere while the person is away, so the screens look the same as before.\n- An undo brings them back.\n- They are deleted for good when the person later moves on to a different sheet, or is merged away (in a transfer or a normal merge).\n- A plain transfer back, rather than an undo, does not bring them back.\n\nThe three statement queries in `StatementRepository` now skip hidden statements.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.1356956,
+        "num_turns": 25,
+        "duration_ms": 738507,
+        "duration_api_ms": 148796,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp175.agent.jsonl",
+  "agent_diff_file": "cp175.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
