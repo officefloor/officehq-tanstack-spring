@@ -28,6 +28,7 @@ public class PlanService {
     private final PlanRepository plans;
     private final PlanClaimRepository made;
     private final PlanPauseRepository pauses;
+    private final PlanChangeRepository changes;
     private final PersonRepository people;
     private final ClaimService claims;
     private final SheetService sheets;
@@ -35,13 +36,14 @@ public class PlanService {
     private final SettingService settings;
     private final TransactionTemplate eachClaim;
 
-    public PlanService(PlanRepository plans, PlanClaimRepository made, PlanPauseRepository pauses, PersonRepository people, ClaimService claims,
+    public PlanService(PlanRepository plans, PlanClaimRepository made, PlanPauseRepository pauses, PlanChangeRepository changes, PersonRepository people, ClaimService claims,
                        SheetService sheets, ApplicationEventPublisher events, PlatformTransactionManager tx,
                        SettingService settings) {
         this.settings = settings;
         this.plans = plans;
         this.made = made;
         this.pauses = pauses;
+        this.changes = changes;
         this.people = people;
         this.claims = claims;
         this.sheets = sheets;
@@ -51,7 +53,7 @@ public class PlanService {
     }
 
     /** A plan as listed: the plan, how many claims it has made so far, and its next dates after the sheet's today. */
-    public record Listed(Plan plan, int generated, List<LocalDate> nextDates, boolean paused) {}
+    public record Listed(Plan plan, int generated, List<LocalDate> nextDates, boolean paused, List<PlanChange> changes) {}
 
     /** How many next dates a listed plan shows. */
     static final int NEXT_DATES = 5;
@@ -68,11 +70,15 @@ public class PlanService {
         for (PlanPause pp : pauses.findByPlanIdIn(all.stream().map(Plan::getId).toList())) {
             paused.computeIfAbsent(pp.getPlanId(), k -> new java.util.ArrayList<>()).add(pp);
         }
+        Map<Long, List<PlanChange>> changed = new HashMap<>();
+        for (PlanChange pc : changes.findByPlanIdInOrderByIdAsc(all.stream().map(Plan::getId).toList())) {
+            changed.computeIfAbsent(pc.getPlanId(), k -> new java.util.ArrayList<>()).add(pc);
+        }
         LocalDate today = sheets.today(sheetId);
         return all.stream().map(p -> {
             List<PlanPause> its = paused.getOrDefault(p.getId(), List.of());
             return new Listed(p, counts.getOrDefault(p.getId(), 0), nextDates(p, its, today),
-                    its.stream().anyMatch(PlanPause::isOpen));
+                    its.stream().anyMatch(PlanPause::isOpen), changed.getOrDefault(p.getId(), List.of()));
         }).toList();
     }
 
@@ -115,6 +121,19 @@ public class PlanService {
         open.resume(sheets.today(sheetId));
         pauses.saveAndFlush(open);
         events.publishEvent(PlanChanged.resumed(user, personName(sheetId, plan), plan));
+    }
+
+    /** Change a plan's amount from the sheet's today: the claims generated from then on take the new amount, those
+     *  already generated keep theirs. The change is kept in the plan's list of changes. 404 when the plan is not on
+     *  the sheet. */
+    @Transactional
+    public void changeAmount(String sheetId, String user, long planId, BigDecimal amount) {
+        sheets.load(sheetId, user);
+        Plan plan = find(sheetId, planId);
+        plan.changeAmount(amount);
+        plans.saveAndFlush(plan);
+        changes.saveAndFlush(new PlanChange(planId, sheets.today(sheetId), amount));
+        events.publishEvent(PlanChanged.amountChanged(user, personName(sheetId, plan), plan));
     }
 
     private Plan find(String sheetId, long planId) {

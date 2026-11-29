@@ -111,6 +111,9 @@ public class Plan {
         return out;
     }
 
+    /** Change the amount the plan's claims are generated with from now on. */
+    public void changeAmount(BigDecimal amount) { this.amount = amount; }
+
     public Long getId() { return id; }
     public String getSheetId() { return sheetId; }
     public long getPersonId() { return personId; }

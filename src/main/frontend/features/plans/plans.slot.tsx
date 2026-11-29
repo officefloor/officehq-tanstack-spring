@@ -92,20 +92,26 @@ function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
 }
 
 // One plan: its amount, dates, how many claims it has made, its next dates, whether it is paused, and the buttons that
-// pause it (from the sheet's today) and resume it. Pausing a paused plan or resuming a running one is refused.
+// pause it (from the sheet's today) and resume it. Pausing a paused plan or resuming a running one is refused. Its
+// amount can be changed (0.00 or more with up to two decimals): the claims generated from then on take the new amount,
+// and the plan lists its changes, oldest first, as "<date> amount=<amount>".
 function PlanLine({ sheet, plan: p }: { sheet: string; plan: Plan }) {
   const fig = useFigures();
   const qc = useQueryClient();
   const once = useSubmitOnce();
+  const [amount, setAmount] = useState('');
   const act = useMutation({
-    mutationFn: (what: 'pause' | 'resume') =>
-      postJson<void>(`/api/sheets/${encodeURIComponent(sheet)}/plans/${p.id}/${what}`, {}),
-    onSuccess: async () => {
+    mutationFn: (what: 'pause' | 'resume' | 'amount') =>
+      what === 'amount'
+        ? postJson<void>(`/api/sheets/${encodeURIComponent(sheet)}/plans/${p.id}/amount`, { amount: amount.trim() })
+        : postJson<void>(`/api/sheets/${encodeURIComponent(sheet)}/plans/${p.id}/${what}`, {}),
+    onSuccess: async (_d, what) => {
+      if (what === 'amount') setAmount('');
       await qc.invalidateQueries({ queryKey: plansKey(sheet) });
     },
   });
   const rowActionTaken = usePersonRowAction(sheet, p.personId, act.reset);
-  const press = (what: 'pause' | 'resume') =>
+  const press = (what: 'pause' | 'resume' | 'amount') =>
     once(() => {
       act.reset();
       rowActionTaken();
@@ -124,12 +130,38 @@ function PlanLine({ sheet, plan: p }: { sheet: string; plan: Plan }) {
       </button>{' '}
       <button type="button" data-testid="plan-resume" disabled={act.isPending} onClick={() => press('resume')}>
         Resume
+      </button>{' '}
+      <input
+        data-testid="plan-amount"
+        placeholder="new amount"
+        size={8}
+        value={amount}
+        onChange={(e) => {
+          setAmount(e.target.value);
+          act.reset();
+        }}
+      />{' '}
+      <button type="button" data-testid="plan-amount-save" disabled={act.isPending} onClick={() => press('amount')}>
+        Save amount
       </button>
       {act.isError && (
         <span data-testid="plan-error" role="alert">
           {' '}
-          {act.variables === 'pause' ? 'The plan is already paused.' : 'The plan is not paused.'}
+          {act.variables === 'amount'
+            ? 'Enter an amount of 0.00 or more with up to two decimals.'
+            : act.variables === 'pause'
+              ? 'The plan is already paused.'
+              : 'The plan is not paused.'}
         </span>
+      )}
+      {p.changes.length > 0 && (
+        <ul>
+          {p.changes.map((c, i) => (
+            <li key={i} data-testid="plan-change-line">
+              {c.date} amount={c.amount}
+            </li>
+          ))}
+        </ul>
       )}
     </li>
   );

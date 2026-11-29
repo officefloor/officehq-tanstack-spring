@@ -3,7 +3,7 @@ package net.officefloor.hq.app.plans;
 import java.math.RoundingMode;
 import net.officefloor.hq.app.audit.SheetChange;
 
-/** A plan added to a person on a sheet, paused or resumed. */
+/** A plan added to a person on a sheet, paused or resumed, or its amount changed. */
 public record PlanChanged(String event, String sheetId, String user, String fields) implements SheetChange {
 
     static PlanChanged added(String user, String name, Plan p) {
@@ -12,6 +12,11 @@ public record PlanChanged(String event, String sheetId, String user, String fiel
                         + " start=" + p.getStartDate()
                         + (p.getDayOfMonth() != null ? " day=" + p.getDayOfMonth() : " every=" + p.getEveryDays())
                         + " end=" + p.getEndDate());
+    }
+
+    static PlanChanged amountChanged(String user, String name, Plan p) {
+        return new PlanChanged("PLAN_CHANGED", p.getSheetId(), user, "name=" + name + " start=" + p.getStartDate()
+                + " amount=" + p.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
     }
 
     static PlanChanged paused(String user, String name, Plan p) {

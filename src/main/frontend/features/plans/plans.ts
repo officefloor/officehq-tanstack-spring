@@ -17,6 +17,8 @@ export type Plan = {
   nextDates: string[];
   /** Paused and not yet resumed. */
   paused: boolean;
+  /** Its amount changes, oldest first: the sheet's today when made and the new amount with two decimals. */
+  changes: { date: string; amount: string }[];
 };
 
 /** Under ['sheet', id], so loading the sheet re-reads it from the store. */
