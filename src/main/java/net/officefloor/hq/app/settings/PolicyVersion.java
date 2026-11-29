@@ -33,19 +33,25 @@ public class PolicyVersion {
     @Column(name = "from_date")
     private LocalDate fromDate;
 
+    /** The value the change set (null: blank). */
+    @Column(name = "setting_value")
+    private String value;
+
     protected PolicyVersion() {}
 
-    public PolicyVersion(String sheetId, int number, String key, LocalDate fromDate) {
+    public PolicyVersion(String sheetId, int number, String key, LocalDate fromDate, String value) {
         this.sheetId = sheetId;
         this.number = number;
         this.key = key;
         this.fromDate = fromDate;
+        this.value = value;
     }
 
     public String getSheetId() { return sheetId; }
     public int getNumber() { return number; }
     public String getKey() { return key; }
     public LocalDate getFromDate() { return fromDate; }
+    public String getValue() { return value; }
 
     /** Whether the version counts on {@code date}: it has no from-date, or its from-date is on or before it. */
     public boolean countsOn(LocalDate date) {

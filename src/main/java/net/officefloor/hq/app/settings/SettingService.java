@@ -188,7 +188,7 @@ public class SettingService {
             d.setValue(value);
             datedRepo.saveAndFlush(d);
             if (Setting.isPolicy(key)) {
-                policies.saveAndFlush(new PolicyVersion(sheetId, policies.currentOf(sheetId) + 1, key, on));
+                policies.saveAndFlush(new PolicyVersion(sheetId, policies.currentOf(sheetId) + 1, key, on, value));
             }
             events.publishEvent(SettingChanged.setting(user, sheetId, key, value, from));
         } else {

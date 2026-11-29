@@ -33,8 +33,9 @@ public class SettingController {
      *  setting is null — and every value recorded for each dated setting, oldest from-date first. */
     public record SettingsView(Map<String, String> values, Map<String, List<DatedView>> dated, List<PolicyView> policy) {}
 
-    /** A policy version: its number and its from-date (null: none, it counts on every date). */
-    public record PolicyView(int number, String from) {}
+    /** A policy version: its number, its from-date (null: none, it counts on every date), the setting its change set
+     *  and the value it set (null: blank). */
+    public record PolicyView(int number, String from, String key, String value) {}
 
     /** A dated setting's value (null: blank) from a date. */
     public record DatedView(String from, String value) {}
@@ -133,7 +134,8 @@ public class SettingController {
                     .add(new DatedView(d.getFromDate().toString(), d.getValue()));
         }
         List<PolicyView> policy = service.policyVersions(sheet).stream()
-                .map(v -> new PolicyView(v.getNumber(), v.getFromDate() == null ? null : v.getFromDate().toString()))
+                .map(v -> new PolicyView(v.getNumber(), v.getFromDate() == null ? null : v.getFromDate().toString(),
+                        v.getKey(), v.getValue()))
                 .toList();
         return new SettingsView(values, dated, policy);
     }

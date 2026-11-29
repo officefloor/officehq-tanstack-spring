@@ -14,7 +14,7 @@ export type Settings = { values: Record<string, string | null>; dated?: Record<s
 
 /** A version of the sheet's policy (the rounding mode, the floor, the cap, the terms, the late percent and the clerk
  *  limit, versioned together): its number, from 1 in the order made, and its from-date (null: none, it counts always). */
-export type PolicyVersion = { number: number; from: string | null };
+export type PolicyVersion = { number: number; from: string | null; key: string; value: string | null };
 
 /** The sheet's current policy version number (0: none made). */
 export function usePolicyVersion(sheet: string): number | undefined {
@@ -28,6 +28,12 @@ export function usePolicyOn(sheet: string): ((date: string) => number) | undefin
   const policy = useSettings(sheet).data?.policy;
   if (policy === undefined) return undefined;
   return (date: string) => policy.filter((v) => v.from === null || v.from <= date).length;
+}
+
+/** The sheet's policy versions, oldest first (undefined while loading). */
+export function usePolicyVersions(sheet: string): PolicyVersion[] | undefined {
+  const policy = useSettings(sheet).data?.policy;
+  return policy === undefined ? undefined : [...policy].sort((a, b) => a.number - b.number);
 }
 
 /** The settings that carry a figure, and so are saved from a from-date. */

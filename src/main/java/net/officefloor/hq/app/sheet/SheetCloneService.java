@@ -95,8 +95,8 @@ public class SheetCloneService {
                 + " select ?, setting_key, setting_value from sheet_setting where sheet_id = ?", to, from);
         jdbc.update("insert into sheet_setting_dated (sheet_id, setting_key, from_date, setting_value)"
                 + " select ?, setting_key, from_date, setting_value from sheet_setting_dated where sheet_id = ?", to, from);
-        jdbc.update("insert into policy_version (sheet_id, number, setting_key, from_date)"
-                + " select ?, number, setting_key, from_date from policy_version where sheet_id = ?", to, from);
+        jdbc.update("insert into policy_version (sheet_id, number, setting_key, from_date, setting_value)"
+                + " select ?, number, setting_key, from_date, setting_value from policy_version where sheet_id = ?", to, from);
         jdbc.update("insert into sheet_role (sheet_id, user_name, role)"
                 + " select ?, user_name, role from sheet_role where sheet_id = ?", to, from);
         jdbc.update("insert into sheet_parent (child_id, parent_id)"
