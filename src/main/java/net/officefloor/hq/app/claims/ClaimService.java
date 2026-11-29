@@ -230,6 +230,11 @@ public class ClaimService {
         // a period's cap on the OPEN or PENDING claims each person may have in it
         if (next == ClaimStatus.OPEN) periods.requireUnderCap(sheetId, claim.getPersonId(), claim.getDueBy());
         if (next == ClaimStatus.SETTLED && aboveLimit(sheetId, user, claim)) next = ClaimStatus.PENDING;
+        // a claim above the review threshold in force on its date goes to REVIEW, unnumbered, until a steward reviews it
+        if (next == ClaimStatus.OPEN && aboveReview(sheetId, claim)) {
+            claim.setOpenedBy(user);
+            next = ClaimStatus.REVIEW;
+        }
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         // a claim keeps its number once opened, voided too; a number is never given out again
         if (next == ClaimStatus.OPEN) {
@@ -443,6 +448,40 @@ public class ClaimService {
         notices.notifyWatchers(sheetId, user, person, saved.getNumber());
         rollup.audit(sheetId, user, before);
         return saved;
+    }
+
+    /** A steward reviews a REVIEW claim: it is OPEN, taking its number now (CLAIM_REVIEWED, then CLAIM_OPENED); who
+     *  opened it is kept. Refused (403, nothing written) when the user is not a steward; (409) when it is not REVIEW or
+     *  is dated inside a closed period. */
+    @Transactional
+    public Claim review(String sheetId, String user, long id) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        periods.requireOpen(sheetId, claim.getDueBy());
+        if (claim.getStatus() != ClaimStatus.REVIEW) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim is not in review");
+        }
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward reviews a claim");
+        }
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        Person person = personOf(sheetId, claim.getPersonId());
+        events.publishEvent(ClaimChanged.reviewed(user, person.getName(), claim));
+        number(sheetId, claim);
+        claim.setStatus(ClaimStatus.OPEN);
+        Claim saved = claims.saveAndFlush(claim);
+        logStatus(sheetId, user, person, saved);
+        events.publishEvent(ClaimChanged.statusChanged(user, person.getName(), saved));
+        rollup.audit(sheetId, user, before);
+        return saved;
+    }
+
+    /** Whether the claim's due is above the review threshold in force on its date (a due of n/a is within any). */
+    private boolean aboveReview(String sheetId, Claim claim) {
+        BigDecimal threshold = settings.reviewThreshold(sheetId, claim.getDate()).orElse(null);
+        if (threshold == null) return false;
+        BigDecimal due = figureOf(sheetId, personOf(sheetId, claim.getPersonId()), claim);
+        return due != null && due.compareTo(threshold) > 0;
     }
 
     /** A steward rejects a PENDING claim with a reason: it is OPEN again, bound again by its person's latest statement if

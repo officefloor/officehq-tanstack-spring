@@ -253,6 +253,12 @@ public class ClaimController {
         return view(service.approve(sheet, CurrentUser.require(session), id));
     }
 
+    /** A steward reviews a REVIEW claim: it is OPEN. */
+    @PostMapping("/claims/{id}/review")
+    public ClaimView review(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+        return view(service.review(sheet, CurrentUser.require(session), id));
+    }
+
     /** A steward rejects a PENDING claim with a reason: it is OPEN again. */
     @PostMapping("/claims/{id}/reject")
     public ClaimView reject(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,

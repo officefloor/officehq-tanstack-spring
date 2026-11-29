@@ -95,6 +95,12 @@ public class SettingService {
         return dated.on(sheetId, Setting.NOTE_THRESHOLD, date).map(BigDecimal::new);
     }
 
+    /** The review threshold in force on {@code date}; empty when there is none. */
+    @Transactional(readOnly = true)
+    public Optional<BigDecimal> reviewThreshold(String sheetId, java.time.LocalDate date) {
+        return dated.on(sheetId, Setting.REVIEW_THRESHOLD, date).filter(v -> !v.isBlank()).map(BigDecimal::new);
+    }
+
     /** The period-numbering-from date; empty when blank (off). */
     @Transactional(readOnly = true)
     public Optional<java.time.LocalDate> periodNumberingFrom(String sheetId) {

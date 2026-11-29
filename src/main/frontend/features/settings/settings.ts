@@ -13,7 +13,7 @@ export type DatedValue = { from: string; value: string | null };
 export type Settings = { values: Record<string, string | null>; dated?: Record<string, DatedValue[]> };
 
 /** The settings that carry a figure, and so are saved from a from-date. */
-export const DATED_KEYS = ['clerk-limit', 'cap', 'proof-threshold', 'note-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct', 'rounding'] as const;
+export const DATED_KEYS = ['clerk-limit', 'cap', 'proof-threshold', 'note-threshold', 'review-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct', 'rounding'] as const;
 
 /** A dated setting's value in force on a date: the one recorded with the latest from-date on or before it; before every
  *  from-date (or when blank) `start`, the sheet's starting value. */
@@ -31,7 +31,7 @@ export type RoleRow = { user: string; role: string };
 /** The permission matrix: for each action, the roles that may take it (blank: the standing rule). */
 export const PERM_KEYS = ['perm-open', 'perm-settle', 'perm-void', 'perm-reassign', 'perm-close', 'perm-reopen'] as const;
 
-export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct', 'rounding', 'policy-date', 'period-numbering-from', 'grace-days', 'entry-date', 'fiscal-start-month', 'parent', ...PERM_KEYS] as const;
+export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'review-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct', 'rounding', 'policy-date', 'period-numbering-from', 'grace-days', 'entry-date', 'fiscal-start-month', 'parent', ...PERM_KEYS] as const;
 
 /** A permission the form accepts: blank (the standing rule) or a comma separated list of roles. */
 export const PERM = /^(\s*(clerk|steward)\s*(,\s*(clerk|steward)\s*)*)?$/;
@@ -96,6 +96,9 @@ export const PROOF_THRESHOLD = LIMIT;
 
 /** A note threshold the form accepts: blank (none) or an amount with up to two decimals. */
 export const NOTE_THRESHOLD = LIMIT;
+
+/** A review threshold the form accepts: blank (none) or an amount with up to two decimals. */
+export const REVIEW_THRESHOLD = LIMIT;
 
 /** The sheet's cap: the most a person's due-total comes to (two decimals); undefined when blank (no cap). */
 export function useCap(sheet: string): string | undefined {

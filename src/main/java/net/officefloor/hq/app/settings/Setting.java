@@ -61,6 +61,10 @@ public class Setting {
      *  note is empty; blank: none. */
     public static final String NOTE_THRESHOLD = "note-threshold";
 
+    /** The review threshold: a claim whose due is above the threshold in force on its date goes to REVIEW when opened,
+     *  instead of OPEN, until a steward reviews it; blank: none. Dated. */
+    public static final String REVIEW_THRESHOLD = "review-threshold";
+
     /** The floor: the least live due (two decimals) a claim has; never set: {@link #DEFAULT_FLOOR}. */
     public static final String FLOOR = "floor";
 
@@ -132,7 +136,7 @@ public class Setting {
      *  grade's, the late percent): its values are recorded from a from-date, in {@link DatedSetting}. The policy date,
      *  period numbering from and the entry date are not dated. */
     public static boolean isDated(String key) {
-        return CLERK_LIMIT.equals(key) || CAP.equals(key) || PROOF_THRESHOLD.equals(key) || NOTE_THRESHOLD.equals(key) || FLOOR.equals(key) || TERMS.equals(key) || LATE_PCT.equals(key) || ROUNDING.equals(key)
+        return CLERK_LIMIT.equals(key) || CAP.equals(key) || PROOF_THRESHOLD.equals(key) || NOTE_THRESHOLD.equals(key) || REVIEW_THRESHOLD.equals(key) || FLOOR.equals(key) || TERMS.equals(key) || LATE_PCT.equals(key) || ROUNDING.equals(key)
                 || isGradeTerms(key) || isGradeGrace(key) || isGradeProofThreshold(key);
     }
 

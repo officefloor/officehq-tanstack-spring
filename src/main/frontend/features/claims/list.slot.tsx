@@ -13,18 +13,19 @@ import { useSheetToday } from '../sheet/today';
 import { periodOf, usePeriods } from '../periods/periods';
 import { useTemplates } from './templates';
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'redate' | 'remind' | 'comment' | 'line' | 'delete' | 'restore';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'review' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'redate' | 'remind' | 'comment' | 'line' | 'delete' | 'restore';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'open', label: 'Open' },
   { action: 'settle', label: 'Settle' },
   { action: 'void', label: 'Void' },
   { action: 'approve', label: 'Approve' },
+  { action: 'review', label: 'Review' },
   { action: 'resettle', label: 'Re-settle' },
   { action: 'delete', label: 'Delete' },
   { action: 'restore', label: 'Restore' },
 ];
 const DONE: Record<StatusAction, string> = {
-  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', redate: 're-dated', remind: 'reminded', comment: 'commented', line: 'given a line', delete: 'deleted', restore: 'restored',
+  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', review: 'reviewed', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', redate: 're-dated', remind: 'reminded', comment: 'commented', line: 'given a line', delete: 'deleted', restore: 'restored',
 };
 
 type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
@@ -646,6 +647,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                   ? act.error instanceof HttpError && act.error.status === 403
                     ? 'Only a steward can void a settled claim.'
                     : 'A settled claim can be voided only within 7 days of its settlement, and not when due inside a closed period.'
+                  : act.variables.action === 'review' && act.error instanceof HttpError && act.error.status === 403
+                  ? 'Only a steward can review a claim in review.'
                   : act.error instanceof HttpError && act.error.status === 403
                   ? (act.variables.action === 'open' || act.variables.action === 'void')
                     ? `Your role is not allowed to ${act.variables.action} a claim.`

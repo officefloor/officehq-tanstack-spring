@@ -47,6 +47,7 @@ public record ClaimChanged(String event, String sheetId, String user, String per
             case VOID -> "CLAIM_VOIDED";
             case DELETED -> "CLAIM_DELETED";
             case DRAFT -> "CLAIM_RESTORED";
+            case REVIEW -> "CLAIM_REVIEW";
         };
         ClaimChanged change = of(event, user, person, c, number);
         if (c.getStatus() == ClaimStatus.VOID && c.getVoidReason() != null) {
@@ -88,6 +89,11 @@ public record ClaimChanged(String event, String sheetId, String user, String per
     static ClaimChanged rejected(String user, String person, Claim c, String reason) {
         return new ClaimChanged("CLAIM_REJECTED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),
                 c.getNumber(), "reason=" + reason);
+    }
+
+    /** A REVIEW claim a steward reviewed: named like every claim line (no number yet); CLAIM_OPENED follows. */
+    static ClaimChanged reviewed(String user, String person, Claim c) {
+        return of("CLAIM_REVIEWED", user, person, c, null);
     }
 
     /** A claim moved to another person: named like every claim line, with its new person; its line ends with the
