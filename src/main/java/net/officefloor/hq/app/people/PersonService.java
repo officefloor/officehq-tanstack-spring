@@ -288,6 +288,20 @@ public class PersonService {
         return chosen.size();
     }
 
+    /** Retire the selected people from {@code from} (blank: the sheet's today), each in list order exactly as the
+     *  row's retire would, in one transaction: a refusal for any one writes nothing. How many were retired. */
+    @Transactional
+    public int bulkRetire(String sheetId, String user, java.util.Collection<Long> ids, String from) {
+        if (from != null && !from.isBlank()) parseDate(from);
+        java.util.Set<Long> selected = java.util.Set.copyOf(ids);
+        List<Person> chosen = list(sheetId).stream().filter(p -> selected.contains(p.getId())).toList();
+        if (chosen.size() != selected.size()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person");
+        }
+        for (Person p : chosen) retire(sheetId, user, p.getId(), from);
+        return chosen.size();
+    }
+
     /** Retire a person from a date (blank: the sheet's today). They count as retired at once, whatever the date;
      *  from the day the date is reached their OPEN and PENDING claims count in no live total. */
     @Transactional

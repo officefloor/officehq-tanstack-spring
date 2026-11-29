@@ -198,6 +198,21 @@ public class PersonController {
         return new BulkGradeResult(service.bulkGrade(sheet, user, body.ids(), body.grade(), body.from()));
     }
 
+    /** A bulk retirement: the selected people and the date they retire from (blank: the sheet's today). */
+    public record BulkRetireForm(@NotNull List<Long> ids, @Size(max = 20) String from) {}
+
+    /** How many people were retired. */
+    public record BulkRetireResult(int retired) {}
+
+    @PostMapping("/bulk-retire")
+    public BulkRetireResult bulkRetire(@PathVariable @Pattern(regexp = ID) String sheet,
+                                       @Valid @RequestBody BulkRetireForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        // a viewer's bulk action goes through with nothing done
+        if (!settings.roleOf(sheet, user).mayChange()) return new BulkRetireResult(0);
+        return new BulkRetireResult(service.bulkRetire(sheet, user, body.ids(), body.from()));
+    }
+
     /** A move: the person swaps places with the one above ({@code up}) or below them. */
     public record MoveForm(@NotNull @Pattern(regexp = "up|down") String direction) {}
 
