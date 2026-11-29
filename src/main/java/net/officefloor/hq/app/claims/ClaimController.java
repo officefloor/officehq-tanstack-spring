@@ -100,10 +100,12 @@ public class ClaimController {
 
     private final ClaimFigures figures;
     private final SheetService sheets;
+    private final SettleAsOf settleAsOf;
 
     public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen,
                            BulkSettleService bulkSettle, BulkReassignService bulkReassign, BulkRedateService bulkRedate, BulkVoidService bulkVoid, ClaimFigures figures, PasteClaimsService paste,
-                           SheetService sheets) {
+                           SheetService sheets, SettleAsOf settleAsOf) {
+        this.settleAsOf = settleAsOf;
         this.sheets = sheets;
         this.paste = paste;
         this.bulkSettle = bulkSettle;
@@ -241,9 +243,29 @@ public class ClaimController {
     }
 
     /** Settle an OPEN claim (PENDING instead when a clerk settles it above the clerk limit). */
+    /** The date a claim is settled as of (blank or absent: now). */
+    public record SettleForm(@Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String on) {
+        LocalDate onValue() {
+            if (on == null || on.isBlank()) return null;
+            try {
+                return LocalDate.parse(on.trim());
+            } catch (java.time.DateTimeException e) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.BAD_REQUEST, "not a date");
+            }
+        }
+    }
+
+    /** Settle an OPEN claim; with a date on or before the sheet's today, at its due as it stood at the end of that day
+     *  (refused, 409, when the date is after today or the claim was not on the sheet then). */
     @PostMapping("/claims/{id}/settle")
-    public ClaimView settle(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
-        return view(service.changeStatus(sheet, CurrentUser.require(session), id, ClaimStatus.SETTLED));
+    public ClaimView settle(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                            @Valid @RequestBody(required = false) SettleForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        LocalDate on = body == null ? null : body.onValue();
+        if (on == null) return view(service.changeStatus(sheet, user, id, ClaimStatus.SETTLED));
+        SettleAsOf.Figure figure = settleAsOf.dueAt(sheet, id, on);
+        return view(service.settleAsOf(sheet, user, id, on, figure.due()));
     }
 
     /** A steward re-settles a SETTLED claim at its figure today. */

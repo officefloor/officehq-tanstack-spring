@@ -131,6 +131,13 @@ public record ClaimChanged(String event, String sheetId, String user, String per
                 c.getNumber(), "proofs=" + c.getProofs() + (chosen == null ? "" : " kind=" + chosen.label()));
     }
 
+    /** This line with on=<date> at its end: a claim settled as of that date. */
+    ClaimChanged withOn(java.time.LocalDate on) {
+        String more = "on=" + on;
+        return new ClaimChanged(event, sheetId, user, person, amount, date, number,
+                tail == null || tail.isBlank() ? more : tail + " " + more);
+    }
+
     /** A SETTLED claim a steward re-settled: its line ends with the due it was settled at before and now. */
     static ClaimChanged resettled(String user, String person, Claim c, java.math.BigDecimal old) {
         return new ClaimChanged("CLAIM_RESETTLED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),

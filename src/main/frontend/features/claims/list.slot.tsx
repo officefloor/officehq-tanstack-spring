@@ -67,6 +67,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const [redateTo, setRedateTo] = useState<Record<number, string>>({});
   // The amount typed for splitting off each claim, by claim id.
   const [splitOff, setSplitOff] = useState<Record<number, string>>({});
+  // The date typed for settling each claim as of (blank: now), by claim id.
+  const [settleOn, setSettleOn] = useState<Record<number, string>>({});
   // The amount typed for settling part of each claim, by claim id.
   const [settlePartOf, setSettlePartOf] = useState<Record<number, string>>({});
   // The kind chosen for each claim's next proof, by claim id ('' while none is chosen: a receipt).
@@ -175,6 +177,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                   : action === 'comment' ? { text: text ?? '' }
                   : action === 'line' ? { label: line?.label ?? '', qty: line?.qty ?? '', unit: line?.unit ?? '' }
                   : action === 'proof' ? { kind: kind ? kind : null }
+                  : action === 'settle' ? { on: (date ?? '').trim() }
                   : {});
     },
     onSuccess: async (_c, { id, action }) => {
@@ -185,6 +188,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
       if (action === 'split') setSplitOff((d) => ({ ...d, [id]: '' }));
       if (action === 'settle-part') setSettlePartOf((d) => ({ ...d, [id]: '' }));
       if (action === 'redate') setRedateTo((d) => ({ ...d, [id]: '' }));
+      if (action === 'settle') setSettleOn((d) => ({ ...d, [id]: '' }));
       if (action === 'comment') setCommentText((d) => ({ ...d, [id]: '' }));
       if (action === 'proof') setProofKind((d) => ({ ...d, [id]: '' }));
       if (action === 'line') setLineFor((d) => ({ ...d, [id]: { label: '', qty: '', unit: '' } }));
@@ -202,7 +206,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         personId: action === 'reassign' ? moveTo[id] ?? '' : undefined,
         until: action === 'defer' ? deferTo[id] ?? '' : undefined,
         amount: action === 'split' ? splitOff[id] ?? '' : action === 'settle-part' ? settlePartOf[id] ?? '' : undefined,
-        date: action === 'redate' ? redateTo[id] ?? '' : undefined,
+        date: action === 'redate' ? redateTo[id] ?? '' : action === 'settle' ? settleOn[id] ?? '' : undefined,
         text: action === 'comment' ? commentText[id] ?? '' : undefined,
         line: action === 'line' ? lineOf(id) : undefined,
         kind: action === 'proof' ? proofKind[id] ?? '' : undefined,
@@ -432,6 +436,18 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             >
               Add proof
             </button>{' '}
+            <input
+              data-testid="claim-settle-date"
+              type="date"
+              aria-label="Settle as of"
+              title="Settle as of (blank: now)"
+              value={settleOn[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setSettleOn((d) => ({ ...d, [c.id]: v }));
+                if (act.variables?.id === c.id) act.reset();
+              }}
+            />{' '}
             {STATUS_ACTIONS.map(({ action, label }) => (
               <button
                 key={action}
@@ -742,7 +758,9 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                     ? `You ${c.openedBy === me ? 'opened' : 'last edited'} this claim, so someone else must ${act.variables.action === 'approve' ? 'approve' : 'settle'} it.`
                     : 'Only a steward can approve or reject a pending claim.'
                   : act.error instanceof HttpError && act.error.status === 400
-                    ? 'Give a reason for rejecting this claim.'
+                    ? act.variables.action === 'settle' ? 'Give the settle-as-of date as YYYY-MM-DD.' : 'Give a reason for rejecting this claim.'
+                    : act.variables.action === 'settle' && (act.variables.date ?? '').trim()
+                    ? <>A claim is settled as of a date only on or before the sheet&apos;s today, when it was on the sheet then, and only while it may be settled now (a {c.status} claim, or one due inside a closed period, cannot be).</>
                     : <>A {c.status} claim, or one due inside a closed period, cannot be {DONE[act.variables.action]}.</>}
               </span>
             )}

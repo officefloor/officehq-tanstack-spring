@@ -212,8 +212,20 @@ public class ClaimService {
 
     /** As {@link #changeStatus}; {@code judgedElsewhere}: the four-eyes and proof rules were judged on another claim
      *  (the original of a part-settle), so they are not judged again on this one. */
+    /** Settle a claim (as {@link #changeStatus}) as of a past day: it is frozen at {@code due}, its figure as it stood
+     *  at the end of {@code on} (worked out by {@link SettleAsOf}), and CLAIM_SETTLED ends with on=<that date>. */
+    @Transactional
+    public Claim settleAsOf(String sheetId, String user, long id, LocalDate on, BigDecimal due) {
+        return changeStatus(sheetId, user, id, ClaimStatus.SETTLED, null, false, on, due);
+    }
+
     private Claim changeStatus(String sheetId, String user, long id, ClaimStatus next, String voidReason,
                                boolean judgedElsewhere) {
+        return changeStatus(sheetId, user, id, next, voidReason, judgedElsewhere, null, null);
+    }
+
+    private Claim changeStatus(String sheetId, String user, long id, ClaimStatus next, String voidReason,
+                               boolean judgedElsewhere, LocalDate asOf, BigDecimal asOfDue) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         String reason = next == ClaimStatus.VOID ? voidReasons.required(sheetId, voidReason) : null;
@@ -262,13 +274,16 @@ public class ClaimService {
         Person person = personOf(sheetId, claim.getPersonId());
         // settling fixes the due at its figure now, its late charge frozen in (worked out while still OPEN); later
         // rate, grade, late percent or today changes do not alter it
-        BigDecimal settledDue = next == ClaimStatus.SETTLED ? figureOf(sheetId, person, claim) : null;
+        BigDecimal settledDue = next != ClaimStatus.SETTLED ? null
+                : asOf != null ? asOfDue : figureOf(sheetId, person, claim);
         claim.setStatus(next);
         if (next == ClaimStatus.SETTLED) claim.setSettledDue(settledDue);
         if (next == ClaimStatus.VOID) claim.setVoidReason(reason);
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheetId, user, person, saved);
-        events.publishEvent(ClaimChanged.statusChanged(user, person.getName(), saved));
+        ClaimChanged change = ClaimChanged.statusChanged(user, person.getName(), saved);
+        if (asOf != null && saved.getStatus() == ClaimStatus.SETTLED) change = change.withOn(asOf);
+        events.publishEvent(change);
         if (saved.getStatus() == ClaimStatus.SETTLED) notices.notifyWatchers(sheetId, user, person, saved.getNumber());
         rollup.audit(sheetId, user, before);
         return saved;
