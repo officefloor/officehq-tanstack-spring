@@ -1,0 +1,139 @@
+diff --git a/src/main/frontend/features/claims/bulkSettle.slot.tsx b/src/main/frontend/features/claims/bulkSettle.slot.tsx
+index b6bd37c5..d925e3f9 100644
+--- a/src/main/frontend/features/claims/bulkSettle.slot.tsx
++++ b/src/main/frontend/features/claims/bulkSettle.slot.tsx
+@@ -9,9 +9,10 @@ type Result = { settled: number; refused: number };
+ 
+ // Settles every selected claim by the rules of settling one, in list order (people in list order, a
+ // person's claims newest first), as the signed-in user; one that goes to PENDING counts as settled,
+-// each that cannot be settled is left as it is. Shows how many were settled and how many refused;
++// if any cannot be settled, none is. Shows how many were settled and how many refused;
+ // the counts are cleared while a new press runs. Beside it, the number of the sheet's last batch (a bulk settle that
+-// settled at least one claim), or nothing when there has been none.
++// settled its claims), or nothing when there has been none. All or nothing: if any selected claim cannot be
++// settled, none is and every one counts as refused.
+ function BulkSettle({ sheet }: { sheet: string }) {
+   const qc = useQueryClient();
+   const ids = useSelection(sheet);
+diff --git a/src/main/java/net/officefloor/hq/app/claims/BatchSettled.java b/src/main/java/net/officefloor/hq/app/claims/BatchSettled.java
+new file mode 100644
+index 00000000..5657e3e3
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claims/BatchSettled.java
+@@ -0,0 +1,20 @@
++package net.officefloor.hq.app.claims;
++
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import net.officefloor.hq.app.audit.SheetChange;
++
++/** A bulk settle that went through: its batch number, how many claims it settled (PENDING counts), and the frozen
++ *  figures of those it left SETTLED, added up. Written after the claims' own lines. */
++public record BatchSettled(String sheetId, String user, int batch, int count, BigDecimal total) implements SheetChange {
++
++    @Override
++    public String event() {
++        return "BATCH_SETTLED";
++    }
++
++    @Override
++    public String fields() {
++        return "batch=" + batch + " count=" + count + " total=" + total.setScale(2, RoundingMode.HALF_UP).toPlainString();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/BulkSettleService.java b/src/main/java/net/officefloor/hq/app/claims/BulkSettleService.java
+index 3558dabb..0809591f 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/BulkSettleService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/BulkSettleService.java
+@@ -1,19 +1,24 @@
+ package net.officefloor.hq.app.claims;
+ 
++import java.math.BigDecimal;
+ import java.util.Collection;
+ import java.util.Set;
+ import java.util.function.IntSupplier;
+ import net.officefloor.hq.app.settings.SettingService;
+ import net.officefloor.hq.app.sheet.SheetArchiveService;
+ import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.context.ApplicationEventPublisher;
+ import org.springframework.stereotype.Service;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.support.TransactionTemplate;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+ /**
+- * Settles the selected claims together. Each is settled in its own transaction, in list order — the people in the
++ * Settles the selected claims together, all or nothing, in one transaction: in list order — the people in the
+  * order the list shows them, a person's claims newest first — by exactly the rules of settling one claim. A claim
+- * that goes to PENDING counts as settled; a claim that cannot be settled is left as it is and counted as refused,
+- * and its refusal writes nothing. A bulk settle that settles at least one claim is a batch: it takes the sheet's next
++ * that goes to PENDING counts as settled; if any claim cannot be settled, none is, every selected claim counts as
++ * refused and nothing is written. Otherwise, after the claims' own lines, BATCH_SETTLED is written with the batch
++ * number, how many claims it settled and the frozen figures of those left SETTLED, added up. A bulk settle that settles at least one claim is a batch: it takes the sheet's next
+  * batch number (1, 2, ...) with its first settled claim, and each claim it settles keeps that number.
+  */
+ @Service
+@@ -28,8 +33,14 @@ public class BulkSettleService {
+     private final SheetArchiveService archives;
+     private final SheetService sheets;
+ 
++    private final TransactionTemplate transactions;
++    private final ApplicationEventPublisher events;
++
+     public BulkSettleService(BulkOpenService bulkOpen, ClaimService claimService, SettingService settings,
+-                             SheetArchiveService archives, SheetService sheets) {
++                             SheetArchiveService archives, SheetService sheets,
++                             PlatformTransactionManager transactionManager, ApplicationEventPublisher events) {
++        this.transactions = new TransactionTemplate(transactionManager);
++        this.events = events;
+         this.sheets = sheets;
+         this.bulkOpen = bulkOpen;
+         this.claimService = claimService;
+@@ -43,18 +54,36 @@ public class BulkSettleService {
+         if (!settings.roleOf(sheetId, user).mayChange()) return new Result(0, selected.size());
+         // on an archived sheet likewise
+         if (archives.isArchived(sheetId)) return new Result(0, selected.size());
+-        int settled = 0;
+-        // the batch number, taken with the first claim settled (none while nothing has been)
+-        int[] batch = {0};
+-        IntSupplier batchNumber = () -> batch[0] != 0 ? batch[0] : sheets.nextSettleBatch(sheetId);
+-        for (Claim c : bulkOpen.inListOrder(sheetId, selected)) {
+-            try {
+-                batch[0] = claimService.settleInBatch(sheetId, user, c.getId(), batchNumber).getSettleBatch();
++        if (selected.isEmpty()) return new Result(0, 0);
++        Result result = transactions.execute(status -> {
++            // the batch number, taken with the first claim settled (none while nothing has been)
++            int[] batch = {0};
++            IntSupplier batchNumber = () -> batch[0] != 0 ? batch[0] : sheets.nextSettleBatch(sheetId);
++            int settled = 0;
++            BigDecimal total = BigDecimal.ZERO;
++            for (Claim c : bulkOpen.inListOrder(sheetId, selected)) {
++                Claim saved;
++                try {
++                    saved = claimService.settleInBatch(sheetId, user, c.getId(), batchNumber);
++                } catch (ResponseStatusException refused) {
++                    // all or nothing: one refusal undoes the whole batch, and nothing is written
++                    status.setRollbackOnly();
++                    return new Result(0, selected.size());
++                }
++                batch[0] = saved.getSettleBatch();
+                 settled++;
+-            } catch (ResponseStatusException refused) {
+-                // left as it is
++                if (saved.getStatus() == ClaimStatus.SETTLED && saved.getSettledDue() != null) {
++                    total = total.add(saved.getSettledDue());
++                }
++            }
++            // a selected claim not on the sheet cannot be settled either
++            if (settled < selected.size()) {
++                status.setRollbackOnly();
++                return new Result(0, selected.size());
+             }
+-        }
+-        return new Result(settled, selected.size() - settled);
++            events.publishEvent(new BatchSettled(sheetId, user, batch[0], settled, total));
++            return new Result(settled, 0);
++        });
++        return result;
+     }
+ }
