@@ -402,8 +402,8 @@ public class PersonService {
         return saved;
     }
 
-    /** Add a hold on a person from {@code from} (blank: the sheet's today) to {@code to} (blank: open-ended): their
-     *  OPEN claims dated within it count in no live total. Refused when the to-date is before the from-date. */
+    /** Add a hold on a person from {@code from} (blank: the sheet's today) to {@code to} (blank: open-ended): while it is
+     *  in force they get no pool cut (their claims still count in every total). Refused when the to-date is before the from-date. */
     @Transactional
     public Person hold(String sheetId, String user, long id, String from, String to) {
         sheets.load(sheetId, user);

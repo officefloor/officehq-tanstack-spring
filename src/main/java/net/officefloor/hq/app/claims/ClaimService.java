@@ -398,8 +398,8 @@ public class ClaimService {
         return saved;
     }
 
-    /** Hold an OPEN or PENDING claim, or release a held one (CLAIM_HELD / CLAIM_RELEASED): while held it counts in no
-     *  due total (it stays in claimed), exactly as a held person's claims (a claim bound by a statement still does). Refused (409, nothing
+    /** Hold an OPEN or PENDING claim, or release a held one (CLAIM_HELD / CLAIM_RELEASED): a held claim still counts
+     *  in every total. Refused (409, nothing
      *  written) when the claim is in any other status. */
     @Transactional
     public Claim toggleHold(String sheetId, String user, long id) {

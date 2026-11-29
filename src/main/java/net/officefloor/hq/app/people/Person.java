@@ -47,7 +47,7 @@ public class Person {
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
 
-    /** The person's holds, over time: their OPEN claims dated within one count in no due total (they stay in claimed). */
+    /** The person's holds, over time: one in force on the sheet's today takes them out of the pools' cuts; their claims still count in every total. */
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @JoinColumn(name = "person_id", nullable = false)
     @OrderBy("id")

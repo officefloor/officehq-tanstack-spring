@@ -140,20 +140,17 @@ public class ClaimFigures {
     }
 
     /** Whether the claim counts in the live totals (claimed, due-totals, the sheet's totals, a period's total): an OPEN or
-     *  PENDING or SETTLED claim, except an OPEN or PENDING one that is held, or dated within one of its person's holds, or of a person whose
-     *  retirement date is reached on {@code today}; a claim bound by a
+     *  PENDING or SETTLED claim, except an OPEN or PENDING one of a person whose retirement date is reached on
+     *  {@code today} (a hold, the claim's own or its person's, takes nothing out: it only bears on the pools); a claim bound by a
      *  statement counts whatever its date. A claim deferred on {@code today} counts in none. */
     public static boolean countsLive(Person person, Claim claim, LocalDate today) {
         if (!claim.getStatus().counts()) return false;
         if (claim.deferredOn(today)) return false;
         if (claim.isStated()) return true;
-        return !(claim.getStatus().isOpen()
-                && (claim.isHeld() || person.heldOn(claim.getDate()) || person.retiredOn(today)));
+        return !(claim.getStatus().isOpen() && person.retiredOn(today));
     }
 
-    /** Whether the claim counts in claimed (a person's claimed and the sheet's claimed-total): as {@link #countsLive},
-     *  except that a hold (the claim's own or one of its person's) does not take it out; only the due figures leave the
-     *  totals while held. */
+    /** Whether the claim counts in claimed (a person's claimed and the sheet's claimed-total): as {@link #countsLive}. */
     public static boolean countsClaimed(Person person, Claim claim, LocalDate today) {
         if (!claim.getStatus().counts()) return false;
         if (claim.deferredOn(today)) return false;
@@ -180,9 +177,8 @@ public class ClaimFigures {
         if (status == null || !status.counts()) return false;
         if (claim.deferredOn(today)) return false;
         if (claim.isStated()) return true;
-        // a hold (or a retirement reached) sets aside only a claim that is still open
-        return !(status.isOpen() && claim.getStatus().isOpen()
-                && (claim.isHeld() || person.heldOn(claim.getDate()) || person.retiredOn(today)));
+        // a retirement reached sets aside only a claim that is still open (a hold sets aside nothing)
+        return !(status.isOpen() && claim.getStatus().isOpen() && person.retiredOn(today));
     }
 
     /** The claim's due: the due fixed when it was settled (its late charge frozen in); else, while a statement binds

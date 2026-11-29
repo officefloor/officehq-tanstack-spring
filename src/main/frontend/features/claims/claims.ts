@@ -67,7 +67,7 @@ export type Claim = {
   remindedOn: string | null;
   /** Whether a steward waived its late charge: from then on it bears none, whatever its overdue state. */
   waived?: boolean;
-  /** Whether it is held: while OPEN or PENDING it counts in no live total, as a held person's claims (unless stated). */
+  /** Whether it is held: a marker only: it still counts in every total. */
   held?: boolean;
   /** Its external reference (trimmed), used at most once on the sheet whatever its case; null when none. */
   ref: string | null;
@@ -98,16 +98,14 @@ export type Held = Map<number, Hold[]>;
 export const covers = (h: Hold, date: string): boolean =>
   (h.from === null || h.from <= date) && (h.to === null || date <= h.to);
 
-/** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED do — except an
- *  OPEN or PENDING claim that is held, or dated within one of its person's holds (`held`). A claim bound by a statement counts
- *  whatever its date. A deferred claim counts in none. */
-export function counts(c: Claim, held?: Held): boolean {
+/** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED do. A hold (the
+ *  claim's own or one of its person's, `held`) takes nothing out of any total — it only bears on the pools' cuts. A
+ *  deferred claim counts in none. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function counts(c: Claim, _held?: Held): boolean {
   if (c.status === 'SETTLED') return true;
   if (!isOpen(c)) return false;
-  if (c.deferred) return false;
-  if (c.stated) return true;
-  if (c.held) return false;
-  return !(held?.get(c.personId) ?? []).some((h) => covers(h, c.date));
+  return !c.deferred;
 }
 
 /** Under ['sheet', id], so loading the sheet re-reads it from the store. */
@@ -139,11 +137,10 @@ export const AMOUNT = /^\d{1,10}(\.\d{1,2})?$/;
 /** An amount the claim form accepts: AMOUNT, or a negative one (a correction). */
 export const CLAIM_AMOUNT = /^-?\d{1,10}(\.\d{1,2})?$/;
 
-/** Whether a claim counts toward claimed and the claimed-total: as `counts`, except a hold (the claim's own or its
- *  person's) does not take it out — only the due figures leave the totals while held. An OPEN or PENDING claim (not
+/** Whether a claim counts toward claimed and the claimed-total: as `counts`. An OPEN or PENDING claim (not
  *  bound by a statement) of a person whose retirement date is reached (`retired`: their ids) counts in none. */
 export const countsClaimed = (c: Claim, retired?: Set<number>): boolean =>
-  counts({ ...c, held: false }) && (c.stated || !isOpen(c) || !retired?.has(c.personId));
+  counts(c) && (c.stated || !isOpen(c) || !retired?.has(c.personId));
 
 /** The sum of the claimed claims' amounts (held ones included; `retired`: as `countsClaimed`), leaving out corrections (claims that correct another),
  *  with two decimals; added in whole cents so no rounding creeps in. */

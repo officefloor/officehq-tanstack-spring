@@ -9,7 +9,7 @@ export type Grade = (typeof GRADES)[number];
 
 /** `version` rises with every saved change; a save carries the version its editor loaded. `retiredFrom` is the
  *  date the person is retired from (null: not retired); a person with one set counts as retired at once. `held`: the
- *  person has any hold; only their OPEN claims dated within one count in no live total. `patronIds`: the other
+ *  person has any hold; while one is in force they get no pool cut (their claims still count in every total). `patronIds`: the other
  *  people on the sheet this person has named as patrons, in the order named. */
 export type Person = {
   id: number;

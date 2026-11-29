@@ -167,7 +167,7 @@ public class Claim {
     @Column(name = "waived", nullable = false)
     private boolean waived;
 
-    /** Whether the claim is held: while OPEN or PENDING it counts in no live total (unless bound by a statement). */
+    /** Whether the claim is held (a marker only: it still counts in every total). */
     @Column(name = "held", nullable = false)
     private boolean held;
 
