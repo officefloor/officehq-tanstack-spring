@@ -31,7 +31,7 @@ export type RoleRow = { user: string; role: string };
 /** The permission matrix: for each action, the roles that may take it (blank: the standing rule). */
 export const PERM_KEYS = ['perm-open', 'perm-settle', 'perm-void', 'perm-reassign', 'perm-close', 'perm-reopen'] as const;
 
-export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'review-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'clerk-limit-A', 'clerk-limit-B', 'clerk-limit-C', 'late-pct', 'rounding', 'policy-date', 'period-numbering-from', 'grace-days', 'escalate-after', 'review-sla', 'score-mid', 'score-high', 'score-log', 'entry-date', 'fiscal-start-month', 'parent', 'proof-kinds', 'default-grade', ...PERM_KEYS] as const;
+export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'review-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'clerk-limit-A', 'clerk-limit-B', 'clerk-limit-C', 'late-pct', 'rounding', 'policy-date', 'period-numbering-from', 'grace-days', 'escalate-after', 'max-open', 'review-sla', 'score-mid', 'score-high', 'score-log', 'entry-date', 'fiscal-start-month', 'parent', 'proof-kinds', 'default-grade', ...PERM_KEYS] as const;
 
 /** The proof kinds the form accepts: blank (none) or a comma separated list of proof kinds. */
 export const PROOF_KINDS = /^(\s*(receipt|photo)\s*(,\s*(receipt|photo)\s*)*)?$/;
@@ -182,6 +182,9 @@ export const GRACE_DAYS = /^(\d{1,4})?$/;
 
 /** An escalation gap the form accepts: blank (off) or a whole number of days. */
 export const ESCALATE_AFTER = /^(\d{1,4})?$/;
+
+/** A maximum of open claims the form accepts: blank (none) or a whole number. */
+export const MAX_OPEN = /^(\d{1,4})?$/;
 
 /** A review SLA the form accepts: blank (none) or a whole number of days. */
 export const REVIEW_SLA = /^(\d{1,4})?$/;

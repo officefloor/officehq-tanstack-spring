@@ -133,6 +133,10 @@ public class Setting {
      *  days before the sheet's today escalates it (once per claim ever); blank: off. Not dated. */
     public static final String ESCALATE_AFTER = "escalate-after";
 
+    /** The maximum open claims: a whole number; opening a claim (alone, by the bulk button or a paste) is refused while
+     *  its person already has that many OPEN or PENDING claims; blank: none. Not dated. */
+    public static final String MAX_OPEN = "max-open";
+
     /** The review SLA: a whole number of days; a REVIEW claim whose review day plus this many days is before the
      *  sheet's today is review-late; blank: none. Not dated. */
     public static final String REVIEW_SLA = "review-sla";

@@ -258,6 +258,8 @@ public class ClaimService {
         if (next == ClaimStatus.OPEN) requireNote(sheetId, claim);
         // a period's cap on the OPEN or PENDING claims each person may have in it
         if (next == ClaimStatus.OPEN) periods.requireUnderCap(sheetId, claim.getPersonId(), claim.getDueBy());
+        // the sheet's maximum of OPEN or PENDING claims per person
+        if (next == ClaimStatus.OPEN) requireUnderMaxOpen(sheetId, claim);
         if (next == ClaimStatus.SETTLED && aboveLimit(sheetId, user, claim)) next = ClaimStatus.PENDING;
         // a claim above the review threshold in force on its date goes to REVIEW, unnumbered, until a steward reviews it
         if (next == ClaimStatus.OPEN && aboveReview(sheetId, claim)) {
@@ -994,6 +996,21 @@ public class ClaimService {
         if (limit == null) return false;
         BigDecimal due = figureOf(sheetId, person, claim);
         return due != null && due.compareTo(limit) > 0;
+    }
+
+    /** Refuse (409, nothing written) opening a claim whose person already has the sheet's maximum of OPEN or PENDING
+     *  claims; no maximum when the setting is blank. */
+    private void requireUnderMaxOpen(String sheetId, Claim claim) {
+        java.util.Optional<Integer> max = settings.maxOpen(sheetId);
+        if (max.isEmpty()) return;
+        sheets.lock(sheetId);
+        long open = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, claim.getPersonId()).stream()
+                .filter(c -> !c.getId().equals(claim.getId()) && c.getStatus().isOpen())
+                .count();
+        if (open >= max.get()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "the person already has " + max.get() + " open claims");
+        }
     }
 
     /** Whether a claim's figure is fixed — by settling or by a statement — rather than live. */

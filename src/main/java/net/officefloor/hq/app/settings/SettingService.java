@@ -151,6 +151,12 @@ public class SettingService {
         return value(sheetId, Setting.ESCALATE_AFTER).filter(v -> !v.isBlank()).map(Integer::valueOf);
     }
 
+    /** The maximum open claims per person; empty when blank (none). */
+    @Transactional(readOnly = true)
+    public Optional<Integer> maxOpen(String sheetId) {
+        return value(sheetId, Setting.MAX_OPEN).filter(v -> !v.isBlank()).map(Integer::valueOf);
+    }
+
     /** The grace days; empty when blank (off). */
     @Transactional(readOnly = true)
     public Optional<Integer> graceDays(String sheetId) {
