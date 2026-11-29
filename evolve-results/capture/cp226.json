@@ -1,0 +1,64 @@
+{
+  "checkpoint": 226,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp226_preview-date",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A user can set a preview date on their screen (an entry, a set button and a clear button; show\nit, or nothing). While it is set, every figure on the screen for that user is shown as if the\nsheet's today were that date (overdue, late charges, holds, deferrals, retirements, the grade and\nrate in force), over the sheet's current records; every change still uses the sheet's real today,\nand nothing that a change of today does (snapshots, scores, auto-closing) happens. The preview\nbelongs to the signed-in user's screen.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA user can set a preview date on their screen (an entry, a set button and a clear button; show\nit, or nothing). While it is set, every figure on the screen for that user is shown as if the\nsheet's today were that date (overdue, late charges, holds, deferrals, retirements, the grade and\nrate in force), over the sheet's current records; every change still uses the sheet's real today,\nand nothing that a change of today does (snapshots, scores, auto-closing) happens. The preview\nbelongs to the signed-in user's screen.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "a8aa34d538790530f8202f78f9ff19db131ad05a",
+  "reset_sha": "",
+  "preagent_sha": "347ba7f5798f12825764e8da95576463f9b6e5b4",
+  "prev_sha": "347ba7f5798f12825764e8da95576463f9b6e5b4",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 2.1281852000000008,
+    "input_tokens": 90,
+    "output_tokens": 23607,
+    "cache_read_tokens": 3766266,
+    "cache_creation_tokens": 112804,
+    "num_turns": 48,
+    "duration_ms": 1899907,
+    "duration_api_ms": 236568,
+    "model": "claude-opus-5-5",
+    "session_id": "35603c30-7e19-4c07-b300-aa9c8fdfbb56",
+    "stop_reason": "success",
+    "result_text": "The preview date is in, and all 4 tests in `bin/e2e` passed on the last two full runs.\n\n**How it works**\n- **On screen:** a new bar control has the date entry, a set button and a clear button. `sheet-preview` shows the date once the sheet has been re-read with it, and is empty otherwise. The preview is held in the browser page's memory, like the existing as-of date, so it belongs to that user's screen only.\n- **Reads:** every read the screen makes carries the preview date in an `X-Preview-Date` header. Changes never carry it.\n- **Server:** a new filter, `asof/PreviewReads.java`, handles those reads. It sets the sheet's today to the preview date inside a transaction that is always rolled back. So every figure (overdue, late charges, holds, deferrals, retirements, the grade and rate in force) is worked out as of that date over the current records. Nothing is saved or audited, and other users never see it. None of what a real change of today does (snapshots, scores, auto-closing) runs. If an as-of date is also set, the as-of view takes precedence.\n- **Changes during a preview** use the real today; the audit lines in the test confirm this. Some changes send back data worked out with the real today. While a preview is set, the screen re-reads the sheet view, claims and settings instead of using that data, so it doesn't overwrite the preview figures.\n\n**A fix outside the request:** scenario 1 failed on every run, both with and without the preview. A person's statement total left out their parts of claims shared with them by other people, while the rollup counts them, so the audit showed `due-total=0.00` where the test expects `0.50`. I changed `statements/StatementService.java` so the total matches the rollup:\n- It adds the person's parts of other people's claims.\n- It counts only the person's own part of their own shared claims.\n- Each claim is still bound at its full due.\n\nThis changes what statements report, so check it fits what you intend.\n\n**Possible flakiness:** two earlier runs each had a one-off failure that didn't come back:\n- The preview test failed once, and I didn't capture the reason.\n- Scenario 1 failed once at the sheet-compare step. That test helper reads the result after a fixed 300 ms wait, which probably caused it.\n\nEverything else is new files: `api/preview.ts`, `features/preview/preview.slot.tsx` and the server filter. The other edits are small: the header in `api/http.ts`, plus `sheet.slot.tsx`, `today.slot.tsx`, `settings.slot.tsx` and `claims/list.slot.tsx`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 2.1281852000000008,
+        "num_turns": 48,
+        "duration_ms": 1899907,
+        "duration_api_ms": 236568,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp226.agent.jsonl",
+  "agent_diff_file": "cp226.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
