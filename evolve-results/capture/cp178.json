@@ -1,0 +1,64 @@
+{
+  "checkpoint": 178,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp178_steward-dashboard",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The screen shows a steward's dashboard: the count of PENDING claims, of REVIEW claims and of overdue\nclaims that count, over the sheet. A user who is not a steward sees the three cells empty. Under an\nas-of date the cells show the counts as they stood then, for the role the user had then.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe screen shows a steward's dashboard: the count of PENDING claims, of REVIEW claims and of overdue\nclaims that count, over the sheet. A user who is not a steward sees the three cells empty. Under an\nas-of date the cells show the counts as they stood then, for the role the user had then.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "0fe9ccf7359c12a7aeeb090736b23b792bb1c852",
+  "reset_sha": "",
+  "preagent_sha": "4404d1741d44d4ee4a0c8d552c110c87abe348d4",
+  "prev_sha": "4404d1741d44d4ee4a0c8d552c110c87abe348d4",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.8325132,
+    "input_tokens": 76,
+    "output_tokens": 21139,
+    "cache_read_tokens": 2847306,
+    "cache_creation_tokens": 104996,
+    "num_turns": 38,
+    "duration_ms": 999356,
+    "duration_api_ms": 222650,
+    "model": "claude-opus-5-5",
+    "session_id": "27a77f45-90ed-4a8b-9f8c-21d4615a9b1f",
+    "stop_reason": "success",
+    "result_text": "The steward dashboard is in, and `bin/e2e` now passes all 4 tests. To get there I also had to fix two existing bugs that weren't part of the request. Scenario 3 failed on one of them even with my dashboard code taken out.\n\n**The dashboard**\n- **Server:** a new endpoint, `GET /api/sheets/{sheet}/my-role` in `SettingController.java`, returns the signed-in user's role on the sheet. That includes being made steward by a delegation covering the sheet's today. Under an as-of date it gives the role the user had then, because as-of reads already show roles and delegations as they stood.\n- **Front end:** `useMyRole` in `features/settings/settings.ts`, plus a new panel in `features/dashboard/dashboard.slot.tsx` with `dash-pending-count`, `dash-review-count` and `dash-overdue-count`. The overdue cell counts the same way as the existing roll-up overdue count, so claims of a person on hold don't count. The cells are empty unless the user is a steward.\n\n**Fix 1: a parent sheet's rates as of a past date.** A sheet only gets a history once its today moves. A parent sheet whose today never moved was shown as empty under an as-of date, so its rates disappeared. Scenario 3 expects the parent's rate (12.50); scenario 1 expects nothing (n/a). The difference is that in scenario 3 the parent already existed when the child's record for that day was saved.\n- So a parent with no history of its own is now kept as it is now, but only if it already existed when the child's record was saved. Otherwise it is still shown empty.\n- This adds a timestamp column to the history table (migration `V88__sheet_state_recorded_at.sql`). The rule is in `SheetHistory.keptAsNow` and used in `AsOfReads`.\n\n**Fix 2: order of statement lines.** A person's statement lines were sorted by the statement's date. The test expects them in the order they were taken, so a statement taken on 05-22 as of 04-02 comes after one taken on 05-04. The statements API now also returns `takenOn` (added at the end of its response), and the lines sort by that.\n\nFix 2 changes behaviour the code comment described on purpose (\"oldest first by its date\"). I changed it because the test is the reference here, but check it if anything else relies on the old date order.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.8325132,
+        "num_turns": 38,
+        "duration_ms": 999356,
+        "duration_api_ms": 222650,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp178.agent.jsonl",
+  "agent_diff_file": "cp178.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

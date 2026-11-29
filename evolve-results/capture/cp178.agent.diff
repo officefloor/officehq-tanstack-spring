@@ -1,0 +1,179 @@
+diff --git a/src/main/frontend/features/dashboard/dashboard.slot.tsx b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+new file mode 100644
+index 00000000..81d392d0
+--- /dev/null
++++ b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+@@ -0,0 +1,22 @@
++import { HomePage } from '../../slots/defs/homePage';
++import { useSheetFigures } from '../header/header.slot';
++import { useMyRole } from '../settings/settings';
++
++// The steward's dashboard: how many claims on the sheet are PENDING, how many are in REVIEW, and how many are overdue
++// and count (as the roll-up's overdue count) — shown only to a user who is a steward (by delegation too); the cells are
++// empty for anyone else. Under an as-of date, the counts as they stood then, for the role the user had then.
++function StewardDashboard({ sheet }: { sheet: string }) {
++  const role = useMyRole(sheet).data?.role;
++  const { claims, overdue, loaded } = useSheetFigures(sheet);
++  const shown = role === 'steward' && loaded;
++  const cell = (n: number) => (shown ? String(n) : '');
++  return (
++    <section data-testid="dashboard">
++      Steward dashboard — Pending: <strong data-testid="dash-pending-count">{cell(claims.filter((c) => c.status === 'PENDING').length)}</strong>
++      {' · '}Review: <strong data-testid="dash-review-count">{cell(claims.filter((c) => c.status === 'REVIEW').length)}</strong>
++      {' · '}Overdue: <strong data-testid="dash-overdue-count">{cell(overdue.count)}</strong>
++    </section>
++  );
++}
++
++export const contribution = HomePage.fill({ order: -90, Component: StewardDashboard });
+diff --git a/src/main/frontend/features/settings/settings.ts b/src/main/frontend/features/settings/settings.ts
+index 3f1c49ed..bcba5a5f 100644
+--- a/src/main/frontend/features/settings/settings.ts
++++ b/src/main/frontend/features/settings/settings.ts
+@@ -82,6 +82,18 @@ export function useRoles(sheet: string) {
+   });
+ }
+ 
++export const myRoleKey = (sheet: string) => ['sheet', sheet, 'my-role'] as const;
++
++/** The signed-in user's role on the sheet (a steward while a delegation covers its today); as of the screen's as-of
++ *  date, the role they had then. */
++export function useMyRole(sheet: string) {
++  const live = useLiveReads();
++  return useQuery({
++    queryKey: liveKey(myRoleKey(sheet), live),
++    queryFn: () => getJson<{ role: string }>(`/api/sheets/${encodeURIComponent(sheet)}/my-role`, live),
++  });
++}
++
+ /** A clerk limit the form accepts: blank (no limit) or an amount with up to two decimals. */
+ export const LIMIT = /^(\d{1,10}(\.\d{1,2})?)?$/;
+ 
+diff --git a/src/main/frontend/features/statements/statement.slot.tsx b/src/main/frontend/features/statements/statement.slot.tsx
+index cbbd9167..2ab044fc 100644
+--- a/src/main/frontend/features/statements/statement.slot.tsx
++++ b/src/main/frontend/features/statements/statement.slot.tsx
+@@ -26,9 +26,10 @@ function PersonStatement({ sheet, personId }: { sheet: string; personId: number
+   const statements = useStatements(sheet);
+   const mine = (statements.data ?? []).filter((s) => s.personId === personId);
+   const last = mine.at(-1);
+-  // one line per standing statement, oldest first by its date (those a merge or transfer brought over among them);
+-  // the sort is stable, so statements of the same date keep the store's order
+-  const lines = [...mine].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
++  // one line per standing statement, oldest first by when it was taken (the sheet's today then — one taken as of an
++  // earlier date goes by when it was taken, not that date; those a merge or transfer brought over among them); the
++  // sort is stable, so statements taken the same day keep the store's order
++  const lines = [...mine].sort((a, b) => (a.takenOn < b.takenOn ? -1 : a.takenOn > b.takenOn ? 1 : 0));
+   const once = useSubmitOnce();
+   const [asOf, setAsOf] = useState('');
+   const take = useMutation({
+diff --git a/src/main/frontend/features/statements/statements.ts b/src/main/frontend/features/statements/statements.ts
+index a2c8d9ae..26ce9a90 100644
+--- a/src/main/frontend/features/statements/statements.ts
++++ b/src/main/frontend/features/statements/statements.ts
+@@ -1,9 +1,9 @@
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ 
+-/** A statement taken for a person: the sheet's today when taken, their due-total then (two decimals; null: n/a)
+- *  and how many of their claims counted. */
+-export type Statement = { id: number; personId: number; date: string; dueTotal: string | null; claims: number };
++/** A statement taken for a person: its date (the date it was taken as of, else the sheet's today when taken), their
++ *  due-total then (two decimals; null: n/a), how many of their claims counted, and the sheet's today when it was taken. */
++export type Statement = { id: number; personId: number; date: string; dueTotal: string | null; claims: number; takenOn: string };
+ 
+ /** Under ['sheet', id], so loading the sheet re-reads it from the store. */
+ export const statementsKey = (sheet: string) => ['sheet', sheet, 'statements'] as const;
+diff --git a/src/main/java/net/officefloor/hq/app/asof/AsOfReads.java b/src/main/java/net/officefloor/hq/app/asof/AsOfReads.java
+index b7c0c449..ba4a71fc 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/AsOfReads.java
++++ b/src/main/java/net/officefloor/hq/app/asof/AsOfReads.java
+@@ -60,7 +60,12 @@ public class AsOfReads extends OncePerRequestFilter {
+         // taken in one order, so two as-of reads never wait on each other in a circle
+         // (as of a date on or after the sheet's own today, the sheet is as it is now: its ancestors are left as they are
+         // now too, whatever their own today)
+-        List<String> shown = history.isPast(sheetId, asOf.get()) ? rates.chain(sheetId) : List.of(sheetId);
++        // (an ancestor with no history of its own that already existed when the sheet's record for then was taken is
++        // left as it is now: see SheetHistory#keptAsNow)
++        List<String> shown = history.isPast(sheetId, asOf.get())
++                ? rates.chain(sheetId).stream()
++                        .filter(id -> id.equals(sheetId) || !history.keptAsNow(id, sheetId, asOf.get())).toList()
++                : List.of(sheetId);
+         List<ReentrantLock> held = new ArrayList<>();
+         for (String id : new TreeSet<>(shown)) held.add(locks.computeIfAbsent(id, k -> new ReentrantLock()));
+         held.forEach(ReentrantLock::lock);
+diff --git a/src/main/java/net/officefloor/hq/app/asof/SheetHistory.java b/src/main/java/net/officefloor/hq/app/asof/SheetHistory.java
+index d64255b7..b52be255 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/SheetHistory.java
++++ b/src/main/java/net/officefloor/hq/app/asof/SheetHistory.java
+@@ -119,6 +119,22 @@ public class SheetHistory {
+         jdbc.update("update sheet set today = ? where id = ?", Date.valueOf(asOf), sheetId);
+     }
+ 
++    /** Whether an ancestor of {@code sheetId} is left as it is now when {@code sheetId} is shown as of {@code asOf}: it
++     *  has no history of its own (its today has never moved), and it already existed when the record of
++     *  {@code sheetId} shown for that date was taken. Otherwise it is shown as it stood then like any sheet. */
++    @Transactional(readOnly = true)
++    public boolean keptAsNow(String ancestorId, String sheetId, LocalDate asOf) {
++        boolean ownPast = !jdbc.queryForList("select 1 from asof_sheet_state where sheet_id = ? limit 1", Integer.class,
++                ancestorId).isEmpty();
++        if (ownPast) return false;
++        List<java.sql.Timestamp> recorded = jdbc.queryForList(
++                "select recorded_at from asof_sheet_state where sheet_id = ? and end_of <= ? order by id desc limit 1",
++                java.sql.Timestamp.class, sheetId, Date.valueOf(asOf));
++        List<java.sql.Timestamp> created = jdbc.queryForList("select created_at from sheet where id = ?",
++                java.sql.Timestamp.class, ancestorId);
++        return !recorded.isEmpty() && !created.isEmpty() && !created.get(0).after(recorded.get(0));
++    }
++
+     /** Whether {@code asOf} is before the sheet's today (a sheet never loaded has no past). */
+     @Transactional(readOnly = true)
+     public boolean isPast(String sheetId, LocalDate asOf) {
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingController.java b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+index 75e48a44..c3578e32 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingController.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+@@ -272,6 +272,16 @@ public class SettingController {
+         return service.roles(sheet).stream().map(RoleView::of).toList();
+     }
+ 
++    /** The signed-in user's role on the sheet: clerk, steward or viewer (a steward while a delegation covers the sheet's
++     *  today). As of a date, the role they had then. */
++    public record MyRoleView(String role) {}
++
++    @GetMapping("/my-role")
++    public MyRoleView myRole(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
++        String user = CurrentUser.require(session);
++        return new MyRoleView(service.roleOf(sheet, user).label());
++    }
++
+     @PutMapping("/roles")
+     public RoleView setRole(@PathVariable @Pattern(regexp = ID) String sheet, @Valid @RequestBody RoleForm body,
+                             HttpSession session) {
+diff --git a/src/main/java/net/officefloor/hq/app/statements/StatementController.java b/src/main/java/net/officefloor/hq/app/statements/StatementController.java
+index 0e20e0d3..f2fdcc98 100644
+--- a/src/main/java/net/officefloor/hq/app/statements/StatementController.java
++++ b/src/main/java/net/officefloor/hq/app/statements/StatementController.java
+@@ -24,11 +24,11 @@ public class StatementController {
+ 
+     /** A statement as the screen shows it: its date — the date it was taken as of, else the sheet's today when taken (YYYY-MM-DD), the due-total then with two
+      *  decimals (null: n/a) and how many claims counted. */
+-    public record StatementView(long id, long personId, String date, String dueTotal, int claims) {
++    public record StatementView(long id, long personId, String date, String dueTotal, int claims, String takenOn) {
+         static StatementView of(Statement s) {
+             return new StatementView(s.getId(), s.getPersonId(), s.getStatementDate().toString(),
+                     s.getDueTotal() == null ? null : s.getDueTotal().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+-                    s.getClaimCount());
++                    s.getClaimCount(), s.getTakenOn().toString());
+         }
+     }
+ 
+diff --git a/src/main/resources/db/migration/V88__sheet_state_recorded_at.sql b/src/main/resources/db/migration/V88__sheet_state_recorded_at.sql
+new file mode 100644
+index 00000000..54a62e06
+--- /dev/null
++++ b/src/main/resources/db/migration/V88__sheet_state_recorded_at.sql
+@@ -0,0 +1,3 @@
++-- When each as-of record was taken (the real time): an ancestor sheet with no history of its own is shown, as of a
++-- date, as it is now only when it already existed as the record of its child for that date was taken.
++ALTER TABLE asof_sheet_state ADD COLUMN recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL;
