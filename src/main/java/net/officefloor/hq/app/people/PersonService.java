@@ -422,6 +422,23 @@ public class PersonService {
         return saved;
     }
 
+    /** Name {@code approver} (trimmed; blank: none) the person's approver: that user may approve or reject the
+     *  person's PENDING claims as a steward may. Refused (400, nothing written) when the name holds whitespace. */
+    @Transactional
+    public Person setApprover(String sheetId, String user, long id, String approver) {
+        sheets.load(sheetId, user);
+        Person person = people.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        String name = approver == null ? "" : approver.trim();
+        if (name.chars().anyMatch(Character::isWhitespace)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "an approver is one user name");
+        }
+        person.setApprover(name.isEmpty() ? null : name);
+        Person saved = people.saveAndFlush(person);
+        events.publishEvent(PersonChanged.approverSet(user, saved));
+        return saved;
+    }
+
     /** A steward flags a person with {@code reason} (trimmed) until {@code until}, replacing any earlier flag: while
      *  the sheet's today is on or before it, only a steward may open their claims. Refused (403, nothing written) when
      *  the user is not a steward; (400) when the reason is blank or the date is not a real date. */

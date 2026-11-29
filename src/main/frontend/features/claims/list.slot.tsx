@@ -756,7 +756,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                     ? 'Your role is not allowed to settle a claim.'
                     : c.openedBy === me || c.editedBy === me
                     ? `You ${c.openedBy === me ? 'opened' : 'last edited'} this claim, so someone else must ${act.variables.action === 'approve' ? 'approve' : 'settle'} it.`
-                    : 'Only a steward can approve or reject a pending claim.'
+                    : 'Only a steward or the person\'s approver can approve or reject a pending claim.'
                   : act.error instanceof HttpError && act.error.status === 400
                     ? act.variables.action === 'settle' ? 'Give the settle-as-of date as YYYY-MM-DD.' : 'Give a reason for rejecting this claim.'
                     : act.variables.action === 'settle' && (act.variables.date ?? '').trim()

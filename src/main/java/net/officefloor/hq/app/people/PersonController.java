@@ -41,7 +41,7 @@ public class PersonController {
                              boolean watched, Integer terms, boolean retiredReached, String contact,
                              List<String> aliases, boolean clashing, String origin,
                              List<RetirementView> retirements, List<String> tags,
-                             List<SnapshotView> snapshots, String flag) {
+                             List<SnapshotView> snapshots, String flag, String approver) {
         /** {@code today}: the sheet's today, on which the grade shown is in force; {@code watched}: whether the
          *  signed-in user watches the person; {@code retiredReached}: whether the retirement date is reached on today
          *  (their OPEN and PENDING claims then count in no live total). */
@@ -58,7 +58,7 @@ public class PersonController {
                     p.getRetirements().stream().map(r -> new RetirementView(
                             r.getFromDate().toString(), r.getToDate().toString())).toList(), p.getTags(),
                     snapshots.stream().map(s -> new SnapshotView(s.getDay().toString(), s.getDueTotal())).toList(),
-                    p.flagShownOn(today));
+                    p.flagShownOn(today), p.getApprover());
         }
     }
 
@@ -285,6 +285,17 @@ public class PersonController {
                            @Valid @RequestBody FlagForm body, HttpSession session) {
         String user = CurrentUser.require(session);
         return view(sheet, user, service.flag(sheet, user, id, body.reason(), body.until()));
+    }
+
+    /** An approver: a user name (blank: none). */
+    public record ApproverForm(@Size(max = 200) String user) {}
+
+    /** Name the person's approver, who may approve or reject their PENDING claims as a steward may. */
+    @PostMapping("/{id}/approver")
+    public PersonView approver(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                               @Valid @RequestBody ApproverForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return view(sheet, user, service.setApprover(sheet, user, id, body.user()));
     }
 
     /** A merge: the person on the sheet the row's person is merged into, by id. */

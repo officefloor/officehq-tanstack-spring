@@ -45,6 +45,11 @@ public record PersonChanged(String event, String sheetId, String user, String fi
                 "name=" + p.getName() + " reason=" + reason + " until=" + until);
     }
 
+    static PersonChanged approverSet(String user, Person p) {
+        return new PersonChanged("APPROVER_SET", p.getSheetId(), user,
+                "name=" + p.getName() + " user=" + (p.getApprover() == null ? "" : p.getApprover()));
+    }
+
     static PersonChanged patronAdded(String user, Person p, Person patron) {
         return new PersonChanged("PATRON_ADDED", p.getSheetId(), user, "name=" + p.getName() + " patron=" + patron.getName());
     }

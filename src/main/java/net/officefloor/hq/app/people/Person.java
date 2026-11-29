@@ -93,6 +93,10 @@ public class Person {
     @Column(name = "flag_until")
     private LocalDate flagUntil;
 
+    /** The user name who may approve or reject the person's PENDING claims as a steward may; null: none. */
+    @Column(name = "approver")
+    private String approver;
+
     /** Raised by the store on every saved change (optimistic locking). */
     @Version
     @Column(name = "version", nullable = false)
@@ -236,4 +240,9 @@ public class Person {
     }
     /** The reason of the flag in force on {@code today}; null when none is. */
     public String flagShownOn(LocalDate today) { return flaggedOn(today) ? flagReason : null; }
+
+    /** The user name who may approve or reject the person's PENDING claims; null: none. */
+    public String getApprover() { return approver; }
+    /** Name {@code user} the person's approver (null: none). */
+    public void setApprover(String user) { this.approver = user; }
 }

@@ -925,7 +925,7 @@ public class ClaimService {
         return log.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId).stream().map(ClaimLogEntry::line).toList();
     }
 
-    /** The PENDING claim a steward decides on; refused otherwise. */
+    /** The PENDING claim a steward, or its person's approver, decides on; refused otherwise. */
     private Claim pendingFor(String sheetId, String user, long id) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
@@ -933,8 +933,9 @@ public class ClaimService {
         if (claim.getStatus() != ClaimStatus.PENDING) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim is not pending");
         }
-        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward approves or rejects a claim");
+        if (settings.roleOf(sheetId, user) != Role.STEWARD
+                && !user.equals(personOf(sheetId, claim.getPersonId()).getApprover())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward or the person's approver approves or rejects a claim");
         }
         return claim;
     }

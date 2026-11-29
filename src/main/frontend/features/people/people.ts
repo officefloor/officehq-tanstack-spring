@@ -52,6 +52,8 @@ export type Person = {
   /** The reason of the person's flag while it is in force (the sheet's today on or before its until-date); null when
    *  none is. Only a steward may then open their claims. */
   flag: string | null;
+  /** The user name who may approve or reject the person's PENDING claims as a steward may; null when none. */
+  approver: string | null;
 };
 
 /** A person's name as the screen shows it: "<name> (<grade in force on the sheet's today>)". Exports, audit lines,
