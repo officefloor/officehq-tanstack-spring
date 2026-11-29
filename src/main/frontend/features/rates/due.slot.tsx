@@ -1,7 +1,7 @@
 import { useColumnShown } from '../columns/columns';
 import { HomePage } from '../../slots/defs/homePage';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
-import { counts, useClaims, type Claim } from '../claims/claims';
+import { concerns, counts, partOf, useClaims, type Claim } from '../claims/claims';
 import { gradesOf, heldOf, usePeople, type Person } from '../people/people';
 import { useSheetToday } from '../sheet/today';
 import { useCap, useFloor, useLate } from '../settings/settings';
@@ -14,13 +14,26 @@ import { useFigures } from '../locale/locale';
  *  a counted claim has a figure (a fixed one, or a live one at a grade dated before):
  *  then it is the sum of the figures there are. */
 export function personSum(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
-                   floor: OnDate, late: Late): bigint | undefined {
-  const held = heldOf(person);
-  const mine = claims.filter((c) => c.personId === person.id && counts(c, held));
+                   floor: OnDate, late: Late, people?: Person[]): bigint | undefined {
   const rateToday = rateOn(rates, person.grade, today);
-  const dues = mine.map((c) => claimDue(c, gradesOf(person), rates, floor, late));
+  const dues = personParts(person, claims, rates, floor, late, people).map(({ part }) => part);
   if (rateToday === undefined && dues.every((d) => d === undefined)) return undefined;
   return dues.reduce<bigint>((s, d) => s + (d ?? 0n), 0n);
+}
+
+/** A person's parts, in hundredths (undefined: n/a), of the counted claims that concern them: their own claims (less
+ *  the parts of the people they are shared with) and their parts of the claims shared with them — each counted as it
+ *  counts for its own person, its due worked out at its own person's grades. */
+export function personParts(person: Person, claims: Claim[], rates: Rate[] | undefined, floor: OnDate, late: Late,
+                            people?: Person[]): { claim: Claim; part: bigint | undefined }[] {
+  const out: { claim: Claim; part: bigint | undefined }[] = [];
+  for (const c of claims) {
+    if (!concerns(c, person.id)) continue;
+    const owner = c.personId === person.id ? person : people?.find((p) => p.id === c.personId);
+    if (owner === undefined || !counts(c, heldOf(owner))) continue;
+    out.push({ claim: c, part: partOf(c, person.id, claimDue(c, gradesOf(owner), rates, floor, late)) });
+  }
+  return out;
 }
 
 /** A sum held to the sheet's cap (two decimals; undefined: no cap); an n/a one is not capped. */
@@ -33,14 +46,14 @@ function capped(sum: bigint | undefined, cap: string | undefined): bigint | unde
 /** The sum of a person's figures in hundredths, before the cap: the sum of their figures ({@link personSum}) held to the sheet's cap; undefined
  *  (n/a) when that sum is, which is not capped. Everything that adds up due-totals adds this one. */
 export function personDue(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
-                          floor: OnDate, late: Late, cap: string | undefined): bigint | undefined {
-  return capped(personSum(person, claims, rates, today, floor, late), cap);
+                          floor: OnDate, late: Late, cap: string | undefined, people?: Person[]): bigint | undefined {
+  return capped(personSum(person, claims, rates, today, floor, late, people), cap);
 }
 
 /** A person's excess in hundredths: how far the sum of their figures is above the cap; 0 otherwise (or n/a). */
 export function personExcess(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
-                             floor: OnDate, late: Late, cap: string | undefined): bigint {
-  const sum = personSum(person, claims, rates, today, floor, late);
+                             floor: OnDate, late: Late, cap: string | undefined, people?: Person[]): bigint {
+  const sum = personSum(person, claims, rates, today, floor, late, people);
   return sum === undefined ? 0n : sum - (capped(sum, cap) ?? sum);
 }
 
@@ -62,7 +75,7 @@ export function trimmedSum(figures: bigint[]): bigint {
  *  trimmed ({@link trimmedSum}). */
 export function sheetDue(people: Person[], claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
                          floor: OnDate, late: Late, cap: string | undefined): bigint {
-  const figures = people.map((p) => personDue(p, claims, rates, today, floor, late, cap))
+  const figures = people.map((p) => personDue(p, claims, rates, today, floor, late, cap, people))
     .filter((d): d is bigint => d !== undefined);
   return trimmedSum(figures);
 }
@@ -77,7 +90,7 @@ export function usePersonDues(sheet: string): Map<number, bigint | undefined> {
   const late = useLate(sheet);
   const cap = useCap(sheet);
   return new Map((people.data ?? []).map((p) =>
-    [p.id, personDue(p, claims.data ?? [], rates.data, today, floor, late, cap)]));
+    [p.id, personDue(p, claims.data ?? [], rates.data, today, floor, late, cap, people.data)]));
 }
 
 function DueHead() {
@@ -97,7 +110,7 @@ function PersonDue({ sheet, personId }: { sheet: string; personId: number }) {
   const floor = useFloor(sheet);
   const late = useLate(sheet);
   const cap = useCap(sheet);
-  const due = person && personDue(person, claims.data ?? [], rates.data, today, floor, late, cap);
+  const due = person && personDue(person, claims.data ?? [], rates.data, today, floor, late, cap, people.data);
   if (!shown) return null;
   return <td data-testid="person-due-total">{due === undefined ? NA : fig(format(due))}</td>;
 }
@@ -119,7 +132,7 @@ function PersonExcess({ sheet, personId }: { sheet: string; personId: number }) 
   const floor = useFloor(sheet);
   const late = useLate(sheet);
   const cap = useCap(sheet);
-  const excess = person ? personExcess(person, claims.data ?? [], rates.data, today, floor, late, cap) : 0n;
+  const excess = person ? personExcess(person, claims.data ?? [], rates.data, today, floor, late, cap, people.data) : 0n;
   if (!shown) return null;
   return <td data-testid="person-excess">{fig(format(excess))}</td>;
 }

@@ -77,7 +77,10 @@ public class Rollup {
         List<BigDecimal> dues = new ArrayList<>();
         List<BigDecimal> overdues = new ArrayList<>();
         var cap = Setting.capOf(settings.today(sheetId, Setting.CAP));
-        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+        List<Person> listed = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
+        Map<Long, Person> byId = new java.util.HashMap<>();
+        listed.forEach(x -> byId.put(x.getId(), x));
+        for (Person p : listed) {
             List<Claim> theirs = all.stream().filter(c -> c.getPersonId().equals(p.getId())).toList();
             BigDecimal claimed = zero();
             BigDecimal due = zero();
@@ -91,7 +94,9 @@ public class Rollup {
             }
             for (Claim c : theirs) {
                 if (!ClaimFigures.countsLive(p, c, today)) continue;
-                BigDecimal f = figures.figureOf(sheetId, p, c);
+                BigDecimal whole = figures.figureOf(sheetId, p, c);
+                // their part: the claim's due less the parts of the people it is shared with
+                BigDecimal f = c.partFor(p.getId(), whole);
                 boolean isOverdue = figures.isOverdue(sheetId, p, c, today);
                 if (isOverdue) overdueCount++;
                 if (f != null && c.getCorrects() == null
@@ -99,8 +104,22 @@ public class Rollup {
                 if (f != null) {
                     due = due.add(f);
                     anyFigure = true;
-                    if (isOverdue) overdue = overdue.add(f);
+                    if (isOverdue) overdue = overdue.add(whole);
                 }
+            }
+            // the parts this person holds of other people's claims, counted as those claims count for their own person
+            for (Claim c : all) {
+                if (c.getPersonId().equals(p.getId()) || c.getShares().isEmpty()) continue;
+                Person owner = byId.get(c.getPersonId());
+                if (owner == null || !ClaimFigures.countsLive(owner, c, today)) continue;
+                if (c.getShares().stream().noneMatch(s -> s.getPersonId().equals(p.getId()))) continue;
+                BigDecimal f = c.partFor(p.getId(), figures.figureOf(sheetId, owner, c));
+                if (f == null) continue;
+                if (c.getCorrects() == null && c.getStatus() == net.officefloor.hq.app.claims.ClaimStatus.SETTLED) {
+                    settled = settled.add(f);
+                }
+                due = due.add(f);
+                anyFigure = true;
             }
             overdues.add(overdue);
             boolean rateToday = rates.inForce(sheetId, p.gradeOn(today), today).isPresent();

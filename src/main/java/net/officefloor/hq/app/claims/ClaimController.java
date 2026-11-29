@@ -45,7 +45,7 @@ public class ClaimController {
                             String splitFrom, String lockedBy, boolean lateEntry, String remindedOn, String ref,
                             List<String> tags, String voidReason, List<String> comments, String editedBy,
                             Integer settleBatch, List<String> lines, long addedSeq, String reviewOn,
-                            boolean waived, boolean held) {
+                            boolean waived, boolean held, List<ShareView> shares) {
         static ClaimView of(Claim c, LocalDate roundDate, List<String> log, LocalDate today, List<String> comments,
                             List<String> lines) {
             boolean deferred = c.deferredOn(today);
@@ -61,9 +61,13 @@ public class ClaimController {
                     c.getRemindedOn() == null ? null : c.getRemindedOn().toString(), c.getRef(),
                     c.getTags(), c.getVoidReason(), comments, c.getEditedBy(), c.getSettleBatch(), lines,
                     c.getAddedSeq(), c.getReviewOn() == null ? null : c.getReviewOn().toString(),
-                    c.isWaived(), c.isHeld());
+                    c.isWaived(), c.isHeld(), c.getShares().stream().map(s -> new ShareView(s.getPersonId(),
+                            s.getShare().setScale(2, RoundingMode.UNNECESSARY).toPlainString())).toList());
         }
     }
+
+    /** A share of a claim as the screen shows it: the holder and their percent (two decimals). */
+    public record ShareView(long personId, String share) {}
 
     /** An amount with up to two decimals — negative for a correction, which names by number the claim it corrects in
      *  {@code corrects} (blank: none); a blank date takes the sheet's today; an external reference (trimmed; blank:
@@ -324,6 +328,19 @@ public class ClaimController {
     @PostMapping("/claims/{id}/waive")
     public ClaimView waive(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
         return view(service.waive(sheet, CurrentUser.require(session), id));
+    }
+
+    /** A share of a claim: the person it is shared with and their percent of its due (two decimals). */
+    public record ShareForm(@NotNull Long personId,
+                            @NotNull @Pattern(regexp = "\\s*\\d{1,3}(\\.\\d{1,2})?\\s*") String share) {
+        BigDecimal shareValue() { return new BigDecimal(share.trim()); }
+    }
+
+    /** Share a DRAFT, OPEN, PENDING or REVIEW claim with another person on the sheet. */
+    @PostMapping("/claims/{id}/share")
+    public ClaimView share(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                           @Valid @RequestBody ShareForm body, HttpSession session) {
+        return view(service.share(sheet, CurrentUser.require(session), id, body.personId(), body.shareValue()));
     }
 
     /** Remind an OPEN or PENDING claim, once per sheet-today. */

@@ -27,11 +27,11 @@ export function useSheetFigures(sheet: string) {
   const late = useLate(sheet);
   const cap = useCap(sheet);
   const terms = useTerms(sheet);
-  const due = sheetDue(people, claims, rates, today, floor, late, cap);
+  const due = sheetDue(people, claims, rates, today, floor, late, cap, people);
   const overdue = sheetOverdue(people, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding);
   const user = useSession().data?.user ?? null;
   const me = user === null ? undefined : findByNameOrAlias(people, user);
-  const myDue = me && personDue(me, claims, rates, today, floor, late, cap);
+  const myDue = me && personDue(me, claims, rates, today, floor, late, cap, people);
   const myOverdue = me && personOverdue(me, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding).total;
   const crewsQ = useCrews(sheet);
   const dues = usePersonDues(sheet);
@@ -45,7 +45,7 @@ export function useSheetFigures(sheet: string) {
       g,
       unretired
         .filter((p) => (today === undefined ? p.grade : gradeOn(p, today)) === g)
-        .reduce<bigint>((s, p) => s + (personDue(p, claims, rates, today, floor, late, cap) ?? 0n), 0n),
+        .reduce<bigint>((s, p) => s + (personDue(p, claims, rates, today, floor, late, cap, people) ?? 0n), 0n),
     ]),
   ) as Record<Grade, bigint>;
   // Per status, how many claims have it.
@@ -55,7 +55,7 @@ export function useSheetFigures(sheet: string) {
   >;
   // Each person's own due-total (skipping those that are n/a) and overdue-total, untrimmed, and the names they go by
   // (name and aliases, as names are compared), so a tree of sheets can trim and count over all its people at once.
-  const dueFigures = people.map((p) => personDue(p, claims, rates, today, floor, late, cap)).filter((d): d is bigint => d !== undefined);
+  const dueFigures = people.map((p) => personDue(p, claims, rates, today, floor, late, cap, people)).filter((d): d is bigint => d !== undefined);
   const overdueFigures = people.map(
     (p) => personOverdue(p, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding).total,
   );

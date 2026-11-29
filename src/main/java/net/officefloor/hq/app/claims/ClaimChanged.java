@@ -84,6 +84,13 @@ public record ClaimChanged(String event, String sheetId, String user, String per
         return of("CLAIM_WAIVED", user, person, c, c.getNumber());
     }
 
+    /** A claim shared with another person: named like every claim line, its line ends with the holder's name and
+     *  their share. */
+    static ClaimChanged shared(String user, String person, Claim c, String with, java.math.BigDecimal share) {
+        return new ClaimChanged("CLAIM_SHARED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),
+                c.getNumber(), "with=" + with + " share=" + share.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+    }
+
     /** An OPEN or PENDING claim held (CLAIM_HELD) or released (CLAIM_RELEASED): named like every claim line. */
     static ClaimChanged heldOrReleased(String user, String person, Claim c) {
         return of(c.isHeld() ? "CLAIM_HELD" : "CLAIM_RELEASED", user, person, c, c.getNumber());

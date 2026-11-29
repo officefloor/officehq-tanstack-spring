@@ -443,6 +443,40 @@ public class ClaimService {
         return saved;
     }
 
+    /** Share a claim with another person on the sheet at a percent of its due (two decimals, more than 0.00):
+     *  CLAIM_SHARED is written, then the figures it moved. Refused (nothing written): 409 when the claim is SETTLED,
+     *  VOID or DELETED, the person is the claim's own or already holds a share of it, or the shares would come to
+     *  more than 100.00; 400 for a share of 0.00 or less. */
+    @Transactional
+    public Claim share(String sheetId, String user, long id, long withPersonId, BigDecimal share) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID
+                || claim.getStatus() == ClaimStatus.DELETED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot be shared");
+        }
+        if (share.signum() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a share is more than 0.00");
+        }
+        Person person = personOf(sheetId, claim.getPersonId());
+        Person with = personOf(sheetId, withPersonId);
+        if (with.getId().equals(person.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a claim is not shared with its own person");
+        }
+        if (claim.getShares().stream().anyMatch(s -> s.getPersonId().equals(with.getId()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the person already holds a share of the claim");
+        }
+        if (claim.sharedPct().add(share).compareTo(new BigDecimal("100.00")) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the shares would come to more than 100.00");
+        }
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        claim.addShare(new ClaimShare(with.getId(), share.setScale(2)));
+        Claim saved = claims.saveAndFlush(claim);
+        events.publishEvent(ClaimChanged.shared(user, person.getName(), saved, with.getName(), share));
+        rollup.audit(sheetId, user, before);
+        return saved;
+    }
+
     /** Remind an OPEN or PENDING claim: REMIND is written and the claim records the sheet's today as its reminded date.
      *  Refused (409, nothing written) when the claim is in any other status or was already reminded on the sheet's today. */
     @Transactional

@@ -14,7 +14,7 @@ import { periodOf, usePeriods } from '../periods/periods';
 import { useTemplates } from './templates';
 import { useFigures } from '../locale/locale';
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'review' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'settle-part' | 'redate' | 'remind' | 'comment' | 'line' | 'delete' | 'restore' | 'waive' | 'hold';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'review' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'settle-part' | 'redate' | 'remind' | 'comment' | 'line' | 'delete' | 'restore' | 'waive' | 'hold' | 'share';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'open', label: 'Open' },
   { action: 'settle', label: 'Settle' },
@@ -26,7 +26,7 @@ const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'restore', label: 'Restore' },
 ];
 const DONE: Record<StatusAction, string> = {
-  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', review: 'reviewed', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', 'settle-part': 'part-settled', redate: 're-dated', remind: 'reminded', comment: 'commented', line: 'given a line', delete: 'deleted', restore: 'restored', waive: 'waived', hold: 'held or released',
+  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', review: 'reviewed', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', 'settle-part': 'part-settled', redate: 're-dated', remind: 'reminded', comment: 'commented', line: 'given a line', delete: 'deleted', restore: 'restored', waive: 'waived', hold: 'held or released', share: 'shared',
 };
 
 type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
@@ -65,6 +65,9 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const [deferTo, setDeferTo] = useState<Record<number, string>>({});
   // The new date typed for re-dating each claim, by claim id.
   const [redateTo, setRedateTo] = useState<Record<number, string>>({});
+  // The person chosen to share each claim with (a person's id, '' while none is chosen) and the share typed, by claim id.
+  const [shareWith, setShareWith] = useState<Record<number, string>>({});
+  const [sharePct, setSharePct] = useState<Record<number, string>>({});
   // The amount typed for splitting off each claim, by claim id.
   const [splitOff, setSplitOff] = useState<Record<number, string>>({});
   // The date typed for settling each claim as of (blank: now), by claim id.
@@ -164,13 +167,15 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   // A status change on one of the claims: refused by the store when the claim's status does not
   // allow it, shown as that claim's error until the next action on it.
   const act = useMutation({
-    mutationFn: async ({ id, action, reason, personId, until, amount, date, text, line, kind }: { id: number; action: StatusAction; reason?: string; personId?: string; until?: string; amount?: string; date?: string; text?: string; line?: LineFields; kind?: string }) => {
+    mutationFn: async ({ id, action, reason, personId, until, amount, date, text, line, kind, share }: { id: number; action: StatusAction; reason?: string; personId?: string; until?: string; amount?: string; date?: string; text?: string; line?: LineFields; kind?: string; share?: string }) => {
+      if (action === 'share' && (!personId || !/^\s*\d{1,3}(\.\d{1,2})?\s*$/.test(share ?? ''))) throw new HttpError('share', 400);
       if (action === 'comment' && !(text ?? '').trim()) throw new HttpError('empty comment', 400);
       if (action === 'line' && (!(line?.label ?? '').trim() || !/^\s*\d{1,6}\s*$/.test(line?.qty ?? '') || Number(line?.qty) < 1
         || !/^\s*\d{1,10}(\.\d{1,2})?\s*$/.test(line?.unit ?? ''))) throw new HttpError('line', 400);
       return postJson<Claim>(`${base}/claims/${id}/${action}`,
         action === 'reject' || action === 'void' ? { reason: reason ?? '' }
           : action === 'reassign' ? { personId: personId ? Number(personId) : null }
+          : action === 'share' ? { personId: Number(personId), share: (share ?? '').trim() }
             : action === 'defer' ? { until: until ?? '' }
               : action === 'split' || action === 'settle-part' ? { amount: amount ?? '' }
                 : action === 'redate' ? { date: date ?? '' }
@@ -184,6 +189,10 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
       if (action === 'reject') setReasons((r) => ({ ...r, [id]: '' }));
       if (action === 'void') setVoidWhy((r) => ({ ...r, [id]: '' }));
       if (action === 'reassign') setMoveTo((m) => ({ ...m, [id]: '' }));
+      if (action === 'share') {
+        setShareWith((m) => ({ ...m, [id]: '' }));
+        setSharePct((m) => ({ ...m, [id]: '' }));
+      }
       if (action === 'defer') setDeferTo((d) => ({ ...d, [id]: '' }));
       if (action === 'split') setSplitOff((d) => ({ ...d, [id]: '' }));
       if (action === 'settle-part') setSettlePartOf((d) => ({ ...d, [id]: '' }));
@@ -203,7 +212,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         id,
         action,
         reason: action === 'reject' ? reasons[id] ?? '' : action === 'void' ? voidWhy[id] ?? '' : undefined,
-        personId: action === 'reassign' ? moveTo[id] ?? '' : undefined,
+        personId: action === 'reassign' ? moveTo[id] ?? '' : action === 'share' ? shareWith[id] ?? '' : undefined,
+        share: action === 'share' ? sharePct[id] ?? '' : undefined,
         until: action === 'defer' ? deferTo[id] ?? '' : undefined,
         amount: action === 'split' ? splitOff[id] ?? '' : action === 'settle-part' ? settlePartOf[id] ?? '' : undefined,
         date: action === 'redate' ? redateTo[id] ?? '' : action === 'settle' ? settleOn[id] ?? '' : undefined,
@@ -388,6 +398,41 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             photos <span data-testid="claim-proofs-photo">{c.proofsPhoto ?? 0}</span>){' '}
             late entry <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
             review late <span data-testid="claim-review-late">{isReviewLate(c, reviewSla, today) ? 'yes' : 'no'}</span>{' '}
+            shared with <span data-testid="claim-shares">
+              {(c.shares ?? []).map((s) => `${people.data?.find((p) => p.id === s.personId)?.name ?? ''} ${s.share}`).join(', ')}
+            </span>{' '}
+            <select
+              data-testid="claim-share-select"
+              value={shareWith[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setShareWith((m) => ({ ...m, [c.id]: v }));
+                if (act.variables?.id === c.id) act.reset();
+              }}
+            >
+              <option value="">Share with…</option>
+              {(people.data ?? []).map((p) => (
+                <option key={p.id} value={String(p.id)}>{p.name}</option>
+              ))}
+            </select>{' '}
+            <input
+              data-testid="claim-share-pct"
+              placeholder="Share %"
+              value={sharePct[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setSharePct((d) => ({ ...d, [c.id]: v }));
+                if (act.variables?.id === c.id) act.reset();
+              }}
+            />{' '}
+            <button
+              type="button"
+              data-testid="claim-share-add"
+              disabled={act.isPending && act.variables?.id === c.id}
+              onClick={() => changeStatus(c.id, 'share')}
+            >
+              Share
+            </button>{' '}
             waived <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
             <button
               type="button"
@@ -697,6 +742,12 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                     : act.error instanceof HttpError && act.error.status === 400
                       ? 'Enter the amount to settle with up to two decimals.'
                       : <>Only an OPEN claim, not deferred and not due inside a closed period, can be part-settled, by an amount more than 0.00 and less than its amount, with a proof when it is above the proof threshold.</>
+                  : act.variables.action === 'share'
+                  ? act.error instanceof HttpError && act.error.status === 403
+                    ? 'Your role is not allowed to share a claim.'
+                    : act.error instanceof HttpError && act.error.status === 400
+                      ? 'Choose a person and enter a share more than 0.00 with up to two decimals.'
+                      : <>A claim is shared only with another person not already holding a share, with the shares at most 100.00 together, and not once SETTLED, VOID or DELETED; this one is {c.status}.</>
                   : act.variables.action === 'waive'
                   ? act.error instanceof HttpError && act.error.status === 403
                     ? 'Only a steward can waive a claim\'s late charge.'

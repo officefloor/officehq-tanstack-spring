@@ -151,6 +151,12 @@ public class Claim {
     @Column(name = "ext_ref_key", length = 200)
     private String refKey;
 
+    /** The people the claim is shared with and their shares, in the order they were added. */
+    @jakarta.persistence.ElementCollection(fetch = jakarta.persistence.FetchType.EAGER)
+    @jakarta.persistence.CollectionTable(name = "claim_share", joinColumns = @jakarta.persistence.JoinColumn(name = "claim_id"))
+    @jakarta.persistence.OrderColumn(name = "position")
+    private java.util.List<ClaimShare> shares = new java.util.ArrayList<>();
+
     /** The claim's tags: trimmed, lower-cased, repeats dropped, sorted and joined by commas; empty when none. */
     @Column(name = "tags", nullable = false, length = 1000)
     private String tags = "";
@@ -348,5 +354,30 @@ public class Claim {
     public void unlock() {
         this.lockedBy = null;
         this.lockedOn = null;
+    }
+
+    /** The people the claim is shared with and their shares, in the order they were added. */
+    public java.util.List<ClaimShare> getShares() { return java.util.Collections.unmodifiableList(shares); }
+
+    /** Share the claim with another person. */
+    public void addShare(ClaimShare share) { shares.add(share); }
+
+    /** The shares' percents added up (0.00 with none). */
+    public BigDecimal sharedPct() {
+        return shares.stream().map(ClaimShare::getShare).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+    }
+
+    /** The holders' parts of a due added up (0.00 with none). */
+    public BigDecimal sharedPartOf(BigDecimal due) {
+        return shares.stream().map(s -> s.partOf(due)).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+    }
+
+    /** The part of a due {@code personId} has of this claim: the due less the holders' parts for its own person, a
+     *  holder's part for a holder, else null (none). */
+    public BigDecimal partFor(Long personId, BigDecimal due) {
+        if (due == null) return null;
+        if (personId.equals(this.personId)) return due.subtract(sharedPartOf(due));
+        for (ClaimShare s : shares) if (s.getPersonId().equals(personId)) return s.partOf(due);
+        return null;
     }
 }

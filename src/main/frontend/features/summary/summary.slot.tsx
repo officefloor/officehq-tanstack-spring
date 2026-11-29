@@ -56,7 +56,7 @@ function Summary({ sheet }: { sheet: string }) {
           {GRADES.map((g) => {
             const onGrade = unretired.filter((p) => (today === undefined ? p.grade : gradeOn(p, today)) === g);
             const due = onGrade.reduce(
-              (s, p) => s + (personDue(p, allClaims, rates, today, floor, late, cap) ?? 0n),
+              (s, p) => s + (personDue(p, allClaims, rates, today, floor, late, cap, people.data) ?? 0n),
               0n,
             );
             return (

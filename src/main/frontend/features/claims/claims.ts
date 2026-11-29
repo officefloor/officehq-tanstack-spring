@@ -86,7 +86,43 @@ export type Claim = {
   /** Its place in the order claims are added and forward-only rates saved: a forward-only rate applies to it only when
    *  saved before it was added (its `forwardSeq` is less). */
   addedSeq: number;
+  /** The people it is shared with, in the order they were added: each holder and their percent of its due (two
+   *  decimals). A holder's part is its due times their share divided by 100, rounded half to even; its own person
+   *  keeps the due less the holders' parts. */
+  shares?: ClaimShare[];
 };
+
+/** A share of a claim: the holder's person id and their percent (two decimals). */
+export type ClaimShare = { personId: number; share: string };
+
+/** A person's part, in hundredths, of a claim's due (hundredths; undefined: n/a): for its own person the due less the
+ *  holders' parts; for a holder their part (the due times their share / 100, rounded half to even); otherwise undefined. */
+export function partOf(c: Claim, personId: number, due: bigint | undefined): bigint | undefined {
+  if (due === undefined) return undefined;
+  const shares = c.shares ?? [];
+  const part = (s: ClaimShare) => shareOf(due, s.share);
+  if (c.personId === personId) return shares.reduce((d, s) => d - part(s), due);
+  const mine = shares.find((s) => s.personId === personId);
+  return mine === undefined ? undefined : part(mine);
+}
+
+/** A due (hundredths) times a share (two decimals) divided by 100, rounded half to even; in hundredths. */
+function shareOf(due: bigint, share: string): bigint {
+  const [w, f = ''] = share.trim().split('.');
+  const pct = BigInt(w || '0') * 100n + BigInt((f + '00').slice(0, 2));
+  const product = due * pct;
+  const neg = product < 0n;
+  const abs = neg ? -product : product;
+  let q = abs / 10000n;
+  const r = abs % 10000n;
+  if (r > 5000n || (r === 5000n && q % 2n === 1n)) q += 1n;
+  return neg ? -q : q;
+}
+
+/** Whether a claim concerns a person: theirs, or shared with them. */
+export function concerns(c: Claim, personId: number): boolean {
+  return c.personId === personId || (c.shares ?? []).some((s) => s.personId === personId);
+}
 
 /** A hold on a person, from `from` (null: from the beginning of time) to `to` (null: open-ended), both inclusive. */
 export type Hold = { from: string | null; to: string | null; retired?: boolean };

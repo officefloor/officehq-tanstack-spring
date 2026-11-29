@@ -1,9 +1,10 @@
 import { HomePage } from '../../slots/defs/homePage';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
-import { counts, useClaims, type Claim } from '../claims/claims';
-import { gradesOf, heldOf, usePeople, type Person } from '../people/people';
+import { useClaims, type Claim } from '../claims/claims';
+import { usePeople, type Person } from '../people/people';
+import { personParts } from './due.slot';
 import { useFloor, useLate } from '../settings/settings';
-import { claimDue, type Late, format, useRates, type Rate, type OnDate } from './rates';
+import { type Late, format, useRates, type Rate, type OnDate } from './rates';
 import { useFigures } from '../locale/locale';
 
 export type Split = { settled: bigint; open: bigint };
@@ -11,14 +12,12 @@ export type Split = { settled: bigint; open: bigint };
 /** A person's due-total split, in hundredths, before the cap and untrimmed: the due of their counted SETTLED claims
  *  (at their frozen figures, corrections included) and of their counted OPEN and PENDING claims — the same claims and
  *  figures the due-total adds up, so the two add up to it (a claim with no figure adds nothing). */
-export function personSplit(person: Person, claims: Claim[], rates: Rate[] | undefined, floor: OnDate, late: Late): Split {
-  const held = heldOf(person);
-  const grades = gradesOf(person);
+export function personSplit(person: Person, claims: Claim[], rates: Rate[] | undefined, floor: OnDate, late: Late,
+                            people?: Person[]): Split {
   let settled = 0n;
   let open = 0n;
-  for (const c of claims) {
-    if (c.personId !== person.id || !counts(c, held)) continue;
-    const due = claimDue(c, grades, rates, floor, late) ?? 0n;
+  for (const { claim: c, part } of personParts(person, claims, rates, floor, late, people)) {
+    const due = part ?? 0n;
     if (c.status === 'SETTLED') settled += due;
     else open += due;
   }
@@ -28,7 +27,7 @@ export function personSplit(person: Person, claims: Claim[], rates: Rate[] | und
 /** The sheet's settled-total and open-total: everyone's added up (not trimmed). */
 export function sheetSplit(people: Person[], claims: Claim[], rates: Rate[] | undefined, floor: OnDate, late: Late): Split {
   return people.reduce<Split>((s, p) => {
-    const x = personSplit(p, claims, rates, floor, late);
+    const x = personSplit(p, claims, rates, floor, late, people);
     return { settled: s.settled + x.settled, open: s.open + x.open };
   }, { settled: 0n, open: 0n });
 }
@@ -45,12 +44,13 @@ function SplitHead() {
 // A person's settled-total and open-total.
 function PersonSplit({ sheet, personId }: { sheet: string; personId: number }) {
   const fig = useFigures();
-  const person = usePeople(sheet).data?.find((p) => p.id === personId);
+  const people = usePeople(sheet).data;
+  const person = people?.find((p) => p.id === personId);
   const claims = useClaims(sheet).data ?? [];
   const rates = useRates(sheet).data;
   const floor = useFloor(sheet);
   const late = useLate(sheet);
-  const s = person ? personSplit(person, claims, rates, floor, late) : { settled: 0n, open: 0n };
+  const s = person ? personSplit(person, claims, rates, floor, late, people) : { settled: 0n, open: 0n };
   return (
     <>
       <td data-testid="person-settled-total">{fig(format(s.settled))}</td>

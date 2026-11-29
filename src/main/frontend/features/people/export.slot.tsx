@@ -25,7 +25,7 @@ function ExportPeople({ sheet }: { sheet: string }) {
   const download = () => {
     const lines = ['name,grade,retired-from,due-total'];
     for (const p of people.data ?? []) {
-      const due = personDue(p, claims.data ?? [], rates, today, floor, late, cap);
+      const due = personDue(p, claims.data ?? [], rates, today, floor, late, cap, people.data);
       const grade = today === undefined ? p.grade : gradeOn(p, today);
       lines.push([p.name, grade, p.retiredFrom ?? '', due === undefined ? NA : format(due)].map(csvValue).join(','));
     }

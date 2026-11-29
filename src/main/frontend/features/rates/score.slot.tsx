@@ -20,9 +20,9 @@ function divHalfEven(n: bigint, d: bigint): bigint {
 /** A person's score: their settled figures (the due of their counted SETTLED claims that correct nothing, in hundredths) divided by 100,
  *  minus 5 for every overdue claim of theirs that counts, rounded half to even to a whole number. */
 export function personScore(person: Person, claims: Claim[], rates: Rate[] | undefined, floor: OnDate, terms: number,
-                            today: string | undefined, late: Late): bigint {
+                            today: string | undefined, late: Late, people?: Person[]): bigint {
   // corrections leave the score: only SETTLED claims that correct nothing count toward its settled figures
-  const { settled } = personSplit(person, claims.filter((c) => !c.corrects), rates, floor, late);
+  const { settled } = personSplit(person, claims.filter((c) => !c.corrects), rates, floor, late, people);
   const { count } = personOverdue(person, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding);
   // settled is in hundredths: settled / 100 (as money) / 100 = settled / 10000; the overdue part is whole.
   return divHalfEven(settled, 10000n) - 5n * BigInt(count);
@@ -34,14 +34,15 @@ function ScoreHead() {
 
 // A person's score.
 function PersonScore({ sheet, personId }: { sheet: string; personId: number }) {
-  const person = usePeople(sheet).data?.find((p) => p.id === personId);
+  const people = usePeople(sheet).data;
+  const person = people?.find((p) => p.id === personId);
   const claims = useClaims(sheet).data ?? [];
   const rates = useRates(sheet).data;
   const floor = useFloor(sheet);
   const terms = useTerms(sheet);
   const today = useSheetToday(sheet);
   const late = useLate(sheet);
-  const score = person ? personScore(person, claims, rates, floor, terms, today, late) : 0n;
+  const score = person ? personScore(person, claims, rates, floor, terms, today, late, people) : 0n;
   return <td data-testid="person-score">{score.toString()}</td>;
 }
 
@@ -58,7 +59,8 @@ function BandHead() {
 
 // A person's band: shown only while both score thresholds are set.
 function PersonBand({ sheet, personId }: { sheet: string; personId: number }) {
-  const person = usePeople(sheet).data?.find((p) => p.id === personId);
+  const people = usePeople(sheet).data;
+  const person = people?.find((p) => p.id === personId);
   const claims = useClaims(sheet).data ?? [];
   const rates = useRates(sheet).data;
   const floor = useFloor(sheet);
@@ -67,7 +69,7 @@ function PersonBand({ sheet, personId }: { sheet: string; personId: number }) {
   const late = useLate(sheet);
   const thresholds = useScoreThresholds(sheet);
   const band = person && thresholds
-    ? scoreBand(personScore(person, claims, rates, floor, terms, today, late), thresholds) : '';
+    ? scoreBand(personScore(person, claims, rates, floor, terms, today, late, people), thresholds) : '';
   return <td data-testid="person-band">{band}</td>;
 }
 
