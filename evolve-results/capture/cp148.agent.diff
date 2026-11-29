@@ -1,0 +1,56 @@
+diff --git a/src/main/frontend/features/claims/claimed.slot.tsx b/src/main/frontend/features/claims/claimed.slot.tsx
+index 8a45bd15..8840f570 100644
+--- a/src/main/frontend/features/claims/claimed.slot.tsx
++++ b/src/main/frontend/features/claims/claimed.slot.tsx
+@@ -2,7 +2,7 @@ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+ import { heldIds, usePeople } from '../people/people';
+ import { total, useClaims } from './claims';
+ 
+-// A person's claimed: the sum of their counted (OPEN or SETTLED) claims' amounts; an open one dated within a hold of theirs does not count.
++// A person's claimed: the sum of their counted (OPEN or SETTLED) claims' amounts, leaving out corrections; an open one dated within a hold of theirs does not count.
+ function ClaimedHead() {
+   return <th>Claimed</th>;
+ }
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 58dbb0f8..2b859a84 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -123,9 +123,10 @@ export const AMOUNT = /^\d{1,10}(\.\d{1,2})?$/;
+ /** An amount the claim form accepts: AMOUNT, or a negative one (a correction). */
+ export const CLAIM_AMOUNT = /^-?\d{1,10}(\.\d{1,2})?$/;
+ 
+-/** The sum of the counted claims' amounts, with two decimals; added in whole cents so no rounding creeps in. */
++/** The sum of the counted claims' amounts, leaving out corrections (claims that correct another), with two decimals;
++ *  added in whole cents so no rounding creeps in. */
+ export function total(claims: Claim[], held?: Held): string {
+-  const cents = claims.filter((c) => counts(c, held)).reduce((sum, c) => sum + Math.round(Number(c.amount) * 100), 0);
++  const cents = claims.filter((c) => counts(c, held) && !c.corrects).reduce((sum, c) => sum + Math.round(Number(c.amount) * 100), 0);
+   return (cents / 100).toFixed(2);
+ }
+ 
+diff --git a/src/main/frontend/features/claims/total.slot.tsx b/src/main/frontend/features/claims/total.slot.tsx
+index 4a0ec5a2..ffe718ec 100644
+--- a/src/main/frontend/features/claims/total.slot.tsx
++++ b/src/main/frontend/features/claims/total.slot.tsx
+@@ -2,7 +2,7 @@ import { HomePage } from '../../slots/defs/homePage';
+ import { heldIds, usePeople } from '../people/people';
+ import { total, useClaims } from './claims';
+ 
+-// The sheet's claimed-total: everyone's claimed added up (OPEN and SETTLED claims only).
++// The sheet's claimed-total: everyone's claimed added up (OPEN and SETTLED claims only, corrections left out).
+ function ClaimedTotal({ sheet }: { sheet: string }) {
+   const claims = useClaims(sheet);
+   const people = usePeople(sheet);
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/Rollup.java b/src/main/java/net/officefloor/hq/app/rollup/Rollup.java
+index 71313f48..b06b32d6 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/Rollup.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/Rollup.java
+@@ -85,7 +85,7 @@ public class Rollup {
+             BigDecimal overdue = zero();
+             boolean anyFigure = false;
+             for (Claim c : counted) {
+-                claimed = claimed.add(c.getAmount());
++                if (c.getCorrects() == null) claimed = claimed.add(c.getAmount()); // a correction is not claimed
+                 BigDecimal f = figures.figureOf(sheetId, p, c);
+                 if (f != null) {
+                     due = due.add(f);
