@@ -25,6 +25,12 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
             + " and (:exceptId is null or p.id <> :exceptId)")
     boolean nameInUse(@Param("sheetId") String sheetId, @Param("name") String name, @Param("exceptId") Long exceptId);
 
+    /** Whether another person on the sheet (not {@code exceptId}) has this contact. */
+    @Query("select count(p) > 0 from Person p where p.sheetId = :sheetId and p.contact = :contact"
+            + " and (:exceptId is null or p.id <> :exceptId)")
+    boolean contactInUse(@Param("sheetId") String sheetId, @Param("contact") String contact,
+                         @Param("exceptId") Long exceptId);
+
     /** The person on the sheet with this name, ignoring case. */
     @Query("select p from Person p where p.sheetId = :sheetId and lower(p.name) = lower(:name)")
     Optional<Person> findByName(@Param("sheetId") String sheetId, @Param("name") String name);

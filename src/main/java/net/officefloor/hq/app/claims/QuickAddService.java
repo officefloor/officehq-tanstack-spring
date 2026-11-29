@@ -35,7 +35,7 @@ public class QuickAddService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "name required");
         }
         Person person = people.findByName(sheetId, trimmed)
-                .orElseGet(() -> personService.add(sheetId, user, trimmed, Grade.A, null));
+                .orElseGet(() -> personService.add(sheetId, user, trimmed, Grade.A, null, null));
         return claimService.add(sheetId, user, person.getId(), amount, null, "", null, null);
     }
 }

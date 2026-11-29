@@ -8,14 +8,17 @@ public record PersonChanged(String event, String sheetId, String user, String fi
     /** {@code grade}: the grade in force on the sheet's today. */
     static PersonChanged added(String user, Person p, Grade grade) {
         return new PersonChanged("PERSON_ADDED", p.getSheetId(), user,
-                nameAndGrade(p, grade) + (p.getTerms() == null ? "" : " terms=" + p.getTerms()));
+                nameAndGrade(p, grade) + (p.getTerms() == null ? "" : " terms=" + p.getTerms())
+                        + (p.getContact() == null ? "" : " contact=" + p.getContact()));
     }
 
     /** {@code grade}: the grade in force on the sheet's today after the save; {@code termsChanged}: the save changed
-     *  the person's own terms (shown, empty when cleared). */
-    static PersonChanged edited(String user, Person p, Grade grade, boolean termsChanged) {
+     *  the person's own terms (shown, empty when cleared); {@code contactChanged}: the save changed the person's
+     *  contact (shown, empty when cleared). */
+    static PersonChanged edited(String user, Person p, Grade grade, boolean termsChanged, boolean contactChanged) {
         return new PersonChanged("PERSON_EDITED", p.getSheetId(), user, nameAndGrade(p, grade)
-                + (termsChanged ? " terms=" + (p.getTerms() == null ? "" : p.getTerms()) : ""));
+                + (termsChanged ? " terms=" + (p.getTerms() == null ? "" : p.getTerms()) : "")
+                + (contactChanged ? " contact=" + (p.getContact() == null ? "" : p.getContact()) : ""));
     }
 
     static PersonChanged retired(String user, Person p) {

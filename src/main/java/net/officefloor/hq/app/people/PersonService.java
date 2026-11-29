@@ -91,13 +91,15 @@ public class PersonService {
 
     /** Add a person to the sheet. */
     @Transactional
-    public Person add(String sheetId, String user, String name, Grade grade, String terms) {
+    public Person add(String sheetId, String user, String name, Grade grade, String terms, String contact) {
         Integer days = termsOf(terms);
         sheets.load(sheetId, user);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = uniqueName(sheetId, name, null);
+        String contactKey = uniqueContact(sheetId, contact, null);
         Person person = new Person(sheetId, trimmed, grade);
         person.setTerms(days);
+        person.setContact(contactKey);
         Person saved = people.saveAndFlush(person);
         events.publishEvent(PersonChanged.added(user, saved, grade));
         rollup.audit(sheetId, user, before);
@@ -109,7 +111,7 @@ public class PersonService {
      *  from-date records nothing. Refused when the person has been saved since the editor loaded {@code version}. */
     @Transactional
     public Person update(String sheetId, String user, long id, long version, String name, Grade grade, String from,
-                         String terms) {
+                         String terms, String contact) {
         Integer days = termsOf(terms);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -123,11 +125,15 @@ public class PersonService {
         person.setName(uniqueName(sheetId, name, id));
         boolean termsChanged = !java.util.Objects.equals(person.getTerms(), days);
         person.setTerms(days);
+        String contactKey = uniqueContact(sheetId, contact, id);
+        boolean contactChanged = !java.util.Objects.equals(person.getContact(), contactKey);
+        person.setContact(contactKey);
         if (!(fromBlank && person.gradeOn(today) == grade)) {
             person.gradeFrom(on, grade);
         }
         Person saved = people.saveAndFlush(person);
-        events.publishEvent(PersonChanged.edited(user, saved, saved.gradeOn(today), termsChanged));
+        events.publishEvent(PersonChanged.edited(user, saved, saved.gradeOn(today), termsChanged,
+                contactChanged));
         rollup.audit(sheetId, user, before);
         return saved;
     }
@@ -145,7 +151,7 @@ public class PersonService {
         }
         for (Person p : chosen) {
             update(sheetId, user, p.getId(), p.getVersion(), p.getName(), grade, from,
-                    p.getTerms() == null ? null : String.valueOf(p.getTerms()));
+                    p.getTerms() == null ? null : String.valueOf(p.getTerms()), p.getContact());
         }
         return chosen.size();
     }
@@ -202,6 +208,17 @@ public class PersonService {
         } catch (DateTimeParseException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date");
         }
+    }
+
+    /** The contact without surrounding spaces and lower-cased (blank: none); refused when another person on the
+     *  sheet has it. */
+    private String uniqueContact(String sheetId, String contact, Long exceptId) {
+        if (contact == null || contact.isBlank()) return null;
+        String key = contact.trim().toLowerCase(java.util.Locale.ROOT);
+        if (people.contactInUse(sheetId, key, exceptId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "contact already in use");
+        }
+        return key;
     }
 
     /** The name without surrounding spaces; refused when another person on the sheet has it, ignoring case. */

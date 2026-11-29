@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
@@ -20,6 +20,8 @@ function PersonForm({ sheet }: { sheet: string }) {
   const [gradeFrom, setGradeFrom] = useState('');
   // the person's own terms in days; blank: none
   const [terms, setTerms] = useState('');
+  // the person's contact; blank: none
+  const [contact, setContact] = useState('');
   const [version, setVersion] = useState<number | undefined>(undefined);
 
   const editingPerson = editing === '' ? undefined : people.data?.find((p) => String(p.id) === editing);
@@ -29,16 +31,22 @@ function PersonForm({ sheet }: { sheet: string }) {
       setGrade(editingPerson.grade);
       setGradeFrom('');
       setTerms(editingPerson.terms === null || editingPerson.terms === undefined ? '' : String(editingPerson.terms));
+      setContact(editingPerson.contact ?? '');
       setVersion(editingPerson.version);
     }
     // fill once per opened person, not on every re-read of the list
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingPerson?.id]);
 
+  // the editor open now, read when a save settles: another person's editor opened while a save was on its way is
+  // left as it is
+  const openNow = useRef(editing);
+  openNow.current = editing;
+
   const base = `/api/sheets/${encodeURIComponent(sheet)}/people`;
   const submitOnce = useSubmitOnce();
   const save = useMutation({
-    mutationFn: (body: { name: string; grade: Grade; version?: number; gradeFrom?: string; terms: string }) => {
+    mutationFn: (body: { name: string; grade: Grade; version?: number; gradeFrom?: string; terms: string; contact: string }) => {
       if (body.name.trim() === '') return Promise.reject(new Error('name required'));
       return editingPerson
         ? putJson<Person>(`${base}/${editingPerson.id}`, body)
@@ -52,6 +60,7 @@ function PersonForm({ sheet }: { sheet: string }) {
         setGrade('A');
         setGradeFrom('');
         setTerms('');
+        setContact('');
         setVersion(undefined);
         setEditing(undefined);
         return;
@@ -64,14 +73,21 @@ function PersonForm({ sheet }: { sheet: string }) {
         setName(current.name);
         setGrade(current.grade);
         setTerms(current.terms === null || current.terms === undefined ? '' : String(current.terms));
+        setContact(current.contact ?? '');
         setVersion(current.version);
       }
     },
-    onSuccess: async () => {
+    onSuccess: async (saved) => {
+      if (openNow.current !== '' && openNow.current !== String(saved.id)) {
+        // the user has moved on to another person's editor meanwhile: keep it open
+        await qc.invalidateQueries({ queryKey: peopleKey(sheet) });
+        return;
+      }
       setName('');
       setGrade('A');
       setGradeFrom('');
       setTerms('');
+      setContact('');
       setVersion(undefined);
       setEditing(undefined);
       await qc.invalidateQueries({ queryKey: peopleKey(sheet) });
@@ -84,6 +100,7 @@ function PersonForm({ sheet }: { sheet: string }) {
     setGrade('A');
     setGradeFrom('');
     setTerms('');
+    setContact('');
     setVersion(undefined);
     setEditing(undefined);
   };
@@ -95,7 +112,7 @@ function PersonForm({ sheet }: { sheet: string }) {
         e.preventDefault();
         submitOnce(() => {
           save.reset();
-          return save.mutateAsync(editingPerson ? { name, grade, version, gradeFrom, terms } : { name, grade, terms });
+          return save.mutateAsync(editingPerson ? { name, grade, version, gradeFrom, terms, contact } : { name, grade, terms, contact });
         });
       }}
     >
@@ -152,6 +169,17 @@ function PersonForm({ sheet }: { sheet: string }) {
           }}
         />
       </label>{' '}
+      <label>
+        Contact{' '}
+        <input
+          data-testid="person-form-contact"
+          value={contact}
+          onChange={(e) => {
+            setContact(e.target.value);
+            save.reset();
+          }}
+        />
+      </label>{' '}
       <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
         {editingPerson ? 'Save' : 'Add'}
       </button>
@@ -165,7 +193,7 @@ function PersonForm({ sheet }: { sheet: string }) {
           {save.error instanceof HttpError && save.error.status === 412
             ? 'Someone else saved this person meanwhile; the form now shows their current values.'
             : save.error instanceof HttpError && save.error.status === 409
-              ? 'That name is already in use on this sheet.'
+              ? 'That name or contact is already in use on this sheet.'
               : save.error instanceof HttpError && save.error.status === 400
                 ? 'Enter a name, and terms as a whole number of days (or leave them blank).'
                 : 'Enter a name.'}

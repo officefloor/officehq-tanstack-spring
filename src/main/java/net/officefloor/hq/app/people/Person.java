@@ -53,6 +53,10 @@ public class Person {
     @Column(name = "terms")
     private Integer terms;
 
+    /** The person's contact, trimmed and lower-cased; null: none. */
+    @Column(name = "contact")
+    private String contact;
+
     /** Raised by the store on every saved change (optimistic locking). */
     @Version
     @Column(name = "version", nullable = false)
@@ -105,6 +109,9 @@ public class Person {
     /** The person's own terms in days; null: none. */
     public Integer getTerms() { return terms; }
     public void setTerms(Integer terms) { this.terms = terms; }
+    /** The person's contact; null: none. */
+    public String getContact() { return contact; }
+    public void setContact(String contact) { this.contact = contact; }
     /** Record the grade from {@code from}, replacing any grade already recorded from that same date. */
     public void gradeFrom(LocalDate from, Grade grade) {
         for (PersonGrade g : grades) {
