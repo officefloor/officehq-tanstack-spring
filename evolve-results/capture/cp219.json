@@ -1,0 +1,64 @@
+{
+  "checkpoint": 219,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp219_rollover-undo",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can undo the last rollover on the same sheet-today it was made (a button;\nROLLOVER_UNDONE fy=<old FY>): the periods it generated are removed and the opening balances it set\nare taken back. A later day, anyone else, or a generated period that a claim now belongs to is\nrefused with an error.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can undo the last rollover on the same sheet-today it was made (a button;\nROLLOVER_UNDONE fy=<old FY>): the periods it generated are removed and the opening balances it set\nare taken back. A later day, anyone else, or a generated period that a claim now belongs to is\nrefused with an error.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "3365ea91e4cc62bfff19d8eabde0f206d17d4dcc",
+  "reset_sha": "",
+  "preagent_sha": "f3e2348719efd7a4e6d28bb25d095381bbc1d4bf",
+  "prev_sha": "f3e2348719efd7a4e6d28bb25d095381bbc1d4bf",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.4718072000000002,
+    "input_tokens": 68,
+    "output_tokens": 17551,
+    "cache_read_tokens": 2187256,
+    "cache_creation_tokens": 85383,
+    "num_turns": 34,
+    "duration_ms": 711619,
+    "duration_api_ms": 180058,
+    "model": "claude-opus-5-5",
+    "session_id": "481810e9-6675-46e5-a96c-dcd635f1b16a",
+    "stop_reason": "success",
+    "result_text": "Rollover undo is in, and all 4 tests in `bin/e2e` now pass. Getting there took two changes beyond the undo itself, and both change how existing features behave, so please check them.\n\n**What I added**\n- **Stored record:** a new migration (`V102__rollover_record.sql`) and a `RolloverRecord` entity hold each sheet's last rollover: who made it, the sheet's today at that moment, the fiscal year, the periods it generated and the opening balances it set. Each new rollover replaces the previous record.\n- **Server:** a new endpoint, `POST /api/sheets/{sheet}/periods/rollover/undo`, deletes the generated periods (with any saved pool cuts), takes back the opening balances it set in periods it didn't create, clears the record and writes `ROLLOVER_UNDONE fy=FY<yyyy>`.\n  - It refuses, changing nothing, if the user is not the steward who made the rollover, if there is no rollover to undo (including a second undo), if the sheet's today has changed, or if any claim falls in a generated period. Voided claims count too.\n  - I used the claim's due-by date to decide which period it falls in, and its claim date when there is no due-by.\n- **Front end:** an \"Undo last rollover\" button (`rollover-undo`) next to the rollover form. A refusal shows in the existing `rollover-error`, and pressing either button or editing the year clears the old error.\n\n**Two changes to existing behaviour**\n1. **A repeated rollover no longer adds opening balances again.** The test rolls a year over a second time; that makes 0 periods and must write no `OPENING_SET`. Before, it would have added the open amounts to next year's first period a second time. A rollover now sets openings only when it generated that first period itself. The side effect: if someone creates next year's periods by hand and then rolls over, nothing is carried into them.\n2. **A viewer pressing \"generate periods\" now gets \"0 made\" instead of an error.** Scenario 1 expects this, and it failed before my change for a reason unrelated to undo: the server rejected all changes from viewers. I let that one request through and made the server create nothing for a viewer, the same way plan generation and the bulk actions already work for viewers (`ViewerGuard.java` and `PeriodService.generate`). Generating a fiscal year or quarters is still refused for viewers.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.4718072000000002,
+        "num_turns": 34,
+        "duration_ms": 711619,
+        "duration_api_ms": 180058,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp219.agent.jsonl",
+  "agent_diff_file": "cp219.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
