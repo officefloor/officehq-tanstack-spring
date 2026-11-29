@@ -145,7 +145,7 @@ public class SheetCloneService {
         });
     }
 
-    /** Copy the claims, in the order they are listed (so the clone lists them alike), then their logs and comments. */
+    /** Copy the claims, in the order they are listed (so the clone lists them alike), then their logs, comments and lines. */
     private Map<Long, Long> copyClaims(String from, String to, Map<Long, Long> people) {
         Map<Long, Long> claimIds = copyRows("claim", "sheet_id = ?", "listed", from, r -> {
             r.put("SHEET_ID", to);
@@ -165,6 +165,10 @@ public class SheetCloneService {
             mapId(r, "CLAIM_ID", claimIds);
         });
         copyRows("claim_comment", "sheet_id = ?", from, r -> {
+            r.put("SHEET_ID", to);
+            mapId(r, "CLAIM_ID", claimIds);
+        });
+        copyRows("claim_line", "sheet_id = ?", from, r -> {
             r.put("SHEET_ID", to);
             mapId(r, "CLAIM_ID", claimIds);
         });

@@ -67,6 +67,8 @@ export type Claim = {
   voidReason: string | null;
   /** Its comments, oldest first: one line per comment, as `<user> on <date>: <text>` (the sheet's today when written). */
   comments: string[];
+  /** Its lines, oldest first, as `<label> <qty> x <unit>`; with lines, its amount is their quantities times unit amounts, added up. */
+  lines: string[];
   /** The bulk settle batch that settled it (to SETTLED or PENDING); null when settled one at a time, or never. */
   settleBatch: number | null;
 };

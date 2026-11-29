@@ -38,12 +38,15 @@ public class ClaimService {
     private final SheetTagRepository sheetTags;
     private final VoidReasonService voidReasons;
     private final ClaimCommentRepository comments;
+    private final ClaimLineRepository lines;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets,
                         ClaimFigures figures, Rollup rollup, PeriodService periods, SettingService settings,
                         ApplicationEventPublisher events, ClaimLogRepository log, WatchNotices notices,
                         RetiredNumberRepository retired, HolidayService holidays, SheetTagRepository sheetTags,
-                        VoidReasonService voidReasons, ClaimCommentRepository comments) {
+                        VoidReasonService voidReasons, ClaimCommentRepository comments,
+                        ClaimLineRepository lines) {
+        this.lines = lines;
         this.comments = comments;
         this.voidReasons = voidReasons;
         this.sheetTags = sheetTags;
@@ -142,6 +145,11 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot be edited");
         }
         requireNotLockedByOther(sheetId, user, claim);
+        // a claim with lines has their total as its amount: an edit typing another amount is refused
+        List<ClaimLine> itsLines = lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claim.getId());
+        if (!itsLines.isEmpty() && amount.compareTo(totalOf(itsLines)) != 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a claim with lines has their total as its amount");
+        }
         LocalDate on = dateOr(sheetId, date);
         // an edit leaves the due-by, and so the claim's period, as it is
         periods.requireOpen(sheetId, claim.getDueBy());
@@ -601,6 +609,69 @@ public class ClaimService {
     @Transactional(readOnly = true)
     public List<String> commentLines(String sheetId, long claimId) {
         return comments.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId).stream().map(ClaimComment::line).toList();
+    }
+
+    /** The largest amount a claim keeps (twelve digits, two of them decimals). */
+    private static final BigDecimal MAX_AMOUNT = new BigDecimal("9999999999.99");
+
+    /** Add a line to a DRAFT claim: the label (trimmed) with a quantity (at least 1) and a unit amount (two decimals);
+     *  the claim's amount becomes its lines' quantities times their unit amounts, added up. Adding a line counts as
+     *  editing the claim (its last editor is {@code user}). Refused (400, nothing written) when the label is blank, the
+     *  quantity is below 1 or the unit amount negative or the total too large; (409) when the claim is not a DRAFT or
+     *  is due inside a closed period; (423) while another user has its editor open. */
+    @Transactional
+    public Claim addLine(String sheetId, String user, long id, String label, int qty, BigDecimal unit) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        String trimmed = label == null ? "" : label.trim();
+        if (trimmed.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a line needs a label");
+        if (qty < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a line's quantity is at least 1");
+        if (unit.signum() < 0 || unit.scale() > 2) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a line's unit amount has two decimals");
+        }
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim takes no line");
+        }
+        periods.requireOpen(sheetId, claim.getDueBy());
+        requireNotLockedByOther(sheetId, user, claim);
+        List<ClaimLine> itsLines = new java.util.ArrayList<>(lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claim.getId()));
+        ClaimLine line = new ClaimLine(sheetId, claim.getId(), trimmed, qty, unit);
+        itsLines.add(line);
+        BigDecimal total = totalOf(itsLines);
+        if (total.compareTo(MAX_AMOUNT) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the claim's lines add up to too much");
+        }
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        Person person = personOf(sheetId, claim.getPersonId());
+        lines.saveAndFlush(line);
+        claim.setAmount(total);
+        // adding a line counts as editing the claim (four eyes)
+        claim.setEditedBy(user);
+        Claim saved = claims.saveAndFlush(claim);
+        events.publishEvent(ClaimChanged.lineAdded(user, person.getName(), saved, line));
+        rollup.audit(sheetId, user, before);
+        return saved;
+    }
+
+    /** The lines' quantities times their unit amounts, added up. */
+    private static BigDecimal totalOf(List<ClaimLine> itsLines) {
+        return itsLines.stream().map(ClaimLine::total).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+    }
+
+    /** Each claim's lines as shown on the sheet, oldest first, by claim id. */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, List<String>> lineLines(String sheetId) {
+        java.util.Map<Long, List<String>> byClaim = new java.util.HashMap<>();
+        for (ClaimLine l : lines.findBySheetIdOrderByIdAsc(sheetId)) {
+            byClaim.computeIfAbsent(l.getClaimId(), k -> new java.util.ArrayList<>()).add(l.line());
+        }
+        return byClaim;
+    }
+
+    /** One claim's lines as shown, oldest first. */
+    @Transactional(readOnly = true)
+    public List<String> lineLines(String sheetId, long claimId) {
+        return lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId).stream().map(ClaimLine::line).toList();
     }
 
     /** Refused (409, nothing written) when the claim has no proof and its due is above the proof threshold in force on

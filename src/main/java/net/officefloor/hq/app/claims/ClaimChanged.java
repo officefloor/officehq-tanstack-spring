@@ -128,6 +128,13 @@ public record ClaimChanged(String event, String sheetId, String user, String per
                 c.getNumber(), "text=" + text);
     }
 
+    /** A line added to a DRAFT claim: named with the claim's new amount, its line ends with the line's label,
+     *  quantity and unit amount. */
+    static ClaimChanged lineAdded(String user, String person, Claim c, ClaimLine line) {
+        return new ClaimChanged("CLAIM_LINE_ADDED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),
+                c.getNumber(), "label=" + line.getLabel() + " qty=" + line.getQty() + " unit=" + line.unitShown());
+    }
+
     private static String dueOf(java.math.BigDecimal due) {
         return due == null ? "n/a" : due.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
     }

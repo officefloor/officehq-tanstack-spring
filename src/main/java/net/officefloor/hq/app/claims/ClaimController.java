@@ -42,8 +42,9 @@ public class ClaimController {
                             List<String> log, boolean deferred, String deferredUntil, int proofs,
                             String splitFrom, String lockedBy, boolean lateEntry, String remindedOn, String ref,
                             List<String> tags, String voidReason, List<String> comments, String editedBy,
-                            Integer settleBatch) {
-        static ClaimView of(Claim c, LocalDate roundDate, List<String> log, LocalDate today, List<String> comments) {
+                            Integer settleBatch, List<String> lines) {
+        static ClaimView of(Claim c, LocalDate roundDate, List<String> log, LocalDate today, List<String> comments,
+                            List<String> lines) {
             boolean deferred = c.deferredOn(today);
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getDate().toString(), c.getNote(), c.getStatus(), c.getNumber(),
@@ -54,7 +55,7 @@ public class ClaimController {
                     deferred, c.getDeferredUntil() == null ? null : c.getDeferredUntil().toString(), c.getProofs(),
                     c.getSplitFrom(), c.lockedByOn(today), c.isLateEntry(),
                     c.getRemindedOn() == null ? null : c.getRemindedOn().toString(), c.getRef(),
-                    c.getTags(), c.getVoidReason(), comments, c.getEditedBy(), c.getSettleBatch());
+                    c.getTags(), c.getVoidReason(), comments, c.getEditedBy(), c.getSettleBatch(), lines);
         }
     }
 
@@ -107,7 +108,8 @@ public class ClaimController {
 
     ClaimView view(Claim c) {
         return ClaimView.of(c, figures.roundDate(c), service.logLines(c.getSheetId(), c.getId()),
-                sheets.today(c.getSheetId()), service.commentLines(c.getSheetId(), c.getId()));
+                sheets.today(c.getSheetId()), service.commentLines(c.getSheetId(), c.getId()),
+                service.lineLines(c.getSheetId(), c.getId()));
     }
 
     /** Quick-add a DRAFT claim, dated the sheet's today with an empty note, for the named person. */
@@ -145,10 +147,11 @@ public class ClaimController {
         all.stream().filter(c -> c.getNumber() != null).forEach(c -> dateByNumber.put(c.getNumber(), c.getDate()));
         Map<Long, List<String>> logs = service.logLines(sheet);
         Map<Long, List<String>> comments = service.commentLines(sheet);
+        Map<Long, List<String>> lines = service.lineLines(sheet);
         LocalDate today = sheets.today(sheet);
         return all.stream().map(c -> ClaimView.of(c, c.getCorrects() == null ? c.getDate()
                 : dateByNumber.getOrDefault(c.getCorrects(), c.getDate()), logs.getOrDefault(c.getId(), List.of()),
-                today, comments.getOrDefault(c.getId(), List.of()))).toList();
+                today, comments.getOrDefault(c.getId(), List.of()), lines.getOrDefault(c.getId(), List.of()))).toList();
     }
 
     /** Every tag ever used on the sheet, sorted. */
@@ -311,6 +314,22 @@ public class ClaimController {
     public ClaimView comment(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
                              @Valid @RequestBody CommentForm body, HttpSession session) {
         return view(service.comment(sheet, CurrentUser.require(session), id, body.text()));
+    }
+
+    /** A claim line: a label (not blank once trimmed), a quantity (a whole number, at least 1) and a unit amount (up
+     *  to two decimals). */
+    public record LineForm(@NotBlank @Size(max = 200) String label,
+                           @NotNull @Pattern(regexp = "\\s*\\d{1,6}\\s*") String qty,
+                           @NotNull @Pattern(regexp = "\\s*\\d{1,10}(\\.\\d{1,2})?\\s*") String unit) {
+        int qtyValue() { return Integer.parseInt(qty.trim()); }
+        BigDecimal unitValue() { return new BigDecimal(unit.trim()); }
+    }
+
+    /** Add a line to a DRAFT claim: its amount becomes its lines' total. */
+    @PostMapping("/claims/{id}/line")
+    public ClaimView addLine(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                             @Valid @RequestBody LineForm body, HttpSession session) {
+        return view(service.addLine(sheet, CurrentUser.require(session), id, body.label(), body.qtyValue(), body.unitValue()));
     }
 
     /** The person a claim is moved to. */

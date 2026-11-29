@@ -13,7 +13,7 @@ import { useSheetToday } from '../sheet/today';
 import { periodOf, usePeriods } from '../periods/periods';
 import { useTemplates } from './templates';
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'redate' | 'remind' | 'comment' | 'delete' | 'restore';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'redate' | 'remind' | 'comment' | 'line' | 'delete' | 'restore';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'open', label: 'Open' },
   { action: 'settle', label: 'Settle' },
@@ -24,7 +24,7 @@ const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'restore', label: 'Restore' },
 ];
 const DONE: Record<StatusAction, string> = {
-  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', redate: 're-dated', remind: 'reminded', comment: 'commented', delete: 'deleted', restore: 'restored',
+  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', redate: 're-dated', remind: 'reminded', comment: 'commented', line: 'given a line', delete: 'deleted', restore: 'restored',
 };
 
 type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
@@ -66,6 +66,16 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const [splitOff, setSplitOff] = useState<Record<number, string>>({});
   // The comment typed for each claim, by claim id.
   const [commentText, setCommentText] = useState<Record<number, string>>({});
+  // The line typed for each DRAFT claim (its label, quantity and unit amount), by claim id.
+  type LineFields = { label: string; qty: string; unit: string };
+  const [lineFor, setLineFor] = useState<Record<number, LineFields>>({});
+  const lineOf = (id: number): LineFields => lineFor[id] ?? { label: '', qty: '', unit: '' };
+  const setLine = (id: number, key: keyof LineFields) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const v = e.target.value;
+    setLineFor((d) => ({ ...d, [id]: { ...(d[id] ?? { label: '', qty: '', unit: '' }), [key]: v } }));
+    if (act.variables?.id === id) act.reset();
+    if (editRefused?.id === id) setEditRefused(undefined);
+  };
   // A claim's due: fixed when settled; otherwise its amount times its person's grade's rate in
   // force on the claim's date, n/a when no rate of the grade applies on that date.
   const people = usePeople(sheet);
@@ -135,8 +145,10 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   // A status change on one of the claims: refused by the store when the claim's status does not
   // allow it, shown as that claim's error until the next action on it.
   const act = useMutation({
-    mutationFn: async ({ id, action, reason, personId, until, amount, date, text }: { id: number; action: StatusAction; reason?: string; personId?: string; until?: string; amount?: string; date?: string; text?: string }) => {
+    mutationFn: async ({ id, action, reason, personId, until, amount, date, text, line }: { id: number; action: StatusAction; reason?: string; personId?: string; until?: string; amount?: string; date?: string; text?: string; line?: LineFields }) => {
       if (action === 'comment' && !(text ?? '').trim()) throw new HttpError('empty comment', 400);
+      if (action === 'line' && (!(line?.label ?? '').trim() || !/^\s*\d{1,6}\s*$/.test(line?.qty ?? '') || Number(line?.qty) < 1
+        || !/^\s*\d{1,10}(\.\d{1,2})?\s*$/.test(line?.unit ?? ''))) throw new HttpError('line', 400);
       return postJson<Claim>(`${base}/claims/${id}/${action}`,
         action === 'reject' || action === 'void' ? { reason: reason ?? '' }
           : action === 'reassign' ? { personId: personId ? Number(personId) : null }
@@ -144,6 +156,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
               : action === 'split' ? { amount: amount ?? '' }
                 : action === 'redate' ? { date: date ?? '' }
                   : action === 'comment' ? { text: text ?? '' }
+                  : action === 'line' ? { label: line?.label ?? '', qty: line?.qty ?? '', unit: line?.unit ?? '' }
                   : {});
     },
     onSuccess: async (_c, { id, action }) => {
@@ -154,6 +167,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
       if (action === 'split') setSplitOff((d) => ({ ...d, [id]: '' }));
       if (action === 'redate') setRedateTo((d) => ({ ...d, [id]: '' }));
       if (action === 'comment') setCommentText((d) => ({ ...d, [id]: '' }));
+      if (action === 'line') setLineFor((d) => ({ ...d, [id]: { label: '', qty: '', unit: '' } }));
       await qc.invalidateQueries({ queryKey: claimsKey(sheet) });
     },
   });
@@ -170,6 +184,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         amount: action === 'split' ? splitOff[id] ?? '' : undefined,
         date: action === 'redate' ? redateTo[id] ?? '' : undefined,
         text: action === 'comment' ? commentText[id] ?? '' : undefined,
+        line: action === 'line' ? lineOf(id) : undefined,
       });
     });
   };
@@ -217,7 +232,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             ? 'Someone else has this claim open for editing; try again once they save or cancel.'
             : e instanceof HttpError && e.status === 400
               ? 'Enter an amount with up to two decimals (negative only for a correction).'
-              : 'Only a DRAFT claim, not due inside a closed period, can be edited; a negative amount must correct a SETTLED claim.',
+              : 'Only a DRAFT claim, not due inside a closed period, can be edited; a negative amount must correct a SETTLED claim; a claim with lines keeps their total as its amount.',
       });
     },
   });
@@ -525,6 +540,22 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             >
               Comment
             </button>
+            <input data-testid="claim-line-label" placeholder="Line label" value={lineOf(c.id).label} onChange={setLine(c.id, 'label')} />{' '}
+            <input data-testid="claim-line-qty" placeholder="Qty" value={lineOf(c.id).qty} onChange={setLine(c.id, 'qty')} />{' '}
+            <input data-testid="claim-line-unit" placeholder="Unit amount" value={lineOf(c.id).unit} onChange={setLine(c.id, 'unit')} />{' '}
+            <button
+              type="button"
+              data-testid="claim-line-add"
+              disabled={act.isPending && act.variables?.id === c.id}
+              onClick={() => changeStatus(c.id, 'line')}
+            >
+              Add line
+            </button>
+            <ol data-testid="claim-lines">
+              {(c.lines ?? []).map((line, i) => (
+                <li key={i} data-testid="claim-lines-line">{line}</li>
+              ))}
+            </ol>
             <ol data-testid="claim-comments">
               {(c.comments ?? []).map((line, i) => (
                 <li key={i} data-testid="claim-comments-line">{line}</li>
@@ -547,6 +578,14 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                     : act.error instanceof HttpError && act.error.status === 400
                       ? 'Enter the text of the comment.'
                       : 'This sheet cannot be changed now (it is archived, or shown as of a past date), so the claim cannot be commented.'
+                  : act.variables.action === 'line'
+                  ? act.error instanceof HttpError && act.error.status === 403
+                    ? 'Your role is not allowed to change anything on this sheet, so it cannot add a line to a claim.'
+                    : act.error instanceof HttpError && act.error.status === 400
+                      ? 'Enter a label, a whole quantity of at least 1 and a unit amount with up to two decimals.'
+                      : act.error instanceof HttpError && act.error.status === 423
+                        ? 'Someone else has this claim open for editing; try again once they save or cancel.'
+                        : <>Only a DRAFT claim, not due inside a closed period, can be given a line; this one is {c.status}.</>
                   : act.variables.action === 'defer'
                   ? act.error instanceof HttpError && act.error.status === 400
                     ? 'Enter the date to defer this claim until as YYYY-MM-DD.'
@@ -643,7 +682,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         {save.isError && (
           <span data-testid="claim-form-error" role="alert">
             {save.error instanceof HttpError && save.error.status === 409
-              ? 'A claim due inside a closed period or after its person\'s retirement, or one no longer a DRAFT, cannot be added or changed; a negative amount (a correction) must name, by number, a SETTLED claim of this person; and a reference may be used only once on the sheet (whatever its case).'
+              ? 'A claim due inside a closed period or after its person\'s retirement, or one no longer a DRAFT, cannot be added or changed; a negative amount (a correction) must name, by number, a SETTLED claim of this person; and a reference may be used only once on the sheet (whatever its case); a claim with lines keeps their total as its amount.'
               : 'Enter an amount with up to two decimals (negative for a correction), a real date as YYYY-MM-DD, and a claim number to correct.'}
           </span>
         )}

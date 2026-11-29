@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.claims.Claim;
 import net.officefloor.hq.app.claims.ClaimCommentRepository;
+import net.officefloor.hq.app.claims.ClaimLineRepository;
 import net.officefloor.hq.app.claims.ClaimLogEntry;
 import net.officefloor.hq.app.claims.ClaimLogRepository;
 import net.officefloor.hq.app.claims.ClaimRepository;
@@ -53,6 +54,7 @@ public class PersonTransferService {
     private final ClaimService claimService;
     private final ClaimLogRepository log;
     private final ClaimCommentRepository comments;
+    private final ClaimLineRepository lines;
     private final RetiredNumberRepository retired;
     private final SheetTagRepository sheetTags;
     private final StatementRepository statements;
@@ -69,7 +71,8 @@ public class PersonTransferService {
                                  RetiredNumberRepository retired, SheetTagRepository sheetTags,
                                  StatementRepository statements, PoolMemberRepository poolMembers, SheetService sheets,
                                  SheetArchiveService archives, SettingService settings, Rollup rollup,
-                                 ApplicationEventPublisher events) {
+                                 ApplicationEventPublisher events, ClaimLineRepository lines) {
+        this.lines = lines;
         this.people = people;
         this.aliases = aliases;
         this.patrons = patrons;
@@ -182,6 +185,9 @@ public class PersonTransferService {
             var notes = comments.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId());
             notes.forEach(n -> n.transferTo(to));
             comments.saveAll(notes);
+            var itsLines = lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId());
+            itsLines.forEach(l -> l.transferTo(to));
+            lines.saveAll(itsLines);
             if (c.getNumber() != null) {
                 oldNumbers.put(c.getId(), c.getNumber());
                 // a number given within a period here is never given out here again
@@ -195,6 +201,7 @@ public class PersonTransferService {
         claims.saveAllAndFlush(moved);
         log.flush();
         comments.flush();
+        lines.flush();
         retired.flush();
 
         Map<String, String> renumbered = new HashMap<>();
