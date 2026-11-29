@@ -105,7 +105,7 @@ public class ClaimController {
         this.figures = figures;
     }
 
-    private ClaimView view(Claim c) {
+    ClaimView view(Claim c) {
         return ClaimView.of(c, figures.roundDate(c), service.logLines(c.getSheetId(), c.getId()),
                 sheets.today(c.getSheetId()), service.commentLines(c.getSheetId(), c.getId()));
     }

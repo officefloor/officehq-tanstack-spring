@@ -11,6 +11,7 @@ import { useSession } from '../session/session';
 import { useDelegations, useFloor, useLate, useRoles } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 import { periodOf, usePeriods } from '../periods/periods';
+import { useTemplates } from './templates';
 
 type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'redate' | 'remind' | 'comment';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
@@ -247,12 +248,27 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
     onSuccess: (c) => putClaim(c),
   });
 
+  // A DRAFT claim made from one of the sheet's templates: its amount and note as they are now, dated like a claim
+  // with no date, by every rule of the claim form — a refusal shows as the claim form's error.
+  const templates = useTemplates(sheet);
+  const [template, setTemplate] = useState('');
+  const templateOnce = useSubmitOnce();
+  const fromTemplate = useMutation({
+    mutationFn: (name: string) => {
+      if (name === '') return Promise.reject(new Error('template'));
+      return postJson<Claim>(`${base}/people/${personId}/claims/from-template`, { name });
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: claimsKey(sheet) }),
+  });
+
   const set = (key: keyof Fields) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setFields((f) => ({ ...f, [key]: e.target.value }));
     save.reset();
+    fromTemplate.reset();
   };
   const open = (c: Claim) => {
     save.reset();
+    fromTemplate.reset();
     if (act.variables?.id === c.id) act.reset();
     const refuse = (message: string) => setEditRefused({ id: c.id, message });
     if (c.status !== 'DRAFT') {
@@ -283,6 +299,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   };
   const close = () => {
     save.reset();
+    fromTemplate.reset();
     if (editingId !== undefined) unlock.mutate(editingId);
     setEditingId(undefined);
     setFields(EMPTY);
@@ -588,6 +605,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
           e.preventDefault();
           submitOnce(() => {
             save.reset();
+            fromTemplate.reset();
             return save.mutateAsync(fields);
           });
         }}
@@ -601,6 +619,13 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
           {editing ? 'Save claim' : 'Add claim'}
         </button>
+        {fromTemplate.isError && !save.isError && (
+          <span data-testid="claim-form-error" role="alert">
+            {fromTemplate.error instanceof HttpError && fromTemplate.error.status === 409
+              ? 'A claim from this template cannot be added: it would be due inside a closed period or after its person\'s retirement.'
+              : 'Choose one of the sheet\'s templates.'}
+          </span>
+        )}
         {save.isError && (
           <span data-testid="claim-form-error" role="alert">
             {save.error instanceof HttpError && save.error.status === 409
@@ -609,6 +634,37 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
           </span>
         )}
       </form>
+      <div data-testid="claim-template">
+        <select
+          data-testid="claim-template-select"
+          value={template}
+          onChange={(e) => {
+            setTemplate(e.target.value);
+            fromTemplate.reset();
+          }}
+        >
+          <option value="">Choose a template</option>
+          {(templates.data ?? []).map((t) => (
+            <option key={t.name} value={t.name}>
+              {t.name}
+            </option>
+          ))}
+        </select>{' '}
+        <button
+          type="button"
+          data-testid="claim-template-add"
+          disabled={fromTemplate.isPending}
+          onClick={() =>
+            templateOnce(() => {
+              save.reset();
+              fromTemplate.reset();
+              return fromTemplate.mutateAsync(template);
+            })
+          }
+        >
+          Add from template
+        </button>
+      </div>
     </td>
   );
 }
