@@ -102,6 +102,21 @@ function Periods({ sheet }: { sheet: string }) {
       await qc.invalidateQueries({ queryKey: ['sheet', sheet] });
     },
   });
+  // Rolling a fiscal year over (a steward's only): makes the next year's twelve periods and carries each person's open
+  // figure into its first; shows how many periods were made, cleared while a new press runs. A year that is not four
+  // digits, a year with no periods, or anyone but a steward is refused.
+  const [rollYear, setRollYear] = useState('');
+  const rollOnce = useSubmitOnce();
+  const roll = useMutation({
+    mutationFn: (year: string) => {
+      if (!YEAR.test(year)) return Promise.reject(new Error('rollover'));
+      return postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheet)}/periods/rollover`, { year });
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['sheet', sheet] });
+    },
+  });
+
   const setGenField = (key: 'from' | 'to') => (e: React.ChangeEvent<HTMLInputElement>) => {
     setGen((g) => ({ ...g, [key]: e.target.value }));
     generate.reset();
@@ -315,6 +330,44 @@ function Periods({ sheet }: { sheet: string }) {
               : generate.variables?.kind === 'fy'
               ? 'Enter a fiscal year as four digits (YYYY).'
               : 'Enter dates as YYYY-MM-DD with the to-date on or after the from-date.'}
+          </span>
+        )}
+      </form>
+      <form
+        data-testid="rollover-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          rollOnce(() => {
+            roll.reset();
+            return roll.mutateAsync(rollYear.trim());
+          });
+        }}
+      >
+        <input
+          data-testid="rollover-year"
+          placeholder="Fiscal year to roll over YYYY"
+          value={rollYear}
+          onChange={(e) => {
+            setRollYear(e.target.value);
+            roll.reset();
+          }}
+        />{' '}
+        <button type="submit" data-testid="rollover" disabled={roll.isPending}>
+          Roll year over
+        </button>
+        {roll.isSuccess && (
+          <>
+            {' '}Periods made: <strong data-testid="rollover-made">{roll.data.made}</strong>
+          </>
+        )}
+        {roll.isError && (
+          <span data-testid="rollover-error" role="alert">
+            {' '}
+            {roll.error instanceof HttpError && roll.error.status === 403
+              ? 'Only a steward can roll the year over.'
+              : roll.error instanceof HttpError && roll.error.status === 409
+              ? 'That fiscal year has no periods.'
+              : 'Enter a fiscal year as four digits (YYYY).'}
           </span>
         )}
       </form>

@@ -117,6 +117,18 @@ public class PeriodController {
         return new Generated(service.generateFiscalYear(sheet, user, Integer.parseInt(body.year().trim())));
     }
 
+    /** A fiscal year to roll over (FY&lt;yyyy&gt;), four digits. */
+    public record RolloverForm(@NotNull @Pattern(regexp = "\\s*\\d{4}\\s*") String year) {}
+
+    /** Roll a fiscal year over into the next (a steward's only); refused (400) when the year is not a year, (403) for
+     *  anyone but a steward, (409) when the year has no periods. */
+    @PostMapping("/rollover")
+    public Generated rollover(@PathVariable @Pattern(regexp = ID) String sheet, @Valid @RequestBody RolloverForm body,
+                              HttpSession session) {
+        String user = CurrentUser.require(session);
+        return new Generated(service.rollover(sheet, user, Integer.parseInt(body.year().trim())));
+    }
+
     /** A calendar year to generate the four quarterly periods of, four digits. */
     public record GenerateQuartersForm(@NotNull @Pattern(regexp = "\\s*\\d{4}\\s*") String year) {}
 

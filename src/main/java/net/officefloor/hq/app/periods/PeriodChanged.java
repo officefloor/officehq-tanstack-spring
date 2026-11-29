@@ -40,4 +40,9 @@ public record PeriodChanged(String event, String sheetId, String user, String fi
         return new PeriodChanged("OPENING_SET", p.getSheetId(), user,
                 "name=" + name + " period=" + p.getName() + " amount=" + amount.setScale(2).toPlainString());
     }
+
+    /** A fiscal year rolled over: the old year (FY<yyyy>) and how many periods of the next were made. */
+    static PeriodChanged rolledOver(String user, String sheetId, String fy, int made) {
+        return new PeriodChanged("ROLLOVER", sheetId, user, "fy=" + fy + " periods=" + made);
+    }
 }

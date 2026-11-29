@@ -123,6 +123,71 @@ public class PeriodService {
         return generate(sheetId, user, first, last);
     }
 
+    /** Roll fiscal year {@code year} over (a steward's only): generate the next fiscal year's twelve monthly periods as
+     *  {@link #generateFiscalYear} does, then add each person's open figure at the end of the old year's last period —
+     *  the figures (as they are now) of their claims belonging (by due-by) to a period of the old year that count at
+     *  the end of that last period's day and were then still OPEN or PENDING — to their opening balance for the new
+     *  year's first period, each audited as OPENING_SET (a person with nothing open is left out); then ROLLOVER.
+     *  Refused (nothing written): 403 unless the user is a steward of the sheet, 409 when the old year has no
+     *  periods. Returns how many periods were made. */
+    @Transactional
+    public int rollover(String sheetId, String user, int year) {
+        sheets.load(sheetId, user);
+        sheets.lock(sheetId);
+        if (settings.roleOf(sheetId, user) != net.officefloor.hq.app.settings.Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward rolls the year over");
+        }
+        int startMonth = settings.fiscalStartMonth(sheetId);
+        LocalDate oldFirst = LocalDate.of(year, startMonth, 1);
+        LocalDate newFirst = oldFirst.plusYears(1);
+        List<Period> all = periods.findBySheetIdOrderByFromAsc(sheetId);
+        List<Period> oldYear = all.stream()
+                .filter(p -> !p.getFrom().isBefore(oldFirst) && p.getFrom().isBefore(newFirst)).toList();
+        if (oldYear.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the year has no periods");
+        }
+        LocalDate end = oldYear.stream().map(Period::getTo).max(LocalDate::compareTo).orElseThrow();
+
+        // each person's open figure at the end of the old year, before anything is made
+        Map<Long, Person> byId = new java.util.LinkedHashMap<>();
+        for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) byId.put(person.getId(), person);
+        Map<Long, BigDecimal> open = new java.util.LinkedHashMap<>();
+        for (Person person : byId.values()) open.put(person.getId(), BigDecimal.ZERO.setScale(2));
+        LocalDate today = sheets.today(sheetId);
+        Map<Long, List<ClaimLogEntry>> logs = log.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .collect(Collectors.groupingBy(ClaimLogEntry::getClaimId));
+        for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+            Person person = byId.get(c.getPersonId());
+            if (person == null || c.getDueBy() == null) continue;
+            if (oldYear.stream().noneMatch(p -> p.contains(c.getDueBy()))) continue;
+            List<ClaimLogEntry> entries = logs.get(c.getId());
+            ClaimStatus status = ClaimFigures.statusAt(c, entries, end).orElse(null);
+            if (status != ClaimStatus.OPEN && status != ClaimStatus.PENDING) continue;
+            if (!ClaimFigures.countsAt(person, c, entries, end, today)) continue;
+            BigDecimal f = figures.figureOf(sheetId, person, c);
+            if (f != null) open.merge(person.getId(), f, BigDecimal::add);
+        }
+
+        int made = generateFiscalYear(sheetId, user, year + 1);
+
+        LocalDate newEnd = newFirst.plusYears(1);
+        List<Period> newYear = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .filter(p -> !p.getFrom().isBefore(newFirst) && p.getFrom().isBefore(newEnd)).toList();
+        Period first = newYear.stream().filter(p -> p.contains(newFirst)).findFirst()
+                .orElse(newYear.isEmpty() ? null : newYear.get(0));
+        if (first != null) {
+            for (Map.Entry<Long, BigDecimal> e : open.entrySet()) {
+                BigDecimal amount = e.getValue().setScale(2);
+                if (amount.signum() == 0) continue;
+                first.addOpening(e.getKey(), amount);
+                periods.saveAndFlush(first);
+                events.publishEvent(PeriodChanged.openingSet(user, first, byId.get(e.getKey()).getName(), amount));
+            }
+        }
+        events.publishEvent(PeriodChanged.rolledOver(user, sheetId, "FY" + year, made));
+        return made;
+    }
+
     /** Generate calendar year {@code year}'s four quarters, named yyyy-Q1 to yyyy-Q4 and running from the first day of
      *  January, April, July and October to the last day of March, June, September and December, in order, each added
      *  as the period form adds one and audited as PERIOD_ADDED. A quarter whose name is already a period of the sheet,
