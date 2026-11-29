@@ -1,5 +1,5 @@
 import { HomePage } from '../../slots/defs/homePage';
-import { useClaims } from '../claims/claims';
+import { reviewsAssignedTo, useClaims } from '../claims/claims';
 import { sheetOverdue } from '../overdue/overdue';
 import { GRADES, gradeOn, isRetired, usePeople, type Grade, type Person } from '../people/people';
 import { NA, format, useRates } from '../rates/rates';
@@ -79,10 +79,12 @@ function findByNameOrAlias(people: Person[], name: string): Person | undefined {
 // many claims are in each status, the sheet's due-total and overdue-total — each worked by the same function as the
 // figure it repeats (the summary's status counts, the rollup totals) — and the signed-in user's own due-total and
 // overdue-total, as their person row shows them, when a person on the sheet has their name or alias (blank otherwise),
-// and, when that person leads a crew, the due-totals of the crews they lead added up (blank otherwise).
+// and, when that person leads a crew, the due-totals of the crews they lead added up (blank otherwise), and how many
+// REVIEW claims are assigned to the signed-in user.
 function Header({ sheet }: { sheet: string }) {
   const fig = useFigures();
   const { people, claims, due, overdue, me, myDue, myOverdue, myCrewDue } = useSheetFigures(sheet);
+  const user = useSession().data?.user ?? null;
   return (
     <header data-testid="header">
       People: <strong data-testid="header-people-count">{people.length}</strong>
@@ -97,6 +99,7 @@ function Header({ sheet }: { sheet: string }) {
       {' · '}My due total: <strong data-testid="my-due-total">{me ? (myDue === undefined ? NA : fig(format(myDue))) : ''}</strong>
       {' · '}My overdue total: <strong data-testid="my-overdue-total">{me && myOverdue !== undefined ? fig(format(myOverdue)) : ''}</strong>
       {' · '}My crew due total: <strong data-testid="my-crew-due-total">{myCrewDue !== undefined ? fig(format(myCrewDue)) : ''}</strong>
+      {' · '}My reviews: <strong data-testid="my-reviews-count">{reviewsAssignedTo(claims, user)}</strong>
     </header>
   );
 }

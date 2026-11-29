@@ -14,7 +14,7 @@ import { periodOf, usePeriods } from '../periods/periods';
 import { useTemplates } from './templates';
 import { useFigures } from '../locale/locale';
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'review' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'settle-part' | 'redate' | 'remind' | 'comment' | 'line' | 'delete' | 'restore' | 'waive' | 'hold' | 'share';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'review' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'settle-part' | 'redate' | 'remind' | 'comment' | 'line' | 'delete' | 'restore' | 'waive' | 'hold' | 'share' | 'assign-review';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'open', label: 'Open' },
   { action: 'settle', label: 'Settle' },
@@ -26,7 +26,7 @@ const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'restore', label: 'Restore' },
 ];
 const DONE: Record<StatusAction, string> = {
-  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', review: 'reviewed', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', 'settle-part': 'part-settled', redate: 're-dated', remind: 'reminded', comment: 'commented', line: 'given a line', delete: 'deleted', restore: 'restored', waive: 'waived', hold: 'held or released', share: 'shared',
+  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', review: 'reviewed', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', 'settle-part': 'part-settled', redate: 're-dated', remind: 'reminded', comment: 'commented', line: 'given a line', delete: 'deleted', restore: 'restored', waive: 'waived', hold: 'held or released', share: 'shared', 'assign-review': 'assigned for review',
 };
 
 type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
@@ -68,6 +68,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   // The person chosen to share each claim with (a person's id, '' while none is chosen) and the share typed, by claim id.
   const [shareWith, setShareWith] = useState<Record<number, string>>({});
   const [sharePct, setSharePct] = useState<Record<number, string>>({});
+  // The user typed to assign each REVIEW claim's review to, by claim id.
+  const [reviewUser, setReviewUser] = useState<Record<number, string>>({});
   // The amount typed for splitting off each claim, by claim id.
   const [splitOff, setSplitOff] = useState<Record<number, string>>({});
   // The date typed for settling each claim as of (blank: now), by claim id.
@@ -167,7 +169,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   // A status change on one of the claims: refused by the store when the claim's status does not
   // allow it, shown as that claim's error until the next action on it.
   const act = useMutation({
-    mutationFn: async ({ id, action, reason, personId, until, amount, date, text, line, kind, share }: { id: number; action: StatusAction; reason?: string; personId?: string; until?: string; amount?: string; date?: string; text?: string; line?: LineFields; kind?: string; share?: string }) => {
+    mutationFn: async ({ id, action, reason, personId, until, amount, date, text, line, kind, share, user }: { id: number; action: StatusAction; reason?: string; personId?: string; until?: string; amount?: string; date?: string; text?: string; line?: LineFields; kind?: string; share?: string; user?: string }) => {
+      if (action === 'assign-review' && !(user ?? '').trim()) throw new HttpError('user', 400);
       if (action === 'share' && (!personId || !/^\s*\d{1,3}(\.\d{1,2})?\s*$/.test(share ?? ''))) throw new HttpError('share', 400);
       if (action === 'comment' && !(text ?? '').trim()) throw new HttpError('empty comment', 400);
       if (action === 'line' && (!(line?.label ?? '').trim() || !/^\s*\d{1,6}\s*$/.test(line?.qty ?? '') || Number(line?.qty) < 1
@@ -180,6 +183,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
               : action === 'split' || action === 'settle-part' ? { amount: amount ?? '' }
                 : action === 'redate' ? { date: date ?? '' }
                   : action === 'comment' ? { text: text ?? '' }
+                  : action === 'assign-review' ? { user: (user ?? '').trim() }
                   : action === 'line' ? { label: line?.label ?? '', qty: line?.qty ?? '', unit: line?.unit ?? '' }
                   : action === 'proof' ? { kind: kind ? kind : null }
                   : action === 'settle' ? { on: (date ?? '').trim() }
@@ -199,6 +203,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
       if (action === 'redate') setRedateTo((d) => ({ ...d, [id]: '' }));
       if (action === 'settle') setSettleOn((d) => ({ ...d, [id]: '' }));
       if (action === 'comment') setCommentText((d) => ({ ...d, [id]: '' }));
+      if (action === 'assign-review') setReviewUser((d) => ({ ...d, [id]: '' }));
       if (action === 'proof') setProofKind((d) => ({ ...d, [id]: '' }));
       if (action === 'line') setLineFor((d) => ({ ...d, [id]: { label: '', qty: '', unit: '' } }));
       await qc.invalidateQueries({ queryKey: claimsKey(sheet) });
@@ -220,6 +225,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         text: action === 'comment' ? commentText[id] ?? '' : undefined,
         line: action === 'line' ? lineOf(id) : undefined,
         kind: action === 'proof' ? proofKind[id] ?? '' : undefined,
+        user: action === 'assign-review' ? reviewUser[id] ?? '' : undefined,
       });
     });
   };
@@ -398,6 +404,25 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             photos <span data-testid="claim-proofs-photo">{c.proofsPhoto ?? 0}</span>){' '}
             late entry <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
             review late <span data-testid="claim-review-late">{isReviewLate(c, reviewSla, today) ? 'yes' : 'no'}</span>{' '}
+            review assigned to <span data-testid="claim-review-assigned">{c.reviewAssigned ?? ''}</span>{' '}
+            <input
+              data-testid="claim-review-user"
+              placeholder="Assign review to"
+              value={reviewUser[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setReviewUser((d) => ({ ...d, [c.id]: v }));
+                if (act.variables?.id === c.id) act.reset();
+              }}
+            />{' '}
+            <button
+              type="button"
+              data-testid="claim-review-assign"
+              disabled={act.isPending && act.variables?.id === c.id}
+              onClick={() => changeStatus(c.id, 'assign-review')}
+            >
+              Assign review
+            </button>{' '}
             shared with <span data-testid="claim-shares">
               {(c.shares ?? []).map((s) => `${people.data?.find((p) => p.id === s.personId)?.name ?? ''} ${s.share}`).join(', ')}
             </span>{' '}
@@ -706,7 +731,13 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
               </span>
             ) : act.isError && act.variables?.id === c.id && (
               <span data-testid="claim-error" role="alert">
-                {' '}{act.variables.action === 'comment'
+                {' '}{act.variables.action === 'assign-review'
+                  ? act.error instanceof HttpError && act.error.status === 403
+                    ? 'Only a steward can assign a review.'
+                    : act.error instanceof HttpError && act.error.status === 400
+                      ? 'Enter the user to assign the review to.'
+                      : <>Only a REVIEW claim can be assigned for review; this one is {c.status}.</>
+                  : act.variables.action === 'comment'
                   ? act.error instanceof HttpError && act.error.status === 403
                     ? 'Your role is not allowed to change anything on this sheet, so it cannot comment on a claim.'
                     : act.error instanceof HttpError && act.error.status === 400

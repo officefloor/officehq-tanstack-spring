@@ -45,7 +45,7 @@ public class ClaimController {
                             String splitFrom, String lockedBy, boolean lateEntry, String remindedOn, String ref,
                             List<String> tags, String voidReason, List<String> comments, String editedBy,
                             Integer settleBatch, List<String> lines, long addedSeq, String reviewOn,
-                            boolean waived, boolean held, List<ShareView> shares) {
+                            boolean waived, boolean held, List<ShareView> shares, String reviewAssigned) {
         static ClaimView of(Claim c, LocalDate roundDate, List<String> log, LocalDate today, List<String> comments,
                             List<String> lines) {
             boolean deferred = c.deferredOn(today);
@@ -62,7 +62,8 @@ public class ClaimController {
                     c.getTags(), c.getVoidReason(), comments, c.getEditedBy(), c.getSettleBatch(), lines,
                     c.getAddedSeq(), c.getReviewOn() == null ? null : c.getReviewOn().toString(),
                     c.isWaived(), c.isHeld(), c.getShares().stream().map(s -> new ShareView(s.getPersonId(),
-                            s.getShare().setScale(2, RoundingMode.UNNECESSARY).toPlainString())).toList());
+                            s.getShare().setScale(2, RoundingMode.UNNECESSARY).toPlainString())).toList(),
+                    c.getReviewAssigned());
         }
     }
 
@@ -291,6 +292,16 @@ public class ClaimController {
     @PostMapping("/claims/{id}/review")
     public ClaimView review(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
         return view(service.review(sheet, CurrentUser.require(session), id));
+    }
+
+    /** The user name a REVIEW claim's review is assigned to. */
+    public record AssignReviewForm(@NotBlank @Size(max = 200) String user) {}
+
+    /** A steward assigns a REVIEW claim's review to a user. */
+    @PostMapping("/claims/{id}/assign-review")
+    public ClaimView assignReview(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                                  @Valid @RequestBody AssignReviewForm body, HttpSession session) {
+        return view(service.assignReview(sheet, CurrentUser.require(session), id, body.user()));
     }
 
     /** A steward rejects a PENDING claim with a reason: it is OPEN again. */

@@ -81,6 +81,8 @@ export type Claim = {
   lines: string[];
   /** The day (the sheet's today then) it last went to REVIEW; null when never in review. */
   reviewOn: string | null;
+  /** The user a steward assigned its review to (trimmed); null when never assigned. Kept once it leaves REVIEW. */
+  reviewAssigned?: string | null;
   /** The bulk settle batch that settled it (to SETTLED or PENDING); null when settled one at a time, or never. */
   settleBatch: number | null;
   /** Its place in the order claims are added and forward-only rates saved: a forward-only rate applies to it only when
@@ -143,6 +145,12 @@ export function counts(c: Claim, held?: Held): boolean {
   if (!isOpen(c)) return false;
   if (!c.stated && (held?.get(c.personId) ?? []).some((h) => h.retired)) return false;
   return !c.deferred;
+}
+
+/** How many REVIEW claims are assigned to the user. */
+export function reviewsAssignedTo(claims: Claim[], user: string | null | undefined): number {
+  if (!user) return 0;
+  return claims.filter((c) => c.status === 'REVIEW' && c.reviewAssigned === user.trim()).length;
 }
 
 /** Under ['sheet', id], so loading the sheet re-reads it from the store. */

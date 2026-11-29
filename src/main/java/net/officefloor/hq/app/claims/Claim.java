@@ -106,6 +106,10 @@ public class Claim {
     @Column(name = "review_on")
     private LocalDate reviewOn;
 
+    /** The user name a steward assigned the claim's review to (trimmed); null when never assigned. */
+    @Column(name = "review_assigned", length = 200)
+    private String reviewAssigned;
+
     /** Whether the claim has ever been escalated (a reminder at least the escalation gap after the one before). */
     @Column(name = "escalated", nullable = false)
     private boolean escalated;
@@ -222,6 +226,8 @@ public class Claim {
     public void setRemindedOn(LocalDate remindedOn) { this.remindedOn = remindedOn; }
     public LocalDate getReviewOn() { return reviewOn; }
     public void setReviewOn(LocalDate reviewOn) { this.reviewOn = reviewOn; }
+    public String getReviewAssigned() { return reviewAssigned; }
+    public void setReviewAssigned(String reviewAssigned) { this.reviewAssigned = reviewAssigned; }
     public boolean isEscalated() { return escalated; }
     public void setEscalated(boolean escalated) { this.escalated = escalated; }
     public boolean isWaived() { return waived; }

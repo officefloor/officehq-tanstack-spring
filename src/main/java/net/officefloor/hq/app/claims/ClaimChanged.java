@@ -118,6 +118,13 @@ public record ClaimChanged(String event, String sheetId, String user, String per
         return of("CLAIM_REVIEWED", user, person, c, null);
     }
 
+    /** A REVIEW claim a steward assigned to a user: named like every claim line (no number yet), its line ends with
+     *  the user it is assigned to. */
+    static ClaimChanged reviewAssigned(String user, String person, Claim c) {
+        return new ClaimChanged("REVIEW_ASSIGNED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),
+                c.getNumber(), "user=" + c.getReviewAssigned());
+    }
+
     /** A claim moved to another person: named like every claim line, with its new person; its line ends with the
      *  names it moved from and to. */
     static ClaimChanged reassigned(String user, String from, String to, Claim c) {

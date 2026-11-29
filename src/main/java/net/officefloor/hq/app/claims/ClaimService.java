@@ -626,6 +626,30 @@ public class ClaimService {
         return saved;
     }
 
+    /** A steward assigns a REVIEW claim's review to a user name (trimmed), replacing any earlier one (REVIEW_ASSIGNED).
+     *  Refused (400, nothing written) when the name is blank; (409) when the claim is not REVIEW; (403) when the user
+     *  is not a steward. */
+    @Transactional
+    public Claim assignReview(String sheetId, String user, long id, String assignee) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        String name = assignee == null ? "" : assignee.trim();
+        if (name.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a review is assigned to a user");
+        }
+        if (claim.getStatus() != ClaimStatus.REVIEW) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim is not in review");
+        }
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward assigns a review");
+        }
+        Person person = personOf(sheetId, claim.getPersonId());
+        claim.setReviewAssigned(name);
+        Claim saved = claims.saveAndFlush(claim);
+        events.publishEvent(ClaimChanged.reviewAssigned(user, person.getName(), saved));
+        return saved;
+    }
+
     /** Whether the claim's due is above the review threshold in force on its date (a due of n/a is within any). */
     private boolean aboveReview(String sheetId, Claim claim) {
         BigDecimal threshold = settings.reviewThreshold(sheetId, claim.getDate()).orElse(null);
