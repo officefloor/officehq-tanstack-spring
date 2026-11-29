@@ -28,14 +28,19 @@ public class SheetController {
 
     public record SetToday(@NotNull LocalDate today) {}
 
+    /** The id to clone the sheet to. */
+    public record CloneTo(@NotNull @Pattern(regexp = ID) String to) {}
+
     private static final String ID = "[A-Za-z0-9._-]{1,200}";
 
     private final SheetService service;
     private final SheetArchiveService archives;
+    private final SheetCloneService clones;
 
-    public SheetController(SheetService service, SheetArchiveService archives) {
+    public SheetController(SheetService service, SheetArchiveService archives, SheetCloneService clones) {
         this.service = service;
         this.archives = archives;
+        this.clones = clones;
     }
 
     @PostMapping("/{id}/load")
@@ -63,5 +68,13 @@ public class SheetController {
     public SheetView archive(@PathVariable @Pattern(regexp = ID) String id, HttpSession session) {
         String user = CurrentUser.require(session);
         return SheetView.of(archives.archive(id, user));
+    }
+
+    /** Clone the sheet to a never-used id (a steward only): the clone is returned. */
+    @PostMapping("/{id}/clone")
+    public SheetView cloneTo(@PathVariable @Pattern(regexp = ID) String id, @Valid @RequestBody CloneTo body,
+                             HttpSession session) {
+        String user = CurrentUser.require(session);
+        return SheetView.of(clones.cloneTo(id, body.to(), user));
     }
 }

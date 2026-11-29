@@ -119,6 +119,16 @@ public class Rollup {
         }
     }
 
+    /** Publish a ROLLUP line for every person, in list order, then the TOTALS line: the sheet's figures as they stand
+     *  now, whether or not anything moved (a sheet made whole at once, as a clone is). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void auditAll(String sheetId, String user) {
+        Snapshot now = snapshot(sheetId);
+        now.people().values().forEach(f -> events.publishEvent(new RollupChanged(sheetId, user, f.name(), f.claimed(),
+                f.dueTotal(), f.overdueTotal())));
+        events.publishEvent(new TotalsChanged(sheetId, user, now.claimedTotal(), now.dueTotal(), now.overdueTotal()));
+    }
+
     /** Publish a SNAPSHOT line for each person, in list order, with their due-total as it stood in {@code at}. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void auditSnapshot(String sheetId, String user, Snapshot at) {

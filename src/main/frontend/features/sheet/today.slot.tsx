@@ -42,9 +42,24 @@ function SheetToday() {
     onSuccess: (s) => qc.setQueryData(sheetViewKey(s.id), s),
   });
 
+  // Clone the sheet to another id (a steward only, to an id never used). The last clone made from this screen shows
+  // beside the button, for the sheet it was made from.
+  const [cloneTo, setCloneTo] = useState('');
+  const [cloned, setCloned] = useState<{ from: string; to: string } | null>(null);
+  const clone = useMutation({
+    mutationFn: (to: string) =>
+      postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}/clone`, { to }),
+    onSuccess: (_s, to) => setCloned({ from: sheet, to }),
+  });
+  const resetAll = () => {
+    save.reset();
+    archive.reset();
+    clone.reset();
+  };
+
   if (!session.data?.user || sheet === '') return null;
 
-  const error = save.error ?? archive.error;
+  const error = save.error ?? archive.error ?? clone.error;
   const status = error instanceof HttpError ? error.status : 0;
 
   return (
@@ -53,8 +68,7 @@ function SheetToday() {
       onSubmit={(e) => {
         e.preventDefault();
         submitOnce(() => {
-          save.reset();
-          archive.reset();
+          resetAll();
           return save.mutateAsync(date.trim());
         });
       }}
@@ -66,8 +80,7 @@ function SheetToday() {
         value={date}
         onChange={(e) => {
           setDate(e.target.value);
-          save.reset();
-          archive.reset();
+          resetAll();
         }}
       />
       <button type="submit" data-testid="sheet-today-save" disabled={save.isPending}>
@@ -80,25 +93,55 @@ function SheetToday() {
         disabled={archive.isPending}
         onClick={() =>
           submitOnce(() => {
-            save.reset();
-            archive.reset();
+            resetAll();
             return archive.mutateAsync();
           })
         }
       >
         Archive sheet
+      </button>{' '}
+      <input
+        data-testid="sheet-clone-to"
+        placeholder="Clone to sheet id"
+        value={cloneTo}
+        onChange={(e) => {
+          setCloneTo(e.target.value);
+          resetAll();
+        }}
+      />
+      <button
+        type="button"
+        data-testid="sheet-clone"
+        disabled={clone.isPending}
+        onClick={() =>
+          submitOnce(() => {
+            resetAll();
+            return clone.mutateAsync(cloneTo.trim());
+          })
+        }
+      >
+        Clone sheet
       </button>
+      {' '}Cloned to: <strong data-testid="sheet-cloned-to">{cloned && cloned.from === sheet ? cloned.to : ''}</strong>
       {error && (
         <span data-testid="sheet-error" role="alert">
-          {status === 409
-            ? getAsOf() !== ''
-              ? ' The sheet is shown as of a past date: nothing on it can be changed.'
-              : ' The sheet is archived: nothing on it can be changed.'
-            : status === 403
-              ? archive.isError
-                ? ' Only a steward may archive the sheet.'
-                : ' You may not change this sheet.'
-              : ' Enter a real date as YYYY-MM-DD.'}
+          {clone.isError
+            ? status === 403
+              ? ' Only a steward may clone the sheet.'
+              : status === 409
+                ? getAsOf() !== ''
+                  ? ' The sheet is shown as of a past date: it cannot be cloned now.'
+                  : ' That sheet id has already been used: clone to a new one.'
+                : " Enter a sheet id to clone to (letters, digits, '.', '_' or '-')."
+            : status === 409
+              ? getAsOf() !== ''
+                ? ' The sheet is shown as of a past date: nothing on it can be changed.'
+                : ' The sheet is archived: nothing on it can be changed.'
+              : status === 403
+                ? archive.isError
+                  ? ' Only a steward may archive the sheet.'
+                  : ' You may not change this sheet.'
+                : ' Enter a real date as YYYY-MM-DD.'}
         </span>
       )}
     </form>
