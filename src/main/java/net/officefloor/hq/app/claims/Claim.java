@@ -44,8 +44,8 @@ public class Claim {
     @Column(name = "claim_number")
     private Integer sheetNumber;
 
-    /** The number shown, given when the claim is opened and kept (voided too): the sheet-wide number, or
-     *  {@code <period name>-<n>} / {@code X-<n>} when numbered within a period. None while DRAFT. */
+    /** The number shown, given when the claim is settled (or approved) and kept (voided too): the sheet-wide number, or
+     *  {@code <period name>-<n>} / {@code X-<n>} when numbered within a period. None before settlement. */
     @Column(name = "number_label")
     private String number;
 
