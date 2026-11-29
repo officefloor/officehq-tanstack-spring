@@ -61,7 +61,7 @@ export function statusAt(c: Claim, end: string): ClaimStatus | undefined {
 export function countsInPeriod(c: Claim, p: Period, held: Held): boolean {
   const status = statusAt(c, p.to);
   // a hold sets aside only a claim that is still open
-  return status !== undefined && counts({ ...c, status }, isOpen(c) ? held : undefined);
+  return status !== undefined && counts({ ...c, status, held: isOpen(c) && c.held }, isOpen(c) ? held : undefined);
 }
 
 /** A person's due-total for a period, in hundredths: once closed, the figure fixed for them then (0 for a person

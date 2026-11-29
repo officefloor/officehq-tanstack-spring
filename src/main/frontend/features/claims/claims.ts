@@ -67,6 +67,8 @@ export type Claim = {
   remindedOn: string | null;
   /** Whether a steward waived its late charge: from then on it bears none, whatever its overdue state. */
   waived?: boolean;
+  /** Whether it is held: while OPEN or PENDING it counts in no live total, as a held person's claims (unless stated). */
+  held?: boolean;
   /** Its external reference (trimmed), used at most once on the sheet whatever its case; null when none. */
   ref: string | null;
   /** Its tags: trimmed, lower-cased, repeats dropped, sorted. */
@@ -97,13 +99,14 @@ export const covers = (h: Hold, date: string): boolean =>
   (h.from === null || h.from <= date) && (h.to === null || date <= h.to);
 
 /** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED do — except an
- *  OPEN or PENDING claim dated within one of its person's holds (`held`). A claim bound by a statement counts
+ *  OPEN or PENDING claim that is held, or dated within one of its person's holds (`held`). A claim bound by a statement counts
  *  whatever its date. A deferred claim counts in none. */
 export function counts(c: Claim, held?: Held): boolean {
   if (c.status === 'SETTLED') return true;
   if (!isOpen(c)) return false;
   if (c.deferred) return false;
   if (c.stated) return true;
+  if (c.held) return false;
   return !(held?.get(c.personId) ?? []).some((h) => covers(h, c.date));
 }
 

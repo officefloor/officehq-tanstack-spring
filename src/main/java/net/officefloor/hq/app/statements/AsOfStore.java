@@ -66,8 +66,8 @@ public class AsOfStore {
         }, key);
         long mark = ((Number) key.getKeyList().get(0).values().iterator().next()).longValue();
         jdbc.update("insert into asof_claim (mark_id, claim_id, person_id, amount, claim_date, status, settled_due, stated,"
-                + " stated_due, corrects, number_label, due_by, deferred_until, added_seq, waived) select ?, id, person_id, amount, claim_date,"
-                + " status, settled_due, stated, stated_due, corrects, number_label, due_by, deferred_until, added_seq, waived from claim"
+                + " stated_due, corrects, number_label, due_by, deferred_until, added_seq, waived, held) select ?, id, person_id, amount, claim_date,"
+                + " status, settled_due, stated, stated_due, corrects, number_label, due_by, deferred_until, added_seq, waived, held from claim"
                 + " where sheet_id = ?", mark, sheetId);
         jdbc.update("insert into asof_person (mark_id, person_id, name, retired_from, terms)"
                 + " select ?, id, name, retired_from, terms from person where sheet_id = ?", mark, sheetId);
@@ -134,7 +134,7 @@ public class AsOfStore {
         Map<String, LocalDate> numbered = new HashMap<>();
         if (mark != null) {
             jdbc.query("select claim_id, person_id, amount, claim_date, status, settled_due, stated, stated_due, corrects,"
-                    + " number_label, due_by, deferred_until, added_seq, waived from asof_claim where mark_id = ? order by claim_id", rs -> {
+                    + " number_label, due_by, deferred_until, added_seq, waived, held from asof_claim where mark_id = ? order by claim_id", rs -> {
                 Claim c = new Claim(sheetId, rs.getLong(2), rs.getBigDecimal(3), toDate(rs.getDate(4)), "",
                         toDate(rs.getDate(11)));
                 c.setStatus(ClaimStatus.valueOf(rs.getString(5)));
@@ -144,6 +144,7 @@ public class AsOfStore {
                 c.setDeferredUntil(toDate(rs.getDate(12)));
                 c.setAddedSeq(rs.getLong(13));
                 c.setWaived(rs.getBoolean(14));
+                c.setHeld(rs.getBoolean(15));
                 String number = rs.getString(10);
                 if (number != null) numbered.put(number, c.getDate());
                 claims.add(new Held(rs.getLong(1), c));

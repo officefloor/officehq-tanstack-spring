@@ -45,7 +45,7 @@ public class ClaimController {
                             String splitFrom, String lockedBy, boolean lateEntry, String remindedOn, String ref,
                             List<String> tags, String voidReason, List<String> comments, String editedBy,
                             Integer settleBatch, List<String> lines, long addedSeq, String reviewOn,
-                            boolean waived) {
+                            boolean waived, boolean held) {
         static ClaimView of(Claim c, LocalDate roundDate, List<String> log, LocalDate today, List<String> comments,
                             List<String> lines) {
             boolean deferred = c.deferredOn(today);
@@ -61,7 +61,7 @@ public class ClaimController {
                     c.getRemindedOn() == null ? null : c.getRemindedOn().toString(), c.getRef(),
                     c.getTags(), c.getVoidReason(), comments, c.getEditedBy(), c.getSettleBatch(), lines,
                     c.getAddedSeq(), c.getReviewOn() == null ? null : c.getReviewOn().toString(),
-                    c.isWaived());
+                    c.isWaived(), c.isHeld());
         }
     }
 
@@ -288,6 +288,12 @@ public class ClaimController {
     public ClaimView defer(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
                            @Valid @RequestBody DeferForm body, HttpSession session) {
         return view(service.defer(sheet, CurrentUser.require(session), id, body.untilValue()));
+    }
+
+    /** Hold an OPEN or PENDING claim, or release a held one. */
+    @PostMapping("/claims/{id}/hold")
+    public ClaimView hold(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+        return view(service.toggleHold(sheet, CurrentUser.require(session), id));
     }
 
     /** A steward waives an OPEN or PENDING claim's late charge. */

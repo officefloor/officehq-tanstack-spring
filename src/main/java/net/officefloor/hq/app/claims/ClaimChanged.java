@@ -84,6 +84,11 @@ public record ClaimChanged(String event, String sheetId, String user, String per
         return of("CLAIM_WAIVED", user, person, c, c.getNumber());
     }
 
+    /** An OPEN or PENDING claim held (CLAIM_HELD) or released (CLAIM_RELEASED): named like every claim line. */
+    static ClaimChanged heldOrReleased(String user, String person, Claim c) {
+        return of(c.isHeld() ? "CLAIM_HELD" : "CLAIM_RELEASED", user, person, c, c.getNumber());
+    }
+
     /** A reminded claim escalated: named like every claim line. */
     static ClaimChanged escalated(String user, String person, Claim c) {
         return of("ESCALATE", user, person, c, c.getNumber());

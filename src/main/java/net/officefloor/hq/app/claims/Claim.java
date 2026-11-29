@@ -167,6 +167,10 @@ public class Claim {
     @Column(name = "waived", nullable = false)
     private boolean waived;
 
+    /** Whether the claim is held: while OPEN or PENDING it counts in no live total (unless bound by a statement). */
+    @Column(name = "held", nullable = false)
+    private boolean held;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, LocalDate dueBy) {
@@ -216,6 +220,8 @@ public class Claim {
     public void setEscalated(boolean escalated) { this.escalated = escalated; }
     public boolean isWaived() { return waived; }
     public void setWaived(boolean waived) { this.waived = waived; }
+    public boolean isHeld() { return held; }
+    public void setHeld(boolean held) { this.held = held; }
     public boolean isLateEntry() { return lateEntry; }
     public void setLateEntry(boolean lateEntry) { this.lateEntry = lateEntry; }
     public String getNumberSeq() { return numberSeq; }
