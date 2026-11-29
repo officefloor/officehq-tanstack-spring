@@ -1,0 +1,199 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 078eefc7..478065f4 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -1,6 +1,8 @@
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { liveKey, useLiveReads } from '../../api/liveReads';
++import type { GradeOn } from '../people/people';
++import { hundredths, rateOn, roundsHalfUp, type Late, type Rate } from '../rates/rates';
+ 
+ /** Where a claim is in its life: DRAFT → OPEN → SETTLED, and DRAFT, OPEN or PENDING → VOID (a steward may also void a
+  *  SETTLED claim within 7 days of its settlement). A DRAFT may be DELETED — counted nowhere, not edited, opened or voided —
+@@ -90,7 +92,8 @@ export type Claim = {
+    *  saved before it was added (its `forwardSeq` is less). */
+   addedSeq: number;
+   /** The people it is shared with, in the order they were added: each holder and their percent of its due (two
+-   *  decimals). A holder's part is its due times their share divided by 100, rounded half to even; its own person
++   *  decimals). A holder's part is the amount times their share / 100 times the rate of their own grade in force on
++   *  its date / 100, rounded like the claim (a settled claim: its settled due times the share / 100); its own person
+    *  keeps the due less the holders' parts. */
+   shares?: ClaimShare[];
+ };
+@@ -98,15 +101,39 @@ export type Claim = {
+ /** A share of a claim: the holder's person id and their percent (two decimals). */
+ export type ClaimShare = { personId: number; share: string };
+ 
++/** How a holder's part is worked out: each holder's grades by person id (undefined: not on the sheet), the sheet's
++ *  rates, and what decides how the claim rounds. */
++export type PartBasis = { gradeOf: (personId: number) => GradeOn | undefined; rates: Rate[] | undefined; late?: Late };
++
++/** A holder's part of a claim, in hundredths: a settled claim keeps its parts as frozen (its settled due times the
++ *  share / 100, rounded half to even); otherwise the claim's amount times their share / 100 times the rate of the
++ *  holder's own grade in force on the claim's date / 100, rounded like the claim; undefined when that grade has no rate. */
++function holderPart(c: Claim, s: ClaimShare, basis: PartBasis): bigint | undefined {
++  if (c.settledDue !== null) return shareOf(hundredths(c.settledDue), s.share);
++  const grade = basis.gradeOf(s.personId);
++  const rate = grade === undefined ? undefined : rateOn(basis.rates, grade(c.date), c.date, c.addedSeq);
++  if (rate === undefined) return undefined;
++  // amount (hundredths) x share (hundredths of a percent) x rate (hundredths of a percent): 1e8 of a hundredth
++  const product = hundredths(c.amount) * hundredths(s.share) * hundredths(rate);
++  const neg = product < 0n;
++  const abs = neg ? -product : product;
++  const unit = 100_000_000n;
++  let q = abs / unit;
++  const r = abs % unit;
++  const half = unit / 2n;
++  if (r > half || (r === half && (roundsHalfUp(c, basis.late) || q % 2n === 1n))) q += 1n;
++  return neg ? -q : q;
++}
++
+ /** A person's part, in hundredths, of a claim's due (hundredths; undefined: n/a): for its own person the due less the
+- *  holders' parts; for a holder their part (the due times their share / 100, rounded half to even); otherwise undefined. */
+-export function partOf(c: Claim, personId: number, due: bigint | undefined): bigint | undefined {
++ *  holders' parts (0.00 for a holder whose grade has no rate); for a holder their part ({@link holderPart}; undefined
++ *  when their grade has no rate); otherwise undefined. */
++export function partOf(c: Claim, personId: number, due: bigint | undefined, basis: PartBasis): bigint | undefined {
+   if (due === undefined) return undefined;
+   const shares = c.shares ?? [];
+-  const part = (s: ClaimShare) => shareOf(due, s.share);
+-  if (c.personId === personId) return shares.reduce((d, s) => d - part(s), due);
++  if (c.personId === personId) return shares.reduce((d, s) => d - (holderPart(c, s, basis) ?? 0n), due);
+   const mine = shares.find((s) => s.personId === personId);
+-  return mine === undefined ? undefined : part(mine);
++  return mine === undefined ? undefined : holderPart(c, mine, basis);
+ }
+ 
+ /** A due (hundredths) times a share (two decimals) divided by 100, rounded half to even; in hundredths. */
+diff --git a/src/main/frontend/features/rates/due.slot.tsx b/src/main/frontend/features/rates/due.slot.tsx
+index c92d6466..9e357ac7 100644
+--- a/src/main/frontend/features/rates/due.slot.tsx
++++ b/src/main/frontend/features/rates/due.slot.tsx
+@@ -44,7 +44,8 @@ export function personParts(person: Person, claims: Claim[], rates: Rate[] | und
+     if (!concerns(c, person.id)) continue;
+     const owner = c.personId === person.id ? person : people?.find((p) => p.id === c.personId);
+     if (owner === undefined || !counts(c, heldOf(owner))) continue;
+-    out.push({ claim: c, part: partOf(c, person.id, claimDue(c, gradesOf(owner), rates, floor, late)) });
++    const gradeOf = (id: number) => gradesOf(id === person.id ? person : people?.find((p) => p.id === id));
++    out.push({ claim: c, part: partOf(c, person.id, claimDue(c, gradesOf(owner), rates, floor, late), { gradeOf, rates, late }) });
+   }
+   return out;
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Claim.java b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+index 23bf811a..9c778cad 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+@@ -397,18 +397,4 @@ public class Claim {
+     public BigDecimal sharedPct() {
+         return shares.stream().map(ClaimShare::getShare).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+     }
+-
+-    /** The holders' parts of a due added up (0.00 with none). */
+-    public BigDecimal sharedPartOf(BigDecimal due) {
+-        return shares.stream().map(s -> s.partOf(due)).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+-    }
+-
+-    /** The part of a due {@code personId} has of this claim: the due less the holders' parts for its own person, a
+-     *  holder's part for a holder, else null (none). */
+-    public BigDecimal partFor(Long personId, BigDecimal due) {
+-        if (due == null) return null;
+-        if (personId.equals(this.personId)) return due.subtract(sharedPartOf(due));
+-        for (ClaimShare s : shares) if (s.getPersonId().equals(personId)) return s.partOf(due);
+-        return null;
+-    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java b/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java
+index e310f959..1b818233 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java
+@@ -291,4 +291,45 @@ public class ClaimFigures {
+                 .map(r -> amount.multiply(r.getRate()).movePointLeft(2).setScale(2, mode))
+                 .orElse(null);
+     }
++
++    /** A holder's part of a shared claim: the claim's amount times their share divided by 100, times the rate of the
++     *  holder's own grade in force on the claim's date divided by 100, rounded like the claim; empty when the holder's
++     *  grade has no rate then (their part is then 0.00 to the claim's own person). A settled claim keeps its parts as
++     *  frozen: its settled due times the share divided by 100. */
++    static java.util.Optional<BigDecimal> holderPart(Book book, Claim claim, ClaimShare share, Person holder) {
++        if (claim.getSettledDue() != null) return java.util.Optional.of(share.partOf(claim.getSettledDue()));
++        if (holder == null) return java.util.Optional.empty();
++        RoundingMode mode = rounding(book, claim);
++        return book.rateInForce(holder.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedSeq())
++                .map(r -> claim.getAmount().multiply(share.getShare()).movePointLeft(2)
++                        .multiply(r.getRate()).movePointLeft(2).setScale(2, mode));
++    }
++
++    /** The part {@code personId} has of a claim whose due is {@code due}: for its own person the due less the holders'
++     *  {@link #holderPart parts} (0.00 for a holder whose grade has no rate); for a holder their part (null when their
++     *  grade has no rate); else null. Null when the due is n/a. */
++    public static BigDecimal partFor(Book book, java.util.function.Function<Long, Person> people, Claim claim,
++                                     Long personId, BigDecimal due) {
++        if (due == null) return null;
++        BigDecimal zero = BigDecimal.ZERO.setScale(2);
++        if (personId.equals(claim.getPersonId())) {
++            BigDecimal parts = zero;
++            for (ClaimShare s : claim.getShares()) {
++                parts = parts.add(holderPart(book, claim, s, people.apply(s.getPersonId())).orElse(zero));
++            }
++            return due.subtract(parts);
++        }
++        for (ClaimShare s : claim.getShares()) {
++            if (s.getPersonId().equals(personId)) {
++                return holderPart(book, claim, s, people.apply(personId)).orElse(null);
++            }
++        }
++        return null;
++    }
++
++    /** {@link #partFor(Book, java.util.function.Function, Claim, Long, BigDecimal)} on the sheet as it is now. */
++    public BigDecimal partFor(String sheetId, java.util.function.Function<Long, Person> people, Claim claim,
++                              Long personId, BigDecimal due) {
++        return partFor(live(sheetId), people, claim, personId, due);
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/Rollup.java b/src/main/java/net/officefloor/hq/app/rollup/Rollup.java
+index 2ccb3815..43c4f3e6 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/Rollup.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/Rollup.java
+@@ -108,7 +108,7 @@ public class Rollup {
+                 if (!ClaimFigures.countsLive(p, c, today)) continue;
+                 BigDecimal whole = figures.figureOf(sheetId, p, c);
+                 // their part: the claim's due less the parts of the people it is shared with
+-                BigDecimal f = c.partFor(p.getId(), whole);
++                BigDecimal f = figures.partFor(sheetId, byId::get, c, p.getId(), whole);
+                 boolean isOverdue = figures.isOverdue(sheetId, p, c, today);
+                 if (isOverdue) overdueCount++;
+                 if (f != null && c.getCorrects() == null
+@@ -125,7 +125,7 @@ public class Rollup {
+                 Person owner = byId.get(c.getPersonId());
+                 if (owner == null || !ClaimFigures.countsLive(owner, c, today)) continue;
+                 if (c.getShares().stream().noneMatch(s -> s.getPersonId().equals(p.getId()))) continue;
+-                BigDecimal f = c.partFor(p.getId(), figures.figureOf(sheetId, owner, c));
++                BigDecimal f = figures.partFor(sheetId, byId::get, c, p.getId(), figures.figureOf(sheetId, owner, c));
+                 if (f == null) continue;
+                 if (c.getCorrects() == null && c.getStatus() == net.officefloor.hq.app.claims.ClaimStatus.SETTLED) {
+                     settled = settled.add(f);
+diff --git a/src/main/java/net/officefloor/hq/app/statements/StatementService.java b/src/main/java/net/officefloor/hq/app/statements/StatementService.java
+index f32d2ba0..d937d9c4 100644
+--- a/src/main/java/net/officefloor/hq/app/statements/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statements/StatementService.java
+@@ -128,7 +128,7 @@ public class StatementService {
+             BigDecimal due = ClaimFigures.figureOf(book, then, h.claim());
+             if (due != null) {
+                 // their part: the claim's due less the parts of the people it is shared with
+-                total = total.add(h.claim().partFor(personId, due));
++                total = total.add(ClaimFigures.partFor(book, everyone::get, h.claim(), personId, due));
+                 anyFigure = true;
+             }
+             bound.put(h.id(), due);
+@@ -140,7 +140,7 @@ public class StatementService {
+             if (c.getShares().stream().noneMatch(s -> s.getPersonId() == personId)) continue;
+             Person owner = everyone.get(c.getPersonId());
+             if (owner == null || !ClaimFigures.countsLive(owner, c, on)) continue;
+-            BigDecimal part = c.partFor(personId, ClaimFigures.figureOf(book, owner, c));
++            BigDecimal part = ClaimFigures.partFor(book, everyone::get, c, personId, ClaimFigures.figureOf(book, owner, c));
+             if (part == null) continue;
+             total = total.add(part);
+             anyFigure = true;
