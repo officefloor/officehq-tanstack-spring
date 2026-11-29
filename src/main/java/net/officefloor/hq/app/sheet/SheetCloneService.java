@@ -98,7 +98,9 @@ public class SheetCloneService {
                 + " select ?, user_name, role from sheet_role where sheet_id = ?", to, from);
         jdbc.update("insert into sheet_parent (child_id, parent_id)"
                 + " select ?, parent_id from sheet_parent where child_id = ?", to, from);
-        copyRows("rate", "sheet_id = ?", from, r -> r.put("SHEET_ID", to));
+        Map<Long, Long> rates = copyRows("rate", "sheet_id = ?", from, r -> r.put("SHEET_ID", to));
+        copyRows("rate_version", "rate_id in (select id from rate where sheet_id = ?)", from,
+                r -> mapId(r, "RATE_ID", rates));
         copyRows("holiday", "sheet_id = ?", from, r -> r.put("SHEET_ID", to));
         copyRows("void_reason", "sheet_id = ?", from, r -> r.put("SHEET_ID", to));
         copyRows("claim_template", "sheet_id = ?", from, r -> r.put("SHEET_ID", to));

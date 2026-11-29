@@ -21,8 +21,11 @@ public class RateService {
     private final Rollup rollup;
     private final ApplicationEventPublisher events;
     private final RateChain chain;
+    private final RateVersionRepository versions;
 
-    public RateService(RateRepository rates, SheetService sheets, Rollup rollup, ApplicationEventPublisher events, RateChain chain) {
+    public RateService(RateRepository rates, SheetService sheets, Rollup rollup, ApplicationEventPublisher events, RateChain chain,
+                       RateVersionRepository versions) {
+        this.versions = versions;
         this.chain = chain;
         this.rates = rates;
         this.sheets = sheets;
@@ -47,7 +50,7 @@ public class RateService {
 
     /** Set the rate for a grade from a from-date (null: from the beginning) through a
      *  to-date (null: until the next one; before the from-date is refused); one already set for that grade and
-     *  from-date is replaced. */
+     *  from-date is kept as an older version and the new value becomes its newest version, the one in force. */
     @Transactional
     public Rate set(String sheetId, String user, Grade grade, LocalDate from, LocalDate to, BigDecimal rate) {
         if (from != null && to != null && to.isBefore(from)) {
@@ -58,7 +61,13 @@ public class RateService {
         Rate r = (from == null
                 ? rates.findBySheetIdAndGradeAndFromDateIsNull(sheetId, grade)
                 : rates.findBySheetIdAndGradeAndFromDate(sheetId, grade, from))
-                .orElseGet(() -> new Rate(sheetId, grade, from, rate));
+                .orElse(null);
+        if (r == null) {
+            r = new Rate(sheetId, grade, from, rate);
+        } else {
+            versions.save(RateVersion.of(r));
+            r.nextVersion();
+        }
         r.setRate(rate);
         r.setTo(to);
         Rate saved = rates.saveAndFlush(r);

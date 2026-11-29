@@ -38,6 +38,10 @@ public class Rate {
     @Column(name = "rate", nullable = false, precision = 7, scale = 2)
     private BigDecimal rate;
 
+    /** How many versions the rate has; this row holds the newest, the one in force. */
+    @Column(name = "version", nullable = false)
+    private int version = 1;
+
     protected Rate() {}
 
     public Rate(String sheetId, Grade grade, LocalDate from, BigDecimal rate) {
@@ -62,6 +66,11 @@ public class Rate {
     public BigDecimal getRate() { return rate; }
 
     public void setRate(BigDecimal rate) { this.rate = rate; }
+
+    public int getVersion() { return version; }
+
+    /** Make this row a new, newest version (the caller keeps the one it replaces). */
+    public void nextVersion() { this.version++; }
 
     /** Whether this rate could apply on {@code on}: it has no from-date, or its from-date is on or before it. */
     public boolean appliesOn(LocalDate on) {

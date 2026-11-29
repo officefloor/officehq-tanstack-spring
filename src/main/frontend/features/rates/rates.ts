@@ -5,8 +5,9 @@ import type { Grade, GradeOn } from '../people/people';
 
 /** A grade's rate as the store holds it: a percent with two decimals, in force from its from-date
  *  (YYYY-MM-DD; null: from the beginning of time) through its to-date (null: until the grade's next one). */
+/** `version` is how many versions the rate has (this is its newest, the one in force). */
 /** `level` is 0 for the sheet's own rate, or how many levels up the ancestor sheet it falls back on is (1 to 3). */
-export type Rate = { grade: Grade; rate: string; from: string | null; to: string | null; level?: number };
+export type Rate = { grade: Grade; rate: string; from: string | null; to: string | null; level?: number; version?: number };
 
 /** Under ['sheet', id], so loading the sheet re-reads it from the store. */
 export const ratesKey = (sheet: string) => ['sheet', sheet, 'rates'] as const;
