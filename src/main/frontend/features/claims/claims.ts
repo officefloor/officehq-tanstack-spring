@@ -45,8 +45,8 @@ export type Claim = {
   dueBy: string;
   /** Its status log, oldest first: one line per status it has had, as `<STATUS> by <user> on <date> due=<due>`. */
   log: string[];
-  /** Whether it is deferred on the sheet's today: OPEN and deferred until a date after today. While deferred it counts
-   *  in no total, is not overdue, cannot be settled and is left unbound by a statement. */
+  /** Whether it is deferred on the sheet's today: OPEN, deferred until a date after today and bound by no statement
+   *  (a bound claim's deferral takes effect once the binding ends). While deferred it counts in no total, is not overdue, cannot be settled and is left unbound by a statement. */
   deferred: boolean;
   /** The date it was last deferred until (kept once that date is reached); null when never deferred. */
   deferredUntil: string | null;
@@ -140,8 +140,9 @@ export const covers = (h: Hold, date: string): boolean =>
 /** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED do. A hold (the
  *  claim's own or one of its person's, `held`) takes nothing out of any total — it only bears on the pools' cuts —
  *  except a retirement reached: an OPEN or PENDING claim of such a person not bound by a statement counts in none (as
- *  {@link countsClaimed}). A deferred claim counts in none. */
+ *  {@link countsClaimed}). A deferred claim (one settled while a statement bound it, too, once unbound) counts in none. */
 export function counts(c: Claim, held?: Held): boolean {
+  if (c.deferred) return false;
   if (c.status === 'SETTLED') return true;
   if (!isOpen(c)) return false;
   if (!c.stated && (held?.get(c.personId) ?? []).some((h) => h.retired)) return false;

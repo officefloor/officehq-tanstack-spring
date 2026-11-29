@@ -378,7 +378,8 @@ public class ClaimService {
     }
 
     /** Defer an OPEN claim until {@code until}, a date after the sheet's today: until then it counts in no total, is
-     *  not overdue, cannot be settled and is left unbound by a statement. Refused (409, nothing written) when the claim
+     *  not overdue, cannot be settled and is left unbound by a statement — but a claim a statement binds is deferred only once
+     *  that binding ends. Refused (409, nothing written) when the claim
      *  is not OPEN, the date is not after today, or the claim is dated inside a closed period. */
     @Transactional
     public Claim defer(String sheetId, String user, long id, LocalDate until) {
@@ -394,7 +395,7 @@ public class ClaimService {
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         Person person = personOf(sheetId, claim.getPersonId());
         claim.setDeferredUntil(until);
-        // deferring keeps the figure a statement already bound it to; a statement taken while it is deferred leaves it unbound
+        // a claim a statement binds stays counted (and settleable) while bound: the deferral takes effect once the binding ends
         Claim saved = claims.saveAndFlush(claim);
         events.publishEvent(ClaimChanged.deferred(user, person.getName(), saved));
         rollup.audit(sheetId, user, before);

@@ -294,9 +294,11 @@ public class Claim {
     }
     public void setDeferredUntil(LocalDate deferredUntil) { this.deferredUntil = deferredUntil; }
 
-    /** Whether the claim is deferred on {@code today}: OPEN and deferred until a date after it. */
+    /** Whether the claim is deferred on {@code today}: deferred until a date after it, bound by no statement, and in a
+     *  status that counts (OPEN; or PENDING or SETTLED, when it moved on while a statement bound it). A deferral of a
+     *  bound claim takes effect only once the binding ends: the statement is cancelled, or the next one leaves it unbound. */
     public boolean deferredOn(LocalDate today) {
-        return status == ClaimStatus.OPEN && deferredUntil != null && today.isBefore(deferredUntil);
+        return status.counts() && !stated && deferredUntil != null && today.isBefore(deferredUntil);
     }
     public void setCorrects(String corrects) { this.corrects = corrects; }
 

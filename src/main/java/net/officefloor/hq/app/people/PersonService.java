@@ -39,6 +39,7 @@ public class PersonService {
     private final net.officefloor.hq.app.claims.SheetTagRepository sheetTags;
     private final net.officefloor.hq.app.crews.CrewRepository crews;
     private final net.officefloor.hq.app.crews.CrewMemberRepository crewMembers;
+    private final net.officefloor.hq.app.periods.PeriodRepository periods;
 
     public PersonService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches,
                          PersonAliasRepository aliases, SheetService sheets, Rollup rollup,
@@ -47,7 +48,9 @@ public class PersonService {
                          net.officefloor.hq.app.claims.SheetTagRepository sheetTags,
                          net.officefloor.hq.app.crews.CrewRepository crews,
                          net.officefloor.hq.app.crews.CrewMemberRepository crewMembers,
-                         GradeRetiredRepository retiredGrades, SheetGradeRepository sheetGrades) {
+                         GradeRetiredRepository retiredGrades, SheetGradeRepository sheetGrades,
+                         net.officefloor.hq.app.periods.PeriodRepository periods) {
+        this.periods = periods;
         this.retiredGrades = retiredGrades;
         this.sheetGrades = sheetGrades;
         this.crews = crews;
@@ -513,6 +516,12 @@ public class PersonService {
         return saved;
     }
 
+    /** Move {@code from}'s figure in {@code figures} to {@code into}, added to any figure {@code into} has there. */
+    private static void foldInto(java.util.Map<Long, java.math.BigDecimal> figures, long from, long into) {
+        java.math.BigDecimal moved = figures.remove(from);
+        if (moved != null) figures.merge(into, moved, (a, b) -> a.add(b).setScale(2));
+    }
+
     /**
      * A steward merges a person into another on the sheet. The merged person's claims move to the other (numbers and
      * dates kept), listed after the other's claims in the order they were added, each keeping any figure a statement
@@ -520,7 +529,8 @@ public class PersonService {
      * other's (not the other themselves, no repeats), and anyone naming the merged person as patron names the other
      * instead (no repeats); their pool memberships move to the other (shares added where the other is already a
      * member); the crews they lead are led by the other, and their crew memberships move to the other (dropped where
-     * the other already leads or is in the crew). Their statements become the other's, listed before the other's own (the other's last statement stays
+     * the other already leads or is in the crew); the figures fixed for them in closed periods, and their opening
+     * balances, are added to the other's. Their statements become the other's, listed before the other's own (the other's last statement stays
      * theirs, or, having none, becomes the merged person's); their holds, watchers and contact are dropped, and they
      * leave the sheet. Refused (403,
      * nothing written) when the user is not a steward; (409) for the same person, or when either is retired.
@@ -619,6 +629,16 @@ public class PersonService {
             }
         }
         crewMembers.flush();
+
+        // periods: the figures fixed for the merged person when a period was closed (and their opening balances) are
+        // added to the other's, so a closed period's figures still add up to its total
+        for (net.officefloor.hq.app.periods.Period p : periods.findBySheetIdOrderByFromAsc(sheetId)) {
+            foldInto(p.getClosedFigures(), from.getId(), into.getId());
+            foldInto(p.getClosedCarried(), from.getId(), into.getId());
+            foldInto(p.getOpenings(), from.getId(), into.getId());
+            periods.save(p);
+        }
+        periods.flush();
 
         // statements handed to the other, before their own; watchers dropped; holds, grades and contact go with the person
         statements.handOver(sheetId, from.getId(), sheetId, into.getId());
