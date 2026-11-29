@@ -56,7 +56,7 @@ public class SheetService {
         Sheet sheet = load(id, user);
         Rollup.Snapshot before = rollup.snapshot(id);
         if (!today.equals(sheet.getToday())) {
-            rollup.auditSnapshot(id, user, before);
+            rollup.auditSnapshot(id, user, sheet.getToday(), before);
             events.publishEvent(new TodayChanging(id, sheet.getToday()));
         }
         LocalDate from = sheet.getToday();

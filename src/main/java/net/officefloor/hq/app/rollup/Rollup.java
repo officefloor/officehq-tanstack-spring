@@ -51,10 +51,12 @@ public class Rollup {
     private final DatedSettings settings;
     private final ApplicationEventPublisher events;
     private final SettingRepository undated;
+    private final PersonSnapshotRepository snapshots;
 
     public Rollup(PersonRepository people, ClaimRepository claims, RateChain rates, SheetRepository sheets,
                   ClaimFigures figures, DatedSettings settings, ApplicationEventPublisher events,
-                  SettingRepository undated) {
+                  SettingRepository undated, PersonSnapshotRepository snapshots) {
+        this.snapshots = snapshots;
         this.undated = undated;
         this.settings = settings;
         this.people = people;
@@ -155,10 +157,26 @@ public class Rollup {
         alerts(sheetId, user, null, now);
     }
 
-    /** Publish a SNAPSHOT line for each person, in list order, with their due-total as it stood in {@code at}. */
+    /** Publish a SNAPSHOT line for each person, in list order, with their due-total as it stood in {@code at}, the
+     *  sheet's figures on {@code day} (the day being left); each is kept for the person too. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void auditSnapshot(String sheetId, String user, Snapshot at) {
-        at.people().values().forEach(f -> events.publishEvent(new SnapshotTaken(sheetId, user, f.name(), f.dueTotal())));
+    public void auditSnapshot(String sheetId, String user, LocalDate day, Snapshot at) {
+        at.people().forEach((id, f) -> {
+            snapshots.save(new PersonSnapshot(sheetId, id, day, f.dueTotal()));
+            events.publishEvent(new SnapshotTaken(sheetId, user, f.name(), f.dueTotal()));
+        });
+        snapshots.flush();
+    }
+
+    /** The snapshots written for these people, oldest first, by person id. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<PersonSnapshot>> snapshotsOf(java.util.Collection<Long> personIds) {
+        Map<Long, List<PersonSnapshot>> by = new LinkedHashMap<>();
+        if (personIds.isEmpty()) return by;
+        for (PersonSnapshot s : snapshots.findByPersonIdInOrderByIdAsc(personIds)) {
+            by.computeIfAbsent(s.getPersonId(), k -> new ArrayList<>()).add(s);
+        }
+        return by;
     }
 
     /** The sum of the people's figures, leaving out the single highest and the single lowest when there are three or

@@ -40,12 +40,13 @@ public class PersonController {
                              List<Long> patronIds, List<GradeView> grades, List<HoldView> holds,
                              boolean watched, Integer terms, boolean retiredReached, String contact,
                              List<String> aliases, boolean clashing, String origin,
-                             List<RetirementView> retirements, List<String> tags) {
+                             List<RetirementView> retirements, List<String> tags,
+                             List<SnapshotView> snapshots) {
         /** {@code today}: the sheet's today, on which the grade shown is in force; {@code watched}: whether the
          *  signed-in user watches the person; {@code retiredReached}: whether the retirement date is reached on today
          *  (their OPEN and PENDING claims then count in no live total). */
         static PersonView of(Person p, LocalDate today, List<Long> patronIds, boolean watched, List<String> aliases,
-                              boolean clashing) {
+                              boolean clashing, List<net.officefloor.hq.app.rollup.PersonSnapshot> snapshots) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(),
                     p.getRetiredFrom() == null ? null : p.getRetiredFrom().toString(), p.isHeld(), patronIds,
                     p.getGrades().stream().map(g -> new GradeView(
@@ -55,12 +56,16 @@ public class PersonController {
                             h.getToDate() == null ? null : h.getToDate().toString())).toList(), watched, p.getTerms(),
                     p.retiredOn(today), p.getContact(), aliases, clashing, p.getOriginSheet(),
                     p.getRetirements().stream().map(r -> new RetirementView(
-                            r.getFromDate().toString(), r.getToDate().toString())).toList(), p.getTags());
+                            r.getFromDate().toString(), r.getToDate().toString())).toList(), p.getTags(),
+                    snapshots.stream().map(s -> new SnapshotView(s.getDay().toString(), s.getDueTotal())).toList());
         }
     }
 
     /** A grade recorded for a person, in force from {@code from} (null: from the beginning of time). */
     public record GradeView(String from, Grade grade) {}
+
+    /** A SNAPSHOT written for a person: the day the sheet's today was leaving and their due-total on it. */
+    public record SnapshotView(String day, String dueTotal) {}
 
     /** A past retirement of a person, from {@code from} to {@code to}, the day they were unretired. */
     public record RetirementView(String from, String to) {}
@@ -91,10 +96,13 @@ public class PersonController {
     private final net.officefloor.hq.app.settings.SettingService settings;
     private final PersonTransferService transfers;
     private final ImportPeopleService imports;
+    private final net.officefloor.hq.app.rollup.Rollup rollup;
 
     public PersonController(PersonService service, SheetService sheets,
                             net.officefloor.hq.app.settings.SettingService settings,
-                            PersonTransferService transfers, ImportPeopleService imports) {
+                            PersonTransferService transfers, ImportPeopleService imports,
+                            net.officefloor.hq.app.rollup.Rollup rollup) {
+        this.rollup = rollup;
         this.imports = imports;
         this.transfers = transfers;
         this.service = service;
@@ -112,10 +120,12 @@ public class PersonController {
                 PersonAlias::getPersonId, Collectors.mapping(PersonAlias::getAlias, Collectors.toList())));
         LocalDate today = sheets.today(sheet);
         java.util.Set<Long> clashing = service.clashingIds(sheet);
-        return service.list(sheet).stream()
+        List<Person> listed = service.list(sheet);
+        var snapshots = rollup.snapshotsOf(listed.stream().map(Person::getId).toList());
+        return listed.stream()
                 .map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of()),
                         watched.contains(p.getId()), aliases.getOrDefault(p.getId(), List.of()),
-                        clashing.contains(p.getId()))).toList();
+                        clashing.contains(p.getId()), snapshots.getOrDefault(p.getId(), List.of()))).toList();
     }
 
     /** Name another person on the sheet as this person's patron. */
@@ -143,7 +153,8 @@ public class PersonController {
                 service.watchedIds(sheet, user).contains(p.getId()),
                 service.aliases(sheet).stream().filter(a -> a.getPersonId().equals(p.getId()))
                         .map(PersonAlias::getAlias).toList(),
-                service.clashingIds(sheet).contains(p.getId()));
+                service.clashingIds(sheet).contains(p.getId()),
+                rollup.snapshotsOf(List.of(p.getId())).getOrDefault(p.getId(), List.of()));
     }
 
     /** An alias to give the person. */
