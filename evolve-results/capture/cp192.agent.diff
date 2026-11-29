@@ -1,0 +1,120 @@
+diff --git a/src/main/frontend/features/crews/crews.slot.tsx b/src/main/frontend/features/crews/crews.slot.tsx
+index 681637fc..7195b3fc 100644
+--- a/src/main/frontend/features/crews/crews.slot.tsx
++++ b/src/main/frontend/features/crews/crews.slot.tsx
+@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/useSubmitOnce';
+ import { HomePage } from '../../slots/defs/homePage';
+-import { usePeople } from '../people/people';
++import { shownName, usePeople } from '../people/people';
+ import { usePersonDues } from '../rates/due.slot';
+ import { format } from '../rates/rates';
+ import { useFigures } from '../locale/locale';
+@@ -18,6 +18,8 @@ function CrewRow({ sheet, crew, dues }: { sheet: string; crew: Crew; dues: Map<n
+   const people = usePeople(sheet);
+   const [personId, setPersonId] = useState('');
+   const submitOnce = useSubmitOnce();
++  const leadPerson = crew.lead ? (people.data ?? []).find((p) => p.id === crew.lead!.id) : undefined;
++  const leadShown = crew.lead === null ? '' : leadPerson ? shownName(leadPerson) : crew.lead.name;
+ 
+   const add = useMutation({
+     mutationFn: (id: string) => {
+@@ -38,7 +40,7 @@ function CrewRow({ sheet, crew, dues }: { sheet: string; crew: Crew; dues: Map<n
+   return (
+     <li data-testid={`crew-row-${crew.name}`}>
+       <strong data-testid="crew-name">{crew.name}</strong>{' '}
+-      Lead: <span data-testid="crew-lead">{crew.lead?.name ?? ''}</span>{' '}
++      Lead: <span data-testid="crew-lead">{leadShown}</span>{' '}
+       Due total: <span data-testid="crew-due-total">{fig(format(crewDue(crew, dues)))}</span>
+       <ul>
+         {crew.members.map((m) => (
+diff --git a/src/main/frontend/features/people/list.slot.tsx b/src/main/frontend/features/people/list.slot.tsx
+index 495a6ff6..ba129c75 100644
+--- a/src/main/frontend/features/people/list.slot.tsx
++++ b/src/main/frontend/features/people/list.slot.tsx
+@@ -3,7 +3,7 @@ import { HomePage } from '../../slots/defs/homePage';
+ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+ import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
+ import { useSortedPeople } from './sort';
+-import { EDITING_PARAM, announceEditOpened, SHOW_RETIRED_PARAM, isRetired, usePeople } from './people';
++import { EDITING_PARAM, announceEditOpened, SHOW_RETIRED_PARAM, isRetired, shownName, usePeople } from './people';
+ 
+ // Every person on the sheet (retired people only while "show retired" is on), in the screen's sort (list order, their positions, by default), with their name and grade; other
+ // features add columns to it (slots/defs/personRow.ts).
+@@ -33,7 +33,7 @@ function PeopleList({ sheet }: { sheet: string }) {
+       <tbody>
+         {listed.map((p) => (
+           <tr key={p.id} data-testid={`person-row-${p.id}`}>
+-            <td data-testid="person-name">{p.name}</td>
++            <td data-testid="person-name">{shownName(p)}</td>
+             <td data-testid="person-grade">{p.grade}</td>
+             {showTerms && <td data-testid="person-terms">{p.terms ?? ''}</td>}
+             {showContact && <td data-testid="person-contact">{p.contact ?? ''}</td>}
+diff --git a/src/main/frontend/features/people/patrons.slot.tsx b/src/main/frontend/features/people/patrons.slot.tsx
+index f172354d..72541fbd 100644
+--- a/src/main/frontend/features/people/patrons.slot.tsx
++++ b/src/main/frontend/features/people/patrons.slot.tsx
+@@ -9,7 +9,7 @@ import { addDays } from '../overdue/overdue';
+ import { claimDue, format, useRates } from '../rates/rates';
+ import { useFloor, useLate } from '../settings/settings';
+ import { useSheetToday } from '../sheet/today';
+-import { gradesOf, peopleKey, usePeople, type Person } from './people';
++import { gradesOf, peopleKey, shownName, usePeople, type Person } from './people';
+ import { useFigures } from '../locale/locale';
+ 
+ /** How many days, up to and including the sheet's today, a settled claim stays in its patrons' backing. */
+@@ -78,7 +78,7 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
+   const patrons = (person?.patronIds ?? []).flatMap((id) => all.filter((p) => p.id === id));
+   const shares = patronShares(patrons.length);
+   const named = patrons
+-    .map((p, i) => ({ name: p.name, share: shares[i] }))
++    .map((p, i) => ({ name: p.name, shown: shownName(p), share: shares[i] }))
+     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+   const from = today === undefined ? undefined : addDays(today, -(BACKING_DAYS - 1));
+   const weighted = patrons.reduce((s, p, i) => {
+@@ -94,7 +94,7 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
+ 
+   return (
+     <>
+-      {showPatrons && <td data-testid="person-patrons">{named.map((n) => `${n.name} ${format(n.share)}`).join(', ')}</td>}
++      {showPatrons && <td data-testid="person-patrons">{named.map((n) => `${n.shown} ${format(n.share)}`).join(', ')}</td>}
+       <td>
+         {showBacking && <><span data-testid="person-backing">{fig(format(backing))}</span>{' '}</>}
+         <select
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 2a1d105e..d50dcadc 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -54,6 +54,10 @@ export type Person = {
+   flag: string | null;
+ };
+ 
++/** A person's name as the screen shows it: "<name> (<grade in force on the sheet's today>)". Exports, audit lines,
++ *  the import and paste boxes and the selects of names use the plain name. */
++export const shownName = (p: Pick<Person, 'name' | 'grade'>): string => `${p.name} (${p.grade})`;
++
+ /** Names (and aliases) compare without regard to case. */
+ export const compareNames = (a: string, b: string): number => {
+   const x = a.toLowerCase();
+diff --git a/src/main/frontend/features/search/search.slot.tsx b/src/main/frontend/features/search/search.slot.tsx
+index 9e1e6d9e..16d17fd0 100644
+--- a/src/main/frontend/features/search/search.slot.tsx
++++ b/src/main/frontend/features/search/search.slot.tsx
+@@ -4,6 +4,7 @@ import { HomePage } from '../../slots/defs/homePage';
+ import { useSheetFigures } from '../header/header.slot';
+ import { usePersonDues } from '../rates/due.slot';
+ import { NA, format } from '../rates/rates';
++import { shownName } from '../people/people';
+ import { fetchTree, matches, treeKey } from './search';
+ 
+ type Run = { text: string; sheets: string[]; n: number };
+@@ -15,7 +16,7 @@ function SheetMatches({ sheet, text, report }: { sheet: string; text: string; re
+   const lines = loaded
+     ? people.filter((p) => matches(text, [p.name, ...(p.aliases ?? [])])).map((p) => {
+         const due = dues.get(p.id);
+-        return `${sheet} ${p.name} ${due === undefined ? NA : format(due)}`;
++        return `${sheet} ${shownName(p)} ${due === undefined ? NA : format(due)}`;
+       })
+     : undefined;
+   const key = lines?.join('\n');
