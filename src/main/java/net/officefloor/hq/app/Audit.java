@@ -41,6 +41,18 @@ public class Audit {
         }
     }
 
+    /** Every record the file holds now, in the order written (empty when there is no file yet). */
+    public synchronized java.util.List<String> lines() {
+        try {
+            if (!Files.exists(file)) {
+                return java.util.List.of();
+            }
+            return Files.readAllLines(file, StandardCharsets.UTF_8).stream().filter(l -> !l.isEmpty()).toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     /** Remove the audit file. */
     public synchronized void clear() {
         try {
