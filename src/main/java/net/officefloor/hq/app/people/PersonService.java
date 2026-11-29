@@ -432,6 +432,25 @@ public class PersonService {
         return saved;
     }
 
+    /** Hold the selected people from {@code from} (blank: the sheet's today) to {@code to} (blank: open-ended), each in
+     *  list order exactly as the row's hold would, in one transaction: a refusal for any one writes nothing. How many
+     *  were held. */
+    @Transactional
+    public int bulkHold(String sheetId, String user, java.util.Collection<Long> ids, String from, String to) {
+        LocalDate start = from == null || from.isBlank() ? sheets.today(sheetId) : parseDate(from);
+        LocalDate end = to == null || to.isBlank() ? null : parseDate(to);
+        if (end != null && end.isBefore(start)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "to-date before from-date");
+        }
+        java.util.Set<Long> selected = java.util.Set.copyOf(ids);
+        List<Person> chosen = list(sheetId).stream().filter(p -> selected.contains(p.getId())).toList();
+        if (chosen.size() != selected.size()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person");
+        }
+        for (Person p : chosen) hold(sheetId, user, p.getId(), from, to);
+        return chosen.size();
+    }
+
     /** Add a hold on a person from {@code from} (blank: the sheet's today) to {@code to} (blank: open-ended): while it is
      *  in force they get no pool cut (their claims still count in every total). Refused when the to-date is before the from-date. */
     @Transactional

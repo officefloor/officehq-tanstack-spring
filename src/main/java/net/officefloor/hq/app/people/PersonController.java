@@ -243,6 +243,21 @@ public class PersonController {
         return new BulkRetireResult(service.bulkRetire(sheet, user, body.ids(), body.from()));
     }
 
+    /** A bulk hold: the selected people, from this date (blank: the sheet's today) to this one (blank: open-ended). */
+    public record BulkHoldForm(@NotNull List<Long> ids, @Size(max = 20) String from, @Size(max = 20) String to) {}
+
+    /** How many people were held. */
+    public record BulkHoldResult(int held) {}
+
+    @PostMapping("/bulk-hold")
+    public BulkHoldResult bulkHold(@PathVariable @Pattern(regexp = ID) String sheet,
+                                   @Valid @RequestBody BulkHoldForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        // a viewer's bulk action goes through with nothing done
+        if (!settings.roleOf(sheet, user).mayChange()) return new BulkHoldResult(0);
+        return new BulkHoldResult(service.bulkHold(sheet, user, body.ids(), body.from(), body.to()));
+    }
+
     /** A move: the person swaps places with the one above ({@code up}) or below them. */
     public record MoveForm(@NotNull @Pattern(regexp = "up|down") String direction) {}
 
