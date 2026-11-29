@@ -9,6 +9,8 @@ public record PlanChanged(String event, String sheetId, String user, String fiel
     static PlanChanged added(String user, String name, Plan p) {
         return new PlanChanged("PLAN_ADDED", p.getSheetId(), user,
                 "name=" + name + " amount=" + p.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString()
-                        + " start=" + p.getStartDate() + " every=" + p.getEveryDays() + " end=" + p.getEndDate());
+                        + " start=" + p.getStartDate()
+                        + (p.getDayOfMonth() != null ? " day=" + p.getDayOfMonth() : " every=" + p.getEveryDays())
+                        + " end=" + p.getEndDate());
     }
 }

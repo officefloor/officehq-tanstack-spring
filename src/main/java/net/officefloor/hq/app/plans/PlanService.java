@@ -58,18 +58,24 @@ public class PlanService {
         return all.stream().map(p -> new Listed(p, counts.getOrDefault(p.getId(), 0))).toList();
     }
 
-    /** Add a plan to a person on the sheet; a blank start takes the sheet's today. Refused (400, nothing written) when
-     *  the interval is below 1 or the end is before the start; 404 when the person is not on the sheet. */
+    /** Add a plan to a person on the sheet, either every N days or monthly on a day of the month; a blank start takes
+     *  the sheet's today. Refused (400, nothing written) when both or neither of the interval and the day are given,
+     *  the interval is below 1, the day is not 1 to 31, or the end is before the start; 404 when the person is not on
+     *  the sheet. */
     @Transactional
-    public Plan add(String sheetId, String user, long personId, BigDecimal amount, LocalDate start, int every,
-                    LocalDate end) {
+    public Plan add(String sheetId, String user, long personId, BigDecimal amount, LocalDate start, Integer every,
+                    Integer day, LocalDate end) {
         sheets.load(sheetId, user);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate from = start == null ? sheets.today(sheetId) : start;
-        if (every < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "every must be at least 1 day");
+        if ((every == null) == (day == null))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "give either every N days or a day of the month");
+        if (every != null && every < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "every must be at least 1 day");
+        if (day != null && (day < 1 || day > 31))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the day of the month must be 1 to 31");
         if (end.isBefore(from)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the end is before the start");
-        Plan saved = plans.saveAndFlush(new Plan(sheetId, personId, amount, from, every, end));
+        Plan saved = plans.saveAndFlush(new Plan(sheetId, personId, amount, from, every, day, end));
         events.publishEvent(PlanChanged.added(user, person.getName(), saved));
         return saved;
     }

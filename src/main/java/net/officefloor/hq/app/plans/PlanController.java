@@ -27,18 +27,21 @@ public class PlanController {
 
     /** A plan as the screen shows it: the amount with two decimals, dates as YYYY-MM-DD, and how many claims it has
      *  made so far. */
-    public record PlanView(long id, long personId, String amount, String start, int every, String end, int generated) {
+    public record PlanView(long id, long personId, String amount, String start, Integer every, Integer day, String end,
+                           int generated) {
         static PlanView of(Plan p, int generated) {
             return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    p.getStartDate().toString(), p.getEveryDays(), p.getEndDate().toString(), generated);
+                    p.getStartDate().toString(), p.getEveryDays(), p.getDayOfMonth(), p.getEndDate().toString(), generated);
         }
     }
 
     /** An amount the claim form accepts without a correction (0.00 or more, up to two decimals), a start date (blank:
-     *  the sheet's today), every N days (a whole number, at least 1) and an end date. */
+     *  the sheet's today), either every N days (a whole number, at least 1) or a day of the month (1 to 31) — the other
+     *  blank — and an end date. */
     public record PlanForm(@NotNull @Pattern(regexp = "\\s*\\d{1,10}(\\.\\d{1,2})?\\s*") String amount,
                            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String start,
-                           @NotNull @Pattern(regexp = "\\s*\\d{1,6}\\s*") String every,
+                           @Pattern(regexp = "\\s*(\\d{1,6})?\\s*") String every,
+                           @Pattern(regexp = "\\s*(\\d{1,6})?\\s*") String day,
                            @NotBlank @Pattern(regexp = "\\s*\\d{4}-\\d{2}-\\d{2}\\s*") String end) {}
 
     /** How many claims a press of the generate button made. */
@@ -64,7 +67,7 @@ public class PlanController {
         String user = CurrentUser.require(session);
         LocalDate start = body.start() == null || body.start().isBlank() ? null : date(body.start());
         Plan p = service.add(sheet, user, personId, new BigDecimal(body.amount().trim()), start,
-                Integer.parseInt(body.every().trim()), date(body.end()));
+                number(body.every()), number(body.day()), date(body.end()));
         return PlanView.of(p, 0);
     }
 
@@ -72,6 +75,10 @@ public class PlanController {
     public Generated generate(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
         String user = CurrentUser.require(session);
         return new Generated(service.generate(sheet, user));
+    }
+
+    private static Integer number(String text) {
+        return text == null || text.isBlank() ? null : Integer.valueOf(text.trim());
     }
 
     private static LocalDate date(String text) {

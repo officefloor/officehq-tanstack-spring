@@ -1,9 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
-/** A person's plan: an amount with two decimals, a start date, every N days and an end date, with how many claims it
- *  has made so far. */
-export type Plan = { id: number; personId: number; amount: string; start: string; every: number; end: string; generated: number };
+/** A person's plan: an amount with two decimals, a start date, every N days or (monthly) a day of the month — the
+ *  other null — and an end date, with how many claims it has made so far. */
+export type Plan = {
+  id: number;
+  personId: number;
+  amount: string;
+  start: string;
+  every: number | null;
+  day: number | null;
+  end: string;
+  generated: number;
+};
 
 /** Under ['sheet', id], so loading the sheet re-reads it from the store. */
 export const plansKey = (sheet: string) => ['sheet', sheet, 'plans'] as const;
