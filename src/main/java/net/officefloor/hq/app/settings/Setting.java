@@ -41,6 +41,18 @@ public class Setting {
         return due.compareTo(cap.get()) > 0 ? cap.get() : due;
     }
 
+    /** A grade's own clerk limit ({@code clerk-limit-<grade>}), an amount: for a claim whose person's grade on the
+     *  sheet's today has one in force on that date, it is the clerk limit in force in place of the sheet's; blank: none
+     *  (the sheet's). Dated. */
+    public static String clerkLimitOf(net.officefloor.hq.app.people.Grade grade) {
+        return CLERK_LIMIT + "-" + grade.name();
+    }
+
+    /** Whether a key is a grade's own clerk limit. */
+    public static boolean isGradeClerkLimit(String key) {
+        return java.util.Arrays.stream(net.officefloor.hq.app.people.Grade.values()).anyMatch(g -> clerkLimitOf(g).equals(key));
+    }
+
     /** The proof threshold: a claim whose due is above the threshold in force on its date cannot be settled or approved
      *  while it has no proof; blank: none. */
     public static final String PROOF_THRESHOLD = "proof-threshold";
@@ -156,7 +168,7 @@ public class Setting {
      *  period numbering from and the entry date are not dated. */
     public static boolean isDated(String key) {
         return CLERK_LIMIT.equals(key) || CAP.equals(key) || PROOF_THRESHOLD.equals(key) || NOTE_THRESHOLD.equals(key) || REVIEW_THRESHOLD.equals(key) || FLOOR.equals(key) || TERMS.equals(key) || LATE_PCT.equals(key) || ROUNDING.equals(key)
-                || isGradeTerms(key) || isGradeGrace(key) || isGradeProofThreshold(key);
+                || isGradeTerms(key) || isGradeGrace(key) || isGradeProofThreshold(key) || isGradeClerkLimit(key);
     }
 
     /** The actions the permission matrix covers: a {@code perm-<action>} setting lists the roles that may take each. */

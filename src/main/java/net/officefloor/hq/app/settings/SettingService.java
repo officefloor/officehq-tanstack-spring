@@ -75,7 +75,18 @@ public class SettingService {
     /** The clerk limit in force on the sheet's today; empty when there is none. */
     @Transactional(readOnly = true)
     public Optional<BigDecimal> clerkLimit(String sheetId) {
-        return value(sheetId, Setting.CLERK_LIMIT).map(BigDecimal::new);
+        return value(sheetId, Setting.CLERK_LIMIT).filter(v -> !v.isBlank()).map(BigDecimal::new);
+    }
+
+    /** The clerk limit in force on the sheet's today for a claim of a person of {@code grade} (their grade on the
+     *  sheet's today): the grade's own limit when one is set, else the sheet's; empty when there is none. */
+    @Transactional(readOnly = true)
+    public Optional<BigDecimal> clerkLimit(String sheetId, net.officefloor.hq.app.people.Grade grade) {
+        if (grade != null) {
+            Optional<String> own = value(sheetId, Setting.clerkLimitOf(grade)).filter(v -> !v.isBlank());
+            if (own.isPresent()) return own.map(BigDecimal::new);
+        }
+        return clerkLimit(sheetId);
     }
 
     /** The proof threshold in force on {@code date} for a claim of a person of {@code grade}: the grade's own threshold
