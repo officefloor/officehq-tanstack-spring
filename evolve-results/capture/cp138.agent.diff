@@ -1,0 +1,210 @@
+diff --git a/src/main/frontend/features/people/inlineGrade.slot.tsx b/src/main/frontend/features/people/inlineGrade.slot.tsx
+new file mode 100644
+index 00000000..0fad47a6
+--- /dev/null
++++ b/src/main/frontend/features/people/inlineGrade.slot.tsx
+@@ -0,0 +1,76 @@
++import { useState } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSubmitOnce } from '../../api/useSubmitOnce';
++import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
++import { usePersonRowAction } from './rowAction';
++import { GRADES, peopleKey, usePeople, type Grade, type Person } from './people';
++
++function InlineGradeHead() {
++  return <th>Set grade</th>;
++}
++
++// A grade select and save on the person's row: records the chosen grade from the sheet's today exactly as saving
++// the person through the person form would. A refusal shows the row's error and changes nothing.
++function InlineGrade({ sheet, personId }: { sheet: string; personId: number }) {
++  const qc = useQueryClient();
++  const people = usePeople(sheet);
++  const person = people.data?.find((p) => p.id === personId);
++  // the grade chosen; unset: the grade the person has now
++  const [chosen, setChosen] = useState<Grade | undefined>(undefined);
++  const grade = chosen ?? person?.grade ?? 'A';
++  const once = useSubmitOnce();
++  const save = useMutation({
++    mutationFn: (g: Grade) =>
++      postJson<Person>(`/api/sheets/${encodeURIComponent(sheet)}/people/${personId}/grade`, { grade: g }),
++    onSuccess: async () => {
++      setChosen(undefined);
++      await qc.invalidateQueries({ queryKey: ['sheet', sheet] });
++    },
++  });
++  const rowActionTaken = usePersonRowAction(sheet, personId, () => save.reset());
++
++  return (
++    <td>
++      <select
++        data-testid="person-inline-grade"
++        aria-label="Grade"
++        value={grade}
++        onChange={(e) => {
++          setChosen(e.target.value as Grade);
++          save.reset();
++        }}
++      >
++        {GRADES.map((g) => (
++          <option key={g} value={g}>
++            {g}
++          </option>
++        ))}
++      </select>{' '}
++      <button
++        type="button"
++        data-testid="person-inline-grade-save"
++        disabled={save.isPending}
++        onClick={() =>
++          once(() => {
++            save.reset();
++            rowActionTaken();
++            return save.mutateAsync(grade);
++          })
++        }
++      >
++        Save grade
++      </button>
++      {save.isError && (
++        <span data-testid="person-error" role="alert">
++          {' '}The grade could not be saved.
++        </span>
++      )}
++    </td>
++  );
++}
++
++export const contributions = [
++  PeopleHead.fill({ order: 5, Component: InlineGradeHead }),
++  PersonCells.fill({ order: 5, Component: InlineGrade }),
++];
+diff --git a/src/main/frontend/features/sheet/sheet.slot.tsx b/src/main/frontend/features/sheet/sheet.slot.tsx
+index aa84451a..ba9f67f9 100644
+--- a/src/main/frontend/features/sheet/sheet.slot.tsx
++++ b/src/main/frontend/features/sheet/sheet.slot.tsx
+@@ -1,4 +1,4 @@
+-import { useState } from 'react';
++import { useEffect, useState } from 'react';
+ import { useIsFetching, useMutation, useQueryClient } from '@tanstack/react-query';
+ import { getAsOf } from '../../api/asOf';
+ import { postJson } from '../../api/http';
+@@ -24,9 +24,17 @@ function SheetPicker() {
+   // The current id shows once the sheet's data has been read, so the screen is not acted on half-loaded:
+   // some query keyed under the sheet exists, and none of them is still fetching.
+   const fetching = useIsFetching({ queryKey: ['sheet', current] });
+-  const read = current !== '' && fetching === 0 && qc.getQueryCache().findAll({ queryKey: ['sheet', current] }).length > 0;
++  const fullyRead = current !== '' && fetching === 0 && qc.getQueryCache().findAll({ queryKey: ['sheet', current] }).length > 0;
++  // Only a load (or the first open) holds the id back: once the loaded sheet has been read, the re-reads that follow a
++  // change made on it leave the id showing.
++  const [settling, setSettling] = useState(true);
++  useEffect(() => {
++    if (settling && fullyRead) setSettling(false);
++  }, [settling, fullyRead]);
++  const read = current !== '' && (settling ? fullyRead : true);
+   const submitOnce = useSubmitOnce();
+   const load = useMutation({
++    onMutate: () => setSettling(true),
+     mutationFn: (sheet: string) =>
+       postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}/load`, {}),
+     onSuccess: async (s) => {
+diff --git a/src/main/java/net/officefloor/hq/app/asof/SheetHistory.java b/src/main/java/net/officefloor/hq/app/asof/SheetHistory.java
+index 94dcf6dd..b4da33d3 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/SheetHistory.java
++++ b/src/main/java/net/officefloor/hq/app/asof/SheetHistory.java
+@@ -44,7 +44,9 @@ import org.springframework.transaction.annotation.Transactional;
+ public class SheetHistory {
+ 
+     /** One table the sheet owns: how to select its rows, and how to put them back. */
+-    private record Owned(String table, String scope, List<String> columns, List<String> insertable, String orderBy) {}
++    /** {@code keys}: the table's primary key columns (none: it has none). */
++    private record Owned(String table, String scope, List<String> columns, List<String> insertable, String orderBy,
++                         List<String> keys) {}
+ 
+     private static final String SHEET = "SHEET";
+     private static final String SHEET_ID = "SHEET_ID";
+@@ -93,7 +95,11 @@ public class SheetHistory {
+                 jdbc.update("delete from " + owned.get(i).table() + " where " + owned.get(i).scope(), sheetId);
+             }
+             for (Owned t : owned) {
+-                String insert = "insert into " + t.table() + " (" + String.join(", ", t.insertable()) + ") values ("
++                // a row that has since left the sheet under the same key (a person transferred to another sheet with
++                // their claims, say) is put back in place of where it is now: the caller rolls it all back
++                String insert = (t.keys().isEmpty() ? "insert into " : "merge into ") + t.table() + " ("
++                        + String.join(", ", t.insertable()) + ")"
++                        + (t.keys().isEmpty() ? "" : " key (" + String.join(", ", t.keys()) + ")") + " values ("
+                         + t.insertable().stream().map(c -> "?").collect(Collectors.joining(", ")) + ")";
+                 for (Map<String, Object> row : state.getOrDefault(t.table(), List.of())) {
+                     jdbc.update(insert, t.insertable().stream().map(row::get).toArray());
+@@ -215,19 +221,22 @@ public class SheetHistory {
+         }
+         List<Owned> list = new ArrayList<>();
+         for (String t : ordered) {
+-            list.add(new Owned(t, scope.get(t), columns.get(t), insertable.get(t), orderBy(meta, schema, t)));
++            List<String> keys = primaryKeys(meta, schema, t);
++            list.add(new Owned(t, scope.get(t), columns.get(t), insertable.get(t),
++                    keys.isEmpty() ? "" : " order by " + String.join(", ", keys),
++                    keys.stream().allMatch(insertable.get(t)::contains) ? keys : List.of()));
+         }
+-        sheet = new Owned(SHEET, "ID = ?", columns.get(SHEET), insertable.get(SHEET), "");
++        sheet = new Owned(SHEET, "ID = ?", columns.get(SHEET), insertable.get(SHEET), "", List.of("ID"));
+         sheetDefaulted = defaulted.get(SHEET);
+         owned = List.copyOf(list);
+     }
+ 
+-    private static String orderBy(DatabaseMetaData meta, String schema, String table) throws SQLException {
++    private static List<String> primaryKeys(DatabaseMetaData meta, String schema, String table) throws SQLException {
+         Map<Integer, String> keys = new java.util.TreeMap<>();
+         try (ResultSet rs = meta.getPrimaryKeys(null, schema, table)) {
+-            while (rs.next()) keys.put(rs.getInt("KEY_SEQ"), rs.getString("COLUMN_NAME"));
++            while (rs.next()) keys.put(rs.getInt("KEY_SEQ"), rs.getString("COLUMN_NAME").toUpperCase(Locale.ROOT));
+         }
+-        return keys.isEmpty() ? "" : " order by " + String.join(", ", keys.values());
++        return List.copyOf(keys.values());
+     }
+ 
+     // ---- the stored form -------------------------------------------------------------------------------------------
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonController.java b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+index 567ff214..8856484e 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+@@ -189,6 +189,17 @@ public class PersonController {
+                 body.gradeFrom(), body.terms(), body.contact(), body.tags()));
+     }
+ 
++    /** The grade chosen on a person's row. */
++    public record InlineGradeForm(@NotNull Grade grade) {}
++
++    /** Save the grade chosen on the person's row, from the sheet's today, as the person form would. */
++    @PostMapping("/{id}/grade")
++    public PersonView inlineGrade(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
++                                  @Valid @RequestBody InlineGradeForm body, HttpSession session) {
++        String user = CurrentUser.require(session);
++        return view(sheet, user, service.inlineGrade(sheet, user, id, body.grade()));
++    }
++
+     /** A bulk grade: the selected people, the grade, and the date it applies from (blank: the sheet's today). */
+     public record BulkGradeForm(@NotNull List<Long> ids, @NotNull Grade grade, @Size(max = 20) String from) {}
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonService.java b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+index 9706e4a1..d1f409d6 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+@@ -296,6 +296,16 @@ public class PersonService {
+         return saved;
+     }
+ 
++    /** The grade on a person's row: give the person {@code grade} from the sheet's today exactly as saving them
++     *  through the person form would (their name, terms, contact and tags kept). */
++    @Transactional
++    public Person inlineGrade(String sheetId, String user, long id, Grade grade) {
++        Person p = people.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        return update(sheetId, user, p.getId(), p.getVersion(), p.getName(), grade, null,
++                p.getTerms() == null ? null : String.valueOf(p.getTerms()), p.getContact());
++    }
++
+     /** Give the selected people {@code grade} from {@code from} (blank: the sheet's today), each in list order exactly
+      *  as saving them through the person form would (their name and terms kept), in one transaction: a refusal for any
+      *  one writes nothing. How many were changed. */
