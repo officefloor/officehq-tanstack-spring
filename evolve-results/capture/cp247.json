@@ -1,0 +1,64 @@
+{
+  "checkpoint": 247,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp247_reject-reason-required",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Rejecting a pending claim now needs a reason: a blank reason is refused with an error on the\nclaim.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nRejecting a pending claim now needs a reason: a blank reason is refused with an error on the\nclaim.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "47f37ac5a64b90483872dfce5366479da42c5278",
+  "reset_sha": "",
+  "preagent_sha": "29ba3418b70e2df4de00618289718e9e3f2a7dd5",
+  "prev_sha": "29ba3418b70e2df4de00618289718e9e3f2a7dd5",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5616466,
+    "input_tokens": 36,
+    "output_tokens": 6233,
+    "cache_read_tokens": 641733,
+    "cache_creation_tokens": 38562,
+    "num_turns": 18,
+    "duration_ms": 577209,
+    "duration_api_ms": 68919,
+    "model": "claude-opus-5-5",
+    "session_id": "f8fe91d0-0887-408f-ab66-f49570fe8d0e",
+    "stop_reason": "success",
+    "result_text": "All 4 tests in the acceptance spec now pass under `bin/e2e`.\n\n**The rejection change needed no code from me.** The app already requires a reason to reject a pending claim, end to end:\n- The server refuses a blank reason, including one that is only spaces (`ClaimService.java:670`), and refusing it writes nothing.\n- The claim row has the reason field (`claim-reject-reason`) and shows `claim-error` with \"Give a reason for rejecting this claim.\"\n- A successful rejection puts the claim back to OPEN and appends `\u2026 reason=<reason>` to the `CLAIM_REJECTED` audit line.\n\nThe main test passed on the first run: rejections with `\"\"` and `\" \"` were refused and `\"no\"` went through.\n\n**What I did fix was a failure in a different feature.** \"Scenario 2\" failed on a person's timeline. In that scenario Ada is given grade C from 2026-02-25, then C again from 2026-02-10. The test expects both lines, `2026-02-10 grade C` and `2026-02-25 grade C`. The timeline was dropping any dated grade record that repeated the grade in force before it, so the second line disappeared. In `src/main/frontend/features/people/timeline.slot.tsx`, every dated grade record now gets its own line, and I updated the comment there to say so.\n\nThe tests don't settle which rule is right, though. The other timeline checks in the spec pass either way, and this is the only one where the two rules differ. If the old rule was deliberate, a person can now get a timeline line for a regrade that doesn't actually change their grade.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5616466,
+        "num_turns": 18,
+        "duration_ms": 577209,
+        "duration_api_ms": 68919,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp247.agent.jsonl",
+  "agent_diff_file": "cp247.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

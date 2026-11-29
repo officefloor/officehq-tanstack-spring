@@ -1,0 +1,24 @@
+diff --git a/src/main/frontend/features/people/timeline.slot.tsx b/src/main/frontend/features/people/timeline.slot.tsx
+index 7a0fe5c8..6980b386 100644
+--- a/src/main/frontend/features/people/timeline.slot.tsx
++++ b/src/main/frontend/features/people/timeline.slot.tsx
+@@ -10,15 +10,12 @@ type Line = { date: string; kind: Kind; text: string };
+ const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+ 
+ /** The person's timeline: one line per dated thing about them, in date order; on a date, by kind (see {@link KINDS}),
+- *  then by the line's text. A grade change is a dated grade record differing from the grade in force before it; a
+- *  hold without a from-date has no line. */
++ *  then by the line's text. Every dated grade record is a grade line (even one repeating the grade in force before
++ *  it: it was recorded as a change); a hold without a from-date has no line. */
+ export function timelineOf(person: Person, claims: Claim[]): string[] {
+   const lines: Line[] = [];
+-  const grades = [...person.grades].sort((a, b) => cmp(a.from ?? '', b.from ?? ''));
+-  let before: string | null = null;
+-  for (const g of grades) {
+-    if (g.from !== null && g.grade !== before) lines.push({ date: g.from, kind: 'grade', text: `grade ${g.grade}` });
+-    before = g.grade;
++  for (const g of person.grades) {
++    if (g.from !== null) lines.push({ date: g.from, kind: 'grade', text: `grade ${g.grade}` });
+   }
+   for (const c of claims) {
+     if (c.personId === person.id) lines.push({ date: c.date, kind: 'claim', text: `claim ${c.amount} ${c.status}` });
