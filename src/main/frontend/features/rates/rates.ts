@@ -170,7 +170,7 @@ export function lateCharge(claim: { date: string; dueBy?: string; roundDate?: st
 /** A claim's due in hundredths: the one fixed when it was settled (its late charge frozen in); else, while its
  *  person's latest statement binds it, the due it showed then (late charge included); otherwise the greater of the
  *  sheet's floor in force on the claim's date and its figure — its amount at the rate, in force on the claim's date, of its person's grade in force on the claim's
- *  date — plus its late charge (when `late` is given); a correction takes neither floor nor charge. Undefined when no
+ *  date — plus its late charge worked out on that floored figure (when `late` is given); a correction takes neither floor nor charge. Undefined when no
  *  rate of the grade applies then (or the bound figure was n/a). */
 export function claimDue(
   claim: { amount: string; date: string; dueBy?: string; roundDate?: string; status?: string; settledDue: string | null; stated: boolean; statedDue: string | null; deferred?: boolean; waived?: boolean; addedSeq?: number },
@@ -185,9 +185,10 @@ export function claimDue(
   const figure = boundFigure(claim, grade, rates, roundsHalfUp(claim, late));
   if (figure === undefined) return undefined;
   if (hundredths(claim.amount) < 0n) return figure; // a correction has no floor and no late charge
-  const due = figure + lateCharge(claim, figure, late, graceDays(claim, grade, late?.grace));
+  // the floor first, then the late charge worked out on the floored figure
   const least = hundredths(floor(claim.date));
-  return due < least ? least : due;
+  const floored = figure < least ? least : figure;
+  return floored + lateCharge(claim, floored, late, graceDays(claim, grade, late?.grace));
 }
 
 /** The figure under a claim's due (which a statement binds): bound by its person's latest statement,

@@ -187,8 +187,8 @@ public class ClaimFigures {
 
     /** The claim's due: the due fixed when it was settled (its late charge frozen in); else, while a statement binds
      *  it, the due as shown when it was bound (late charge included; null when that was n/a); otherwise the greater of
-     *  the sheet's floor in force on its date and its {@link #boundFigureOf figure} plus its {@link #lateCharge late
-     *  charge} (a correction: its figure alone, no floor and no charge). Null when the figure is n/a. */
+     *  the sheet's floor in force on its date and its {@link #boundFigureOf figure}, plus its {@link #lateCharge late
+     *  charge} worked out on that floored figure (a correction: its figure alone, no floor and no charge). Null when the figure is n/a. */
     public BigDecimal figureOf(String sheetId, Person person, Claim claim) {
         return figureOf(live(sheetId), person, claim);
     }
@@ -199,7 +199,9 @@ public class ClaimFigures {
         if (claim.isStated()) return claim.getStatedDue(); // bound as shown, late charge and all
         BigDecimal figure = boundFigureOf(book, person, claim);
         if (figure == null) return null;
-        return floored(book, claim, figure.add(lateCharge(book, person, claim, figure)));
+        // the floor first, then the late charge worked out on the floored figure
+        BigDecimal least = floored(book, claim, figure);
+        return least.add(lateCharge(book, person, claim, least));
     }
 
     /** The figure under a claim's due: the due its person's latest statement bound it to (late charge included);
@@ -216,11 +218,13 @@ public class ClaimFigures {
     }
 
     /** The due the claim would have today as an OPEN claim bound by no statement: the greater of the floor in force on
-     *  its date and its rate figure plus the late charge it would carry today. Null when that figure is n/a. */
+     *  its date and its rate figure, plus the late charge it would carry today on that floored figure. Null when that figure is n/a. */
     public BigDecimal openFigureOf(String sheetId, Person person, Claim claim) {
         Book book = live(sheetId);
         BigDecimal figure = dueOn(book, person, claim);
-        return figure == null ? null : floored(book, claim, figure.add(lateChargeOf(book, person, claim, figure)));
+        if (figure == null) return null;
+        BigDecimal least = floored(book, claim, figure);
+        return least.add(lateChargeOf(book, person, claim, least));
     }
 
     /** A due raised to the sheet's floor in force on the claim's date (a correction has no floor). */
