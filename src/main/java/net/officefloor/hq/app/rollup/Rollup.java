@@ -13,7 +13,7 @@ import net.officefloor.hq.app.claims.ClaimFigures;
 import net.officefloor.hq.app.claims.ClaimRepository;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
-import net.officefloor.hq.app.rates.RateRepository;
+import net.officefloor.hq.app.rates.RateChain;
 import net.officefloor.hq.app.settings.Setting;
 import net.officefloor.hq.app.settings.DatedSettings;
 import net.officefloor.hq.app.sheet.Sheet;
@@ -43,13 +43,13 @@ public class Rollup {
 
     private final PersonRepository people;
     private final ClaimRepository claims;
-    private final RateRepository rates;
+    private final RateChain rates;
     private final SheetRepository sheets;
     private final ClaimFigures figures;
     private final DatedSettings settings;
     private final ApplicationEventPublisher events;
 
-    public Rollup(PersonRepository people, ClaimRepository claims, RateRepository rates, SheetRepository sheets,
+    public Rollup(PersonRepository people, ClaimRepository claims, RateChain rates, SheetRepository sheets,
                   ClaimFigures figures, DatedSettings settings, ApplicationEventPublisher events) {
         this.settings = settings;
         this.people = people;

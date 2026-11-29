@@ -21,10 +21,12 @@ public class SettingService {
     private final SheetService sheets;
     private final Rollup rollup;
     private final ApplicationEventPublisher events;
+    private final SheetParentRepository parents;
 
     public SettingService(SettingRepository settings, DatedSettingRepository datedRepo, DatedSettings dated,
                           UserRoleRepository roles, DelegationRepository delegations, SheetService sheets, Rollup rollup,
-                          ApplicationEventPublisher events) {
+                          ApplicationEventPublisher events, SheetParentRepository parents) {
+        this.parents = parents;
         this.delegations = delegations;
         this.datedRepo = datedRepo;
         this.dated = dated;
@@ -40,6 +42,7 @@ public class SettingService {
     @Transactional(readOnly = true)
     public Optional<String> value(String sheetId, String key) {
         if (Setting.isDated(key)) return dated.today(sheetId, key);
+        if (Setting.PARENT.equals(key)) return parents.parentOf(sheetId);
         return settings.findById(new Setting.Key(sheetId, key)).map(Setting::getValue);
     }
 
@@ -111,6 +114,41 @@ public class SettingService {
             settings.saveAndFlush(s);
             events.publishEvent(SettingChanged.setting(user, sheetId, key, value, null));
         }
+        rollup.audit(sheetId, user, before);
+    }
+
+    /** Set the sheet's parent (null: none). Refused (400, nothing written) when it is the sheet itself, a sheet that
+     *  has never been loaded, or a sheet that has this sheet as an ancestor. */
+    @Transactional
+    public void setParent(String sheetId, String user, String parent) {
+        if (parent != null) {
+            if (parent.equals(sheetId)) {
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                        "a sheet cannot be its own parent");
+            }
+            if (!sheets.exists(parent)) {
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                        "no such sheet");
+            }
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (Optional<String> at = Optional.of(parent); at.isPresent() && seen.add(at.get()); at = parents.parentOf(at.get())) {
+                if (at.get().equals(sheetId)) {
+                    throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                            "the parent has this sheet as an ancestor");
+                }
+            }
+        }
+        sheets.load(sheetId, user);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        if (parent == null) {
+            parents.findById(sheetId).ifPresent(parents::delete);
+            parents.flush();
+        } else {
+            SheetParent p = parents.findById(sheetId).orElseGet(() -> new SheetParent(sheetId, parent));
+            p.setParentId(parent);
+            parents.saveAndFlush(p);
+        }
+        events.publishEvent(SettingChanged.setting(user, sheetId, Setting.PARENT, parent, null));
         rollup.audit(sheetId, user, before);
     }
 

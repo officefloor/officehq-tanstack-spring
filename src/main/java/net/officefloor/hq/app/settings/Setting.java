@@ -105,6 +105,10 @@ public class Setting {
      *  pasted line with a blank date, a correction) in place of the sheet's today; blank: off. Not dated. */
     public static final String ENTRY_DATE = "entry-date";
 
+    /** The parent sheet: the id of a sheet (one that has been loaded) whose rates this sheet falls back on when a grade
+     *  has no rate in force on a date on it — then the parent's parent, up to three levels up; blank: none. Not dated. */
+    public static final String PARENT = "parent";
+
     /** Whether a key is dated (a setting that carries a figure: the clerk limit, the cap, the floor, the terms and each
      *  grade's, the late percent): its values are recorded from a from-date, in {@link DatedSetting}. The policy date,
      *  period numbering from and the entry date are not dated. */

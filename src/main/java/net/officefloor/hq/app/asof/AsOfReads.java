@@ -6,7 +6,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import java.util.TreeSet;
+import net.officefloor.hq.app.rates.RateChain;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Matcher;
@@ -29,7 +33,10 @@ public class AsOfReads extends OncePerRequestFilter {
     /** One as-of read of a sheet at a time: each one swaps the same live rows. */
     private final ConcurrentHashMap<String, ReentrantLock> locks = new ConcurrentHashMap<>();
 
-    public AsOfReads(SheetHistory history, PlatformTransactionManager transactionManager) {
+    private final RateChain rates;
+
+    public AsOfReads(SheetHistory history, PlatformTransactionManager transactionManager, RateChain rates) {
+        this.rates = rates;
         this.history = history;
         this.transactions = new TransactionTemplate(transactionManager);
     }
@@ -49,12 +56,16 @@ public class AsOfReads extends OncePerRequestFilter {
             return;
         }
         String sheetId = m.group(1);
-        ReentrantLock lock = locks.computeIfAbsent(sheetId, k -> new ReentrantLock());
-        lock.lock();
+        // the sheet and the ancestors whose rates it falls back on are each shown as they stood then; their locks are
+        // taken in one order, so two as-of reads never wait on each other in a circle
+        List<String> shown = rates.chain(sheetId);
+        List<ReentrantLock> held = new ArrayList<>();
+        for (String id : new TreeSet<>(shown)) held.add(locks.computeIfAbsent(id, k -> new ReentrantLock()));
+        held.forEach(ReentrantLock::lock);
         try {
             transactions.executeWithoutResult(status -> {
                 status.setRollbackOnly();
-                history.show(sheetId, asOf.get());
+                for (String id : shown) history.show(id, asOf.get());
                 try {
                     chain.doFilter(request, response);
                 } catch (IOException | ServletException e) {
@@ -65,7 +76,7 @@ public class AsOfReads extends OncePerRequestFilter {
             if (f.getCause() instanceof IOException io) throw io;
             throw (ServletException) f.getCause();
         } finally {
-            lock.unlock();
+            for (int i = held.size() - 1; i >= 0; i--) held.get(i).unlock();
         }
     }
 

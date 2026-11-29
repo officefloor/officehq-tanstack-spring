@@ -26,11 +26,14 @@ import org.springframework.web.server.ResponseStatusException;
 public class RateController {
 
     /** A rate as the screen shows it: the percent with two decimals, and its from-date as YYYY-MM-DD (null: from the beginning). */
-    public record RateView(Grade grade, String rate, String from, String to) {
-        static RateView of(Rate r) {
+    public record RateView(Grade grade, String rate, String from, String to, int level) {
+        static RateView of(Rate r) { return of(r, 0); }
+
+        /** A rate of the sheet ({@code level} 0) or of its ancestor that many levels up, which it falls back on. */
+        static RateView of(Rate r, int level) {
             return new RateView(r.getGrade(), r.getRate().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     r.getFrom() == null ? null : r.getFrom().toString(),
-                    r.getTo() == null ? null : r.getTo().toString());
+                    r.getTo() == null ? null : r.getTo().toString(), level);
         }
     }
 
@@ -66,7 +69,12 @@ public class RateController {
     @GetMapping
     public List<RateView> list(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
         CurrentUser.require(session);
-        return service.list(sheet).stream().map(RateView::of).toList();
+        List<String> chain = service.chain(sheet);
+        List<RateView> views = new java.util.ArrayList<>();
+        for (int level = 0; level < chain.size(); level++) {
+            for (Rate r : service.list(chain.get(level))) views.add(RateView.of(r, level));
+        }
+        return views;
     }
 
     @PutMapping("/{grade}")

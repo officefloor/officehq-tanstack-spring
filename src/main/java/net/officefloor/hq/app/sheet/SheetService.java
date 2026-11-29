@@ -33,6 +33,12 @@ public class SheetService {
         });
     }
 
+    /** Whether a sheet with this id has been loaded. */
+    @Transactional(readOnly = true)
+    public boolean exists(String id) {
+        return sheets.existsById(id);
+    }
+
     /**
      * The sheet's today. Every date-dependent decision and default date in the app takes its date
      * from here, never from the real clock.

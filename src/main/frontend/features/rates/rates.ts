@@ -4,7 +4,8 @@ import type { Grade, GradeOn } from '../people/people';
 
 /** A grade's rate as the store holds it: a percent with two decimals, in force from its from-date
  *  (YYYY-MM-DD; null: from the beginning of time) through its to-date (null: until the grade's next one). */
-export type Rate = { grade: Grade; rate: string; from: string | null; to: string | null };
+/** `level` is 0 for the sheet's own rate, or how many levels up the ancestor sheet it falls back on is (1 to 3). */
+export type Rate = { grade: Grade; rate: string; from: string | null; to: string | null; level?: number };
 
 /** Under ['sheet', id], so loading the sheet re-reads it from the store. */
 export const ratesKey = (sheet: string) => ['sheet', sheet, 'rates'] as const;
@@ -22,8 +23,19 @@ export function useRates(sheet: string) {
  *  that rate's to-date is before the date. */
 export function rateOn(rates: Rate[] | undefined, grade: Grade, date: string | undefined): string | undefined {
   if (date === undefined) return undefined;
+  // the sheet's own rate first; when it has none in force, its parent's, then the parent's parent, and so on
+  const levels = [...new Set((rates ?? []).map((r) => r.level ?? 0))].sort((a, b) => a - b);
+  for (const level of levels) {
+    const found = rateAtLevel((rates ?? []).filter((r) => (r.level ?? 0) === level), grade, date);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+/** A grade's rate in force on a date among the rates of one sheet. */
+function rateAtLevel(rates: Rate[], grade: Grade, date: string): string | undefined {
   let best: Rate | undefined;
-  for (const r of rates ?? []) {
+  for (const r of rates) {
     if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
     if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
   }

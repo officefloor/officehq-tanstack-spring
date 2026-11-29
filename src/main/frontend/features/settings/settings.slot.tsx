@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
+import { ratesKey } from '../rates/rates';
 import {
   DEFAULT_FLOOR,
   DEFAULT_LATE_PCT,
@@ -11,6 +12,7 @@ import {
   PERIOD_NUMBERING_FROM,
   GRACE_DAYS,
   ENTRY_DATE,
+  PARENT,
   DEFAULT_TERMS,
   FLOOR,
   LIMIT,
@@ -38,13 +40,13 @@ import {
 
 type Key = (typeof SETTING_KEYS)[number];
 type Fields = Record<Key, string>;
-const EMPTY: Fields = { 'clerk-limit': '', pot: '', cap: '', 'proof-threshold': '', 'note-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', 'grace-days': '', 'entry-date': '', 'perm-open': '', 'perm-settle': '', 'perm-void': '', 'perm-reassign': '', 'perm-close': '', 'perm-reopen': '' };
+const EMPTY: Fields = { 'clerk-limit': '', pot: '', cap: '', 'proof-threshold': '', 'note-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', 'grace-days': '', 'entry-date': '', parent: '', 'perm-open': '', 'perm-settle': '', 'perm-void': '', 'perm-reassign': '', 'perm-close': '', 'perm-reopen': '' };
 type DatedKey = (typeof DATED_KEYS)[number];
 const isDated = (k: Key): k is DatedKey => (DATED_KEYS as readonly string[]).includes(k);
 /** A from-date the form accepts: blank (the sheet's today) or a date YYYY-MM-DD. */
 const FROM = /^(\d{4}-\d{2}-\d{2})?$/;
 const NO_FROM: Record<DatedKey, string> = { 'clerk-limit': '', cap: '', 'proof-threshold': '', 'note-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'late-pct': '' };
-const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, pot: POT, cap: CAP, 'proof-threshold': PROOF_THRESHOLD, 'note-threshold': NOTE_THRESHOLD, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'grace-A': GRADE_TERMS, 'grace-B': GRADE_TERMS, 'grace-C': GRADE_TERMS, 'proof-threshold-A': PROOF_THRESHOLD, 'proof-threshold-B': PROOF_THRESHOLD, 'proof-threshold-C': PROOF_THRESHOLD, 'late-pct': LATE_PCT, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM, 'grace-days': GRACE_DAYS, 'entry-date': ENTRY_DATE, 'perm-open': PERM, 'perm-settle': PERM, 'perm-void': PERM, 'perm-reassign': PERM, 'perm-close': PERM, 'perm-reopen': PERM };
+const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, pot: POT, cap: CAP, 'proof-threshold': PROOF_THRESHOLD, 'note-threshold': NOTE_THRESHOLD, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'grace-A': GRADE_TERMS, 'grace-B': GRADE_TERMS, 'grace-C': GRADE_TERMS, 'proof-threshold-A': PROOF_THRESHOLD, 'proof-threshold-B': PROOF_THRESHOLD, 'proof-threshold-C': PROOF_THRESHOLD, 'late-pct': LATE_PCT, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM, 'grace-days': GRACE_DAYS, 'entry-date': ENTRY_DATE, parent: PARENT, 'perm-open': PERM, 'perm-settle': PERM, 'perm-void': PERM, 'perm-reassign': PERM, 'perm-close': PERM, 'perm-reopen': PERM };
 const DEFAULTS: Record<Key, string | null> = {
   'clerk-limit': null,
   pot: null,
@@ -67,6 +69,7 @@ const DEFAULTS: Record<Key, string | null> = {
   'period-numbering-from': null,
   'grace-days': null,
   'entry-date': null,
+  parent: null,
   'perm-open': null,
   'perm-settle': null,
   'perm-void': null,
@@ -106,9 +109,9 @@ function SettingsPanel({ sheet }: { sheet: string }) {
           from: from === '' ? null : from,
         });
       }
-      return saved;
+      return { saved, parent: changes.some(([k]) => k === 'parent') };
     },
-    onSuccess: async (saved) => {
+    onSuccess: async ({ saved, parent }) => {
       setFields(EMPTY);
       setFroms(NO_FROM);
       setTouched(new Set());
@@ -116,6 +119,8 @@ function SettingsPanel({ sheet }: { sheet: string }) {
       // sheet half-loaded just as the new value shows)
       if (saved) qc.setQueryData(settingsKey(sheet), saved);
       else await qc.invalidateQueries({ queryKey: settingsKey(sheet) });
+      // a new parent brings the rates the sheet falls back on
+      if (parent) await qc.invalidateQueries({ queryKey: ratesKey(sheet) });
     },
   });
 
@@ -193,6 +198,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
         {field('period-numbering-from', 'Period numbering from', 'YYYY-MM-DD (blank: off)')}
         {field('grace-days', 'Grace days', 'days (blank: off)')}
         {field('entry-date', 'Entry date', 'YYYY-MM-DD (blank: off, new claims dated today)')}
+        {field('parent', 'Parent sheet', 'sheet id (blank: none)')}
         <fieldset>
           <legend>Permissions (roles, comma separated; blank: open, settle, void and close by clerk and steward, reassign and reopen by steward)</legend>
           {field('perm-open', 'Open', 'clerk,steward')}
@@ -207,7 +213,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
         </button>
         {save.isError && (
           <span data-testid="settings-error" role="alert">
-            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a pot with up to two decimals (blank: none), a cap with up to two decimals (blank: no cap), a proof threshold with up to two decimals (blank: none), a grade's proof threshold with up to two decimals (blank: the sheet's), a note threshold with up to two decimals (blank: none), a floor with up to two decimals, terms as a whole number of days, a grade's terms as a whole number of days (blank: the sheet's terms), a grade's grace as a whole number of days (blank: none), a late percent with up to two decimals, a policy date as YYYY-MM-DD (blank: today), a period-numbering-from date as YYYY-MM-DD (blank: off), grace days as a whole number of days (blank: off), an entry date as YYYY-MM-DD (blank: off), each permission as roles (clerk, steward) separated by commas (blank: the standing rule), and any from-date as YYYY-MM-DD (blank: today).
+            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a pot with up to two decimals (blank: none), a cap with up to two decimals (blank: no cap), a proof threshold with up to two decimals (blank: none), a grade's proof threshold with up to two decimals (blank: the sheet's), a note threshold with up to two decimals (blank: none), a floor with up to two decimals, terms as a whole number of days, a grade's terms as a whole number of days (blank: the sheet's terms), a grade's grace as a whole number of days (blank: none), a late percent with up to two decimals, a policy date as YYYY-MM-DD (blank: today), a period-numbering-from date as YYYY-MM-DD (blank: off), grace days as a whole number of days (blank: off), an entry date as YYYY-MM-DD (blank: off), a parent sheet that has been loaded and is neither this sheet nor one under it (blank: none), each permission as roles (clerk, steward) separated by commas (blank: the standing rule), and any from-date as YYYY-MM-DD (blank: today).
           </span>
         )}
       </form>

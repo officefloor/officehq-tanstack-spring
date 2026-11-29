@@ -20,8 +20,10 @@ public class RateService {
     private final SheetService sheets;
     private final Rollup rollup;
     private final ApplicationEventPublisher events;
+    private final RateChain chain;
 
-    public RateService(RateRepository rates, SheetService sheets, Rollup rollup, ApplicationEventPublisher events) {
+    public RateService(RateRepository rates, SheetService sheets, Rollup rollup, ApplicationEventPublisher events, RateChain chain) {
+        this.chain = chain;
         this.rates = rates;
         this.sheets = sheets;
         this.rollup = rollup;
@@ -35,6 +37,12 @@ public class RateService {
                 .sorted(Comparator.comparing(Rate::getGrade)
                         .thenComparing(Rate::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())))
                 .toList();
+    }
+
+    /** The sheet, then the ancestors whose rates it falls back on, nearest first. */
+    @Transactional(readOnly = true)
+    public List<String> chain(String sheetId) {
+        return chain.chain(sheetId);
     }
 
     /** Set the rate for a grade from a from-date (null: from the beginning) through a

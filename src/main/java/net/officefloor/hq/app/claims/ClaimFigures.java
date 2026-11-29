@@ -5,7 +5,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import net.officefloor.hq.app.people.Person;
-import net.officefloor.hq.app.rates.RateRepository;
+import net.officefloor.hq.app.rates.RateChain;
 import net.officefloor.hq.app.settings.DatedSettings;
 import net.officefloor.hq.app.settings.Setting;
 import net.officefloor.hq.app.settings.SettingRepository;
@@ -17,13 +17,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class ClaimFigures {
 
-    private final RateRepository rates;
+    private final RateChain rates;
     private final SettingRepository settings;
     private final DatedSettings dated;
     private final SheetRepository sheets;
     private final ClaimRepository claims;
 
-    public ClaimFigures(RateRepository rates, SettingRepository settings, DatedSettings dated, SheetRepository sheets,
+    public ClaimFigures(RateChain rates, SettingRepository settings, DatedSettings dated, SheetRepository sheets,
                         ClaimRepository claims) {
         this.rates = rates;
         this.dated = dated;

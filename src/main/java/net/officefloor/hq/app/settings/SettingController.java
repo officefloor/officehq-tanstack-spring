@@ -88,6 +88,7 @@ public class SettingController {
         values.put(Setting.PERIOD_NUMBERING_FROM, service.value(sheet, Setting.PERIOD_NUMBERING_FROM).orElse(null));
         values.put(Setting.GRACE_DAYS, service.value(sheet, Setting.GRACE_DAYS).orElse(null));
         values.put(Setting.ENTRY_DATE, service.value(sheet, Setting.ENTRY_DATE).orElse(null));
+        values.put(Setting.PARENT, service.value(sheet, Setting.PARENT).orElse(null));
         for (String action : Setting.PERM_ACTIONS) {
             values.put(Setting.permOf(action), service.value(sheet, Setting.permOf(action)).orElse(null));
         }
@@ -105,7 +106,7 @@ public class SettingController {
         String user = CurrentUser.require(session);
         if (!Setting.CLERK_LIMIT.equals(key) && !Setting.POT.equals(key) && !Setting.CAP.equals(key) && !Setting.PROOF_THRESHOLD.equals(key) && !Setting.NOTE_THRESHOLD.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
                 && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key)
-                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.ENTRY_DATE.equals(key) && !Setting.isGradeTerms(key) && !Setting.isGradeGrace(key) && !Setting.isGradeProofThreshold(key) && !Setting.isPerm(key)) {
+                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.ENTRY_DATE.equals(key) && !Setting.PARENT.equals(key) && !Setting.isGradeTerms(key) && !Setting.isGradeGrace(key) && !Setting.isGradeProofThreshold(key) && !Setting.isPerm(key)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
         }
         String raw = body.value() == null ? "" : body.value().trim();
@@ -118,6 +119,12 @@ public class SettingController {
             } catch (DateTimeParseException e) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a from-date is a date");
             }
+        }
+        // the parent is a sheet id (one that has been loaded, not this sheet nor one under it), or blank (none)
+        if (Setting.PARENT.equals(key)) {
+            if (!raw.isEmpty() && !raw.matches(ID)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a sheet id");
+            service.setParent(sheet, user, raw.isEmpty() ? null : raw);
+            return settings(sheet, session);
         }
         // the terms are always a whole number of days
         if (Setting.TERMS.equals(key)) {
