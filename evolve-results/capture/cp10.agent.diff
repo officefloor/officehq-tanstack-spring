@@ -1,0 +1,197 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 462aa786..730d151d 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -7,7 +7,7 @@ import { HttpError } from '../../api/http';
+ import { type Claim, type ClaimAction, claimed, useClaimAction, useClaims } from './claims';
+ import { ClaimForm } from './ClaimForm';
+ 
+-/** A claim's row: its fields, its due, its status and the buttons that change it. */
++/** A claim's row: its fields, its due (fixed once settled, else live at the grade's rate), its status and the buttons that change it. */
+ function ClaimRow({
+   sheet,
+   claim: c,
+@@ -34,7 +34,7 @@ function ClaimRow({
+       <td data-testid="claim-date">{c.date}</td>
+       <td data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</td>
+       <td>
+-        Due <span data-testid="claim-due">{due(c.amount, pct)}</span>
++        Due <span data-testid="claim-due">{c.settledDue ?? due(c.amount, pct)}</span>
+       </td>
+       <td data-testid="claim-number">{c.number ?? ''}</td>
+       <td data-testid="claim-status">{c.status}</td>
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 9e985156..bc9eb22a 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -10,7 +10,9 @@ export type ClaimAction = 'open' | 'settle' | 'void';
+ /** A claim: its amount with two decimals ("10.00"), its date (YYYY-MM-DD), its note and its status. */
+ export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;
+   /** The sheet's number given when opened; null for a draft or a voided claim. */
+-  number: number | null };
++  number: number | null;
++  /** The due fixed when settled (two decimals); null while it is live (not settled, or no rate then). */
++  settledDue: string | null };
+ export type ClaimFields = { amount: string; date: string; note: string };
+ 
+ /** An amount as entered: a number 0.00 or more, with up to two decimals. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 7b397def..cafba1c2 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -43,6 +43,10 @@ public class Claim {
+     @Column(name = "claim_number")
+     private Long number;
+ 
++    /** The due fixed when settled; null while not settled or when the grade had no rate then. */
++    @Column(name = "settled_due", precision = 19, scale = 2)
++    private BigDecimal settledDue;
++
+     protected Claim() {
+     }
+ 
+@@ -94,6 +98,14 @@ public class Claim {
+         this.number = number;
+     }
+ 
++    public BigDecimal getSettledDue() {
++        return settledDue;
++    }
++
++    public void setSettledDue(BigDecimal settledDue) {
++        this.settledDue = settledDue;
++    }
++
+     /** Move to the given status; refused when the current status does not allow it. */
+     public void changeStatus(ClaimStatus next) {
+         if (!status.canBecome(next)) {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index e7ca537b..8a934b12 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -59,13 +59,15 @@ public class ClaimController {
+     public record StatusRequest(@NotBlank @Size(max = 200) String user) {
+     }
+ 
+-    /** A claim, its amount with two decimals, its date as YYYY-MM-DD, its status and its number (null when none). */
++    /** A claim, its amount with two decimals, its date as YYYY-MM-DD, its status, its number (null when none)
++     *  and its due fixed when settled (null when not fixed: the due is live). */
+     public record ClaimView(Long id, Long personId, String amount, String date, String note, String status,
+-            Long number) {
++            Long number, String settledDue) {
+         static ClaimView of(Claim claim) {
+             return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
+                     claim.getDate().toString(), claim.getNote(), claim.getStatus().name(),
+-                    claim.getNumber());
++                    claim.getNumber(),
++                    claim.getSettledDue() == null ? null : claim.getSettledDue().setScale(2).toPlainString());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index b048a722..116ef52e 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -1,12 +1,16 @@
+ package net.officefloor.hq.app.claim;
+ 
+ import java.math.BigDecimal;
++import java.math.RoundingMode;
+ import java.time.LocalDate;
++import java.util.ArrayList;
+ import java.util.List;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonNotFoundException;
+ import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.rate.Rate;
++import net.officefloor.hq.app.rate.RateRepository;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -16,12 +20,15 @@ public class ClaimService {
+ 
+     private final ClaimRepository claims;
+     private final PersonRepository people;
++    private final RateRepository rates;
+     private final SheetService sheets;
+     private final Audit audit;
+ 
+-    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit) {
++    public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates,
++            SheetService sheets, Audit audit) {
+         this.claims = claims;
+         this.people = people;
++        this.rates = rates;
+         this.sheets = sheets;
+         this.audit = audit;
+     }
+@@ -73,16 +80,26 @@ public class ClaimService {
+         } else if (next == ClaimStatus.VOID) {
+             claim.setNumber(null);
+         }
+-        claims.flush();
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
++        if (next == ClaimStatus.SETTLED) {
++            claim.setSettledDue(rates.findById(new Rate.Key(sheetId, person.getGrade()))
++                    .map(rate -> due(claim.getAmount(), rate.getPct()))
++                    .orElse(null));
++        }
++        claims.flush();
+         String event = switch (next) {
+             case OPEN -> "CLAIM_OPENED";
+             case SETTLED -> "CLAIM_SETTLED";
+             case VOID -> "CLAIM_VOIDED";
+             case DRAFT -> throw new IllegalStateException();
+         };
+-        auditClaim(event, user, person, claim, number);
++        if (next == ClaimStatus.SETTLED) {
++            String due = claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString();
++            auditClaim(event, user, person, claim, number, "due=" + due);
++        } else {
++            auditClaim(event, user, person, claim, number);
++        }
+         return claim;
+     }
+ 
+@@ -91,14 +108,21 @@ public class ClaimService {
+     }
+ 
+     /** Records a claim change: the person's name, the amount with two decimals, the date and its number if any. */
+-    private void auditClaim(String event, String user, Person person, Claim claim, Long number) {
+-        String person_ = "person=" + person.getName();
+-        String amount = "amount=" + claim.getAmount().setScale(2).toPlainString();
+-        String date = "date=" + claim.getDate();
+-        if (number == null) {
+-            audit.change(event, claim.getSheetId(), user, person_, amount, date);
+-        } else {
+-            audit.change(event, claim.getSheetId(), user, person_, amount, date, "number=" + number);
++    private void auditClaim(String event, String user, Person person, Claim claim, Long number,
++            String... extra) {
++        List<String> fields = new ArrayList<>();
++        fields.add("person=" + person.getName());
++        fields.add("amount=" + claim.getAmount().setScale(2).toPlainString());
++        fields.add("date=" + claim.getDate());
++        if (number != null) {
++            fields.add("number=" + number);
+         }
++        fields.addAll(List.of(extra));
++        audit.change(event, claim.getSheetId(), user, fields.toArray(String[]::new));
++    }
++
++    /** An amount times a percent rate, divided by 100, rounded half up to two decimals. */
++    private static BigDecimal due(BigDecimal amount, BigDecimal pct) {
++        return amount.multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_UP);
+     }
+ }
+diff --git a/src/main/resources/db/migration/V9__claim_settled_due.sql b/src/main/resources/db/migration/V9__claim_settled_due.sql
+new file mode 100644
+index 00000000..15cf3960
+--- /dev/null
++++ b/src/main/resources/db/migration/V9__claim_settled_due.sql
+@@ -0,0 +1,4 @@
++-- A claim's due fixed when it is settled: its amount at its person's grade rate at that moment,
++-- rounded half up to two decimals. Null while not settled, or when the grade had no rate then
++-- (the due stays live, n/a until the grade has a rate).
++ALTER TABLE claim ADD COLUMN settled_due DECIMAL(19, 2);
