@@ -1,0 +1,64 @@
+{
+  "checkpoint": 210,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp210_score-bands",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has score thresholds (settings, whole numbers, not dated; SETTING_CHANGED key=score-mid\nand key=score-high). While both are set, each person shows a band: HIGH when the score is at or\nabove the high threshold, MID when at or above the mid one, else LOW; nothing while either is\nblank.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has score thresholds (settings, whole numbers, not dated; SETTING_CHANGED key=score-mid\nand key=score-high). While both are set, each person shows a band: HIGH when the score is at or\nabove the high threshold, MID when at or above the mid one, else LOW; nothing while either is\nblank.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "e9e516885912579bfc4a9612e2fcd2b16071f96c",
+  "reset_sha": "",
+  "preagent_sha": "09f9cd7c296e5329c7d9788256d954c7d4f2c846",
+  "prev_sha": "09f9cd7c296e5329c7d9788256d954c7d4f2c846",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5583978,
+    "input_tokens": 24,
+    "output_tokens": 4715,
+    "cache_read_tokens": 424369,
+    "cache_creation_tokens": 47391,
+    "num_turns": 12,
+    "duration_ms": 268021,
+    "duration_api_ms": 44007,
+    "model": "claude-opus-5-5",
+    "session_id": "1175627d-2f1d-4258-bc07-e26fbf140d74",
+    "stop_reason": "success",
+    "result_text": "Score bands are in: `bin/e2e` builds and runs the test, and all 4 tests pass.\n\n**Server** (`Setting.java`, `SettingController.java`)\n- Added two new settings, `score-mid` and `score-high`. They are not dated.\n- Each accepts a whole number or blank. I allowed negative numbers because a score can go below zero (the test shows `-5`).\n- Anything else, or a from-date, is refused with the usual settings error.\n- Saving goes through the normal settings path, so it writes `SETTING_CHANGED \u2026 key=score-mid value=\u2026` (or `key=score-high`) to the audit file. No database change was needed, because these settings use the same storage as the existing ones.\n\n**Front end**\n- `settings.ts` / `settings.slot.tsx`: the settings form has two new fields with the usual `setting-score-mid` / `setting-score-high` test ids, including the `-current` value shown next to each.\n- `features/rates/score.slot.tsx`: a new **Band** column sits next to Score, with the test id `person-band`. It shows HIGH when the score is at or above the high threshold, MID when at or above the mid one, and LOW otherwise. It stays empty while either threshold is blank.\n\nThe band is worked out in the browser from the person's score; it isn't stored. If mid is set higher than high, a score that reaches the high threshold still shows HIGH, because the high check comes first.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5583978,
+        "num_turns": 12,
+        "duration_ms": 268021,
+        "duration_api_ms": 44007,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp210.agent.jsonl",
+  "agent_diff_file": "cp210.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
