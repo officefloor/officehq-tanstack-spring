@@ -1,0 +1,182 @@
+diff --git a/src/main/frontend/features/audit/audit.slot.tsx b/src/main/frontend/features/audit/audit.slot.tsx
+new file mode 100644
+index 00000000..ad22cfc9
+--- /dev/null
++++ b/src/main/frontend/features/audit/audit.slot.tsx
+@@ -0,0 +1,54 @@
++import { useState } from 'react';
++import { useMutation } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++import { HomePage } from '../../slots/defs/homePage';
++
++// The audit viewer: the sheet's audit lines exactly as the file holds them, newest first, read when Show is pressed.
++// A name in the filter lists only the lines about that person (name= or person= that name, as names are compared).
++// It reads the file; it records nothing.
++function AuditViewer({ sheet }: { sheet: string }) {
++  const [filter, setFilter] = useState('');
++  const show = useMutation({
++    mutationFn: (name: string) =>
++      getJson<string[]>(`/api/sheets/${encodeURIComponent(sheet)}/audit?name=${encodeURIComponent(name)}`),
++  });
++
++  return (
++    <section data-testid="audit-viewer">
++      <h2>Audit</h2>
++      <form
++        onSubmit={(e) => {
++          e.preventDefault();
++          show.reset();
++          show.mutate(filter);
++        }}
++      >
++        <input
++          data-testid="audit-filter"
++          placeholder="Person name (blank for all)"
++          value={filter}
++          onChange={(e) => setFilter(e.target.value)}
++        />{' '}
++        <button type="submit" data-testid="audit-show" disabled={show.isPending}>
++          Show
++        </button>
++        {show.isError && (
++          <span data-testid="audit-error" role="alert">
++            {' '}The audit could not be read.
++          </span>
++        )}
++      </form>
++      {show.isSuccess && (
++        <ol data-testid="audit-lines">
++          {show.data.map((line, i) => (
++            <li key={i} data-testid="audit-line">
++              <code>{line}</code>
++            </li>
++          ))}
++        </ol>
++      )}
++    </section>
++  );
++}
++
++export const contribution = HomePage.fill({ order: 50, Component: AuditViewer });
+diff --git a/src/main/java/net/officefloor/hq/app/Audit.java b/src/main/java/net/officefloor/hq/app/Audit.java
+index b6167ede..1db61233 100644
+--- a/src/main/java/net/officefloor/hq/app/Audit.java
++++ b/src/main/java/net/officefloor/hq/app/Audit.java
+@@ -41,6 +41,18 @@ public class Audit {
+         }
+     }
+ 
++    /** Every record the file holds now, in the order written (empty when there is no file yet). */
++    public synchronized java.util.List<String> lines() {
++        try {
++            if (!Files.exists(file)) {
++                return java.util.List.of();
++            }
++            return Files.readAllLines(file, StandardCharsets.UTF_8).stream().filter(l -> !l.isEmpty()).toList();
++        } catch (IOException e) {
++            throw new UncheckedIOException(e);
++        }
++    }
++
+     /** Remove the audit file. */
+     public synchronized void clear() {
+         try {
+diff --git a/src/main/java/net/officefloor/hq/app/audit/AuditController.java b/src/main/java/net/officefloor/hq/app/audit/AuditController.java
+new file mode 100644
+index 00000000..6e911435
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/audit/AuditController.java
+@@ -0,0 +1,33 @@
++package net.officefloor.hq.app.audit;
++
++import jakarta.servlet.http.HttpSession;
++import jakarta.validation.constraints.Pattern;
++import java.util.List;
++import net.officefloor.hq.app.session.CurrentUser;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++
++/** The audit viewer: the sheet's audit lines as the file holds them, newest first, optionally about one person. */
++@RestController
++@RequestMapping("/api/sheets/{sheet}/audit")
++public class AuditController {
++
++    private static final String ID = "[A-Za-z0-9._-]{1,200}";
++
++    private final AuditViewService service;
++
++    public AuditController(AuditViewService service) {
++        this.service = service;
++    }
++
++    @GetMapping
++    public List<String> lines(@PathVariable @Pattern(regexp = ID) String sheet,
++                              @RequestParam(name = "name", required = false, defaultValue = "") String name,
++                              HttpSession session) {
++        CurrentUser.require(session);
++        return service.lines(sheet, name);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java b/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java
+new file mode 100644
+index 00000000..52e5736e
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java
+@@ -0,0 +1,54 @@
++package net.officefloor.hq.app.audit;
++
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Locale;
++import java.util.regex.Pattern;
++import net.officefloor.hq.app.Audit;
++import org.springframework.stereotype.Service;
++
++/**
++ * The audit viewer: reads the sheet's lines back from the audit file exactly as it holds them, newest first. It keeps no
++ * record of its own.
++ */
++@Service
++public class AuditViewService {
++
++    /** Where a field starts: a space, then a key and '='. */
++    private static final Pattern FIELD = Pattern.compile(" (?=[A-Za-z][A-Za-z0-9_-]*=)");
++
++    private final Audit audit;
++
++    public AuditViewService(Audit audit) {
++        this.audit = audit;
++    }
++
++    /**
++     * The sheet's lines, newest first. With a name (blank means none), only the lines about that person: those carrying
++     * {@code name=} or {@code person=} that name, compared as names are (case and surrounding spaces ignored).
++     */
++    public List<String> lines(String sheetId, String name) {
++        String wanted = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
++        List<String> out = new ArrayList<>();
++        for (String line : audit.lines()) {
++            String[] fields = FIELD.split(line);
++            if (fields.length < 2 || !fields[1].equals("sheet=" + sheetId)) continue;
++            if (!wanted.isEmpty() && !isAbout(fields, wanted)) continue;
++            out.add(line);
++        }
++        java.util.Collections.reverse(out);
++        return out;
++    }
++
++    private static boolean isAbout(String[] fields, String wanted) {
++        for (int i = 2; i < fields.length; i++) {
++            String f = fields[i];
++            String value;
++            if (f.startsWith("name=")) value = f.substring(5);
++            else if (f.startsWith("person=")) value = f.substring(7);
++            else continue;
++            if (value.trim().toLowerCase(Locale.ROOT).equals(wanted)) return true;
++        }
++        return false;
++    }
++}
