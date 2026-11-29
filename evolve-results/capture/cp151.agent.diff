@@ -1,0 +1,331 @@
+diff --git a/src/main/frontend/features/aging/aging.slot.tsx b/src/main/frontend/features/aging/aging.slot.tsx
+index 2d81780f..e53aae25 100644
+--- a/src/main/frontend/features/aging/aging.slot.tsx
++++ b/src/main/frontend/features/aging/aging.slot.tsx
+@@ -19,11 +19,11 @@ export type Aged = { upTo30: bigint; upTo60: bigint; over60: bigint };
+ /** A person's OPEN and PENDING claims that count, their dues in hundredths (late charges included; an n/a due adds
+  *  nothing) split by the claim's age on the sheet's today: 0–30 days (a claim dated after today included), 31–60, 61+. */
+ export function personAged(person: Person, claims: Claim[], rates: Rate[] | undefined, floor: OnDate, terms: number,
+-                           today: string | undefined, latePct: OnDate, policyDate?: string, grace?: Grace): Aged {
++                           today: string | undefined, latePct: OnDate, policyDate?: string, grace?: Grace, rounding?: OnDate): Aged {
+   const aged: Aged = { upTo30: 0n, upTo60: 0n, over60: 0n };
+   if (today === undefined) return aged;
+   const held = heldOf(person);
+-  const late = { pct: latePct, terms, today, policyDate, grace };
++  const late = { pct: latePct, terms, today, policyDate, grace, rounding };
+   for (const c of claims) {
+     if (c.personId !== person.id || !isOpen(c) || !counts(c, held)) continue;
+     const due = claimDue(c, gradesOf(person), rates, floor, late) ?? 0n;
+@@ -55,7 +55,7 @@ function PersonAged({ sheet, personId }: { sheet: string; personId: number }) {
+   const today = useSheetToday(sheet);
+   const late = useLate(sheet);
+   const a = person
+-    ? personAged(person, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace)
++    ? personAged(person, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding)
+     : { upTo30: 0n, upTo60: 0n, over60: 0n };
+   return (
+     <>
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+index ceece5c6..bc00fa9f 100644
+--- a/src/main/frontend/features/header/header.slot.tsx
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -26,11 +26,11 @@ export function useSheetFigures(sheet: string) {
+   const cap = useCap(sheet);
+   const terms = useTerms(sheet);
+   const due = sheetDue(people, claims, rates, today, floor, late, cap);
+-  const overdue = sheetOverdue(people, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace);
++  const overdue = sheetOverdue(people, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding);
+   const user = useSession().data?.user ?? null;
+   const me = user === null ? undefined : findByNameOrAlias(people, user);
+   const myDue = me && personDue(me, claims, rates, today, floor, late, cap);
+-  const myOverdue = me && personOverdue(me, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace).total;
++  const myOverdue = me && personOverdue(me, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding).total;
+   const loaded = !!peopleQ.data && !!claimsQ.data && !!rates && !!settingsQ.data && today !== undefined;
+   return { people, claims, due, overdue, me, myDue, myOverdue, loaded };
+ }
+diff --git a/src/main/frontend/features/overdue/overdue.slot.tsx b/src/main/frontend/features/overdue/overdue.slot.tsx
+index d6911d55..02d0ee60 100644
+--- a/src/main/frontend/features/overdue/overdue.slot.tsx
++++ b/src/main/frontend/features/overdue/overdue.slot.tsx
+@@ -41,7 +41,7 @@ function PersonOverdue({ sheet, personId }: { sheet: string; personId: number })
+   const terms = useTerms(sheet);
+   const today = useSheetToday(sheet);
+   const late = useLate(sheet);
+-  const o = person ? personOverdue(person, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace) : { count: 0, total: 0n };
++  const o = person ? personOverdue(person, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding) : { count: 0, total: 0n };
+   return (
+     <>
+       <td data-testid="person-overdue-count">{o.count}</td>
+@@ -59,7 +59,7 @@ function OverdueTotals({ sheet }: { sheet: string }) {
+   const terms = useTerms(sheet);
+   const today = useSheetToday(sheet);
+   const late = useLate(sheet);
+-  const { count, total } = sheetOverdue(people, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace);
++  const { count, total } = sheetOverdue(people, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding);
+   return (
+     <p>
+       Overdue: <strong data-testid="rollup-overdue-count">{count}</strong>, overdue total:{' '}
+diff --git a/src/main/frontend/features/overdue/overdue.ts b/src/main/frontend/features/overdue/overdue.ts
+index 465259c7..8599edeb 100644
+--- a/src/main/frontend/features/overdue/overdue.ts
++++ b/src/main/frontend/features/overdue/overdue.ts
+@@ -26,9 +26,9 @@ export function isOverdueOf(claim: Claim, person: Person | undefined, terms: num
+ /** A person's overdue claims that count (an OPEN claim of a person on hold does not), their number and the sum of
+  *  their dues in hundredths (rounded by the sheet's policy date, as each claim's due is), late charges included (an n/a due adds nothing). */
+ export function personOverdue(person: Person, claims: Claim[], rates: Rate[] | undefined, floor: OnDate, terms: number,
+-                              today: string | undefined, latePct: OnDate, policyDate?: string, grace?: Grace): { count: number; total: bigint } {
++                              today: string | undefined, latePct: OnDate, policyDate?: string, grace?: Grace, rounding?: OnDate): { count: number; total: bigint } {
+   const held = heldOf(person);
+-  const late = { pct: latePct, terms, today, policyDate, grace };
++  const late = { pct: latePct, terms, today, policyDate, grace, rounding };
+   const overdue = claims.filter((c) => c.personId === person.id && counts(c, held) && isOverdueOf(c, person, terms, today, grace));
+   return {
+     count: overdue.length,
+@@ -39,11 +39,11 @@ export function personOverdue(person: Person, claims: Claim[], rates: Rate[] | u
+ /** The sheet's overdue count and overdue-total: everyone's added up, the total trimmed of the single highest and
+  *  lowest person's overdue-total when there are three or more people ({@link trimmedSum}). */
+ export function sheetOverdue(people: Person[], claims: Claim[], rates: Rate[] | undefined, floor: OnDate, terms: number,
+-                             today: string | undefined, latePct: OnDate, policyDate?: string, grace?: Grace): { count: number; total: bigint } {
++                             today: string | undefined, latePct: OnDate, policyDate?: string, grace?: Grace, rounding?: OnDate): { count: number; total: bigint } {
+   let count = 0;
+   const totals: bigint[] = [];
+   for (const p of people) {
+-    const o = personOverdue(p, claims, rates, floor, terms, today, latePct, policyDate, grace);
++    const o = personOverdue(p, claims, rates, floor, terms, today, latePct, policyDate, grace, rounding);
+     count += o.count;
+     totals.push(o.total);
+   }
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index 2bacf244..d930fd91 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -94,7 +94,7 @@ export function keepsFigure(claim: { settledDue: string | null; stated: boolean;
+ /** What a claim's live figures are worked from: the sheet's late percent (two decimals), its terms (days) and its today
+  *  (for the late charge), and its policy date (the sheet's today when blank): a claim whose rounding date is before it
+  *  rounds half up, otherwise half to even. */
+-export type Late = { pct: OnDate; terms: number; today: string | undefined; policyDate?: string; grace?: Grace };
++export type Late = { pct: OnDate; terms: number; today: string | undefined; policyDate?: string; grace?: Grace; rounding?: OnDate };
+ 
+ /** A grade's grace in days in force on a date (0: none): a claim is late only once its due-by plus the grace of its
+  *  person's grade in force on its date is before the sheet's today. */
+@@ -109,12 +109,18 @@ export function graceDays(claim: { date: string }, grade: GradeOn | undefined, g
+ /** A dated setting's value (e.g. the floor, the late percent) in force on a date (YYYY-MM-DD). */
+ export type OnDate = (date: string) => string;
+ 
+-/** Whether a claim's live figures round half up: its rounding date (its own date, or for a correction the date of the
++/** Whether a claim's live figures round half up: the rounding mode in force on its rounding date is half-up; with
++ *  none in force, its rounding date (its own date, or for a correction the date of the
+  *  claim it corrects) is before the sheet's policy date. */
+ export function roundsHalfUp(claim: { date: string; roundDate?: string }, late: Late | undefined): boolean {
++  const on = claim.roundDate ?? claim.date;
++  // a rounding mode in force on the rounding date decides, in place of the policy date
++  const mode = late?.rounding?.(on);
++  if (mode === 'half-up') return true;
++  if (mode === 'half-even') return false;
+   const policy = late?.policyDate ?? late?.today;
+   if (policy === undefined) return false;
+-  return (claim.roundDate ?? claim.date) < policy;
++  return on < policy;
+ }
+ 
+ /** Whole days from one date (YYYY-MM-DD) to another, worked in UTC so no time zone shifts it. */
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index bff1bd12..c4b0252d 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -15,6 +15,7 @@ import {
+   DEFAULT_FISCAL_START_MONTH,
+   ENTRY_DATE,
+   PARENT,
++  ROUNDING,
+   DEFAULT_TERMS,
+   FLOOR,
+   LIMIT,
+@@ -43,13 +44,13 @@ import {
+ 
+ type Key = (typeof SETTING_KEYS)[number];
+ type Fields = Record<Key, string>;
+-const EMPTY: Fields = { 'clerk-limit': '', pot: '', cap: '', 'alert-threshold': '', 'proof-threshold': '', 'note-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', 'grace-days': '', 'entry-date': '', 'fiscal-start-month': '', parent: '', 'perm-open': '', 'perm-settle': '', 'perm-void': '', 'perm-reassign': '', 'perm-close': '', 'perm-reopen': '' };
++const EMPTY: Fields = { 'clerk-limit': '', pot: '', cap: '', 'alert-threshold': '', 'proof-threshold': '', 'note-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'late-pct': '', rounding: '', 'policy-date': '', 'period-numbering-from': '', 'grace-days': '', 'entry-date': '', 'fiscal-start-month': '', parent: '', 'perm-open': '', 'perm-settle': '', 'perm-void': '', 'perm-reassign': '', 'perm-close': '', 'perm-reopen': '' };
+ type DatedKey = (typeof DATED_KEYS)[number];
+ const isDated = (k: Key): k is DatedKey => (DATED_KEYS as readonly string[]).includes(k);
+ /** A from-date the form accepts: blank (the sheet's today) or a date YYYY-MM-DD. */
+ const FROM = /^(\d{4}-\d{2}-\d{2})?$/;
+-const NO_FROM: Record<DatedKey, string> = { 'clerk-limit': '', cap: '', 'proof-threshold': '', 'note-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'late-pct': '' };
+-const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, pot: POT, cap: CAP, 'alert-threshold': ALERT_THRESHOLD, 'proof-threshold': PROOF_THRESHOLD, 'note-threshold': NOTE_THRESHOLD, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'grace-A': GRADE_TERMS, 'grace-B': GRADE_TERMS, 'grace-C': GRADE_TERMS, 'proof-threshold-A': PROOF_THRESHOLD, 'proof-threshold-B': PROOF_THRESHOLD, 'proof-threshold-C': PROOF_THRESHOLD, 'late-pct': LATE_PCT, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM, 'grace-days': GRACE_DAYS, 'entry-date': ENTRY_DATE, 'fiscal-start-month': FISCAL_START_MONTH, parent: PARENT, 'perm-open': PERM, 'perm-settle': PERM, 'perm-void': PERM, 'perm-reassign': PERM, 'perm-close': PERM, 'perm-reopen': PERM };
++const NO_FROM: Record<DatedKey, string> = { 'clerk-limit': '', cap: '', 'proof-threshold': '', 'note-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'late-pct': '', rounding: '' };
++const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, pot: POT, cap: CAP, 'alert-threshold': ALERT_THRESHOLD, 'proof-threshold': PROOF_THRESHOLD, 'note-threshold': NOTE_THRESHOLD, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'grace-A': GRADE_TERMS, 'grace-B': GRADE_TERMS, 'grace-C': GRADE_TERMS, 'proof-threshold-A': PROOF_THRESHOLD, 'proof-threshold-B': PROOF_THRESHOLD, 'proof-threshold-C': PROOF_THRESHOLD, 'late-pct': LATE_PCT, rounding: ROUNDING, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM, 'grace-days': GRACE_DAYS, 'entry-date': ENTRY_DATE, 'fiscal-start-month': FISCAL_START_MONTH, parent: PARENT, 'perm-open': PERM, 'perm-settle': PERM, 'perm-void': PERM, 'perm-reassign': PERM, 'perm-close': PERM, 'perm-reopen': PERM };
+ const DEFAULTS: Record<Key, string | null> = {
+   'clerk-limit': null,
+   pot: null,
+@@ -69,6 +70,7 @@ const DEFAULTS: Record<Key, string | null> = {
+   'proof-threshold-B': null,
+   'proof-threshold-C': null,
+   'late-pct': DEFAULT_LATE_PCT,
++  rounding: null,
+   'policy-date': null,
+   'period-numbering-from': null,
+   'grace-days': null,
+@@ -200,6 +202,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
+         {field('grace-B', 'Grace grade B (days)', 'blank: none')}
+         {field('grace-C', 'Grace grade C (days)', 'blank: none')}
+         {field('late-pct', 'Late percent', '0.00')}
++        {field('rounding', 'Rounding mode', 'half-up or half-even (blank: by the policy date)')}
+         {field('policy-date', 'Policy date', 'YYYY-MM-DD (blank: today)')}
+         {field('period-numbering-from', 'Period numbering from', 'YYYY-MM-DD (blank: off)')}
+         {field('grace-days', 'Grace days', 'days (blank: off)')}
+@@ -220,7 +223,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
+         </button>
+         {save.isError && (
+           <span data-testid="settings-error" role="alert">
+-            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a pot with up to two decimals (blank: none), a cap with up to two decimals (blank: no cap), an alert threshold with up to two decimals (blank: off), a proof threshold with up to two decimals (blank: none), a grade's proof threshold with up to two decimals (blank: the sheet's), a note threshold with up to two decimals (blank: none), a floor with up to two decimals, terms as a whole number of days, a grade's terms as a whole number of days (blank: the sheet's terms), a grade's grace as a whole number of days (blank: none), a late percent with up to two decimals, a policy date as YYYY-MM-DD (blank: today), a period-numbering-from date as YYYY-MM-DD (blank: off), grace days as a whole number of days (blank: off), an entry date as YYYY-MM-DD (blank: off), a fiscal year start month from 1 to 12, a parent sheet that has been loaded and is neither this sheet nor one under it (blank: none), each permission as roles (clerk, steward) separated by commas (blank: the standing rule), and any from-date as YYYY-MM-DD (blank: today).
++            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a pot with up to two decimals (blank: none), a cap with up to two decimals (blank: no cap), an alert threshold with up to two decimals (blank: off), a proof threshold with up to two decimals (blank: none), a grade's proof threshold with up to two decimals (blank: the sheet's), a note threshold with up to two decimals (blank: none), a floor with up to two decimals, terms as a whole number of days, a grade's terms as a whole number of days (blank: the sheet's terms), a grade's grace as a whole number of days (blank: none), a late percent with up to two decimals, a rounding mode as half-up or half-even (blank: by the policy date), a policy date as YYYY-MM-DD (blank: today), a period-numbering-from date as YYYY-MM-DD (blank: off), grace days as a whole number of days (blank: off), an entry date as YYYY-MM-DD (blank: off), a fiscal year start month from 1 to 12, a parent sheet that has been loaded and is neither this sheet nor one under it (blank: none), each permission as roles (clerk, steward) separated by commas (blank: the standing rule), and any from-date as YYYY-MM-DD (blank: today).
+           </span>
+         )}
+       </form>
+diff --git a/src/main/frontend/features/settings/settings.ts b/src/main/frontend/features/settings/settings.ts
+index b5968f98..8c4606e6 100644
+--- a/src/main/frontend/features/settings/settings.ts
++++ b/src/main/frontend/features/settings/settings.ts
+@@ -13,7 +13,7 @@ export type DatedValue = { from: string; value: string | null };
+ export type Settings = { values: Record<string, string | null>; dated?: Record<string, DatedValue[]> };
+ 
+ /** The settings that carry a figure, and so are saved from a from-date. */
+-export const DATED_KEYS = ['clerk-limit', 'cap', 'proof-threshold', 'note-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct'] as const;
++export const DATED_KEYS = ['clerk-limit', 'cap', 'proof-threshold', 'note-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct', 'rounding'] as const;
+ 
+ /** A dated setting's value in force on a date: the one recorded with the latest from-date on or before it; before every
+  *  from-date (or when blank) `start`, the sheet's starting value. */
+@@ -31,7 +31,7 @@ export type RoleRow = { user: string; role: string };
+ /** The permission matrix: for each action, the roles that may take it (blank: the standing rule). */
+ export const PERM_KEYS = ['perm-open', 'perm-settle', 'perm-void', 'perm-reassign', 'perm-close', 'perm-reopen'] as const;
+ 
+-export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct', 'policy-date', 'period-numbering-from', 'grace-days', 'entry-date', 'fiscal-start-month', 'parent', ...PERM_KEYS] as const;
++export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct', 'rounding', 'policy-date', 'period-numbering-from', 'grace-days', 'entry-date', 'fiscal-start-month', 'parent', ...PERM_KEYS] as const;
+ 
+ /** A permission the form accepts: blank (the standing rule) or a comma separated list of roles. */
+ export const PERM = /^(\s*(clerk|steward)\s*(,\s*(clerk|steward)\s*)*)?$/;
+@@ -125,6 +125,9 @@ export const GRADE_TERMS = /^(\d{1,4})?$/;
+ /** A late percent the form accepts: a percent with up to two decimals. */
+ export const LATE_PCT = /^\d{1,5}(\.\d{1,2})?$/;
+ 
++/** A rounding mode the form accepts: blank (none: the policy date decides), half-up or half-even. */
++export const ROUNDING = /^(half-up|half-even)?$/;
++
+ /** A policy date the form accepts: blank (the sheet's today) or a date YYYY-MM-DD. */
+ export const POLICY_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
+ 
+@@ -166,5 +169,7 @@ export function useLate(sheet: string): Late {
+   const policyDate = settings?.['policy-date'] || today;
+   // a grade's grace in force on a date (blank or never set: none)
+   const grace = (grade: Grade, date: string) => Number(valueOn(data, `grace-${grade}`, date, '0'));
+-  return { pct, terms: useTerms(sheet), today, policyDate, grace };
++  // the rounding mode in force on a date (blank or never set: none, the policy date decides)
++  const rounding = (date: string) => valueOn(data, 'rounding', date, '');
++  return { pct, terms: useTerms(sheet), today, policyDate, grace, rounding };
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java b/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java
+index 47cc198d..654a5f37 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java
+@@ -79,14 +79,18 @@ public class ClaimFigures {
+         return book.dateOfClaimNumbered(claim.getCorrects()).orElse(claim.getDate());
+     }
+ 
+-    /** How the claim's live figures round: half up when its {@link #roundDate rounding date} is before the sheet's
+-     *  policy date, otherwise half to even. */
++    /** How the claim's live figures round: by the rounding mode in force on its {@link #roundDate rounding date} when
++     *  one is; otherwise half up when that date is before the sheet's policy date, else half to even. */
+     public RoundingMode rounding(String sheetId, Claim claim) {
+         return rounding(live(sheetId), claim);
+     }
+ 
+     static RoundingMode rounding(Book book, Claim claim) {
+-        return roundDate(book, claim).isBefore(book.policyDate()) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
++        LocalDate on = roundDate(book, claim);
++        java.util.Optional<String> mode = book.dated(Setting.ROUNDING, on);
++        if (mode.isPresent() && Setting.HALF_UP.equals(mode.get())) return RoundingMode.HALF_UP;
++        if (mode.isPresent() && Setting.HALF_EVEN.equals(mode.get())) return RoundingMode.HALF_EVEN;
++        return on.isBefore(book.policyDate()) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
+     }
+ 
+     /** The sheet's late percent in force on a date (a claim's date): charged on an overdue claim's figure for every full
+diff --git a/src/main/java/net/officefloor/hq/app/settings/Setting.java b/src/main/java/net/officefloor/hq/app/settings/Setting.java
+index 53fbabff..6d7b3258 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/Setting.java
++++ b/src/main/java/net/officefloor/hq/app/settings/Setting.java
+@@ -97,6 +97,14 @@ public class Setting {
+      *  blank: the sheet's today. */
+     public static final String POLICY_DATE = "policy-date";
+ 
++    /** The rounding mode ({@code half-up} or {@code half-even}): a claim whose rounding date has one in force rounds
++     *  every live figure by it in place of the policy date's rule; blank: none (the policy date decides). Dated. */
++    public static final String ROUNDING = "rounding";
++
++    /** The rounding mode values a setting accepts. */
++    public static final String HALF_UP = "half-up";
++    public static final String HALF_EVEN = "half-even";
++
+     /** Period numbering from (YYYY-MM-DD): while the sheet's today is on or after it, a claim opened is numbered within
+      *  its period; blank: off (sheet-wide numbers). */
+     public static final String PERIOD_NUMBERING_FROM = "period-numbering-from";
+@@ -124,7 +132,7 @@ public class Setting {
+      *  grade's, the late percent): its values are recorded from a from-date, in {@link DatedSetting}. The policy date,
+      *  period numbering from and the entry date are not dated. */
+     public static boolean isDated(String key) {
+-        return CLERK_LIMIT.equals(key) || CAP.equals(key) || PROOF_THRESHOLD.equals(key) || NOTE_THRESHOLD.equals(key) || FLOOR.equals(key) || TERMS.equals(key) || LATE_PCT.equals(key)
++        return CLERK_LIMIT.equals(key) || CAP.equals(key) || PROOF_THRESHOLD.equals(key) || NOTE_THRESHOLD.equals(key) || FLOOR.equals(key) || TERMS.equals(key) || LATE_PCT.equals(key) || ROUNDING.equals(key)
+                 || isGradeTerms(key) || isGradeGrace(key) || isGradeProofThreshold(key);
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingController.java b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+index 35a22e45..9fa65532 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingController.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+@@ -99,6 +99,7 @@ public class SettingController {
+             values.put(Setting.proofThresholdOf(g), service.value(sheet, Setting.proofThresholdOf(g)).orElse(null));
+         }
+         values.put(Setting.LATE_PCT, service.value(sheet, Setting.LATE_PCT).orElse(Setting.DEFAULT_LATE_PCT));
++        values.put(Setting.ROUNDING, service.value(sheet, Setting.ROUNDING).orElse(null));
+         values.put(Setting.POLICY_DATE, service.value(sheet, Setting.POLICY_DATE).orElse(null));
+         values.put(Setting.PERIOD_NUMBERING_FROM, service.value(sheet, Setting.PERIOD_NUMBERING_FROM).orElse(null));
+         values.put(Setting.GRACE_DAYS, service.value(sheet, Setting.GRACE_DAYS).orElse(null));
+@@ -122,7 +123,7 @@ public class SettingController {
+                             @Valid @RequestBody SettingForm body, HttpSession session) {
+         String user = CurrentUser.require(session);
+         if (!Setting.CLERK_LIMIT.equals(key) && !Setting.POT.equals(key) && !Setting.CAP.equals(key) && !Setting.ALERT_THRESHOLD.equals(key) && !Setting.PROOF_THRESHOLD.equals(key) && !Setting.NOTE_THRESHOLD.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
+-                && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key)
++                && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key) && !Setting.ROUNDING.equals(key)
+                 && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.ENTRY_DATE.equals(key) && !Setting.FISCAL_START_MONTH.equals(key) && !Setting.PARENT.equals(key) && !Setting.isGradeTerms(key) && !Setting.isGradeGrace(key) && !Setting.isGradeProofThreshold(key) && !Setting.isPerm(key)) {
+             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
+         }
+@@ -143,6 +144,14 @@ public class SettingController {
+             service.setParent(sheet, user, raw.isEmpty() ? null : raw);
+             return settings(sheet, session);
+         }
++        // the rounding mode is half-up or half-even, or blank (none: the policy date decides)
++        if (Setting.ROUNDING.equals(key)) {
++            if (!raw.isEmpty() && !Setting.HALF_UP.equals(raw) && !Setting.HALF_EVEN.equals(raw)) {
++                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the rounding mode is half-up or half-even");
++            }
++            service.set(sheet, user, key, raw.isEmpty() ? null : raw, from);
++            return settings(sheet, session);
++        }
+         // the terms are always a whole number of days
+         if (Setting.TERMS.equals(key)) {
+             if (!raw.matches(DAYS)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the terms are a number of days");
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 7ace777d..609aa0fe 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -56,8 +56,9 @@ public class SheetService {
+         Sheet sheet = load(id, user);
+         Rollup.Snapshot before = rollup.snapshot(id);
+         if (!today.equals(sheet.getToday())) {
+-            rollup.auditSnapshot(id, user, sheet.getToday(), before);
++            // the day's record (for the as-of views) is taken before its snapshots are written as the today leaves it
+             events.publishEvent(new TodayChanging(id, sheet.getToday()));
++            rollup.auditSnapshot(id, user, sheet.getToday(), before);
+         }
+         LocalDate from = sheet.getToday();
+         sheet.setToday(today);
