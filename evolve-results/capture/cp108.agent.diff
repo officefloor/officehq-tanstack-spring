@@ -1,0 +1,78 @@
+diff --git a/src/main/frontend/features/people/patrons.slot.tsx b/src/main/frontend/features/people/patrons.slot.tsx
+index c23c61b8..01d251fb 100644
+--- a/src/main/frontend/features/people/patrons.slot.tsx
++++ b/src/main/frontend/features/people/patrons.slot.tsx
+@@ -13,6 +13,26 @@ import { gradesOf, peopleKey, usePeople, type Person } from './people';
+ /** How many days, up to and including the sheet's today, a settled claim stays in its patrons' backing. */
+ const BACKING_DAYS = 90;
+ 
++/** Rounds n / d (d > 0) half to even, to a whole number. */
++function divHalfEven(n: bigint, d: bigint): bigint {
++  const neg = n < 0n;
++  const abs = neg ? -n : n;
++  let q = abs / d;
++  const r = (abs % d) * 2n;
++  if (r > d || (r === d && q % 2n === 1n)) q += 1n;
++  return neg ? -q : q;
++}
++
++/** Shares (in hundredths) of 100.00 split equally among `count` patrons in the order named: each rounded half to
++ *  even, the remainder going to the first-named. */
++export function patronShares(count: number): bigint[] {
++  if (count === 0) return [];
++  const each = divHalfEven(10000n, BigInt(count));
++  const shares = Array.from({ length: count }, () => each);
++  shares[0] += 10000n - each * BigInt(count);
++  return shares;
++}
++
+ function PatronsHead() {
+   return (
+     <>
+@@ -23,9 +43,10 @@ function PatronsHead() {
+ }
+ 
+ // A person's patrons (names, sorted), and the action that names one more, one at a time: any other person on the
+-// sheet, not one already named. Their backing is their patrons' settled figures added up: each patron's SETTLED claims
+-// dated within the 90 days up to and including the sheet's today, each at its frozen figure (skipping one that is
+-// n/a); 0.00 with none.
++// sheet, not one already named. Each patron carries a share of 100.00 (see patronShares), shown as "<name> <share>".
++// Their backing is the sum over the patrons of the patron's figure times their share divided by 100, rounded half to
++// even: a patron's figure is their SETTLED claims dated within the 90 days up to and including the sheet's today, each
++// at its frozen figure (skipping one that is n/a); 0.00 with none.
+ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number }) {
+   const qc = useQueryClient();
+   const people = usePeople(sheet);
+@@ -47,21 +68,27 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
+ 
+   const all = people.data ?? [];
+   const person = all.find((p) => p.id === personId);
+-  const patrons = all.filter((p) => person?.patronIds.includes(p.id));
+-  const names = patrons.map((p) => p.name).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
++  // in the order named, each with their share
++  const patrons = (person?.patronIds ?? []).flatMap((id) => all.filter((p) => p.id === id));
++  const shares = patronShares(patrons.length);
++  const named = patrons
++    .map((p, i) => ({ name: p.name, share: shares[i] }))
++    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+   const from = today === undefined ? undefined : addDays(today, -(BACKING_DAYS - 1));
+-  const backing = patrons.reduce((s, p) => {
++  const weighted = patrons.reduce((s, p, i) => {
+     const recent = (claims.data ?? []).filter(
+       (c) => c.personId === p.id && c.status === 'SETTLED' && from !== undefined && today !== undefined
+         && c.date >= from && c.date <= today,
+     );
+-    return recent.reduce((t, c) => t + (claimDue(c, gradesOf(p), rates.data, floor, late) ?? 0n), s);
++    const figure = recent.reduce((t, c) => t + (claimDue(c, gradesOf(p), rates.data, floor, late) ?? 0n), 0n);
++    return s + figure * shares[i];
+   }, 0n);
++  const backing = divHalfEven(weighted, 10000n);
+   const others = all.filter((p) => p.id !== personId);
+ 
+   return (
+     <>
+-      <td data-testid="person-patrons">{names.join(', ')}</td>
++      <td data-testid="person-patrons">{named.map((n) => `${n.name} ${format(n.share)}`).join(', ')}</td>
+       <td>
+         <span data-testid="person-backing">{format(backing)}</span>{' '}
+         <select
