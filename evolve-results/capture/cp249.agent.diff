@@ -1,0 +1,187 @@
+diff --git a/src/main/frontend/features/settings/policy.slot.tsx b/src/main/frontend/features/settings/policy.slot.tsx
+index fe10fbbb..7c28da95 100644
+--- a/src/main/frontend/features/settings/policy.slot.tsx
++++ b/src/main/frontend/features/settings/policy.slot.tsx
+@@ -1,6 +1,8 @@
+ import { ClaimCells } from '../../slots/defs/claimRow';
+ import { HomePage } from '../../slots/defs/homePage';
+-import { usePolicyOn, usePolicyVersion } from './settings';
++import { useState } from 'react';
++import { useClaims } from '../claims/claims';
++import { usePolicyOn, usePolicyVersion, usePolicyVersions } from './settings';
+ 
+ // The sheet's current policy version: every change to a policy setting is a new version, numbered from 1.
+ function PolicyVersionShown({ sheet }: { sheet: string }) {
+@@ -12,6 +14,40 @@ function PolicyVersionShown({ sheet }: { sheet: string }) {
+   );
+ }
+ 
++// The policy versions, oldest first, shown on request: one line each — its number, its from-date (or "start" when it
++// has none), the setting it changed with the value it set, and how many claims it is the policy version of (a claim's
++// policy version is the one in force on its date; a deleted claim is counted nowhere).
++function PolicyViewer({ sheet }: { sheet: string }) {
++  const [shown, setShown] = useState(false);
++  const versions = usePolicyVersions(sheet);
++  const on = usePolicyOn(sheet);
++  const claims = useClaims(sheet).data;
++  const counts = new Map<number, number>();
++  if (on !== undefined) {
++    for (const c of claims ?? []) {
++      if (c.status === 'DELETED') continue;
++      const n = on(c.date);
++      counts.set(n, (counts.get(n) ?? 0) + 1);
++    }
++  }
++  return (
++    <section>
++      <button type="button" data-testid="policy-show" onClick={() => setShown(true)}>
++        Show policy versions
++      </button>
++      {shown && versions !== undefined && claims !== undefined && (
++        <ul>
++          {versions.map((v) => (
++            <li key={v.number} data-testid="policy-line">
++              {`${v.number} ${v.from ?? 'start'} ${v.key}=${v.value ?? ''} ${counts.get(v.number) ?? 0}`}
++            </li>
++          ))}
++        </ul>
++      )}
++    </section>
++  );
++}
++
+ // The policy version in force on a claim's date.
+ function ClaimPolicy({ sheet, date }: { sheet: string; claimId: number; date: string; dueBy: string }) {
+   const on = usePolicyOn(sheet);
+@@ -20,5 +56,6 @@ function ClaimPolicy({ sheet, date }: { sheet: string; claimId: number; date: st
+ 
+ export const contributions = [
+   HomePage.fill({ order: 6.5, Component: PolicyVersionShown }),
++  HomePage.fill({ order: 6.6, Component: PolicyViewer }),
+   ClaimCells.fill({ order: 11, Component: ClaimPolicy }),
+ ];
+diff --git a/src/main/frontend/features/settings/settings.ts b/src/main/frontend/features/settings/settings.ts
+index b04fd3a4..c5840602 100644
+--- a/src/main/frontend/features/settings/settings.ts
++++ b/src/main/frontend/features/settings/settings.ts
+@@ -14,7 +14,7 @@ export type Settings = { values: Record<string, string | null>; dated?: Record<s
+ 
+ /** A version of the sheet's policy (the rounding mode, the floor, the cap, the terms, the late percent and the clerk
+  *  limit, versioned together): its number, from 1 in the order made, and its from-date (null: none, it counts always). */
+-export type PolicyVersion = { number: number; from: string | null };
++export type PolicyVersion = { number: number; from: string | null; key: string; value: string | null };
+ 
+ /** The sheet's current policy version number (0: none made). */
+ export function usePolicyVersion(sheet: string): number | undefined {
+@@ -30,6 +30,12 @@ export function usePolicyOn(sheet: string): ((date: string) => number) | undefin
+   return (date: string) => policy.filter((v) => v.from === null || v.from <= date).length;
+ }
+ 
++/** The sheet's policy versions, oldest first (undefined while loading). */
++export function usePolicyVersions(sheet: string): PolicyVersion[] | undefined {
++  const policy = useSettings(sheet).data?.policy;
++  return policy === undefined ? undefined : [...policy].sort((a, b) => a.number - b.number);
++}
++
+ /** The settings that carry a figure, and so are saved from a from-date. */
+ export const DATED_KEYS = ['clerk-limit', 'cap', 'proof-threshold', 'note-threshold', 'review-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'clerk-limit-A', 'clerk-limit-B', 'clerk-limit-C', 'late-pct', 'rounding'] as const;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/settings/PolicyVersion.java b/src/main/java/net/officefloor/hq/app/settings/PolicyVersion.java
+index 021e4bb2..149f897a 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/PolicyVersion.java
++++ b/src/main/java/net/officefloor/hq/app/settings/PolicyVersion.java
+@@ -33,19 +33,25 @@ public class PolicyVersion {
+     @Column(name = "from_date")
+     private LocalDate fromDate;
+ 
++    /** The value the change set (null: blank). */
++    @Column(name = "setting_value")
++    private String value;
++
+     protected PolicyVersion() {}
+ 
+-    public PolicyVersion(String sheetId, int number, String key, LocalDate fromDate) {
++    public PolicyVersion(String sheetId, int number, String key, LocalDate fromDate, String value) {
+         this.sheetId = sheetId;
+         this.number = number;
+         this.key = key;
+         this.fromDate = fromDate;
++        this.value = value;
+     }
+ 
+     public String getSheetId() { return sheetId; }
+     public int getNumber() { return number; }
+     public String getKey() { return key; }
+     public LocalDate getFromDate() { return fromDate; }
++    public String getValue() { return value; }
+ 
+     /** Whether the version counts on {@code date}: it has no from-date, or its from-date is on or before it. */
+     public boolean countsOn(LocalDate date) {
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingController.java b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+index 50c83f9e..549246b5 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingController.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+@@ -33,8 +33,9 @@ public class SettingController {
+      *  setting is null — and every value recorded for each dated setting, oldest from-date first. */
+     public record SettingsView(Map<String, String> values, Map<String, List<DatedView>> dated, List<PolicyView> policy) {}
+ 
+-    /** A policy version: its number and its from-date (null: none, it counts on every date). */
+-    public record PolicyView(int number, String from) {}
++    /** A policy version: its number, its from-date (null: none, it counts on every date), the setting its change set
++     *  and the value it set (null: blank). */
++    public record PolicyView(int number, String from, String key, String value) {}
+ 
+     /** A dated setting's value (null: blank) from a date. */
+     public record DatedView(String from, String value) {}
+@@ -133,7 +134,8 @@ public class SettingController {
+                     .add(new DatedView(d.getFromDate().toString(), d.getValue()));
+         }
+         List<PolicyView> policy = service.policyVersions(sheet).stream()
+-                .map(v -> new PolicyView(v.getNumber(), v.getFromDate() == null ? null : v.getFromDate().toString()))
++                .map(v -> new PolicyView(v.getNumber(), v.getFromDate() == null ? null : v.getFromDate().toString(),
++                        v.getKey(), v.getValue()))
+                 .toList();
+         return new SettingsView(values, dated, policy);
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingService.java b/src/main/java/net/officefloor/hq/app/settings/SettingService.java
+index 4eb1b7c4..7292fb3c 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingService.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingService.java
+@@ -188,7 +188,7 @@ public class SettingService {
+             d.setValue(value);
+             datedRepo.saveAndFlush(d);
+             if (Setting.isPolicy(key)) {
+-                policies.saveAndFlush(new PolicyVersion(sheetId, policies.currentOf(sheetId) + 1, key, on));
++                policies.saveAndFlush(new PolicyVersion(sheetId, policies.currentOf(sheetId) + 1, key, on, value));
+             }
+             events.publishEvent(SettingChanged.setting(user, sheetId, key, value, from));
+         } else {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+index b5a791be..97d418f3 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+@@ -95,8 +95,8 @@ public class SheetCloneService {
+                 + " select ?, setting_key, setting_value from sheet_setting where sheet_id = ?", to, from);
+         jdbc.update("insert into sheet_setting_dated (sheet_id, setting_key, from_date, setting_value)"
+                 + " select ?, setting_key, from_date, setting_value from sheet_setting_dated where sheet_id = ?", to, from);
+-        jdbc.update("insert into policy_version (sheet_id, number, setting_key, from_date)"
+-                + " select ?, number, setting_key, from_date from policy_version where sheet_id = ?", to, from);
++        jdbc.update("insert into policy_version (sheet_id, number, setting_key, from_date, setting_value)"
++                + " select ?, number, setting_key, from_date, setting_value from policy_version where sheet_id = ?", to, from);
+         jdbc.update("insert into sheet_role (sheet_id, user_name, role)"
+                 + " select ?, user_name, role from sheet_role where sheet_id = ?", to, from);
+         jdbc.update("insert into sheet_parent (child_id, parent_id)"
+diff --git a/src/main/resources/db/migration/V110__policy_version_value.sql b/src/main/resources/db/migration/V110__policy_version_value.sql
+new file mode 100644
+index 00000000..f8117a4f
+--- /dev/null
++++ b/src/main/resources/db/migration/V110__policy_version_value.sql
+@@ -0,0 +1,8 @@
++-- A policy version records the value its change set (NULL: blank). The versions made before this are given the value
++-- recorded for their setting from their from-date, where the store still holds it.
++ALTER TABLE policy_version ADD COLUMN setting_value VARCHAR(200);
++
++UPDATE policy_version v
++   SET setting_value = (SELECT d.setting_value FROM sheet_setting_dated d
++                         WHERE d.sheet_id = v.sheet_id AND d.setting_key = v.setting_key
++                           AND d.from_date = COALESCE(v.from_date, DATE '0001-01-01'));
