@@ -9,9 +9,10 @@ type Result = { settled: number; refused: number };
 
 // Settles every selected claim by the rules of settling one, in list order (people in list order, a
 // person's claims newest first), as the signed-in user; one that goes to PENDING counts as settled,
-// each that cannot be settled is left as it is. Shows how many were settled and how many refused;
+// if any cannot be settled, none is. Shows how many were settled and how many refused;
 // the counts are cleared while a new press runs. Beside it, the number of the sheet's last batch (a bulk settle that
-// settled at least one claim), or nothing when there has been none.
+// settled its claims), or nothing when there has been none. All or nothing: if any selected claim cannot be
+// settled, none is and every one counts as refused.
 function BulkSettle({ sheet }: { sheet: string }) {
   const qc = useQueryClient();
   const ids = useSelection(sheet);
