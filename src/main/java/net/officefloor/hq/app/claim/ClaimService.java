@@ -120,8 +120,8 @@ public class ClaimService {
         audit.change(event, claim.getSheetId(), user, fields.toArray(String[]::new));
     }
 
-    /** An amount times a percent rate, divided by 100, rounded half up to two decimals. */
+    /** An amount times a percent rate, divided by 100, rounded half to even to two decimals. */
     private static BigDecimal due(BigDecimal amount, BigDecimal pct) {
-        return amount.multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_UP);
+        return amount.multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
     }
 }

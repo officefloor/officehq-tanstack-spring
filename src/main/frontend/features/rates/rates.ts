@@ -58,10 +58,13 @@ export function fromHundredths(n: bigint): string {
   return `${n / 100n}.${String(n % 100n).padStart(2, '0')}`;
 }
 
-/** An amount (in hundredths) times a percent rate, divided by 100, rounded half up to two
- *  decimals; in hundredths. Both are 0 or more, so half up is half away from zero. */
+/** An amount (in hundredths) times a percent rate, divided by 100, rounded half to even to two
+ *  decimals; in hundredths. Both are 0 or more. */
 export function dueOf(amount: bigint, pct: string): bigint {
-  return (amount * hundredths(pct) + 5000n) / 10000n;
+  const exact = amount * hundredths(pct);
+  const q = exact / 10000n;
+  const r = exact % 10000n;
+  return r > 5000n || (r === 5000n && q % 2n === 1n) ? q + 1n : q;
 }
 
 /** The due on an amount (two decimals) at a rate, or n/a when there is no rate. */
