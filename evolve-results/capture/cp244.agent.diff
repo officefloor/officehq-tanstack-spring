@@ -1,0 +1,215 @@
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index 2e73ddce..dab1fc90 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -14,6 +14,9 @@ type Figures = {
+   people: string[][];
+   due: bigint[];
+   overdue: bigint[];
++  settled: bigint[];
++  open: bigint[];
++  cut: bigint[];
+   overdueCount: number;
+   grades: Record<Grade, bigint>;
+   statuses: Record<Status, number>;
+@@ -27,24 +30,28 @@ const sameFigures = (a: Figures, b: Figures) =>
+   sameList(a.people.map((k) => k.join('\n')), b.people.map((k) => k.join('\n'))) &&
+   sameList(a.due, b.due) &&
+   sameList(a.overdue, b.overdue) &&
++  sameList(a.settled, b.settled) &&
++  sameList(a.open, b.open) &&
++  sameList(a.cut, b.cut) &&
+   a.overdueCount === b.overdueCount &&
+   sameGrades(a.grades, b.grades) &&
+   STATUSES.every((st) => a.statuses[st] === b.statuses[st]);
+ 
+ // One sheet's own figures, worked exactly as that sheet's header shows them, handed up once read.
+ function SheetFigures({ sheet, report }: { sheet: string; report: (sheet: string, f: Figures | undefined) => void }) {
+-  const { dueFigures, overdueFigures, nameKeys, gradeDue, statusCount, overdue, loaded } = useSheetFigures(sheet);
++  const { dueFigures, overdueFigures, settledFigures, openFigures, cutFigures, nameKeys, gradeDue, statusCount, overdue, loaded } = useSheetFigures(sheet);
+   const overdueCount = overdue.count;
+   const peopleKey = nameKeys.map((k) => k.join('\n')).join('\t');
+   const dueKey = dueFigures.join(',');
+   const overdueKey = overdueFigures.join(',');
++  const splitKey = [settledFigures.join(','), openFigures.join(','), cutFigures.join(',')].join(';');
+   const gradeKey = Object.entries(gradeDue).map(([g, d]) => `${g}=${d}`).join(',');
+   const statusKey = STATUSES.map((st) => statusCount[st]).join(',');
+   useEffect(() => {
+-    report(sheet, loaded ? { people: nameKeys, due: dueFigures, overdue: overdueFigures, overdueCount, grades: gradeDue, statuses: statusCount } : undefined);
++    report(sheet, loaded ? { people: nameKeys, due: dueFigures, overdue: overdueFigures, settled: settledFigures, open: openFigures, cut: cutFigures, overdueCount, grades: gradeDue, statuses: statusCount } : undefined);
+     // The figures are fresh objects each render; their keys stand in for them.
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, [sheet, report, loaded, peopleKey, dueKey, overdueKey, overdueCount, gradeKey, statusKey]);
++  }, [sheet, report, loaded, peopleKey, dueKey, overdueKey, splitKey, overdueCount, gradeKey, statusKey]);
+   useEffect(() => () => report(sheet, undefined), [sheet, report]);
+   return null;
+ }
+@@ -102,6 +109,9 @@ export function useTreeFigures(sheet: string): { sum: Figures | undefined; probe
+     people: [],
+     due: [],
+     overdue: [],
++    settled: [],
++    open: [],
++    cut: [],
+     overdueCount: 0,
+     grades: {},
+     statuses: Object.fromEntries(STATUSES.map((st) => [st, 0])) as Record<Status, number>,
+@@ -112,6 +122,9 @@ export function useTreeFigures(sheet: string): { sum: Figures | undefined; probe
+           people: [...a.people, ...f!.people],
+           due: [...a.due, ...f!.due],
+           overdue: [...a.overdue, ...f!.overdue],
++          settled: [...a.settled, ...f!.settled],
++          open: [...a.open, ...f!.open],
++          cut: [...a.cut, ...f!.cut],
+           overdueCount: a.overdueCount + f!.overdueCount,
+           grades: addGrades(a.grades, f!.grades),
+           statuses: Object.fromEntries(STATUSES.map((st) => [st, a.statuses[st] + f!.statuses[st]])) as Record<Status, number>,
+@@ -125,7 +138,7 @@ export function useTreeFigures(sheet: string): { sum: Figures | undefined; probe
+ 
+ // Consolidated figures over the sheet and all its descendants (the sheets naming it as their parent, and theirs): the
+ // number of people, each counted once across the tree (people whose names or aliases match are one person), and the
+-// due-total and overdue-total: every person's figure over all people of the tree added up, trimmed once of the single
++// due-total, overdue-total, settled-total, open-total and cut total: every person's figure over all people of the tree added up, trimmed once of the single
+ // highest and single lowest when three or more have one. A sheet with no children shows its own figures. While the screen is set to an as-of date they are as of it: every sheet of the tree
+ // read as it stood at the end of that day, with that date as its today (each read carries the as-of date).
+ function Consolidated({ sheet }: { sheet: string }) {
+@@ -140,6 +153,9 @@ function Consolidated({ sheet }: { sheet: string }) {
+       Consolidated — People: <strong data-testid="consolidated-people-count">{sum ? distinctPeople(sum.people) : ''}</strong>
+       {' · '}Due total: <strong data-testid="consolidated-due-total">{sum ? fig(format(trimmedSum(sum.due))) : ''}</strong>
+       {' · '}Overdue total: <strong data-testid="consolidated-overdue-total">{sum ? fig(format(trimmedSum(sum.overdue))) : ''}</strong>
++      {' · '}Settled total: <strong data-testid="consolidated-settled-total">{sum ? fig(format(trimmedSum(sum.settled))) : ''}</strong>
++      {' · '}Open total: <strong data-testid="consolidated-open-total">{sum ? fig(format(trimmedSum(sum.open))) : ''}</strong>
++      {' · '}Cut total: <strong data-testid="consolidated-cut-total">{sum ? fig(format(trimmedSum(sum.cut))) : ''}</strong>
+       {grades.map((g) => (
+         <span key={g}>
+           {' · '}Grade {g} due: <strong data-testid={`consolidated-grade-${g}-due-total`}>{sum ? fig(format(sum.grades[g] ?? 0n)) : ''}</strong>
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+index 14273d26..1cb18e30 100644
+--- a/src/main/frontend/features/header/header.slot.tsx
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -11,6 +11,9 @@ import { useFloor, useLate, useSettings, useTerms } from '../settings/settings';
+ import { useSheetToday } from '../sheet/today';
+ import { STATUSES } from '../summary/summary.slot';
+ import { useFigures } from '../locale/locale';
++import { splitFigures } from '../rates/split.slot';
++import { cutFigures } from '../pools/cuts.slot';
++import { usePools } from '../pools/pools';
+ 
+ /** A sheet's own figures as its header shows them: how many people are on it (retired ones included), its due-total and
+  *  its overdue-total (in hundredths); `loaded` once everything they are worked from has been read. */
+@@ -64,9 +67,16 @@ export function useSheetFigures(sheet: string) {
+   const overdueFigures = people.map(
+     (p) => personOverdue(p, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding).total,
+   );
++  // Each person's settled-total, open-total and cut total, untrimmed, likewise.
++  const split = splitFigures(people, claims, rates, floor, late);
++  const settledFigures = split.settled;
++  const openFigures = split.open;
++  const poolsQ = usePools(sheet);
++  const cuts = cutFigures(poolsQ.data ?? [], people);
+   const nameKeys = people.map((p) => [p.name, ...(p.aliases ?? [])].map(nameKey).filter((k) => k !== ''));
+-  const loaded = !!peopleQ.data && !!gradesQ.data && !!claimsQ.data && !!rates && !!settingsQ.data && today !== undefined;
+-  return { people, claims, due, dueFigures, overdueFigures, nameKeys, gradeDue, statusCount, overdue, me, myDue, myOverdue, myCrewDue, watchedDue, loaded };
++  const loaded = !!peopleQ.data && !!gradesQ.data && !!claimsQ.data && !!rates && !!settingsQ.data && today !== undefined
++    && !!poolsQ.data;
++  return { people, claims, due, dueFigures, overdueFigures, settledFigures, openFigures, cutFigures: cuts, nameKeys, gradeDue, statusCount, overdue, me, myDue, myOverdue, myCrewDue, watchedDue, loaded };
+ }
+ 
+ /** A name as names are compared: trimmed and ignoring case. */
+diff --git a/src/main/frontend/features/pools/cuts.slot.tsx b/src/main/frontend/features/pools/cuts.slot.tsx
+index 6c3b146f..4ea3ea53 100644
+--- a/src/main/frontend/features/pools/cuts.slot.tsx
++++ b/src/main/frontend/features/pools/cuts.slot.tsx
+@@ -3,6 +3,8 @@ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+ import { format, hundredths } from '../rates/rates';
+ import { usePools, type Pool } from './pools';
+ import { useFigures } from '../locale/locale';
++import { usePeople, type Person } from '../people/people';
++import { trimmedSum } from '../rates/due.slot';
+ 
+ /** A person's cut total in hundredths: their cuts across every pool they are a member of, added up; a pool that shows
+  *  no cut for them (unbalanced, or no pot) adds nothing. */
+@@ -16,15 +18,15 @@ export function personCutTotal(pools: Pool[], personId: number): bigint {
+   return sum;
+ }
+ 
+-/** The sheet's cut total in hundredths: everyone's cut total added up (every person member's cut, in every pool). */
+-export function sheetCutTotal(pools: Pool[]): bigint {
+-  let sum = 0n;
+-  for (const pool of pools) {
+-    for (const m of pool.members) {
+-      if (m.pool == null && m.personId != null && m.cut != null) sum += hundredths(m.cut);
+-    }
+-  }
+-  return sum;
++/** Every person's cut total in hundredths, untrimmed, in list order (0 for one with no cut). */
++export function cutFigures(pools: Pool[], people: Person[]): bigint[] {
++  return people.map((p) => personCutTotal(pools, p.id));
++}
++
++/** The sheet's cut total in hundredths: everyone's cut total added up, trimmed ({@link trimmedSum}) of the single
++ *  highest and lowest person's figure when three or more people have one. */
++export function sheetCutTotal(pools: Pool[], people: Person[]): bigint {
++  return trimmedSum(cutFigures(pools, people));
+ }
+ 
+ function CutHead() {
+@@ -40,9 +42,10 @@ function PersonCutTotal({ sheet, personId }: { sheet: string; personId: number }
+ function CutTotal({ sheet }: { sheet: string }) {
+   const fig = useFigures();
+   const pools = usePools(sheet);
++  const people = usePeople(sheet).data ?? [];
+   return (
+     <p>
+-      Cut total: <strong data-testid="rollup-cut-total">{fig(format(sheetCutTotal(pools.data ?? [])))}</strong>
++      Cut total: <strong data-testid="rollup-cut-total">{fig(format(sheetCutTotal(pools.data ?? [], people)))}</strong>
+     </p>
+   );
+ }
+diff --git a/src/main/frontend/features/rates/split.slot.tsx b/src/main/frontend/features/rates/split.slot.tsx
+index f542e61c..d767d180 100644
+--- a/src/main/frontend/features/rates/split.slot.tsx
++++ b/src/main/frontend/features/rates/split.slot.tsx
+@@ -2,7 +2,7 @@ import { HomePage } from '../../slots/defs/homePage';
+ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+ import { useClaims, type Claim } from '../claims/claims';
+ import { usePeople, type Person } from '../people/people';
+-import { personParts } from './due.slot';
++import { personParts, trimmedSum } from './due.slot';
+ import { useFloor, useLate } from '../settings/settings';
+ import { type Late, format, useRates, type Rate, type OnDate } from './rates';
+ import { useFigures } from '../locale/locale';
+@@ -24,12 +24,19 @@ export function personSplit(person: Person, claims: Claim[], rates: Rate[] | und
+   return { settled, open };
+ }
+ 
+-/** The sheet's settled-total and open-total: everyone's added up (not trimmed). */
++/** Every person's settled-total and open-total, untrimmed, in list order: so a sheet, or a tree of sheets, can trim
++ *  over all its people at once. */
++export function splitFigures(people: Person[], claims: Claim[], rates: Rate[] | undefined, floor: OnDate,
++                             late: Late): { settled: bigint[]; open: bigint[] } {
++  const all = people.map((p) => personSplit(p, claims, rates, floor, late, people));
++  return { settled: all.map((x) => x.settled), open: all.map((x) => x.open) };
++}
++
++/** The sheet's settled-total and open-total: everyone's added up, each trimmed ({@link trimmedSum}) of the single
++ *  highest and lowest person's figure when three or more people have one. */
+ export function sheetSplit(people: Person[], claims: Claim[], rates: Rate[] | undefined, floor: OnDate, late: Late): Split {
+-  return people.reduce<Split>((s, p) => {
+-    const x = personSplit(p, claims, rates, floor, late, people);
+-    return { settled: s.settled + x.settled, open: s.open + x.open };
+-  }, { settled: 0n, open: 0n });
++  const f = splitFigures(people, claims, rates, floor, late);
++  return { settled: trimmedSum(f.settled), open: trimmedSum(f.open) };
+ }
+ 
+ function SplitHead() {
+@@ -59,7 +66,7 @@ function PersonSplit({ sheet, personId }: { sheet: string; personId: number }) {
+   );
+ }
+ 
+-// The sheet's settled-total and open-total: everyone's added up.
++// The sheet's settled-total and open-total: everyone's added up, trimmed.
+ function SplitTotals({ sheet }: { sheet: string }) {
+   const fig = useFigures();
+   const people = usePeople(sheet).data ?? [];
