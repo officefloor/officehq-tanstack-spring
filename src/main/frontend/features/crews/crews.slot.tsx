@@ -7,13 +7,7 @@ import { usePeople } from '../people/people';
 import { usePersonDues } from '../rates/due.slot';
 import { format } from '../rates/rates';
 import { useFigures } from '../locale/locale';
-import { crewsKey, useCrews, type Crew } from './crews';
-
-/** A crew's due-total in hundredths: the lead's and the members' due-totals added up, n/a ones skipped. */
-function crewDue(crew: Crew, dues: Map<number, bigint | undefined>): bigint {
-  const ids = [...(crew.lead ? [crew.lead.id] : []), ...crew.members.map((m) => m.id)];
-  return ids.reduce<bigint>((s, id) => s + (dues.get(id) ?? 0n), 0n);
-}
+import { crewDue, crewsKey, useCrews, type Crew } from './crews';
 
 // One crew's row: its lead, its due-total, its members, and the entry that adds a member (a person on the sheet, not
 // the lead and not already in the crew).

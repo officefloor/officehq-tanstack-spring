@@ -17,3 +17,9 @@ export function useCrews(sheet: string) {
     queryFn: () => getJson<Crew[]>(`/api/sheets/${encodeURIComponent(sheet)}/crews`),
   });
 }
+
+/** A crew's due-total in hundredths: the lead's and the members' due-totals added up, n/a ones skipped. */
+export function crewDue(crew: Crew, dues: Map<number, bigint | undefined>): bigint {
+  const ids = [...(crew.lead ? [crew.lead.id] : []), ...crew.members.map((m) => m.id)];
+  return ids.reduce<bigint>((s, id) => s + (dues.get(id) ?? 0n), 0n);
+}
