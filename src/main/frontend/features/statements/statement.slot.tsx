@@ -5,7 +5,11 @@ import { deleteJson, postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { claimsKey } from '../claims/claims';
-import { NA } from '../rates/rates';
+import { NA, claimDue, format, useRates } from '../rates/rates';
+import { useClaims } from '../claims/claims';
+import { gradesOf, usePeople } from '../people/people';
+import { csvValue } from '../people/export.slot';
+import { useFloor, useLate } from '../settings/settings';
 import { usePersonRowAction } from '../people/rowAction';
 import { statementsKey, useStatements, type Statement } from './statements';
 import { useFigures } from '../locale/locale';
@@ -30,6 +34,32 @@ function PersonStatement({ sheet, personId }: { sheet: string; personId: number 
   // earlier date goes by when it was taken, not that date; those a merge or transfer brought over among them); the
   // sort is stable, so statements taken the same day keep the store's order
   const lines = [...mine].sort((a, b) => (a.takenOn < b.takenOn ? -1 : a.takenOn > b.takenOn ? 1 : 0));
+  const claims = useClaims(sheet);
+  const people = usePeople(sheet);
+  const rates = useRates(sheet).data;
+  const floor = useFloor(sheet);
+  const late = useLate(sheet);
+  // Downloads the person's statement as a CSV file: one line per claim of theirs bound by their last statement, oldest
+  // first (the claims are listed newest first), with the figure the claim shows (a settled claim's fixed figure, else
+  // the one the statement bound it to).
+  const exportStatement = () => {
+    const grade = gradesOf(people.data?.find((p) => p.id === personId));
+    const bound = (claims.data ?? []).filter((c) => c.personId === personId && c.stated).reverse();
+    const lines = ['number,date,amount,figure,status'];
+    for (const c of bound) {
+      const due = claimDue(c, grade, rates, floor, late);
+      lines.push([c.number ?? '', c.date, c.amount, due === undefined ? NA : format(due), c.status].map(csvValue).join(','));
+    }
+    const blob = new Blob([lines.map((l) => l + '\n').join('')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `statement-${sheet}-${personId}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   const once = useSubmitOnce();
   const [asOf, setAsOf] = useState('');
   const take = useMutation({
@@ -113,6 +143,9 @@ function PersonStatement({ sheet, personId }: { sheet: string; personId: number 
         }
       >
         Cancel statement
+      </button>{' '}
+      <button type="button" data-testid="person-export-statement" onClick={exportStatement}>
+        Export statement (CSV)
       </button>
       {cancel.isError && (
         <span data-testid="person-error" role="alert">
