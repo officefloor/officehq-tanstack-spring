@@ -1,0 +1,61 @@
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+index c3debce9..ceece5c6 100644
+--- a/src/main/frontend/features/header/header.slot.tsx
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -1,9 +1,11 @@
+ import { HomePage } from '../../slots/defs/homePage';
+ import { useClaims } from '../claims/claims';
+ import { sheetOverdue } from '../overdue/overdue';
+-import { usePeople } from '../people/people';
+-import { format, useRates } from '../rates/rates';
+-import { sheetDue } from '../rates/due.slot';
++import { usePeople, type Person } from '../people/people';
++import { NA, format, useRates } from '../rates/rates';
++import { personDue, sheetDue } from '../rates/due.slot';
++import { personOverdue } from '../overdue/overdue';
++import { useSession } from '../session/session';
+ import { useCap, useFloor, useLate, useSettings, useTerms } from '../settings/settings';
+ import { useSheetToday } from '../sheet/today';
+ import { STATUSES } from '../summary/summary.slot';
+@@ -25,15 +27,28 @@ export function useSheetFigures(sheet: string) {
+   const terms = useTerms(sheet);
+   const due = sheetDue(people, claims, rates, today, floor, late, cap);
+   const overdue = sheetOverdue(people, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace);
++  const user = useSession().data?.user ?? null;
++  const me = user === null ? undefined : findByNameOrAlias(people, user);
++  const myDue = me && personDue(me, claims, rates, today, floor, late, cap);
++  const myOverdue = me && personOverdue(me, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace).total;
+   const loaded = !!peopleQ.data && !!claimsQ.data && !!rates && !!settingsQ.data && today !== undefined;
+-  return { people, claims, due, overdue, loaded };
++  return { people, claims, due, overdue, me, myDue, myOverdue, loaded };
++}
++
++/** The person on the sheet with this name or alias, as names are compared: trimmed and ignoring case. */
++function findByNameOrAlias(people: Person[], name: string): Person | undefined {
++  const key = name.trim().toLowerCase();
++  if (key === '') return undefined;
++  const is = (n: string) => n.trim().toLowerCase() === key;
++  return people.find((p) => is(p.name)) ?? people.find((p) => (p.aliases ?? []).some(is));
+ }
+ 
+ // The sheet's header, shown at the top at all times: how many people are on the sheet (retired ones included), how
+-// many claims are in each status, and the sheet's due-total and overdue-total — each worked by the same function as
+-// the figure it repeats (the summary's status counts, the rollup totals).
++// many claims are in each status, the sheet's due-total and overdue-total — each worked by the same function as the
++// figure it repeats (the summary's status counts, the rollup totals) — and the signed-in user's own due-total and
++// overdue-total, as their person row shows them, when a person on the sheet has their name or alias (blank otherwise).
+ function Header({ sheet }: { sheet: string }) {
+-  const { people, claims, due, overdue } = useSheetFigures(sheet);
++  const { people, claims, due, overdue, me, myDue, myOverdue } = useSheetFigures(sheet);
+   return (
+     <header data-testid="header">
+       People: <strong data-testid="header-people-count">{people.length}</strong>
+@@ -45,6 +60,8 @@ function Header({ sheet }: { sheet: string }) {
+       ))}
+       {' · '}Due total: <strong data-testid="header-due-total">{format(due)}</strong>
+       {' · '}Overdue total: <strong data-testid="header-overdue-total">{format(overdue.total)}</strong>
++      {' · '}My due total: <strong data-testid="my-due-total">{me ? (myDue === undefined ? NA : format(myDue)) : ''}</strong>
++      {' · '}My overdue total: <strong data-testid="my-overdue-total">{me && myOverdue !== undefined ? format(myOverdue) : ''}</strong>
+     </header>
+   );
+ }
