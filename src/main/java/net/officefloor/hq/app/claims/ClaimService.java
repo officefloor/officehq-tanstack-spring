@@ -892,13 +892,13 @@ public class ClaimService {
 
     /** Whether a claim's figure is fixed — by settling or by a statement — rather than live. */
     public static boolean fixed(Claim claim) {
-        return claim.getSettledDue() != null || (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING);
+        return claim.getSettledDue() != null || claim.isStated();
     }
 
     /** Whether a claim keeps a fixed figure that is not n/a — settled at one, or bound to one by a statement. */
     public static boolean keepsFigure(Claim claim) {
         return claim.getSettledDue() != null
-                || (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING && claim.getStatedDue() != null);
+                || (claim.isStated() && claim.getStatedDue() != null);
     }
 
     /** The number a claim of {@code amount} corrects: for a correction (a negative amount), {@code corrects}, which must

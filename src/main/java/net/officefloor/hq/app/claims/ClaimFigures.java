@@ -146,7 +146,7 @@ public class ClaimFigures {
     public static boolean countsLive(Person person, Claim claim, LocalDate today) {
         if (!claim.getStatus().counts()) return false;
         if (claim.deferredOn(today)) return false;
-        if (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING) return true;
+        if (claim.isStated()) return true;
         return !(claim.getStatus().isOpen() && (person.heldOn(claim.getDate()) || person.retiredOn(today)));
     }
 
@@ -168,7 +168,7 @@ public class ClaimFigures {
         ClaimStatus status = statusAt(claim, log, end).orElse(null);
         if (status == null || !status.counts()) return false;
         if (claim.deferredOn(today)) return false;
-        if (claim.isStated() && status != ClaimStatus.PENDING) return true;
+        if (claim.isStated()) return true;
         // a hold (or a retirement reached) sets aside only a claim that is still open
         return !(status.isOpen() && claim.getStatus().isOpen()
                 && (person.heldOn(claim.getDate()) || person.retiredOn(today)));
@@ -198,8 +198,7 @@ public class ClaimFigures {
     /** {@link #boundFigureOf} worked out from {@code book}. */
     public static BigDecimal boundFigureOf(Book book, Person person, Claim claim) {
         if (claim.getSettledDue() != null) return claim.getSettledDue();
-        // a PENDING claim is not bound by a statement: it shows its live figure until approved or rejected
-        if (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING) return claim.getStatedDue();
+        if (claim.isStated()) return claim.getStatedDue();
         return dueOn(book, person, claim);
     }
 

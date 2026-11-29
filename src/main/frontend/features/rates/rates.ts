@@ -89,12 +89,12 @@ export function dueOn(amount: bigint, rate: string, halfUp = false): bigint {
 
 /** Whether a claim's figure is fixed — by settling, or bound by its person's latest statement — rather than live. */
 export function fixed(claim: { settledDue: string | null; stated: boolean; status?: string }): boolean {
-  return claim.settledDue !== null || (claim.stated && claim.status !== 'PENDING');
+  return claim.settledDue !== null || claim.stated;
 }
 
 /** Whether a claim keeps a fixed figure that is not n/a: settled at one, or bound to one by its person's statement. */
 export function keepsFigure(claim: { settledDue: string | null; stated: boolean; statedDue: string | null; status?: string }): boolean {
-  return claim.settledDue !== null || (claim.stated && claim.status !== 'PENDING' && claim.statedDue !== null);
+  return claim.settledDue !== null || (claim.stated && claim.statedDue !== null);
 }
 
 /** What a claim's live figures are worked from: the sheet's late percent (two decimals), its terms (days) and its today
@@ -187,7 +187,7 @@ export function claimDue(
   return due < least ? least : due;
 }
 
-/** The figure under a claim's due (which a statement binds): bound by its person's latest statement (not while PENDING),
+/** The figure under a claim's due (which a statement binds): bound by its person's latest statement,
  *  else live: the rate figure alone (no floor). */
 function boundFigure(
   claim: { amount: string; date: string; status?: string; stated: boolean; statedDue: string | null; addedSeq?: number },
@@ -195,8 +195,7 @@ function boundFigure(
   rates: Rate[] | undefined,
   halfUp: boolean,
 ): bigint | undefined {
-  // a PENDING claim is not bound by a statement: it shows its live figure until approved or rejected
-  if (claim.stated && claim.status !== 'PENDING') return claim.statedDue === null ? undefined : hundredths(claim.statedDue);
+  if (claim.stated) return claim.statedDue === null ? undefined : hundredths(claim.statedDue);
   const rate = grade === undefined ? undefined : rateOn(rates, grade(claim.date), claim.date, claim.addedSeq);
   if (rate === undefined) return undefined;
   return dueOn(hundredths(claim.amount), rate, halfUp);

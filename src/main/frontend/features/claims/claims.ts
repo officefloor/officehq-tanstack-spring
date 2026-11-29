@@ -97,7 +97,7 @@ export function counts(c: Claim, held?: Held): boolean {
   if (c.status === 'SETTLED') return true;
   if (!isOpen(c)) return false;
   if (c.deferred) return false;
-  if (c.stated && c.status !== 'PENDING') return true;
+  if (c.stated) return true;
   return !(held?.get(c.personId) ?? []).some((h) => covers(h, c.date));
 }
 
