@@ -1,0 +1,64 @@
+{
+  "checkpoint": 230,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp230_pending-sla",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has a pending SLA (settings, days, not dated; SETTING_CHANGED key=pending-sla\nvalue=<days>; blank means none). A PENDING claim whose pending day (the sheet's today when it went\nto PENDING, the latest time) plus the SLA is before the sheet's today shows pending-late yes; the\nsummary counts such claims.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has a pending SLA (settings, days, not dated; SETTING_CHANGED key=pending-sla\nvalue=<days>; blank means none). A PENDING claim whose pending day (the sheet's today when it went\nto PENDING, the latest time) plus the SLA is before the sheet's today shows pending-late yes; the\nsummary counts such claims.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "7f826d672bb1b3a5b09262a119ba3f9cd8ada4a4",
+  "reset_sha": "",
+  "preagent_sha": "66c9e31cfac12e44f09153c2b66222b826eb845e",
+  "prev_sha": "66c9e31cfac12e44f09153c2b66222b826eb845e",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7832502,
+    "input_tokens": 34,
+    "output_tokens": 7796,
+    "cache_read_tokens": 765371,
+    "cache_creation_tokens": 59265,
+    "num_turns": 18,
+    "duration_ms": 268730,
+    "duration_api_ms": 74440,
+    "model": "claude-opus-5-5",
+    "session_id": "879abd31-f8a9-47fd-a0ae-5437bf2e9aa2",
+    "stop_reason": "success",
+    "result_text": "I've added the pending SLA setting, and all 4 acceptance tests pass under `bin/e2e`.\n\n**How it works**\n- **Setting:** `pending-sla` sits next to the existing Review SLA and works the same way. It takes a whole number of days or blank (meaning none), is not dated, and saving it writes `SETTING_CHANGED key=pending-sla value=<days>` to the audit file.\n- **Pending day:** each time a claim goes to PENDING, the app records the sheet's today on the claim. If a steward rejects it and it is settled into PENDING again, the date is replaced, so the latest time counts.\n- **Lateness:** a PENDING claim is late when its pending day plus the SLA is before the sheet's today. Each claim row shows `claim-pending-late` as yes or no, and the summary shows `summary-pending-late-count`.\n\n**Files changed**\n- **Data:** a new migration, `V106__claim_pending_on.sql`, adds a `pending_on` date column to claims. `Claim.java` has the matching field.\n- **Server:** `ClaimService.changeStatus` records the pending day. `ClaimController` returns it to the screen as `pendingOn`. `Setting.java` and `SettingController` add and check the new setting.\n- **Front end:**\n  - `settings.ts` has `usePendingSla` and `isPendingLate`.\n  - `settings.slot.tsx` has the new settings field.\n  - `claims.ts` has the `pendingOn` field.\n  - `list.slot.tsx` shows the yes/no on each claim row.\n  - `summary.slot.tsx` shows the count.\n\n**Not covered:** the as-of view, which shows the sheet at an earlier date, doesn't keep the pending day. It rebuilds claims without the new date, so it will always show pending-late as no. Review-late has the same gap. The tests don't check this.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7832502,
+        "num_turns": 18,
+        "duration_ms": 268730,
+        "duration_api_ms": 74440,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp230.agent.jsonl",
+  "agent_diff_file": "cp230.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
