@@ -1,3 +1,4 @@
+import { useColumnShown } from '../columns/columns';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
@@ -35,9 +36,10 @@ export function patronShares(count: number): bigint[] {
 }
 
 function PatronsHead() {
+  const showPatrons = useColumnShown('patrons');
   return (
     <>
-      <th>Patrons</th>
+      {showPatrons && <th>Patrons</th>}
       <th>Backing</th>
     </>
   );
@@ -49,6 +51,8 @@ function PatronsHead() {
 // even: a patron's figure is their SETTLED claims dated within the 90 days up to and including the sheet's today, each
 // at its frozen figure (skipping one that is n/a); 0.00 with none.
 function PersonPatrons({ sheet, personId }: { sheet: string; personId: number }) {
+  const showPatrons = useColumnShown('patrons');
+  const showBacking = useColumnShown('backing');
   const fig = useFigures();
   const qc = useQueryClient();
   const people = usePeople(sheet);
@@ -90,9 +94,9 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
 
   return (
     <>
-      <td data-testid="person-patrons">{named.map((n) => `${n.name} ${format(n.share)}`).join(', ')}</td>
+      {showPatrons && <td data-testid="person-patrons">{named.map((n) => `${n.name} ${format(n.share)}`).join(', ')}</td>}
       <td>
-        <span data-testid="person-backing">{fig(format(backing))}</span>{' '}
+        {showBacking && <><span data-testid="person-backing">{fig(format(backing))}</span>{' '}</>}
         <select
           data-testid="person-patron-select"
           value={chosen}

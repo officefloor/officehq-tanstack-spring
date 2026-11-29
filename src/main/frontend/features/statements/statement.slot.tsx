@@ -1,3 +1,4 @@
+import { useColumnShown } from '../columns/columns';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { deleteJson, postJson } from '../../api/http';
@@ -17,6 +18,9 @@ function StatementHead() {
 // one — binding their counted claims to the figures they have now, or (a date given beside it, on or before the sheet's
 // today) to the figures they had at the end of that date.
 function PersonStatement({ sheet, personId }: { sheet: string; personId: number }) {
+  const showCount = useColumnShown('statement-count');
+  const showStated = useColumnShown('stated-total');
+  const showDate = useColumnShown('statement-date');
   const fig = useFigures();
   const qc = useQueryClient();
   const statements = useStatements(sheet);
@@ -53,9 +57,9 @@ function PersonStatement({ sheet, personId }: { sheet: string; personId: number 
 
   return (
     <td>
-      <span data-testid="person-statement-count">{mine.length}</span>{' '}
-      <span data-testid="person-stated-total">{last ? fig(last.dueTotal ?? NA) : ''}</span>{' '}
-      <span data-testid="person-statement-date">{last?.date ?? ''}</span>{' '}
+      {showCount && <><span data-testid="person-statement-count">{mine.length}</span>{' '}</>}
+      {showStated && <><span data-testid="person-stated-total">{last ? fig(last.dueTotal ?? NA) : ''}</span>{' '}</>}
+      {showDate && <><span data-testid="person-statement-date">{last?.date ?? ''}</span>{' '}</>}
       <input
         type="date"
         aria-label="Statement as of"

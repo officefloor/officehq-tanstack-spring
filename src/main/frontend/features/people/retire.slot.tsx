@@ -1,3 +1,4 @@
+import { useColumnShown } from '../columns/columns';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
@@ -36,6 +37,7 @@ function RetiredHead() {
 // today). A person with a retirement date counts as retired at once, whatever the date. A retired person can be
 // unretired on the sheet's today: the retirement is then kept on the row as a past one, "<from> to <today>".
 function PersonRetired({ sheet, personId }: { sheet: string; personId: number }) {
+  const showRetired = useColumnShown('retired');
   const qc = useQueryClient();
   const people = usePeople(sheet);
   const person = people.data?.find((p) => p.id === personId);
@@ -69,7 +71,7 @@ function PersonRetired({ sheet, personId }: { sheet: string; personId: number })
 
   return (
     <td>
-      <span data-testid="person-retired">{retiredFrom !== null ? 'yes' : 'no'}</span>{' '}
+      {showRetired && <><span data-testid="person-retired">{retiredFrom !== null ? 'yes' : 'no'}</span>{' '}</>}
       <span data-testid="person-retired-from">{retiredFrom ?? ''}</span>{' '}
       <input
         data-testid="person-retire-date"

@@ -1,3 +1,4 @@
+import { useColumnShown } from '../columns/columns';
 import { HomePage } from '../../slots/defs/homePage';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { counts, useClaims, type Claim } from '../claims/claims';
@@ -80,11 +81,13 @@ export function usePersonDues(sheet: string): Map<number, bigint | undefined> {
 }
 
 function DueHead() {
+  if (!useColumnShown('due-total')) return null;
   return <th>Due</th>;
 }
 
 // A person's due-total: the sum of their claims' due figures; n/a when their grade has no rate on the sheet's today and no settled figure.
 function PersonDue({ sheet, personId }: { sheet: string; personId: number }) {
+  const shown = useColumnShown('due-total');
   const fig = useFigures();
   const people = usePeople(sheet);
   const claims = useClaims(sheet);
@@ -95,15 +98,18 @@ function PersonDue({ sheet, personId }: { sheet: string; personId: number }) {
   const late = useLate(sheet);
   const cap = useCap(sheet);
   const due = person && personDue(person, claims.data ?? [], rates.data, today, floor, late, cap);
+  if (!shown) return null;
   return <td data-testid="person-due-total">{due === undefined ? NA : fig(format(due))}</td>;
 }
 
 function ExcessHead() {
+  if (!useColumnShown('excess')) return null;
   return <th>Excess</th>;
 }
 
 // A person's excess: how far the sum of their figures is above the sheet's cap; 0.00 when not above it (or no cap).
 function PersonExcess({ sheet, personId }: { sheet: string; personId: number }) {
+  const shown = useColumnShown('excess');
   const fig = useFigures();
   const people = usePeople(sheet);
   const claims = useClaims(sheet);
@@ -114,6 +120,7 @@ function PersonExcess({ sheet, personId }: { sheet: string; personId: number }) 
   const late = useLate(sheet);
   const cap = useCap(sheet);
   const excess = person ? personExcess(person, claims.data ?? [], rates.data, today, floor, late, cap) : 0n;
+  if (!shown) return null;
   return <td data-testid="person-excess">{fig(format(excess))}</td>;
 }
 

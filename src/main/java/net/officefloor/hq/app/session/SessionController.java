@@ -6,6 +6,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -25,18 +29,33 @@ public class SessionController {
     public record SignIn(@NotBlank @Size(max = 200) String name) {}
 
     /** Who is signed in, and the locale the screen shows them figures in. */
-    public record SessionView(String user, String locale) {}
+    public record SessionView(String user, String locale, List<String> hiddenColumns) {}
+
+    public record ColumnForm(@NotNull Boolean shown) {}
 
     public record LocaleForm(@NotNull @Pattern(regexp = "en|de") String locale) {}
 
     private final UserLocaleService locales;
+    private final UserColumnsService columns;
 
-    public SessionController(UserLocaleService locales) {
+    public SessionController(UserLocaleService locales, UserColumnsService columns) {
         this.locales = locales;
+        this.columns = columns;
     }
 
     private SessionView view(String user) {
-        return new SessionView(user, locales.of(user));
+        return new SessionView(user, locales.of(user), columns.hidden(user));
+    }
+
+    /** Switch one people-list column on or off on the signed-in user's screen (saved per user; display only, no audit record). */
+    @PutMapping("/columns/{column}")
+    public SessionView setColumn(@PathVariable String column, @Valid @RequestBody ColumnForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        if (!UserColumnsService.COLUMNS.contains(column)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "no such column");
+        }
+        columns.set(user, column, body.shown());
+        return view(user);
     }
 
     @GetMapping

@@ -1,3 +1,4 @@
+import { useColumnShown } from '../columns/columns';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
@@ -14,6 +15,7 @@ function AliasesHead() {
 // shares the names' uniqueness on the sheet: a blank one, or one equal (ignoring case) to any name or alias on the
 // sheet, is refused with the row's error. The quick-add bar and the paste box find the person by an alias too.
 function PersonAliases({ sheet, personId }: { sheet: string; personId: number }) {
+  const showAliases = useColumnShown('aliases');
   const qc = useQueryClient();
   const people = usePeople(sheet);
   const person = people.data?.find((p) => p.id === personId);
@@ -32,7 +34,7 @@ function PersonAliases({ sheet, personId }: { sheet: string; personId: number })
 
   return (
     <td>
-      <span data-testid="person-aliases">{shown}</span>{' '}
+      {showAliases && <><span data-testid="person-aliases">{shown}</span>{' '}</>}
       <input
         data-testid="person-alias-input"
         placeholder="alias"

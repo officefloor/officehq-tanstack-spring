@@ -1,3 +1,4 @@
+import { useColumnShown } from '../columns/columns';
 import { ClaimCells } from '../../slots/defs/claimRow';
 import { HomePage } from '../../slots/defs/homePage';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
@@ -25,16 +26,20 @@ function ClaimOverdue({ sheet, claimId, date }: { sheet: string; claimId: number
 }
 
 function OverdueHead() {
+  const showCount = useColumnShown('overdue-count');
+  const showTotal = useColumnShown('overdue-total');
   return (
     <>
-      <th>Overdue</th>
-      <th>Overdue total</th>
+      {showCount && <th>Overdue</th>}
+      {showTotal && <th>Overdue total</th>}
     </>
   );
 }
 
 // A person's overdue count and overdue-total: their overdue claims that count, and the sum of those claims' dues.
 function PersonOverdue({ sheet, personId }: { sheet: string; personId: number }) {
+  const showCount = useColumnShown('overdue-count');
+  const showTotal = useColumnShown('overdue-total');
   const fig = useFigures();
   const person = usePeople(sheet).data?.find((p) => p.id === personId);
   const claims = useClaims(sheet).data ?? [];
@@ -46,8 +51,8 @@ function PersonOverdue({ sheet, personId }: { sheet: string; personId: number })
   const o = person ? personOverdue(person, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding) : { count: 0, total: 0n };
   return (
     <>
-      <td data-testid="person-overdue-count">{o.count}</td>
-      <td data-testid="person-overdue-total">{fig(format(o.total))}</td>
+      {showCount && <td data-testid="person-overdue-count">{o.count}</td>}
+      {showTotal && <td data-testid="person-overdue-total">{fig(format(o.total))}</td>}
     </>
   );
 }

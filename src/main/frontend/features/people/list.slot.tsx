@@ -1,3 +1,4 @@
+import { useColumnShown } from '../columns/columns';
 import { HomePage } from '../../slots/defs/homePage';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
@@ -8,6 +9,8 @@ import { EDITING_PARAM, announceEditOpened, SHOW_RETIRED_PARAM, isRetired, usePe
 // features add columns to it (slots/defs/personRow.ts).
 function PeopleList({ sheet }: { sheet: string }) {
   const people = usePeople(sheet);
+  const showTerms = useColumnShown('terms');
+  const showContact = useColumnShown('contact');
   const [, setEditing] = useSearchParam(EDITING_PARAM, asString);
   const [showRetired] = useSearchParam(SHOW_RETIRED_PARAM, asFlag);
   // shown in the screen's sort; the list order itself is unchanged
@@ -19,8 +22,8 @@ function PeopleList({ sheet }: { sheet: string }) {
         <tr>
           <th>Name</th>
           <th>Grade</th>
-          <th>Terms</th>
-          <th>Contact</th>
+          {showTerms && <th>Terms</th>}
+          {showContact && <th>Contact</th>}
           <th>Tags</th>
           <th>From sheet</th>
           <PeopleHead.Slot sheet={sheet} />
@@ -32,8 +35,8 @@ function PeopleList({ sheet }: { sheet: string }) {
           <tr key={p.id} data-testid={`person-row-${p.id}`}>
             <td data-testid="person-name">{p.name}</td>
             <td data-testid="person-grade">{p.grade}</td>
-            <td data-testid="person-terms">{p.terms ?? ''}</td>
-            <td data-testid="person-contact">{p.contact ?? ''}</td>
+            {showTerms && <td data-testid="person-terms">{p.terms ?? ''}</td>}
+            {showContact && <td data-testid="person-contact">{p.contact ?? ''}</td>}
             <td data-testid="person-tags">{(p.tags ?? []).join(', ')}</td>
             <td data-testid="person-origin">{p.origin ?? ''}</td>
             <PersonCells.Slot sheet={sheet} personId={p.id} />

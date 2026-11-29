@@ -1,3 +1,4 @@
+import { useColumnShown } from '../columns/columns';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
@@ -16,6 +17,7 @@ function HoldHead() {
 // to an optional date (blank: open-ended). Only their OPEN claims dated within a hold count in no live total (their
 // own, the sheet's, a period's); a claim bound by a statement still does. A hold ends on its to-date.
 function PersonHold({ sheet, personId }: { sheet: string; personId: number }) {
+  const showHold = useColumnShown('hold');
   const qc = useQueryClient();
   const people = usePeople(sheet);
   const person = people.data?.find((p) => p.id === personId);
@@ -40,7 +42,7 @@ function PersonHold({ sheet, personId }: { sheet: string; personId: number }) {
 
   return (
     <td>
-      <span data-testid="person-hold">{holds.length > 0 ? 'yes' : 'no'}</span>
+      {showHold && <span data-testid="person-hold">{holds.length > 0 ? 'yes' : 'no'}</span>}
       {holds.length > 0 && (
         <ul>
           {holds.map((h, i) => (
