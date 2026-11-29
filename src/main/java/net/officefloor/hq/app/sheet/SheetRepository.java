@@ -18,4 +18,12 @@ public interface SheetRepository extends JpaRepository<Sheet, String> {
 
     @Query(value = "SELECT last_claim_number FROM sheet WHERE id = :id", nativeQuery = true)
     int lastClaimNumber(@Param("id") String id);
+
+    /** Take the sheet's next settle batch number: locks the sheet row until the transaction ends. */
+    @Modifying
+    @Query(value = "UPDATE sheet SET last_settle_batch = last_settle_batch + 1 WHERE id = :id", nativeQuery = true)
+    int incrementSettleBatch(@Param("id") String id);
+
+    @Query(value = "SELECT last_settle_batch FROM sheet WHERE id = :id", nativeQuery = true)
+    int lastSettleBatch(@Param("id") String id);
 }

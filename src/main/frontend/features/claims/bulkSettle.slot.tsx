@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
+import { useSheetView } from '../sheet/today';
 import { clearSelection, useSelection } from './bulkOpen.slot';
 
 type Result = { settled: number; refused: number };
@@ -9,11 +10,13 @@ type Result = { settled: number; refused: number };
 // Settles every selected claim by the rules of settling one, in list order (people in list order, a
 // person's claims newest first), as the signed-in user; one that goes to PENDING counts as settled,
 // each that cannot be settled is left as it is. Shows how many were settled and how many refused;
-// the counts are cleared while a new press runs.
+// the counts are cleared while a new press runs. Beside it, the number of the sheet's last batch (a bulk settle that
+// settled at least one claim), or nothing when there has been none.
 function BulkSettle({ sheet }: { sheet: string }) {
   const qc = useQueryClient();
   const ids = useSelection(sheet);
   const once = useSubmitOnce();
+  const lastBatch = useSheetView(sheet).data?.lastSettleBatch;
   const run = useMutation({
     mutationFn: (claimIds: number[]) =>
       postJson<Result>(`/api/sheets/${encodeURIComponent(sheet)}/claims/bulk-settle`, { ids: claimIds }),
@@ -38,6 +41,7 @@ function BulkSettle({ sheet }: { sheet: string }) {
       >
         Settle selected claims ({ids.size})
       </button>
+      {' '}Last batch: <strong data-testid="bulk-settle-batch">{lastBatch ?? ''}</strong>
       {run.isSuccess && (
         <>
           {' '}Settled: <strong data-testid="bulk-settled">{run.data.settled}</strong>

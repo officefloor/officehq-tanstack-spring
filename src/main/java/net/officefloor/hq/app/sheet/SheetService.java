@@ -53,9 +53,10 @@ public class SheetService {
             rollup.auditSnapshot(id, user, before);
             events.publishEvent(new TodayChanging(id, sheet.getToday()));
         }
+        LocalDate from = sheet.getToday();
         sheet.setToday(today);
         Sheet saved = sheets.saveAndFlush(sheet);
-        events.publishEvent(new TodayChanged(id, user));
+        events.publishEvent(new TodayChanged(id, user, from));
         rollup.audit(id, user, before);
         return saved;
     }
@@ -75,5 +76,13 @@ public class SheetService {
     public int nextClaimNumber(String id) {
         if (sheets.incrementClaimNumber(id) != 1) throw new IllegalStateException("no sheet " + id);
         return sheets.lastClaimNumber(id);
+    }
+
+    /** Give out the sheet's next bulk settle batch number: 1 for the first, then 2, and so on (held, like the claim
+     *  number, by the sheet row's lock until the caller's transaction commits). */
+    @Transactional
+    public int nextSettleBatch(String id) {
+        if (sheets.incrementSettleBatch(id) != 1) throw new IllegalStateException("no sheet " + id);
+        return sheets.lastSettleBatch(id);
     }
 }

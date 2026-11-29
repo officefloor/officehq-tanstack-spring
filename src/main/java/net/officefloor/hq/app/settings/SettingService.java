@@ -152,6 +152,15 @@ public class SettingService {
         return assignedRoleOf(sheetId, userName);
     }
 
+    /** A user name's role on the sheet as it was on {@code date}: a steward while a delegation to it covers that date;
+     *  otherwise the role assigned to it. */
+    @Transactional(readOnly = true)
+    public Role roleOn(String sheetId, String userName, java.time.LocalDate date) {
+        boolean delegated = delegations.findBySheetIdAndUserNameOrderByIdDesc(sheetId, userName).stream()
+                .anyMatch(d -> d.covers(date));
+        return delegated ? Role.STEWARD : assignedRoleOf(sheetId, userName);
+    }
+
     /** The role assigned to a user name on the sheet (not counting a delegation): a clerk unless assigned otherwise. */
     @Transactional(readOnly = true)
     public Role assignedRoleOf(String sheetId, String userName) {

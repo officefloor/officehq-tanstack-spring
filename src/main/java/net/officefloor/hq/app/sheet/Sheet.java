@@ -29,6 +29,10 @@ public class Sheet {
     @Column(name = "archived", nullable = false)
     private boolean archived;
 
+    /** The number of the sheet's last bulk settle batch; 0 when there has been none. */
+    @Column(name = "last_settle_batch", nullable = false, insertable = false, updatable = false)
+    private int lastSettleBatch;
+
     protected Sheet() {}
 
     public Sheet(String id, String createdBy, Instant createdAt, LocalDate today) {
@@ -44,6 +48,7 @@ public class Sheet {
     public LocalDate getToday() { return today; }
 
     public boolean isArchived() { return archived; }
+    public int getLastSettleBatch() { return lastSettleBatch; }
 
     public void setToday(LocalDate today) { this.today = today; }
     public void archive() { this.archived = true; }

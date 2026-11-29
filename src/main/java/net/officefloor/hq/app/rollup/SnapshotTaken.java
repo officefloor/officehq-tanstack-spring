@@ -15,9 +15,10 @@ record SnapshotTaken(String sheetId, String user, String name, String dueTotal) 
         return "name=" + name + " due-total=" + dueTotal;
     }
 
-    /** Only reports figures: never carries the {@code for=} of a delegation. */
+    /** Written while the today being left is still the sheet's today, as part of the user's change of it: it carries
+     *  the {@code for=} of a delegation covering that day, like the change itself. */
     @Override
     public boolean reportsFigures() {
-        return true;
+        return false;
     }
 }

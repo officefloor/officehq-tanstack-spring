@@ -18,8 +18,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets")
 public class SheetController {
 
-    public record SheetView(String id, LocalDate today, boolean archived) {
-        static SheetView of(Sheet s) { return new SheetView(s.getId(), s.getToday(), s.isArchived()); }
+    /** The sheet: its id, today, whether archived, and the number of its last bulk settle batch (null when none). */
+    public record SheetView(String id, LocalDate today, boolean archived, Integer lastSettleBatch) {
+        static SheetView of(Sheet s) {
+            return new SheetView(s.getId(), s.getToday(), s.isArchived(),
+                    s.getLastSettleBatch() == 0 ? null : s.getLastSettleBatch());
+        }
     }
 
     public record SetToday(@NotNull LocalDate today) {}

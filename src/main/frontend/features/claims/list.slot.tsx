@@ -8,7 +8,8 @@ import { CLAIM_AMOUNT, claimsKey, tagsKey, useClaims, useVoidReasons, type Claim
 import { gradesOf, usePeople } from '../people/people';
 import { NA, claimDue, format, useRates } from '../rates/rates';
 import { useSession } from '../session/session';
-import { useFloor, useLate, useRoles } from '../settings/settings';
+import { useDelegations, useFloor, useLate, useRoles } from '../settings/settings';
+import { useSheetToday } from '../sheet/today';
 import { periodOf, usePeriods } from '../periods/periods';
 
 type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'redate' | 'remind' | 'comment';
@@ -72,7 +73,12 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const me = useSession().data?.user;
   const roles = useRoles(sheet);
   const periods = usePeriods(sheet);
-  const viewer = (roles.data ?? []).some((r) => r.user === me && r.role.toLowerCase() === 'viewer');
+  const delegations = useDelegations(sheet);
+  const today = useSheetToday(sheet);
+  // a viewer acts as a steward while a delegation to them covers the sheet's today
+  const delegated = today !== undefined
+    && (delegations.data ?? []).some((d) => d.user === me && d.from <= today && today <= d.to);
+  const viewer = !delegated && (roles.data ?? []).some((r) => r.user === me && r.role.toLowerCase() === 'viewer');
 
   // The editor follows the store's lock: a claim locked by this user (say, after the sheet is
   // re-loaded) has its editor open; once the lock is gone (saved, cancelled, or the sheet's today
@@ -298,6 +304,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             tags <span data-testid="claim-tags">{(c.tags ?? []).join(', ')}</span>{' '}
             <span data-testid="claim-due">{due === undefined ? NA : format(due)}</span>{' '}
             <span data-testid="claim-status">{c.status}</span>{' '}
+            <span data-testid="claim-batch">{c.settleBatch ?? ''}</span>{' '}
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
             <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
             <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}

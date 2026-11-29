@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { useSession } from '../session/session';
 
-export type SheetView = { id: string; today: string; archived: boolean };
+/** `lastSettleBatch`: the number of the sheet's last bulk settle batch; null when there has been none. */
+export type SheetView = { id: string; today: string; archived: boolean; lastSettleBatch: number | null };
 
 export const sheetViewKey = (sheet: string) => ['sheet', sheet, 'view'] as const;
 

@@ -138,6 +138,10 @@ public class Claim {
     @Column(name = "void_reason", length = 200)
     private String voidReason;
 
+    /** The bulk settle batch that settled the claim (to SETTLED or PENDING); null when settled one at a time, or never. */
+    @Column(name = "settle_batch")
+    private Integer settleBatch;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, LocalDate dueBy) {
@@ -185,6 +189,8 @@ public class Claim {
     public String getRef() { return ref; }
     public String getVoidReason() { return voidReason; }
     public void setVoidReason(String voidReason) { this.voidReason = voidReason; }
+    public Integer getSettleBatch() { return settleBatch; }
+    public void setSettleBatch(Integer settleBatch) { this.settleBatch = settleBatch; }
 
     /** The claim's tags, sorted; empty when none. */
     public java.util.List<String> getTags() {

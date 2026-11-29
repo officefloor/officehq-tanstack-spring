@@ -65,6 +65,8 @@ export type Claim = {
   voidReason: string | null;
   /** Its comments, oldest first: one line per comment, as `<user> on <date>: <text>` (the sheet's today when written). */
   comments: string[];
+  /** The bulk settle batch that settled it (to SETTLED or PENDING); null when settled one at a time, or never. */
+  settleBatch: number | null;
 };
 
 /** A hold on a person, from `from` (null: from the beginning of time) to `to` (null: open-ended), both inclusive. */

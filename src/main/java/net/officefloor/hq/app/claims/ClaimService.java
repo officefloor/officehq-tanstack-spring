@@ -176,6 +176,16 @@ public class ClaimService {
         return changeStatus(sheetId, user, id, next, null);
     }
 
+    /** Settle a claim as one of a bulk settle (as {@link #changeStatus}): when it goes through, the claim is marked with
+     *  the bulk settle's batch number, taken from {@code batch} (which gives out the sheet's next number the first time
+     *  it is asked) in the same transaction — a refusal writes nothing, a batch number included. */
+    @Transactional
+    public Claim settleInBatch(String sheetId, String user, long id, java.util.function.IntSupplier batch) {
+        Claim saved = changeStatus(sheetId, user, id, ClaimStatus.SETTLED, null);
+        saved.setSettleBatch(batch.getAsInt());
+        return claims.saveAndFlush(saved);
+    }
+
     /** Void a claim (as {@link #changeStatus}); while the sheet has void reasons, {@code reason} must be one of them
      *  (refused, 400, nothing written, otherwise): the claim keeps it and CLAIM_VOIDED ends with reason=it. */
     @Transactional

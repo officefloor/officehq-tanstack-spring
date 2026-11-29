@@ -41,7 +41,8 @@ public class ClaimController {
                             String statedDue, String corrects, String roundDate, String dueBy,
                             List<String> log, boolean deferred, String deferredUntil, int proofs,
                             String splitFrom, String lockedBy, boolean lateEntry, String remindedOn, String ref,
-                            List<String> tags, String voidReason, List<String> comments, String editedBy) {
+                            List<String> tags, String voidReason, List<String> comments, String editedBy,
+                            Integer settleBatch) {
         static ClaimView of(Claim c, LocalDate roundDate, List<String> log, LocalDate today, List<String> comments) {
             boolean deferred = c.deferredOn(today);
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
@@ -53,7 +54,7 @@ public class ClaimController {
                     deferred, c.getDeferredUntil() == null ? null : c.getDeferredUntil().toString(), c.getProofs(),
                     c.getSplitFrom(), c.lockedByOn(today), c.isLateEntry(),
                     c.getRemindedOn() == null ? null : c.getRemindedOn().toString(), c.getRef(),
-                    c.getTags(), c.getVoidReason(), comments, c.getEditedBy());
+                    c.getTags(), c.getVoidReason(), comments, c.getEditedBy(), c.getSettleBatch());
         }
     }
 
