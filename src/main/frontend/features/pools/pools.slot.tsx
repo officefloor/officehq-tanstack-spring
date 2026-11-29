@@ -5,6 +5,7 @@ import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
 import { usePeople } from '../people/people';
 import { memberKey, poolsKey, usePools, type Pool } from './pools';
+import { useFigures } from '../locale/locale';
 
 const SHARE = /^\d{1,3}(\.\d{1,2})?$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -17,6 +18,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const POOL_PREFIX = 'pool:';
 
 function PoolRow({ sheet, pool, all }: { sheet: string; pool: Pool; all: Pool[] }) {
+  const fig = useFigures();
   const qc = useQueryClient();
   const people = usePeople(sheet);
   const [personId, setPersonId] = useState('');
@@ -53,14 +55,14 @@ function PoolRow({ sheet, pool, all }: { sheet: string; pool: Pool; all: Pool[] 
   return (
     <li data-testid={`pool-row-${pool.name}`}>
       <strong data-testid="pool-name">{pool.name}</strong>{' '}
-      Total share: <span data-testid="pool-total-share">{pool.totalShare}</span>{' '}
+      Total share: <span data-testid="pool-total-share">{fig(pool.totalShare)}</span>{' '}
       Balanced: <span data-testid="pool-balanced">{pool.balanced ? 'yes' : 'no'}</span>
       <ul>
         {pool.members.map((m) => (
           <li key={memberKey(m)} data-testid={`pool-member-${pool.name}-${memberKey(m)}`}>
             <span data-testid="pool-member-name">{m.pool != null ? `${POOL_PREFIX}${m.name}` : m.name}</span>{' '}
-            <span data-testid="pool-share">{m.share}</span>{' '}
-            cut: <span data-testid="pool-cut">{m.cut ?? ''}</span>
+            <span data-testid="pool-share">{fig(m.share)}</span>{' '}
+            cut: <span data-testid="pool-cut">{fig(m.cut)}</span>
             {(m.from != null || m.to != null) && ` (${m.from ?? '…'} – ${m.to ?? '…'})`}
             {m.retired && ' (retired: no cut)'}
           </li>

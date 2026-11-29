@@ -4,6 +4,7 @@ import { usePeople } from '../people/people';
 import { format, useRates } from '../rates/rates';
 import { useFloor, useLate } from '../settings/settings';
 import { personPeriodDue, usePeriods } from './periods';
+import { useFigures } from '../locale/locale';
 
 // One column per period of the sheet: the person's due-total for it — the due of their counted claims dated in it,
 // or once the period is closed the figure fixed for them then (0.00 for a person added after).
@@ -19,6 +20,7 @@ function PeriodHeads({ sheet }: { sheet: string }) {
 }
 
 function PersonPeriods({ sheet, personId }: { sheet: string; personId: number }) {
+  const fig = useFigures();
   const periods = usePeriods(sheet);
   const people = usePeople(sheet);
   const claims = useClaims(sheet);
@@ -30,7 +32,7 @@ function PersonPeriods({ sheet, personId }: { sheet: string; personId: number })
     <>
       {(periods.data ?? []).map((p) => (
         <td key={p.id} data-testid={`person-period-${p.name}-due-total`}>
-          {person ? format(personPeriodDue(p, person, claims.data ?? [], rates.data, floor, late)) : ''}
+          {person ? fig(format(personPeriodDue(p, person, claims.data ?? [], rates.data, floor, late))) : ''}
         </td>
       ))}
     </>

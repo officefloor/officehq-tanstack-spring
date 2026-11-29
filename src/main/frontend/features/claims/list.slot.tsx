@@ -12,6 +12,7 @@ import { useDelegations, useFloor, useLate, useRoles } from '../settings/setting
 import { useSheetToday } from '../sheet/today';
 import { periodOf, usePeriods } from '../periods/periods';
 import { useTemplates } from './templates';
+import { useFigures } from '../locale/locale';
 
 type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'review' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'redate' | 'remind' | 'comment' | 'line' | 'delete' | 'restore';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
@@ -39,6 +40,7 @@ function ClaimsHead() {
 // open — saves that claim. Opening the editor fills the form with the claim's values; a blank
 // date takes the sheet's today.
 function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) {
+  const fig = useFigures();
   const qc = useQueryClient();
   const claims = useClaims(sheet);
   const mine = (claims.data ?? []).filter((c) => c.personId === personId);
@@ -347,13 +349,13 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
           return (
           <li key={c.id} data-testid={`claim-row-${c.id}`}>
             <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
-            <span data-testid="claim-amount">{c.amount}</span>{' '}
+            <span data-testid="claim-amount">{fig(c.amount)}</span>{' '}
             <span data-testid="claim-date">{c.date}</span>{' '}
             <ClaimCells.Slot sheet={sheet} claimId={c.id} date={c.date} dueBy={c.dueBy} />{' '}
             <span data-testid="claim-note">{c.note}</span>{' '}
             ref <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
             tags <span data-testid="claim-tags">{(c.tags ?? []).join(', ')}</span>{' '}
-            <span data-testid="claim-due">{due === undefined ? NA : format(due)}</span>{' '}
+            <span data-testid="claim-due">{due === undefined ? NA : fig(format(due))}</span>{' '}
             <span data-testid="claim-status">{c.status}</span>{' '}
             <span data-testid="claim-batch">{c.settleBatch ?? ''}</span>{' '}
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}

@@ -4,6 +4,7 @@ import { gradesOf, heldOf, usePeople, type Person } from '../people/people';
 import { claimDue, format, useRates, type Grace, type OnDate, type Rate } from '../rates/rates';
 import { useFloor, useLate, useTerms } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
+import { useFigures } from '../locale/locale';
 
 /** Whole days from one date (YYYY-MM-DD) to another; worked in UTC so no time zone shifts it. */
 function daysBetween(from: string, to: string): number {
@@ -47,6 +48,7 @@ function AgedHead() {
 
 // A person's due of their OPEN and PENDING claims that count, split by the claim's age on the sheet's today.
 function PersonAged({ sheet, personId }: { sheet: string; personId: number }) {
+  const fig = useFigures();
   const person = usePeople(sheet).data?.find((p) => p.id === personId);
   const claims = useClaims(sheet).data ?? [];
   const rates = useRates(sheet).data;
@@ -59,9 +61,9 @@ function PersonAged({ sheet, personId }: { sheet: string; personId: number }) {
     : { upTo30: 0n, upTo60: 0n, over60: 0n };
   return (
     <>
-      <td data-testid="person-aged-0-30">{format(a.upTo30)}</td>
-      <td data-testid="person-aged-31-60">{format(a.upTo60)}</td>
-      <td data-testid="person-aged-61">{format(a.over60)}</td>
+      <td data-testid="person-aged-0-30">{fig(format(a.upTo30))}</td>
+      <td data-testid="person-aged-31-60">{fig(format(a.upTo60))}</td>
+      <td data-testid="person-aged-61">{fig(format(a.over60))}</td>
     </>
   );
 }

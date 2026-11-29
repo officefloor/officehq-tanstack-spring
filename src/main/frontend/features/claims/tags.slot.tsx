@@ -3,12 +3,14 @@ import { gradesOf, heldOf, usePeople } from '../people/people';
 import { claimDue, format, useRates } from '../rates/rates';
 import { useFloor, useLate } from '../settings/settings';
 import { counts, useClaims, useTags } from './claims';
+import { useFigures } from '../locale/locale';
 
 // For every tag ever used on the sheet, its due-total: the due figures of the claims that count (OPEN, PENDING and
 // SETTLED; not an open one dated within its person's hold, nor a deferred one) which carry it, added up — a claim with
 // two tags counts in both, and an n/a figure adds nothing. A claim carries its own tags and its person's: a tag both
 // carry counts it once.
 function TagTotals({ sheet }: { sheet: string }) {
+  const fig = useFigures();
   const tags = useTags(sheet).data ?? [];
   const claims = useClaims(sheet).data ?? [];
   const people = usePeople(sheet).data ?? [];
@@ -42,7 +44,7 @@ function TagTotals({ sheet }: { sheet: string }) {
           {tags.map((t) => (
             <tr key={t}>
               <td>{t}</td>
-              <td data-testid={`tag-${t}-due-total`}>{format(totals.get(t) ?? 0n)}</td>
+              <td data-testid={`tag-${t}-due-total`}>{fig(format(totals.get(t) ?? 0n))}</td>
             </tr>
           ))}
         </tbody>

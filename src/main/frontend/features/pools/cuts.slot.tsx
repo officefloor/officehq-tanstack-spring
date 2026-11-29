@@ -2,6 +2,7 @@ import { HomePage } from '../../slots/defs/homePage';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { format, hundredths } from '../rates/rates';
 import { usePools, type Pool } from './pools';
+import { useFigures } from '../locale/locale';
 
 /** A person's cut total in hundredths: their cuts across every pool they are a member of, added up; a pool that shows
  *  no cut for them (unbalanced, or no pot) adds nothing. */
@@ -31,15 +32,17 @@ function CutHead() {
 }
 
 function PersonCutTotal({ sheet, personId }: { sheet: string; personId: number }) {
+  const fig = useFigures();
   const pools = usePools(sheet);
-  return <td data-testid="person-cut-total">{format(personCutTotal(pools.data ?? [], personId))}</td>;
+  return <td data-testid="person-cut-total">{fig(format(personCutTotal(pools.data ?? [], personId)))}</td>;
 }
 
 function CutTotal({ sheet }: { sheet: string }) {
+  const fig = useFigures();
   const pools = usePools(sheet);
   return (
     <p>
-      Cut total: <strong data-testid="rollup-cut-total">{format(sheetCutTotal(pools.data ?? []))}</strong>
+      Cut total: <strong data-testid="rollup-cut-total">{fig(format(sheetCutTotal(pools.data ?? [])))}</strong>
     </p>
   );
 }

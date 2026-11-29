@@ -5,6 +5,7 @@ import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
 import { AMOUNT } from './claims';
 import { templatesKey, useTemplates, type Template } from './templates';
+import { useFigures } from '../locale/locale';
 
 type Fields = { name: string; amount: string; note: string };
 const EMPTY: Fields = { name: '', amount: '', note: '' };
@@ -12,6 +13,7 @@ const EMPTY: Fields = { name: '', amount: '', note: '' };
 // The sheet's claim templates and the form that saves one: a blank name, or an amount the claim form would refuse
 // (it must be 0.00 or more with up to two decimals), is refused; saving a name again replaces that template.
 function Templates({ sheet }: { sheet: string }) {
+  const fig = useFigures();
   const qc = useQueryClient();
   const templates = useTemplates(sheet);
   const [fields, setFields] = useState<Fields>(EMPTY);
@@ -40,7 +42,7 @@ function Templates({ sheet }: { sheet: string }) {
         {(templates.data ?? []).map((t) => (
           <li key={t.name} data-testid={`template-row-${t.name}`}>
             <span data-testid="template-name">{t.name}</span>{' '}
-            <span data-testid="template-amount">{t.amount}</span>{' '}
+            <span data-testid="template-amount">{fig(t.amount)}</span>{' '}
             <span data-testid="template-note">{t.note}</span>
           </li>
         ))}

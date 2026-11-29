@@ -6,6 +6,7 @@ import { HomePage } from '../../slots/defs/homePage';
 import { GRADES, type Grade } from '../people/people';
 import { useSheetToday } from '../sheet/today';
 import { NA, PERCENT, rateOn, ratesKey, useRates, type Rate } from './rates';
+import { useFigures } from '../locale/locale';
 
 /** A from- or to-date the form accepts: blank (from the beginning / until the next rate) or YYYY-MM-DD. */
 const FROM = /^(\d{4}-\d{2}-\d{2})?$/;
@@ -13,6 +14,7 @@ const FROM = /^(\d{4}-\d{2}-\d{2})?$/;
 // The sheet's rates: each grade's rate in force on the sheet's today, every rate with its
 // from-date and to-date, and one form that sets a rate for a grade and from-date (replacing one already set).
 function Rates({ sheet }: { sheet: string }) {
+  const fig = useFigures();
   const qc = useQueryClient();
   const rates = useRates(sheet);
   const today = useSheetToday(sheet);
@@ -54,7 +56,7 @@ function Rates({ sheet }: { sheet: string }) {
           {GRADES.map((g) => (
             <tr key={g}>
               <td>{g}</td>
-              <td data-testid={`rate-current-${g}`}>{rateOn(rates.data, g, today) ?? NA}</td>
+              <td data-testid={`rate-current-${g}`}>{fig(rateOn(rates.data, g, today) ?? NA)}</td>
             </tr>
           ))}
         </tbody>
@@ -75,7 +77,7 @@ function Rates({ sheet }: { sheet: string }) {
               <td>{r.grade}</td>
               <td data-testid="rate-from">{r.from ?? 'start'}</td>
               <td data-testid="rate-to">{r.to ?? ''}</td>
-              <td data-testid="rate-pct">{r.rate}</td>
+              <td data-testid="rate-pct">{fig(r.rate)}</td>
               <td data-testid="rate-version">{r.version ?? 1}</td>
             </tr>
           ))}

@@ -5,6 +5,7 @@ import { HomePage } from '../../slots/defs/homePage';
 import { useSheetFigures } from '../header/header.slot';
 import { format } from '../rates/rates';
 import { useDescendants } from './consolidated';
+import { useFigures } from '../locale/locale';
 
 type Figures = { people: number; due: bigint; overdue: bigint };
 
@@ -31,6 +32,7 @@ function Consolidated({ sheet }: { sheet: string }) {
 }
 
 function LiveConsolidated({ sheet }: { sheet: string }) {
+  const fig = useFigures();
   const qc = useQueryClient();
   const descendants = useDescendants(sheet);
   const [ready, setReady] = useState<string[] | undefined>(undefined);
@@ -59,8 +61,8 @@ function LiveConsolidated({ sheet }: { sheet: string }) {
     <section data-testid="consolidated">
       {sheets?.map((s) => <SheetFigures key={s} sheet={s} report={report} />)}
       Consolidated — People: <strong data-testid="consolidated-people-count">{sum ? sum.people : ''}</strong>
-      {' · '}Due total: <strong data-testid="consolidated-due-total">{sum ? format(sum.due) : ''}</strong>
-      {' · '}Overdue total: <strong data-testid="consolidated-overdue-total">{sum ? format(sum.overdue) : ''}</strong>
+      {' · '}Due total: <strong data-testid="consolidated-due-total">{sum ? fig(format(sum.due)) : ''}</strong>
+      {' · '}Overdue total: <strong data-testid="consolidated-overdue-total">{sum ? fig(format(sum.overdue)) : ''}</strong>
     </section>
   );
 }

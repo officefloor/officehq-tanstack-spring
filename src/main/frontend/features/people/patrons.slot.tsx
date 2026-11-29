@@ -9,6 +9,7 @@ import { claimDue, format, useRates } from '../rates/rates';
 import { useFloor, useLate } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 import { gradesOf, peopleKey, usePeople, type Person } from './people';
+import { useFigures } from '../locale/locale';
 
 /** How many days, up to and including the sheet's today, a settled claim stays in its patrons' backing. */
 const BACKING_DAYS = 90;
@@ -48,6 +49,7 @@ function PatronsHead() {
 // even: a patron's figure is their SETTLED claims dated within the 90 days up to and including the sheet's today, each
 // at its frozen figure (skipping one that is n/a); 0.00 with none.
 function PersonPatrons({ sheet, personId }: { sheet: string; personId: number }) {
+  const fig = useFigures();
   const qc = useQueryClient();
   const people = usePeople(sheet);
   const claims = useClaims(sheet);
@@ -90,7 +92,7 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
     <>
       <td data-testid="person-patrons">{named.map((n) => `${n.name} ${format(n.share)}`).join(', ')}</td>
       <td>
-        <span data-testid="person-backing">{format(backing)}</span>{' '}
+        <span data-testid="person-backing">{fig(format(backing))}</span>{' '}
         <select
           data-testid="person-patron-select"
           value={chosen}

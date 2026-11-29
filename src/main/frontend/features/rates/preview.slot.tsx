@@ -4,6 +4,7 @@ import { useClaims, type Claim } from '../claims/claims';
 import { GRADES, gradesOf, usePeople, type Grade, type Person } from '../people/people';
 import { useFloor, useLate } from '../settings/settings';
 import { PERCENT, claimDue, fixed, format, type Late, type OnDate, type Rate, useRates } from './rates';
+import { useFigures } from '../locale/locale';
 
 export type RatePreview = { count: number; diff: bigint };
 
@@ -37,6 +38,7 @@ export function ratePreview(grade: Grade, pct: string, people: Person[], claims:
 // The rates panel's preview: a grade, a candidate rate and a button that shows how many open claims would change
 // due, and by how much in all, were that rate the grade's on every date.
 function RatePreviewForm({ sheet }: { sheet: string }) {
+  const fig = useFigures();
   const people = usePeople(sheet).data ?? [];
   const claims = useClaims(sheet).data ?? [];
   const rates = useRates(sheet).data;
@@ -102,7 +104,7 @@ function RatePreviewForm({ sheet }: { sheet: string }) {
       {result && (
         <span>
           {' '}Claims changed: <strong data-testid="rate-preview-count">{result.count}</strong>, difference:{' '}
-          <strong data-testid="rate-preview-diff">{format(result.diff)}</strong>
+          <strong data-testid="rate-preview-diff">{fig(format(result.diff))}</strong>
         </span>
       )}
       {error && (

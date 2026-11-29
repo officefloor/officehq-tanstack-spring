@@ -6,6 +6,7 @@ import { HomePage } from '../../slots/defs/homePage';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { usePersonRowAction } from '../people/rowAction';
 import { plansKey, usePlans, type Plan } from './plans';
+import { useFigures } from '../locale/locale';
 
 function PlansHead() {
   return <th>Plans</th>;
@@ -19,6 +20,7 @@ type PlanBody = { amount: string; start: string; every: string; day: string; end
 // month (1 to 31; a day beyond a month's length falls on its last day) — the other left blank — and an end date not
 // before the start.
 function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
+  const fig = useFigures();
   const qc = useQueryClient();
   const plans = usePlans(sheet);
   const mine = (plans.data ?? []).filter((p) => p.personId === personId);
@@ -52,7 +54,7 @@ function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
         <ul>
           {mine.map((p) => (
             <li key={p.id} data-testid={`plan-row-${p.id}`}>
-              <span data-testid="plan-amount-shown">{p.amount}</span> from {p.start}{' '}
+              <span data-testid="plan-amount-shown">{fig(p.amount)}</span> from {p.start}{' '}
               {p.day != null ? `monthly on day ${p.day}` : `every ${p.every} days`} to {p.end}
               {' '}— made <span data-testid="plan-generated">{p.generated}</span>
               {' '}— next: <span data-testid="plan-next-dates">{p.nextDates.join(', ')}</span>

@@ -3,11 +3,13 @@ import { gradesOf, heldOf, usePeople } from '../people/people';
 import { claimDue, format, useRates } from '../rates/rates';
 import { useFloor, useLate } from '../settings/settings';
 import { counts, useClaims } from './claims';
+import { useFigures } from '../locale/locale';
 
 // For every calendar month (YYYY-MM) any claim on the sheet is dated in, its due-total: the due figures of the claims
 // dated in that month that count (OPEN, PENDING and SETTLED; not an open one dated within its person's hold, nor a
 // deferred one), added up — an n/a figure adds nothing. Months are listed oldest first.
 function MonthTotals({ sheet }: { sheet: string }) {
+  const fig = useFigures();
   const claims = useClaims(sheet).data ?? [];
   const people = usePeople(sheet).data ?? [];
   const rates = useRates(sheet).data;
@@ -39,7 +41,7 @@ function MonthTotals({ sheet }: { sheet: string }) {
           {months.map((m) => (
             <tr key={m}>
               <td>{m}</td>
-              <td data-testid={`month-${m}-due-total`}>{format(totals.get(m) ?? 0n)}</td>
+              <td data-testid={`month-${m}-due-total`}>{fig(format(totals.get(m) ?? 0n))}</td>
             </tr>
           ))}
         </tbody>

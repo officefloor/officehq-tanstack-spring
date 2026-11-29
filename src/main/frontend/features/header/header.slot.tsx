@@ -9,6 +9,7 @@ import { useSession } from '../session/session';
 import { useCap, useFloor, useLate, useSettings, useTerms } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 import { STATUSES } from '../summary/summary.slot';
+import { useFigures } from '../locale/locale';
 
 /** A sheet's own figures as its header shows them: how many people are on it (retired ones included), its due-total and
  *  its overdue-total (in hundredths); `loaded` once everything they are worked from has been read. */
@@ -48,6 +49,7 @@ function findByNameOrAlias(people: Person[], name: string): Person | undefined {
 // figure it repeats (the summary's status counts, the rollup totals) — and the signed-in user's own due-total and
 // overdue-total, as their person row shows them, when a person on the sheet has their name or alias (blank otherwise).
 function Header({ sheet }: { sheet: string }) {
+  const fig = useFigures();
   const { people, claims, due, overdue, me, myDue, myOverdue } = useSheetFigures(sheet);
   return (
     <header data-testid="header">
@@ -58,10 +60,10 @@ function Header({ sheet }: { sheet: string }) {
           {s}: <strong data-testid={`header-claims-${s}-count`}>{claims.filter((c) => c.status === s).length}</strong>
         </span>
       ))}
-      {' · '}Due total: <strong data-testid="header-due-total">{format(due)}</strong>
-      {' · '}Overdue total: <strong data-testid="header-overdue-total">{format(overdue.total)}</strong>
-      {' · '}My due total: <strong data-testid="my-due-total">{me ? (myDue === undefined ? NA : format(myDue)) : ''}</strong>
-      {' · '}My overdue total: <strong data-testid="my-overdue-total">{me && myOverdue !== undefined ? format(myOverdue) : ''}</strong>
+      {' · '}Due total: <strong data-testid="header-due-total">{fig(format(due))}</strong>
+      {' · '}Overdue total: <strong data-testid="header-overdue-total">{fig(format(overdue.total))}</strong>
+      {' · '}My due total: <strong data-testid="my-due-total">{me ? (myDue === undefined ? NA : fig(format(myDue))) : ''}</strong>
+      {' · '}My overdue total: <strong data-testid="my-overdue-total">{me && myOverdue !== undefined ? fig(format(myOverdue)) : ''}</strong>
     </header>
   );
 }

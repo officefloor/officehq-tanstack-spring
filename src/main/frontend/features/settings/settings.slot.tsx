@@ -42,6 +42,7 @@ import {
   type RoleRow,
   type Settings,
 } from './settings';
+import { useFigures } from '../locale/locale';
 
 type Key = (typeof SETTING_KEYS)[number];
 type Fields = Record<Key, string>;
@@ -98,6 +99,7 @@ const DEFAULTS: Record<Key, string | null> = {
 // date (while set, the default date of a new claim in place of the sheet's today; blank: off). Save saves the settings whose field was visited, each recorded even when unchanged; a setting that carries a figure is
 // recorded from its from-date (blank: the sheet's today), and "now" shows its value in force on the sheet's today.
 function SettingsPanel({ sheet }: { sheet: string }) {
+  const fig = useFigures();
   const qc = useQueryClient();
   const settings = useSettings(sheet);
   const [fields, setFields] = useState<Fields>(EMPTY);
@@ -169,7 +171,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
           </label>{' '}
         </>
       )}
-      now: <span data-testid={`setting-${k}-current`}>{current(k) ?? ''}</span>{' '}
+      now: <span data-testid={`setting-${k}-current`}>{fig(current(k))}</span>{' '}
     </>
   );
 

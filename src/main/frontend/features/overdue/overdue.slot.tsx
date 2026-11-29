@@ -7,6 +7,7 @@ import { format, useRates } from '../rates/rates';
 import { useFloor, useLate, useTerms } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 import { dueBy, isOverdueOf, personOverdue, sheetOverdue } from './overdue';
+import { useFigures } from '../locale/locale';
 
 // A claim's due-by (fixed when it was created) and whether it is overdue (OPEN, and due-by before the sheet's today).
 function ClaimOverdue({ sheet, claimId, date }: { sheet: string; claimId: number; date: string }) {
@@ -34,6 +35,7 @@ function OverdueHead() {
 
 // A person's overdue count and overdue-total: their overdue claims that count, and the sum of those claims' dues.
 function PersonOverdue({ sheet, personId }: { sheet: string; personId: number }) {
+  const fig = useFigures();
   const person = usePeople(sheet).data?.find((p) => p.id === personId);
   const claims = useClaims(sheet).data ?? [];
   const rates = useRates(sheet).data;
@@ -45,13 +47,14 @@ function PersonOverdue({ sheet, personId }: { sheet: string; personId: number })
   return (
     <>
       <td data-testid="person-overdue-count">{o.count}</td>
-      <td data-testid="person-overdue-total">{format(o.total)}</td>
+      <td data-testid="person-overdue-total">{fig(format(o.total))}</td>
     </>
   );
 }
 
 // The sheet's overdue count and overdue-total: everyone's added up.
 function OverdueTotals({ sheet }: { sheet: string }) {
+  const fig = useFigures();
   const people = usePeople(sheet).data ?? [];
   const claims = useClaims(sheet).data ?? [];
   const rates = useRates(sheet).data;
@@ -63,7 +66,7 @@ function OverdueTotals({ sheet }: { sheet: string }) {
   return (
     <p>
       Overdue: <strong data-testid="rollup-overdue-count">{count}</strong>, overdue total:{' '}
-      <strong data-testid="rollup-overdue-total">{format(total)}</strong>
+      <strong data-testid="rollup-overdue-total">{fig(format(total))}</strong>
     </p>
   );
 }

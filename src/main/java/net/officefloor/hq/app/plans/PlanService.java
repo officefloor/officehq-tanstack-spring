@@ -9,6 +9,7 @@ import net.officefloor.hq.app.claims.Claim;
 import net.officefloor.hq.app.claims.ClaimService;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
+import net.officefloor.hq.app.settings.SettingService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -30,10 +31,13 @@ public class PlanService {
     private final ClaimService claims;
     private final SheetService sheets;
     private final ApplicationEventPublisher events;
+    private final SettingService settings;
     private final TransactionTemplate eachClaim;
 
     public PlanService(PlanRepository plans, PlanClaimRepository made, PersonRepository people, ClaimService claims,
-                       SheetService sheets, ApplicationEventPublisher events, PlatformTransactionManager tx) {
+                       SheetService sheets, ApplicationEventPublisher events, PlatformTransactionManager tx,
+                       SettingService settings) {
+        this.settings = settings;
         this.plans = plans;
         this.made = made;
         this.people = people;
@@ -96,6 +100,8 @@ public class PlanService {
      *  added by the claim form's rules in its own transaction: a date the form refuses is skipped (nothing written)
      *  and tried again next time. How many were made. */
     public int generate(String sheetId, String user) {
+        // a viewer's press goes through with nothing made
+        if (!settings.roleOf(sheetId, user).mayChange()) return 0;
         LocalDate today = sheets.today(sheetId);
         int count = 0;
         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {

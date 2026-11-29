@@ -4,6 +4,7 @@ import { counts, useClaims, type Claim } from '../claims/claims';
 import { gradesOf, heldOf, usePeople, type Person } from '../people/people';
 import { useFloor, useLate } from '../settings/settings';
 import { claimDue, type Late, format, useRates, type Rate, type OnDate } from './rates';
+import { useFigures } from '../locale/locale';
 
 export type Split = { settled: bigint; open: bigint };
 
@@ -43,6 +44,7 @@ function SplitHead() {
 
 // A person's settled-total and open-total.
 function PersonSplit({ sheet, personId }: { sheet: string; personId: number }) {
+  const fig = useFigures();
   const person = usePeople(sheet).data?.find((p) => p.id === personId);
   const claims = useClaims(sheet).data ?? [];
   const rates = useRates(sheet).data;
@@ -51,14 +53,15 @@ function PersonSplit({ sheet, personId }: { sheet: string; personId: number }) {
   const s = person ? personSplit(person, claims, rates, floor, late) : { settled: 0n, open: 0n };
   return (
     <>
-      <td data-testid="person-settled-total">{format(s.settled)}</td>
-      <td data-testid="person-open-total">{format(s.open)}</td>
+      <td data-testid="person-settled-total">{fig(format(s.settled))}</td>
+      <td data-testid="person-open-total">{fig(format(s.open))}</td>
     </>
   );
 }
 
 // The sheet's settled-total and open-total: everyone's added up.
 function SplitTotals({ sheet }: { sheet: string }) {
+  const fig = useFigures();
   const people = usePeople(sheet).data ?? [];
   const claims = useClaims(sheet).data ?? [];
   const rates = useRates(sheet).data;
@@ -67,8 +70,8 @@ function SplitTotals({ sheet }: { sheet: string }) {
   const s = sheetSplit(people, claims, rates, floor, late);
   return (
     <p>
-      Settled total: <strong data-testid="rollup-settled-total">{format(s.settled)}</strong>, open total:{' '}
-      <strong data-testid="rollup-open-total">{format(s.open)}</strong>
+      Settled total: <strong data-testid="rollup-settled-total">{fig(format(s.settled))}</strong>, open total:{' '}
+      <strong data-testid="rollup-open-total">{fig(format(s.open))}</strong>
     </p>
   );
 }

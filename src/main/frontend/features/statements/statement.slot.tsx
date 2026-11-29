@@ -7,6 +7,7 @@ import { claimsKey } from '../claims/claims';
 import { NA } from '../rates/rates';
 import { usePersonRowAction } from '../people/rowAction';
 import { statementsKey, useStatements, type Statement } from './statements';
+import { useFigures } from '../locale/locale';
 
 function StatementHead() {
   return <th>Statements</th>;
@@ -16,6 +17,7 @@ function StatementHead() {
 // one — binding their counted claims to the figures they have now, or (a date given beside it, on or before the sheet's
 // today) to the figures they had at the end of that date.
 function PersonStatement({ sheet, personId }: { sheet: string; personId: number }) {
+  const fig = useFigures();
   const qc = useQueryClient();
   const statements = useStatements(sheet);
   const mine = (statements.data ?? []).filter((s) => s.personId === personId);
@@ -52,7 +54,7 @@ function PersonStatement({ sheet, personId }: { sheet: string; personId: number 
   return (
     <td>
       <span data-testid="person-statement-count">{mine.length}</span>{' '}
-      <span data-testid="person-stated-total">{last ? (last.dueTotal ?? NA) : ''}</span>{' '}
+      <span data-testid="person-stated-total">{last ? fig(last.dueTotal ?? NA) : ''}</span>{' '}
       <span data-testid="person-statement-date">{last?.date ?? ''}</span>{' '}
       <input
         type="date"

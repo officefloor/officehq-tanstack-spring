@@ -5,6 +5,7 @@ import { gradesOf, heldOf, usePeople, type Person } from '../people/people';
 import { useSheetToday } from '../sheet/today';
 import { useCap, useFloor, useLate } from '../settings/settings';
 import { NA, claimDue, type Late, format, hundredths, rateOn, useRates, type Rate, type OnDate } from './rates';
+import { useFigures } from '../locale/locale';
 
 /** The sum of a person's figures in hundredths, before the cap: the sum of their counted (OPEN, PENDING and SETTLED; not an open one dated within a hold) claims' already-rounded due
  *  figures — a settled claim's fixed figure, else the figure a statement bound it to, otherwise its live due — 0.00
@@ -84,6 +85,7 @@ function DueHead() {
 
 // A person's due-total: the sum of their claims' due figures; n/a when their grade has no rate on the sheet's today and no settled figure.
 function PersonDue({ sheet, personId }: { sheet: string; personId: number }) {
+  const fig = useFigures();
   const people = usePeople(sheet);
   const claims = useClaims(sheet);
   const rates = useRates(sheet);
@@ -93,7 +95,7 @@ function PersonDue({ sheet, personId }: { sheet: string; personId: number }) {
   const late = useLate(sheet);
   const cap = useCap(sheet);
   const due = person && personDue(person, claims.data ?? [], rates.data, today, floor, late, cap);
-  return <td data-testid="person-due-total">{due === undefined ? NA : format(due)}</td>;
+  return <td data-testid="person-due-total">{due === undefined ? NA : fig(format(due))}</td>;
 }
 
 function ExcessHead() {
@@ -102,6 +104,7 @@ function ExcessHead() {
 
 // A person's excess: how far the sum of their figures is above the sheet's cap; 0.00 when not above it (or no cap).
 function PersonExcess({ sheet, personId }: { sheet: string; personId: number }) {
+  const fig = useFigures();
   const people = usePeople(sheet);
   const claims = useClaims(sheet);
   const rates = useRates(sheet);
@@ -111,12 +114,13 @@ function PersonExcess({ sheet, personId }: { sheet: string; personId: number }) 
   const late = useLate(sheet);
   const cap = useCap(sheet);
   const excess = person ? personExcess(person, claims.data ?? [], rates.data, today, floor, late, cap) : 0n;
-  return <td data-testid="person-excess">{format(excess)}</td>;
+  return <td data-testid="person-excess">{fig(format(excess))}</td>;
 }
 
 // The sheet's due-total: everyone's due-total added up, skipping those that are n/a, trimmed of the highest and lowest
 // when three or more people have one.
 function DueTotal({ sheet }: { sheet: string }) {
+  const fig = useFigures();
   const people = usePeople(sheet);
   const claims = useClaims(sheet);
   const rates = useRates(sheet).data;
@@ -127,7 +131,7 @@ function DueTotal({ sheet }: { sheet: string }) {
   const total = sheetDue(people.data ?? [], claims.data ?? [], rates, today, floor, late, cap);
   return (
     <p>
-      Due total: <strong data-testid="rollup-due-total">{format(total)}</strong>
+      Due total: <strong data-testid="rollup-due-total">{fig(format(total))}</strong>
     </p>
   );
 }

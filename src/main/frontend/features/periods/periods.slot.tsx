@@ -8,6 +8,7 @@ import { usePeople } from '../people/people';
 import { useRates } from '../rates/rates';
 import { useFiscalStartMonth, useFloor, useLate } from '../settings/settings';
 import { fiscalYearOf, periodDueTotal, periodsKey, usePeriods, type Period } from './periods';
+import { useFigures } from '../locale/locale';
 
 const NAME = /^[A-Za-z0-9._-]{1,100}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -21,6 +22,7 @@ const CAP = /^0*[1-9]\d{0,8}$/;
 // falls in it, or once closed (or soft-closed) the total fixed then — whether it is closed (soft when soft-closed),
 // the button that closes it, the button that soft-closes it, the button that reopens it (a steward's only), and the form that adds one (a blank from-date takes the sheet's today).
 function Periods({ sheet }: { sheet: string }) {
+  const fig = useFigures();
   const qc = useQueryClient();
   const periods = usePeriods(sheet);
   const claims = useClaims(sheet);
@@ -125,10 +127,10 @@ function Periods({ sheet }: { sheet: string }) {
               <td data-testid="period-name">{p.name}</td>
               <td data-testid="period-from">{p.from}</td>
               <td data-testid="period-to">{p.to}</td>
-              <td data-testid="period-due-total">{dueTotal(p)}</td>
+              <td data-testid="period-due-total">{fig(dueTotal(p))}</td>
               <td data-testid="period-closed">{p.closed ? 'yes' : p.softClosed ? 'soft' : 'no'}</td>
               <td data-testid="period-fy">{fiscalYearOf(p.from, fiscalStart)}</td>
-              <td data-testid="period-cap">{p.cap ?? ''}</td>
+              <td data-testid="period-cap">{fig(p.cap)}</td>
               <td>
                 <button
                   type="button"

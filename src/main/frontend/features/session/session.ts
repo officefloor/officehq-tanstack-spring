@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
-export type Session = { user: string | null };
+export type Session = { user: string | null; locale?: string };
 
 export const sessionKey = ['session'] as const;
 

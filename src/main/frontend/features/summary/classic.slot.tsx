@@ -7,6 +7,7 @@ import { personDue } from '../rates/due.slot';
 import type { Claim } from '../claims/claims';
 import { useCap, useFloor, useLate } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
+import { useFigures } from '../locale/locale';
 
 /** A person's classic due-total for a period, in hundredths: once closed (or soft-closed), the figure fixed for them
  *  then; otherwise the due figures of their claims due by a date inside it that count by their status now. */
@@ -26,6 +27,7 @@ function classicPersonPeriodDue(p: Period, person: Person, claims: Claim[], rate
 // The classic summary, beside the summary: per period, its due-total counting each claim by its status now (a closed
 // period shows the figure fixed when it closed); and the sheet's due-total untrimmed — everyone's due-total added up.
 function ClassicSummary({ sheet }: { sheet: string }) {
+  const fig = useFigures();
   const people = usePeople(sheet).data ?? [];
   const claims = useClaims(sheet).data ?? [];
   const periods = usePeriods(sheet).data ?? [];
@@ -50,14 +52,14 @@ function ClassicSummary({ sheet }: { sheet: string }) {
             <tr key={p.id}>
               <td>{p.name}</td>
               <td data-testid={`classic-period-${p.name}-due-total`}>
-                {format(people.reduce((s, x) => s + classicPersonPeriodDue(p, x, claims, rates, floor, late), 0n))}
+                {fig(format(people.reduce((s, x) => s + classicPersonPeriodDue(p, x, claims, rates, floor, late), 0n)))}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
       <p>
-        Due total: <strong data-testid="classic-due-total">{format(total)}</strong>
+        Due total: <strong data-testid="classic-due-total">{fig(format(total))}</strong>
       </p>
     </section>
   );

@@ -7,6 +7,7 @@ import { format, hundredths, useRates } from '../rates/rates';
 import { personDue } from '../rates/due.slot';
 import { useCap, useFloor, useLate } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
+import { useFigures } from '../locale/locale';
 
 /** The statuses the summary counts claims by. */
 export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
@@ -15,6 +16,7 @@ export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'
 // (retired people left out), their due-totals added up (an n/a one adding nothing) and how many of them are active; per period, its due-total and its change from the period before it by from-date; per
 // status, how many claims have it; per void reason on the sheet's list, how many VOID claims were voided with it.
 function Summary({ sheet }: { sheet: string }) {
+  const fig = useFigures();
   const people = usePeople(sheet);
   const claims = useClaims(sheet);
   const periods = usePeriods(sheet);
@@ -60,7 +62,7 @@ function Summary({ sheet }: { sheet: string }) {
               <tr key={g}>
                 <td>{g}</td>
                 <td data-testid={`summary-grade-${g}-count`}>{onGrade.length}</td>
-                <td data-testid={`summary-grade-${g}-due-total`}>{format(due)}</td>
+                <td data-testid={`summary-grade-${g}-due-total`}>{fig(format(due))}</td>
                 <td data-testid={`summary-grade-${g}-active`}>
                   {onGrade.filter((p) => isActive(p, allClaims, today)).length}
                 </td>
@@ -81,8 +83,8 @@ function Summary({ sheet }: { sheet: string }) {
           {periodRows.map(({ p, total }) => (
             <tr key={p.id}>
               <td>{p.name}</td>
-              <td data-testid={`summary-period-${p.name}-due-total`}>{total}</td>
-              <td data-testid={`summary-period-${p.name}-change`}>{changeOf.get(p.id)}</td>
+              <td data-testid={`summary-period-${p.name}-due-total`}>{fig(total)}</td>
+              <td data-testid={`summary-period-${p.name}-change`}>{fig(changeOf.get(p.id))}</td>
             </tr>
           ))}
         </tbody>
