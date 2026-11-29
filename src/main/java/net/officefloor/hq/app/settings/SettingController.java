@@ -95,6 +95,8 @@ public class SettingController {
         values.put(Setting.PERIOD_NUMBERING_FROM, service.value(sheet, Setting.PERIOD_NUMBERING_FROM).orElse(null));
         values.put(Setting.GRACE_DAYS, service.value(sheet, Setting.GRACE_DAYS).orElse(null));
         values.put(Setting.ENTRY_DATE, service.value(sheet, Setting.ENTRY_DATE).orElse(null));
+        values.put(Setting.FISCAL_START_MONTH,
+                service.value(sheet, Setting.FISCAL_START_MONTH).orElse(Setting.DEFAULT_FISCAL_START_MONTH));
         values.put(Setting.PARENT, service.value(sheet, Setting.PARENT).orElse(null));
         for (String action : Setting.PERM_ACTIONS) {
             values.put(Setting.permOf(action), service.value(sheet, Setting.permOf(action)).orElse(null));
@@ -113,7 +115,7 @@ public class SettingController {
         String user = CurrentUser.require(session);
         if (!Setting.CLERK_LIMIT.equals(key) && !Setting.POT.equals(key) && !Setting.CAP.equals(key) && !Setting.PROOF_THRESHOLD.equals(key) && !Setting.NOTE_THRESHOLD.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
                 && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key)
-                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.ENTRY_DATE.equals(key) && !Setting.PARENT.equals(key) && !Setting.isGradeTerms(key) && !Setting.isGradeGrace(key) && !Setting.isGradeProofThreshold(key) && !Setting.isPerm(key)) {
+                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.ENTRY_DATE.equals(key) && !Setting.FISCAL_START_MONTH.equals(key) && !Setting.PARENT.equals(key) && !Setting.isGradeTerms(key) && !Setting.isGradeGrace(key) && !Setting.isGradeProofThreshold(key) && !Setting.isPerm(key)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
         }
         String raw = body.value() == null ? "" : body.value().trim();
@@ -145,6 +147,15 @@ public class SettingController {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the grace days are a number of days");
             }
             service.set(sheet, user, key, raw.isEmpty() ? null : String.valueOf(Integer.parseInt(raw)), from);
+            return settings(sheet, session);
+        }
+        // the fiscal year start month is always a month number, 1 to 12
+        if (Setting.FISCAL_START_MONTH.equals(key)) {
+            int month = raw.matches("\\d{1,2}") ? Integer.parseInt(raw) : 0;
+            if (month < 1 || month > 12) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the fiscal year start month is 1 to 12");
+            }
+            service.set(sheet, user, key, String.valueOf(month), from);
             return settings(sheet, session);
         }
         // a grade's terms are a whole number of days, or blank (the sheet's terms); a grade's grace likewise (blank: none)

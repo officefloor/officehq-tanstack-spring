@@ -101,6 +101,13 @@ public class Setting {
      *  when the today is changed, every open period whose to-date plus the grace days is before it is closed; blank: off. */
     public static final String GRACE_DAYS = "grace-days";
 
+    /** The fiscal year start month: a month number 1 to 12; a fiscal year runs twelve months from the first day of
+     *  that month, named FY&lt;yyyy&gt; by the calendar year its first day falls in. Never blank. Not dated. */
+    public static final String FISCAL_START_MONTH = "fiscal-start-month";
+
+    /** The fiscal year start month a sheet starts with. */
+    public static final String DEFAULT_FISCAL_START_MONTH = "1";
+
     /** The entry date (YYYY-MM-DD): while set, the default date of a new claim (the claim form, the quick-add bar, a
      *  pasted line with a blank date, a correction) in place of the sheet's today; blank: off. Not dated. */
     public static final String ENTRY_DATE = "entry-date";

@@ -97,6 +97,17 @@ public class PeriodController {
         return new Generated(service.generate(sheet, user, body.fromValue(), body.toValue()));
     }
 
+    /** A fiscal year to generate the monthly periods of: its year (FY&lt;yyyy&gt;), four digits. */
+    public record GenerateFiscalYearForm(@NotNull @Pattern(regexp = "\\s*\\d{4}\\s*") String year) {}
+
+    /** Generate a fiscal year's twelve monthly periods as {@link #generate} does; refused (400) when the year is not a year. */
+    @PostMapping("/generate-fy")
+    public Generated generateFiscalYear(@PathVariable @Pattern(regexp = ID) String sheet,
+                                        @Valid @RequestBody GenerateFiscalYearForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return new Generated(service.generateFiscalYear(sheet, user, Integer.parseInt(body.year().trim())));
+    }
+
     /** Close a period, fixing its due-total; refused (409) when already closed. */
     @PostMapping("/{id}/close")
     public PeriodView close(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {

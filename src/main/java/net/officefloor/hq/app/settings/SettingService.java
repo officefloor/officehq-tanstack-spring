@@ -107,6 +107,13 @@ public class SettingService {
         return value(sheetId, Setting.ENTRY_DATE).filter(v -> !v.isBlank()).map(java.time.LocalDate::parse);
     }
 
+    /** The fiscal year start month, 1 to 12 (1 unless set). */
+    @Transactional(readOnly = true)
+    public int fiscalStartMonth(String sheetId) {
+        return Integer.parseInt(value(sheetId, Setting.FISCAL_START_MONTH).filter(v -> !v.isBlank())
+                .orElse(Setting.DEFAULT_FISCAL_START_MONTH));
+    }
+
     /** The grace days; empty when blank (off). */
     @Transactional(readOnly = true)
     public Optional<Integer> graceDays(String sheetId) {

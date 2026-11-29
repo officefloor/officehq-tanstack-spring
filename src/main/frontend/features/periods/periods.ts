@@ -79,3 +79,11 @@ export function periodDueTotal(p: Period, claims: Claim[], people: Person[] | un
                                floor: OnDate, late: Late): string {
   return format((people ?? []).reduce((s, x) => s + personPeriodDue(p, x, claims, rates, floor, late), 0n));
 }
+
+/** The fiscal year a date (YYYY-MM-DD) falls in, FY<yyyy>: each runs twelve months from the first day of the start
+ *  month (1 to 12), named by the calendar year that first day falls in. */
+export function fiscalYearOf(date: string, startMonth: number): string {
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  return `FY${month >= startMonth ? year : year - 1}`;
+}

@@ -31,7 +31,7 @@ export type RoleRow = { user: string; role: string };
 /** The permission matrix: for each action, the roles that may take it (blank: the standing rule). */
 export const PERM_KEYS = ['perm-open', 'perm-settle', 'perm-void', 'perm-reassign', 'perm-close', 'perm-reopen'] as const;
 
-export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'proof-threshold', 'note-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct', 'policy-date', 'period-numbering-from', 'grace-days', 'entry-date', 'parent', ...PERM_KEYS] as const;
+export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'proof-threshold', 'note-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'late-pct', 'policy-date', 'period-numbering-from', 'grace-days', 'entry-date', 'fiscal-start-month', 'parent', ...PERM_KEYS] as const;
 
 /** A permission the form accepts: blank (the standing rule) or a comma separated list of roles. */
 export const PERM = /^(\s*(clerk|steward)\s*(,\s*(clerk|steward)\s*)*)?$/;
@@ -137,6 +137,17 @@ export const PARENT = /^([A-Za-z0-9._-]{1,200})?$/;
 /** The sheet's parent sheet id, whose rates it falls back on; undefined when none. */
 export function useParent(sheet: string): string | undefined {
   return useSettings(sheet).data?.values['parent'] ?? undefined;
+}
+
+/** A fiscal year start month the form accepts: a month number, 1 to 12. */
+export const FISCAL_START_MONTH = /^(0?[1-9]|1[0-2])$/;
+
+/** The fiscal year start month a sheet starts with. */
+export const DEFAULT_FISCAL_START_MONTH = '1';
+
+/** The sheet's fiscal year start month, 1 to 12. */
+export function useFiscalStartMonth(sheet: string): number {
+  return Number(useSettings(sheet).data?.values['fiscal-start-month'] || DEFAULT_FISCAL_START_MONTH);
 }
 
 /** Grace days the form accepts: blank (off) or a whole number of days. */
