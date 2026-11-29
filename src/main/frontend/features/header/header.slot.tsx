@@ -38,6 +38,10 @@ export function useSheetFigures(sheet: string) {
   // The due-totals of the crews `me` leads, added up; undefined when they lead none.
   const myCrews = me ? (crewsQ.data ?? []).filter((c) => c.lead?.id === me.id) : [];
   const myCrewDue = myCrews.length === 0 ? undefined : myCrews.reduce<bigint>((s, c) => s + crewDue(c, dues), 0n);
+  // The due-totals of the people the signed-in user watches, as their person rows show them, added up (0 when none).
+  const watchedDue = people
+    .filter((p) => p.watched)
+    .reduce<bigint>((s, p) => s + (personDue(p, claims, rates, today, floor, late, cap, people) ?? 0n), 0n);
   // Per grade, the due-totals of the unretired people on it on the sheet's today added up, as the summary shows them.
   const unretired = people.filter((p) => !isRetired(p));
   const gradeDue = Object.fromEntries(
@@ -61,7 +65,7 @@ export function useSheetFigures(sheet: string) {
   );
   const nameKeys = people.map((p) => [p.name, ...(p.aliases ?? [])].map(nameKey).filter((k) => k !== ''));
   const loaded = !!peopleQ.data && !!claimsQ.data && !!rates && !!settingsQ.data && today !== undefined;
-  return { people, claims, due, dueFigures, overdueFigures, nameKeys, gradeDue, statusCount, overdue, me, myDue, myOverdue, myCrewDue, loaded };
+  return { people, claims, due, dueFigures, overdueFigures, nameKeys, gradeDue, statusCount, overdue, me, myDue, myOverdue, myCrewDue, watchedDue, loaded };
 }
 
 /** A name as names are compared: trimmed and ignoring case. */
@@ -80,10 +84,10 @@ function findByNameOrAlias(people: Person[], name: string): Person | undefined {
 // figure it repeats (the summary's status counts, the rollup totals) — and the signed-in user's own due-total and
 // overdue-total, as their person row shows them, when a person on the sheet has their name or alias (blank otherwise),
 // and, when that person leads a crew, the due-totals of the crews they lead added up (blank otherwise), and how many
-// REVIEW claims are assigned to the signed-in user.
+// REVIEW claims are assigned to the signed-in user, and the due-totals of the people they watch added up.
 function Header({ sheet }: { sheet: string }) {
   const fig = useFigures();
-  const { people, claims, due, overdue, me, myDue, myOverdue, myCrewDue } = useSheetFigures(sheet);
+  const { people, claims, due, overdue, me, myDue, myOverdue, myCrewDue, watchedDue } = useSheetFigures(sheet);
   const user = useSession().data?.user ?? null;
   return (
     <header data-testid="header">
@@ -99,6 +103,7 @@ function Header({ sheet }: { sheet: string }) {
       {' · '}My due total: <strong data-testid="my-due-total">{me ? (myDue === undefined ? NA : fig(format(myDue))) : ''}</strong>
       {' · '}My overdue total: <strong data-testid="my-overdue-total">{me && myOverdue !== undefined ? fig(format(myOverdue)) : ''}</strong>
       {' · '}My crew due total: <strong data-testid="my-crew-due-total">{myCrewDue !== undefined ? fig(format(myCrewDue)) : ''}</strong>
+      {' · '}Watched due total: <strong data-testid="watched-due-total">{fig(format(watchedDue))}</strong>
       {' · '}My reviews: <strong data-testid="my-reviews-count">{reviewsAssignedTo(claims, user)}</strong>
     </header>
   );
