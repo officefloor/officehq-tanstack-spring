@@ -88,18 +88,20 @@ public class ClaimController {
     private final BulkOpenService bulkOpen;
     private final BulkSettleService bulkSettle;
     private final BulkReassignService bulkReassign;
+    private final BulkRedateService bulkRedate;
     private final PasteClaimsService paste;
 
     private final ClaimFigures figures;
     private final SheetService sheets;
 
     public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen,
-                           BulkSettleService bulkSettle, BulkReassignService bulkReassign, ClaimFigures figures, PasteClaimsService paste,
+                           BulkSettleService bulkSettle, BulkReassignService bulkReassign, BulkRedateService bulkRedate, ClaimFigures figures, PasteClaimsService paste,
                            SheetService sheets) {
         this.sheets = sheets;
         this.paste = paste;
         this.bulkSettle = bulkSettle;
         this.bulkReassign = bulkReassign;
+        this.bulkRedate = bulkRedate;
         this.service = service;
         this.bulkOpen = bulkOpen;
         this.quickAdd = quickAdd;
@@ -291,6 +293,21 @@ public class ClaimController {
                 throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date");
             }
         }
+    }
+
+    public record BulkRedateForm(@NotNull @Size(max = 10000) List<@NotNull Long> ids,
+                                 @NotBlank @Pattern(regexp = "\\s*\\d{4}-\\d{2}-\\d{2}\\s*") String date) {
+        LocalDate dateValue() {
+            return new RedateForm(date).dateValue();
+        }
+    }
+
+    /** Re-date the selected claims together, in list order, each by the rules of re-dating one claim; each that
+     *  cannot be re-dated is left as it is. */
+    @PostMapping("/claims/bulk-redate")
+    public BulkRedateService.Result bulkRedate(@PathVariable @Pattern(regexp = ID) String sheet,
+                                               @Valid @RequestBody BulkRedateForm body, HttpSession session) {
+        return bulkRedate.redate(sheet, CurrentUser.require(session), body.ids(), body.dateValue());
     }
 
     /** A steward re-dates an OPEN or PENDING claim. */
