@@ -1,0 +1,84 @@
+diff --git a/src/main/frontend/features/crews/crews.slot.tsx b/src/main/frontend/features/crews/crews.slot.tsx
+index b9c7cb51..7f9001c1 100644
+--- a/src/main/frontend/features/crews/crews.slot.tsx
++++ b/src/main/frontend/features/crews/crews.slot.tsx
+@@ -7,13 +7,7 @@ import { usePeople } from '../people/people';
+ import { usePersonDues } from '../rates/due.slot';
+ import { format } from '../rates/rates';
+ import { useFigures } from '../locale/locale';
+-import { crewsKey, useCrews, type Crew } from './crews';
+-
+-/** A crew's due-total in hundredths: the lead's and the members' due-totals added up, n/a ones skipped. */
+-function crewDue(crew: Crew, dues: Map<number, bigint | undefined>): bigint {
+-  const ids = [...(crew.lead ? [crew.lead.id] : []), ...crew.members.map((m) => m.id)];
+-  return ids.reduce<bigint>((s, id) => s + (dues.get(id) ?? 0n), 0n);
+-}
++import { crewDue, crewsKey, useCrews, type Crew } from './crews';
+ 
+ // One crew's row: its lead, its due-total, its members, and the entry that adds a member (a person on the sheet, not
+ // the lead and not already in the crew).
+diff --git a/src/main/frontend/features/crews/crews.ts b/src/main/frontend/features/crews/crews.ts
+index a20a6f2a..05bb4afa 100644
+--- a/src/main/frontend/features/crews/crews.ts
++++ b/src/main/frontend/features/crews/crews.ts
+@@ -17,3 +17,9 @@ export function useCrews(sheet: string) {
+     queryFn: () => getJson<Crew[]>(`/api/sheets/${encodeURIComponent(sheet)}/crews`),
+   });
+ }
++
++/** A crew's due-total in hundredths: the lead's and the members' due-totals added up, n/a ones skipped. */
++export function crewDue(crew: Crew, dues: Map<number, bigint | undefined>): bigint {
++  const ids = [...(crew.lead ? [crew.lead.id] : []), ...crew.members.map((m) => m.id)];
++  return ids.reduce<bigint>((s, id) => s + (dues.get(id) ?? 0n), 0n);
++}
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+index db0f61d9..795c812d 100644
+--- a/src/main/frontend/features/header/header.slot.tsx
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -3,7 +3,8 @@ import { useClaims } from '../claims/claims';
+ import { sheetOverdue } from '../overdue/overdue';
+ import { usePeople, type Person } from '../people/people';
+ import { NA, format, useRates } from '../rates/rates';
+-import { personDue, sheetDue } from '../rates/due.slot';
++import { personDue, sheetDue, usePersonDues } from '../rates/due.slot';
++import { crewDue, useCrews } from '../crews/crews';
+ import { personOverdue } from '../overdue/overdue';
+ import { useSession } from '../session/session';
+ import { useCap, useFloor, useLate, useSettings, useTerms } from '../settings/settings';
+@@ -32,8 +33,13 @@ export function useSheetFigures(sheet: string) {
+   const me = user === null ? undefined : findByNameOrAlias(people, user);
+   const myDue = me && personDue(me, claims, rates, today, floor, late, cap);
+   const myOverdue = me && personOverdue(me, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding).total;
++  const crewsQ = useCrews(sheet);
++  const dues = usePersonDues(sheet);
++  // The due-totals of the crews `me` leads, added up; undefined when they lead none.
++  const myCrews = me ? (crewsQ.data ?? []).filter((c) => c.lead?.id === me.id) : [];
++  const myCrewDue = myCrews.length === 0 ? undefined : myCrews.reduce<bigint>((s, c) => s + crewDue(c, dues), 0n);
+   const loaded = !!peopleQ.data && !!claimsQ.data && !!rates && !!settingsQ.data && today !== undefined;
+-  return { people, claims, due, overdue, me, myDue, myOverdue, loaded };
++  return { people, claims, due, overdue, me, myDue, myOverdue, myCrewDue, loaded };
+ }
+ 
+ /** The person on the sheet with this name or alias, as names are compared: trimmed and ignoring case. */
+@@ -47,10 +53,11 @@ function findByNameOrAlias(people: Person[], name: string): Person | undefined {
+ // The sheet's header, shown at the top at all times: how many people are on the sheet (retired ones included), how
+ // many claims are in each status, the sheet's due-total and overdue-total — each worked by the same function as the
+ // figure it repeats (the summary's status counts, the rollup totals) — and the signed-in user's own due-total and
+-// overdue-total, as their person row shows them, when a person on the sheet has their name or alias (blank otherwise).
++// overdue-total, as their person row shows them, when a person on the sheet has their name or alias (blank otherwise),
++// and, when that person leads a crew, the due-totals of the crews they lead added up (blank otherwise).
+ function Header({ sheet }: { sheet: string }) {
+   const fig = useFigures();
+-  const { people, claims, due, overdue, me, myDue, myOverdue } = useSheetFigures(sheet);
++  const { people, claims, due, overdue, me, myDue, myOverdue, myCrewDue } = useSheetFigures(sheet);
+   return (
+     <header data-testid="header">
+       People: <strong data-testid="header-people-count">{people.length}</strong>
+@@ -64,6 +71,7 @@ function Header({ sheet }: { sheet: string }) {
+       {' · '}Overdue total: <strong data-testid="header-overdue-total">{fig(format(overdue.total))}</strong>
+       {' · '}My due total: <strong data-testid="my-due-total">{me ? (myDue === undefined ? NA : fig(format(myDue))) : ''}</strong>
+       {' · '}My overdue total: <strong data-testid="my-overdue-total">{me && myOverdue !== undefined ? fig(format(myOverdue)) : ''}</strong>
++      {' · '}My crew due total: <strong data-testid="my-crew-due-total">{myCrewDue !== undefined ? fig(format(myCrewDue)) : ''}</strong>
+     </header>
+   );
+ }
