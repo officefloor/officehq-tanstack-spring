@@ -1,0 +1,97 @@
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index c1efcc2c..cbf994b8 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -54,13 +54,13 @@ import { useFigures } from '../locale/locale';
+ 
+ type Key = (typeof SETTING_KEYS)[number];
+ type Fields = Record<Key, string>;
+-const EMPTY: Fields = { 'clerk-limit': '', pot: '', cap: '', 'alert-threshold': '', 'proof-threshold': '', 'note-threshold': '', 'review-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'clerk-limit-A': '', 'clerk-limit-B': '', 'clerk-limit-C': '', 'late-pct': '', rounding: '', 'policy-date': '', 'period-numbering-from': '', 'grace-days': '', 'escalate-after': '', 'max-open': '', 'review-sla': '', 'pending-sla': '', 'score-mid': '', 'score-high': '', 'score-log': '', 'entry-date': '', 'fiscal-start-month': '', parent: '', 'proof-kinds': '', 'default-grade': '', 'perm-open': '', 'perm-settle': '', 'perm-void': '', 'perm-reassign': '', 'perm-close': '', 'perm-reopen': '' };
++const EMPTY: Fields = { 'clerk-limit': '', pot: '', cap: '', 'alert-threshold': '', 'proof-threshold': '', 'note-threshold': '', 'review-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'clerk-limit-A': '', 'clerk-limit-B': '', 'clerk-limit-C': '', 'late-pct': '', rounding: '', 'policy-date': '', 'period-numbering-from': '', 'grace-days': '', 'escalate-after': '', 'max-open': '', 'review-sla': '', 'pending-sla': '', 'score-mid': '', 'score-high': '', 'score-log': '', 'entry-date': '', 'fiscal-start-month': '', parent: '', 'proof-kinds': '', 'default-grade': '', 'perm-open': '', 'perm-settle': '', 'perm-void': '', 'perm-reassign': '', 'perm-close': '', 'perm-reopen': '', 'perm-today': '' };
+ type DatedKey = (typeof DATED_KEYS)[number];
+ const isDated = (k: Key): k is DatedKey => (DATED_KEYS as readonly string[]).includes(k);
+ /** A from-date the form accepts: blank (the sheet's today) or a date YYYY-MM-DD. */
+ const FROM = /^(\d{4}-\d{2}-\d{2})?$/;
+ const NO_FROM: Record<DatedKey, string> = { 'clerk-limit': '', cap: '', 'proof-threshold': '', 'note-threshold': '', 'review-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'clerk-limit-A': '', 'clerk-limit-B': '', 'clerk-limit-C': '', 'late-pct': '', rounding: '' };
+-const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, pot: POT, cap: CAP, 'alert-threshold': ALERT_THRESHOLD, 'proof-threshold': PROOF_THRESHOLD, 'note-threshold': NOTE_THRESHOLD, 'review-threshold': REVIEW_THRESHOLD, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'grace-A': GRADE_TERMS, 'grace-B': GRADE_TERMS, 'grace-C': GRADE_TERMS, 'proof-threshold-A': PROOF_THRESHOLD, 'proof-threshold-B': PROOF_THRESHOLD, 'proof-threshold-C': PROOF_THRESHOLD, 'clerk-limit-A': LIMIT, 'clerk-limit-B': LIMIT, 'clerk-limit-C': LIMIT, 'late-pct': LATE_PCT, rounding: ROUNDING, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM, 'grace-days': GRACE_DAYS, 'escalate-after': ESCALATE_AFTER, 'max-open': MAX_OPEN, 'review-sla': REVIEW_SLA, 'pending-sla': REVIEW_SLA, 'score-mid': SCORE_THRESHOLD, 'score-high': SCORE_THRESHOLD, 'score-log': SCORE_LOG, 'entry-date': ENTRY_DATE, 'fiscal-start-month': FISCAL_START_MONTH, parent: PARENT, 'proof-kinds': PROOF_KINDS, 'default-grade': DEFAULT_GRADE, 'perm-open': PERM, 'perm-settle': PERM, 'perm-void': PERM, 'perm-reassign': PERM, 'perm-close': PERM, 'perm-reopen': PERM };
++const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, pot: POT, cap: CAP, 'alert-threshold': ALERT_THRESHOLD, 'proof-threshold': PROOF_THRESHOLD, 'note-threshold': NOTE_THRESHOLD, 'review-threshold': REVIEW_THRESHOLD, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'grace-A': GRADE_TERMS, 'grace-B': GRADE_TERMS, 'grace-C': GRADE_TERMS, 'proof-threshold-A': PROOF_THRESHOLD, 'proof-threshold-B': PROOF_THRESHOLD, 'proof-threshold-C': PROOF_THRESHOLD, 'clerk-limit-A': LIMIT, 'clerk-limit-B': LIMIT, 'clerk-limit-C': LIMIT, 'late-pct': LATE_PCT, rounding: ROUNDING, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM, 'grace-days': GRACE_DAYS, 'escalate-after': ESCALATE_AFTER, 'max-open': MAX_OPEN, 'review-sla': REVIEW_SLA, 'pending-sla': REVIEW_SLA, 'score-mid': SCORE_THRESHOLD, 'score-high': SCORE_THRESHOLD, 'score-log': SCORE_LOG, 'entry-date': ENTRY_DATE, 'fiscal-start-month': FISCAL_START_MONTH, parent: PARENT, 'proof-kinds': PROOF_KINDS, 'default-grade': DEFAULT_GRADE, 'perm-open': PERM, 'perm-settle': PERM, 'perm-void': PERM, 'perm-reassign': PERM, 'perm-close': PERM, 'perm-reopen': PERM, 'perm-today': PERM };
+ const DEFAULTS: Record<Key, string | null> = {
+   'clerk-limit': null,
+   pot: null,
+@@ -106,6 +106,7 @@ const DEFAULTS: Record<Key, string | null> = {
+   'perm-reassign': null,
+   'perm-close': null,
+   'perm-reopen': null,
++  'perm-today': null,
+ };
+ 
+ // The sheet's settings: the clerk limit (the largest due a clerk may settle; blank: no limit), the cap (the most a
+@@ -255,6 +256,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
+           {field('perm-reassign', 'Reassign', 'steward')}
+           {field('perm-close', 'Close period', 'clerk,steward')}
+           {field('perm-reopen', 'Reopen period', 'steward')}
++          {field('perm-today', 'Change today', 'clerk,steward')}
+         </fieldset>
+         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
+           Save settings
+diff --git a/src/main/frontend/features/settings/settings.ts b/src/main/frontend/features/settings/settings.ts
+index 435da2a6..fd55423a 100644
+--- a/src/main/frontend/features/settings/settings.ts
++++ b/src/main/frontend/features/settings/settings.ts
+@@ -29,7 +29,7 @@ export function valueOn(settings: Settings | undefined, key: string, date: strin
+ export type RoleRow = { user: string; role: string };
+ 
+ /** The permission matrix: for each action, the roles that may take it (blank: the standing rule). */
+-export const PERM_KEYS = ['perm-open', 'perm-settle', 'perm-void', 'perm-reassign', 'perm-close', 'perm-reopen'] as const;
++export const PERM_KEYS = ['perm-open', 'perm-settle', 'perm-void', 'perm-reassign', 'perm-close', 'perm-reopen', 'perm-today'] as const;
+ 
+ export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'review-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'clerk-limit-A', 'clerk-limit-B', 'clerk-limit-C', 'late-pct', 'rounding', 'policy-date', 'period-numbering-from', 'grace-days', 'escalate-after', 'max-open', 'review-sla', 'pending-sla', 'score-mid', 'score-high', 'score-log', 'entry-date', 'fiscal-start-month', 'parent', 'proof-kinds', 'default-grade', ...PERM_KEYS] as const;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/settings/Setting.java b/src/main/java/net/officefloor/hq/app/settings/Setting.java
+index 9d9f5967..5d5b0ef1 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/Setting.java
++++ b/src/main/java/net/officefloor/hq/app/settings/Setting.java
+@@ -205,7 +205,7 @@ public class Setting {
+     }
+ 
+     /** The actions the permission matrix covers: a {@code perm-<action>} setting lists the roles that may take each. */
+-    public static final java.util.List<String> PERM_ACTIONS = java.util.List.of("open", "settle", "void", "reassign", "close", "reopen");
++    public static final java.util.List<String> PERM_ACTIONS = java.util.List.of("open", "settle", "void", "reassign", "close", "reopen", "today");
+ 
+     /** The permission setting of an action: a comma separated list of roles; blank: the standing rule. */
+     public static String permOf(String action) {
+@@ -218,7 +218,7 @@ public class Setting {
+     }
+ 
+     /** The roles that may take an action when its permission setting is blank: reassign and reopen are a steward's;
+-     *  the others a clerk's and a steward's. */
++     *  the others (changing the sheet's today among them: anyone but a viewer) a clerk's and a steward's. */
+     public static java.util.Set<Role> standingRoles(String action) {
+         return "reassign".equals(action) || "reopen".equals(action)
+                 ? java.util.EnumSet.of(Role.STEWARD) : java.util.EnumSet.of(Role.CLERK, Role.STEWARD);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index ffbb9853..432c184e 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -36,8 +36,11 @@ public class SheetController {
+     private final SheetService service;
+     private final SheetArchiveService archives;
+     private final SheetCloneService clones;
++    private final net.officefloor.hq.app.settings.SettingService settings;
+ 
+-    public SheetController(SheetService service, SheetArchiveService archives, SheetCloneService clones) {
++    public SheetController(SheetService service, SheetArchiveService archives, SheetCloneService clones,
++                           net.officefloor.hq.app.settings.SettingService settings) {
++        this.settings = settings;
+         this.service = service;
+         this.archives = archives;
+         this.clones = clones;
+@@ -67,6 +70,8 @@ public class SheetController {
+     public SheetView setToday(@PathVariable @Pattern(regexp = ID) String id,
+                               @Valid @RequestBody SetToday body, HttpSession session) {
+         String user = CurrentUser.require(session);
++        // the permission matrix's today: which roles may change the sheet's today (blank: anyone but a viewer)
++        settings.requireMay(id, user, "today");
+         return SheetView.of(service.setToday(id, user, body.today()));
+     }
+ 
