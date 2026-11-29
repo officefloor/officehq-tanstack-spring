@@ -129,6 +129,15 @@ public class PeriodController {
         return new Generated(service.rollover(sheet, user, Integer.parseInt(body.year().trim())));
     }
 
+    /** Undo the sheet's last rollover; refused (403) for anyone but the steward who made it, (409) when there is none,
+     *  it was made on another sheet-today, or a claim belongs to a period it generated. */
+    @PostMapping("/rollover/undo")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void undoRollover(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
+        String user = CurrentUser.require(session);
+        service.undoRollover(sheet, user);
+    }
+
     /** A calendar year to generate the four quarterly periods of, four digits. */
     public record GenerateQuartersForm(@NotNull @Pattern(regexp = "\\s*\\d{4}\\s*") String year) {}
 

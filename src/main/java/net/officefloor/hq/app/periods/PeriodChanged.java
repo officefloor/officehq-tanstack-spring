@@ -45,4 +45,9 @@ public record PeriodChanged(String event, String sheetId, String user, String fi
     static PeriodChanged rolledOver(String user, String sheetId, String fy, int made) {
         return new PeriodChanged("ROLLOVER", sheetId, user, "fy=" + fy + " periods=" + made);
     }
+
+    /** A rollover undone: the old year (FY<yyyy>) it rolled over. */
+    static PeriodChanged rolloverUndone(String user, String sheetId, String fy) {
+        return new PeriodChanged("ROLLOVER_UNDONE", sheetId, user, "fy=" + fy);
+    }
 }

@@ -117,6 +117,15 @@ function Periods({ sheet }: { sheet: string }) {
     },
   });
 
+  // Undoing the last rollover (the steward who made it, on the same sheet-today, while no claim belongs to a period it
+  // made): its periods go and its opening balances are taken back. A refusal shows as the rollover form's error.
+  const undo = useMutation({
+    mutationFn: () => postJson<void>(`/api/sheets/${encodeURIComponent(sheet)}/periods/rollover/undo`, {}),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['sheet', sheet] });
+    },
+  });
+
   const setGenField = (key: 'from' | 'to') => (e: React.ChangeEvent<HTMLInputElement>) => {
     setGen((g) => ({ ...g, [key]: e.target.value }));
     generate.reset();
@@ -339,6 +348,7 @@ function Periods({ sheet }: { sheet: string }) {
           e.preventDefault();
           rollOnce(() => {
             roll.reset();
+            undo.reset();
             return roll.mutateAsync(rollYear.trim());
           });
         }}
@@ -350,10 +360,23 @@ function Periods({ sheet }: { sheet: string }) {
           onChange={(e) => {
             setRollYear(e.target.value);
             roll.reset();
+            undo.reset();
           }}
         />{' '}
         <button type="submit" data-testid="rollover" disabled={roll.isPending}>
           Roll year over
+        </button>{' '}
+        <button
+          type="button"
+          data-testid="rollover-undo"
+          disabled={undo.isPending}
+          onClick={() => {
+            roll.reset();
+            undo.reset();
+            undo.mutate();
+          }}
+        >
+          Undo last rollover
         </button>
         {roll.isSuccess && (
           <>
@@ -368,6 +391,14 @@ function Periods({ sheet }: { sheet: string }) {
               : roll.error instanceof HttpError && roll.error.status === 409
               ? 'That fiscal year has no periods.'
               : 'Enter a fiscal year as four digits (YYYY).'}
+          </span>
+        )}
+        {undo.isError && (
+          <span data-testid="rollover-error" role="alert">
+            {' '}
+            {undo.error instanceof HttpError && undo.error.status === 403
+              ? 'Only the steward who rolled the year over can undo it.'
+              : 'The last rollover cannot be undone: there is none, it was made on another day, or a claim now belongs to a period it made.'}
           </span>
         )}
       </form>
