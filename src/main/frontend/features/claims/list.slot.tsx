@@ -171,6 +171,14 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         qc.invalidateQueries({ queryKey: tagsKey(sheet) }),
       ]);
     },
+    // the store refused the editor's save: the claim is left as it was, the error stays shown, and the editor is
+    // closed (its lock released), so the form is back to adding
+    onError: (e) => {
+      if (!(e instanceof HttpError) || editingId === undefined) return;
+      unlock.mutate(editingId);
+      setEditingId(undefined);
+      setFields(EMPTY);
+    },
   });
 
   // A status change on one of the claims: refused by the store when the claim's status does not
