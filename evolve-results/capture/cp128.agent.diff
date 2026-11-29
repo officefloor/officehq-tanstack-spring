@@ -1,0 +1,208 @@
+diff --git a/src/main/frontend/features/people/transfer.slot.tsx b/src/main/frontend/features/people/transfer.slot.tsx
+index f07a8f97..31885729 100644
+--- a/src/main/frontend/features/people/transfer.slot.tsx
++++ b/src/main/frontend/features/people/transfer.slot.tsx
+@@ -11,7 +11,8 @@ function TransferHead() {
+ 
+ // A steward transfers the person to another sheet by its id: they arrive there with their grades, terms, contact,
+ // aliases and claims, and leave this sheet's list. Anyone else, a retired person, this sheet's own id, or a name,
+-// alias or contact already on the other sheet, is refused with the row's error.
++// alias used elsewhere in the other sheet's tree, or a contact already on the other sheet, is refused with the row's error.
++// A name or alias already on the other sheet merges them there into the person holding it, as a merge does.
+ function PersonTransfer({ sheet, personId }: { sheet: string; personId: number }) {
+   const qc = useQueryClient();
+   const [to, setTo] = useState('');
+@@ -54,8 +55,9 @@ function PersonTransfer({ sheet, personId }: { sheet: string; personId: number }
+       </button>
+       {transfer.isError && (
+         <span data-testid="person-error" role="alert">
+-          {' '}Only a steward may transfer a person who is not retired, to another sheet holding none of their names or
+-          contact.
++          {' '}Only a steward may transfer a person who is not retired, to another sheet where none of their names is
++          used elsewhere in its tree, and where their names match at most one person (not retired) or their contact is
++          not already held.
+         </span>
+       )}
+     </td>
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonAliasRepository.java b/src/main/java/net/officefloor/hq/app/people/PersonAliasRepository.java
+index e2d84be8..b8c1b268 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonAliasRepository.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonAliasRepository.java
+@@ -18,7 +18,7 @@ public interface PersonAliasRepository extends JpaRepository<PersonAlias, Long>
+     @Query("select count(a) > 0 from PersonAlias a where a.sheetId = :sheetId and lower(a.alias) = lower(:alias)")
+     boolean aliasInUse(@Param("sheetId") String sheetId, @Param("alias") String alias);
+ 
+-    /** The alias on the sheet equal to this one, ignoring case. */
+-    @Query("select a from PersonAlias a where a.sheetId = :sheetId and lower(a.alias) = lower(:alias)")
+-    Optional<PersonAlias> findByAlias(@Param("sheetId") String sheetId, @Param("alias") String alias);
++    /** The aliases on the sheet equal to this one, ignoring case, in the order they were added. */
++    @Query("select a from PersonAlias a where a.sheetId = :sheetId and lower(a.alias) = lower(:alias) order by a.id")
++    List<PersonAlias> findByAlias(@Param("sheetId") String sheetId, @Param("alias") String alias);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonChanged.java b/src/main/java/net/officefloor/hq/app/people/PersonChanged.java
+index 30af0049..13559d29 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonChanged.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonChanged.java
+@@ -62,6 +62,11 @@ public record PersonChanged(String event, String sheetId, String user, String fi
+         return new PersonChanged("PERSON_TRANSFERRED", p.getSheetId(), user, "name=" + p.getName() + " from=" + from);
+     }
+ 
++    /** Written on the sheet {@code sheetId} the person arrived on, as they merged there into another. */
++    static PersonChanged arrived(String user, String sheetId, String name, String from) {
++        return new PersonChanged("PERSON_TRANSFERRED", sheetId, user, "name=" + name + " from=" + from);
++    }
++
+     static PersonChanged watched(String user, Person p) {
+         return new PersonChanged("PERSON_WATCHED", p.getSheetId(), user, "name=" + p.getName());
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonService.java b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+index 51bc446b..f8779518 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+@@ -73,7 +73,7 @@ public class PersonService {
+     @Transactional(readOnly = true)
+     public java.util.Optional<Person> findByNameOrAlias(String sheetId, String name) {
+         String trimmed = name.trim();
+-        return people.findByName(sheetId, trimmed).or(() -> aliases.findByAlias(sheetId, trimmed)
++        return people.findByName(sheetId, trimmed).or(() -> aliases.findByAlias(sheetId, trimmed).stream().findFirst()
+                 .flatMap(a -> people.findByIdAndSheetId(a.getPersonId(), sheetId)));
+     }
+ 
+@@ -117,6 +117,8 @@ public class PersonService {
+     @Transactional
+     public Person addAlias(String sheetId, String user, long id, String alias) {
+         sheets.load(sheetId, user);
++        // aliases are checked across the sheet, not by the store: alias adds there are taken one at a time
++        sheets.lock(sheetId);
+         Person person = people.lockByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+         String trimmed = alias == null ? "" : alias.trim();
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/people/PersonTransferService.java
+index 1754a68d..d4470d73 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonTransferService.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonTransferService.java
+@@ -36,7 +36,10 @@ import org.springframework.web.server.ResponseStatusException;
+  * logs; each numbered claim takes the next number of the other sheet, in the order the claims were opened (the sheet's
+  * today when each was opened, then the order they were added). Figures a statement bound, references and settle
+  * batches are not carried, nor are statements or holds. The person leaves this sheet entirely: patron links (either
+- * way), pool memberships and watches are dropped.
++ * way), pool memberships and watches are dropped. When a name or alias of theirs is already a name or alias on the
++ * other sheet, they merge on arrival into the person holding it, exactly as a merge does: their claims follow the
++ * other's in the order they were added, losing figures a statement bound; their name and aliases become the other's
++ * aliases; their contact and holds are dropped.
+  */
+ @Service
+ public class PersonTransferService {
+@@ -86,8 +89,10 @@ public class PersonTransferService {
+     }
+ 
+     /** Transfer the person to the sheet {@code toSheet}. Refused (403, nothing written) when the user is not a
+-     *  steward; (409) for this sheet's own id, a retired person, an archived other sheet, or a name, alias or contact
+-     *  of theirs already on the other sheet. */
++     *  steward; (409) for this sheet's own id, a retired person, an archived other sheet, a name or alias of theirs
++     *  used elsewhere in the other sheet's tree, or a contact of theirs already on the other sheet. A name or alias of
++     *  theirs already on the other sheet (as names are compared) merges them on arrival into the person there, exactly
++     *  as a merge does; refused (409) when that matches more than one person there, or a retired one. */
+     @Transactional
+     public void transfer(String sheetId, String user, long id, String toSheet) {
+         sheets.load(sheetId, user);
+@@ -113,12 +118,32 @@ public class PersonTransferService {
+         List<String> names = new ArrayList<>();
+         names.add(person.getName());
+         theirAliases.forEach(a -> names.add(a.getAlias()));
++        // a name or alias of theirs already there (as names are compared) names the one they merge into on arrival
++        java.util.Set<String> keys = new java.util.HashSet<>();
++        names.forEach(n -> keys.add(key(n)));
++        java.util.Set<Long> matched = new java.util.TreeSet<>();
++        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(to)) {
++            if (keys.contains(key(p.getName()))) matched.add(p.getId());
++        }
++        for (PersonAlias a : aliases.findBySheetIdOrderByIdAsc(to)) {
++            if (keys.contains(key(a.getAlias()))) matched.add(a.getPersonId());
++        }
++        if (matched.size() > 1) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the name matches more than one person there");
++        }
+         for (String n : names) {
+-            if (people.nameInUse(to, n, null) || aliases.aliasInUse(to, n) || treeUses(to, person.getId(), n)) {
++            if (treeUses(to, person.getId(), n)) {
+                 throw new ResponseStatusException(HttpStatus.CONFLICT, "name already on the other sheet");
+             }
+         }
+-        if (person.getContact() != null && people.contactInUse(to, person.getContact(), null)) {
++        Person into = null;
++        if (!matched.isEmpty()) {
++            into = people.lockByIdAndSheetId(matched.iterator().next(), to)
++                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "no such person there"));
++            if (into.isRetired()) {
++                throw new ResponseStatusException(HttpStatus.CONFLICT, "a retired person cannot be merged");
++            }
++        } else if (person.getContact() != null && people.contactInUse(to, person.getContact(), null)) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "contact already on the other sheet");
+         }
+ 
+@@ -185,20 +210,46 @@ public class PersonTransferService {
+             if (!sheetTags.existsBySheetIdAndTag(to, t)) sheetTags.saveAndFlush(new SheetTag(to, t));
+         }
+ 
+-        // the person and their aliases
+-        theirAliases.forEach(a -> a.transferTo(to));
+-        aliases.saveAllAndFlush(theirAliases);
+-        person.transferTo(to, people.nextPosition(to));
+-        Person saved = people.saveAndFlush(person);
++        if (into == null) {
++            // the person and their aliases
++            theirAliases.forEach(a -> a.transferTo(to));
++            aliases.saveAllAndFlush(theirAliases);
++            person.transferTo(to, people.nextPosition(to));
++            Person saved = people.saveAndFlush(person);
++
++            events.publishEvent(PersonChanged.transferredOut(user, sheetId, saved, to));
++            rollup.audit(sheetId, user, beforeHere);
++            events.publishEvent(PersonChanged.transferredIn(user, saved, sheetId));
++            rollup.audit(to, user, beforeThere);
++            return;
++        }
++
++        // merged on arrival, exactly as a merge: the claims go after the other's own in the order they were added,
++        // each losing any figure a statement bound; the arriving name, then their aliases, become the other's
++        // aliases; their contact and holds are dropped and they leave this sheet
++        for (Claim c : moved) c.reassign(into.getId(), claims.nextListed());
++        claims.saveAllAndFlush(moved);
++        aliases.deleteAll(theirAliases);
++        aliases.flush();
++        String name = person.getName();
++        people.delete(person);
++        people.flush();
++        aliases.saveAndFlush(new PersonAlias(to, into.getId(), name));
++        for (PersonAlias a : theirAliases) aliases.saveAndFlush(new PersonAlias(to, into.getId(), a.getAlias()));
+ 
+-        events.publishEvent(PersonChanged.transferredOut(user, sheetId, saved, to));
++        events.publishEvent(PersonChanged.transferredOut(user, sheetId, person, to));
+         rollup.audit(sheetId, user, beforeHere);
+-        events.publishEvent(PersonChanged.transferredIn(user, saved, sheetId));
++        events.publishEvent(PersonChanged.arrived(user, to, name, sheetId));
++        events.publishEvent(PersonChanged.merged(user, person, into));
+         rollup.audit(to, user, beforeThere);
+     }
+ 
+     /** Whether another sheet of {@code sheetId}'s tree uses the name as a name or alias of anyone but the person
+      *  {@code exceptId} (ignoring case). */
++    private static String key(String name) {
++        return name == null ? "" : name.trim().toLowerCase(java.util.Locale.ROOT);
++    }
++
+     private boolean treeUses(String sheetId, long exceptId, String name) {
+         String key = name.trim().toLowerCase(java.util.Locale.ROOT);
+         for (String other : settings.tree(sheetId)) {
+diff --git a/src/main/resources/db/migration/V65__person_alias_not_unique.sql b/src/main/resources/db/migration/V65__person_alias_not_unique.sql
+new file mode 100644
+index 00000000..8f674e51
+--- /dev/null
++++ b/src/main/resources/db/migration/V65__person_alias_not_unique.sql
+@@ -0,0 +1,5 @@
++-- A person transferred to a sheet where their name or alias is already in use merges into the person there, keeping
++-- their name and aliases as aliases even where they differ from one already held only in case: aliases on a sheet are
++-- no longer unique among themselves (the screens still refuse a new alias already in use on the sheet).
++ALTER TABLE person_alias DROP CONSTRAINT person_alias_sheet_unique;
++CREATE INDEX person_alias_sheet_key ON person_alias (sheet_id, alias_key);

@@ -1,0 +1,68 @@
+{
+  "checkpoint": 128,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp128_transfer-merges",
+  "phase": "mid",
+  "type": "mutative",
+  "mutates": [
+    111
+  ],
+  "replaced_tests": [
+    "cp111_transfer-person.spec.ts::transfer person"
+  ],
+  "request": {
+    "spec": "A transfer to a sheet that already has a person with the same name or alias (as names are\ncompared) now merges the arriving person into them instead of being refused, exactly as a merge\ndoes (claims after theirs, aliases joined, bound figures lost); the other sheet writes\nPERSON_TRANSFERRED name=<name> from=<sheet id> then PERSON_MERGED from=<name> into=<name>.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA transfer to a sheet that already has a person with the same name or alias (as names are\ncompared) now merges the arriving person into them instead of being refused, exactly as a merge\ndoes (claims after theirs, aliases joined, bound figures lost); the other sheet writes\nPERSON_TRANSFERRED name=<name> from=<sheet id> then PERSON_MERGED from=<name> into=<name>.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "34a2991d2ffc414ddb6000aa73acd7ce52699f02",
+  "reset_sha": "",
+  "preagent_sha": "c80cfcc33f0be8c8a24cc5053e68701967e84d51",
+  "prev_sha": "c80cfcc33f0be8c8a24cc5053e68701967e84d51",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.2265072,
+    "input_tokens": 62,
+    "output_tokens": 14125,
+    "cache_read_tokens": 1860316,
+    "cache_creation_tokens": 71462,
+    "num_turns": 33,
+    "duration_ms": 718709,
+    "duration_api_ms": 143851,
+    "model": "claude-opus-5-5",
+    "session_id": "d9fc8288-dc73-4fb1-b94c-b8f3ef1a9c11",
+    "stop_reason": "success",
+    "result_text": "When you transfer a person to a sheet that already has someone with the same name or alias (ignoring case and surrounding spaces), they're now merged into that person instead of being refused. `bin/e2e` passes all 4 tests in the spec.\n\n**How it behaves**\n- **Claims:** they're renumbered on the other sheet as before, then listed after the existing person's claims in the order they were added. Any figure a statement bound is dropped.\n- **Names:** the arriving person's name and then their aliases become aliases of the existing person. Their contact and holds are dropped, and they no longer exist as a row on either sheet.\n- **Audit:** the other sheet writes `PERSON_TRANSFERRED \u2026 name=<name> from=<sheet>`, then `PERSON_MERGED \u2026 from=<name> into=<name>`, then its rollup lines. The sheet the person left still writes its own `PERSON_TRANSFERRED \u2026 to=<sheet>` as before.\n\n**Still refused**\n- The arriving names match more than one person on the other sheet.\n- The matched person is retired.\n- A name is used on another sheet in the other sheet's tree.\n- When nothing matches and there's no merge, the contact is already held on the other sheet.\n\nThe merge doesn't need the user to be a steward on the other sheet; being a steward on the sheet they're transferring from is enough. The test relies on this.\n\n**Changes beyond the transfer itself**\n- **Alias uniqueness now enforced in code, not the database:** the test expects Ada to end up with both \"Addie\" and \"addie\" as aliases, and the database didn't allow two aliases differing only in case. A new migration, `V65__person_alias_not_unique.sql`, drops that rule and replaces it with a plain index. Adding an alias by hand still refuses one already in use. Because the database no longer catches two simultaneous alias adds, adding an alias now locks the whole sheet so they happen one at a time.\n- **Alias lookup:** finding a person by alias now returns the first match instead of expecting exactly one, since case-variant duplicates can now exist.\n\nThe main change is in `PersonTransferService.transfer`, plus a new audit-record helper in `PersonChanged`. I also rewrote the transfer error message in `transfer.slot.tsx` to list the new refusal reasons; no `data-testid` changed.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.2265072,
+        "num_turns": 33,
+        "duration_ms": 718709,
+        "duration_api_ms": 143851,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp128.agent.jsonl",
+  "agent_diff_file": "cp128.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
