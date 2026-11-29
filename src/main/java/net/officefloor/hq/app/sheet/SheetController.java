@@ -36,8 +36,11 @@ public class SheetController {
     private final SheetService service;
     private final SheetArchiveService archives;
     private final SheetCloneService clones;
+    private final net.officefloor.hq.app.settings.SettingService settings;
 
-    public SheetController(SheetService service, SheetArchiveService archives, SheetCloneService clones) {
+    public SheetController(SheetService service, SheetArchiveService archives, SheetCloneService clones,
+                           net.officefloor.hq.app.settings.SettingService settings) {
+        this.settings = settings;
         this.service = service;
         this.archives = archives;
         this.clones = clones;
@@ -67,6 +70,8 @@ public class SheetController {
     public SheetView setToday(@PathVariable @Pattern(regexp = ID) String id,
                               @Valid @RequestBody SetToday body, HttpSession session) {
         String user = CurrentUser.require(session);
+        // the permission matrix's today: which roles may change the sheet's today (blank: anyone but a viewer)
+        settings.requireMay(id, user, "today");
         return SheetView.of(service.setToday(id, user, body.today()));
     }
 

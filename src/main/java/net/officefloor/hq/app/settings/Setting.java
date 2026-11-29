@@ -205,7 +205,7 @@ public class Setting {
     }
 
     /** The actions the permission matrix covers: a {@code perm-<action>} setting lists the roles that may take each. */
-    public static final java.util.List<String> PERM_ACTIONS = java.util.List.of("open", "settle", "void", "reassign", "close", "reopen");
+    public static final java.util.List<String> PERM_ACTIONS = java.util.List.of("open", "settle", "void", "reassign", "close", "reopen", "today");
 
     /** The permission setting of an action: a comma separated list of roles; blank: the standing rule. */
     public static String permOf(String action) {
@@ -218,7 +218,7 @@ public class Setting {
     }
 
     /** The roles that may take an action when its permission setting is blank: reassign and reopen are a steward's;
-     *  the others a clerk's and a steward's. */
+     *  the others (changing the sheet's today among them: anyone but a viewer) a clerk's and a steward's. */
     public static java.util.Set<Role> standingRoles(String action) {
         return "reassign".equals(action) || "reopen".equals(action)
                 ? java.util.EnumSet.of(Role.STEWARD) : java.util.EnumSet.of(Role.CLERK, Role.STEWARD);
