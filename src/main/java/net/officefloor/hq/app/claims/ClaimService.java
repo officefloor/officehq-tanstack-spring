@@ -715,11 +715,11 @@ public class ClaimService {
     }
 
     /** Give a claim being opened its number: within its period (or the X sequence when its due-by is in no period)
-     *  while the sheet's period-numbering-from setting is a date on or before its today; otherwise the next sheet-wide
-     *  number. Taken under the sheet row's lock, so no number is given twice. */
+     *  while the sheet's period-numbering-from setting is a date on or before its today; otherwise the next number of
+     *  the sheet-wide sequence shared by the sheets of its tree (its ancestors and descendants). Taken under the sheet row's lock, so no number is given twice. */
     private void number(String sheetId, Claim claim) {
         if (!periodNumbering(sheetId)) {
-            claim.numberSheetWide(sheets.nextClaimNumber(sheetId));
+            claim.numberSheetWide(sheets.nextClaimNumber(sheetId, settings.tree(sheetId)));
             return;
         }
         sheets.lock(sheetId);

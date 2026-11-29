@@ -84,6 +84,29 @@ public class SheetService {
         return sheets.lastClaimNumber(id);
     }
 
+    /**
+     * Give out the next number of the sheet-wide sequence the sheets of a tree share: one after the last number given
+     * on the sheet or any of the {@code others} (the other sheets of its tree). Every sheet of the tree is locked, in id
+     * order, until the caller's transaction commits, so no number is given twice.
+     */
+    @Transactional
+    public int nextClaimNumber(String id, java.util.Collection<String> others) {
+        if (others.isEmpty()) return nextClaimNumber(id);
+        java.util.TreeSet<String> tree = new java.util.TreeSet<>(others);
+        tree.add(id);
+        int last = 0;
+        for (String sheet : tree) {
+            if (sheets.lockById(sheet) == null) {
+                if (sheet.equals(id)) throw new IllegalStateException("no sheet " + id);
+                continue;
+            }
+            last = Math.max(last, sheets.lastClaimNumber(sheet));
+        }
+        int n = last + 1;
+        sheets.setLastClaimNumber(id, n);
+        return n;
+    }
+
     /** Give out the sheet's next bulk settle batch number: 1 for the first, then 2, and so on (held, like the claim
      *  number, by the sheet row's lock until the caller's transaction commits). */
     @Transactional
