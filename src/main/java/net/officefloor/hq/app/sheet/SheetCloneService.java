@@ -29,7 +29,7 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * Cloning a sheet to another id: a steward only, and only to an id never used (no sheet with it has been loaded).
  * The clone gets the sheet's today, settings (its parent included), roles, rates, holidays, void reasons, templates,
- * people (with their grades, holds, retirements, aliases and patrons), pools, periods (all open) and claims (with their
+ * people (with their grades, holds, retirements, aliases and patrons), pools, crews, periods (all open) and claims (with their
  * status, frozen figures, dates, notes, tags, logs and comments). Statements are not copied, so no claim of the clone is
  * bound to a statement. The claims are numbered afresh by the clone's own numbering, in the order the originals were
  * opened: by the sheet's today when each was opened, then by the order they were added.
@@ -79,6 +79,7 @@ public class SheetCloneService {
         copySettings(from, to);
         Map<Long, Long> people = copyPeople(from, to);
         copyPools(from, to, people);
+        copyCrews(from, to, people);
         copyPeriods(from, to);
         Map<Long, Long> claimIds = copyClaims(from, to, people);
         renumber(from, to, people, claimIds);
@@ -135,6 +136,18 @@ public class SheetCloneService {
             mapId(r, "POOL_ID", pools);
             mapId(r, "PERSON_ID", people);
             mapId(r, "MEMBER_POOL_ID", pools);
+        });
+    }
+
+    private void copyCrews(String from, String to, Map<Long, Long> people) {
+        Map<Long, Long> crews = copyRows("crew", "sheet_id = ?", from, r -> {
+            r.put("SHEET_ID", to);
+            mapId(r, "LEAD_ID", people);
+        });
+        copyRows("crew_member", "sheet_id = ?", from, r -> {
+            r.put("SHEET_ID", to);
+            mapId(r, "CREW_ID", crews);
+            mapId(r, "PERSON_ID", people);
         });
     }
 
