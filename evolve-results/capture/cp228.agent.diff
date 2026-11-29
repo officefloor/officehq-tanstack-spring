@@ -1,0 +1,30 @@
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+index ab92517e..3eb74dfd 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+@@ -136,7 +136,8 @@ public class PeriodService {
+      *  {@link #generateFiscalYear} does, then add each person's open figure at the end of the old year's last period —
+      *  the figures (as they are now) of their claims belonging (by due-by) to a period of the old year that count at
+      *  the end of that last period's day and were then still OPEN or PENDING — to their opening balance for the new
+-     *  year's first period when this rollover made it, each audited as OPENING_SET (a person with nothing open is left out); then ROLLOVER.
++     *  year's first period when this rollover made it, each audited as OPENING_SET (a person with nothing open is left out); then ROLLOVER;
++     *  then every old-year period still open is soft-closed as {@link #softClose} would, in start-date order (PERIOD_SOFT_CLOSED).
+      *  Refused (nothing written): 403 unless the user is a steward of the sheet, 409 when the old year has no
+      *  periods. Returns how many periods were made. */
+     @Transactional
+@@ -207,6 +208,15 @@ public class PeriodService {
+         }
+         rollovers.saveAndFlush(record);
+         events.publishEvent(PeriodChanged.rolledOver(user, sheetId, "FY" + year, made));
++
++        // then every period of the old year still open is soft-closed, in start-date order, as a soft close would
++        for (Period p : periods.findBySheetIdOrderByFromAsc(sheetId)) {
++            if (!oldYear.stream().anyMatch(o -> o.getId().equals(p.getId())) || p.isFixed()) continue;
++            p.softClose(figuresOf(sheetId, p), carriedOf(sheetId, p));
++            Period saved = periods.saveAndFlush(p);
++            frozenCuts.freeze(sheetId, saved.getId());
++            events.publishEvent(PeriodChanged.softClosed(user, saved));
++        }
+         return made;
+     }
+ 
