@@ -9,7 +9,6 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
-import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
@@ -83,7 +82,7 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         if (next == ClaimStatus.SETTLED) {
-            claim.setSettledDue(rates.findById(new Rate.Key(sheetId, person.getGrade()))
+            claim.setSettledDue(rates.findInForce(sheetId, person.getGrade(), claim.getDate())
                     .map(rate -> due(claim.getAmount(), rate.getPct()))
                     .orElse(null));
         }

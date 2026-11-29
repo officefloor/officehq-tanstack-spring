@@ -2,8 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getJson, putJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 
-/** A grade's rate: a percent with two decimals ("12.50"). */
-export type Rate = { grade: string; pct: string };
+/** A grade's rate: a percent with two decimals ("12.50"), from a date (YYYY-MM-DD; null when it
+ *  applies from the beginning of time). */
+export type Rate = { grade: string; pct: string; from: string | null };
+/** A rate as entered: the from-date blank for one from the beginning of time. */
+export type RateFields = { grade: string; pct: string; from: string };
 
 /** A rate as entered: a percent 0.00 or more, with up to two decimals. */
 export const PCT = /^\d{1,5}(\.\d{1,2})?$/;
@@ -26,14 +29,22 @@ export function useSetRate(sheet: string) {
   const [user] = useCurrentUser();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ grade, pct }: Rate) => putJson<Rate>(`${ratesPath(sheet)}/${grade}`, { user, pct }),
+    mutationFn: ({ grade, pct, from }: RateFields) =>
+      putJson<Rate>(`${ratesPath(sheet)}/${grade}`, { user, pct, from }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['rates', sheet] }),
   });
 }
 
-/** The rate (percent, two decimals) for a grade, or undefined when it has none. */
-export function rateOf(rates: Rate[] | undefined, grade: string | undefined): string | undefined {
-  return rates?.find((r) => r.grade === grade)?.pct;
+/** The rate (percent, two decimals) for a grade in force on a date (YYYY-MM-DD): the one with the
+ *  latest from-date on or before it (a rate with no from-date applies from the beginning of time).
+ *  Undefined when the grade has none that applies by then. */
+export function rateOf(rates: Rate[] | undefined, grade: string | undefined, date: string): string | undefined {
+  let best: Rate | undefined;
+  for (const r of rates ?? []) {
+    if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
+    if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
+  }
+  return best?.pct;
 }
 
 /** A decimal of two places ("13.50") as an exact whole number of hundredths. */

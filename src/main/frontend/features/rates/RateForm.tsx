@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { GRADES } from '../people/people';
+import { DATE } from '../claims/claims';
 import { PCT, useSetRate } from './rates';
 
 /** The form to set a grade's rate. */
@@ -7,6 +8,7 @@ export function RateForm({ sheet }: { sheet: string }) {
   const save = useSetRate(sheet);
   const [grade, setGrade] = useState<string>(GRADES[0]);
   const [pct, setPct] = useState('');
+  const [from, setFrom] = useState('');
   const [invalid, setInvalid] = useState(false);
   const changed = () => {
     setInvalid(false);
@@ -19,11 +21,12 @@ export function RateForm({ sheet }: { sheet: string }) {
         e.preventDefault();
         changed();
         const value = pct.trim();
-        if (!PCT.test(value)) {
+        const fromValue = from.trim();
+        if (!PCT.test(value) || !DATE.test(fromValue)) {
           setInvalid(true);
           return;
         }
-        save.mutate({ grade, pct: value }, { onSuccess: () => setPct('') });
+        save.mutate({ grade, pct: value, from: fromValue }, { onSuccess: () => setPct('') });
       }}
     >
       <label>
@@ -56,12 +59,25 @@ export function RateForm({ sheet }: { sheet: string }) {
           }}
         />
       </label>{' '}
+      <label>
+        From{' '}
+        <input
+          data-testid="rate-form-from"
+          placeholder="YYYY-MM-DD (blank: from the start)"
+          size={12}
+          value={from}
+          onChange={(e) => {
+            setFrom(e.target.value);
+            changed();
+          }}
+        />
+      </label>{' '}
       <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
         Set rate
       </button>
       {(invalid || save.isError) && (
         <p data-testid="rate-form-error">
-          {invalid ? 'A rate is a percent of 0.00 or more, with up to two decimals.' : 'Could not set the rate.'}
+          {invalid ? 'A rate is a percent of 0.00 or more, with up to two decimals; a from-date is YYYY-MM-DD or blank.' : 'Could not set the rate.'}
         </p>
       )}
     </form>

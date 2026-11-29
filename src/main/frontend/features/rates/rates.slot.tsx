@@ -1,30 +1,40 @@
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { GRADES } from '../people/people';
+import { useSheetToday } from '../session/session';
 import { NA, rateOf, useRates } from './rates';
 import { RateForm } from './RateForm';
 
-/** The sheet's rate for each grade, and the form to set one. */
+/** Per grade, the rate in force on the sheet's today; every rate set, with its from-date; and the
+ *  form to set one. */
 function Rates({ sheet }: { sheet: string }) {
   const rates = useRates(sheet);
+  const today = useSheetToday();
   return (
     <section data-testid="rates">
       <h2>Rates</h2>
       <RateForm sheet={sheet} />
       {rates.isError && <p data-testid="rates-error">Could not load the rates.</p>}
+      <table data-testid="rates-current">
+        <tbody>
+          {GRADES.map((g) => (
+            <tr key={g} data-testid={`rate-grade-${g}`}>
+              <td>{g}</td>
+              <td>
+                In force today <span data-testid={`rate-current-${g}`}>{rateOf(rates.data, g, today) ?? NA}</span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       <table data-testid="rates-list">
         <tbody>
-          {GRADES.map((g) => {
-            const pct = rateOf(rates.data, g);
-            return (
-              <tr key={g} data-testid={pct === undefined ? `rate-grade-${g}` : `rate-row-${g}-start`}>
-                <td>{g}</td>
-                {/* a set rate's row carries its percent as rate-pct; every grade shows rate-current */}
-                <td data-testid={pct === undefined ? undefined : 'rate-pct'}>
-                  <span data-testid={`rate-current-${g}`}>{pct ?? NA}</span>
-                </td>
-              </tr>
-            );
-          })}
+          {(rates.data ?? []).map((r) => (
+            <tr key={`${r.grade}-${r.from ?? 'start'}`} data-testid={`rate-row-${r.grade}-${r.from ?? 'start'}`}>
+              <td>{r.grade}</td>
+              <td data-testid="rate-from">{r.from ?? 'from the start'}</td>
+              <td data-testid="rate-pct">{r.pct}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </section>

@@ -6,13 +6,17 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/rates")
@@ -21,17 +25,31 @@ public class RateController {
     /** A rate as entered: a percent 0.00 or more, with up to two decimals. */
     public record RateRequest(
             @NotBlank @Size(max = 200) String user,
-            @NotNull @Pattern(regexp = "\\s*\\d{1,5}(\\.\\d{1,2})?\\s*") String pct) {
+            @NotNull @Pattern(regexp = "\\s*\\d{1,5}(\\.\\d{1,2})?\\s*") String pct,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String from) {
 
         BigDecimal pctValue() {
             return new BigDecimal(pct.trim()).setScale(2);
         }
+
+        /** The from-date entered, or null when blank (from the beginning of time). */
+        LocalDate fromValue() {
+            if (from == null || from.isBlank()) {
+                return null;
+            }
+            try {
+                return LocalDate.parse(from.trim());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + from);
+            }
+        }
     }
 
-    /** A grade's rate, its percent with two decimals. */
-    public record RateView(String grade, String pct) {
+    /** A grade's rate, its percent with two decimals, from a date (YYYY-MM-DD; null from the beginning of time). */
+    public record RateView(String grade, String pct, String from) {
         static RateView of(Rate rate) {
-            return new RateView(rate.getGrade(), rate.getPct().setScale(2).toPlainString());
+            return new RateView(rate.getGrade(), rate.getPct().setScale(2).toPlainString(),
+                    rate.getFrom() == null ? null : rate.getFrom().toString());
         }
     }
 
@@ -49,6 +67,6 @@ public class RateController {
     @PutMapping("/{grade:[ABC]}")
     public RateView set(@PathVariable String sheetId, @PathVariable String grade,
             @Valid @RequestBody RateRequest request) {
-        return RateView.of(service.set(sheetId.trim(), request.user(), grade, request.pctValue()));
+        return RateView.of(service.set(sheetId.trim(), request.user(), grade, request.fromValue(), request.pctValue()));
     }
 }

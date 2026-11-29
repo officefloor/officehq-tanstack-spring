@@ -4,21 +4,24 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { type Person, usePeople } from '../people/people';
 import { due, dueOf, fromHundredths, hundredths, type Rate, rateOf, useRates } from '../rates/rates';
 import { HttpError } from '../../api/http';
+import { useSheetToday } from '../session/session';
 import { type Claim, type ClaimAction, claimed, useClaimAction, useClaims } from './claims';
 import { ClaimForm } from './ClaimForm';
 
-/** A claim's row: its fields, its due (fixed once settled, else live at the grade's rate), its status and the buttons that change it. */
+/** A claim's row: its fields, its due (fixed once settled, else live at the grade's rate in force on its date), its status and the buttons that change it. */
 function ClaimRow({
   sheet,
   claim: c,
-  pct,
+  rates,
+  grade,
   editing,
   onEdit,
   onCancel,
 }: {
   sheet: string;
   claim: Claim;
-  pct: string | undefined;
+  rates: Rate[] | undefined;
+  grade: string | undefined;
   editing: boolean;
   onEdit: () => void;
   onCancel: () => void;
@@ -34,7 +37,7 @@ function ClaimRow({
       <td data-testid="claim-date">{c.date}</td>
       <td data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</td>
       <td>
-        Due <span data-testid="claim-due">{c.settledDue ?? due(c.amount, pct)}</span>
+        Due <span data-testid="claim-due">{c.settledDue ?? due(c.amount, rateOf(rates, grade, c.date))}</span>
       </td>
       <td data-testid="claim-number">{c.number ?? ''}</td>
       <td data-testid="claim-status">{c.status}</td>
@@ -78,7 +81,10 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const rates = useRates(sheet);
   const mine = claims.data?.filter((c) => c.personId === personId) ?? [];
   const total = claimed(mine);
-  const pct = rateOf(rates.data, people.data?.find((p) => p.id === personId)?.grade);
+  const today = useSheetToday();
+  const grade = people.data?.find((p) => p.id === personId)?.grade;
+  // what a person is due on their claims is at their grade's rate in force on the sheet's today
+  const pct = rateOf(rates.data, grade, today);
   const editing = mine.find((c) => c.id === editingId);
   return (
     <>
@@ -104,7 +110,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                 key={c.id}
                 sheet={sheet}
                 claim={c}
-                pct={pct}
+                rates={rates.data}
+                grade={grade}
                 editing={editing?.id === c.id}
                 onEdit={() => setEditing(c.id)}
                 onCancel={() => setEditing(undefined)}
@@ -117,12 +124,12 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   );
 }
 
-/** The sheet's due-total: each person's due-total (their claimed at their grade's rate, rounded)
- *  added up, skipping anyone whose grade has no rate. */
-function dueTotal(claims: Claim[], people: Person[], rates: Rate[] | undefined): string {
+/** The sheet's due-total: each person's due-total (their claimed at their grade's rate in force on
+ *  the sheet's today, rounded) added up, skipping anyone whose grade has no rate then. */
+function dueTotal(claims: Claim[], people: Person[], rates: Rate[] | undefined, today: string): string {
   let sum = 0n;
   for (const p of people) {
-    const pct = rateOf(rates, p.grade);
+    const pct = rateOf(rates, p.grade, today);
     if (pct === undefined) continue;
     sum += dueOf(hundredths(claimed(claims.filter((c) => c.personId === p.id))), pct);
   }
@@ -134,13 +141,14 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
   const claims = useClaims(sheet);
   const people = usePeople(sheet);
   const rates = useRates(sheet);
-  const loaded = claims.data && people.data && rates.data;
+  const today = useSheetToday();
+  const loaded = claims.data && people.data && rates.data && today;
   return (
     <section data-testid="rollup">
       Claimed total <strong data-testid="rollup-claimed-total">{claimed(claims.data ?? [])}</strong>{' '}
       Due total{' '}
       <strong data-testid="rollup-due-total">
-        {loaded ? dueTotal(claims.data!, people.data!, rates.data) : ''}
+        {loaded ? dueTotal(claims.data!, people.data!, rates.data, today) : ''}
       </strong>
       {claims.isError && <p data-testid="claims-error">Could not load the claims.</p>}
     </section>
