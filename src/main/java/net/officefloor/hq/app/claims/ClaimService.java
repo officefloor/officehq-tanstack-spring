@@ -405,7 +405,8 @@ public class ClaimService {
         return saved;
     }
 
-    /** A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet: it keeps its number and date,
+    /** A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet: it keeps its date and, when
+     *  numbered, takes the next number in the sequence it would be numbered in now (its old number never given again),
      *  loses any figure a statement bound it to, and is listed as its new person's newest claim. Refused (403, nothing
      *  written) when the user is not a steward; (409) when the claim is SETTLED or VOID, already that person's, dated
      *  inside a closed period, or dated after the new person's retirement. */
@@ -434,6 +435,13 @@ public class ClaimService {
         requireNotRetired(to, claim.getDate());
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         claim.reassign(to.getId(), claims.nextListed());
+        // a numbered claim takes the next number in the sequence it would be numbered in now; its old one is retired
+        if (claim.getNumber() != null) {
+            if (claim.getNumberSeq() != null) {
+                retired.save(new RetiredNumber(sheetId, claim.getNumberSeq(), claim.getNumberInSeq()));
+            }
+            number(sheetId, claim);
+        }
         Claim saved = claims.saveAndFlush(claim);
         events.publishEvent(ClaimChanged.reassigned(user, from.getName(), to.getName(), saved));
         rollup.audit(sheetId, user, before);
