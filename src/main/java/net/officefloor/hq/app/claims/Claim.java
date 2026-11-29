@@ -86,7 +86,7 @@ public class Claim {
     @Column(name = "listed", insertable = false)
     private Long listed;
 
-    /** The date the claim is due by: fixed when it was created (the terms it got then, counted in business days after its date). */
+    /** The date the claim is due by: fixed when it was created (the terms in force on that day, the sheet's today then, counted in business days after its date). */
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
 

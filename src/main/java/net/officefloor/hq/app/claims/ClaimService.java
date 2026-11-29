@@ -67,12 +67,14 @@ public class ClaimService {
     /** The due-by a claim of the person dated {@code on} is fixed with when it is created: the terms-th business day
      *  after its date, skipping Saturdays, Sundays and the sheet's holidays as they are now. */
     private LocalDate dueByOf(String sheetId, Person person, LocalDate on) {
-        return holidays.businessDaysAfter(sheetId, on, termsOf(sheetId, person, on));
+        return holidays.businessDaysAfter(sheetId, on, termsOf(sheetId, person));
     }
 
-    /** The terms a claim of the person dated {@code on} is fixed with when it is created. */
-    private int termsOf(String sheetId, Person person, LocalDate on) {
-        return figures.terms(sheetId, person, on);
+    /** The terms a claim of the person is fixed with when it is created: those in force on the day it is created (the
+     *  sheet's today) — the person's own terms then, else the terms then of the grade they have then, else the sheet's
+     *  terms then — whatever the claim's date. */
+    private int termsOf(String sheetId, Person person) {
+        return figures.terms(sheetId, person, sheets.today(sheetId));
     }
 
     /** Every claim on the sheet, newest first. */
@@ -111,7 +113,7 @@ public class ClaimService {
         requireRefFree(sheetId, reference, null);
         Claim claim = new Claim(sheetId, personId, amount, on, noteOf(note), dueBy);
         claim.setAddedSeq(claims.nextAddedSeq());
-        claim.fixDueBy(dueBy, termsOf(sheetId, person, on));
+        claim.fixDueBy(dueBy, termsOf(sheetId, person));
         claim.setCorrects(correctsNumber);
         claim.setRef(reference);
         claim.setTags(tagsOf(tags));
@@ -453,7 +455,7 @@ public class ClaimService {
         Claim kept = claims.saveAndFlush(claim);
         Claim part = new Claim(sheetId, person.getId(), amount, on, claim.getNote(),
                 dueByOf(sheetId, person, on));
-        part.fixDueBy(part.getDueBy(), termsOf(sheetId, person, on));
+        part.fixDueBy(part.getDueBy(), termsOf(sheetId, person));
         // a late entry when the period of the due-by it is fixed with is soft-closed
         part.setLateEntry(periods.softClosedOn(sheetId, part.getDueBy()));
         number(sheetId, part);
