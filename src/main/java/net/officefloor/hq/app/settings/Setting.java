@@ -142,6 +142,10 @@ public class Setting {
     public static final String SCORE_MID = "score-mid";
     public static final String SCORE_HIGH = "score-high";
 
+    /** The score log switch: {@code on} or blank (off); while on, changing the sheet's today writes a SCORE line per
+     *  person (their score on the day being left) before the SNAPSHOT lines. Not dated. */
+    public static final String SCORE_LOG = "score-log";
+
     /** The fiscal year start month: a month number 1 to 12; a fiscal year runs twelve months from the first day of
      *  that month, named FY&lt;yyyy&gt; by the calendar year its first day falls in. Never blank. Not dated. */
     public static final String FISCAL_START_MONTH = "fiscal-start-month";

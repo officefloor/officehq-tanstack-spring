@@ -13,6 +13,7 @@ import {
   GRACE_DAYS,
   ESCALATE_AFTER,
   SCORE_THRESHOLD,
+  SCORE_LOG,
   REVIEW_SLA,
   FISCAL_START_MONTH,
   DEFAULT_FISCAL_START_MONTH,
@@ -51,13 +52,13 @@ import { useFigures } from '../locale/locale';
 
 type Key = (typeof SETTING_KEYS)[number];
 type Fields = Record<Key, string>;
-const EMPTY: Fields = { 'clerk-limit': '', pot: '', cap: '', 'alert-threshold': '', 'proof-threshold': '', 'note-threshold': '', 'review-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'clerk-limit-A': '', 'clerk-limit-B': '', 'clerk-limit-C': '', 'late-pct': '', rounding: '', 'policy-date': '', 'period-numbering-from': '', 'grace-days': '', 'escalate-after': '', 'review-sla': '', 'score-mid': '', 'score-high': '', 'entry-date': '', 'fiscal-start-month': '', parent: '', 'proof-kinds': '', 'default-grade': '', 'perm-open': '', 'perm-settle': '', 'perm-void': '', 'perm-reassign': '', 'perm-close': '', 'perm-reopen': '' };
+const EMPTY: Fields = { 'clerk-limit': '', pot: '', cap: '', 'alert-threshold': '', 'proof-threshold': '', 'note-threshold': '', 'review-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'clerk-limit-A': '', 'clerk-limit-B': '', 'clerk-limit-C': '', 'late-pct': '', rounding: '', 'policy-date': '', 'period-numbering-from': '', 'grace-days': '', 'escalate-after': '', 'review-sla': '', 'score-mid': '', 'score-high': '', 'score-log': '', 'entry-date': '', 'fiscal-start-month': '', parent: '', 'proof-kinds': '', 'default-grade': '', 'perm-open': '', 'perm-settle': '', 'perm-void': '', 'perm-reassign': '', 'perm-close': '', 'perm-reopen': '' };
 type DatedKey = (typeof DATED_KEYS)[number];
 const isDated = (k: Key): k is DatedKey => (DATED_KEYS as readonly string[]).includes(k);
 /** A from-date the form accepts: blank (the sheet's today) or a date YYYY-MM-DD. */
 const FROM = /^(\d{4}-\d{2}-\d{2})?$/;
 const NO_FROM: Record<DatedKey, string> = { 'clerk-limit': '', cap: '', 'proof-threshold': '', 'note-threshold': '', 'review-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'clerk-limit-A': '', 'clerk-limit-B': '', 'clerk-limit-C': '', 'late-pct': '', rounding: '' };
-const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, pot: POT, cap: CAP, 'alert-threshold': ALERT_THRESHOLD, 'proof-threshold': PROOF_THRESHOLD, 'note-threshold': NOTE_THRESHOLD, 'review-threshold': REVIEW_THRESHOLD, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'grace-A': GRADE_TERMS, 'grace-B': GRADE_TERMS, 'grace-C': GRADE_TERMS, 'proof-threshold-A': PROOF_THRESHOLD, 'proof-threshold-B': PROOF_THRESHOLD, 'proof-threshold-C': PROOF_THRESHOLD, 'clerk-limit-A': LIMIT, 'clerk-limit-B': LIMIT, 'clerk-limit-C': LIMIT, 'late-pct': LATE_PCT, rounding: ROUNDING, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM, 'grace-days': GRACE_DAYS, 'escalate-after': ESCALATE_AFTER, 'review-sla': REVIEW_SLA, 'score-mid': SCORE_THRESHOLD, 'score-high': SCORE_THRESHOLD, 'entry-date': ENTRY_DATE, 'fiscal-start-month': FISCAL_START_MONTH, parent: PARENT, 'proof-kinds': PROOF_KINDS, 'default-grade': DEFAULT_GRADE, 'perm-open': PERM, 'perm-settle': PERM, 'perm-void': PERM, 'perm-reassign': PERM, 'perm-close': PERM, 'perm-reopen': PERM };
+const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, pot: POT, cap: CAP, 'alert-threshold': ALERT_THRESHOLD, 'proof-threshold': PROOF_THRESHOLD, 'note-threshold': NOTE_THRESHOLD, 'review-threshold': REVIEW_THRESHOLD, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'grace-A': GRADE_TERMS, 'grace-B': GRADE_TERMS, 'grace-C': GRADE_TERMS, 'proof-threshold-A': PROOF_THRESHOLD, 'proof-threshold-B': PROOF_THRESHOLD, 'proof-threshold-C': PROOF_THRESHOLD, 'clerk-limit-A': LIMIT, 'clerk-limit-B': LIMIT, 'clerk-limit-C': LIMIT, 'late-pct': LATE_PCT, rounding: ROUNDING, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM, 'grace-days': GRACE_DAYS, 'escalate-after': ESCALATE_AFTER, 'review-sla': REVIEW_SLA, 'score-mid': SCORE_THRESHOLD, 'score-high': SCORE_THRESHOLD, 'score-log': SCORE_LOG, 'entry-date': ENTRY_DATE, 'fiscal-start-month': FISCAL_START_MONTH, parent: PARENT, 'proof-kinds': PROOF_KINDS, 'default-grade': DEFAULT_GRADE, 'perm-open': PERM, 'perm-settle': PERM, 'perm-void': PERM, 'perm-reassign': PERM, 'perm-close': PERM, 'perm-reopen': PERM };
 const DEFAULTS: Record<Key, string | null> = {
   'clerk-limit': null,
   pot: null,
@@ -89,6 +90,7 @@ const DEFAULTS: Record<Key, string | null> = {
   'review-sla': null,
   'score-mid': null,
   'score-high': null,
+  'score-log': null,
   'entry-date': null,
   'fiscal-start-month': DEFAULT_FISCAL_START_MONTH,
   parent: null,
@@ -233,6 +235,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
         {field('review-sla', 'Review SLA (days)', 'days a claim may stay in review (blank: none)')}
         {field('score-mid', 'Score mid threshold', 'whole number (blank: no band)')}
         {field('score-high', 'Score high threshold', 'whole number (blank: no band)')}
+        {field('score-log', 'Score log', 'on (blank: off)')}
         {field('entry-date', 'Entry date', 'YYYY-MM-DD (blank: off, new claims dated today)')}
         {field('fiscal-start-month', 'Fiscal year start month', '1 to 12')}
         {field('parent', 'Parent sheet', 'sheet id (blank: none)')}

@@ -38,7 +38,7 @@ public class Rollup {
     private static final String NA = "n/a";
 
     /** One person's figures, as shown. */
-    record Figures(String name, String claimed, String dueTotal, String overdueTotal) {}
+    record Figures(String name, String claimed, String dueTotal, String overdueTotal, long score) {}
 
     /** The sheet's figures at one moment: people in list order, then the totals. */
     public record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal, String overdueTotal) {}
@@ -83,6 +83,8 @@ public class Rollup {
             BigDecimal due = zero();
             BigDecimal overdue = zero();
             boolean anyFigure = false;
+            BigDecimal settled = zero();
+            int overdueCount = 0;
             for (Claim c : theirs) {
                 // a held claim still counts in claimed; a correction is not claimed
                 if (c.getCorrects() == null && ClaimFigures.countsClaimed(p, c, today)) claimed = claimed.add(c.getAmount());
@@ -90,10 +92,13 @@ public class Rollup {
             for (Claim c : theirs) {
                 if (!ClaimFigures.countsLive(p, c, today)) continue;
                 BigDecimal f = figures.figureOf(sheetId, p, c);
+                boolean isOverdue = figures.isOverdue(sheetId, p, c, today);
+                if (isOverdue) overdueCount++;
+                if (f != null && c.getStatus() == net.officefloor.hq.app.claims.ClaimStatus.SETTLED) settled = settled.add(f);
                 if (f != null) {
                     due = due.add(f);
                     anyFigure = true;
-                    if (figures.isOverdue(sheetId, p, c, today)) overdue = overdue.add(f);
+                    if (isOverdue) overdue = overdue.add(f);
                 }
             }
             overdues.add(overdue);
@@ -102,7 +107,7 @@ public class Rollup {
             claimedTotal = claimedTotal.add(claimed);
             if (shownDue != null) dues.add(shownDue);
             byPerson.put(p.getId(), new Figures(p.getName(), format(claimed), shownDue == null ? NA : format(shownDue),
-                    format(overdue)));
+                    format(overdue), score(settled, overdueCount)));
         }
         return new Snapshot(byPerson, format(claimedTotal), format(trimmedSum(dues)), format(trimmedSum(overdues)));
     }
@@ -176,6 +181,22 @@ public class Rollup {
             events.publishEvent(new SnapshotTaken(sheetId, user, f.name(), f.dueTotal()));
         });
         snapshots.flush();
+    }
+
+    /** A person's score, as the screen shows it: their settled figures (the due of their counted SETTLED claims)
+     *  divided by 100, rounded half to even to a whole number, minus 5 for every counted overdue claim of theirs. */
+    static long score(BigDecimal settled, int overdueCount) {
+        return settled.movePointLeft(2).setScale(0, RoundingMode.HALF_EVEN).longValueExact() - 5L * overdueCount;
+    }
+
+    /** Publish a SCORE line for each person, in list order, with their score as it stood in {@code at}, the sheet's
+     *  figures on the day being left; nothing unless the sheet's score log is on. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void auditScores(String sheetId, String user, Snapshot at) {
+        boolean on = undated.findById(new Setting.Key(sheetId, Setting.SCORE_LOG)).map(Setting::getValue)
+                .filter("on"::equals).isPresent();
+        if (!on) return;
+        at.people().values().forEach(f -> events.publishEvent(new ScoreLogged(sheetId, user, f.name(), f.score())));
     }
 
     /** The snapshots written for these people, oldest first, by person id. */
