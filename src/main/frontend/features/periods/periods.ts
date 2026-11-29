@@ -107,6 +107,12 @@ export function personPeriodCarried(p: Period, periods: Period[], person: Person
     .reduce((s, c) => s + (claimDue(c, grades, rates, floor, late) ?? 0n), opening === undefined ? 0n : hundredths(opening));
 }
 
+/** How many claims belong to a period (by due-by, {@link periodOf}), VOID and DELETED claims left out. */
+export function periodClaimsCount(p: Period, claims: Claim[]): number {
+  return claims.filter((c) => c.status !== 'VOID' && c.status !== 'DELETED' && p.from <= c.dueBy && c.dueBy <= p.to)
+    .length;
+}
+
 /** A period's due-total as shown: the sum of the people's due-totals for it ({@link personPeriodDue}). */
 export function periodDueTotal(p: Period, claims: Claim[], people: Person[] | undefined, rates: Rate[] | undefined,
                                floor: OnDate, late: Late): string {

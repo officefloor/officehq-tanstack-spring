@@ -7,7 +7,7 @@ import { useClaims } from '../claims/claims';
 import { usePeople } from '../people/people';
 import { useRates } from '../rates/rates';
 import { useFiscalStartMonth, useFloor, useLate } from '../settings/settings';
-import { fiscalYearOf, periodDueTotal, periodsKey, usePeriods, type Period } from './periods';
+import { fiscalYearOf, periodClaimsCount, periodDueTotal, periodsKey, usePeriods, type Period } from './periods';
 import { useFigures } from '../locale/locale';
 
 const NAME = /^[A-Za-z0-9._-]{1,100}$/;
@@ -20,7 +20,8 @@ const CAP = /^0*[1-9]\d{0,8}$/;
 
 // The sheet's periods, each with its due-total — the due figures of the counted claims whose date
 // falls in it, or once closed (or soft-closed) the total fixed then — whether it is closed (soft when soft-closed),
-// the button that closes it, the button that soft-closes it, the button that reopens it (a steward's only, and not while locked), whether it is locked and the buttons that lock and unlock it (a steward's only), and the form that adds one (a blank from-date takes the sheet's today).
+// the button that closes it, the button that soft-closes it, the button that reopens it (a steward's only, and not while locked), whether it is locked and the buttons that lock and unlock it (a steward's only), how many claims belong to it (VOID and
+// DELETED left out), and the form that adds one (a blank from-date takes the sheet's today).
 function Periods({ sheet }: { sheet: string }) {
   const fig = useFigures();
   const qc = useQueryClient();
@@ -150,6 +151,7 @@ function Periods({ sheet }: { sheet: string }) {
             <th>Fiscal year</th>
             <th>Open cap</th>
             <th>Locked</th>
+            <th>Claims</th>
             <th></th>
           </tr>
         </thead>
@@ -164,6 +166,7 @@ function Periods({ sheet }: { sheet: string }) {
               <td data-testid="period-fy">{fiscalYearOf(p.from, fiscalStart)}</td>
               <td data-testid="period-cap">{fig(p.cap)}</td>
               <td data-testid="period-locked">{p.locked ? 'yes' : 'no'}</td>
+              <td data-testid="period-claims-count">{periodClaimsCount(p, claims.data ?? [])}</td>
               <td>
                 <button
                   type="button"
