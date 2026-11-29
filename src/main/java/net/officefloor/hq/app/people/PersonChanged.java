@@ -62,6 +62,11 @@ public record PersonChanged(String event, String sheetId, String user, String fi
         return new PersonChanged("PERSON_TRANSFERRED", p.getSheetId(), user, "name=" + p.getName() + " from=" + from);
     }
 
+    /** Written on the sheet {@code sheetId} the person arrived on, as they merged there into another. */
+    static PersonChanged arrived(String user, String sheetId, String name, String from) {
+        return new PersonChanged("PERSON_TRANSFERRED", sheetId, user, "name=" + name + " from=" + from);
+    }
+
     static PersonChanged watched(String user, Person p) {
         return new PersonChanged("PERSON_WATCHED", p.getSheetId(), user, "name=" + p.getName());
     }

@@ -73,7 +73,7 @@ public class PersonService {
     @Transactional(readOnly = true)
     public java.util.Optional<Person> findByNameOrAlias(String sheetId, String name) {
         String trimmed = name.trim();
-        return people.findByName(sheetId, trimmed).or(() -> aliases.findByAlias(sheetId, trimmed)
+        return people.findByName(sheetId, trimmed).or(() -> aliases.findByAlias(sheetId, trimmed).stream().findFirst()
                 .flatMap(a -> people.findByIdAndSheetId(a.getPersonId(), sheetId)));
     }
 
@@ -117,6 +117,8 @@ public class PersonService {
     @Transactional
     public Person addAlias(String sheetId, String user, long id, String alias) {
         sheets.load(sheetId, user);
+        // aliases are checked across the sheet, not by the store: alias adds there are taken one at a time
+        sheets.lock(sheetId);
         Person person = people.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         String trimmed = alias == null ? "" : alias.trim();

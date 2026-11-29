@@ -18,7 +18,7 @@ public interface PersonAliasRepository extends JpaRepository<PersonAlias, Long> 
     @Query("select count(a) > 0 from PersonAlias a where a.sheetId = :sheetId and lower(a.alias) = lower(:alias)")
     boolean aliasInUse(@Param("sheetId") String sheetId, @Param("alias") String alias);
 
-    /** The alias on the sheet equal to this one, ignoring case. */
-    @Query("select a from PersonAlias a where a.sheetId = :sheetId and lower(a.alias) = lower(:alias)")
-    Optional<PersonAlias> findByAlias(@Param("sheetId") String sheetId, @Param("alias") String alias);
+    /** The aliases on the sheet equal to this one, ignoring case, in the order they were added. */
+    @Query("select a from PersonAlias a where a.sheetId = :sheetId and lower(a.alias) = lower(:alias) order by a.id")
+    List<PersonAlias> findByAlias(@Param("sheetId") String sheetId, @Param("alias") String alias);
 }

@@ -11,7 +11,8 @@ function TransferHead() {
 
 // A steward transfers the person to another sheet by its id: they arrive there with their grades, terms, contact,
 // aliases and claims, and leave this sheet's list. Anyone else, a retired person, this sheet's own id, or a name,
-// alias or contact already on the other sheet, is refused with the row's error.
+// alias used elsewhere in the other sheet's tree, or a contact already on the other sheet, is refused with the row's error.
+// A name or alias already on the other sheet merges them there into the person holding it, as a merge does.
 function PersonTransfer({ sheet, personId }: { sheet: string; personId: number }) {
   const qc = useQueryClient();
   const [to, setTo] = useState('');
@@ -54,8 +55,9 @@ function PersonTransfer({ sheet, personId }: { sheet: string; personId: number }
       </button>
       {transfer.isError && (
         <span data-testid="person-error" role="alert">
-          {' '}Only a steward may transfer a person who is not retired, to another sheet holding none of their names or
-          contact.
+          {' '}Only a steward may transfer a person who is not retired, to another sheet where none of their names is
+          used elsewhere in its tree, and where their names match at most one person (not retired) or their contact is
+          not already held.
         </span>
       )}
     </td>
