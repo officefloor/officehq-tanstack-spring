@@ -17,11 +17,12 @@ function divHalfEven(n: bigint, d: bigint): bigint {
   return neg ? -q : q;
 }
 
-/** A person's score: their settled figures (the due of their counted SETTLED claims, in hundredths) divided by 100,
+/** A person's score: their settled figures (the due of their counted SETTLED claims that correct nothing, in hundredths) divided by 100,
  *  minus 5 for every overdue claim of theirs that counts, rounded half to even to a whole number. */
 export function personScore(person: Person, claims: Claim[], rates: Rate[] | undefined, floor: OnDate, terms: number,
                             today: string | undefined, late: Late): bigint {
-  const { settled } = personSplit(person, claims, rates, floor, late);
+  // corrections leave the score: only SETTLED claims that correct nothing count toward its settled figures
+  const { settled } = personSplit(person, claims.filter((c) => !c.corrects), rates, floor, late);
   const { count } = personOverdue(person, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding);
   // settled is in hundredths: settled / 100 (as money) / 100 = settled / 10000; the overdue part is whole.
   return divHalfEven(settled, 10000n) - 5n * BigInt(count);

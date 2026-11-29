@@ -94,7 +94,8 @@ public class Rollup {
                 BigDecimal f = figures.figureOf(sheetId, p, c);
                 boolean isOverdue = figures.isOverdue(sheetId, p, c, today);
                 if (isOverdue) overdueCount++;
-                if (f != null && c.getStatus() == net.officefloor.hq.app.claims.ClaimStatus.SETTLED) settled = settled.add(f);
+                if (f != null && c.getCorrects() == null
+                        && c.getStatus() == net.officefloor.hq.app.claims.ClaimStatus.SETTLED) settled = settled.add(f);
                 if (f != null) {
                     due = due.add(f);
                     anyFigure = true;
@@ -183,7 +184,8 @@ public class Rollup {
         snapshots.flush();
     }
 
-    /** A person's score, as the screen shows it: their settled figures (the due of their counted SETTLED claims)
+    /** A person's score, as the screen shows it: their settled figures (the due of their counted SETTLED claims that
+     *  correct nothing)
      *  divided by 100, rounded half to even to a whole number, minus 5 for every counted overdue claim of theirs. */
     static long score(BigDecimal settled, int overdueCount) {
         return settled.movePointLeft(2).setScale(0, RoundingMode.HALF_EVEN).longValueExact() - 5L * overdueCount;
