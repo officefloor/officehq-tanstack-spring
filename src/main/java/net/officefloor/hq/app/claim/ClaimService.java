@@ -72,10 +72,15 @@ public class ClaimService {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
         claim.changeStatus(next);
+        String by = user.trim();
+        if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
+            throw new SelfSettleException(id, by);
+        }
         Long number = claim.getNumber();
         if (next == ClaimStatus.OPEN) {
             number = sheets.nextClaimNumber(sheetId);
             claim.setNumber(number);
+            claim.setOpenedBy(by);
         } else if (next == ClaimStatus.VOID) {
             claim.setNumber(null);
         }

@@ -42,6 +42,9 @@ function ClaimRow({
       <td data-testid="claim-number">{c.number ?? ''}</td>
       <td data-testid="claim-status">{c.status}</td>
       <td>
+        Opened by <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>
+      </td>
+      <td>
         {editing ? (
           <button type="button" data-testid="claim-cancel" onClick={() => { action.reset(); onCancel(); }}>
             Cancel
@@ -65,6 +68,8 @@ function ClaimRow({
           <p data-testid="claim-error">
             {action.error instanceof HttpError && action.error.status === 409
               ? `A ${c.status} claim cannot be changed that way.`
+              : action.error instanceof HttpError && action.error.status === 403
+              ? 'Whoever opened a claim cannot settle it.'
               : 'Could not change the claim.'}
           </p>
         )}

@@ -12,7 +12,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The sheet's number given when opened; null for a draft or a voided claim. */
   number: number | null;
   /** The due fixed when settled (two decimals); null while it is live (not settled, or no rate then). */
-  settledDue: string | null };
+  settledDue: string | null;
+  /** Who opened the claim; null while a draft. Whoever opened it cannot settle it. */
+  openedBy: string | null };
 export type ClaimFields = { amount: string; date: string; note: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */

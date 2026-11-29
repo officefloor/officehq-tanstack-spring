@@ -47,6 +47,10 @@ public class Claim {
     @Column(name = "settled_due", precision = 19, scale = 2)
     private BigDecimal settledDue;
 
+    /** Who opened the claim; null while a draft. */
+    @Column(name = "opened_by", length = 200)
+    private String openedBy;
+
     protected Claim() {
     }
 
@@ -104,6 +108,14 @@ public class Claim {
 
     public void setSettledDue(BigDecimal settledDue) {
         this.settledDue = settledDue;
+    }
+
+    public String getOpenedBy() {
+        return openedBy;
+    }
+
+    public void setOpenedBy(String openedBy) {
+        this.openedBy = openedBy;
     }
 
     /** Move to the given status; refused when the current status does not allow it. */

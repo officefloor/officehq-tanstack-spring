@@ -60,14 +60,15 @@ public class ClaimController {
     }
 
     /** A claim, its amount with two decimals, its date as YYYY-MM-DD, its status, its number (null when none)
-     *  and its due fixed when settled (null when not fixed: the due is live). */
+     *  its due fixed when settled (null when not fixed: the due is live) and who opened it (null while a draft). */
     public record ClaimView(Long id, Long personId, String amount, String date, String note, String status,
-            Long number, String settledDue) {
+            Long number, String settledDue, String openedBy) {
         static ClaimView of(Claim claim) {
             return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
                     claim.getDate().toString(), claim.getNote(), claim.getStatus().name(),
                     claim.getNumber(),
-                    claim.getSettledDue() == null ? null : claim.getSettledDue().setScale(2).toPlainString());
+                    claim.getSettledDue() == null ? null : claim.getSettledDue().setScale(2).toPlainString(),
+                    claim.getOpenedBy());
         }
     }
 
@@ -105,7 +106,7 @@ public class ClaimController {
         return ClaimView.of(service.changeStatus(sheetId.trim(), request.user(), id, ClaimStatus.OPEN));
     }
 
-    /** Settle an OPEN claim. */
+    /** Settle an OPEN claim; refused for the user who opened it. */
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody StatusRequest request) {
