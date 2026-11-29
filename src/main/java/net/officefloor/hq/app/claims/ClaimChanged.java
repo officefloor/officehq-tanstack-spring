@@ -165,6 +165,13 @@ public record ClaimChanged(String event, String sheetId, String user, String per
                 c.getNumber(), "old=" + old + " new=" + c.getDate());
     }
 
+    /** A DRAFT, OPEN or PENDING claim whose due-by a steward set directly: its line ends with the due-by it had
+     *  before and now. */
+    static ClaimChanged dueBySet(String user, String person, Claim c, java.time.LocalDate old) {
+        return new ClaimChanged("CLAIM_DUE_BY_SET", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),
+                c.getNumber(), "old=" + old + " new=" + c.getDueBy());
+    }
+
     /** A comment written on a claim: named like every claim line, its line ends with the comment's text. */
     static ClaimChanged commentAdded(String user, String person, Claim c, String text) {
         return new ClaimChanged("COMMENT_ADDED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),

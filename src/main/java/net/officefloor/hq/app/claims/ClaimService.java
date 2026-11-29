@@ -748,6 +748,33 @@ public class ClaimService {
         return saved;
     }
 
+    /** A steward sets a DRAFT, OPEN or PENDING claim's due-by directly to {@code dueBy}: it stays as set (a holiday
+     *  added later does not move it), and its overdue state, late charge, grace and period follow it
+     *  (CLAIM_DUE_BY_SET). Refused (403, nothing written) when the user is not a steward; (409) when the claim is in
+     *  any other status, or its old or new due-by is inside a closed period. */
+    @Transactional
+    public Claim setDueBy(String sheetId, String user, long id, LocalDate dueBy) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward sets a claim's due-by");
+        }
+        if (claim.getStatus() != ClaimStatus.DRAFT && !claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim's due-by cannot be set");
+        }
+        // its period follows its due-by: neither the one it leaves nor the one it joins may be closed
+        periods.requireOpen(sheetId, claim.getDueBy());
+        periods.requireOpen(sheetId, dueBy);
+        Person person = personOf(sheetId, claim.getPersonId());
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        LocalDate old = claim.getDueBy();
+        claim.setDueByDirectly(dueBy);
+        Claim saved = claims.saveAndFlush(claim);
+        events.publishEvent(ClaimChanged.dueBySet(user, person.getName(), saved, old));
+        rollup.audit(sheetId, user, before);
+        return saved;
+    }
+
     /** Whether claims opened now are numbered within their period: the sheet's period-numbering-from setting is a date
      *  on or before its today. */
     private boolean periodNumbering(String sheetId) {

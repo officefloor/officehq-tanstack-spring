@@ -185,6 +185,10 @@ public class Claim {
     @Column(name = "held", nullable = false)
     private boolean held;
 
+    /** Whether a steward set the claim's due-by directly: it stays as set (a holiday added later does not move it). */
+    @Column(name = "due_by_set", nullable = false)
+    private boolean dueBySet;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, LocalDate dueBy) {
@@ -209,6 +213,13 @@ public class Claim {
         this.dueBy = dueBy;
         this.terms = terms;
     }
+
+    /** A steward sets the claim's due-by directly: it stays as set from then on. */
+    public void setDueByDirectly(LocalDate dueBy) {
+        this.dueBy = dueBy;
+        this.dueBySet = true;
+    }
+    public boolean isDueBySet() { return dueBySet; }
     public String getNote() { return note; }
     public ClaimStatus getStatus() { return status; }
     public String getNumber() { return number; }

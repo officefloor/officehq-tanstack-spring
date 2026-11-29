@@ -394,6 +394,13 @@ public class ClaimController {
         return view(service.redate(sheet, CurrentUser.require(session), id, body.dateValue()));
     }
 
+    /** A steward sets a DRAFT, OPEN or PENDING claim's due-by directly (YYYY-MM-DD). */
+    @PostMapping("/claims/{id}/due-by")
+    public ClaimView setDueBy(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                              @Valid @RequestBody RedateForm body, HttpSession session) {
+        return view(service.setDueBy(sheet, CurrentUser.require(session), id, body.dateValue()));
+    }
+
     /** A proof's kind: receipt or photo (blank or absent: none chosen, a receipt). */
     public record ProofForm(@Size(max = 40) String kind) {}
 

@@ -57,7 +57,7 @@ public class HolidayService {
     }
 
     /** Re-fix the due-by of every claim on the sheet that is not SETTLED or VOID and is due on or after the new
-     *  holiday {@code added}: worked out again from its date, with the terms it was fixed with, over the sheet's
+     *  holiday {@code added} (unless a steward set its due-by directly): worked out again from its date, with the terms it was fixed with, over the sheet's
      *  holidays now. */
     private void redate(String sheetId, LocalDate added) {
         Set<LocalDate> days = holidays.findBySheetIdOrderByDateAsc(sheetId).stream().map(Holiday::getDate)
@@ -65,6 +65,8 @@ public class HolidayService {
         for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
             if (c.getStatus() == ClaimStatus.SETTLED || c.getStatus() == ClaimStatus.VOID) continue;
             if (c.getDueBy().isBefore(added)) continue;
+            // a due-by a steward set directly stays as set
+            if (c.isDueBySet()) continue;
             LocalDate dueBy = businessDaysAfter(c.getDate(), c.getTerms(), days);
             if (!dueBy.equals(c.getDueBy())) {
                 c.fixDueBy(dueBy, c.getTerms());

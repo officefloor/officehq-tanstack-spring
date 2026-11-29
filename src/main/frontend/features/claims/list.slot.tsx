@@ -15,7 +15,7 @@ import { periodOf, usePeriods } from '../periods/periods';
 import { useTemplates } from './templates';
 import { useFigures } from '../locale/locale';
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'review' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'settle-part' | 'redate' | 'remind' | 'comment' | 'line' | 'delete' | 'restore' | 'waive' | 'hold' | 'share' | 'assign-review';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'review' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'settle-part' | 'redate' | 'due-by' | 'remind' | 'comment' | 'line' | 'delete' | 'restore' | 'waive' | 'hold' | 'share' | 'assign-review';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'open', label: 'Open' },
   { action: 'settle', label: 'Settle' },
@@ -27,7 +27,7 @@ const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'restore', label: 'Restore' },
 ];
 const DONE: Record<StatusAction, string> = {
-  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', review: 'reviewed', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', 'settle-part': 'part-settled', redate: 're-dated', remind: 'reminded', comment: 'commented', line: 'given a line', delete: 'deleted', restore: 'restored', waive: 'waived', hold: 'held or released', share: 'shared', 'assign-review': 'assigned for review',
+  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', review: 'reviewed', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', 'settle-part': 'part-settled', redate: 're-dated', 'due-by': 'given a due-by', remind: 'reminded', comment: 'commented', line: 'given a line', delete: 'deleted', restore: 'restored', waive: 'waived', hold: 'held or released', share: 'shared', 'assign-review': 'assigned for review',
 };
 
 type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
@@ -66,6 +66,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const [deferTo, setDeferTo] = useState<Record<number, string>>({});
   // The new date typed for re-dating each claim, by claim id.
   const [redateTo, setRedateTo] = useState<Record<number, string>>({});
+  // The due-by typed for setting each claim's due-by directly, by claim id.
+  const [dueByTo, setDueByTo] = useState<Record<number, string>>({});
   // The person chosen to share each claim with (a person's id, '' while none is chosen) and the share typed, by claim id.
   const [shareWith, setShareWith] = useState<Record<number, string>>({});
   const [sharePct, setSharePct] = useState<Record<number, string>>({});
@@ -186,7 +188,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
           : action === 'share' ? { personId: Number(personId), share: (share ?? '').trim() }
             : action === 'defer' ? { until: until ?? '' }
               : action === 'split' || action === 'settle-part' ? { amount: amount ?? '' }
-                : action === 'redate' ? { date: date ?? '' }
+                : action === 'redate' || action === 'due-by' ? { date: date ?? '' }
                   : action === 'comment' ? { text: text ?? '' }
                   : action === 'assign-review' ? { user: (user ?? '').trim() }
                   : action === 'line' ? { label: line?.label ?? '', qty: line?.qty ?? '', unit: line?.unit ?? '' }
@@ -206,6 +208,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
       if (action === 'split') setSplitOff((d) => ({ ...d, [id]: '' }));
       if (action === 'settle-part') setSettlePartOf((d) => ({ ...d, [id]: '' }));
       if (action === 'redate') setRedateTo((d) => ({ ...d, [id]: '' }));
+      if (action === 'due-by') setDueByTo((d) => ({ ...d, [id]: '' }));
       if (action === 'settle') setSettleOn((d) => ({ ...d, [id]: '' }));
       if (action === 'comment') setCommentText((d) => ({ ...d, [id]: '' }));
       if (action === 'assign-review') setReviewUser((d) => ({ ...d, [id]: '' }));
@@ -226,7 +229,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         share: action === 'share' ? sharePct[id] ?? '' : undefined,
         until: action === 'defer' ? deferTo[id] ?? '' : undefined,
         amount: action === 'split' ? splitOff[id] ?? '' : action === 'settle-part' ? settlePartOf[id] ?? '' : undefined,
-        date: action === 'redate' ? redateTo[id] ?? '' : action === 'settle' ? settleOn[id] ?? '' : undefined,
+        date: action === 'redate' ? redateTo[id] ?? '' : action === 'due-by' ? dueByTo[id] ?? '' : action === 'settle' ? settleOn[id] ?? '' : undefined,
         text: action === 'comment' ? commentText[id] ?? '' : undefined,
         line: action === 'line' ? lineOf(id) : undefined,
         kind: action === 'proof' ? proofKind[id] ?? '' : undefined,
@@ -626,6 +629,24 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
               Re-date
             </button>{' '}
             <input
+              data-testid="claim-due-by-new"
+              placeholder="Due by YYYY-MM-DD"
+              value={dueByTo[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setDueByTo((d) => ({ ...d, [c.id]: v }));
+                if (act.variables?.id === c.id) act.reset();
+              }}
+            />{' '}
+            <button
+              type="button"
+              data-testid="claim-set-due-by"
+              disabled={act.isPending && act.variables?.id === c.id}
+              onClick={() => changeStatus(c.id, 'due-by')}
+            >
+              Set due-by
+            </button>{' '}
+            <input
               data-testid="claim-split-amount"
               placeholder="Split off amount"
               value={splitOff[c.id] ?? ''}
@@ -767,6 +788,12 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                     : act.error instanceof HttpError && act.error.status === 400
                       ? 'Enter the new date for this claim as YYYY-MM-DD.'
                       : <>Only an OPEN or PENDING claim can be re-dated, not when it or the new date is inside a closed period, nor to a date after its person&apos;s retirement.</>
+                  : act.variables.action === 'due-by'
+                  ? act.error instanceof HttpError && act.error.status === 403
+                    ? 'Only a steward can set a claim\'s due-by.'
+                    : act.error instanceof HttpError && act.error.status === 400
+                      ? 'Enter the new due-by for this claim as YYYY-MM-DD.'
+                      : <>Only a DRAFT, OPEN or PENDING claim can have its due-by set, not when its due-by or the new one is inside a closed period.</>
                   : act.variables.action === 'split'
                   ? act.error instanceof HttpError && act.error.status === 403
                     ? 'Your role is not allowed to open a claim, so it cannot split one.'
