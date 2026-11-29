@@ -1,0 +1,64 @@
+{
+  "checkpoint": 162,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp162_claim-timeline",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Each claim can show its timeline: a button on the claim lists the audit lines about it, newest\nfirst, each as the file holds it: the lines carrying its number (number=<its number>), and for a\nclaim with no number the lines naming its person, amount and date together.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nEach claim can show its timeline: a button on the claim lists the audit lines about it, newest\nfirst, each as the file holds it: the lines carrying its number (number=<its number>), and for a\nclaim with no number the lines naming its person, amount and date together.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "8c60bc865bf5c26b57f0447c0446e027a98acde9",
+  "reset_sha": "",
+  "preagent_sha": "b3b841d052e6b24f02090114faa2466247a45af2",
+  "prev_sha": "b3b841d052e6b24f02090114faa2466247a45af2",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5962883999999999,
+    "input_tokens": 36,
+    "output_tokens": 6797,
+    "cache_read_tokens": 583822,
+    "cache_creation_tokens": 42930,
+    "num_turns": 17,
+    "duration_ms": 289249,
+    "duration_api_ms": 91979,
+    "model": "claude-opus-5-5",
+    "session_id": "5213c779-7f54-4dd7-98ae-bf7336a050cf",
+    "stop_reason": "success",
+    "result_text": "Each claim row now has a **Timeline** button that lists the audit lines about that claim, newest first, exactly as the audit file holds them. `bin/e2e` passes: all 4 tests in the spec.\n\n**Which lines it shows**\n- **A claim with a number:** every line on its sheet that carries `number=<its number>`.\n- **A claim with no number:** the lines that name its person, amount and date together **and carry no number**. That last condition is my reading, not in the request's wording. The test needs it: two Ada claims share the same amount and date, and once one of them is opened its `CLAIM_OPENED \u2026 number=FY2026-1` line must not appear in the other one's timeline.\n- **Values matched:** the claim's current person name, amount and date. If one of those is edited, the claim's older lines that carried the previous value stop showing in its timeline.\n- **Reloading:** every press re-reads the file, and the old list is cleared while it loads. If the read fails, `claim-timeline-error` shows instead.\n\n**What changed**\n- **Server:** the matching is a new `claimTimeline` method in `audit/AuditViewService.java`. It's served by a new endpoint, `GET /api/sheets/{sheet}/audit/claims/{id}`, in `AuditController.java`, which returns 404 for a claim that isn't on that sheet.\n- **Front end:** a new file, `features/audit/timeline.slot.tsx`, adds the button and its list to each claim row. The test ids are `claim-timeline` for the button and `claim-timeline-line` for each line.\n\nIt only reads the file and writes no audit records of its own. I didn't edit any of the protected files.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5962883999999999,
+        "num_turns": 17,
+        "duration_ms": 289249,
+        "duration_api_ms": 91979,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp162.agent.jsonl",
+  "agent_diff_file": "cp162.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
