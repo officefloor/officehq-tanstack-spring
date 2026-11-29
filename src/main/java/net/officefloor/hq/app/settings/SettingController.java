@@ -74,6 +74,13 @@ public class SettingController {
         return service.descendants(sheet);
     }
 
+    /** The other sheets of the sheet's tree: its ancestors (nearest first), then its descendants (nearest first). */
+    @GetMapping("/tree")
+    public List<String> tree(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
+        CurrentUser.require(session);
+        return service.tree(sheet);
+    }
+
     @GetMapping("/settings")
     public SettingsView settings(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
         CurrentUser.require(session);
