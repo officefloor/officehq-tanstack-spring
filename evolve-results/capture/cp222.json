@@ -1,0 +1,64 @@
+{
+  "checkpoint": 222,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp222_dashboard-over-tree",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The steward's dashboard counts are now over the sheet and all its descendants.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe steward's dashboard counts are now over the sheet and all its descendants.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "250362f6f2fd3526f6166c359a2e0101a9aa347c",
+  "reset_sha": "",
+  "preagent_sha": "b4ce80559bc18e17040b23fba3a925cb00682ca6",
+  "prev_sha": "b4ce80559bc18e17040b23fba3a925cb00682ca6",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.4921635999999999,
+    "input_tokens": 22,
+    "output_tokens": 6046,
+    "cache_read_tokens": 351458,
+    "cache_creation_tokens": 37608,
+    "num_turns": 12,
+    "duration_ms": 279728,
+    "duration_api_ms": 54190,
+    "model": "claude-opus-5-5",
+    "session_id": "38be028f-efba-47f3-8332-188e8c7874b7",
+    "stop_reason": "success",
+    "result_text": "The steward's dashboard now counts over the sheet and all its descendants, and `bin/e2e` passes all 4 tests.\n\n**What changed** (front end only; the server and stored data didn't need anything new):\n\n- **`features/consolidated/consolidated.slot.tsx`**: the code that combines figures over the sheet tree used to live inside the Consolidated section. I moved it into a reusable hook, `useTreeFigures(sheet)`, and added each sheet's overdue count to the figures it adds up. The Consolidated section now uses this hook and shows the same figures as before.\n- **`features/dashboard/dashboard.slot.tsx`**: the dashboard now uses `useTreeFigures`. Its Pending and Review counts are claim counts added up across the tree. Its Overdue count is each sheet's own overdue count added up, so each sheet is judged by its own today and terms.\n\n**Unchanged behaviour:**\n- The counts still show only to a steward of the sheet that is loaded, and stay blank for anyone else. Being a steward on a descendant sheet doesn't make them appear.\n- The cells stay blank until every sheet in the tree has been read.\n\nThe dashboard and the Consolidated section each read the descendant sheets separately, so loading a sheet with children now re-reads those children twice. It works, but the two could share one read if that ever matters.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.4921635999999999,
+        "num_turns": 12,
+        "duration_ms": 279728,
+        "duration_api_ms": 54190,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp222.agent.jsonl",
+  "agent_diff_file": "cp222.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
