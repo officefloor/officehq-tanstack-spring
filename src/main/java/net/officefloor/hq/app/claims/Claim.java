@@ -155,6 +155,10 @@ public class Claim {
     @Column(name = "settle_batch")
     private Integer settleBatch;
 
+    /** Whether a steward waived the claim's late charge: from then on it bears none. */
+    @Column(name = "waived", nullable = false)
+    private boolean waived;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, LocalDate dueBy) {
@@ -197,6 +201,8 @@ public class Claim {
     public void setReviewOn(LocalDate reviewOn) { this.reviewOn = reviewOn; }
     public boolean isEscalated() { return escalated; }
     public void setEscalated(boolean escalated) { this.escalated = escalated; }
+    public boolean isWaived() { return waived; }
+    public void setWaived(boolean waived) { this.waived = waived; }
     public boolean isLateEntry() { return lateEntry; }
     public void setLateEntry(boolean lateEntry) { this.lateEntry = lateEntry; }
     public String getNumberSeq() { return numberSeq; }

@@ -229,6 +229,7 @@ public class ClaimFigures {
     private static BigDecimal lateChargeOf(Book book, Person person, Claim claim, BigDecimal figure) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
         if (claim.isCorrection()) return zero;
+        if (claim.isWaived()) return zero; // a waived claim bears no late charge
         LocalDate today = book.today();
         if (claim.deferredOn(today)) return zero; // a deferred claim is not overdue
         LocalDate dueBy = graceBy(book, person, claim);

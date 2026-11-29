@@ -79,6 +79,11 @@ public record ClaimChanged(String event, String sheetId, String user, String per
         return of("REMIND", user, person, c, c.getNumber());
     }
 
+    /** An OPEN or PENDING claim's late charge waived by a steward: named like every claim line. */
+    static ClaimChanged waived(String user, String person, Claim c) {
+        return of("CLAIM_WAIVED", user, person, c, c.getNumber());
+    }
+
     /** A reminded claim escalated: named like every claim line. */
     static ClaimChanged escalated(String user, String person, Claim c) {
         return of("ESCALATE", user, person, c, c.getNumber());

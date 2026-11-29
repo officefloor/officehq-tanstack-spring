@@ -61,6 +61,8 @@ export type Claim = {
   lateEntry: boolean;
   /** The last day (the sheet's today then) a reminder was written for it; null when never reminded. */
   remindedOn: string | null;
+  /** Whether a steward waived its late charge: from then on it bears none, whatever its overdue state. */
+  waived?: boolean;
   /** Its external reference (trimmed), used at most once on the sheet whatever its case; null when none. */
   ref: string | null;
   /** Its tags: trimmed, lower-cased, repeats dropped, sorted. */

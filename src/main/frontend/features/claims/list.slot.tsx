@@ -14,7 +14,7 @@ import { periodOf, usePeriods } from '../periods/periods';
 import { useTemplates } from './templates';
 import { useFigures } from '../locale/locale';
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'review' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'redate' | 'remind' | 'comment' | 'line' | 'delete' | 'restore';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'review' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'redate' | 'remind' | 'comment' | 'line' | 'delete' | 'restore' | 'waive';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'open', label: 'Open' },
   { action: 'settle', label: 'Settle' },
@@ -26,7 +26,7 @@ const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'restore', label: 'Restore' },
 ];
 const DONE: Record<StatusAction, string> = {
-  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', review: 'reviewed', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', redate: 're-dated', remind: 'reminded', comment: 'commented', line: 'given a line', delete: 'deleted', restore: 'restored',
+  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', review: 'reviewed', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', redate: 're-dated', remind: 'reminded', comment: 'commented', line: 'given a line', delete: 'deleted', restore: 'restored', waive: 'waived',
 };
 
 type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
@@ -373,6 +373,15 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             proofs <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
             late entry <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
             review late <span data-testid="claim-review-late">{isReviewLate(c, reviewSla, today) ? 'yes' : 'no'}</span>{' '}
+            waived <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
+            <button
+              type="button"
+              data-testid="claim-waive"
+              disabled={act.isPending && act.variables?.id === c.id}
+              onClick={() => changeStatus(c.id, 'waive')}
+            >
+              Waive late charge
+            </button>{' '}
             reminded <span data-testid="claim-reminded">{c.remindedOn ?? ''}</span>{' '}
             <button
               type="button"
@@ -615,6 +624,10 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                     : act.error instanceof HttpError && act.error.status === 400
                       ? 'Enter the amount to split off with up to two decimals.'
                       : <>Only an OPEN claim, not deferred and not due inside a closed period, can be split, by an amount more than 0.00 and less than its amount.</>
+                  : act.variables.action === 'waive'
+                  ? act.error instanceof HttpError && act.error.status === 403
+                    ? 'Only a steward can waive a claim\'s late charge.'
+                    : <>Only an OPEN or PENDING claim whose late charge is not already waived can be waived; this one is {c.status}{c.waived ? ', already waived' : ''}.</>
                   : act.variables.action === 'remind'
                   ? act.error instanceof HttpError && act.error.status === 403
                     ? 'Your role is not allowed to remind a claim.'

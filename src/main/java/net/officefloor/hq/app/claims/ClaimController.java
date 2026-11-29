@@ -42,7 +42,8 @@ public class ClaimController {
                             List<String> log, boolean deferred, String deferredUntil, int proofs,
                             String splitFrom, String lockedBy, boolean lateEntry, String remindedOn, String ref,
                             List<String> tags, String voidReason, List<String> comments, String editedBy,
-                            Integer settleBatch, List<String> lines, long addedSeq, String reviewOn) {
+                            Integer settleBatch, List<String> lines, long addedSeq, String reviewOn,
+                            boolean waived) {
         static ClaimView of(Claim c, LocalDate roundDate, List<String> log, LocalDate today, List<String> comments,
                             List<String> lines) {
             boolean deferred = c.deferredOn(today);
@@ -56,7 +57,8 @@ public class ClaimController {
                     c.getSplitFrom(), c.lockedByOn(today), c.isLateEntry(),
                     c.getRemindedOn() == null ? null : c.getRemindedOn().toString(), c.getRef(),
                     c.getTags(), c.getVoidReason(), comments, c.getEditedBy(), c.getSettleBatch(), lines,
-                    c.getAddedSeq(), c.getReviewOn() == null ? null : c.getReviewOn().toString());
+                    c.getAddedSeq(), c.getReviewOn() == null ? null : c.getReviewOn().toString(),
+                    c.isWaived());
         }
     }
 
@@ -283,6 +285,12 @@ public class ClaimController {
     public ClaimView defer(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
                            @Valid @RequestBody DeferForm body, HttpSession session) {
         return view(service.defer(sheet, CurrentUser.require(session), id, body.untilValue()));
+    }
+
+    /** A steward waives an OPEN or PENDING claim's late charge. */
+    @PostMapping("/claims/{id}/waive")
+    public ClaimView waive(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+        return view(service.waive(sheet, CurrentUser.require(session), id));
     }
 
     /** Remind an OPEN or PENDING claim, once per sheet-today. */

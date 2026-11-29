@@ -367,6 +367,31 @@ public class ClaimService {
         return saved;
     }
 
+    /** A steward waives an OPEN or PENDING claim's late charge: from then on it bears none, whatever its overdue state
+     *  (CLAIM_WAIVED). Refused (403, nothing written) when the user is not a steward; (409) when the claim is in any
+     *  other status or is already waived. */
+    @Transactional
+    public Claim waive(String sheetId, String user, long id) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward waives a late charge");
+        }
+        if (claim.getStatus() != ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot be waived");
+        }
+        if (claim.isWaived()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim's late charge is already waived");
+        }
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        Person person = personOf(sheetId, claim.getPersonId());
+        claim.setWaived(true);
+        Claim saved = claims.saveAndFlush(claim);
+        events.publishEvent(ClaimChanged.waived(user, person.getName(), saved));
+        rollup.audit(sheetId, user, before);
+        return saved;
+    }
+
     /** Remind an OPEN or PENDING claim: REMIND is written and the claim records the sheet's today as its reminded date.
      *  Refused (409, nothing written) when the claim is in any other status or was already reminded on the sheet's today. */
     @Transactional
