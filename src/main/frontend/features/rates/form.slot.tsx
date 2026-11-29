@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { putJson } from '../../api/http';
+import { postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
 import { useGrades, type Grade } from '../people/people';
@@ -43,6 +43,15 @@ function Rates({ sheet }: { sheet: string }) {
     },
   });
 
+  // a steward withdraws a rate's newest version: the one before it applies again; with none before it the rate is gone
+  const withdraw = useMutation({
+    mutationFn: (r: Rate) =>
+      postJson<Rate | undefined>(`/api/sheets/${encodeURIComponent(sheet)}/rates/${r.grade}/withdraw`, { from: r.from }),
+    onSettled: async () => {
+      await qc.invalidateQueries({ queryKey: ratesKey(sheet) });
+    },
+  });
+
   return (
     <section data-testid="rates">
       <h2>Rates</h2>
@@ -70,6 +79,7 @@ function Rates({ sheet }: { sheet: string }) {
             <th>To</th>
             <th>Rate %</th>
             <th>Versions</th>
+            <th />
           </tr>
         </thead>
         <tbody>
@@ -80,6 +90,20 @@ function Rates({ sheet }: { sheet: string }) {
               <td data-testid="rate-to">{r.to ?? ''}</td>
               <td data-testid="rate-pct">{fig(r.rate)}</td>
               <td data-testid="rate-version">{r.version ?? 1}</td>
+              <td>
+                <button
+                  type="button"
+                  data-testid="rate-withdraw"
+                  disabled={withdraw.isPending}
+                  onClick={() => {
+                    save.reset();
+                    withdraw.reset();
+                    withdraw.mutate(r);
+                  }}
+                >
+                  Withdraw
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>
@@ -90,6 +114,7 @@ function Rates({ sheet }: { sheet: string }) {
           e.preventDefault();
           submitOnce(() => {
             save.reset();
+            withdraw.reset();
             return save.mutateAsync({ grade, rate: pct.trim(), from: from.trim(), to: to.trim() });
           });
         }}
@@ -102,6 +127,7 @@ function Rates({ sheet }: { sheet: string }) {
             onChange={(e) => {
               setGrade(e.target.value as Grade);
               save.reset();
+              withdraw.reset();
             }}
           >
             {grades.map((g) => (
@@ -120,6 +146,7 @@ function Rates({ sheet }: { sheet: string }) {
             onChange={(e) => {
               setPct(e.target.value);
               save.reset();
+              withdraw.reset();
             }}
           />
         </label>{' '}
@@ -132,6 +159,7 @@ function Rates({ sheet }: { sheet: string }) {
             onChange={(e) => {
               setFrom(e.target.value);
               save.reset();
+              withdraw.reset();
             }}
           />
         </label>{' '}
@@ -144,12 +172,18 @@ function Rates({ sheet }: { sheet: string }) {
             onChange={(e) => {
               setTo(e.target.value);
               save.reset();
+              withdraw.reset();
             }}
           />
         </label>{' '}
         <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
           Set rate
         </button>
+        {withdraw.isError && (
+          <span data-testid="rate-form-error" role="alert">
+            Only a steward may withdraw a rate.
+          </span>
+        )}
         {save.isError && (
           <span data-testid="rate-form-error" role="alert">
             Enter a rate of 0.00 or more with up to two decimals, and from- and to-dates as YYYY-MM-DD or blank (a to-date not before the from-date).

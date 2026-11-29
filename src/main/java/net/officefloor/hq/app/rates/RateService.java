@@ -24,9 +24,12 @@ public class RateService {
     private final RateChain chain;
     private final RateVersionRepository versions;
     private final net.officefloor.hq.app.claims.ClaimRepository claims;
+    private final net.officefloor.hq.app.settings.SettingService settings;
 
     public RateService(net.officefloor.hq.app.people.SheetGradeRepository sheetGrades, RateRepository rates, SheetService sheets, Rollup rollup, ApplicationEventPublisher events, RateChain chain,
-                       RateVersionRepository versions, net.officefloor.hq.app.claims.ClaimRepository claims) {
+                       RateVersionRepository versions, net.officefloor.hq.app.claims.ClaimRepository claims,
+                       net.officefloor.hq.app.settings.SettingService settings) {
+        this.settings = settings;
         this.claims = claims;
         this.versions = versions;
         this.chain = chain;
@@ -93,5 +96,37 @@ public class RateService {
         events.publishEvent(RateChanged.set(user, saved));
         rollup.audit(sheetId, user, before);
         return saved;
+    }
+
+    /** A steward withdraws the newest version of a grade's rate for a from-date (null: from the beginning): the version
+     *  before it, when there is one, is in force again; with none before it the rate is gone. Writes RATE_WITHDRAWN (and
+     *  the rollup lines it moves). Refused (403, nothing written) for anyone but a steward; (404) when the sheet holds no
+     *  rate of that grade and from-date. Returns the rate in force again, or empty when it is gone. */
+    @Transactional
+    public java.util.Optional<Rate> withdraw(String sheetId, String user, Grade grade, LocalDate from) {
+        sheets.load(sheetId, user);
+        if (settings.roleOf(sheetId, user) != net.officefloor.hq.app.settings.Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward withdraws a rate");
+        }
+        Rate r = (from == null
+                ? rates.findBySheetIdAndGradeAndFromDateIsNull(sheetId, grade)
+                : rates.findBySheetIdAndGradeAndFromDate(sheetId, grade, from))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such rate"));
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        RateChanged change = RateChanged.withdrawn(user, r);
+        java.util.Optional<RateVersion> older = versions.findFirstByRateIdOrderByVersionDesc(r.getId());
+        java.util.Optional<Rate> result;
+        if (older.isPresent()) {
+            r.restore(older.get());
+            versions.delete(older.get());
+            result = java.util.Optional.of(rates.saveAndFlush(r));
+        } else {
+            rates.delete(r);
+            rates.flush();
+            result = java.util.Optional.empty();
+        }
+        events.publishEvent(change);
+        rollup.audit(sheetId, user, before);
+        return result;
     }
 }

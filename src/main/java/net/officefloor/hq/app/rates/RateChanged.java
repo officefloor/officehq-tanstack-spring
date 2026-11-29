@@ -14,8 +14,15 @@ public record RateChanged(String event, String sheetId, String user, String grad
                 r.getTo() == null ? null : r.getTo().toString());
     }
 
+    /** The newest version of a grade's rate for a from-date withdrawn: RATE_WITHDRAWN grade=<grade> from=<date when one>. */
+    static RateChanged withdrawn(String user, Rate r) {
+        return new RateChanged("RATE_WITHDRAWN", r.getSheetId(), user, r.getGrade().name(), null,
+                r.getFrom() == null ? null : r.getFrom().toString(), null);
+    }
+
     @Override
     public String fields() {
+        if ("RATE_WITHDRAWN".equals(event)) return "grade=" + grade + (from == null ? "" : " from=" + from);
         return "grade=" + grade + " rate=" + rate + (from == null ? "" : " from=" + from)
                 + (to == null ? "" : " to=" + to);
     }

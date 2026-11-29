@@ -84,6 +84,13 @@ public class Rate {
     /** Make this row a new, newest version (the caller keeps the one it replaces). */
     public void nextVersion() { this.version++; }
 
+    /** Make the older version {@code v} (the one before the newest) this row's newest again, the one in force. */
+    public void restore(RateVersion v) {
+        this.rate = v.getRate();
+        this.toDate = v.getTo();
+        this.version = v.getVersion();
+    }
+
     /** Whether this rate could apply on {@code on}: it has no from-date, or its from-date is on or before it. */
     public boolean appliesOn(LocalDate on) {
         return fromDate == null || !fromDate.isAfter(on);
