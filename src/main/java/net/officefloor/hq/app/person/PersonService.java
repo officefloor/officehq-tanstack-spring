@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.person;
 
 import java.util.List;
+import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetNotFoundException;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import org.springframework.stereotype.Service;
@@ -11,10 +12,12 @@ public class PersonService {
 
     private final PersonRepository people;
     private final SheetRepository sheets;
+    private final Audit audit;
 
-    public PersonService(PersonRepository people, SheetRepository sheets) {
+    public PersonService(PersonRepository people, SheetRepository sheets, Audit audit) {
         this.people = people;
         this.sheets = sheets;
+        this.audit = audit;
     }
 
     /** The sheet's people, in the order they were added. */
@@ -25,19 +28,23 @@ public class PersonService {
     }
 
     @Transactional
-    public Person add(String sheetId, String name, String grade) {
+    public Person add(String sheetId, String user, String name, String grade) {
         requireSheet(sheetId);
         requireNameFree(sheetId, name, null);
-        return people.save(new Person(sheetId, name, grade));
+        Person person = people.saveAndFlush(new Person(sheetId, name, grade));
+        audit.change("PERSON_ADDED", sheetId, user, "name=" + person.getName(), "grade=" + person.getGrade());
+        return person;
     }
 
     @Transactional
-    public Person update(String sheetId, Long id, String name, String grade) {
+    public Person update(String sheetId, String user, Long id, String name, String grade) {
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
         requireNameFree(sheetId, name, id);
         person.setName(name);
         person.setGrade(grade);
+        people.flush();
+        audit.change("PERSON_EDITED", sheetId, user, "name=" + person.getName(), "grade=" + person.getGrade());
         return person;
     }
 

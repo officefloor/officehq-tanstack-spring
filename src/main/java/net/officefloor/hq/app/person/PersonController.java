@@ -47,12 +47,12 @@ public class PersonController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request) {
-        return PersonView.of(service.add(sheetId.trim(), request.name(), request.grade()));
+        return PersonView.of(service.add(sheetId.trim(), request.user(), request.name(), request.grade()));
     }
 
     @PutMapping("/{id}")
     public PersonView update(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody PersonRequest request) {
-        return PersonView.of(service.update(sheetId.trim(), id, request.name(), request.grade()));
+        return PersonView.of(service.update(sheetId.trim(), request.user(), id, request.name(), request.grade()));
     }
 }
