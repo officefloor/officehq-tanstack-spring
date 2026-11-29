@@ -89,7 +89,7 @@ export type Claim = {
 };
 
 /** A hold on a person, from `from` (null: from the beginning of time) to `to` (null: open-ended), both inclusive. */
-export type Hold = { from: string | null; to: string | null };
+export type Hold = { from: string | null; to: string | null; retired?: boolean };
 
 /** The holds of the people on the sheet, by person id. */
 export type Held = Map<number, Hold[]>;
@@ -99,12 +99,13 @@ export const covers = (h: Hold, date: string): boolean =>
   (h.from === null || h.from <= date) && (h.to === null || date <= h.to);
 
 /** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED do. A hold (the
- *  claim's own or one of its person's, `held`) takes nothing out of any total — it only bears on the pools' cuts. A
- *  deferred claim counts in none. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function counts(c: Claim, _held?: Held): boolean {
+ *  claim's own or one of its person's, `held`) takes nothing out of any total — it only bears on the pools' cuts —
+ *  except a retirement reached: an OPEN or PENDING claim of such a person not bound by a statement counts in none (as
+ *  {@link countsClaimed}). A deferred claim counts in none. */
+export function counts(c: Claim, held?: Held): boolean {
   if (c.status === 'SETTLED') return true;
   if (!isOpen(c)) return false;
+  if (!c.stated && (held?.get(c.personId) ?? []).some((h) => h.retired)) return false;
   return !c.deferred;
 }
 

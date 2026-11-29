@@ -53,9 +53,19 @@ export function useSheetFigures(sheet: string) {
     (typeof STATUSES)[number],
     number
   >;
+  // Each person's own due-total (skipping those that are n/a) and overdue-total, untrimmed, and the names they go by
+  // (name and aliases, as names are compared), so a tree of sheets can trim and count over all its people at once.
+  const dueFigures = people.map((p) => personDue(p, claims, rates, today, floor, late, cap)).filter((d): d is bigint => d !== undefined);
+  const overdueFigures = people.map(
+    (p) => personOverdue(p, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding).total,
+  );
+  const nameKeys = people.map((p) => [p.name, ...(p.aliases ?? [])].map(nameKey).filter((k) => k !== ''));
   const loaded = !!peopleQ.data && !!claimsQ.data && !!rates && !!settingsQ.data && today !== undefined;
-  return { people, claims, due, gradeDue, statusCount, overdue, me, myDue, myOverdue, myCrewDue, loaded };
+  return { people, claims, due, dueFigures, overdueFigures, nameKeys, gradeDue, statusCount, overdue, me, myDue, myOverdue, myCrewDue, loaded };
 }
+
+/** A name as names are compared: trimmed and ignoring case. */
+export const nameKey = (name: string): string => name.trim().toLowerCase();
 
 /** The person on the sheet with this name or alias, as names are compared: trimmed and ignoring case. */
 function findByNameOrAlias(people: Person[], name: string): Person | undefined {

@@ -86,7 +86,7 @@ export type GradeOn = (date: string) => Grade;
 /** A person's holds as the totals see them: a retirement reached sets aside every OPEN and PENDING claim, as a hold
  *  over all time would. */
 const holdsOf = (p: Person): Hold[] =>
-  p.retiredReached ? [...(p.holds ?? []), { from: null, to: null }] : p.holds ?? [];
+  p.retiredReached ? [...(p.holds ?? []), { from: null, to: null, retired: true }] : p.holds ?? [];
 
 /** The holds of the people on the sheet (a retirement reached counting as one over all time), by person id. */
 export const heldIds = (people: Person[] | undefined): Held => new Map((people ?? []).map((p) => [p.id, holdsOf(p)]));
