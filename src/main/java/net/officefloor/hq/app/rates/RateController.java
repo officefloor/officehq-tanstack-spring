@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -14,6 +15,7 @@ import net.officefloor.hq.app.session.CurrentUser;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -61,9 +63,24 @@ public class RateController {
     private static final String ID = "[A-Za-z0-9._-]{1,200}";
 
     private final RateService service;
+    private final RateImportService imports;
 
-    public RateController(RateService service) {
+    public RateController(RateService service, RateImportService imports) {
         this.service = service;
+        this.imports = imports;
+    }
+
+    /** The rate import box: lines of grade,rate,from,to. */
+    public record ImportForm(@NotNull @Size(max = 100_000) String text) {}
+
+    /** How many rates an import set. */
+    public record ImportResult(int set) {}
+
+    @PostMapping("/import")
+    public ImportResult importRates(@PathVariable @Pattern(regexp = ID) String sheet,
+                                    @Valid @RequestBody ImportForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return new ImportResult(imports.importRates(sheet, user, body.text()));
     }
 
     @GetMapping
