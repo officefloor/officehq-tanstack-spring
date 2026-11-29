@@ -1,0 +1,183 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 66a70558..8de7daff 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -89,7 +89,7 @@ export type Claim = {
+ };
+ 
+ /** A hold on a person, from `from` (null: from the beginning of time) to `to` (null: open-ended), both inclusive. */
+-export type Hold = { from: string | null; to: string | null };
++export type Hold = { from: string | null; to: string | null; retired?: boolean };
+ 
+ /** The holds of the people on the sheet, by person id. */
+ export type Held = Map<number, Hold[]>;
+@@ -99,12 +99,13 @@ export const covers = (h: Hold, date: string): boolean =>
+   (h.from === null || h.from <= date) && (h.to === null || date <= h.to);
+ 
+ /** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED do. A hold (the
+- *  claim's own or one of its person's, `held`) takes nothing out of any total — it only bears on the pools' cuts. A
+- *  deferred claim counts in none. */
+-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+-export function counts(c: Claim, _held?: Held): boolean {
++ *  claim's own or one of its person's, `held`) takes nothing out of any total — it only bears on the pools' cuts —
++ *  except a retirement reached: an OPEN or PENDING claim of such a person not bound by a statement counts in none (as
++ *  {@link countsClaimed}). A deferred claim counts in none. */
++export function counts(c: Claim, held?: Held): boolean {
+   if (c.status === 'SETTLED') return true;
+   if (!isOpen(c)) return false;
++  if (!c.stated && (held?.get(c.personId) ?? []).some((h) => h.retired)) return false;
+   return !c.deferred;
+ }
+ 
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index 30f38886..11a88351 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -3,39 +3,59 @@ import { useCallback, useEffect, useState } from 'react';
+ import { HomePage } from '../../slots/defs/homePage';
+ import { useSheetFigures } from '../header/header.slot';
+ import { format } from '../rates/rates';
++import { trimmedSum } from '../rates/due.slot';
+ import { useDescendants } from './consolidated';
+ import { useFigures } from '../locale/locale';
+ import { GRADES, type Grade } from '../people/people';
+ import { STATUSES } from '../summary/summary.slot';
+ 
+ type Status = (typeof STATUSES)[number];
+-type Figures = { people: number; due: bigint; overdue: bigint; grades: Record<Grade, bigint>; statuses: Record<Status, number> };
++type Figures = { people: string[][]; due: bigint[]; overdue: bigint[]; grades: Record<Grade, bigint>; statuses: Record<Status, number> };
+ 
++const sameList = <T,>(a: T[], b: T[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+ const sameFigures = (a: Figures, b: Figures) =>
+-  a.people === b.people &&
+-  a.due === b.due &&
+-  a.overdue === b.overdue &&
++  sameList(a.people.map((k) => k.join('\n')), b.people.map((k) => k.join('\n'))) &&
++  sameList(a.due, b.due) &&
++  sameList(a.overdue, b.overdue) &&
+   GRADES.every((g) => a.grades[g] === b.grades[g]) &&
+   STATUSES.every((st) => a.statuses[st] === b.statuses[st]);
+ 
+ // One sheet's own figures, worked exactly as that sheet's header shows them, handed up once read.
+ function SheetFigures({ sheet, report }: { sheet: string; report: (sheet: string, f: Figures | undefined) => void }) {
+-  const { people, due, overdue, gradeDue, statusCount, loaded } = useSheetFigures(sheet);
+-  const count = people.length;
++  const { dueFigures, overdueFigures, nameKeys, gradeDue, statusCount, loaded } = useSheetFigures(sheet);
++  const peopleKey = nameKeys.map((k) => k.join('\n')).join('\t');
++  const dueKey = dueFigures.join(',');
++  const overdueKey = overdueFigures.join(',');
+   const gradeKey = GRADES.map((g) => String(gradeDue[g])).join(',');
+   const statusKey = STATUSES.map((st) => statusCount[st]).join(',');
+   useEffect(() => {
+-    report(sheet, loaded ? { people: count, due, overdue: overdue.total, grades: gradeDue, statuses: statusCount } : undefined);
+-    // gradeDue/statusCount are fresh objects each render; their keys stand in for them.
++    report(sheet, loaded ? { people: nameKeys, due: dueFigures, overdue: overdueFigures, grades: gradeDue, statuses: statusCount } : undefined);
++    // The figures are fresh objects each render; their keys stand in for them.
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, [sheet, report, loaded, count, due, overdue.total, gradeKey, statusKey]);
++  }, [sheet, report, loaded, peopleKey, dueKey, overdueKey, gradeKey, statusKey]);
+   useEffect(() => () => report(sheet, undefined), [sheet, report]);
+   return null;
+ }
+ 
++/** How many distinct people there are: people whose names or aliases match (as names are compared) are one person. */
++function distinctPeople(people: string[][]): number {
++  const parent = people.map((_, i) => i);
++  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
++  const owner = new Map<string, number>();
++  people.forEach((keys, i) => {
++    for (const k of keys) {
++      const j = owner.get(k);
++      if (j === undefined) owner.set(k, i);
++      else parent[find(i)] = find(j);
++    }
++  });
++  return people.filter((_, i) => find(i) === i).length;
++}
++
+ // Consolidated figures over the sheet and all its descendants (the sheets naming it as their parent, and theirs): the
+-// number of people, and each sheet's due-total and overdue-total as that sheet shows them, added up. A sheet with no
+-// children shows its own figures. While the screen is set to an as-of date they are as of it: every sheet of the tree
++// number of people, each counted once across the tree (people whose names or aliases match are one person), and the
++// due-total and overdue-total: every person's figure over all people of the tree added up, trimmed once of the single
++// highest and single lowest when three or more have one. A sheet with no children shows its own figures. While the screen is set to an as-of date they are as of it: every sheet of the tree
+ // read as it stood at the end of that day, with that date as its today (each read carries the as-of date).
+ function Consolidated({ sheet }: { sheet: string }) {
+   const fig = useFigures();
+@@ -64,18 +84,18 @@ function Consolidated({ sheet }: { sheet: string }) {
+   const all = sheets?.map((s) => figures[s]);
+   const done = all !== undefined && all.every((f) => f !== undefined);
+   const zero: Figures = {
+-    people: 0,
+-    due: 0n,
+-    overdue: 0n,
++    people: [],
++    due: [],
++    overdue: [],
+     grades: Object.fromEntries(GRADES.map((g) => [g, 0n])) as Record<Grade, bigint>,
+     statuses: Object.fromEntries(STATUSES.map((st) => [st, 0])) as Record<Status, number>,
+   };
+   const sum = done
+     ? all!.reduce<Figures>(
+         (a, f) => ({
+-          people: a.people + f!.people,
+-          due: a.due + f!.due,
+-          overdue: a.overdue + f!.overdue,
++          people: [...a.people, ...f!.people],
++          due: [...a.due, ...f!.due],
++          overdue: [...a.overdue, ...f!.overdue],
+           grades: Object.fromEntries(GRADES.map((g) => [g, a.grades[g] + f!.grades[g]])) as Record<Grade, bigint>,
+           statuses: Object.fromEntries(STATUSES.map((st) => [st, a.statuses[st] + f!.statuses[st]])) as Record<Status, number>,
+         }),
+@@ -85,9 +105,9 @@ function Consolidated({ sheet }: { sheet: string }) {
+   return (
+     <section data-testid="consolidated">
+       {sheets?.map((s) => <SheetFigures key={s} sheet={s} report={report} />)}
+-      Consolidated — People: <strong data-testid="consolidated-people-count">{sum ? sum.people : ''}</strong>
+-      {' · '}Due total: <strong data-testid="consolidated-due-total">{sum ? fig(format(sum.due)) : ''}</strong>
+-      {' · '}Overdue total: <strong data-testid="consolidated-overdue-total">{sum ? fig(format(sum.overdue)) : ''}</strong>
++      Consolidated — People: <strong data-testid="consolidated-people-count">{sum ? distinctPeople(sum.people) : ''}</strong>
++      {' · '}Due total: <strong data-testid="consolidated-due-total">{sum ? fig(format(trimmedSum(sum.due))) : ''}</strong>
++      {' · '}Overdue total: <strong data-testid="consolidated-overdue-total">{sum ? fig(format(trimmedSum(sum.overdue))) : ''}</strong>
+       {GRADES.map((g) => (
+         <span key={g}>
+           {' · '}Grade {g} due: <strong data-testid={`consolidated-grade-${g}-due-total`}>{sum ? fig(format(sum.grades[g])) : ''}</strong>
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+index df13b9cf..0879c059 100644
+--- a/src/main/frontend/features/header/header.slot.tsx
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -53,10 +53,20 @@ export function useSheetFigures(sheet: string) {
+     (typeof STATUSES)[number],
+     number
+   >;
++  // Each person's own due-total (skipping those that are n/a) and overdue-total, untrimmed, and the names they go by
++  // (name and aliases, as names are compared), so a tree of sheets can trim and count over all its people at once.
++  const dueFigures = people.map((p) => personDue(p, claims, rates, today, floor, late, cap)).filter((d): d is bigint => d !== undefined);
++  const overdueFigures = people.map(
++    (p) => personOverdue(p, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace, late.rounding).total,
++  );
++  const nameKeys = people.map((p) => [p.name, ...(p.aliases ?? [])].map(nameKey).filter((k) => k !== ''));
+   const loaded = !!peopleQ.data && !!claimsQ.data && !!rates && !!settingsQ.data && today !== undefined;
+-  return { people, claims, due, gradeDue, statusCount, overdue, me, myDue, myOverdue, myCrewDue, loaded };
++  return { people, claims, due, dueFigures, overdueFigures, nameKeys, gradeDue, statusCount, overdue, me, myDue, myOverdue, myCrewDue, loaded };
+ }
+ 
++/** A name as names are compared: trimmed and ignoring case. */
++export const nameKey = (name: string): string => name.trim().toLowerCase();
++
+ /** The person on the sheet with this name or alias, as names are compared: trimmed and ignoring case. */
+ function findByNameOrAlias(people: Person[], name: string): Person | undefined {
+   const key = name.trim().toLowerCase();
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 84fcde64..fe44a99b 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -86,7 +86,7 @@ export type GradeOn = (date: string) => Grade;
+ /** A person's holds as the totals see them: a retirement reached sets aside every OPEN and PENDING claim, as a hold
+  *  over all time would. */
+ const holdsOf = (p: Person): Hold[] =>
+-  p.retiredReached ? [...(p.holds ?? []), { from: null, to: null }] : p.holds ?? [];
++  p.retiredReached ? [...(p.holds ?? []), { from: null, to: null, retired: true }] : p.holds ?? [];
+ 
+ /** The holds of the people on the sheet (a retirement reached counting as one over all time), by person id. */
+ export const heldIds = (people: Person[] | undefined): Held => new Map((people ?? []).map((p) => [p.id, holdsOf(p)]));
