@@ -28,6 +28,17 @@ function PersonMerge({ sheet, personId }: { sheet: string; personId: number }) {
     },
   });
   const rowActionTaken = usePersonRowAction(sheet, personId, merge.reset);
+  // The steward who made the last merge into this person undoes it, on the same sheet-today: the merged person is back
+  // at the end of the list with the claims that came from them and their own aliases. Anyone else, any later day, or a
+  // person with no merge to undo is refused with the row's error.
+  const undo = useMutation({
+    mutationFn: () =>
+      postJson<void>(`/api/sheets/${encodeURIComponent(sheet)}/people/${personId}/merge-undo`, {}),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['sheet', sheet] });
+    },
+  });
+  const undoActionTaken = usePersonRowAction(sheet, personId, undo.reset);
 
   return (
     <td>
@@ -37,6 +48,7 @@ function PersonMerge({ sheet, personId }: { sheet: string; personId: number }) {
         onChange={(e) => {
           setInto(e.target.value);
           merge.reset();
+          undo.reset();
         }}
       >
         <option value="">Merge into…</option>
@@ -53,6 +65,7 @@ function PersonMerge({ sheet, personId }: { sheet: string; personId: number }) {
         onClick={() =>
           once(() => {
             merge.reset();
+            undo.reset();
             rowActionTaken();
             return merge.mutateAsync(Number(into));
           })
@@ -60,6 +73,26 @@ function PersonMerge({ sheet, personId }: { sheet: string; personId: number }) {
       >
         Merge
       </button>
+      <button
+        type="button"
+        data-testid="person-merge-undo"
+        disabled={undo.isPending}
+        onClick={() =>
+          once(() => {
+            merge.reset();
+            undo.reset();
+            undoActionTaken();
+            return undo.mutateAsync();
+          })
+        }
+      >
+        Undo merge
+      </button>
+      {undo.isError && (
+        <span data-testid="person-error" role="alert">
+          {' '}Only the steward who made the last merge into this person may undo it, on the same day it was made.
+        </span>
+      )}
       {merge.isError && (
         <span data-testid="person-error" role="alert">
           {' '}Only a steward may merge a person, into another person on the sheet, neither of them retired.

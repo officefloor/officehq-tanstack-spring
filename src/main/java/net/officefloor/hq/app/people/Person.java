@@ -232,6 +232,22 @@ public class Person {
         this.position = position;
         this.holds.clear();
     }
+    /** Park the person, as they are merged into another, on {@link PersonMerge#PARKED_SHEET} under a placeholder name
+     *  (so they are on no sheet's list); their contact and holds are dropped, as a merge drops them. */
+    void park() {
+        this.sheetId = PersonMerge.PARKED_SHEET;
+        this.name = "~" + id;
+        this.position = 0;
+        this.contact = null;
+        this.holds.clear();
+    }
+    /** Bring the person back from being parked, as their merge is undone, to {@code sheetId} as {@code name}, at
+     *  {@code position}. */
+    void unpark(String sheetId, String name, long position) {
+        this.sheetId = sheetId;
+        this.name = name;
+        this.position = position;
+    }
     /** Add a hold from {@code from} to {@code to} (null: open-ended). */
     public void hold(LocalDate from, LocalDate to) { holds.add(new PersonHold(from, to)); }
 

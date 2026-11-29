@@ -339,6 +339,12 @@ public class Claim {
         this.listed = listed;
     }
 
+    /** Give the claim back, as the merge that moved it is undone, to the person it came from; it keeps its place in
+     *  the list, its number, status and any figure a statement bound it to. */
+    public void unmergeTo(Long personId) {
+        this.personId = personId;
+    }
+
     /** Move the claim, as its person is transferred, to {@code sheetId}: it loses its number (given anew there), its
      *  reference, its settle batch and its edit lock; it keeps any figure a statement bound it to. */
     public void transferTo(String sheetId) {

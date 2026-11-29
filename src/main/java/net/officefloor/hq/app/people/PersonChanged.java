@@ -59,8 +59,17 @@ public record PersonChanged(String event, String sheetId, String user, String fi
     }
 
     static PersonChanged merged(String user, Person from, Person into) {
-        return new PersonChanged("PERSON_MERGED", into.getSheetId(), user,
-                "from=" + from.getName() + " into=" + into.getName());
+        return merged(user, from.getName(), into);
+    }
+
+    static PersonChanged merged(String user, String from, Person into) {
+        return new PersonChanged("PERSON_MERGED", into.getSheetId(), user, "from=" + from + " into=" + into.getName());
+    }
+
+    /** {@code from}: the person they had been merged into. */
+    static PersonChanged mergeUndone(String user, Person p, Person from) {
+        return new PersonChanged("PERSON_MERGE_UNDONE", p.getSheetId(), user,
+                "name=" + p.getName() + " from=" + from.getName());
     }
 
     /** Written on the sheet the person left. */

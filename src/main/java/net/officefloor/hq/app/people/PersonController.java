@@ -324,6 +324,16 @@ public class PersonController {
         return view(sheet, user, service.merge(sheet, user, id, body.intoId()));
     }
 
+    /** Undo the last merge into the person (only the steward who made it, on the same sheet-today): the merged person
+     *  is back at the end of the list with the claims that came from them and their own aliases. */
+    @PostMapping("/{id}/merge-undo")
+    public ResponseEntity<Void> mergeUndo(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                                          HttpSession session) {
+        String user = CurrentUser.require(session);
+        service.undoMerge(sheet, user, id);
+        return ResponseEntity.noContent().build();
+    }
+
     /** A transfer: the id of the sheet the row's person is transferred to. */
     public record TransferForm(@NotBlank @Pattern(regexp = ID) String toSheet) {}
 
