@@ -9,7 +9,7 @@ import { addDays } from '../overdue/overdue';
 import { claimDue, format, useRates } from '../rates/rates';
 import { useFloor, useLate } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
-import { gradesOf, peopleKey, usePeople, type Person } from './people';
+import { gradesOf, peopleKey, shownName, usePeople, type Person } from './people';
 import { useFigures } from '../locale/locale';
 
 /** How many days, up to and including the sheet's today, a settled claim stays in its patrons' backing. */
@@ -78,7 +78,7 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
   const patrons = (person?.patronIds ?? []).flatMap((id) => all.filter((p) => p.id === id));
   const shares = patronShares(patrons.length);
   const named = patrons
-    .map((p, i) => ({ name: p.name, share: shares[i] }))
+    .map((p, i) => ({ name: p.name, shown: shownName(p), share: shares[i] }))
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   const from = today === undefined ? undefined : addDays(today, -(BACKING_DAYS - 1));
   const weighted = patrons.reduce((s, p, i) => {
@@ -94,7 +94,7 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
 
   return (
     <>
-      {showPatrons && <td data-testid="person-patrons">{named.map((n) => `${n.name} ${format(n.share)}`).join(', ')}</td>}
+      {showPatrons && <td data-testid="person-patrons">{named.map((n) => `${n.shown} ${format(n.share)}`).join(', ')}</td>}
       <td>
         {showBacking && <><span data-testid="person-backing">{fig(format(backing))}</span>{' '}</>}
         <select

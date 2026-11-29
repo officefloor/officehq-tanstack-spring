@@ -3,7 +3,7 @@ import { HomePage } from '../../slots/defs/homePage';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
 import { useSortedPeople } from './sort';
-import { EDITING_PARAM, announceEditOpened, SHOW_RETIRED_PARAM, isRetired, usePeople } from './people';
+import { EDITING_PARAM, announceEditOpened, SHOW_RETIRED_PARAM, isRetired, shownName, usePeople } from './people';
 
 // Every person on the sheet (retired people only while "show retired" is on), in the screen's sort (list order, their positions, by default), with their name and grade; other
 // features add columns to it (slots/defs/personRow.ts).
@@ -33,7 +33,7 @@ function PeopleList({ sheet }: { sheet: string }) {
       <tbody>
         {listed.map((p) => (
           <tr key={p.id} data-testid={`person-row-${p.id}`}>
-            <td data-testid="person-name">{p.name}</td>
+            <td data-testid="person-name">{shownName(p)}</td>
             <td data-testid="person-grade">{p.grade}</td>
             {showTerms && <td data-testid="person-terms">{p.terms ?? ''}</td>}
             {showContact && <td data-testid="person-contact">{p.contact ?? ''}</td>}

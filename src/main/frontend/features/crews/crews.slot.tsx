@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
-import { usePeople } from '../people/people';
+import { shownName, usePeople } from '../people/people';
 import { usePersonDues } from '../rates/due.slot';
 import { format } from '../rates/rates';
 import { useFigures } from '../locale/locale';
@@ -18,6 +18,8 @@ function CrewRow({ sheet, crew, dues }: { sheet: string; crew: Crew; dues: Map<n
   const people = usePeople(sheet);
   const [personId, setPersonId] = useState('');
   const submitOnce = useSubmitOnce();
+  const leadPerson = crew.lead ? (people.data ?? []).find((p) => p.id === crew.lead!.id) : undefined;
+  const leadShown = crew.lead === null ? '' : leadPerson ? shownName(leadPerson) : crew.lead.name;
 
   const add = useMutation({
     mutationFn: (id: string) => {
@@ -38,7 +40,7 @@ function CrewRow({ sheet, crew, dues }: { sheet: string; crew: Crew; dues: Map<n
   return (
     <li data-testid={`crew-row-${crew.name}`}>
       <strong data-testid="crew-name">{crew.name}</strong>{' '}
-      Lead: <span data-testid="crew-lead">{crew.lead?.name ?? ''}</span>{' '}
+      Lead: <span data-testid="crew-lead">{leadShown}</span>{' '}
       Due total: <span data-testid="crew-due-total">{fig(format(crewDue(crew, dues)))}</span>
       <ul>
         {crew.members.map((m) => (

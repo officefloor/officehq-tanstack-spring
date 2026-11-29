@@ -54,6 +54,10 @@ export type Person = {
   flag: string | null;
 };
 
+/** A person's name as the screen shows it: "<name> (<grade in force on the sheet's today>)". Exports, audit lines,
+ *  the import and paste boxes and the selects of names use the plain name. */
+export const shownName = (p: Pick<Person, 'name' | 'grade'>): string => `${p.name} (${p.grade})`;
+
 /** Names (and aliases) compare without regard to case. */
 export const compareNames = (a: string, b: string): number => {
   const x = a.toLowerCase();

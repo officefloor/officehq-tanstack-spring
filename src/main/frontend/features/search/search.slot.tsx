@@ -4,6 +4,7 @@ import { HomePage } from '../../slots/defs/homePage';
 import { useSheetFigures } from '../header/header.slot';
 import { usePersonDues } from '../rates/due.slot';
 import { NA, format } from '../rates/rates';
+import { shownName } from '../people/people';
 import { fetchTree, matches, treeKey } from './search';
 
 type Run = { text: string; sheets: string[]; n: number };
@@ -15,7 +16,7 @@ function SheetMatches({ sheet, text, report }: { sheet: string; text: string; re
   const lines = loaded
     ? people.filter((p) => matches(text, [p.name, ...(p.aliases ?? [])])).map((p) => {
         const due = dues.get(p.id);
-        return `${sheet} ${p.name} ${due === undefined ? NA : format(due)}`;
+        return `${sheet} ${shownName(p)} ${due === undefined ? NA : format(due)}`;
       })
     : undefined;
   const key = lines?.join('\n');
