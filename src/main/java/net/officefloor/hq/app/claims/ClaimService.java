@@ -227,6 +227,8 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED) requireProof(sheetId, claim);
         // a claim above the note threshold needs a note before it is opened
         if (next == ClaimStatus.OPEN) requireNote(sheetId, claim);
+        // a period's cap on the OPEN or PENDING claims each person may have in it
+        if (next == ClaimStatus.OPEN) periods.requireUnderCap(sheetId, claim.getPersonId(), claim.getDueBy());
         if (next == ClaimStatus.SETTLED && aboveLimit(sheetId, user, claim)) next = ClaimStatus.PENDING;
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         // a claim keeps its number once opened, voided too; a number is never given out again

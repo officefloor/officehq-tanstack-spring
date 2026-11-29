@@ -32,20 +32,23 @@ public class PeriodController {
     /** A period as the screen shows it, its dates as YYYY-MM-DD; when closed, its due-total and each person's (by
      *  person id) fixed then. */
     public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal,
-                             Map<Long, String> closedFigures, boolean softClosed) {
+                             Map<Long, String> closedFigures, boolean softClosed, Integer cap) {
         static PeriodView of(Period p) {
             Map<Long, String> figures = new TreeMap<>();
             p.getClosedFigures().forEach((person, f) -> figures.put(person, f.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFrom().toString(), p.getTo().toString(), p.isClosed(),
                     p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), figures,
-                    p.isSoftClosed());
+                    p.isSoftClosed(), p.getCap());
         }
     }
 
     /** A name of letters, digits, '.', '_' or '-' (it names the period's row); a blank from-date takes the sheet's today. */
     public record PeriodForm(@NotBlank @Size(max = 100) @Pattern(regexp = "\\s*[A-Za-z0-9._-]+\\s*") String name,
                              @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String from,
-                             @NotNull @Pattern(regexp = "\\s*\\d{4}-\\d{2}-\\d{2}\\s*") String to) {
+                             @NotNull @Pattern(regexp = "\\s*\\d{4}-\\d{2}-\\d{2}\\s*") String to,
+                             @Pattern(regexp = "\\s*(0*[1-9]\\d{0,8})?\\s*") String cap) {
+        /** The cap on open claims per person: a whole number of at least 1; blank for none. */
+        Integer capValue() { return cap == null || cap.isBlank() ? null : Integer.valueOf(cap.trim()); }
         LocalDate fromValue() { return from == null || from.isBlank() ? null : date(from); }
         LocalDate toValue() { return date(to); }
 
@@ -76,7 +79,8 @@ public class PeriodController {
     public PeriodView add(@PathVariable @Pattern(regexp = ID) String sheet, @Valid @RequestBody PeriodForm body,
                           HttpSession session) {
         String user = CurrentUser.require(session);
-        return PeriodView.of(service.add(sheet, user, body.name().trim(), body.fromValue(), body.toValue()));
+        return PeriodView.of(service.add(sheet, user, body.name().trim(), body.fromValue(), body.toValue(),
+                body.capValue()));
     }
 
     /** Monthly periods to generate: a from-date (blank: the sheet's today) and a to-date. */

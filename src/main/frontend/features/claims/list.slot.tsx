@@ -86,6 +86,14 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const me = useSession().data?.user;
   const roles = useRoles(sheet);
   const periods = usePeriods(sheet);
+  // whether a claim's period caps the person's OPEN or PENDING claims in it, and they already have that many
+  const atCap = (c: { personId: number; dueBy: string }): boolean => {
+    const p = periodOf(periods.data, c.dueBy);
+    if (p?.cap == null) return false;
+    const open = (claims.data ?? []).filter((x) => x.personId === c.personId && (x.status === 'OPEN' || x.status === 'PENDING')
+      && p.from <= x.dueBy && x.dueBy <= p.to).length;
+    return open >= p.cap;
+  };
   const delegations = useDelegations(sheet);
   const today = useSheetToday(sheet);
   // a viewer acts as a steward while a delegation to them covers the sheet's today
@@ -616,6 +624,9 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                     && (c.proofs ?? 0) === 0 && act.error instanceof HttpError && act.error.status === 409
                     && (c.status === 'OPEN' || c.status === 'PENDING')
                   ? 'This claim needs a proof before it can be settled or approved (its due is above the proof threshold), unless it is due inside a closed period.'
+                  : act.variables.action === 'open' && c.status === 'DRAFT'
+                    && act.error instanceof HttpError && act.error.status === 409 && atCap(c)
+                  ? `This person already has ${periodOf(periods.data, c.dueBy)?.cap} OPEN or PENDING claims in period ${periodOf(periods.data, c.dueBy)?.name}, its cap; this one cannot be opened.`
                   : act.variables.action === 'open' && c.status === 'DRAFT' && !(c.note ?? '').trim()
                     && act.error instanceof HttpError && act.error.status === 409
                   ? 'This claim needs a note before it can be opened (its due is above the note threshold), unless it is due inside a closed period.'

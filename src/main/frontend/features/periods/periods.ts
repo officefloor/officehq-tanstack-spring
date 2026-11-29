@@ -17,6 +17,8 @@ export type Period = {
   closedTotal: string | null;
   /** Each person's due-total for the period (by person id), fixed when it was closed; empty while it is open. */
   closedFigures?: Record<string, string>;
+  /** The most OPEN or PENDING claims a person may have in it (by due-by); null for no cap. */
+  cap?: number | null;
 };
 
 /** Under ['sheet', id], so loading the sheet re-reads it from the store. */

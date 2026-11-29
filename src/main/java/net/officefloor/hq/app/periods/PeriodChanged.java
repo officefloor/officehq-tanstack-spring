@@ -7,7 +7,8 @@ public record PeriodChanged(String event, String sheetId, String user, String fi
 
     static PeriodChanged added(String user, Period p) {
         return new PeriodChanged("PERIOD_ADDED", p.getSheetId(), user,
-                "period=" + p.getName() + " from=" + p.getFrom() + " to=" + p.getTo());
+                "period=" + p.getName() + " from=" + p.getFrom() + " to=" + p.getTo()
+                        + (p.getCap() == null ? "" : " cap=" + p.getCap()));
     }
 
     /** A period closed; {@code auto}: closed by a change of the sheet's today past its grace days (auto=yes). */

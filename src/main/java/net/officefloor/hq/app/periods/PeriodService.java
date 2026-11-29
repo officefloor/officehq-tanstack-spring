@@ -57,6 +57,12 @@ public class PeriodService {
      *  its from-date, or it shares a day with another period of the sheet. A null from-date takes the sheet's today. */
     @Transactional
     public Period add(String sheetId, String user, String name, LocalDate from, LocalDate to) {
+        return add(sheetId, user, name, from, to, null);
+    }
+
+    /** {@link #add}, with a cap on the OPEN or PENDING claims each person may have in the period (null: none). */
+    @Transactional
+    public Period add(String sheetId, String user, String name, LocalDate from, LocalDate to, Integer cap) {
         sheets.load(sheetId, user);
         // periods of a sheet are added one at a time, so two overlapping ones cannot both pass the check
         sheets.lock(sheetId);
@@ -70,7 +76,7 @@ public class PeriodService {
         if (periods.findBySheetIdOrderByFromAsc(sheetId).stream().anyMatch(p -> p.overlaps(start, to))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the period overlaps another");
         }
-        Period saved = periods.saveAndFlush(new Period(sheetId, name, start, to));
+        Period saved = periods.saveAndFlush(new Period(sheetId, name, start, to, cap));
         events.publishEvent(PeriodChanged.added(user, saved));
         return saved;
     }
@@ -225,6 +231,24 @@ public class PeriodService {
     @Transactional(readOnly = true)
     public java.util.Optional<Period> containing(String sheetId, LocalDate date) {
         return periods.findBySheetIdOrderByFromAsc(sheetId).stream().filter(p -> p.contains(date)).findFirst();
+    }
+
+    /** Refuse (409) opening a claim of {@code personId} due by {@code dueBy} when that falls inside a period with a cap
+     *  and the person already has that many OPEN or PENDING claims due by a date inside it. Takes the sheet row's lock
+     *  so two openings cannot both pass the check. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireUnderCap(String sheetId, long personId, LocalDate dueBy) {
+        if (dueBy == null) return;
+        sheets.lock(sheetId);
+        Period period = containing(sheetId, dueBy).orElse(null);
+        if (period == null || period.getCap() == null) return;
+        long open = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId).stream()
+                .filter(c -> c.getStatus().isOpen() && c.getDueBy() != null && period.contains(c.getDueBy()))
+                .count();
+        if (open >= period.getCap()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "the person already has " + period.getCap() + " open claims in period " + period.getName());
+        }
     }
 
     /** Whether {@code date} falls inside a soft-closed period of the sheet. */

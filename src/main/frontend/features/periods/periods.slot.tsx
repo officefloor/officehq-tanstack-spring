@@ -13,8 +13,9 @@ const NAME = /^[A-Za-z0-9._-]{1,100}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const YEAR = /^\d{4}$/;
 
-type Fields = { name: string; from: string; to: string };
-const EMPTY: Fields = { name: '', from: '', to: '' };
+type Fields = { name: string; from: string; to: string; cap: string };
+const EMPTY: Fields = { name: '', from: '', to: '', cap: '' };
+const CAP = /^0*[1-9]\d{0,8}$/;
 
 // The sheet's periods, each with its due-total — the due figures of the counted claims whose date
 // falls in it, or once closed (or soft-closed) the total fixed then — whether it is closed (soft when soft-closed),
@@ -50,10 +51,12 @@ function Periods({ sheet }: { sheet: string }) {
         return Promise.reject(new Error('period'));
       }
       if (body.from !== '' && body.to < body.from) return Promise.reject(new Error('period'));
+      if (body.cap !== '' && !CAP.test(body.cap)) return Promise.reject(new Error('period'));
       return postJson<Period>(`/api/sheets/${encodeURIComponent(sheet)}/periods`, {
         name: body.name,
         from: body.from === '' ? null : body.from,
         to: body.to,
+        cap: body.cap === '' ? null : body.cap,
       });
     },
     onSuccess: async () => {
@@ -112,6 +115,7 @@ function Periods({ sheet }: { sheet: string }) {
             <th>Due total</th>
             <th>Closed</th>
             <th>Fiscal year</th>
+            <th>Open cap</th>
             <th></th>
           </tr>
         </thead>
@@ -124,6 +128,7 @@ function Periods({ sheet }: { sheet: string }) {
               <td data-testid="period-due-total">{dueTotal(p)}</td>
               <td data-testid="period-closed">{p.closed ? 'yes' : p.softClosed ? 'soft' : 'no'}</td>
               <td data-testid="period-fy">{fiscalYearOf(p.from, fiscalStart)}</td>
+              <td data-testid="period-cap">{p.cap ?? ''}</td>
               <td>
                 <button
                   type="button"
@@ -181,20 +186,21 @@ function Periods({ sheet }: { sheet: string }) {
           e.preventDefault();
           submitOnce(() => {
             save.reset();
-            return save.mutateAsync({ name: fields.name.trim(), from: fields.from.trim(), to: fields.to.trim() });
+            return save.mutateAsync({ name: fields.name.trim(), from: fields.from.trim(), to: fields.to.trim(), cap: fields.cap.trim() });
           });
         }}
       >
         <input data-testid="period-form-name" placeholder="Name" value={fields.name} onChange={set('name')} />{' '}
         <input data-testid="period-form-from" placeholder="From YYYY-MM-DD (blank: today)" value={fields.from} onChange={set('from')} />{' '}
         <input data-testid="period-form-to" placeholder="To YYYY-MM-DD" value={fields.to} onChange={set('to')} />{' '}
+        <input data-testid="period-form-cap" placeholder="Open claims cap per person (blank: none)" value={fields.cap} onChange={set('cap')} />{' '}
         <button type="submit" data-testid="period-form-submit" disabled={save.isPending}>
           Add period
         </button>
         {save.isError && (
           <span data-testid="period-form-error" role="alert">
             Enter a name not already used, and dates as YYYY-MM-DD with the to-date on or after the from-date, not
-            overlapping another period.
+            overlapping another period; a cap, if given, is a whole number of at least 1.
           </span>
         )}
       </form>
