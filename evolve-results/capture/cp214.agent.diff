@@ -1,0 +1,170 @@
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 99441775..31089f42 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -12,6 +12,7 @@ import {
+   PERIOD_NUMBERING_FROM,
+   GRACE_DAYS,
+   ESCALATE_AFTER,
++  MAX_OPEN,
+   SCORE_THRESHOLD,
+   SCORE_LOG,
+   REVIEW_SLA,
+@@ -52,13 +53,13 @@ import { useFigures } from '../locale/locale';
+ 
+ type Key = (typeof SETTING_KEYS)[number];
+ type Fields = Record<Key, string>;
+-const EMPTY: Fields = { 'clerk-limit': '', pot: '', cap: '', 'alert-threshold': '', 'proof-threshold': '', 'note-threshold': '', 'review-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'clerk-limit-A': '', 'clerk-limit-B': '', 'clerk-limit-C': '', 'late-pct': '', rounding: '', 'policy-date': '', 'period-numbering-from': '', 'grace-days': '', 'escalate-after': '', 'review-sla': '', 'score-mid': '', 'score-high': '', 'score-log': '', 'entry-date': '', 'fiscal-start-month': '', parent: '', 'proof-kinds': '', 'default-grade': '', 'perm-open': '', 'perm-settle': '', 'perm-void': '', 'perm-reassign': '', 'perm-close': '', 'perm-reopen': '' };
++const EMPTY: Fields = { 'clerk-limit': '', pot: '', cap: '', 'alert-threshold': '', 'proof-threshold': '', 'note-threshold': '', 'review-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'clerk-limit-A': '', 'clerk-limit-B': '', 'clerk-limit-C': '', 'late-pct': '', rounding: '', 'policy-date': '', 'period-numbering-from': '', 'grace-days': '', 'escalate-after': '', 'max-open': '', 'review-sla': '', 'score-mid': '', 'score-high': '', 'score-log': '', 'entry-date': '', 'fiscal-start-month': '', parent: '', 'proof-kinds': '', 'default-grade': '', 'perm-open': '', 'perm-settle': '', 'perm-void': '', 'perm-reassign': '', 'perm-close': '', 'perm-reopen': '' };
+ type DatedKey = (typeof DATED_KEYS)[number];
+ const isDated = (k: Key): k is DatedKey => (DATED_KEYS as readonly string[]).includes(k);
+ /** A from-date the form accepts: blank (the sheet's today) or a date YYYY-MM-DD. */
+ const FROM = /^(\d{4}-\d{2}-\d{2})?$/;
+ const NO_FROM: Record<DatedKey, string> = { 'clerk-limit': '', cap: '', 'proof-threshold': '', 'note-threshold': '', 'review-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'clerk-limit-A': '', 'clerk-limit-B': '', 'clerk-limit-C': '', 'late-pct': '', rounding: '' };
+-const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, pot: POT, cap: CAP, 'alert-threshold': ALERT_THRESHOLD, 'proof-threshold': PROOF_THRESHOLD, 'note-threshold': NOTE_THRESHOLD, 'review-threshold': REVIEW_THRESHOLD, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'grace-A': GRADE_TERMS, 'grace-B': GRADE_TERMS, 'grace-C': GRADE_TERMS, 'proof-threshold-A': PROOF_THRESHOLD, 'proof-threshold-B': PROOF_THRESHOLD, 'proof-threshold-C': PROOF_THRESHOLD, 'clerk-limit-A': LIMIT, 'clerk-limit-B': LIMIT, 'clerk-limit-C': LIMIT, 'late-pct': LATE_PCT, rounding: ROUNDING, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM, 'grace-days': GRACE_DAYS, 'escalate-after': ESCALATE_AFTER, 'review-sla': REVIEW_SLA, 'score-mid': SCORE_THRESHOLD, 'score-high': SCORE_THRESHOLD, 'score-log': SCORE_LOG, 'entry-date': ENTRY_DATE, 'fiscal-start-month': FISCAL_START_MONTH, parent: PARENT, 'proof-kinds': PROOF_KINDS, 'default-grade': DEFAULT_GRADE, 'perm-open': PERM, 'perm-settle': PERM, 'perm-void': PERM, 'perm-reassign': PERM, 'perm-close': PERM, 'perm-reopen': PERM };
++const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, pot: POT, cap: CAP, 'alert-threshold': ALERT_THRESHOLD, 'proof-threshold': PROOF_THRESHOLD, 'note-threshold': NOTE_THRESHOLD, 'review-threshold': REVIEW_THRESHOLD, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'grace-A': GRADE_TERMS, 'grace-B': GRADE_TERMS, 'grace-C': GRADE_TERMS, 'proof-threshold-A': PROOF_THRESHOLD, 'proof-threshold-B': PROOF_THRESHOLD, 'proof-threshold-C': PROOF_THRESHOLD, 'clerk-limit-A': LIMIT, 'clerk-limit-B': LIMIT, 'clerk-limit-C': LIMIT, 'late-pct': LATE_PCT, rounding: ROUNDING, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM, 'grace-days': GRACE_DAYS, 'escalate-after': ESCALATE_AFTER, 'max-open': MAX_OPEN, 'review-sla': REVIEW_SLA, 'score-mid': SCORE_THRESHOLD, 'score-high': SCORE_THRESHOLD, 'score-log': SCORE_LOG, 'entry-date': ENTRY_DATE, 'fiscal-start-month': FISCAL_START_MONTH, parent: PARENT, 'proof-kinds': PROOF_KINDS, 'default-grade': DEFAULT_GRADE, 'perm-open': PERM, 'perm-settle': PERM, 'perm-void': PERM, 'perm-reassign': PERM, 'perm-close': PERM, 'perm-reopen': PERM };
+ const DEFAULTS: Record<Key, string | null> = {
+   'clerk-limit': null,
+   pot: null,
+@@ -87,6 +88,7 @@ const DEFAULTS: Record<Key, string | null> = {
+   'period-numbering-from': null,
+   'grace-days': null,
+   'escalate-after': null,
++  'max-open': null,
+   'review-sla': null,
+   'score-mid': null,
+   'score-high': null,
+@@ -232,6 +234,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
+         {field('period-numbering-from', 'Period numbering from', 'YYYY-MM-DD (blank: off)')}
+         {field('grace-days', 'Grace days', 'days (blank: off)')}
+         {field('escalate-after', 'Escalate after (days)', 'days since the last reminder (blank: off)')}
++        {field('max-open', 'Max open claims', 'per person (blank: none)')}
+         {field('review-sla', 'Review SLA (days)', 'days a claim may stay in review (blank: none)')}
+         {field('score-mid', 'Score mid threshold', 'whole number (blank: no band)')}
+         {field('score-high', 'Score high threshold', 'whole number (blank: no band)')}
+diff --git a/src/main/frontend/features/settings/settings.ts b/src/main/frontend/features/settings/settings.ts
+index b8758157..b1b4a39e 100644
+--- a/src/main/frontend/features/settings/settings.ts
++++ b/src/main/frontend/features/settings/settings.ts
+@@ -31,7 +31,7 @@ export type RoleRow = { user: string; role: string };
+ /** The permission matrix: for each action, the roles that may take it (blank: the standing rule). */
+ export const PERM_KEYS = ['perm-open', 'perm-settle', 'perm-void', 'perm-reassign', 'perm-close', 'perm-reopen'] as const;
+ 
+-export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'review-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'clerk-limit-A', 'clerk-limit-B', 'clerk-limit-C', 'late-pct', 'rounding', 'policy-date', 'period-numbering-from', 'grace-days', 'escalate-after', 'review-sla', 'score-mid', 'score-high', 'score-log', 'entry-date', 'fiscal-start-month', 'parent', 'proof-kinds', 'default-grade', ...PERM_KEYS] as const;
++export const SETTING_KEYS = ['clerk-limit', 'pot', 'cap', 'alert-threshold', 'proof-threshold', 'note-threshold', 'review-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'clerk-limit-A', 'clerk-limit-B', 'clerk-limit-C', 'late-pct', 'rounding', 'policy-date', 'period-numbering-from', 'grace-days', 'escalate-after', 'max-open', 'review-sla', 'score-mid', 'score-high', 'score-log', 'entry-date', 'fiscal-start-month', 'parent', 'proof-kinds', 'default-grade', ...PERM_KEYS] as const;
+ 
+ /** The proof kinds the form accepts: blank (none) or a comma separated list of proof kinds. */
+ export const PROOF_KINDS = /^(\s*(receipt|photo)\s*(,\s*(receipt|photo)\s*)*)?$/;
+@@ -183,6 +183,9 @@ export const GRACE_DAYS = /^(\d{1,4})?$/;
+ /** An escalation gap the form accepts: blank (off) or a whole number of days. */
+ export const ESCALATE_AFTER = /^(\d{1,4})?$/;
+ 
++/** A maximum of open claims the form accepts: blank (none) or a whole number. */
++export const MAX_OPEN = /^(\d{1,4})?$/;
++
+ /** A review SLA the form accepts: blank (none) or a whole number of days. */
+ export const REVIEW_SLA = /^(\d{1,4})?$/;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 2a0fc4ff..3222456c 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -258,6 +258,8 @@ public class ClaimService {
+         if (next == ClaimStatus.OPEN) requireNote(sheetId, claim);
+         // a period's cap on the OPEN or PENDING claims each person may have in it
+         if (next == ClaimStatus.OPEN) periods.requireUnderCap(sheetId, claim.getPersonId(), claim.getDueBy());
++        // the sheet's maximum of OPEN or PENDING claims per person
++        if (next == ClaimStatus.OPEN) requireUnderMaxOpen(sheetId, claim);
+         if (next == ClaimStatus.SETTLED && aboveLimit(sheetId, user, claim)) next = ClaimStatus.PENDING;
+         // a claim above the review threshold in force on its date goes to REVIEW, unnumbered, until a steward reviews it
+         if (next == ClaimStatus.OPEN && aboveReview(sheetId, claim)) {
+@@ -996,6 +998,21 @@ public class ClaimService {
+         return due != null && due.compareTo(limit) > 0;
+     }
+ 
++    /** Refuse (409, nothing written) opening a claim whose person already has the sheet's maximum of OPEN or PENDING
++     *  claims; no maximum when the setting is blank. */
++    private void requireUnderMaxOpen(String sheetId, Claim claim) {
++        java.util.Optional<Integer> max = settings.maxOpen(sheetId);
++        if (max.isEmpty()) return;
++        sheets.lock(sheetId);
++        long open = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, claim.getPersonId()).stream()
++                .filter(c -> !c.getId().equals(claim.getId()) && c.getStatus().isOpen())
++                .count();
++        if (open >= max.get()) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "the person already has " + max.get() + " open claims");
++        }
++    }
++
+     /** Whether a claim's figure is fixed — by settling or by a statement — rather than live. */
+     public static boolean fixed(Claim claim) {
+         return claim.getSettledDue() != null || claim.isStated();
+diff --git a/src/main/java/net/officefloor/hq/app/settings/Setting.java b/src/main/java/net/officefloor/hq/app/settings/Setting.java
+index a11be169..15942d01 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/Setting.java
++++ b/src/main/java/net/officefloor/hq/app/settings/Setting.java
+@@ -133,6 +133,10 @@ public class Setting {
+      *  days before the sheet's today escalates it (once per claim ever); blank: off. Not dated. */
+     public static final String ESCALATE_AFTER = "escalate-after";
+ 
++    /** The maximum open claims: a whole number; opening a claim (alone, by the bulk button or a paste) is refused while
++     *  its person already has that many OPEN or PENDING claims; blank: none. Not dated. */
++    public static final String MAX_OPEN = "max-open";
++
+     /** The review SLA: a whole number of days; a REVIEW claim whose review day plus this many days is before the
+      *  sheet's today is review-late; blank: none. Not dated. */
+     public static final String REVIEW_SLA = "review-sla";
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingController.java b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+index 3997d98c..c7b2fccf 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingController.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+@@ -107,6 +107,7 @@ public class SettingController {
+         values.put(Setting.PERIOD_NUMBERING_FROM, service.value(sheet, Setting.PERIOD_NUMBERING_FROM).orElse(null));
+         values.put(Setting.GRACE_DAYS, service.value(sheet, Setting.GRACE_DAYS).orElse(null));
+         values.put(Setting.ESCALATE_AFTER, service.value(sheet, Setting.ESCALATE_AFTER).orElse(null));
++        values.put(Setting.MAX_OPEN, service.value(sheet, Setting.MAX_OPEN).orElse(null));
+         values.put(Setting.REVIEW_SLA, service.value(sheet, Setting.REVIEW_SLA).orElse(null));
+         values.put(Setting.SCORE_MID, service.value(sheet, Setting.SCORE_MID).orElse(null));
+         values.put(Setting.SCORE_HIGH, service.value(sheet, Setting.SCORE_HIGH).orElse(null));
+@@ -134,7 +135,7 @@ public class SettingController {
+         String user = CurrentUser.require(session);
+         if (!Setting.CLERK_LIMIT.equals(key) && !Setting.POT.equals(key) && !Setting.CAP.equals(key) && !Setting.ALERT_THRESHOLD.equals(key) && !Setting.PROOF_THRESHOLD.equals(key) && !Setting.NOTE_THRESHOLD.equals(key) && !Setting.REVIEW_THRESHOLD.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
+                 && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key) && !Setting.ROUNDING.equals(key)
+-                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.ESCALATE_AFTER.equals(key) && !Setting.REVIEW_SLA.equals(key) && !Setting.SCORE_MID.equals(key) && !Setting.SCORE_HIGH.equals(key) && !Setting.SCORE_LOG.equals(key) && !Setting.ENTRY_DATE.equals(key) && !Setting.FISCAL_START_MONTH.equals(key) && !Setting.PARENT.equals(key) && !Setting.PROOF_KINDS.equals(key) && !Setting.DEFAULT_GRADE.equals(key) && !Setting.isGradeTerms(key) && !Setting.isGradeGrace(key) && !Setting.isGradeProofThreshold(key) && !Setting.isGradeClerkLimit(key) && !Setting.isPerm(key)) {
++                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.ESCALATE_AFTER.equals(key) && !Setting.MAX_OPEN.equals(key) && !Setting.REVIEW_SLA.equals(key) && !Setting.SCORE_MID.equals(key) && !Setting.SCORE_HIGH.equals(key) && !Setting.SCORE_LOG.equals(key) && !Setting.ENTRY_DATE.equals(key) && !Setting.FISCAL_START_MONTH.equals(key) && !Setting.PARENT.equals(key) && !Setting.PROOF_KINDS.equals(key) && !Setting.DEFAULT_GRADE.equals(key) && !Setting.isGradeTerms(key) && !Setting.isGradeGrace(key) && !Setting.isGradeProofThreshold(key) && !Setting.isGradeClerkLimit(key) && !Setting.isPerm(key)) {
+             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
+         }
+         String raw = body.value() == null ? "" : body.value().trim();
+@@ -192,6 +193,14 @@ public class SettingController {
+             service.set(sheet, user, key, raw.isEmpty() ? null : String.valueOf(Integer.parseInt(raw)), from);
+             return settings(sheet, session);
+         }
++        // the maximum open claims is a whole number, or blank (none)
++        if (Setting.MAX_OPEN.equals(key)) {
++            if (!raw.isEmpty() && !raw.matches(DAYS)) {
++                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the maximum open claims is a whole number");
++            }
++            service.set(sheet, user, key, raw.isEmpty() ? null : String.valueOf(Integer.parseInt(raw)), from);
++            return settings(sheet, session);
++        }
+         // the review SLA is a whole number of days, or blank (none)
+         if (Setting.REVIEW_SLA.equals(key)) {
+             if (!raw.isEmpty() && !raw.matches(DAYS)) {
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingService.java b/src/main/java/net/officefloor/hq/app/settings/SettingService.java
+index c9167aef..a2c1abe0 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingService.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingService.java
+@@ -151,6 +151,12 @@ public class SettingService {
+         return value(sheetId, Setting.ESCALATE_AFTER).filter(v -> !v.isBlank()).map(Integer::valueOf);
+     }
+ 
++    /** The maximum open claims per person; empty when blank (none). */
++    @Transactional(readOnly = true)
++    public Optional<Integer> maxOpen(String sheetId) {
++        return value(sheetId, Setting.MAX_OPEN).filter(v -> !v.isBlank()).map(Integer::valueOf);
++    }
++
+     /** The grace days; empty when blank (off). */
+     @Transactional(readOnly = true)
+     public Optional<Integer> graceDays(String sheetId) {
