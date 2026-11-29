@@ -1,0 +1,40 @@
+diff --git a/src/main/java/net/officefloor/hq/app/pools/PoolService.java b/src/main/java/net/officefloor/hq/app/pools/PoolService.java
+index 502259ef..971d8685 100644
+--- a/src/main/java/net/officefloor/hq/app/pools/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pools/PoolService.java
+@@ -158,7 +158,8 @@ public class PoolService {
+     /** Each member's cut of the pot, in the order given (the order added): the pot times their share divided by the
+      *  shares of the members with a cut added up, rounded half to even to two decimals (a retired member's, or a
+      *  person's with a hold in force on the sheet's today: 0.00); the remainder — the pot less the cuts added up —
+-     *  goes to the member with a cut with the largest share, the earliest added on a tie, so the cuts total the pot
++     *  goes to the member with the smallest non-zero cut, the latest added on a tie (when no member's cut is
++     *  non-zero, to the last added member with a cut), so the cuts total the pot
+      *  (when no member has a cut, each is 0.00). A member not in force on the sheet's today has none (null); when
+      *  every member in force is retired, none has a cut (null). */
+     private static List<BigDecimal> cuts(BigDecimal pot, List<Listed> listed) {
+@@ -170,7 +171,7 @@ public class PoolService {
+         BigDecimal sum = BigDecimal.ZERO.setScale(2);
+         BigDecimal shares = BigDecimal.ZERO;
+         for (Listed x : listed) if (x.cuts()) shares = shares.add(x.member().getShare());
+-        int largest = -1;
++        int smallest = -1, last = -1;
+         for (int i = 0; i < listed.size(); i++) {
+             if (!listed.get(i).inForce()) {
+                 cuts.add(null);
+@@ -180,12 +181,14 @@ public class PoolService {
+             if (listed.get(i).cuts()) {
+                 BigDecimal share = listed.get(i).member().getShare();
+                 cut = pot.multiply(share).divide(shares, 2, RoundingMode.HALF_EVEN);
+-                if (largest < 0 || share.compareTo(listed.get(largest).member().getShare()) > 0) largest = i;
++                last = i;
++                if (cut.signum() > 0 && (smallest < 0 || cut.compareTo(cuts.get(smallest)) <= 0)) smallest = i;
+             }
+             cuts.add(cut);
+             sum = sum.add(cut);
+         }
+-        if (largest >= 0) cuts.set(largest, cuts.get(largest).add(pot.setScale(2).subtract(sum)));
++        int to = smallest >= 0 ? smallest : last;
++        if (to >= 0) cuts.set(to, cuts.get(to).add(pot.setScale(2).subtract(sum)));
+         return cuts;
+     }
+ 
