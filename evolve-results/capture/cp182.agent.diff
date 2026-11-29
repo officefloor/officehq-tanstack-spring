@@ -1,0 +1,269 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index dfd21e14..72681ff6 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -67,6 +67,8 @@ export type Claim = {
+   remindedOn: string | null;
+   /** Whether a steward waived its late charge: from then on it bears none, whatever its overdue state. */
+   waived?: boolean;
++  /** Whether it is held: while OPEN or PENDING it counts in no live total, as a held person's claims (unless stated). */
++  held?: boolean;
+   /** Its external reference (trimmed), used at most once on the sheet whatever its case; null when none. */
+   ref: string | null;
+   /** Its tags: trimmed, lower-cased, repeats dropped, sorted. */
+@@ -97,13 +99,14 @@ export const covers = (h: Hold, date: string): boolean =>
+   (h.from === null || h.from <= date) && (h.to === null || date <= h.to);
+ 
+ /** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED do — except an
+- *  OPEN or PENDING claim dated within one of its person's holds (`held`). A claim bound by a statement counts
++ *  OPEN or PENDING claim that is held, or dated within one of its person's holds (`held`). A claim bound by a statement counts
+  *  whatever its date. A deferred claim counts in none. */
+ export function counts(c: Claim, held?: Held): boolean {
+   if (c.status === 'SETTLED') return true;
+   if (!isOpen(c)) return false;
+   if (c.deferred) return false;
+   if (c.stated) return true;
++  if (c.held) return false;
+   return !(held?.get(c.personId) ?? []).some((h) => covers(h, c.date));
+ }
+ 
+diff --git a/src/main/frontend/features/claims/list.slot.tsx b/src/main/frontend/features/claims/list.slot.tsx
+index c923f50a..0fcd456e 100644
+--- a/src/main/frontend/features/claims/list.slot.tsx
++++ b/src/main/frontend/features/claims/list.slot.tsx
+@@ -14,7 +14,7 @@ import { periodOf, usePeriods } from '../periods/periods';
+ import { useTemplates } from './templates';
+ import { useFigures } from '../locale/locale';
+ 
+-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'review' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'redate' | 'remind' | 'comment' | 'line' | 'delete' | 'restore' | 'waive';
++type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'review' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'redate' | 'remind' | 'comment' | 'line' | 'delete' | 'restore' | 'waive' | 'hold';
+ const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
+   { action: 'open', label: 'Open' },
+   { action: 'settle', label: 'Settle' },
+@@ -26,7 +26,7 @@ const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
+   { action: 'restore', label: 'Restore' },
+ ];
+ const DONE: Record<StatusAction, string> = {
+-  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', review: 'reviewed', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', redate: 're-dated', remind: 'reminded', comment: 'commented', line: 'given a line', delete: 'deleted', restore: 'restored', waive: 'waived',
++  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', review: 'reviewed', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', redate: 're-dated', remind: 'reminded', comment: 'commented', line: 'given a line', delete: 'deleted', restore: 'restored', waive: 'waived', hold: 'held or released',
+ };
+ 
+ type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
+@@ -390,6 +390,15 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+             >
+               Waive late charge
+             </button>{' '}
++            held <span data-testid="claim-held">{c.held ? 'yes' : 'no'}</span>{' '}
++            <button
++              type="button"
++              data-testid="claim-hold"
++              disabled={act.isPending && act.variables?.id === c.id}
++              onClick={() => changeStatus(c.id, 'hold')}
++            >
++              {c.held ? 'Release' : 'Hold'}
++            </button>{' '}
+             reminded <span data-testid="claim-reminded">{c.remindedOn ?? ''}</span>{' '}
+             <button
+               type="button"
+@@ -649,6 +658,10 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+                   ? act.error instanceof HttpError && act.error.status === 403
+                     ? 'Only a steward can waive a claim\'s late charge.'
+                     : <>Only an OPEN or PENDING claim whose late charge is not already waived can be waived; this one is {c.status}{c.waived ? ', already waived' : ''}.</>
++                  : act.variables.action === 'hold'
++                  ? act.error instanceof HttpError && act.error.status === 403
++                    ? 'Your role is not allowed to hold or release a claim.'
++                    : <>Only an OPEN or PENDING claim can be held or released; this one is {c.status}.</>
+                   : act.variables.action === 'remind'
+                   ? act.error instanceof HttpError && act.error.status === 403
+                     ? 'Your role is not allowed to remind a claim.'
+diff --git a/src/main/frontend/features/periods/periods.ts b/src/main/frontend/features/periods/periods.ts
+index 4b46b0c4..a3617c3b 100644
+--- a/src/main/frontend/features/periods/periods.ts
++++ b/src/main/frontend/features/periods/periods.ts
+@@ -61,7 +61,7 @@ export function statusAt(c: Claim, end: string): ClaimStatus | undefined {
+ export function countsInPeriod(c: Claim, p: Period, held: Held): boolean {
+   const status = statusAt(c, p.to);
+   // a hold sets aside only a claim that is still open
+-  return status !== undefined && counts({ ...c, status }, isOpen(c) ? held : undefined);
++  return status !== undefined && counts({ ...c, status, held: isOpen(c) && c.held }, isOpen(c) ? held : undefined);
+ }
+ 
+ /** A person's due-total for a period, in hundredths: once closed, the figure fixed for them then (0 for a person
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Claim.java b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+index c1f485a1..1ab25af4 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+@@ -167,6 +167,10 @@ public class Claim {
+     @Column(name = "waived", nullable = false)
+     private boolean waived;
+ 
++    /** Whether the claim is held: while OPEN or PENDING it counts in no live total (unless bound by a statement). */
++    @Column(name = "held", nullable = false)
++    private boolean held;
++
+     protected Claim() {}
+ 
+     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, LocalDate dueBy) {
+@@ -216,6 +220,8 @@ public class Claim {
+     public void setEscalated(boolean escalated) { this.escalated = escalated; }
+     public boolean isWaived() { return waived; }
+     public void setWaived(boolean waived) { this.waived = waived; }
++    public boolean isHeld() { return held; }
++    public void setHeld(boolean held) { this.held = held; }
+     public boolean isLateEntry() { return lateEntry; }
+     public void setLateEntry(boolean lateEntry) { this.lateEntry = lateEntry; }
+     public String getNumberSeq() { return numberSeq; }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java b/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java
+index b22bca16..69027492 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java
+@@ -84,6 +84,11 @@ public record ClaimChanged(String event, String sheetId, String user, String per
+         return of("CLAIM_WAIVED", user, person, c, c.getNumber());
+     }
+ 
++    /** An OPEN or PENDING claim held (CLAIM_HELD) or released (CLAIM_RELEASED): named like every claim line. */
++    static ClaimChanged heldOrReleased(String user, String person, Claim c) {
++        return of(c.isHeld() ? "CLAIM_HELD" : "CLAIM_RELEASED", user, person, c, c.getNumber());
++    }
++
+     /** A reminded claim escalated: named like every claim line. */
+     static ClaimChanged escalated(String user, String person, Claim c) {
+         return of("ESCALATE", user, person, c, c.getNumber());
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+index a21edd0a..143859ed 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+@@ -45,7 +45,7 @@ public class ClaimController {
+                             String splitFrom, String lockedBy, boolean lateEntry, String remindedOn, String ref,
+                             List<String> tags, String voidReason, List<String> comments, String editedBy,
+                             Integer settleBatch, List<String> lines, long addedSeq, String reviewOn,
+-                            boolean waived) {
++                            boolean waived, boolean held) {
+         static ClaimView of(Claim c, LocalDate roundDate, List<String> log, LocalDate today, List<String> comments,
+                             List<String> lines) {
+             boolean deferred = c.deferredOn(today);
+@@ -61,7 +61,7 @@ public class ClaimController {
+                     c.getRemindedOn() == null ? null : c.getRemindedOn().toString(), c.getRef(),
+                     c.getTags(), c.getVoidReason(), comments, c.getEditedBy(), c.getSettleBatch(), lines,
+                     c.getAddedSeq(), c.getReviewOn() == null ? null : c.getReviewOn().toString(),
+-                    c.isWaived());
++                    c.isWaived(), c.isHeld());
+         }
+     }
+ 
+@@ -290,6 +290,12 @@ public class ClaimController {
+         return view(service.defer(sheet, CurrentUser.require(session), id, body.untilValue()));
+     }
+ 
++    /** Hold an OPEN or PENDING claim, or release a held one. */
++    @PostMapping("/claims/{id}/hold")
++    public ClaimView hold(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
++        return view(service.toggleHold(sheet, CurrentUser.require(session), id));
++    }
++
+     /** A steward waives an OPEN or PENDING claim's late charge. */
+     @PostMapping("/claims/{id}/waive")
+     public ClaimView waive(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java b/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java
+index f300326c..aff1d172 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java
+@@ -140,14 +140,15 @@ public class ClaimFigures {
+     }
+ 
+     /** Whether the claim counts in the live totals (claimed, due-totals, the sheet's totals, a period's total): an OPEN or
+-     *  PENDING or SETTLED claim, except an OPEN or PENDING one dated within one of its person's holds, or of a person whose
++     *  PENDING or SETTLED claim, except an OPEN or PENDING one that is held, or dated within one of its person's holds, or of a person whose
+      *  retirement date is reached on {@code today}; a claim bound by a
+      *  statement counts whatever its date. A claim deferred on {@code today} counts in none. */
+     public static boolean countsLive(Person person, Claim claim, LocalDate today) {
+         if (!claim.getStatus().counts()) return false;
+         if (claim.deferredOn(today)) return false;
+         if (claim.isStated()) return true;
+-        return !(claim.getStatus().isOpen() && (person.heldOn(claim.getDate()) || person.retiredOn(today)));
++        return !(claim.getStatus().isOpen()
++                && (claim.isHeld() || person.heldOn(claim.getDate()) || person.retiredOn(today)));
+     }
+ 
+     /** The status a claim had at the end of {@code end}, as its status log (oldest first) records it: the last entry
+@@ -171,7 +172,7 @@ public class ClaimFigures {
+         if (claim.isStated()) return true;
+         // a hold (or a retirement reached) sets aside only a claim that is still open
+         return !(status.isOpen() && claim.getStatus().isOpen()
+-                && (person.heldOn(claim.getDate()) || person.retiredOn(today)));
++                && (claim.isHeld() || person.heldOn(claim.getDate()) || person.retiredOn(today)));
+     }
+ 
+     /** The claim's due: the due fixed when it was settled (its late charge frozen in); else, while a statement binds
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 47df269d..589495e8 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -374,6 +374,25 @@ public class ClaimService {
+         return saved;
+     }
+ 
++    /** Hold an OPEN or PENDING claim, or release a held one (CLAIM_HELD / CLAIM_RELEASED): while held it counts in no
++     *  live total, exactly as a held person's claims (a claim bound by a statement still does). Refused (409, nothing
++     *  written) when the claim is in any other status. */
++    @Transactional
++    public Claim toggleHold(String sheetId, String user, long id) {
++        Claim claim = claims.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        if (claim.getStatus() != ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.PENDING) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot be held or released");
++        }
++        Rollup.Snapshot before = rollup.snapshot(sheetId);
++        Person person = personOf(sheetId, claim.getPersonId());
++        claim.setHeld(!claim.isHeld());
++        Claim saved = claims.saveAndFlush(claim);
++        events.publishEvent(ClaimChanged.heldOrReleased(user, person.getName(), saved));
++        rollup.audit(sheetId, user, before);
++        return saved;
++    }
++
+     /** A steward waives an OPEN or PENDING claim's late charge: from then on it bears none, whatever its overdue state
+      *  (CLAIM_WAIVED). Refused (403, nothing written) when the user is not a steward; (409) when the claim is in any
+      *  other status or is already waived. */
+diff --git a/src/main/java/net/officefloor/hq/app/statements/AsOfStore.java b/src/main/java/net/officefloor/hq/app/statements/AsOfStore.java
+index 0f6124ef..042e5e6c 100644
+--- a/src/main/java/net/officefloor/hq/app/statements/AsOfStore.java
++++ b/src/main/java/net/officefloor/hq/app/statements/AsOfStore.java
+@@ -66,8 +66,8 @@ public class AsOfStore {
+         }, key);
+         long mark = ((Number) key.getKeyList().get(0).values().iterator().next()).longValue();
+         jdbc.update("insert into asof_claim (mark_id, claim_id, person_id, amount, claim_date, status, settled_due, stated,"
+-                + " stated_due, corrects, number_label, due_by, deferred_until, added_seq, waived) select ?, id, person_id, amount, claim_date,"
+-                + " status, settled_due, stated, stated_due, corrects, number_label, due_by, deferred_until, added_seq, waived from claim"
++                + " stated_due, corrects, number_label, due_by, deferred_until, added_seq, waived, held) select ?, id, person_id, amount, claim_date,"
++                + " status, settled_due, stated, stated_due, corrects, number_label, due_by, deferred_until, added_seq, waived, held from claim"
+                 + " where sheet_id = ?", mark, sheetId);
+         jdbc.update("insert into asof_person (mark_id, person_id, name, retired_from, terms)"
+                 + " select ?, id, name, retired_from, terms from person where sheet_id = ?", mark, sheetId);
+@@ -134,7 +134,7 @@ public class AsOfStore {
+         Map<String, LocalDate> numbered = new HashMap<>();
+         if (mark != null) {
+             jdbc.query("select claim_id, person_id, amount, claim_date, status, settled_due, stated, stated_due, corrects,"
+-                    + " number_label, due_by, deferred_until, added_seq, waived from asof_claim where mark_id = ? order by claim_id", rs -> {
++                    + " number_label, due_by, deferred_until, added_seq, waived, held from asof_claim where mark_id = ? order by claim_id", rs -> {
+                 Claim c = new Claim(sheetId, rs.getLong(2), rs.getBigDecimal(3), toDate(rs.getDate(4)), "",
+                         toDate(rs.getDate(11)));
+                 c.setStatus(ClaimStatus.valueOf(rs.getString(5)));
+@@ -144,6 +144,7 @@ public class AsOfStore {
+                 c.setDeferredUntil(toDate(rs.getDate(12)));
+                 c.setAddedSeq(rs.getLong(13));
+                 c.setWaived(rs.getBoolean(14));
++                c.setHeld(rs.getBoolean(15));
+                 String number = rs.getString(10);
+                 if (number != null) numbered.put(number, c.getDate());
+                 claims.add(new Held(rs.getLong(1), c));
+diff --git a/src/main/resources/db/migration/V91__claim_held.sql b/src/main/resources/db/migration/V91__claim_held.sql
+new file mode 100644
+index 00000000..eef255dd
+--- /dev/null
++++ b/src/main/resources/db/migration/V91__claim_held.sql
+@@ -0,0 +1,4 @@
++-- An OPEN or PENDING claim may be held and released with a toggle: while held (and still OPEN or PENDING) it counts in
++-- no live total, exactly as a held person's claims; a claim bound by a statement still does.
++ALTER TABLE claim ADD COLUMN held BOOLEAN NOT NULL DEFAULT FALSE;
++ALTER TABLE asof_claim ADD COLUMN held BOOLEAN NOT NULL DEFAULT FALSE;
