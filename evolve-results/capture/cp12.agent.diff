@@ -1,0 +1,108 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 6f14814d..e0babd2c 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -2,10 +2,10 @@ import { useState } from 'react';
+ import { PersonRow } from '../../slots/defs/personRow';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { type Person, usePeople } from '../people/people';
+-import { due, dueOf, fromHundredths, hundredths, type Rate, rateOf, useRates } from '../rates/rates';
++import { due, dueOf, fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../rates/rates';
+ import { HttpError } from '../../api/http';
+ import { useSheetToday } from '../session/session';
+-import { type Claim, type ClaimAction, claimed, useClaimAction, useClaims } from './claims';
++import { type Claim, type ClaimAction, claimed, counts, useClaimAction, useClaims } from './claims';
+ import { ClaimForm } from './ClaimForm';
+ 
+ /** A claim's row: its fields, its due (fixed once settled, else live at the grade's rate in force on its date), its status and the buttons that change it. */
+@@ -73,6 +73,23 @@ function ClaimRow({
+   );
+ }
+ 
++/** A person's due-total, in hundredths: the sum of the figures of their counting claims — a settled
++ *  claim's frozen figure, else the live figure at the grade's rate in force on the sheet's today
++ *  (rounded per claim). Undefined (n/a) when there is no rate today and no settled claim keeps a figure. */
++function personDue(mine: Claim[], pct: string | undefined): bigint | undefined {
++  let sum = 0n;
++  let any = pct !== undefined;
++  for (const c of mine.filter(counts)) {
++    if (c.settledDue !== null) {
++      sum += hundredths(c.settledDue);
++      any = true;
++    } else if (pct !== undefined) {
++      sum += dueOf(hundredths(c.amount), pct);
++    }
++  }
++  return any ? sum : undefined;
++}
++
+ /** A person's claims: what they have claimed, their claims newest first, and the claim form. */
+ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) {
+   const claims = useClaims(sheet);
+@@ -92,7 +109,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+         Claimed <span data-testid="person-claimed">{total}</span>
+       </td>
+       <td>
+-        Due <span data-testid="person-due-total">{due(total, pct)}</span>
++        Due <span data-testid="person-due-total">{dueText(personDue(mine, pct))}</span>
+       </td>
+       <td>
+         {/* keyed so opening an editor (or closing it) re-fills the form from that claim */}
+@@ -124,14 +141,16 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+   );
+ }
+ 
+-/** The sheet's due-total: each person's due-total (their claimed at their grade's rate in force on
+- *  the sheet's today, rounded) added up, skipping anyone whose grade has no rate then. */
++/** A due-total in hundredths as shown: n/a when undefined. */
++function dueText(n: bigint | undefined): string {
++  return n === undefined ? NA : fromHundredths(n);
++}
++
++/** The sheet's due-total: each person's due-total added up, skipping anyone whose due-total is n/a. */
+ function dueTotal(claims: Claim[], people: Person[], rates: Rate[] | undefined, today: string): string {
+   let sum = 0n;
+   for (const p of people) {
+-    const pct = rateOf(rates, p.grade, today);
+-    if (pct === undefined) continue;
+-    sum += dueOf(hundredths(claimed(claims.filter((c) => c.personId === p.id))), pct);
++    sum += personDue(claims.filter((c) => c.personId === p.id), rateOf(rates, p.grade, today)) ?? 0n;
+   }
+   return fromHundredths(sum);
+ }
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index b5d5cfc7..4dad85f7 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -58,10 +58,13 @@ export function fromHundredths(n: bigint): string {
+   return `${n / 100n}.${String(n % 100n).padStart(2, '0')}`;
+ }
+ 
+-/** An amount (in hundredths) times a percent rate, divided by 100, rounded half up to two
+- *  decimals; in hundredths. Both are 0 or more, so half up is half away from zero. */
++/** An amount (in hundredths) times a percent rate, divided by 100, rounded half to even to two
++ *  decimals; in hundredths. Both are 0 or more. */
+ export function dueOf(amount: bigint, pct: string): bigint {
+-  return (amount * hundredths(pct) + 5000n) / 10000n;
++  const exact = amount * hundredths(pct);
++  const q = exact / 10000n;
++  const r = exact % 10000n;
++  return r > 5000n || (r === 5000n && q % 2n === 1n) ? q + 1n : q;
+ }
+ 
+ /** The due on an amount (two decimals) at a rate, or n/a when there is no rate. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index cfc8b8f4..2a1a4353 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -120,8 +120,8 @@ public class ClaimService {
+         audit.change(event, claim.getSheetId(), user, fields.toArray(String[]::new));
+     }
+ 
+-    /** An amount times a percent rate, divided by 100, rounded half up to two decimals. */
++    /** An amount times a percent rate, divided by 100, rounded half to even to two decimals. */
+     private static BigDecimal due(BigDecimal amount, BigDecimal pct) {
+-        return amount.multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_UP);
++        return amount.multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
+     }
+ }
