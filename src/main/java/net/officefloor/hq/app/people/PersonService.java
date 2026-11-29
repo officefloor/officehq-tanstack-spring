@@ -19,10 +19,13 @@ public class PersonService {
     private final Rollup rollup;
     private final PersonPatronRepository patrons;
     private final PersonWatchRepository watches;
+    private final PersonAliasRepository aliases;
     private final ApplicationEventPublisher events;
 
     public PersonService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches,
-                         SheetService sheets, Rollup rollup, ApplicationEventPublisher events) {
+                         PersonAliasRepository aliases, SheetService sheets, Rollup rollup,
+                         ApplicationEventPublisher events) {
+        this.aliases = aliases;
         this.watches = watches;
         this.people = people;
         this.patrons = patrons;
@@ -35,6 +38,39 @@ public class PersonService {
     @Transactional(readOnly = true)
     public List<Person> list(String sheetId) {
         return people.findBySheetIdOrderByIdAsc(sheetId);
+    }
+
+    /** Every alias on the sheet, in the order they were added. */
+    @Transactional(readOnly = true)
+    public List<PersonAlias> aliases(String sheetId) {
+        return aliases.findBySheetIdOrderByIdAsc(sheetId);
+    }
+
+    /** The person on the sheet with this name or alias (trimmed), ignoring case. */
+    @Transactional(readOnly = true)
+    public java.util.Optional<Person> findByNameOrAlias(String sheetId, String name) {
+        String trimmed = name.trim();
+        return people.findByName(sheetId, trimmed).or(() -> aliases.findByAlias(sheetId, trimmed)
+                .flatMap(a -> people.findByIdAndSheetId(a.getPersonId(), sheetId)));
+    }
+
+    /** Give the person an alias (trimmed); refused when blank, or when it equals, ignoring case, any name or alias
+     *  on the sheet. */
+    @Transactional
+    public Person addAlias(String sheetId, String user, long id, String alias) {
+        sheets.load(sheetId, user);
+        Person person = people.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        String trimmed = alias == null ? "" : alias.trim();
+        if (trimmed.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "alias required");
+        }
+        if (people.nameInUse(sheetId, trimmed, null) || aliases.aliasInUse(sheetId, trimmed)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "name already in use");
+        }
+        aliases.saveAndFlush(new PersonAlias(sheetId, person.getId(), trimmed));
+        events.publishEvent(PersonChanged.aliasAdded(user, person, trimmed));
+        return person;
     }
 
     /** Every patron named on the sheet, in the order they were named. */
@@ -221,10 +257,11 @@ public class PersonService {
         return key;
     }
 
-    /** The name without surrounding spaces; refused when another person on the sheet has it, ignoring case. */
+    /** The name without surrounding spaces; refused when another person on the sheet has it, or anyone on the sheet
+     *  has it as an alias, ignoring case. */
     private String uniqueName(String sheetId, String name, Long exceptId) {
         String trimmed = name.trim();
-        if (people.nameInUse(sheetId, trimmed, exceptId)) {
+        if (people.nameInUse(sheetId, trimmed, exceptId) || aliases.aliasInUse(sheetId, trimmed)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "name already in use");
         }
         return trimmed;

@@ -12,7 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The quick-add bar: a DRAFT claim of an amount, dated the sheet's today with an empty note, for the person
- * of a typed name (matched trimmed and ignoring case) — added first with grade A when the sheet has no one
+ * of a typed name or alias (matched trimmed and ignoring case) — added first with grade A when the sheet has no one
  * of that name. One transaction: a refused claim leaves no new person behind and writes nothing.
  */
 @Service
@@ -34,7 +34,7 @@ public class QuickAddService {
         if (trimmed.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "name required");
         }
-        Person person = people.findByName(sheetId, trimmed)
+        Person person = personService.findByNameOrAlias(sheetId, trimmed)
                 .orElseGet(() -> personService.add(sheetId, user, trimmed, Grade.A, null, null));
         return claimService.add(sheetId, user, person.getId(), amount, null, "", null, null);
     }

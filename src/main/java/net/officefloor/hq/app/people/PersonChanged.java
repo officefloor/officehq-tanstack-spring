@@ -34,6 +34,10 @@ public record PersonChanged(String event, String sheetId, String user, String fi
         return new PersonChanged("PATRON_ADDED", p.getSheetId(), user, "name=" + p.getName() + " patron=" + patron.getName());
     }
 
+    static PersonChanged aliasAdded(String user, Person p, String alias) {
+        return new PersonChanged("PERSON_ALIAS_ADDED", p.getSheetId(), user, "name=" + p.getName() + " alias=" + alias);
+    }
+
     static PersonChanged watched(String user, Person p) {
         return new PersonChanged("PERSON_WATCHED", p.getSheetId(), user, "name=" + p.getName());
     }

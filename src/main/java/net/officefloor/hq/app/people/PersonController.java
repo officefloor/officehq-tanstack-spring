@@ -36,11 +36,12 @@ public class PersonController {
      *  date (null: from the beginning of time). */
     public record PersonView(long id, String name, Grade grade, long version, String retiredFrom, boolean held,
                              List<Long> patronIds, List<GradeView> grades, List<HoldView> holds,
-                             boolean watched, Integer terms, boolean retiredReached, String contact) {
+                             boolean watched, Integer terms, boolean retiredReached, String contact,
+                             List<String> aliases) {
         /** {@code today}: the sheet's today, on which the grade shown is in force; {@code watched}: whether the
          *  signed-in user watches the person; {@code retiredReached}: whether the retirement date is reached on today
          *  (their OPEN and PENDING claims then count in no live total). */
-        static PersonView of(Person p, LocalDate today, List<Long> patronIds, boolean watched) {
+        static PersonView of(Person p, LocalDate today, List<Long> patronIds, boolean watched, List<String> aliases) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(),
                     p.getRetiredFrom() == null ? null : p.getRetiredFrom().toString(), p.isHeld(), patronIds,
                     p.getGrades().stream().map(g -> new GradeView(
@@ -48,7 +49,7 @@ public class PersonController {
                     p.getHolds().stream().map(h -> new HoldView(
                             h.getFromDate() == null ? null : h.getFromDate().toString(),
                             h.getToDate() == null ? null : h.getToDate().toString())).toList(), watched, p.getTerms(),
-                    p.retiredOn(today), p.getContact());
+                    p.retiredOn(today), p.getContact(), aliases);
         }
     }
 
@@ -93,10 +94,12 @@ public class PersonController {
         java.util.Set<Long> watched = service.watchedIds(sheet, user);
         Map<Long, List<Long>> patrons = service.patrons(sheet).stream().collect(Collectors.groupingBy(
                 PersonPatron::getPersonId, Collectors.mapping(PersonPatron::getPatronId, Collectors.toList())));
+        Map<Long, List<String>> aliases = service.aliases(sheet).stream().collect(Collectors.groupingBy(
+                PersonAlias::getPersonId, Collectors.mapping(PersonAlias::getAlias, Collectors.toList())));
         LocalDate today = sheets.today(sheet);
         return service.list(sheet).stream()
                 .map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of()),
-                        watched.contains(p.getId()))).toList();
+                        watched.contains(p.getId()), aliases.getOrDefault(p.getId(), List.of()))).toList();
     }
 
     /** Name another person on the sheet as this person's patron. */
@@ -121,7 +124,20 @@ public class PersonController {
     private PersonView view(String sheet, String user, Person p) {
         return PersonView.of(p, sheets.today(sheet), service.patrons(sheet).stream()
                 .filter(pp -> pp.getPersonId().equals(p.getId())).map(PersonPatron::getPatronId).toList(),
-                service.watchedIds(sheet, user).contains(p.getId()));
+                service.watchedIds(sheet, user).contains(p.getId()),
+                service.aliases(sheet).stream().filter(a -> a.getPersonId().equals(p.getId()))
+                        .map(PersonAlias::getAlias).toList());
+    }
+
+    /** An alias to give the person. */
+    public record AliasForm(@NotBlank @Size(max = 200) String alias) {}
+
+    /** Give the person an alias: another name they are found by. */
+    @PostMapping("/{id}/aliases")
+    public PersonView addAlias(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                               @Valid @RequestBody AliasForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return view(sheet, user, service.addAlias(sheet, user, id, body.alias()));
     }
 
     @PostMapping

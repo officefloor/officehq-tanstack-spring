@@ -308,7 +308,12 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
             <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
             <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
-            deferred <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
+            deferred <span data-testid="claim-deferred">
+              {c.deferred
+                // a voided claim still shows the deferral it was voided under, until its date is reached
+                || (c.status === 'VOID' && today !== undefined && c.deferredUntil != null && c.deferredUntil > today)
+                ? 'yes' : 'no'}
+            </span>{' '}
             until <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
             split from <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
             proofs <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}

@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 import net.officefloor.hq.app.people.Person;
-import net.officefloor.hq.app.people.PersonRepository;
+import net.officefloor.hq.app.people.PersonService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,10 +33,10 @@ public class PasteClaimsService {
 
     private record Line(long personId, BigDecimal amount, String date, String note, String ref) {}
 
-    private final PersonRepository people;
+    private final PersonService people;
     private final ClaimService claimService;
 
-    public PasteClaimsService(PersonRepository people, ClaimService claimService) {
+    public PasteClaimsService(PersonService people, ClaimService claimService) {
         this.people = people;
         this.claimService = claimService;
     }
@@ -83,7 +83,7 @@ public class PasteClaimsService {
         }
         if (note.length() > MAX_NOTE) throw refused(HttpStatus.BAD_REQUEST, "note too long");
         if (ref != null && ref.length() > MAX_REF) throw refused(HttpStatus.BAD_REQUEST, "reference too long");
-        Person person = people.findByName(sheetId, name)
+        Person person = people.findByNameOrAlias(sheetId, name)
                 .orElseThrow(() -> refused(HttpStatus.CONFLICT, "no one of that name on the sheet"));
         return new Line(person.getId(), new BigDecimal(parts[1].trim()), date, note, ref);
     }

@@ -32,6 +32,15 @@ export type Person = {
   retiredReached: boolean;
   /** The person's contact, trimmed and lower-cased; null: none. */
   contact: string | null;
+  /** The other names the person is found by, in the order added. */
+  aliases: string[];
+};
+
+/** Names (and aliases) compare without regard to case. */
+export const compareNames = (a: string, b: string): number => {
+  const x = a.toLowerCase();
+  const y = b.toLowerCase();
+  return x < y ? -1 : x > y ? 1 : a < b ? -1 : a > b ? 1 : 0;
 };
 
 /** The person's grade in force on a date (YYYY-MM-DD): the recorded grade with the latest from-date on or before it. */
