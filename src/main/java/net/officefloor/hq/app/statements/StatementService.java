@@ -60,7 +60,7 @@ public class StatementService {
     /** The sheet's statements, oldest first. */
     @Transactional(readOnly = true)
     public List<Statement> list(String sheetId) {
-        return statements.findBySheetIdOrderByIdAsc(sheetId);
+        return statements.findBySheetIdOrderByPlaceAscIdAsc(sheetId);
     }
 
     /** Take a statement for the person now. */
@@ -155,7 +155,7 @@ public class StatementService {
         }
         Person person = people.lockByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
-        Statement last = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId)
+        Statement last = statements.findFirstBySheetIdAndPersonIdOrderByPlaceDescIdDesc(sheetId, personId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "no statement to cancel"));
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         List<Claim> bound = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId).stream()

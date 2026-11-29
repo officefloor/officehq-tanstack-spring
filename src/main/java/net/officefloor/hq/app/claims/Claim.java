@@ -251,8 +251,15 @@ public class Claim {
         bind(false, null);
     }
 
-    /** Move the claim, as its person is transferred, to {@code sheetId}: it loses its number (given anew there), any
-     *  figure a statement bound, its reference, its settle batch and its edit lock. */
+    /** Move the claim, as its person is merged into another, to that person, listed as their newest claim
+     *  ({@code listed}); it keeps any figure a statement bound it to. */
+    public void mergeInto(Long personId, long listed) {
+        this.personId = personId;
+        this.listed = listed;
+    }
+
+    /** Move the claim, as its person is transferred, to {@code sheetId}: it loses its number (given anew there), its
+     *  reference, its settle batch and its edit lock; it keeps any figure a statement bound it to. */
     public void transferTo(String sheetId) {
         this.sheetId = sheetId;
         this.sheetNumber = null;
@@ -261,7 +268,6 @@ public class Claim {
         this.numberInSeq = null;
         this.settleBatch = null;
         setRef(null);
-        bind(false, null);
         unlock();
     }
 

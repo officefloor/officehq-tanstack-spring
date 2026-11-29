@@ -33,13 +33,14 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * A steward transfers a person to another sheet by id. The person arrives there with every grade they were given,
  * their terms, contact and aliases, and their claims with status, dates, notes, tags, comments, frozen figures and
- * logs; each numbered claim takes the next number of the other sheet, in the order the claims were opened (the sheet's
- * today when each was opened, then the order they were added). Figures a statement bound, references and settle
- * batches are not carried, nor are statements or holds. The person leaves this sheet entirely: patron links (either
+ * logs and any figure a statement bound them to; each numbered claim takes the next number of the other sheet, in the order the claims were opened (the sheet's
+ * today when each was opened, then the order they were added). References and settle batches are not carried, nor are
+ * statements or holds. The person leaves this sheet entirely: patron links (either
  * way), pool memberships and watches are dropped. When a name or alias of theirs is already a name or alias on the
  * other sheet, they merge on arrival into the person holding it, exactly as a merge does: their claims follow the
- * other's in the order they were added, losing figures a statement bound; their name and aliases become the other's
- * aliases; their contact and holds are dropped.
+ * other's in the order they were added, keeping figures a statement bound; their statements become the other's,
+ * listed before the other's own; their name and aliases become the other's aliases; their contact and holds are
+ * dropped.
  */
 @Service
 public class PersonTransferService {
@@ -150,15 +151,20 @@ public class PersonTransferService {
         Rollup.Snapshot beforeHere = rollup.snapshot(sheetId);
         Rollup.Snapshot beforeThere = rollup.snapshot(to);
 
-        // what leaves this sheet with the person: patron links, pool memberships, statements and watches dropped
+        // what leaves this sheet with the person: patron links, pool memberships and watches dropped; their statements
+        // go to the one they merge into on arrival, else are dropped
         patrons.deleteAll(patrons.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .filter(pp -> pp.getPersonId().equals(person.getId()) || pp.getPatronId().equals(person.getId()))
                 .toList());
         patrons.flush();
         poolMembers.deleteAll(poolMembers.findByPersonIdOrderByIdAsc(person.getId()));
         poolMembers.flush();
-        statements.deleteAll(statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, person.getId()));
-        statements.flush();
+        if (into != null) {
+            statements.handOver(sheetId, person.getId(), to, into.getId());
+        } else {
+            statements.deleteAll(statements.findBySheetIdAndPersonIdOrderByPlaceAscIdAsc(sheetId, person.getId()));
+            statements.flush();
+        }
         watches.deleteAll(watches.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, person.getId()));
         watches.flush();
 
@@ -227,9 +233,9 @@ public class PersonTransferService {
         }
 
         // merged on arrival, exactly as a merge: the claims go after the other's own in the order they were added,
-        // each losing any figure a statement bound; the arriving name, then their aliases, become the other's
+        // each keeping any figure a statement bound; their statements went before the other's own; the arriving name, then their aliases, become the other's
         // aliases; their contact and holds are dropped and they leave this sheet
-        for (Claim c : moved) c.reassign(into.getId(), claims.nextListed());
+        for (Claim c : moved) c.mergeInto(into.getId(), claims.nextListed());
         claims.saveAllAndFlush(moved);
         aliases.deleteAll(theirAliases);
         aliases.flush();

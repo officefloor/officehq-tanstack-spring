@@ -41,6 +41,11 @@ public class Statement {
     @Column(name = "as_of")
     private LocalDate asOf;
 
+    /** The statement's place in its person's list (oldest first, by place then id): 0 when taken; lower for those
+     *  received from a person merged into theirs, so they come before the person's own. */
+    @Column(name = "place", nullable = false)
+    private long place;
+
     protected Statement() {}
 
     public Statement(String sheetId, Long personId, LocalDate takenOn, BigDecimal dueTotal, int claimCount, String takenBy) {
@@ -66,6 +71,14 @@ public class Statement {
     public int getClaimCount() { return claimCount; }
     public String getTakenBy() { return takenBy; }
     public LocalDate getAsOf() { return asOf; }
+    public long getPlace() { return place; }
+
+    /** Hand the statement to {@code personId} on {@code sheetId} (a merge, or a merge on arrival), at {@code place}. */
+    public void moveTo(String sheetId, Long personId, long place) {
+        this.sheetId = sheetId;
+        this.personId = personId;
+        this.place = place;
+    }
     /** The statement's date: the date it was taken as of, else the sheet's today when it was taken. */
     public LocalDate getStatementDate() { return asOf != null ? asOf : takenOn; }
 }

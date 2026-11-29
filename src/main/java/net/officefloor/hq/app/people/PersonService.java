@@ -387,11 +387,13 @@ public class PersonService {
 
     /**
      * A steward merges a person into another on the sheet. The merged person's claims move to the other (numbers and
-     * dates kept), listed after the other's claims in the order they were added, each losing any figure a statement
+     * dates kept), listed after the other's claims in the order they were added, each keeping any figure a statement
      * bound; the merged name and aliases become the other's aliases; the merged person's patrons are added to the
      * other's (not the other themselves, no repeats), and anyone naming the merged person as patron names the other
      * instead (no repeats); their pool memberships move to the other (shares added where the other is already a
-     * member). Their statements, holds, watchers and contact are dropped, and they leave the sheet. Refused (403,
+     * member). Their statements become the other's, listed before the other's own (the other's last statement stays
+     * theirs, or, having none, becomes the merged person's); their holds, watchers and contact are dropped, and they
+     * leave the sheet. Refused (403,
      * nothing written) when the user is not a steward; (409) for the same person, or when either is retired.
      */
     @Transactional
@@ -415,9 +417,9 @@ public class PersonService {
         }
         Rollup.Snapshot before = rollup.snapshot(sheetId);
 
-        // claims: added to the other's list after their own, in the order they were added; bound figures dropped
+        // claims: added to the other's list after their own, in the order they were added; bound figures kept
         List<Claim> moved = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId());
-        for (Claim c : moved) c.reassign(into.getId(), claims.nextListed());
+        for (Claim c : moved) c.mergeInto(into.getId(), claims.nextListed());
         claims.saveAllAndFlush(moved);
 
         // aliases: the merged name, then the merged aliases
@@ -459,9 +461,8 @@ public class PersonService {
             poolMembers.flush();
         }
 
-        // statements and watchers dropped; holds, grades and contact go with the person
-        statements.deleteAll(statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId()));
-        statements.flush();
+        // statements handed to the other, before their own; watchers dropped; holds, grades and contact go with the person
+        statements.handOver(sheetId, from.getId(), sheetId, into.getId());
         watches.deleteAll(watches.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId()));
         watches.flush();
         people.delete(from);
