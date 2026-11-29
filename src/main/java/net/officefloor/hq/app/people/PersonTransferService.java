@@ -144,7 +144,7 @@ public class PersonTransferService {
         List<String> tags = new ArrayList<>();
         for (Claim c : moved) {
             List<ClaimLogEntry> entries = log.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId());
-            openedOn.put(c.getId(), entries.stream().filter(e -> e.getStatus() != ClaimStatus.DRAFT)
+            openedOn.put(c.getId(), entries.stream().filter(e -> e.getStatus() != ClaimStatus.DRAFT && e.getStatus() != ClaimStatus.DELETED)
                     .map(ClaimLogEntry::getOnDate).findFirst().orElse(LocalDate.MAX));
             entries.forEach(e -> e.transferTo(to));
             log.saveAll(entries);

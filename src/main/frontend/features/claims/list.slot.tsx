@@ -13,16 +13,18 @@ import { useSheetToday } from '../sheet/today';
 import { periodOf, usePeriods } from '../periods/periods';
 import { useTemplates } from './templates';
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'redate' | 'remind' | 'comment';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'redate' | 'remind' | 'comment' | 'delete' | 'restore';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'open', label: 'Open' },
   { action: 'settle', label: 'Settle' },
   { action: 'void', label: 'Void' },
   { action: 'approve', label: 'Approve' },
   { action: 'resettle', label: 'Re-settle' },
+  { action: 'delete', label: 'Delete' },
+  { action: 'restore', label: 'Restore' },
 ];
 const DONE: Record<StatusAction, string> = {
-  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', redate: 're-dated', remind: 'reminded', comment: 'commented',
+  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', redate: 're-dated', remind: 'reminded', comment: 'commented', delete: 'deleted', restore: 'restored',
 };
 
 type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
@@ -223,6 +225,10 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
     inlineOnce(async () => {
       if (act.variables?.id === c.id) act.reset();
       const refuse = (message: string) => setEditRefused({ id: c.id, message });
+      if (c.status === 'DELETED') {
+        refuse('A deleted claim cannot be edited; restore it first (only on the day it was deleted).');
+        return;
+      }
       if (c.status !== 'DRAFT') {
         refuse(`Only a DRAFT claim can be edited; void this ${c.status} claim and add a new one instead.`);
         return;
@@ -271,6 +277,10 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
     fromTemplate.reset();
     if (act.variables?.id === c.id) act.reset();
     const refuse = (message: string) => setEditRefused({ id: c.id, message });
+    if (c.status === 'DELETED') {
+      refuse('A deleted claim cannot be edited; restore it first (only on the day it was deleted).');
+      return;
+    }
     if (c.status !== 'DRAFT') {
       refuse(`Only a DRAFT claim can be edited; void this ${c.status} claim and add a new one instead.`);
       return;
@@ -557,6 +567,10 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                   ? act.error instanceof HttpError && act.error.status === 403
                     ? 'Your role is not allowed to remind a claim.'
                     : <>Only an OPEN or PENDING claim can be reminded, and only once a day (by the sheet&apos;s today).</>
+                  : act.variables.action === 'delete'
+                  ? <>Only a DRAFT claim, not due inside a closed period, can be deleted; this one is {c.status}.</>
+                  : act.variables.action === 'restore'
+                  ? <>Only a DELETED claim can be restored, and only on the sheet&apos;s today it was deleted (not due inside a closed period).</>
                   : act.variables.action === 'proof'
                   ? <>A {c.status} claim, or one due inside a closed period, cannot be given a proof.</>
                   : (act.variables.action === 'settle' || act.variables.action === 'approve') && !c.deferred

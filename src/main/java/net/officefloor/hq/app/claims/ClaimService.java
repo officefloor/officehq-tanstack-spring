@@ -241,6 +241,54 @@ public class ClaimService {
         return saved;
     }
 
+    /** Delete a DRAFT claim: it is DELETED, counts nowhere and cannot be edited, opened or voided; its log gains a
+     *  DELETED line and CLAIM_DELETED is written. Refused (409, nothing written) when the claim is not a DRAFT or is
+     *  dated inside a closed period, and (423) while another user has its editor open. */
+    @Transactional
+    public Claim delete(String sheetId, String user, long id) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (!claim.getStatus().canBecome(ClaimStatus.DELETED)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot be deleted");
+        }
+        periods.requireOpen(sheetId, claim.getDueBy());
+        requireNotLockedByOther(sheetId, user, claim);
+        return moveDeleted(sheetId, user, claim, ClaimStatus.DELETED);
+    }
+
+    /** Restore a DELETED claim on the sheet-today it was deleted (its log's latest DELETED date): it is a DRAFT again,
+     *  its log gains a DRAFT line and CLAIM_RESTORED is written. Refused (409, nothing written) when the claim is not
+     *  DELETED, the sheet's today is another day, or it is dated inside a closed period. */
+    @Transactional
+    public Claim restore(String sheetId, String user, long id) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (!claim.getStatus().canBecome(ClaimStatus.DRAFT)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot be restored");
+        }
+        LocalDate deletedOn = null;
+        for (ClaimLogEntry e : log.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claim.getId())) {
+            if (e.getStatus() == ClaimStatus.DELETED) deletedOn = e.getOnDate();
+        }
+        if (deletedOn == null || !deletedOn.equals(sheets.today(sheetId))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a claim is restored only on the day it was deleted");
+        }
+        periods.requireOpen(sheetId, claim.getDueBy());
+        return moveDeleted(sheetId, user, claim, ClaimStatus.DRAFT);
+    }
+
+    private Claim moveDeleted(String sheetId, String user, Claim claim, ClaimStatus next) {
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        Person person = personOf(sheetId, claim.getPersonId());
+        claim.setStatus(next);
+        claim.unlock();
+        Claim saved = claims.saveAndFlush(claim);
+        logStatus(sheetId, user, person, saved);
+        events.publishEvent(ClaimChanged.statusChanged(user, person.getName(), saved));
+        rollup.audit(sheetId, user, before);
+        return saved;
+    }
+
     /** How many days after its settlement (the status log's latest SETTLED date) a steward may still void a claim. */
     static final int VOID_SETTLED_DAYS = 7;
 

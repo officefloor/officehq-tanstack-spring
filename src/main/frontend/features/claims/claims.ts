@@ -3,9 +3,10 @@ import { getJson } from '../../api/http';
 import { liveKey, useLiveReads } from '../../api/liveReads';
 
 /** Where a claim is in its life: DRAFT → OPEN → SETTLED, and DRAFT, OPEN or PENDING → VOID (a steward may also void a
- *  SETTLED claim within 7 days of its settlement). A clerk settling a claim
+ *  SETTLED claim within 7 days of its settlement). A DRAFT may be DELETED — counted nowhere, not edited, opened or voided —
+ *  and restored to DRAFT on the sheet-today it was deleted. A clerk settling a claim
  *  above the clerk limit puts it PENDING: a steward approves it (SETTLED) or rejects it (back to OPEN). */
-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED';
 
 /** Whether a claim is open: OPEN, or PENDING (open while it waits for a steward). */
 export function isOpen(c: { status?: string }): boolean {

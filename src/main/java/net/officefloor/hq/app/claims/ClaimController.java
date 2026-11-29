@@ -190,6 +190,18 @@ public class ClaimController {
         return view(service.changeStatus(sheet, CurrentUser.require(session), id, ClaimStatus.OPEN));
     }
 
+    /** Delete a DRAFT claim: it is DELETED and counts nowhere. */
+    @PostMapping("/claims/{id}/delete")
+    public ClaimView delete(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+        return view(service.delete(sheet, CurrentUser.require(session), id));
+    }
+
+    /** Restore a DELETED claim, on the sheet-today it was deleted: it is a DRAFT again. */
+    @PostMapping("/claims/{id}/restore")
+    public ClaimView restore(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+        return view(service.restore(sheet, CurrentUser.require(session), id));
+    }
+
     /** Open the selected claims together, in list order; each that cannot be opened is left as it is. */
     @PostMapping("/claims/bulk-open")
     public BulkOpenService.Result bulkOpen(@PathVariable @Pattern(regexp = ID) String sheet,

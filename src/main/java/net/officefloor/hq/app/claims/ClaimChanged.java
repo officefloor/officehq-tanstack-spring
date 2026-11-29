@@ -34,7 +34,8 @@ public record ClaimChanged(String event, String sheetId, String user, String per
     }
 
     /**
-     * A claim moved to {@code status}: CLAIM_OPENED, CLAIM_SETTLED or CLAIM_VOIDED, carrying
+     * A claim moved to {@code status}: CLAIM_OPENED, CLAIM_SETTLED, CLAIM_VOIDED, CLAIM_DELETED or
+     * CLAIM_RESTORED (a deleted claim a DRAFT again), carrying
      * the claim's number (a voided claim keeps the number it had).
      */
     static ClaimChanged statusChanged(String user, String person, Claim c) {
@@ -44,7 +45,8 @@ public record ClaimChanged(String event, String sheetId, String user, String per
             case PENDING -> "CLAIM_PENDING";
             case SETTLED -> "CLAIM_SETTLED";
             case VOID -> "CLAIM_VOIDED";
-            case DRAFT -> throw new IllegalArgumentException("a claim never returns to DRAFT");
+            case DELETED -> "CLAIM_DELETED";
+            case DRAFT -> "CLAIM_RESTORED";
         };
         ClaimChanged change = of(event, user, person, c, number);
         if (c.getStatus() == ClaimStatus.VOID && c.getVoidReason() != null) {
