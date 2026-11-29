@@ -7,6 +7,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
+import net.officefloor.hq.app.pools.PoolRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -17,7 +18,8 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * The sheet's crews: each a unique, non-blank name with a lead chosen from the sheet's people, and members added from
  * the crew's row (never the lead, nor a person already in the crew). The crew's due-total — the lead's and members'
- * due-totals added up, n/a skipped — is worked out on the screen from the people's own due-totals.
+ * due-totals added up, n/a skipped — is worked out on the screen from the people's own due-totals. A crew is also a
+ * pool (see {@code PoolService}), so a crew cannot take a pool's name.
  */
 @Service
 public class CrewService {
@@ -33,9 +35,11 @@ public class CrewService {
     private final PersonRepository people;
     private final SheetService sheets;
     private final ApplicationEventPublisher events;
+    private final PoolRepository pools;
 
     public CrewService(CrewRepository crews, CrewMemberRepository members, PersonRepository people,
-                       SheetService sheets, ApplicationEventPublisher events) {
+                       SheetService sheets, ApplicationEventPublisher events, PoolRepository pools) {
+        this.pools = pools;
         this.crews = crews;
         this.members = members;
         this.people = people;
@@ -75,8 +79,8 @@ public class CrewService {
         sheets.load(sheetId, user);
         sheets.lock(sheetId);
         Person lead = person(sheetId, leadId);
-        if (crews.existsBySheetIdAndName(sheetId, text)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "the sheet already has a crew by that name");
+        if (crews.existsBySheetIdAndName(sheetId, text) || pools.existsBySheetIdAndName(sheetId, text)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the sheet already has a crew or pool by that name");
         }
         Crew saved = crews.saveAndFlush(new Crew(sheetId, text, lead.getId()));
         events.publishEvent(CrewChanged.added(user, saved, lead.getName()));

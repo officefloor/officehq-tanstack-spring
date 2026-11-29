@@ -23,13 +23,14 @@ export type PoolMember = {
 export const memberKey = (m: PoolMember) => (m.pool != null ? `pool-${m.pool}` : String(m.personId));
 
 /** A pool: its members in the order added, the total of their shares (a retired member's included as given), and
- *  whether that total is exactly 100.00. */
-export type Pool = { id: number; name: string; members: PoolMember[]; totalShare: string; balanced: boolean };
+ *  whether that total is exactly 100.00. `crew`: a crew's pool — its lead and members at equal shares (the remainder
+ *  on the lead), listed after the pools; members are added to it through the crew, not the pool. */
+export type Pool = { id: number; name: string; members: PoolMember[]; totalShare: string; balanced: boolean; crew: boolean };
 
 /** Under ['sheet', id], so loading the sheet re-reads it from the store. */
 export const poolsKey = (sheet: string) => ['sheet', sheet, 'pools'] as const;
 
-/** The sheet's pools, in the order they were added. */
+/** The sheet's pools, in the order they were added, then its crews as pools. */
 export function usePools(sheet: string) {
   return useQuery({
     queryKey: poolsKey(sheet),

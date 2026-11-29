@@ -68,7 +68,7 @@ function PoolRow({ sheet, pool, all }: { sheet: string; pool: Pool; all: Pool[] 
           </li>
         ))}
       </ul>
-      <form
+      {!pool.crew && <form
         onSubmit={(e) => {
           e.preventDefault();
           submitOnce(() => {
@@ -91,7 +91,7 @@ function PoolRow({ sheet, pool, all }: { sheet: string; pool: Pool; all: Pool[] 
               {p.name}
             </option>
           ))}
-          {all.map((p) => (
+          {all.filter((p) => !p.crew).map((p) => (
             <option key={`pool-${p.id}`} value={`${POOL_PREFIX}${p.name}`}>
               {`${POOL_PREFIX}${p.name}`}
             </option>
@@ -133,7 +133,7 @@ function PoolRow({ sheet, pool, all }: { sheet: string; pool: Pool; all: Pool[] 
             can be in only one pool, cannot contain itself, and a chain of pools is at most three deep.
           </span>
         )}
-      </form>
+      </form>}
     </li>
   );
 }
@@ -189,7 +189,7 @@ function Pools({ sheet }: { sheet: string }) {
         </button>
         {add.isError && (
           <span data-testid="pool-form-error" role="alert">
-            {' '}Enter a pool name that is not blank and not already on the sheet.
+            {' '}Enter a pool name that is not blank and not already on the sheet as a pool or a crew.
           </span>
         )}
       </form>
