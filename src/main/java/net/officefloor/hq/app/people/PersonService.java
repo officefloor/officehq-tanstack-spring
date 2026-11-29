@@ -319,6 +319,26 @@ public class PersonService {
         return saved;
     }
 
+    /** Unretire a retired person on the sheet's today: they are no longer retired, and the retirement is kept as a
+     *  past one from its from-date to today. Refused (409, nothing written) for anyone not retired. */
+    @Transactional
+    public Person unretire(String sheetId, String user, long id) {
+        sheets.load(sheetId, user);
+        Person person = people.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        if (!person.isRetired()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the person is not retired");
+        }
+        LocalDate on = sheets.today(sheetId);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        person.unretire(on);
+        Person saved = people.saveAndFlush(person);
+        events.publishEvent(PersonChanged.unretired(user, saved, on));
+        // their OPEN and PENDING claims count in the live totals again
+        rollup.audit(sheetId, user, before);
+        return saved;
+    }
+
     /** Add a hold on a person from {@code from} (blank: the sheet's today) to {@code to} (blank: open-ended): their
      *  OPEN claims dated within it count in no live total. Refused when the to-date is before the from-date. */
     @Transactional

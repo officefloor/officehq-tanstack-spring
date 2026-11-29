@@ -53,6 +53,12 @@ public class Person {
     @OrderBy("id")
     private Set<PersonHold> holds = new LinkedHashSet<>();
 
+    /** The person's past retirements, each from its from-date to the day they were unretired, oldest first. */
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @JoinColumn(name = "person_id", nullable = false)
+    @OrderBy("id")
+    private Set<PersonRetirement> retirements = new LinkedHashSet<>();
+
     /** The person's own terms in days; null: none (their grade's terms, or the sheet's, apply). */
     @Column(name = "terms")
     private Integer terms;
@@ -117,8 +123,22 @@ public class Person {
      *  claims then count in no live total, as a hold's would. */
     public boolean retiredOn(LocalDate today) { return retiredFrom != null && !today.isBefore(retiredFrom); }
 
-    /** Whether a claim dated {@code date} is refused for being after the person's retirement date. */
-    public boolean retiredBefore(LocalDate date) { return retiredFrom != null && date.isAfter(retiredFrom); }
+    /** Whether a claim dated {@code date} is refused for being after the person's retirement date, or after the
+     *  from-date and before the to-date of one of their past retirements. */
+    public boolean retiredBefore(LocalDate date) {
+        return (retiredFrom != null && date.isAfter(retiredFrom))
+                || retirements.stream().anyMatch(r -> r.excludes(date));
+    }
+
+    /** The person's past retirements, oldest first. */
+    public List<PersonRetirement> getRetirements() { return List.copyOf(retirements); }
+
+    /** Unretire the person on {@code on}: they are no longer retired, and the retirement is kept as a past one from
+     *  its from-date to {@code on}. */
+    public void unretire(LocalDate on) {
+        retirements.add(new PersonRetirement(retiredFrom, on));
+        retiredFrom = null;
+    }
 
     public void setName(String name) { this.name = name; }
     /** The person's own terms in days; null: none. */

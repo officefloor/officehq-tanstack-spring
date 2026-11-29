@@ -20,6 +20,9 @@ export type Person = {
   grades: { from: string | null; grade: Grade }[];
   version: number;
   retiredFrom: string | null;
+  /** The person's past retirements, oldest first: each from its from-date to the day they were unretired. A claim
+   *  dated after the from and before the to of one is refused, as a claim after a retirement is. */
+  retirements: { from: string; to: string }[];
   held: boolean;
   /** The person's holds, in the order added: their OPEN claims dated within one count in no live total. */
   holds: Hold[];

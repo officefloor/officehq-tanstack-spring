@@ -31,6 +31,10 @@ public record PersonChanged(String event, String sheetId, String user, String fi
                 "name=" + p.getName() + " from=" + p.getRetiredFrom());
     }
 
+    static PersonChanged unretired(String user, Person p, java.time.LocalDate on) {
+        return new PersonChanged("PERSON_UNRETIRED", p.getSheetId(), user, "name=" + p.getName() + " on=" + on);
+    }
+
     static PersonChanged held(String user, Person p, java.time.LocalDate from) {
         return new PersonChanged("PERSON_HELD", p.getSheetId(), user, "name=" + p.getName() + " from=" + from);
     }

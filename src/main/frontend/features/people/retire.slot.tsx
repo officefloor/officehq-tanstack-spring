@@ -33,7 +33,8 @@ function RetiredHead() {
 }
 
 // Whether the person is retired and from when, and the action that retires them from a date (blank: the sheet's
-// today). A person with a retirement date counts as retired at once, whatever the date.
+// today). A person with a retirement date counts as retired at once, whatever the date. A retired person can be
+// unretired on the sheet's today: the retirement is then kept on the row as a past one, "<from> to <today>".
 function PersonRetired({ sheet, personId }: { sheet: string; personId: number }) {
   const qc = useQueryClient();
   const people = usePeople(sheet);
@@ -51,7 +52,19 @@ function PersonRetired({ sheet, personId }: { sheet: string; personId: number })
       await qc.invalidateQueries({ queryKey: peopleKey(sheet) });
     },
   });
-  const rowActionTaken = usePersonRowAction(sheet, personId, retire.reset);
+  const unretire = useMutation({
+    mutationFn: () =>
+      postJson<Person>(`/api/sheets/${encodeURIComponent(sheet)}/people/${personId}/unretire`, {}),
+    onSuccess: async () => {
+      // an unretired member takes a cut again: re-read the pools before the people, as a retirement does
+      await qc.invalidateQueries({ queryKey: poolsKey(sheet) });
+      await qc.invalidateQueries({ queryKey: peopleKey(sheet) });
+    },
+  });
+  const rowActionTaken = usePersonRowAction(sheet, personId, () => {
+    retire.reset();
+    unretire.reset();
+  });
   const retiredFrom = person?.retiredFrom ?? null;
 
   return (
@@ -65,6 +78,7 @@ function PersonRetired({ sheet, personId }: { sheet: string; personId: number })
         onChange={(e) => {
           setFrom(e.target.value);
           retire.reset();
+          unretire.reset();
         }}
       />
       <button
@@ -74,6 +88,7 @@ function PersonRetired({ sheet, personId }: { sheet: string; personId: number })
         onClick={() =>
           once(() => {
             retire.reset();
+            unretire.reset();
             rowActionTaken();
             return retire.mutateAsync(from.trim());
           })
@@ -81,6 +96,31 @@ function PersonRetired({ sheet, personId }: { sheet: string; personId: number })
       >
         Retire
       </button>
+      <button
+        type="button"
+        data-testid="person-unretire"
+        disabled={unretire.isPending}
+        onClick={() =>
+          once(() => {
+            retire.reset();
+            unretire.reset();
+            rowActionTaken();
+            return unretire.mutateAsync();
+          })
+        }
+      >
+        Unretire
+      </button>
+      {(person?.retirements ?? []).map((r, i) => (
+        <div key={i} data-testid="person-retirement-line">
+          {r.from} to {r.to}
+        </div>
+      ))}
+      {unretire.isError && (
+        <span data-testid="person-error" role="alert">
+          {' '}Only a retired person can be unretired.
+        </span>
+      )}
       {retire.isError && (
         <span data-testid="person-error" role="alert">
           {' '}Enter a real date as YYYY-MM-DD to retire from.

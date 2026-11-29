@@ -39,7 +39,8 @@ public class PersonController {
     public record PersonView(long id, String name, Grade grade, long version, String retiredFrom, boolean held,
                              List<Long> patronIds, List<GradeView> grades, List<HoldView> holds,
                              boolean watched, Integer terms, boolean retiredReached, String contact,
-                             List<String> aliases, boolean clashing, String origin) {
+                             List<String> aliases, boolean clashing, String origin,
+                             List<RetirementView> retirements) {
         /** {@code today}: the sheet's today, on which the grade shown is in force; {@code watched}: whether the
          *  signed-in user watches the person; {@code retiredReached}: whether the retirement date is reached on today
          *  (their OPEN and PENDING claims then count in no live total). */
@@ -52,12 +53,17 @@ public class PersonController {
                     p.getHolds().stream().map(h -> new HoldView(
                             h.getFromDate() == null ? null : h.getFromDate().toString(),
                             h.getToDate() == null ? null : h.getToDate().toString())).toList(), watched, p.getTerms(),
-                    p.retiredOn(today), p.getContact(), aliases, clashing, p.getOriginSheet());
+                    p.retiredOn(today), p.getContact(), aliases, clashing, p.getOriginSheet(),
+                    p.getRetirements().stream().map(r -> new RetirementView(
+                            r.getFromDate().toString(), r.getToDate().toString())).toList());
         }
     }
 
     /** A grade recorded for a person, in force from {@code from} (null: from the beginning of time). */
     public record GradeView(String from, Grade grade) {}
+
+    /** A past retirement of a person, from {@code from} to {@code to}, the day they were unretired. */
+    public record RetirementView(String from, String to) {}
 
     /** A hold on a person, from {@code from} (null: from the beginning of time) to {@code to} (null: open-ended). */
     public record HoldView(String from, String to) {}
@@ -228,6 +234,14 @@ public class PersonController {
                              @Valid @RequestBody RetireForm body, HttpSession session) {
         String user = CurrentUser.require(session);
         return view(sheet, user, service.retire(sheet, user, id, body.from()));
+    }
+
+    /** Unretire a retired person on the sheet's today. */
+    @PostMapping("/{id}/unretire")
+    public PersonView unretire(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                               HttpSession session) {
+        String user = CurrentUser.require(session);
+        return view(sheet, user, service.unretire(sheet, user, id));
     }
 
     /** Add a hold on the person, from a date to an optional date. */
