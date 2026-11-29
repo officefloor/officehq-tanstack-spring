@@ -1,0 +1,136 @@
+diff --git a/src/main/frontend/features/people/bulkRetire.slot.tsx b/src/main/frontend/features/people/bulkRetire.slot.tsx
+new file mode 100644
+index 00000000..e8dc16ee
+--- /dev/null
++++ b/src/main/frontend/features/people/bulkRetire.slot.tsx
+@@ -0,0 +1,66 @@
++import { useState } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSubmitOnce } from '../../api/useSubmitOnce';
++import { HomePage } from '../../slots/defs/homePage';
++import { clearPersonSelection, usePersonSelection } from './bulkGrade.slot';
++
++// Retires every selected person from a date (blank: the sheet's today), in list order, exactly as each row's
++// retire would. Shows how many were retired; the count is cleared while a new press runs. A refusal changes nobody.
++function BulkRetire({ sheet }: { sheet: string }) {
++  const qc = useQueryClient();
++  const ids = usePersonSelection(sheet);
++  const [from, setFrom] = useState('');
++  const once = useSubmitOnce();
++  const run = useMutation({
++    mutationFn: (body: { ids: number[]; from: string }) =>
++      postJson<{ retired: number }>(`/api/sheets/${encodeURIComponent(sheet)}/people/bulk-retire`, body),
++    onSuccess: async () => {
++      clearPersonSelection(sheet);
++      setFrom('');
++      await qc.invalidateQueries({ queryKey: ['sheet', sheet] });
++    },
++  });
++
++  return (
++    <p>
++      <label>
++        Retire from{' '}
++        <input
++          data-testid="bulk-retire-date"
++          placeholder="YYYY-MM-DD"
++          value={from}
++          onChange={(e) => {
++            setFrom(e.target.value);
++            run.reset();
++          }}
++        />
++      </label>{' '}
++      <button
++        type="button"
++        data-testid="bulk-retire"
++        disabled={run.isPending}
++        onClick={() =>
++          once(() => {
++            run.reset();
++            return run.mutateAsync({ ids: [...ids], from: from.trim() });
++          })
++        }
++      >
++        Retire selected people ({ids.size})
++      </button>
++      {run.isSuccess && (
++        <>
++          {' '}Retired: <strong data-testid="bulk-retired">{run.data.retired}</strong>
++        </>
++      )}
++      {run.isError && (
++        <span data-testid="person-error" role="alert">
++          {' '}The selected people could not be retired; check the date (YYYY-MM-DD) and try again.
++        </span>
++      )}
++    </p>
++  );
++}
++
++export const contributions = [HomePage.fill({ order: 19, Component: BulkRetire })];
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonController.java b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+index 523b768a..8e89219d 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+@@ -198,6 +198,21 @@ public class PersonController {
+         return new BulkGradeResult(service.bulkGrade(sheet, user, body.ids(), body.grade(), body.from()));
+     }
+ 
++    /** A bulk retirement: the selected people and the date they retire from (blank: the sheet's today). */
++    public record BulkRetireForm(@NotNull List<Long> ids, @Size(max = 20) String from) {}
++
++    /** How many people were retired. */
++    public record BulkRetireResult(int retired) {}
++
++    @PostMapping("/bulk-retire")
++    public BulkRetireResult bulkRetire(@PathVariable @Pattern(regexp = ID) String sheet,
++                                       @Valid @RequestBody BulkRetireForm body, HttpSession session) {
++        String user = CurrentUser.require(session);
++        // a viewer's bulk action goes through with nothing done
++        if (!settings.roleOf(sheet, user).mayChange()) return new BulkRetireResult(0);
++        return new BulkRetireResult(service.bulkRetire(sheet, user, body.ids(), body.from()));
++    }
++
+     /** A move: the person swaps places with the one above ({@code up}) or below them. */
+     public record MoveForm(@NotNull @Pattern(regexp = "up|down") String direction) {}
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonService.java b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+index ccf1af3b..a01e348b 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+@@ -288,6 +288,20 @@ public class PersonService {
+         return chosen.size();
+     }
+ 
++    /** Retire the selected people from {@code from} (blank: the sheet's today), each in list order exactly as the
++     *  row's retire would, in one transaction: a refusal for any one writes nothing. How many were retired. */
++    @Transactional
++    public int bulkRetire(String sheetId, String user, java.util.Collection<Long> ids, String from) {
++        if (from != null && !from.isBlank()) parseDate(from);
++        java.util.Set<Long> selected = java.util.Set.copyOf(ids);
++        List<Person> chosen = list(sheetId).stream().filter(p -> selected.contains(p.getId())).toList();
++        if (chosen.size() != selected.size()) {
++            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person");
++        }
++        for (Person p : chosen) retire(sheetId, user, p.getId(), from);
++        return chosen.size();
++    }
++
+     /** Retire a person from a date (blank: the sheet's today). They count as retired at once, whatever the date;
+      *  from the day the date is reached their OPEN and PENDING claims count in no live total. */
+     @Transactional
+diff --git a/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java b/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java
+index 7face42d..478e7ecd 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java
++++ b/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java
+@@ -23,7 +23,7 @@ public class ViewerGuard implements WebMvcConfigurer, HandlerInterceptor {
+     private static final Pattern SHEET_PATH = Pattern.compile("^/api/sheets/([^/]+)(/.*)?$");
+ 
+     /** Requests a viewer may still make: reading (loading) a sheet, and the bulk actions (which do nothing for one). */
+-    private static final Set<String> PASSED = Set.of("/load", "/claims/bulk-open", "/claims/bulk-settle", "/claims/bulk-reassign", "/people/bulk-grade");
++    private static final Set<String> PASSED = Set.of("/load", "/claims/bulk-open", "/claims/bulk-settle", "/claims/bulk-reassign", "/people/bulk-grade", "/people/bulk-retire");
+ 
+     private final SettingService settings;
+ 
