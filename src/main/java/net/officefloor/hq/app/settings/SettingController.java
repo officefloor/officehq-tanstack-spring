@@ -31,7 +31,10 @@ public class SettingController {
 
     /** The settings as the screen shows them, by key — a dated setting's value in force on the sheet's today; a blank
      *  setting is null — and every value recorded for each dated setting, oldest from-date first. */
-    public record SettingsView(Map<String, String> values, Map<String, List<DatedView>> dated) {}
+    public record SettingsView(Map<String, String> values, Map<String, List<DatedView>> dated, List<PolicyView> policy) {}
+
+    /** A policy version: its number and its from-date (null: none, it counts on every date). */
+    public record PolicyView(int number, String from) {}
 
     /** A dated setting's value (null: blank) from a date. */
     public record DatedView(String from, String value) {}
@@ -129,7 +132,10 @@ public class SettingController {
             dated.computeIfAbsent(d.getKey(), k -> new java.util.ArrayList<>())
                     .add(new DatedView(d.getFromDate().toString(), d.getValue()));
         }
-        return new SettingsView(values, dated);
+        List<PolicyView> policy = service.policyVersions(sheet).stream()
+                .map(v -> new PolicyView(v.getNumber(), v.getFromDate() == null ? null : v.getFromDate().toString()))
+                .toList();
+        return new SettingsView(values, dated, policy);
     }
 
     @PutMapping("/settings/{key}")

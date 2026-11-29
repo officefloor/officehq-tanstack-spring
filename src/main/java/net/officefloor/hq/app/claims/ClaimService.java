@@ -1076,11 +1076,12 @@ public class ClaimService {
         return figures.boundFigureOf(sheetId, person, claim);
     }
 
-    /** Whether a clerk settling the claim goes above the clerk limit in force for it — its person's grade's on the sheet's today when set, else the sheet's (a steward settles anything). */
+    /** Whether a clerk settling the claim goes above the clerk limit in force on the claim's date — its person's grade's (their grade on the sheet's today) when set, else the sheet's (a steward settles anything). */
     private boolean aboveLimit(String sheetId, String user, Claim claim) {
         if (settings.roleOf(sheetId, user) == Role.STEWARD) return false;
         Person person = personOf(sheetId, claim.getPersonId());
-        BigDecimal limit = settings.clerkLimit(sheetId, person == null ? null : person.gradeOn(sheets.today(sheetId))).orElse(null);
+        BigDecimal limit = settings.clerkLimit(sheetId, person == null ? null : person.gradeOn(sheets.today(sheetId)),
+                claim.getDate()).orElse(null);
         if (limit == null) return false;
         BigDecimal due = figureOf(sheetId, person, claim);
         return due != null && due.compareTo(limit) > 0;

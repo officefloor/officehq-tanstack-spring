@@ -121,8 +121,11 @@ public class StatementService {
         boolean anyFigure = false;
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         Map<Long, BigDecimal> bound = new HashMap<>();
+        // the cap is the one in force on the date of their latest claim that counted then
+        LocalDate latest = null;
         for (AsOfStore.Held h : theirs) {
             if (!ClaimFigures.countsLive(then, h.claim(), on)) continue;
+            if (latest == null || h.claim().getDate().isAfter(latest)) latest = h.claim().getDate();
             // each claim is bound to its due as shown then, late charge and all, so its late charge no longer follows
             // the sheet's today (a claim already bound keeps the figure it was bound to)
             BigDecimal due = ClaimFigures.figureOf(book, then, h.claim());
@@ -149,9 +152,11 @@ public class StatementService {
             if (bound.containsKey(c.getId())) c.bind(true, bound.get(c.getId()));
             else c.bind(false, null);
         }
-        // the due-total is held to the sheet's cap less the person's cut total (an n/a one is not capped)
+        // the due-total is held to the cap (in force on their latest counted claim's date) less the person's cut total
+        // (an n/a one is not capped)
         BigDecimal dueTotal = Setting.capped(rateThen || anyFigure ? total : null,
-                Setting.capOf(book.dated(Setting.CAP, on)), rollup.cutTotals(sheetId).get(personId));
+                latest == null ? java.util.Optional.empty() : Setting.capOf(book.dated(Setting.CAP, latest)),
+                rollup.cutTotals(sheetId).get(personId));
         claims.saveAllAndFlush(mine);
         Statement saved = statements.saveAndFlush(
                 new Statement(sheetId, personId, today, dueTotal, bound.size(), user, asOf));

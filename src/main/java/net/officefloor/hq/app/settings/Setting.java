@@ -204,6 +204,13 @@ public class Setting {
                 || isGradeTerms(key) || isGradeGrace(key) || isGradeProofThreshold(key) || isGradeClerkLimit(key);
     }
 
+    /** Whether a key is one of the policy settings (the rounding mode, the floor, the cap, the terms, the late percent
+     *  and the clerk limit — not a grade's own), versioned together: every change to one is a new {@link PolicyVersion}. */
+    public static boolean isPolicy(String key) {
+        return ROUNDING.equals(key) || FLOOR.equals(key) || CAP.equals(key) || TERMS.equals(key) || LATE_PCT.equals(key)
+                || CLERK_LIMIT.equals(key);
+    }
+
     /** The actions the permission matrix covers: a {@code perm-<action>} setting lists the roles that may take each. */
     public static final java.util.List<String> PERM_ACTIONS = java.util.List.of("open", "settle", "void", "reassign", "close", "reopen", "today");
 

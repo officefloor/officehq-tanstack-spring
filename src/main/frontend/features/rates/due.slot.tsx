@@ -10,15 +10,26 @@ import { useFigures } from '../locale/locale';
 import { usePools, type Pool } from '../pools/pools';
 import { personCutTotal } from '../pools/cuts.slot';
 
-/** The sheet's cap as the due-totals are held to it: its amount (two decimals) and the pools whose cuts it also
- *  covers; undefined when there is no cap. */
-export type DueCap = { amount: string; pools: Pool[] } | undefined;
+/** The sheet's cap as the due-totals are held to it: its amount (two decimals) in force on a date (undefined: no cap
+ *  then) and the pools whose cuts it also covers. A person's cap is the one in force on the date of their latest
+ *  claim that counts. */
+export type DueCap = { amountOn: (date: string) => string | undefined; pools: Pool[] } | undefined;
 
 /** The sheet's cap ({@link DueCap}): the cap covers a person's due-total plus their cut total. */
 export function useDueCap(sheet: string): DueCap {
-  const cap = useCap(sheet);
+  const capOn = useCap(sheet);
   const pools = usePools(sheet);
-  return cap === undefined ? undefined : { amount: cap, pools: pools.data ?? [] };
+  return { amountOn: capOn, pools: pools.data ?? [] };
+}
+
+/** The date of a person's latest own claim that counts; undefined when none counts. */
+function latestCounted(person: Person, claims: Claim[]): string | undefined {
+  let latest: string | undefined;
+  for (const c of claims) {
+    if (c.personId !== person.id || !counts(c, heldOf(person))) continue;
+    if (latest === undefined || c.date > latest) latest = c.date;
+  }
+  return latest;
 }
 
 /** The sum of a person's figures in hundredths, before the cap: the sum of their counted (OPEN, PENDING and SETTLED; not an open one dated within a hold) claims' already-rounded due
@@ -50,11 +61,15 @@ export function personParts(person: Person, claims: Claim[], rates: Rate[] | und
   return out;
 }
 
-/** A person's sum held to the sheet's cap less their cut total, not below 0.00 (undefined: no cap); an n/a one is
- *  not capped. */
-function capped(sum: bigint | undefined, cap: DueCap, personId: number): bigint | undefined {
+/** A person's sum held to their cap (the one in force on their latest counted claim's date) less their cut total, not
+ *  below 0.00 (undefined: no cap); an n/a one is not capped. */
+function capped(sum: bigint | undefined, cap: DueCap, person: Person, claims: Claim[]): bigint | undefined {
   if (sum === undefined || cap === undefined) return sum;
-  let most = hundredths(cap.amount) - personCutTotal(cap.pools, personId);
+  const latest = latestCounted(person, claims);
+  const amount = latest === undefined ? undefined : cap.amountOn(latest);
+  if (amount === undefined) return sum;
+  const personId = person.id;
+  let most = hundredths(amount) - personCutTotal(cap.pools, personId);
   if (most < 0n) most = 0n;
   return sum > most ? most : sum;
 }
@@ -63,14 +78,14 @@ function capped(sum: bigint | undefined, cap: DueCap, personId: number): bigint 
  *  (n/a) when that sum is, which is not capped. Everything that adds up due-totals adds this one. */
 export function personDue(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
                           floor: OnDate, late: Late, cap: DueCap, people?: Person[]): bigint | undefined {
-  return capped(personSum(person, claims, rates, today, floor, late, people), cap, person.id);
+  return capped(personSum(person, claims, rates, today, floor, late, people), cap, person, claims);
 }
 
 /** A person's excess in hundredths: how far the sum of their figures is above the cap less their cut total; 0 otherwise (or n/a). */
 export function personExcess(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
                              floor: OnDate, late: Late, cap: DueCap, people?: Person[]): bigint {
   const sum = personSum(person, claims, rates, today, floor, late, people);
-  return sum === undefined ? 0n : sum - (capped(sum, cap, person.id) ?? sum);
+  return sum === undefined ? 0n : sum - (capped(sum, cap, person, claims) ?? sum);
 }
 
 /** The sum of a sheet's per-person figures, trimmed: with three or more figures, the single highest and the single

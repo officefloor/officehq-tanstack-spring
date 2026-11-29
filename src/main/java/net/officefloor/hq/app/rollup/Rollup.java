@@ -87,8 +87,7 @@ public class Rollup {
         BigDecimal claimedTotal = zero();
         List<BigDecimal> dues = new ArrayList<>();
         List<BigDecimal> overdues = new ArrayList<>();
-        var cap = Setting.capOf(settings.today(sheetId, Setting.CAP));
-        Map<Long, BigDecimal> cuts = cap.isPresent() ? cutTotals(sheetId) : Map.of();
+        Map<Long, BigDecimal> cuts = null;
         List<Person> listed = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
         Map<Long, Person> byId = new java.util.HashMap<>();
         listed.forEach(x -> byId.put(x.getId(), x));
@@ -98,6 +97,8 @@ public class Rollup {
             BigDecimal due = zero();
             BigDecimal overdue = zero();
             boolean anyFigure = false;
+            // the cap is the one in force on the date of their latest claim that counts (none counting: no cap)
+            LocalDate latest = null;
             BigDecimal settled = zero();
             int overdueCount = 0;
             for (Claim c : theirs) {
@@ -106,6 +107,7 @@ public class Rollup {
             }
             for (Claim c : theirs) {
                 if (!ClaimFigures.countsLive(p, c, today)) continue;
+                if (latest == null || c.getDate().isAfter(latest)) latest = c.getDate();
                 BigDecimal whole = figures.figureOf(sheetId, p, c);
                 // their part: the claim's due less the parts of the people it is shared with
                 BigDecimal f = figures.partFor(sheetId, byId::get, c, p.getId(), whole);
@@ -135,7 +137,10 @@ public class Rollup {
             }
             overdues.add(overdue);
             boolean rateToday = rates.inForce(sheetId, p.gradeOn(today), today).isPresent();
-            BigDecimal shownDue = Setting.capped(rateToday || anyFigure ? due : null, cap, cuts.get(p.getId()));
+            var cap = latest == null ? Optional.<BigDecimal>empty() : Setting.capOf(settings.on(sheetId, Setting.CAP, latest));
+            if (cap.isPresent() && cuts == null) cuts = cutTotals(sheetId);
+            BigDecimal shownDue = Setting.capped(rateToday || anyFigure ? due : null, cap,
+                    cuts == null ? null : cuts.get(p.getId()));
             claimedTotal = claimedTotal.add(claimed);
             if (shownDue != null) dues.add(shownDue);
             byPerson.put(p.getId(), new Figures(p.getName(), format(claimed), shownDue == null ? NA : format(shownDue),

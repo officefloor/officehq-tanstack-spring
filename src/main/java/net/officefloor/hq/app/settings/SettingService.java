@@ -23,11 +23,14 @@ public class SettingService {
     private final ApplicationEventPublisher events;
     private final SheetParentRepository parents;
     private final net.officefloor.hq.app.people.GradeRetiredRepository retiredGrades;
+    private final PolicyVersionRepository policies;
 
     public SettingService(SettingRepository settings, DatedSettingRepository datedRepo, DatedSettings dated,
                           UserRoleRepository roles, DelegationRepository delegations, SheetService sheets, Rollup rollup,
                           ApplicationEventPublisher events, SheetParentRepository parents,
-                          net.officefloor.hq.app.people.GradeRetiredRepository retiredGrades) {
+                          net.officefloor.hq.app.people.GradeRetiredRepository retiredGrades,
+                          PolicyVersionRepository policies) {
+        this.policies = policies;
         this.retiredGrades = retiredGrades;
         this.parents = parents;
         this.delegations = delegations;
@@ -75,21 +78,21 @@ public class SettingService {
         return datedRepo.findBySheetIdOrderByKeyAscFromDateAsc(sheetId);
     }
 
-    /** The clerk limit in force on the sheet's today; empty when there is none. */
+    /** The sheet's policy versions, oldest first. */
     @Transactional(readOnly = true)
-    public Optional<BigDecimal> clerkLimit(String sheetId) {
-        return value(sheetId, Setting.CLERK_LIMIT).filter(v -> !v.isBlank()).map(BigDecimal::new);
+    public List<PolicyVersion> policyVersions(String sheetId) {
+        return policies.findBySheetIdOrderByNumberAsc(sheetId);
     }
 
-    /** The clerk limit in force on the sheet's today for a claim of a person of {@code grade} (their grade on the
-     *  sheet's today): the grade's own limit when one is set, else the sheet's; empty when there is none. */
+    /** The clerk limit in force on {@code date} (a claim's date) for a claim of a person of {@code grade}: the grade's
+     *  own limit in force on that date when one is set, else the sheet's; empty when there is none. */
     @Transactional(readOnly = true)
-    public Optional<BigDecimal> clerkLimit(String sheetId, net.officefloor.hq.app.people.Grade grade) {
+    public Optional<BigDecimal> clerkLimit(String sheetId, net.officefloor.hq.app.people.Grade grade, java.time.LocalDate date) {
         if (grade != null) {
-            Optional<String> own = value(sheetId, Setting.clerkLimitOf(grade)).filter(v -> !v.isBlank());
+            Optional<String> own = dated.on(sheetId, Setting.clerkLimitOf(grade), date).filter(v -> !v.isBlank());
             if (own.isPresent()) return own.map(BigDecimal::new);
         }
-        return clerkLimit(sheetId);
+        return dated.on(sheetId, Setting.CLERK_LIMIT, date).filter(v -> !v.isBlank()).map(BigDecimal::new);
     }
 
     /** The proof threshold in force on {@code date} for a claim of a person of {@code grade}: the grade's own threshold
@@ -184,6 +187,9 @@ public class SettingService {
                     .orElseGet(() -> new DatedSetting(sheetId, key, on, value));
             d.setValue(value);
             datedRepo.saveAndFlush(d);
+            if (Setting.isPolicy(key)) {
+                policies.saveAndFlush(new PolicyVersion(sheetId, policies.currentOf(sheetId) + 1, key, on));
+            }
             events.publishEvent(SettingChanged.setting(user, sheetId, key, value, from));
         } else {
             Setting s = settings.findById(new Setting.Key(sheetId, key)).orElseGet(() -> new Setting(sheetId, key, value));

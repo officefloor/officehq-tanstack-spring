@@ -10,7 +10,25 @@ export type DatedValue = { from: string; value: string | null };
 
 /** The sheet's settings by key — a dated setting's value in force on the sheet's today; a blank setting is null (a blank
  *  clerk limit: no limit) — and every value recorded for each dated setting, oldest from-date first. */
-export type Settings = { values: Record<string, string | null>; dated?: Record<string, DatedValue[]> };
+export type Settings = { values: Record<string, string | null>; dated?: Record<string, DatedValue[]>; policy?: PolicyVersion[] };
+
+/** A version of the sheet's policy (the rounding mode, the floor, the cap, the terms, the late percent and the clerk
+ *  limit, versioned together): its number, from 1 in the order made, and its from-date (null: none, it counts always). */
+export type PolicyVersion = { number: number; from: string | null };
+
+/** The sheet's current policy version number (0: none made). */
+export function usePolicyVersion(sheet: string): number | undefined {
+  const policy = useSettings(sheet).data?.policy;
+  return policy === undefined ? undefined : policy.reduce((m, v) => Math.max(m, v.number), 0);
+}
+
+/** The policy version in force on a date: the number of versions whose from-date is on or before it (a version with
+ *  no from-date counts always). */
+export function usePolicyOn(sheet: string): ((date: string) => number) | undefined {
+  const policy = useSettings(sheet).data?.policy;
+  if (policy === undefined) return undefined;
+  return (date: string) => policy.filter((v) => v.from === null || v.from <= date).length;
+}
 
 /** The settings that carry a figure, and so are saved from a from-date. */
 export const DATED_KEYS = ['clerk-limit', 'cap', 'proof-threshold', 'note-threshold', 'review-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'clerk-limit-A', 'clerk-limit-B', 'clerk-limit-C', 'late-pct', 'rounding'] as const;
@@ -115,9 +133,11 @@ export const NOTE_THRESHOLD = LIMIT;
 /** A review threshold the form accepts: blank (none) or an amount with up to two decimals. */
 export const REVIEW_THRESHOLD = LIMIT;
 
-/** The sheet's cap: the most a person's due-total comes to (two decimals); undefined when blank (no cap). */
-export function useCap(sheet: string): string | undefined {
-  return useSettings(sheet).data?.values['cap'] ?? undefined;
+/** The sheet's cap in force on a date: the most a person's due-total comes to (two decimals); undefined when blank or
+ *  never set by then (no cap). */
+export function useCap(sheet: string): (date: string) => string | undefined {
+  const settings = useSettings(sheet).data;
+  return (date: string) => valueOn(settings, 'cap', date, '') || undefined;
 }
 
 /** A floor the form accepts: an amount with up to two decimals. */
