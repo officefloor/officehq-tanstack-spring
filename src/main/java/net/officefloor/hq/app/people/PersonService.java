@@ -56,6 +56,13 @@ public class PersonService {
         return people.findBySheetIdOrderByIdAsc(sheetId);
     }
 
+    /** The person on the sheet with this id. */
+    @Transactional(readOnly = true)
+    public Person findById(String sheetId, long id) {
+        return people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+    }
+
     /** Every alias on the sheet, in the order they were added. */
     @Transactional(readOnly = true)
     public List<PersonAlias> aliases(String sheetId) {

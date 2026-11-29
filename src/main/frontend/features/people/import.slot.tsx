@@ -4,12 +4,13 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
 
-type Result = { added: number };
+type Result = { added: number; updated: number };
 
 // The people import box: lines of name,grade,terms,contact (terms and contact may be absent or blank), each a
-// person added as the person form would add them, in order. Every line is checked first by the person form's rules
+// person added as the person form would add them, in order; a line naming a person on the sheet (by name or alias)
+// updates them as the person form would (grade from the sheet's today, terms and contact when given). Every line is checked first by the person form's rules
 // (a name or contact given twice in the paste refuses it too): one bad line refuses the import and adds nothing.
-// Shows how many were added; the count is cleared while a new press runs.
+// Shows how many were added and how many updated; the count is cleared while a new press runs.
 function ImportPeople({ sheet }: { sheet: string }) {
   const qc = useQueryClient();
   const [text, setText] = useState('');
@@ -53,13 +54,14 @@ function ImportPeople({ sheet }: { sheet: string }) {
       {run.isSuccess && (
         <>
           {' '}Added: <strong data-testid="import-added">{run.data.added}</strong>
+          {' '}Updated: <strong data-testid="import-updated">{run.data.updated}</strong>
         </>
       )}
       {run.isError && (
         <span data-testid="import-error" role="alert">
-          {' '}Nothing was imported: every line needs a name not already in use (as a name or alias, here or on the
-          sheet's tree, or earlier in the paste), a grade of A, B or C, terms as a whole number of days or blank, and a
-          contact not already in use.
+          {' '}Nothing was imported: every line needs a name not given earlier in the paste (a name on
+          this sheet updates that person; one on another sheet of the tree is refused), a grade of A, B or C, terms
+          as a whole number of days or blank, and a contact not already in use.
         </span>
       )}
     </form>

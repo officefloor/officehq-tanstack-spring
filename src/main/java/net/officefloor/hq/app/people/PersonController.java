@@ -161,14 +161,15 @@ public class PersonController {
     /** The import box: lines of name,grade,terms,contact. */
     public record ImportForm(@NotNull @Size(max = 100_000) String text) {}
 
-    /** How many people an import added. */
-    public record ImportResult(int added) {}
+    /** How many people an import added and how many it updated. */
+    public record ImportResult(int added, int updated) {}
 
     @PostMapping("/import")
     public ImportResult importPeople(@PathVariable @Pattern(regexp = ID) String sheet,
                                      @Valid @RequestBody ImportForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        return new ImportResult(imports.importPeople(sheet, user, body.text()));
+        ImportPeopleService.Result r = imports.importPeople(sheet, user, body.text());
+        return new ImportResult(r.added(), r.updated());
     }
 
     @PutMapping("/{id}")

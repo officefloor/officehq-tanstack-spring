@@ -12,7 +12,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The people import box: lines of {@code name,grade,terms,contact} (terms and contact may be absent or blank), each
- * adding a person, in order, exactly as the person form would (PERSON_ADDED with the same fields). Every line is held
+ * adding a person, in order, exactly as the person form would (PERSON_ADDED with the same fields) — or, when the name
+ * matches a person on the sheet (by name or alias, ignoring case), updating them as the person form would
+ * (PERSON_EDITED): grade from the sheet's today, terms and contact set only when the line gives them. Every line is held
  * to the person form's rules, and a name or contact given twice within the paste (trimmed, ignoring case) refuses it:
  * all lines are parsed first, then all are added in one transaction, so any refused line writes nothing.
  */
@@ -31,9 +33,13 @@ public class ImportPeopleService {
         this.people = people;
     }
 
-    /** Add a person per line; how many were added. Refused (400/409, nothing written) when any line fails. */
+    /** How many lines added a person and how many updated one already on the sheet. */
+    public record Result(int added, int updated) {}
+
+    /** Add a person per line, or update the person on the sheet the line names (by name or alias); how many were
+     *  added and updated. Refused (400/409, nothing written) when any line fails. */
     @Transactional
-    public int importPeople(String sheetId, String user, String text) {
+    public Result importPeople(String sheetId, String user, String text) {
         List<Line> lines = new ArrayList<>();
         for (String raw : (text == null ? "" : text).split("\\r?\\n")) {
             if (raw.isBlank()) continue;
@@ -50,10 +56,37 @@ public class ImportPeopleService {
                 throw refused(HttpStatus.CONFLICT, "a contact is given twice in the paste");
             }
         }
+        // the person each line updates (null: the line adds); one person named twice (by name and alias) refuses it
+        List<Person> matches = new ArrayList<>();
+        Set<Long> matched = new HashSet<>();
         for (Line l : lines) {
-            people.add(sheetId, user, l.name(), l.grade(), l.terms(), l.contact());
+            Person p = people.findByNameOrAlias(sheetId, l.name()).orElse(null);
+            if (p != null && !matched.add(p.getId())) {
+                throw refused(HttpStatus.CONFLICT, "a person is named twice in the paste");
+            }
+            matches.add(p);
         }
-        return lines.size();
+        int added = 0;
+        int updated = 0;
+        for (int i = 0; i < lines.size(); i++) {
+            Line l = lines.get(i);
+            Person p = matches.get(i);
+            if (p == null) {
+                people.add(sheetId, user, l.name(), l.grade(), l.terms(), l.contact());
+                added++;
+            } else {
+                // as the person form would save them: name kept, grade from the sheet's today, terms and contact set
+                // only when the line gives them
+                Person current = people.findById(sheetId, p.getId());
+                String terms = l.terms() != null ? l.terms()
+                        : current.getTerms() == null ? null : String.valueOf(current.getTerms());
+                String contact = l.contact() != null ? l.contact() : current.getContact();
+                people.update(sheetId, user, current.getId(), current.getVersion(), current.getName(), l.grade(),
+                        null, terms, contact);
+                updated++;
+            }
+        }
+        return new Result(added, updated);
     }
 
     private Line parse(String raw) {
