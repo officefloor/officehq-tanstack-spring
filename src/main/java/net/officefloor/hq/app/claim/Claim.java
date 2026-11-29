@@ -43,6 +43,10 @@ public class Claim {
     @Column(name = "claim_number")
     private Long number;
 
+    /** The due fixed when settled; null while not settled or when the grade had no rate then. */
+    @Column(name = "settled_due", precision = 19, scale = 2)
+    private BigDecimal settledDue;
+
     protected Claim() {
     }
 
@@ -92,6 +96,14 @@ public class Claim {
 
     public void setNumber(Long number) {
         this.number = number;
+    }
+
+    public BigDecimal getSettledDue() {
+        return settledDue;
+    }
+
+    public void setSettledDue(BigDecimal settledDue) {
+        this.settledDue = settledDue;
     }
 
     /** Move to the given status; refused when the current status does not allow it. */

@@ -59,13 +59,15 @@ public class ClaimController {
     public record StatusRequest(@NotBlank @Size(max = 200) String user) {
     }
 
-    /** A claim, its amount with two decimals, its date as YYYY-MM-DD, its status and its number (null when none). */
+    /** A claim, its amount with two decimals, its date as YYYY-MM-DD, its status, its number (null when none)
+     *  and its due fixed when settled (null when not fixed: the due is live). */
     public record ClaimView(Long id, Long personId, String amount, String date, String note, String status,
-            Long number) {
+            Long number, String settledDue) {
         static ClaimView of(Claim claim) {
             return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
                     claim.getDate().toString(), claim.getNote(), claim.getStatus().name(),
-                    claim.getNumber());
+                    claim.getNumber(),
+                    claim.getSettledDue() == null ? null : claim.getSettledDue().setScale(2).toPlainString());
         }
     }
 

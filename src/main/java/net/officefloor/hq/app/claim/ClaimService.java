@@ -1,12 +1,16 @@
 package net.officefloor.hq.app.claim;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.rate.Rate;
+import net.officefloor.hq.app.rate.RateRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,12 +20,15 @@ public class ClaimService {
 
     private final ClaimRepository claims;
     private final PersonRepository people;
+    private final RateRepository rates;
     private final SheetService sheets;
     private final Audit audit;
 
-    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit) {
+    public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates,
+            SheetService sheets, Audit audit) {
         this.claims = claims;
         this.people = people;
+        this.rates = rates;
         this.sheets = sheets;
         this.audit = audit;
     }
@@ -73,16 +80,26 @@ public class ClaimService {
         } else if (next == ClaimStatus.VOID) {
             claim.setNumber(null);
         }
-        claims.flush();
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        if (next == ClaimStatus.SETTLED) {
+            claim.setSettledDue(rates.findById(new Rate.Key(sheetId, person.getGrade()))
+                    .map(rate -> due(claim.getAmount(), rate.getPct()))
+                    .orElse(null));
+        }
+        claims.flush();
         String event = switch (next) {
             case OPEN -> "CLAIM_OPENED";
             case SETTLED -> "CLAIM_SETTLED";
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalStateException();
         };
-        auditClaim(event, user, person, claim, number);
+        if (next == ClaimStatus.SETTLED) {
+            String due = claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString();
+            auditClaim(event, user, person, claim, number, "due=" + due);
+        } else {
+            auditClaim(event, user, person, claim, number);
+        }
         return claim;
     }
 
@@ -91,14 +108,21 @@ public class ClaimService {
     }
 
     /** Records a claim change: the person's name, the amount with two decimals, the date and its number if any. */
-    private void auditClaim(String event, String user, Person person, Claim claim, Long number) {
-        String person_ = "person=" + person.getName();
-        String amount = "amount=" + claim.getAmount().setScale(2).toPlainString();
-        String date = "date=" + claim.getDate();
-        if (number == null) {
-            audit.change(event, claim.getSheetId(), user, person_, amount, date);
-        } else {
-            audit.change(event, claim.getSheetId(), user, person_, amount, date, "number=" + number);
+    private void auditClaim(String event, String user, Person person, Claim claim, Long number,
+            String... extra) {
+        List<String> fields = new ArrayList<>();
+        fields.add("person=" + person.getName());
+        fields.add("amount=" + claim.getAmount().setScale(2).toPlainString());
+        fields.add("date=" + claim.getDate());
+        if (number != null) {
+            fields.add("number=" + number);
         }
+        fields.addAll(List.of(extra));
+        audit.change(event, claim.getSheetId(), user, fields.toArray(String[]::new));
+    }
+
+    /** An amount times a percent rate, divided by 100, rounded half up to two decimals. */
+    private static BigDecimal due(BigDecimal amount, BigDecimal pct) {
+        return amount.multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_UP);
     }
 }

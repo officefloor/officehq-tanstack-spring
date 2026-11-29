@@ -7,7 +7,7 @@ import { HttpError } from '../../api/http';
 import { type Claim, type ClaimAction, claimed, useClaimAction, useClaims } from './claims';
 import { ClaimForm } from './ClaimForm';
 
-/** A claim's row: its fields, its due, its status and the buttons that change it. */
+/** A claim's row: its fields, its due (fixed once settled, else live at the grade's rate), its status and the buttons that change it. */
 function ClaimRow({
   sheet,
   claim: c,
@@ -34,7 +34,7 @@ function ClaimRow({
       <td data-testid="claim-date">{c.date}</td>
       <td data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</td>
       <td>
-        Due <span data-testid="claim-due">{due(c.amount, pct)}</span>
+        Due <span data-testid="claim-due">{c.settledDue ?? due(c.amount, pct)}</span>
       </td>
       <td data-testid="claim-number">{c.number ?? ''}</td>
       <td data-testid="claim-status">{c.status}</td>

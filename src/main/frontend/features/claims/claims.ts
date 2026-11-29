@@ -10,7 +10,9 @@ export type ClaimAction = 'open' | 'settle' | 'void';
 /** A claim: its amount with two decimals ("10.00"), its date (YYYY-MM-DD), its note and its status. */
 export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;
   /** The sheet's number given when opened; null for a draft or a voided claim. */
-  number: number | null };
+  number: number | null;
+  /** The due fixed when settled (two decimals); null while it is live (not settled, or no rate then). */
+  settledDue: string | null };
 export type ClaimFields = { amount: string; date: string; note: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */
