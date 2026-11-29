@@ -1,0 +1,348 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 90f9686f..cafbd9de 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -3,9 +3,72 @@ import { PersonRow } from '../../slots/defs/personRow';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { type Person, usePeople } from '../people/people';
+ import { due, dueOf, fromHundredths, hundredths, type Rate, rateOf, useRates } from '../rates/rates';
+-import { type Claim, claimed, useClaims } from './claims';
++import { HttpError } from '../../api/http';
++import { type Claim, type ClaimAction, claimed, useClaimAction, useClaims } from './claims';
+ import { ClaimForm } from './ClaimForm';
+ 
++/** A claim's row: its fields, its due, its status and the buttons that change it. */
++function ClaimRow({
++  sheet,
++  claim: c,
++  pct,
++  editing,
++  onEdit,
++  onCancel,
++}: {
++  sheet: string;
++  claim: Claim;
++  pct: string | undefined;
++  editing: boolean;
++  onEdit: () => void;
++  onCancel: () => void;
++}) {
++  const action = useClaimAction(sheet, c.id);
++  const act = (a: ClaimAction) => {
++    action.reset();
++    action.mutate(a);
++  };
++  return (
++    <tr data-testid={`claim-row-${c.id}`}>
++      <td data-testid="claim-amount">{c.amount}</td>
++      <td data-testid="claim-date">{c.date}</td>
++      <td data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</td>
++      <td>
++        Due <span data-testid="claim-due">{due(c.amount, pct)}</span>
++      </td>
++      <td data-testid="claim-status">{c.status}</td>
++      <td>
++        {editing ? (
++          <button type="button" data-testid="claim-cancel" onClick={() => { action.reset(); onCancel(); }}>
++            Cancel
++          </button>
++        ) : (
++          <button type="button" data-testid="claim-edit" onClick={() => { action.reset(); onEdit(); }}>
++            Edit
++          </button>
++        )}{' '}
++        {/* always offered: a change the status does not allow is refused with the claim's error */}
++        <button type="button" data-testid="claim-open" disabled={action.isPending} onClick={() => act('open')}>
++          Open
++        </button>{' '}
++        <button type="button" data-testid="claim-settle" disabled={action.isPending} onClick={() => act('settle')}>
++          Settle
++        </button>{' '}
++        <button type="button" data-testid="claim-void" disabled={action.isPending} onClick={() => act('void')}>
++          Void
++        </button>
++        {action.isError && (
++          <p data-testid="claim-error">
++            {action.error instanceof HttpError && action.error.status === 409
++              ? `A ${c.status} claim cannot be changed that way.`
++              : 'Could not change the claim.'}
++          </p>
++        )}
++      </td>
++    </tr>
++  );
++}
++
+ /** A person's claims: what they have claimed, their claims newest first, and the claim form. */
+ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) {
+   const claims = useClaims(sheet);
+@@ -36,25 +99,15 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+         <table data-testid="claims-list">
+           <tbody>
+             {mine.map((c) => (
+-              <tr key={c.id} data-testid={`claim-row-${c.id}`}>
+-                <td data-testid="claim-amount">{c.amount}</td>
+-                <td data-testid="claim-date">{c.date}</td>
+-                <td data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</td>
+-                <td>
+-                  Due <span data-testid="claim-due">{due(c.amount, pct)}</span>
+-                </td>
+-                <td>
+-                  {editing?.id === c.id ? (
+-                    <button type="button" data-testid="claim-cancel" onClick={() => setEditing(undefined)}>
+-                      Cancel
+-                    </button>
+-                  ) : (
+-                    <button type="button" data-testid="claim-edit" onClick={() => setEditing(c.id)}>
+-                      Edit
+-                    </button>
+-                  )}
+-                </td>
+-              </tr>
++              <ClaimRow
++                key={c.id}
++                sheet={sheet}
++                claim={c}
++                pct={pct}
++                editing={editing?.id === c.id}
++                onEdit={() => setEditing(c.id)}
++                onCancel={() => setEditing(undefined)}
++              />
+             ))}
+           </tbody>
+         </table>
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index c060c3a4..93b6ae47 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -2,8 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+ import { getJson, postJson, putJson } from '../../api/http';
+ import { useCurrentUser } from '../session/session';
+ 
+-/** A claim: its amount with two decimals ("10.00"), its date (YYYY-MM-DD) and its note. */
+-export type Claim = { id: number; personId: number; amount: string; date: string; note: string };
++/** A claim's status: DRAFT -> OPEN -> SETTLED, and DRAFT or OPEN -> VOID. */
++export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
++/** A status change a claim's buttons ask for. */
++export type ClaimAction = 'open' | 'settle' | 'void';
++
++/** A claim: its amount with two decimals ("10.00"), its date (YYYY-MM-DD), its note and its status. */
++export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus };
+ export type ClaimFields = { amount: string; date: string; note: string };
+ 
+ /** An amount as entered: a number 0.00 or more, with up to two decimals. */
+@@ -34,14 +39,29 @@ export function useSaveClaim(sheet: string, personId: number) {
+   });
+ }
+ 
++/** Change a claim's status; the server refuses a change its current status does not allow. */
++export function useClaimAction(sheet: string, id: number) {
++  const [user] = useCurrentUser();
++  const client = useQueryClient();
++  return useMutation({
++    mutationFn: (action: ClaimAction) => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/${action}`, { user }),
++    onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
++  });
++}
++
++/** Whether a claim counts toward claimed, due-total and every total: only OPEN and SETTLED ones do. */
++export function counts(claim: Claim): boolean {
++  return claim.status === 'OPEN' || claim.status === 'SETTLED';
++}
++
+ /** An amount of two decimals ("13.50") as whole cents, so sums are exact. */
+ function cents(amount: string): number {
+   const [whole, frac = ''] = amount.split('.');
+   return Number(whole) * 100 + Number((frac + '00').slice(0, 2));
+ }
+ 
+-/** The sum of the claims' amounts, with two decimals. */
++/** The sum of the counting (OPEN and SETTLED) claims' amounts, with two decimals. */
+ export function claimed(claims: Claim[]): string {
+-  const total = claims.reduce((sum, c) => sum + cents(c.amount), 0);
++  const total = claims.filter(counts).reduce((sum, c) => sum + cents(c.amount), 0);
+   return `${Math.floor(total / 100)}.${String(total % 100).padStart(2, '0')}`;
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index a459509f..19b7fc99 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -2,6 +2,8 @@ package net.officefloor.hq.app.claim;
+ 
+ import jakarta.persistence.Column;
+ import jakarta.persistence.Entity;
++import jakarta.persistence.EnumType;
++import jakarta.persistence.Enumerated;
+ import jakarta.persistence.GeneratedValue;
+ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+@@ -9,7 +11,7 @@ import jakarta.persistence.Table;
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
+ 
+-/** A claim made by a person on a sheet: an amount (two decimals, 0.00 or more), a date and a note. */
++/** A claim made by a person on a sheet: an amount (two decimals, 0.00 or more), a date, a note and a status. */
+ @Entity
+ @Table(name = "claim")
+ public class Claim {
+@@ -33,6 +35,10 @@ public class Claim {
+     @Column(nullable = false)
+     private String note;
+ 
++    @Enumerated(EnumType.STRING)
++    @Column(nullable = false, length = 10)
++    private ClaimStatus status = ClaimStatus.DRAFT;
++
+     protected Claim() {
+     }
+ 
+@@ -71,4 +77,16 @@ public class Claim {
+     public String getNote() {
+         return note;
+     }
++
++    public ClaimStatus getStatus() {
++        return status;
++    }
++
++    /** Move to the given status; refused when the current status does not allow it. */
++    public void changeStatus(ClaimStatus next) {
++        if (!status.canBecome(next)) {
++            throw new ClaimStatusConflictException(id, status, next);
++        }
++        this.status = next;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 5bc7a0d0..b9dd2cc0 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -55,11 +55,15 @@ public class ClaimController {
+         }
+     }
+ 
+-    /** A claim, its amount with two decimals and its date as YYYY-MM-DD. */
+-    public record ClaimView(Long id, Long personId, String amount, String date, String note) {
++    /** A status change, made by the signed-in user. */
++    public record StatusRequest(@NotBlank @Size(max = 200) String user) {
++    }
++
++    /** A claim, its amount with two decimals, its date as YYYY-MM-DD and its status. */
++    public record ClaimView(Long id, Long personId, String amount, String date, String note, String status) {
+         static ClaimView of(Claim claim) {
+             return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
+-                    claim.getDate().toString(), claim.getNote());
++                    claim.getDate().toString(), claim.getNote(), claim.getStatus().name());
+         }
+     }
+ 
+@@ -89,4 +93,25 @@ public class ClaimController {
+         return ClaimView.of(service.update(sheetId.trim(), request.user(), id, request.amountValue(),
+                 request.dateValue(), request.noteValue()));
+     }
++
++    /** Open a DRAFT claim. */
++    @PostMapping("/claims/{id}/open")
++    public ClaimView open(@PathVariable String sheetId, @PathVariable Long id,
++            @Valid @RequestBody StatusRequest request) {
++        return ClaimView.of(service.changeStatus(sheetId.trim(), request.user(), id, ClaimStatus.OPEN));
++    }
++
++    /** Settle an OPEN claim. */
++    @PostMapping("/claims/{id}/settle")
++    public ClaimView settle(@PathVariable String sheetId, @PathVariable Long id,
++            @Valid @RequestBody StatusRequest request) {
++        return ClaimView.of(service.changeStatus(sheetId.trim(), request.user(), id, ClaimStatus.SETTLED));
++    }
++
++    /** Void a DRAFT or OPEN claim. */
++    @PostMapping("/claims/{id}/void")
++    public ClaimView voidClaim(@PathVariable String sheetId, @PathVariable Long id,
++            @Valid @RequestBody StatusRequest request) {
++        return ClaimView.of(service.changeStatus(sheetId.trim(), request.user(), id, ClaimStatus.VOID));
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 7692d019..851ab47a 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -60,6 +60,25 @@ public class ClaimService {
+         return claim;
+     }
+ 
++    /** Change a claim's status; refused (writing nothing) when its current status does not allow it. */
++    @Transactional
++    public Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next) {
++        Claim claim = claims.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
++        claim.changeStatus(next);
++        claims.flush();
++        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
++        String event = switch (next) {
++            case OPEN -> "CLAIM_OPENED";
++            case SETTLED -> "CLAIM_SETTLED";
++            case VOID -> "CLAIM_VOIDED";
++            case DRAFT -> throw new IllegalStateException();
++        };
++        auditClaim(event, user, person, claim);
++        return claim;
++    }
++
+     /** Records a claim change: the person's name, the amount with two decimals and the date. */
+     private void auditClaim(String event, String user, Person person, Claim claim) {
+         audit.change(event, claim.getSheetId(), user, "person=" + person.getName(),
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java b/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java
+new file mode 100644
+index 00000000..381f1138
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java
+@@ -0,0 +1,19 @@
++package net.officefloor.hq.app.claim;
++
++/**
++ * A claim's status: it starts as DRAFT, can be opened (OPEN) and then settled (SETTLED); a DRAFT or
++ * OPEN claim can be voided (VOID). SETTLED and VOID are final. Only OPEN and SETTLED claims count.
++ */
++public enum ClaimStatus {
++    DRAFT, OPEN, SETTLED, VOID;
++
++    /** Whether a claim in this status may move to the given one. */
++    public boolean canBecome(ClaimStatus next) {
++        return switch (next) {
++            case OPEN -> this == DRAFT;
++            case SETTLED -> this == OPEN;
++            case VOID -> this == DRAFT || this == OPEN;
++            case DRAFT -> false;
++        };
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimStatusConflictException.java b/src/main/java/net/officefloor/hq/app/claim/ClaimStatusConflictException.java
+new file mode 100644
+index 00000000..1773063e
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimStatusConflictException.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.claim;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** A status change the claim's current status does not allow. */
++@ResponseStatus(HttpStatus.CONFLICT)
++public class ClaimStatusConflictException extends RuntimeException {
++
++    public ClaimStatusConflictException(Long id, ClaimStatus from, ClaimStatus to) {
++        super("Claim " + id + " cannot go from " + from + " to " + to);
++    }
++}
+diff --git a/src/main/resources/db/migration/V7__claim_status.sql b/src/main/resources/db/migration/V7__claim_status.sql
+new file mode 100644
+index 00000000..e3f553ef
+--- /dev/null
++++ b/src/main/resources/db/migration/V7__claim_status.sql
+@@ -0,0 +1,4 @@
++-- A claim's status: DRAFT when added; DRAFT -> OPEN -> SETTLED, and DRAFT or OPEN -> VOID.
++-- Only OPEN and SETTLED claims count toward the claimed and due totals.
++ALTER TABLE claim ADD COLUMN status VARCHAR(10) DEFAULT 'DRAFT' NOT NULL
++    CHECK (status IN ('DRAFT', 'OPEN', 'SETTLED', 'VOID'));
