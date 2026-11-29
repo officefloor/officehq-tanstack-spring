@@ -1,0 +1,64 @@
+{
+  "checkpoint": 171,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp171_review-sla",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has a review SLA (settings, days, not dated; SETTING_CHANGED key=review-sla\nvalue=<days>; blank means none). A REVIEW claim whose review day (the sheet's today when it went to\nREVIEW) plus the SLA days is before the sheet's today shows review-late yes; the summary counts\nsuch claims.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has a review SLA (settings, days, not dated; SETTING_CHANGED key=review-sla\nvalue=<days>; blank means none). A REVIEW claim whose review day (the sheet's today when it went to\nREVIEW) plus the SLA days is before the sheet's today shows review-late yes; the summary counts\nsuch claims.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "8611b97c79dcfb27c9e7bf1fe360d8c9d1b25db5",
+  "reset_sha": "",
+  "preagent_sha": "a0ee4e639eb9c86fcc1ceaf95b0813a88dd42a0d",
+  "prev_sha": "a0ee4e639eb9c86fcc1ceaf95b0813a88dd42a0d",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7400861999999999,
+    "input_tokens": 32,
+    "output_tokens": 7175,
+    "cache_read_tokens": 701451,
+    "cache_creation_tokens": 57021,
+    "num_turns": 17,
+    "duration_ms": 290031,
+    "duration_api_ms": 104573,
+    "model": "claude-opus-5-5",
+    "session_id": "2b85ead8-4c77-4efd-a875-784363cb3350",
+    "stop_reason": "success",
+    "result_text": "I added the review SLA, and all 4 tests in the acceptance spec pass when run with `bin/e2e`.\n\n**What it does now:**\n- There's a new \"Review SLA (days)\" setting, `review-sla`. It's a whole number of days, not dated, and blank means no SLA. Changing it writes the usual `SETTING_CHANGED ... key=review-sla value=<days>` audit line (`value=` when cleared). Anything other than blank or a whole number is refused.\n- When a claim goes to REVIEW, the app now stores its review day: the sheet's today at that moment.\n- Each claim row shows `claim-review-late`. It reads \"yes\" only when the claim is in REVIEW, an SLA is set, and review day + SLA days is before the sheet's today. Otherwise it reads \"no\".\n- The summary has a new `summary-review-late-count` with the number of such claims.\n\n**Where the changes are:**\n- **Stored data:** a new migration `V83__claim_review_on.sql` adds a `review_on` date column to claims.\n- **Server:** `ClaimService` records the review day when a claim goes to REVIEW. The claim data sent to the screen gains a `reviewOn` field, added at the end. The settings controller accepts, checks and returns the new setting.\n- **Front end:** `settings.ts` has a helper that decides whether a claim is review-late. The claim list and the summary both use it, and the settings form has the new field.\n\nTwo behaviours to be aware of:\n- Claims already in REVIEW before this change have no review day saved, so they never show as late.\n- \"Late\" is worked out in the browser from the SLA and the sheet's today. Changing the SLA or the today therefore affects existing REVIEW claims straight away, which is what the test expects.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7400861999999999,
+        "num_turns": 17,
+        "duration_ms": 290031,
+        "duration_api_ms": 104573,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp171.agent.jsonl",
+  "agent_diff_file": "cp171.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
