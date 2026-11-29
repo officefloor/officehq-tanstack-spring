@@ -1,0 +1,64 @@
+{
+  "checkpoint": 98,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp98_settle-batches",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A bulk settle that settles at least one claim (a claim that goes to PENDING counts) is a batch,\nnumbered 1, 2, ... on the sheet in the order the batches happen. Each claim settled by it shows its\nbatch number; a claim settled one at a time shows nothing. The screen shows the number of the last\nbatch beside the bulk settle button, or nothing when there has been none.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA bulk settle that settles at least one claim (a claim that goes to PENDING counts) is a batch,\nnumbered 1, 2, ... on the sheet in the order the batches happen. Each claim settled by it shows its\nbatch number; a claim settled one at a time shows nothing. The screen shows the number of the last\nbatch beside the bulk settle button, or nothing when there has been none.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "468ec25ec637cd80d74a9580fd812b3518722df8",
+  "reset_sha": "",
+  "preagent_sha": "9762bf3e1e89f4c0b3b886bb68437feaa74577b5",
+  "prev_sha": "9762bf3e1e89f4c0b3b886bb68437feaa74577b5",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 2.2481444000000006,
+    "input_tokens": 78,
+    "output_tokens": 13442,
+    "cache_read_tokens": 3577010,
+    "cache_creation_tokens": 41189,
+    "num_turns": 38,
+    "duration_ms": 776259,
+    "duration_api_ms": 228605,
+    "model": "claude-opus-5-5",
+    "session_id": "f044c8e1-3566-4879-9c37-23e6ee25a141",
+    "stop_reason": "success",
+    "result_text": "Settle batches are in, and all 4 tests in `bin/e2e` pass. One scenario only passed after I fixed three problems outside the batch feature, described below.\n\n**How batches work**\n- **Stored data:** a new migration `V53__settle_batch.sql` adds a batch counter to each sheet and a batch number to each claim. I numbered it V53 because a Java migration already uses V52.\n- **Server:** each claim in a bulk settle is settled in its own transaction, as before. The first claim that actually settles (to SETTLED or PENDING) takes the sheet's next batch number in that same transaction. So a bulk settle that settles nothing uses no number, and a refused claim writes nothing. Claims settled one at a time get no number.\n- **Screen:** each claim row shows its batch number (`claim-batch`). Beside the bulk settle button, `bulk-settle-batch` shows the last batch number, or nothing when there hasn't been one. The sheet re-reads after a bulk settle, so both update.\n\n**Other fixes scenario 2 needed**\nEach of these is a separate rule change you may want to review:\n1. **Claim editor:** it refused to edit for a user whose role is viewer but who had a steward's role delegated to them for that day. The server already allowed it. The screen now applies the same rule (`features/claims/list.slot.tsx`).\n2. **Closing periods automatically:** when a delegated user moved today past the end of their delegation, the server didn't close the periods whose grace days had run out. It was checking their role on the new day, after the delegation had ended. It now checks their role on the day being left, when they made the change (`PeriodService`, `SettingService.roleOn`, and `TodayChanged` now carries that day).\n3. **SNAPSHOT audit lines:** the test expects these to end with `for=<steward>` when written under a delegation. The code had treated them as figures-only lines that never carry `for=`. This changes the audit output for every snapshot written by a delegated user, not just in this test.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 2.2481444000000006,
+        "num_turns": 38,
+        "duration_ms": 776259,
+        "duration_api_ms": 228605,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp98.agent.jsonl",
+  "agent_diff_file": "cp98.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
