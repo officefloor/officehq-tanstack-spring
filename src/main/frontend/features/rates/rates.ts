@@ -68,7 +68,15 @@ export function dueOf(amount: bigint, pct: string): bigint {
   return r > 5000n || (r === 5000n && q % 2n === 1n) ? q + 1n : q;
 }
 
-/** The due on an amount (two decimals) at a rate, or n/a when there is no rate. */
-export function due(amount: string, pct: string | undefined): string {
-  return pct === undefined ? NA : fromHundredths(dueOf(hundredths(amount), pct));
+/** The live due on an amount (in hundredths) at a rate, but at least the sheet's floor (two
+ *  decimals; none while not known); in hundredths. */
+export function flooredDueOf(amount: bigint, pct: string, floor: string | undefined): bigint {
+  const d = dueOf(amount, pct);
+  const f = floor === undefined ? 0n : hundredths(floor);
+  return d < f ? f : d;
+}
+
+/** The live due on an amount (two decimals) at a rate, at least the floor; n/a when there is no rate. */
+export function due(amount: string, pct: string | undefined, floor: string | undefined): string {
+  return pct === undefined ? NA : fromHundredths(flooredDueOf(hundredths(amount), pct, floor));
 }

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { PersonRow } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { type Person, usePeople } from '../people/people';
-import { dueOf, fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../rates/rates';
+import { flooredDueOf, fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../rates/rates';
+import { useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheetToday } from '../session/session';
 import { type Claim, type ClaimAction, claimed, counts, figure, live, useClaimAction, useClaims } from './claims';
@@ -15,6 +16,7 @@ function ClaimRow({
   claim: c,
   rates,
   grade,
+  floor,
   editing,
   onEdit,
   onCancel,
@@ -23,6 +25,7 @@ function ClaimRow({
   claim: Claim;
   rates: Rate[] | undefined;
   grade: string | undefined;
+  floor: string | undefined;
   editing: boolean;
   onEdit: () => void;
   onCancel: () => void;
@@ -43,7 +46,7 @@ function ClaimRow({
       <td data-testid="claim-date">{c.date}</td>
       <td data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</td>
       <td>
-        Due <span data-testid="claim-due">{figure(c, rates, grade)}</span>
+        Due <span data-testid="claim-due">{figure(c, rates, grade, floor)}</span>
       </td>
       <td>
         Stated <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>
@@ -105,10 +108,11 @@ function ClaimRow({
 }
 
 /** A person's due-total, in hundredths: the sum of the figures of their counting claims — a settled
- *  claim's frozen figure, a stated claim's bound figure, else its live figure at the grade's rate in force on the claim's date, as
- *  its row shows it (rounded per claim). Undefined (n/a) when the grade has no rate on the sheet's
+ *  claim's frozen figure, a stated claim's bound figure, else its live figure at the grade's rate in force on the claim's date
+ *  (at least the sheet's floor), as its row shows it (rounded per claim); a live claim with no rate on its date adds nothing. Undefined (n/a) when the grade has no rate on the sheet's
  *  today (`pct`) and no settled or stated claim keeps a figure. */
-function personDue(mine: Claim[], pct: string | undefined, rates: Rate[] | undefined, grade: string | undefined): bigint | undefined {
+function personDue(mine: Claim[], pct: string | undefined, rates: Rate[] | undefined, grade: string | undefined,
+  floor: string | undefined): bigint | undefined {
   let sum = 0n;
   let any = pct !== undefined;
   for (const c of mine.filter(counts)) {
@@ -117,7 +121,8 @@ function personDue(mine: Claim[], pct: string | undefined, rates: Rate[] | undef
       sum += hundredths(fixed);
       any = true;
     } else if (pct !== undefined && !c.stated) {
-      sum += dueOf(hundredths(c.amount), rateOf(rates, grade, c.date) ?? '0');
+      const rate = rateOf(rates, grade, c.date);
+      if (rate !== undefined) sum += flooredDueOf(hundredths(c.amount), rate, floor);
     }
   }
   return any ? sum : undefined;
@@ -129,6 +134,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const [editingId, setEditing] = useState<number | undefined>();
   const people = usePeople(sheet);
   const rates = useRates(sheet);
+  const floor = useSettings(sheet).data?.floor;
   const mine = claims.data?.filter((c) => c.personId === personId) ?? [];
   // what counts toward the person's figures: a held person's OPEN claims do not
   const counted = live(mine, people.data);
@@ -144,7 +150,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         Claimed <span data-testid="person-claimed">{total}</span>
       </td>
       <td>
-        Due <span data-testid="person-due-total">{dueText(personDue(counted, pct, rates.data, grade))}</span>
+        Due <span data-testid="person-due-total">{dueText(personDue(counted, pct, rates.data, grade, floor))}</span>
       </td>
       <td>
         {/* keyed so opening an editor (or closing it) re-fills the form from that claim */}
@@ -164,6 +170,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                 claim={c}
                 rates={rates.data}
                 grade={grade}
+                floor={floor}
                 editing={editing?.id === c.id}
                 onEdit={() => setEditing(c.id)}
                 onCancel={() => setEditing(undefined)}
@@ -182,10 +189,10 @@ function dueText(n: bigint | undefined): string {
 }
 
 /** The sheet's due-total: each person's due-total added up, skipping anyone whose due-total is n/a. */
-function dueTotal(claims: Claim[], people: Person[], rates: Rate[] | undefined, today: string): string {
+function dueTotal(claims: Claim[], people: Person[], rates: Rate[] | undefined, today: string, floor: string): string {
   let sum = 0n;
   for (const p of people) {
-    sum += personDue(live(claims, people).filter((c) => c.personId === p.id), rateOf(rates, p.grade, today), rates, p.grade) ?? 0n;
+    sum += personDue(live(claims, people).filter((c) => c.personId === p.id), rateOf(rates, p.grade, today), rates, p.grade, floor) ?? 0n;
   }
   return fromHundredths(sum);
 }
@@ -196,13 +203,14 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
   const people = usePeople(sheet);
   const rates = useRates(sheet);
   const today = useSheetToday();
-  const loaded = claims.data && people.data && rates.data && today;
+  const settings = useSettings(sheet);
+  const loaded = claims.data && people.data && rates.data && today && settings.data;
   return (
     <section data-testid="rollup">
       Claimed total <strong data-testid="rollup-claimed-total">{claimed(live(claims.data ?? [], people.data))}</strong>{' '}
       Due total{' '}
       <strong data-testid="rollup-due-total">
-        {loaded ? dueTotal(claims.data!, people.data!, rates.data, today) : ''}
+        {loaded ? dueTotal(claims.data!, people.data!, rates.data, today, settings.data!.floor) : ''}
       </strong>
       {claims.isError && <p data-testid="claims-error">Could not load the claims.</p>}
     </section>

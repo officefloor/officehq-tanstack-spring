@@ -28,20 +28,28 @@ public class AccessController {
         }
     }
 
-    /** The sheet's settings as entered: the clerk limit, a number 0.00 or more with up to two
-     *  decimals, or blank for no limit. */
+    /** The settings to save, as entered; a setting left out (null) is left as it is. The clerk limit is
+     *  a number 0.00 or more with up to two decimals, or blank for no limit; the floor a number 0.00
+     *  or more with up to two decimals. */
     public record SettingsRequest(@NotBlank @Size(max = 200) String user,
-            @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String clerkLimit) {
+            @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String clerkLimit,
+            @Pattern(regexp = "\\s*\\d{1,15}(\\.\\d{1,2})?\\s*") String floor) {
 
         BigDecimal clerkLimitValue() {
             return clerkLimit == null || clerkLimit.isBlank() ? null : new BigDecimal(clerkLimit.trim()).setScale(2);
         }
+
+        BigDecimal floorValue() {
+            return floor == null ? null : new BigDecimal(floor.trim()).setScale(2);
+        }
     }
 
-    /** The sheet's settings: the clerk limit with two decimals, null for no limit. */
-    public record SettingsView(String clerkLimit) {
-        static SettingsView of(BigDecimal clerkLimit) {
-            return new SettingsView(clerkLimit == null ? null : clerkLimit.setScale(2).toPlainString());
+    /** The sheet's settings: the clerk limit with two decimals (null for no limit) and the floor with
+     *  two decimals. */
+    public record SettingsView(String clerkLimit, String floor) {
+        static SettingsView of(BigDecimal clerkLimit, BigDecimal floor) {
+            return new SettingsView(clerkLimit == null ? null : clerkLimit.setScale(2).toPlainString(),
+                    floor.setScale(2).toPlainString());
         }
     }
 
@@ -63,11 +71,15 @@ public class AccessController {
 
     @GetMapping("/settings")
     public SettingsView settings(@PathVariable String sheetId) {
-        return SettingsView.of(service.clerkLimit(sheetId.trim()));
+        String id = sheetId.trim();
+        return SettingsView.of(service.clerkLimit(id), service.floor(id));
     }
 
     @PutMapping("/settings")
     public SettingsView saveSettings(@PathVariable String sheetId, @Valid @RequestBody SettingsRequest request) {
-        return SettingsView.of(service.setClerkLimit(sheetId.trim(), request.user(), request.clerkLimitValue()));
+        String id = sheetId.trim();
+        service.saveSettings(id, request.user(), request.clerkLimit() != null, request.clerkLimitValue(),
+                request.floorValue());
+        return settings(id);
     }
 }

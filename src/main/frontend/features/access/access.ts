@@ -7,8 +7,14 @@ import { useCurrentUser } from '../session/session';
  *  is within the clerk limit; a steward settles anything. */
 export const ROLES = ['clerk', 'steward'] as const;
 export type RoleAssignment = { user: string; role: string };
-/** The sheet's settings: the clerk limit with two decimals, null for no limit. */
-export type Settings = { clerkLimit: string | null };
+/** The sheet's settings: the clerk limit with two decimals (null for no limit), and the floor with
+ *  two decimals: the least a claim's live due may be. */
+export type Settings = { clerkLimit: string | null; floor: string };
+/** The settings to save: a setting left out is left as it is. */
+export type SettingsFields = { clerkLimit?: string; floor?: string };
+
+/** A floor as entered: a number 0.00 or more with up to two decimals. */
+export const FLOOR = /^\d{1,15}(\.\d{1,2})?$/;
 
 /** A clerk limit as entered: a number 0.00 or more with up to two decimals, or blank for none. */
 export const LIMIT = /^(\d{1,15}(\.\d{1,2})?)?$/;
@@ -47,7 +53,7 @@ export function useSaveSettings(sheet: string) {
   const [user] = useCurrentUser();
   const client = useQueryClient();
   return useSubmitMutation({
-    mutationFn: (s: { clerkLimit: string }) => putJson<Settings>(`${sheetPath(sheet)}/settings`, { user, ...s }),
+    mutationFn: (s: SettingsFields) => putJson<Settings>(`${sheetPath(sheet)}/settings`, { user, ...s }),
     onSuccess: (saved) => {
       client.setQueryData(['settings', sheet], saved);
       return client.invalidateQueries({ queryKey: ['settings', sheet] });

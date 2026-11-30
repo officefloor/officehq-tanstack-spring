@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { LIMIT, ROLES, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+import { FLOOR, LIMIT, ROLES, type SettingsFields, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
 
 /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
 function Roles({ sheet }: { sheet: string }) {
@@ -71,12 +71,20 @@ function Roles({ sheet }: { sheet: string }) {
   );
 }
 
-/** The sheet's settings: the clerk limit in force, and the form to change it. */
+/** The sheet's settings: the clerk limit and the floor in force, and the form to change them. Each
+ *  field shows the value in force until typed into; only the settings typed into (null: not) since
+ *  the last save are saved, so saving one leaves the other as it is. */
 function Settings({ sheet }: { sheet: string }) {
   const settings = useSettings(sheet);
   const save = useSaveSettings(sheet);
-  const [limit, setLimit] = useState('');
-  const [invalid, setInvalid] = useState(false);
+  const [limit, setLimit] = useState<string | null>(null);
+  const [floor, setFloor] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState<string | null>(null);
+  const typed = (set: (v: string) => void) => (e: { currentTarget: HTMLInputElement }) => {
+    set(e.currentTarget.value);
+    setInvalid(null);
+    save.reset();
+  };
   return (
     <section data-testid="settings">
       <h2>Settings</h2>
@@ -84,14 +92,31 @@ function Settings({ sheet }: { sheet: string }) {
         data-testid="settings-form"
         onSubmit={(e) => {
           e.preventDefault();
-          setInvalid(false);
+          setInvalid(null);
           save.reset();
-          const value = limit.trim();
-          if (!LIMIT.test(value)) {
-            setInvalid(true);
-            return;
+          const fields: SettingsFields = {};
+          if (limit !== null) {
+            const value = limit.trim();
+            if (!LIMIT.test(value)) {
+              setInvalid('A clerk limit is a number of 0.00 or more, with up to two decimals, or blank for no limit.');
+              return;
+            }
+            fields.clerkLimit = value;
           }
-          save.mutate({ clerkLimit: value });
+          if (floor !== null) {
+            const value = floor.trim();
+            if (!FLOOR.test(value)) {
+              setInvalid('A floor is a number of 0.00 or more, with up to two decimals.');
+              return;
+            }
+            fields.floor = value;
+          }
+          save.mutate(fields, {
+            onSuccess: () => {
+              setLimit(null);
+              setFloor(null);
+            },
+          });
         }}
       >
         <label>
@@ -100,22 +125,32 @@ function Settings({ sheet }: { sheet: string }) {
             data-testid="setting-clerk-limit"
             placeholder="0.00 (blank: no limit)"
             size={10}
-            value={limit}
-            onChange={(e) => {
-              setLimit(e.target.value);
-              setInvalid(false);
-              save.reset();
-            }}
+            value={limit ?? settings.data?.clerkLimit ?? ''}
+            // onInput as well: typing the value already shown still counts as setting it
+            onInput={typed(setLimit)}
+            onChange={typed(setLimit)}
           />
         </label>{' '}
         In force <span data-testid="setting-clerk-limit-current">{settings.data?.clerkLimit ?? ''}</span>{' '}
+        <label>
+          Floor{' '}
+          <input
+            data-testid="setting-floor"
+            placeholder="0.00"
+            size={10}
+            value={floor ?? settings.data?.floor ?? ''}
+            onInput={typed(setFloor)}
+            onChange={typed(setFloor)}
+          />
+        </label>{' '}
+        In force <span data-testid="setting-floor-current">{settings.data?.floor ?? ''}</span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
-        {(invalid || save.isError || settings.isError) && (
+        {(invalid !== null || save.isError || settings.isError) && (
           <p data-testid="settings-error">
-            {invalid
-              ? 'A clerk limit is a number of 0.00 or more, with up to two decimals, or blank for no limit.'
+            {invalid !== null
+              ? invalid
               : settings.isError
               ? 'Could not load the settings.'
               : 'Could not save the settings.'}

@@ -3,6 +3,7 @@ package net.officefloor.hq.app.access;
 import java.math.BigDecimal;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetNotFoundException;
 import net.officefloor.hq.app.sheet.SheetRepository;
@@ -16,8 +17,10 @@ public class AccessService {
     private final RoleRepository roles;
     private final SheetRepository sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
-    public AccessService(RoleRepository roles, SheetRepository sheets, Audit audit) {
+    public AccessService(RoleRepository roles, SheetRepository sheets, Audit audit, RollupService rollup) {
+        this.rollup = rollup;
         this.roles = roles;
         this.sheets = sheets;
         this.audit = audit;
@@ -72,6 +75,37 @@ public class AccessService {
         audit.change("SETTING_CHANGED", sheetId, by, "key=clerk-limit",
                 "value=" + (limit == null ? "" : limit.toPlainString()));
         return limit;
+    }
+
+    /** Save the settings given: the clerk limit when `setLimit` (null: no limit), then the floor when
+     *  not null. Each is recorded as saved. */
+    @Transactional
+    public void saveSettings(String sheetId, String by, boolean setLimit, BigDecimal limit, BigDecimal floor) {
+        sheet(sheetId);
+        if (setLimit) {
+            setClerkLimit(sheetId, by, limit);
+        }
+        if (floor != null) {
+            setFloor(sheetId, by, floor);
+        }
+    }
+
+    /** The sheet's floor: the least a claim's live due may be. */
+    @Transactional(readOnly = true)
+    public BigDecimal floor(String sheetId) {
+        return sheet(sheetId).getFloor();
+    }
+
+    /** Change the sheet's floor; every live due (and so every live total) follows it. */
+    @Transactional
+    public BigDecimal setFloor(String sheetId, String by, BigDecimal floor) {
+        Sheet sheet = sheet(sheetId);
+        RollupService.Snapshot before = rollup.capture(sheetId);
+        sheet.setFloor(floor);
+        sheets.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=floor", "value=" + floor.setScale(2).toPlainString());
+        rollup.record(sheetId, by, before);
+        return floor;
     }
 
     /** Refuses a settle by a clerk of a claim due above the clerk limit; a due of n/a (null) is within

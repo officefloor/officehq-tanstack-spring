@@ -86,9 +86,10 @@ export function claimed(claims: Claim[]): string {
 }
 
 /** The figure a claim shows: fixed once settled, bound when stated by its person's last statement
- *  (n/a when it was n/a then), else live at the grade's rate in force on its date. */
-export function figure(c: Claim, rates: Rate[] | undefined, grade: string | undefined): string {
+ *  (n/a when it was n/a then), else live at the grade's rate in force on its date, but at least the
+ *  sheet's floor. */
+export function figure(c: Claim, rates: Rate[] | undefined, grade: string | undefined, floor: string | undefined): string {
   if (c.settledDue !== null) return c.settledDue;
   if (c.stated) return c.statedDue ?? NA;
-  return due(c.amount, rateOf(rates, grade, c.date));
+  return due(c.amount, rateOf(rates, grade, c.date), floor);
 }

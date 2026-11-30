@@ -136,11 +136,14 @@ public class RollupService {
         return person == null || !person.isHeld() || claim.getStatus() != ClaimStatus.OPEN;
     }
 
-    /** The claim's live figure: its amount at the grade's rate in force on its date; null (n/a) when none. */
+    /** The claim's live figure: its amount at the grade's rate in force on its date, but at least the
+     *  sheet's floor; null (n/a) when no rate is in force then. */
     public BigDecimal liveDue(String sheetId, String grade, Claim claim) {
+        BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor)
+                .orElseThrow(() -> new SheetNotFoundException(sheetId));
         return rates.findInForce(sheetId, grade, claim.getDate())
                 .map(rate -> claim.getAmount().multiply(rate.getPct()).movePointLeft(2)
-                        .setScale(2, RoundingMode.HALF_EVEN))
+                        .setScale(2, RoundingMode.HALF_EVEN).max(floor).setScale(2))
                 .orElse(null);
     }
 

@@ -1,17 +1,18 @@
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { type Claim, counts, figure, live, useClaims } from '../claims/claims';
 import { type Person, usePeople } from '../people/people';
+import { useSettings } from '../access/access';
 import { fromHundredths, hundredths, NA, type Rate, useRates } from '../rates/rates';
 import { type Period, useClosePeriod, usePeriods } from './periods';
 import { PeriodForm } from './PeriodForm';
 
 /** A period's due-total: the figures (as their rows show them) of the counting claims whose date
  *  falls in it, added up; a claim whose figure is n/a adds nothing. */
-function periodDue(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined): string {
+function periodDue(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string): string {
   let sum = 0n;
   for (const c of live(claims, people)) {
     if (!counts(c) || c.date < period.from || c.date > period.to) continue;
-    const shown = figure(c, rates, people.find((p) => p.id === c.personId)?.grade);
+    const shown = figure(c, rates, people.find((p) => p.id === c.personId)?.grade, floor);
     if (shown !== NA) sum += hundredths(shown);
   }
   return fromHundredths(sum);
@@ -55,7 +56,8 @@ function Periods({ sheet }: { sheet: string }) {
   const claims = useClaims(sheet);
   const people = usePeople(sheet);
   const rates = useRates(sheet);
-  const loaded = claims.data && people.data && rates.data;
+  const settings = useSettings(sheet);
+  const loaded = claims.data && people.data && rates.data && settings.data;
   return (
     <section data-testid="periods">
       <h2>Periods</h2>
@@ -68,7 +70,7 @@ function Periods({ sheet }: { sheet: string }) {
               key={p.id}
               sheet={sheet}
               period={p}
-              due={loaded ? periodDue(p, claims.data!, people.data!, rates.data) : ''}
+              due={loaded ? periodDue(p, claims.data!, people.data!, rates.data, settings.data!.floor) : ''}
             />
           ))}
         </tbody>
