@@ -3,7 +3,9 @@ package net.officefloor.hq.app.claim;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.access.Role;
@@ -26,9 +28,12 @@ public class ClaimService {
     private final PeriodService periods;
     private final Audit audit;
     private final AccessService access;
+    private final ClaimLogRepository log;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RollupService rollup,
-            SheetService sheets, PeriodService periods, Audit audit, AccessService access) {
+            SheetService sheets, PeriodService periods, Audit audit, AccessService access,
+            ClaimLogRepository log) {
+        this.log = log;
         this.access = access;
         this.periods = periods;
         this.claims = claims;
@@ -70,6 +75,7 @@ public class ClaimService {
         Claim claim = claims.saveAndFlush(
                 new Claim(sheetId, personId, amount, on, note, corrects, claims.nextListOrder(), dueBy));
         auditClaim("CLAIM_ADDED", user, person, claim);
+        logStatus(user, person, claim);
         rollup.record(sheetId, user, before);
         return claim;
     }
@@ -149,6 +155,7 @@ public class ClaimService {
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalStateException();
         };
+        logStatus(user, person, claim);
         if (to == ClaimStatus.SETTLED) {
             auditClaim(event, user, person, claim, number, "due=" + text(claim.getSettledDue()));
         } else {
@@ -175,6 +182,7 @@ public class ClaimService {
         claim.changeStatus(ClaimStatus.SETTLED);
         claim.setSettledDue(dueNow);
         claims.flush();
+        logStatus(user, person, claim);
         auditClaim("CLAIM_APPROVED", user, person, claim, claim.getNumber(), "due=" + text(dueNow));
         rollup.record(sheetId, user, before);
         return claim;
@@ -195,6 +203,7 @@ public class ClaimService {
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         claim.changeStatus(ClaimStatus.OPEN);
         claims.flush();
+        logStatus(user, person, claim);
         auditClaim("CLAIM_REJECTED", user, person, claim, claim.getNumber(), "reason=" + reason.trim());
         rollup.record(sheetId, user, before);
         return claim;
@@ -226,6 +235,30 @@ public class ClaimService {
                 "from=" + from.getName(), "to=" + to.getName());
         rollup.record(sheetId, user, before);
         return claim;
+    }
+
+    /** The sheet's claim status logs: each claim's lines, oldest first. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<String>> logs(String sheetId) {
+        Map<Long, List<String>> byClaim = new HashMap<>();
+        for (ClaimLogEntry entry : log.findBySheetIdOrderByIdAsc(sheetId)) {
+            byClaim.computeIfAbsent(entry.getClaimId(), k -> new ArrayList<>()).add(entry.text());
+        }
+        return byClaim;
+    }
+
+    /** One claim's status log lines, oldest first. */
+    @Transactional(readOnly = true)
+    public List<String> log(String sheetId, Long claimId) {
+        return log.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId).stream().map(ClaimLogEntry::text).toList();
+    }
+
+    /** Log the status the claim now has: by the user, on the sheet's today, with its due as computed now. */
+    private void logStatus(String user, Person person, Claim claim) {
+        String sheetId = claim.getSheetId();
+        BigDecimal due = rollup.due(sheetId, person, claim);
+        log.save(new ClaimLogEntry(sheetId, claim.getId(), claim.getStatus(), user.trim(),
+                sheets.today(sheetId), due == null ? "n/a" : due.setScale(2).toPlainString()));
     }
 
     /** The PENDING claim; refused when it is in any other status or dated in a closed period. */

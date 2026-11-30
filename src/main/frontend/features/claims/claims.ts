@@ -29,7 +29,10 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   roundsBy: string;
   /** The date the claim is due by (YYYY-MM-DD): fixed when it was created, from the terms of its
    *  person's grade in force on its date; it does not follow later changes to the terms or its date. */
-  dueBy: string };
+  dueBy: string;
+  /** The claim's status log, oldest first: one line per status it has had, as
+   *  "<STATUS> by <user> on <date> due=<due>" (the sheet's today then, and its due as computed then). */
+  log: string[] };
 export type ClaimFields = { amount: string; date: string; note: string; corrects?: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */

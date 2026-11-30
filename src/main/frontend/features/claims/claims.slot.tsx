@@ -108,6 +108,14 @@ function ClaimRow({
         Opened by <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>
       </td>
       <td>
+        Log
+        <ol data-testid="claim-log">
+          {(c.log ?? []).map((line, i) => (
+            <li key={i} data-testid="claim-log-line">{line}</li>
+          ))}
+        </ol>
+      </td>
+      <td>
         {editing ? (
           <button type="button" data-testid="claim-cancel" onClick={() => { clearErrors(); onCancel(); }}>
             Cancel
