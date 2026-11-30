@@ -4,7 +4,7 @@ import { getJson, postJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 
 /** A person's statements: how many were taken, and the last one's due-total (two decimals; null
- *  when it was n/a) and date (the sheet's today when it was taken). */
+ *  when it was n/a) and date (the date it was taken as of, else the sheet's today when it was taken). */
 export type StatementSummary = { personId: number; count: number; lastDueTotal: string | null; lastDate: string };
 
 const sheetPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}`;
@@ -17,12 +17,14 @@ export function useStatements(sheet: string) {
   });
 }
 
-/** Take a statement for the person: it binds their counting claims, so the claims are re-read too. */
+/** Take a statement for the person, as of a date (YYYY-MM-DD) or now (null): it binds their counting
+ *  claims, so the claims are re-read too. */
 export function useTakeStatement(sheet: string, personId: number) {
   const [user] = useCurrentUser();
   const client = useQueryClient();
   return useSubmitMutation({
-    mutationFn: () => postJson<unknown>(`${sheetPath(sheet)}/people/${personId}/statements`, { user }),
+    mutationFn: (asOf: string | null) =>
+      postJson<unknown>(`${sheetPath(sheet)}/people/${personId}/statements`, { user, asOf }),
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: ['statements', sheet] }),

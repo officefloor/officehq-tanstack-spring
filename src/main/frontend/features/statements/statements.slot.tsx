@@ -1,14 +1,19 @@
+import { useState } from 'react';
 import { PersonRow } from '../../slots/defs/personRow';
 import { useRowAction } from '../people/rowAction';
 import { NA } from '../rates/rates';
+import { DATE } from '../claims/claims';
 import { useCancelStatement, useStatements, useTakeStatement } from './statements';
 
-/** A person's statements: the buttons that take one and cancel the last, how many were taken, and the last one's due-total and date. */
+/** A person's statements: the date to take one as of (blank: now), the buttons that take one and cancel the last, how many were taken, and the last one's due-total and date. */
 function PersonStatements({ sheet, personId }: { sheet: string; personId: number }) {
   const statements = useStatements(sheet);
   const take = useTakeStatement(sheet, personId);
   const cancel = useCancelStatement(sheet, personId);
+  const [asOf, setAsOf] = useState('');
+  const [invalid, setInvalid] = useState(false);
   const acted = useRowAction(personId, () => {
+    setInvalid(false);
     take.reset();
     cancel.reset();
   });
@@ -18,13 +23,29 @@ function PersonStatements({ sheet, personId }: { sheet: string; personId: number
       Statements <span data-testid="person-statement-count">{statements.data ? (mine?.count ?? 0) : ''}</span>{' '}
       Last <span data-testid="person-stated-total">{mine ? (mine.lastDueTotal ?? NA) : ''}</span>{' '}
       on <span data-testid="person-statement-date">{mine?.lastDate ?? ''}</span>{' '}
+      <input
+        data-testid="person-statement-asof"
+        placeholder="YYYY-MM-DD (now)"
+        size={12}
+        value={asOf}
+        onChange={(e) => {
+          setAsOf(e.target.value);
+          setInvalid(false);
+          take.reset();
+        }}
+      />{' '}
       <button
         type="button"
         data-testid="person-statement"
         disabled={take.isPending}
         onClick={() => {
           acted();
-          take.mutate();
+          const d = asOf.trim();
+          if (d !== '' && !DATE.test(d)) {
+            setInvalid(true);
+            return;
+          }
+          take.mutate(d === '' ? null : d, { onSuccess: () => setAsOf('') });
         }}
       >
         Statement
@@ -40,9 +61,13 @@ function PersonStatements({ sheet, personId }: { sheet: string; personId: number
       >
         Cancel statement
       </button>
-      {(take.isError || cancel.isError) && (
+      {(invalid || take.isError || cancel.isError) && (
         <p data-testid="person-error">
-          {take.isError ? 'Could not take the statement.' : 'Could not cancel the statement.'}
+          {invalid
+            ? 'A statement date is YYYY-MM-DD.'
+            : take.isError
+              ? 'Could not take the statement.'
+              : 'Could not cancel the statement.'}
         </p>
       )}
     </td>

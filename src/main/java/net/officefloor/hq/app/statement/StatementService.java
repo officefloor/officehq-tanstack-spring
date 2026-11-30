@@ -5,6 +5,8 @@ import net.officefloor.hq.app.access.Delegations;
 import net.officefloor.hq.app.access.ViewerGuard;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +14,7 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.history.SheetAsOf;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
@@ -37,10 +40,12 @@ public class StatementService {
 
     private final ViewerGuard viewers;
     private final Delegations delegations;
+    private final SheetAsOf sheetAsOf;
 
     public StatementService(StatementRepository statements, ClaimRepository claims, ClaimService claimService,
             PersonRepository people, RollupService rollup, SheetService sheets, Audit audit, ViewerGuard viewers,
-            Delegations delegations) {
+            Delegations delegations, SheetAsOf sheetAsOf) {
+        this.sheetAsOf = sheetAsOf;
         this.viewers = viewers;
         this.delegations = delegations;
         this.statements = statements;
@@ -64,26 +69,42 @@ public class StatementService {
         return List.copyOf(byPerson.values());
     }
 
+    /** What a statement takes: the person's due-total (null when n/a) and the figure (null when n/a) of each
+     *  claim of theirs that counts, by claim id. */
+    private record Taken(BigDecimal dueTotal, Map<Long, BigDecimal> figures) {
+    }
+
     /**
      * Take a statement for the person: record their due-total now, bind each of their counting claims
      * (all but the OPEN and PENDING ones dated within a hold of the person, and not already bound) to its figure now (the rate figure, before late charge and floor; a settled one its frozen due), and release the rest (live again).
+     * Given a date (on or before the sheet's today), the statement is taken as of the end of that date: the
+     * due-total, the claims that count and their figures are as every change made while the sheet's today
+     * was on or before it left them, with that date standing in for the sheet's today; refused when the date
+     * is after the sheet's today or the person was not on the sheet then.
      */
     @Transactional
-    public Statement take(String sheetId, String user, Long personId) {
+    public Statement take(String sheetId, String user, Long personId, LocalDate asOf) {
         viewers.requireEditor(sheetId, user);
         LocalDate today = sheets.today(sheetId);
+        if (asOf != null && asOf.isAfter(today)) {
+            throw new InvalidStatementDateException("A statement date is not after the sheet's today " + today);
+        }
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
-        List<Claim> mine = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId);
+        // worked out before this transaction writes anything (the sheet as of the date is rebuilt in a
+        // transaction of its own, then thrown away)
+        Taken taken = asOf == null ? taken(sheetId, personId) : sheetAsOf.atEndOf(sheetId, asOf, then -> {
+            if (!then.hadPerson(personId)) {
+                throw new InvalidStatementDateException(person.getName() + " was not on the sheet on " + asOf);
+            }
+            return taken(sheetId, personId);
+        });
 
         RollupService.Snapshot before = rollup.capture(sheetId);
-        // OPEN claims dated within a hold (and not bound) do not count, so the statement neither totals nor binds them
-        List<Claim> live = mine.stream().filter(c -> RollupService.countsLive(person, c, today)).toList();
-        BigDecimal dueTotal = rollup.dueTotal(sheetId, person, today, live);
         int counted = 0;
-        for (Claim claim : mine) {
-            if (claim.getStatus().counts() && RollupService.countsLive(person, claim, today)) {
-                claim.bind(claimService.figure(sheetId, person, claim));
+        for (Claim claim : claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId)) {
+            if (taken.figures().containsKey(claim.getId())) {
+                claim.bind(taken.figures().get(claim.getId()));
                 counted++;
             } else {
                 claim.unbind();
@@ -91,11 +112,35 @@ public class StatementService {
         }
         claims.flush();
         String by = user.trim();
-        Statement statement = statements.saveAndFlush(new Statement(sheetId, personId, dueTotal, counted, today, by));
-        audit.change("STATEMENT", sheetId, user, "name=" + person.getName(),
-                "due-total=" + (dueTotal == null ? "n/a" : dueTotal.toPlainString()), "claims=" + counted);
+        BigDecimal dueTotal = taken.dueTotal();
+        Statement statement = statements.saveAndFlush(
+                new Statement(sheetId, personId, dueTotal, counted, today, by, asOf));
+        List<String> fields = new ArrayList<>(List.of("name=" + person.getName(),
+                "due-total=" + (dueTotal == null ? "n/a" : dueTotal.toPlainString()), "claims=" + counted));
+        if (asOf != null) {
+            fields.add("asof=" + asOf);
+        }
+        audit.change("STATEMENT", sheetId, user, fields.toArray(String[]::new));
         rollup.record(sheetId, user, before);
         return statement;
+    }
+
+    /** The person's due-total and counting claims' figures on the sheet as the transaction sees it. */
+    private Taken taken(String sheetId, Long personId) {
+        LocalDate today = sheets.today(sheetId);
+        Person person = people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
+        List<Claim> mine = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId);
+        // OPEN claims dated within a hold (and not bound) do not count, so the statement neither totals nor binds them
+        List<Claim> live = mine.stream().filter(c -> RollupService.countsLive(person, c, today)).toList();
+        BigDecimal dueTotal = rollup.dueTotal(sheetId, person, today, live);
+        Map<Long, BigDecimal> figures = new HashMap<>();
+        for (Claim claim : live) {
+            if (claim.getStatus().counts()) {
+                figures.put(claim.getId(), claimService.figure(sheetId, person, claim));
+            }
+        }
+        return new Taken(dueTotal, figures);
     }
 
     /**
