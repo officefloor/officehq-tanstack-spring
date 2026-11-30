@@ -80,7 +80,7 @@ function Periods({ sheet }: { sheet: string }) {
               sheet={sheet}
               period={p}
               due={loaded ? periodDue(p, claims.data!, people.data!, rates.data, settings.data!.floor,
-                { terms: settings.data!.terms, today, pct: settings.data!.latePct }) : ''}
+                { terms: settings.data!.terms, today, pct: settings.data!.latePct, policy: settings.data!.policyDate }) : ''}
             />
           ))}
         </tbody>

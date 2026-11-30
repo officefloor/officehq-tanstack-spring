@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -69,17 +70,24 @@ public class ClaimController {
     /** A claim, its amount with two decimals, its date as YYYY-MM-DD, its status, its number (null when none)
      *  its due fixed when settled (null when not fixed: the due is live), who opened it (null while a draft),
      *  whether the person's last statement bound it and the figure bound then (null when not bound or n/a),
-     *  and the number of the settled claim it corrects (null when not a correction). */
+     *  the number of the settled claim it corrects (null when not a correction), and the date its live
+     *  figures round by (its own, or for a correction the date of the claim it corrects). */
     public record ClaimView(Long id, Long personId, String amount, String date, String note, String status,
-            Long number, String settledDue, String openedBy, boolean stated, String statedDue, Long corrects) {
+            Long number, String settledDue, String openedBy, boolean stated, String statedDue, Long corrects,
+            String roundsBy) {
         public static ClaimView of(Claim claim) {
+            return of(claim, List.of());
+        }
+
+        /** The claim's view, finding the claim a correction corrects among `others`. */
+        public static ClaimView of(Claim claim, List<Claim> others) {
             return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
                     claim.getDate().toString(), claim.getNote(), claim.getStatus().name(),
                     claim.getNumber(),
                     claim.getSettledDue() == null ? null : claim.getSettledDue().setScale(2).toPlainString(),
                     claim.getOpenedBy(), claim.isStated(),
                     claim.getStatedDue() == null ? null : claim.getStatedDue().setScale(2).toPlainString(),
-                    claim.getCorrects());
+                    claim.getCorrects(), RollupService.roundingDate(claim, others).toString());
         }
     }
 
@@ -92,7 +100,8 @@ public class ClaimController {
     /** The sheet's claims, newest first. */
     @GetMapping("/claims")
     public List<ClaimView> list(@PathVariable String sheetId) {
-        return service.list(sheetId.trim()).stream().map(ClaimView::of).toList();
+        List<Claim> all = service.list(sheetId.trim());
+        return all.stream().map(c -> ClaimView.of(c, all)).toList();
     }
 
     @PostMapping("/people/{personId}/claims")

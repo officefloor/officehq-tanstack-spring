@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.access;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
@@ -78,10 +79,11 @@ public class AccessService {
     }
 
     /** Save the settings given: the clerk limit when `setLimit` (null: no limit), then the floor when
-     *  not null, then the terms when not null, then the late percent when not null. Each is recorded as saved. */
+     *  not null, then the terms when not null, then the late percent when not null, then the policy
+     *  date when `setPolicyDate` (null: blank). Each is recorded as saved. */
     @Transactional
     public void saveSettings(String sheetId, String by, boolean setLimit, BigDecimal limit, BigDecimal floor,
-            Integer terms, BigDecimal latePct) {
+            Integer terms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate) {
         sheet(sheetId);
         if (setLimit) {
             setClerkLimit(sheetId, by, limit);
@@ -95,6 +97,28 @@ public class AccessService {
         if (latePct != null) {
             setLatePct(sheetId, by, latePct);
         }
+        if (setPolicyDate) {
+            setPolicyDate(sheetId, by, policyDate);
+        }
+    }
+
+    /** The sheet's policy date as set; null when blank (the sheet's today is then in force). */
+    @Transactional(readOnly = true)
+    public LocalDate policyDate(String sheetId) {
+        return sheet(sheetId).getPolicyDate();
+    }
+
+    /** Change the sheet's policy date (null: blank); every live figure's rounding follows it. */
+    @Transactional
+    public LocalDate setPolicyDate(String sheetId, String by, LocalDate policyDate) {
+        Sheet sheet = sheet(sheetId);
+        RollupService.Snapshot before = rollup.capture(sheetId);
+        sheet.setPolicyDate(policyDate);
+        sheets.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=policy-date",
+                "value=" + (policyDate == null ? "" : policyDate.toString()));
+        rollup.record(sheetId, by, before);
+        return policyDate;
     }
 
     /** The sheet's late percent: what an overdue claim's due gains per full 30 days overdue. */

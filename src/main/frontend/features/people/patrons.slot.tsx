@@ -22,7 +22,7 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
   const person = all.find((p) => p.id === personId);
   const patrons = all.filter((p) => person?.patrons.includes(p.id));
   const names = patrons.map((p) => p.name).sort((a, b) => a.localeCompare(b)).join(', ');
-  const lateOn: Late = { terms: settings?.terms, today, pct: settings?.latePct };
+  const lateOn: Late = { terms: settings?.terms, today, pct: settings?.latePct, policy: settings?.policyDate };
   const counted = live(claims.data ?? [], people.data);
   let backing = 0n;
   for (const p of patrons) {

@@ -23,7 +23,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The figure the last statement bound (two decimals); null when not stated or when it was n/a. */
   statedDue: string | null;
   /** The number of the SETTLED claim of the same person this correction corrects; null when not a correction. */
-  corrects: number | null };
+  corrects: number | null;
+  /** The date the claim's live figures round by: its own, or for a correction the date of the claim it corrects. */
+  roundsBy: string };
 export type ClaimFields = { amount: string; date: string; note: string; corrects?: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */
@@ -92,16 +94,25 @@ export function claimed(claims: Claim[]): string {
 
 /** What a late charge needs: the sheet's terms, its today and its late percent (each undefined or
  *  '' while not known: no charge). */
-export type Late = { terms: string | undefined; today: string; pct: string | undefined };
+export type Late = { terms: string | undefined; today: string; pct: string | undefined;
+  /** The sheet's policy date as set ('' or undefined when blank: the sheet's today is in force). */
+  policy?: string };
+
+/** Whether a claim's live figures round half up: it rounds by a date before the policy date in force
+ *  (the sheet's today when the policy date is blank); else half to even. */
+export function roundsHalfUp(c: Claim, late: Late): boolean {
+  const policy = late.policy || late.today;
+  return policy !== '' && (c.roundsBy ?? c.date) < policy;
+}
 
 /** The late charge (in hundredths) on a claim's figure (in hundredths): the late percent of it for
- *  every full 30 days the claim is overdue on the sheet's today, rounded like a due. Never bound by a
+ *  every full 30 days the claim is overdue on the sheet's today, rounded like its due. Never bound by a
  *  statement: it follows the sheet's today. 0 when the claim is not overdue or is a correction. */
 export function lateCharge(c: Claim, figure: bigint, late: Late): bigint {
   if (late.pct === undefined || isCorrection(c) || !overdue(c, late.terms, late.today)) return 0n;
   const days = Math.round((Date.parse(late.today) - Date.parse(dueBy(c, late.terms))) / 86_400_000);
   const periods = BigInt(Math.floor(days / 30));
-  return periods === 0n ? 0n : dueOf(figure * periods, late.pct);
+  return periods === 0n ? 0n : dueOf(figure * periods, late.pct, roundsHalfUp(c, late));
 }
 
 /** A claim's due in hundredths: fixed once settled (its late charge frozen in), else the figure
@@ -118,7 +129,7 @@ export function claimDue(c: Claim, rates: Rate[] | undefined, grades: GradeSpan[
   } else {
     const rate = rateOf(rates, gradeOn(grades, c.date), c.date);
     if (rate === undefined) return undefined;
-    base = flooredDueOf(hundredths(c.amount), rate, floor);
+    base = flooredDueOf(hundredths(c.amount), rate, floor, roundsHalfUp(c, late));
   }
   return base + lateCharge(c, base, late);
 }

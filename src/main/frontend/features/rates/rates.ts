@@ -63,21 +63,21 @@ export function fromHundredths(n: bigint): string {
   return `${sign}${a / 100n}.${String(a % 100n).padStart(2, '0')}`;
 }
 
-/** An amount (in hundredths) times a percent rate, divided by 100, rounded half to even to two
- *  decimals; in hundredths. The rate is 0 or more; a negative amount (a correction) rounds the same
- *  way as its positive counterpart, then takes its sign. */
-export function dueOf(amount: bigint, pct: string): bigint {
-  if (amount < 0n) return -dueOf(-amount, pct);
+/** An amount (in hundredths) times a percent rate, divided by 100, rounded to two decimals — half
+ *  up when `halfUp`, else half to even; in hundredths. The rate is 0 or more; a negative amount (a
+ *  correction) rounds the same way as its positive counterpart, then takes its sign. */
+export function dueOf(amount: bigint, pct: string, halfUp = false): bigint {
+  if (amount < 0n) return -dueOf(-amount, pct, halfUp);
   const exact = amount * hundredths(pct);
   const q = exact / 10000n;
   const r = exact % 10000n;
-  return r > 5000n || (r === 5000n && q % 2n === 1n) ? q + 1n : q;
+  return r > 5000n || (r === 5000n && (halfUp || q % 2n === 1n)) ? q + 1n : q;
 }
 
 /** The live due on an amount (in hundredths) at a rate, but at least the sheet's floor (two
  *  decimals; none while not known); in hundredths. A negative amount (a correction) has no floor. */
-export function flooredDueOf(amount: bigint, pct: string, floor: string | undefined): bigint {
-  const d = dueOf(amount, pct);
+export function flooredDueOf(amount: bigint, pct: string, floor: string | undefined, halfUp = false): bigint {
+  const d = dueOf(amount, pct, halfUp);
   if (amount < 0n) return d;
   const f = floor === undefined ? 0n : hundredths(floor);
   return d < f ? f : d;

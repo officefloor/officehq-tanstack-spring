@@ -20,6 +20,7 @@ function ClaimRow({
   terms,
   today,
   latePct,
+  policy,
   editing,
   onEdit,
   onCancel,
@@ -32,6 +33,7 @@ function ClaimRow({
   terms: string | undefined;
   today: string;
   latePct: string | undefined;
+  policy: string | undefined;
   editing: boolean;
   onEdit: () => void;
   onCancel: () => void;
@@ -52,7 +54,7 @@ function ClaimRow({
       <td data-testid="claim-date">{c.date}</td>
       <td data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</td>
       <td>
-        Due <span data-testid="claim-due">{figure(c, rates, grades, floor, { terms, today, pct: latePct })}</span>
+        Due <span data-testid="claim-due">{figure(c, rates, grades, floor, { terms, today, pct: latePct, policy })}</span>
       </td>
       <td>
         Stated <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>
@@ -132,6 +134,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const floor = settings?.floor;
   const terms = settings?.terms;
   const latePct = settings?.latePct;
+  const policy = settings?.policyDate;
   const mine = claims.data?.filter((c) => c.personId === personId) ?? [];
   // what counts toward the person's figures: a held person's OPEN claims do not
   const counted = live(mine, people.data);
@@ -143,7 +146,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   // whether the person's due-total shows at all depends on a rate for their grade on the sheet's today
   const pct = rateOf(rates.data, grade, today);
   const editing = mine.find((c) => c.id === editingId);
-  const lateOn: Late = { terms, today, pct: latePct };
+  const lateOn: Late = { terms, today, pct: latePct, policy };
   const late = overdueFigures(counted, lateOn, pct, rates.data, grades, floor);
   return (
     <>
@@ -179,6 +182,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                 terms={terms}
                 today={today}
                 latePct={latePct}
+                policy={policy}
                 editing={editing?.id === c.id}
                 onEdit={() => setEditing(c.id)}
                 onCancel={() => setEditing(undefined)}
@@ -238,7 +242,7 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
   const settings = useSettings(sheet);
   const loaded = claims.data && people.data && rates.data && today && settings.data;
   const lateOn: Late | undefined = settings.data
-    ? { terms: settings.data.terms, today, pct: settings.data.latePct } : undefined;
+    ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate } : undefined;
   const late = loaded ? overdueTotals(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : undefined;
   return (
     <section data-testid="rollup">

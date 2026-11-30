@@ -5,6 +5,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,7 +37,20 @@ public class AccessController {
             @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String clerkLimit,
             @Pattern(regexp = "\\s*\\d{1,15}(\\.\\d{1,2})?\\s*") String floor,
             @Pattern(regexp = "\\s*\\d{1,5}\\s*") String terms,
-            @Pattern(regexp = "\\s*\\d{1,5}(\\.\\d{1,2})?\\s*") String latePct) {
+            @Pattern(regexp = "\\s*\\d{1,5}(\\.\\d{1,2})?\\s*") String latePct,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String policyDate) {
+
+        /** The policy date entered; null when blank. */
+        LocalDate policyDateValue() {
+            if (policyDate == null || policyDate.isBlank()) {
+                return null;
+            }
+            try {
+                return LocalDate.parse(policyDate.trim());
+            } catch (DateTimeParseException e) {
+                throw new InvalidPolicyDateException(policyDate);
+            }
+        }
 
         BigDecimal latePctValue() {
             return latePct == null ? null : new BigDecimal(latePct.trim()).setScale(2);
@@ -56,10 +71,12 @@ public class AccessController {
 
     /** The sheet's settings: the clerk limit with two decimals (null for no limit) and the floor with
      *  two decimals, the terms in days and the late percent with two decimals. */
-    public record SettingsView(String clerkLimit, String floor, String terms, String latePct) {
-        static SettingsView of(BigDecimal clerkLimit, BigDecimal floor, int terms, BigDecimal latePct) {
+    public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate) {
+        static SettingsView of(BigDecimal clerkLimit, BigDecimal floor, int terms, BigDecimal latePct,
+                LocalDate policyDate) {
             return new SettingsView(clerkLimit == null ? null : clerkLimit.setScale(2).toPlainString(),
-                    floor.setScale(2).toPlainString(), Integer.toString(terms), latePct.setScale(2).toPlainString());
+                    floor.setScale(2).toPlainString(), Integer.toString(terms), latePct.setScale(2).toPlainString(),
+                    policyDate == null ? "" : policyDate.toString());
         }
     }
 
@@ -83,14 +100,15 @@ public class AccessController {
     public SettingsView settings(@PathVariable String sheetId) {
         String id = sheetId.trim();
         return SettingsView.of(service.clerkLimit(id), service.floor(id), service.terms(id),
-                service.latePct(id));
+                service.latePct(id), service.policyDate(id));
     }
 
     @PutMapping("/settings")
     public SettingsView saveSettings(@PathVariable String sheetId, @Valid @RequestBody SettingsRequest request) {
         String id = sheetId.trim();
         service.saveSettings(id, request.user(), request.clerkLimit() != null, request.clerkLimitValue(),
-                request.floorValue(), request.termsValue(), request.latePctValue());
+                request.floorValue(), request.termsValue(), request.latePctValue(),
+                request.policyDate() != null, request.policyDateValue());
         return settings(id);
     }
 }

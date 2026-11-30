@@ -14,9 +14,15 @@ export type Settings = { clerkLimit: string | null; floor: string;
   terms: string;
   /** The late percent (two decimals): an overdue claim's due gains this percent of its figure for
    *  every full 30 days it is overdue. */
-  latePct: string };
+  latePct: string;
+  /** The policy date as set ('' when blank: the sheet's today is in force). A claim dated before it
+   *  rounds half up, one dated on or after it half to even. */
+  policyDate: string };
 /** The settings to save: a setting left out is left as it is. */
-export type SettingsFields = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string };
+export type SettingsFields = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string };
+
+/** A policy date as entered: a date (YYYY-MM-DD), or blank for the sheet's today. */
+export const POLICY_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
 
 /** A late percent as entered: a number 0.00 or more with up to two decimals. */
 export const LATE_PCT = /^\d{1,5}(\.\d{1,2})?$/;

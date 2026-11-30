@@ -118,7 +118,8 @@ public class RollupService {
             }
             BigDecimal fixed = claim.getSettledDue() != null ? claim.getSettledDue()
                     : claim.isStated() && claim.getStatedDue() != null
-                            ? claim.getStatedDue().add(lateCharge(sheet, claim, claim.getStatedDue()))
+                            ? claim.getStatedDue()
+                                    .add(lateCharge(sheet, claim, claim.getStatedDue(), rounding(sheet, claim)))
                             : null;
             if (fixed != null) {
                 sum = sum.add(fixed);
@@ -128,7 +129,7 @@ public class RollupService {
                 any = true;
                 BigDecimal live = liveDue(sheetId, person, claim);
                 if (live != null) {
-                    sum = sum.add(live).add(lateCharge(sheet, claim, live));
+                    sum = sum.add(live).add(lateCharge(sheet, claim, live, rounding(sheet, claim)));
                 }
             }
         }
@@ -147,12 +148,13 @@ public class RollupService {
      *  force on that date, but at least the sheet's floor (a correction has no floor); null (n/a) when
      *  no rate is in force then. */
     public BigDecimal liveDue(String sheetId, Person person, Claim claim) {
-        BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor)
-                .orElseThrow(() -> new SheetNotFoundException(sheetId));
+        Sheet sheet = sheet(sheetId);
+        BigDecimal floor = sheet.getFloor();
+        RoundingMode mode = rounding(sheet, claim);
         return rates.findInForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
                 .map(rate -> {
                     BigDecimal due = claim.getAmount().multiply(rate.getPct()).movePointLeft(2)
-                            .setScale(2, RoundingMode.HALF_EVEN);
+                            .setScale(2, mode);
                     return (claim.isCorrection() ? due : due.max(floor)).setScale(2);
                 })
                 .orElse(null);
@@ -167,16 +169,18 @@ public class RollupService {
             return claim.getSettledDue();
         }
         BigDecimal figure = claim.isStated() ? claim.getStatedDue() : liveDue(sheetId, person, claim);
-        return figure == null ? null : figure.add(lateCharge(sheet(sheetId), claim, figure)).setScale(2);
+        Sheet sheet = sheet(sheetId);
+        return figure == null ? null
+                : figure.add(lateCharge(sheet, claim, figure, rounding(sheet, claim))).setScale(2);
     }
 
     /**
      * The late charge on a claim's figure (bound or live): the sheet's late percent of it for every
-     * full 30 days the claim is overdue on the sheet's today, rounded half to even to two decimals.
+     * full 30 days the claim is overdue on the sheet's today, rounded to two decimals by `mode`.
      * Never bound by a statement; 0.00 when the claim is not overdue (only an OPEN claim past its
      * due-by is), is a correction, or its figure is n/a.
      */
-    public static BigDecimal lateCharge(Sheet sheet, Claim claim, BigDecimal figure) {
+    public static BigDecimal lateCharge(Sheet sheet, Claim claim, BigDecimal figure, RoundingMode mode) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
         if (figure == null || claim.getStatus() != ClaimStatus.OPEN || claim.isCorrection()
                 || sheet.getLatePct().signum() == 0) {
@@ -188,7 +192,30 @@ public class RollupService {
         }
         long periods = ChronoUnit.DAYS.between(dueBy, sheet.getToday()) / 30;
         return figure.multiply(sheet.getLatePct()).multiply(BigDecimal.valueOf(periods)).movePointLeft(2)
-                .setScale(2, RoundingMode.HALF_EVEN);
+                .setScale(2, mode);
+    }
+
+    /**
+     * How the claim's live figures round: half up when it is dated before the sheet's policy date
+     * (its today when blank), half to even on or after it. A correction rounds by the date of the
+     * claim it corrects.
+     */
+    public RoundingMode rounding(Sheet sheet, Claim claim) {
+        LocalDate date = roundingDate(claim,
+                claim.getCorrects() == null ? List.of()
+                        : claims.findBySheetIdAndPersonIdOrderByIdDesc(sheet.getId(), claim.getPersonId()));
+        return date.isBefore(sheet.policyDateInForce()) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
+    }
+
+    /** The date the claim rounds by: its own, or for a correction the date of the claim it corrects
+     *  (found among `others`, the sheet's claims); its own when that claim is not found. */
+    public static LocalDate roundingDate(Claim claim, List<Claim> others) {
+        if (claim.getCorrects() == null) {
+            return claim.getDate();
+        }
+        return others.stream().filter(c -> c.getPersonId().equals(claim.getPersonId()))
+                .filter(c -> claim.getCorrects().equals(c.getNumber())).map(Claim::getDate)
+                .findFirst().orElse(claim.getDate());
     }
 
     private Sheet sheet(String sheetId) {
