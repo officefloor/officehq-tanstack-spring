@@ -124,9 +124,13 @@ public class RollupService {
                 sum = sum.add(fixed);
                 any = true;
             } else if (!claim.isBound()
-                    && rates.findInForce(sheetId, person.gradeOn(claim.getDate()), today).isPresent()) {
-                any = true;
+                    && rates.findLatest(sheetId, person.gradeOn(claim.getDate()), today).isPresent()) {
+                // a rate that has ended by today still lets its claims count; one dated after its
+                // rate's end has no figure and is skipped
                 BigDecimal live = liveDue(sheetId, person, claim);
+                if (live != null || rates.findInForce(sheetId, person.gradeOn(claim.getDate()), today).isPresent()) {
+                    any = true;
+                }
                 if (live != null) {
                     sum = sum.add(live).add(lateCharge(sheet, claim, live, rounding(sheet, claim)));
                 }

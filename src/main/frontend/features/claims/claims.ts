@@ -186,7 +186,8 @@ export function overdue(c: Claim, terms: string | undefined, today: string): boo
  *  show them (rounded per claim) — a settled claim's frozen due, else the claim's figure (a stated
  *  claim's bound one, else its live one at the grade's rate in force on its date, at least the
  *  sheet's floor) plus its late charge; a live claim with no rate on its date adds nothing, nor does
- *  one whose grade (the person's grade in force on its date) has no rate on the sheet's today.
+ *  one whose grade (the person's grade in force on its date) has no rate on the sheet's today (a rate
+ *  that has ended by today still lets its claims count).
  *  Undefined (n/a) when the grade in force today has no rate on the sheet's today (`pct`), no live
  *  claim counts and no settled or stated claim keeps a figure. */
 export function personDue(mine: Claim[], pct: string | undefined, rates: Rate[] | undefined, grades: GradeSpan[] | undefined,
@@ -198,10 +199,12 @@ export function personDue(mine: Claim[], pct: string | undefined, rates: Rate[] 
     if (fixed) {
       sum += claimDue(c, rates, grades, floor, late) ?? 0n;
       any = true;
-    } else if (!bound(c) && rateOf(rates, gradeOn(grades, c.date), late.today) !== undefined) {
-      // a live claim counts when the grade it is claimed under has a rate on the sheet's today
-      any = true;
-      sum += claimDue(c, rates, grades, floor, late) ?? 0n;
+    } else if (!bound(c) && rateOf(rates, gradeOn(grades, c.date), late.today, true) !== undefined) {
+      // a live claim counts when the grade it is claimed under has a rate on the sheet's today (or
+      // one that has since ended); one dated after its rate's end has no figure and is skipped
+      const d = claimDue(c, rates, grades, floor, late);
+      if (d !== undefined || rateOf(rates, gradeOn(grades, c.date), late.today) !== undefined) any = true;
+      sum += d ?? 0n;
     }
   }
   return any ? sum : undefined;

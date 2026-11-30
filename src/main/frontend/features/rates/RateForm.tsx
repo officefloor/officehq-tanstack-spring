@@ -9,6 +9,7 @@ export function RateForm({ sheet }: { sheet: string }) {
   const [grade, setGrade] = useState<string>(GRADES[0]);
   const [pct, setPct] = useState('');
   const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [invalid, setInvalid] = useState(false);
   const changed = () => {
     setInvalid(false);
@@ -22,11 +23,13 @@ export function RateForm({ sheet }: { sheet: string }) {
         changed();
         const value = pct.trim();
         const fromValue = from.trim();
-        if (!PCT.test(value) || !DATE.test(fromValue)) {
+        const toValue = to.trim();
+        if (!PCT.test(value) || !DATE.test(fromValue) || !DATE.test(toValue)
+          || (fromValue !== '' && toValue !== '' && toValue < fromValue)) {
           setInvalid(true);
           return;
         }
-        save.mutate({ grade, pct: value, from: fromValue }, { onSuccess: () => setPct('') });
+        save.mutate({ grade, pct: value, from: fromValue, to: toValue }, { onSuccess: () => setPct('') });
       }}
     >
       <label>
@@ -72,12 +75,25 @@ export function RateForm({ sheet }: { sheet: string }) {
           }}
         />
       </label>{' '}
+      <label>
+        To{' '}
+        <input
+          data-testid="rate-form-to"
+          placeholder="YYYY-MM-DD (blank: no end)"
+          size={12}
+          value={to}
+          onChange={(e) => {
+            setTo(e.target.value);
+            changed();
+          }}
+        />
+      </label>{' '}
       <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
         Set rate
       </button>
       {(invalid || save.isError) && (
         <p data-testid="rate-form-error">
-          {invalid ? 'A rate is a percent of 0.00 or more, with up to two decimals; a from-date is YYYY-MM-DD or blank.' : 'Could not set the rate.'}
+          {invalid ? 'A rate is a percent of 0.00 or more, with up to two decimals; a from-date and a to-date are YYYY-MM-DD or blank, the to-date not before the from-date.' : 'Could not set the rate.'}
         </p>
       )}
     </form>

@@ -26,7 +26,8 @@ public class RateController {
     public record RateRequest(
             @NotBlank @Size(max = 200) String user,
             @NotNull @Pattern(regexp = "\\s*\\d{1,5}(\\.\\d{1,2})?\\s*") String pct,
-            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String from) {
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String from,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String to) {
 
         BigDecimal pctValue() {
             return new BigDecimal(pct.trim()).setScale(2);
@@ -34,22 +35,33 @@ public class RateController {
 
         /** The from-date entered, or null when blank (from the beginning of time). */
         LocalDate fromValue() {
-            if (from == null || from.isBlank()) {
+            return date(from);
+        }
+
+        /** The to-date entered, or null when blank (no end). */
+        LocalDate toValue() {
+            return date(to);
+        }
+
+        private static LocalDate date(String value) {
+            if (value == null || value.isBlank()) {
                 return null;
             }
             try {
-                return LocalDate.parse(from.trim());
+                return LocalDate.parse(value.trim());
             } catch (DateTimeParseException e) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + from);
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + value);
             }
         }
     }
 
-    /** A grade's rate, its percent with two decimals, from a date (YYYY-MM-DD; null from the beginning of time). */
-    public record RateView(String grade, String pct, String from) {
+    /** A grade's rate, its percent with two decimals, from a date (YYYY-MM-DD; null from the beginning
+     *  of time) through a date (null: no end). */
+    public record RateView(String grade, String pct, String from, String to) {
         static RateView of(Rate rate) {
             return new RateView(rate.getGrade(), rate.getPct().setScale(2).toPlainString(),
-                    rate.getFrom() == null ? null : rate.getFrom().toString());
+                    rate.getFrom() == null ? null : rate.getFrom().toString(),
+                    rate.getTo() == null ? null : rate.getTo().toString());
         }
     }
 
@@ -67,6 +79,7 @@ public class RateController {
     @PutMapping("/{grade:[ABC]}")
     public RateView set(@PathVariable String sheetId, @PathVariable String grade,
             @Valid @RequestBody RateRequest request) {
-        return RateView.of(service.set(sheetId.trim(), request.user(), grade, request.fromValue(), request.pctValue()));
+        return RateView.of(service.set(sheetId.trim(), request.user(), grade, request.fromValue(), request.toValue(),
+                request.pctValue()));
     }
 }

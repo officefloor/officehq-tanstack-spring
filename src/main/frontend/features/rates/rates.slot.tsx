@@ -4,7 +4,7 @@ import { useSheetToday } from '../session/session';
 import { NA, rateOf, useRates } from './rates';
 import { RateForm } from './RateForm';
 
-/** Per grade, the rate in force on the sheet's today; every rate set, with its from-date; and the
+/** Per grade, the rate in force on the sheet's today; every rate set, with its from-date and to-date; and the
  *  form to set one. */
 function Rates({ sheet }: { sheet: string }) {
   const rates = useRates(sheet);
@@ -32,6 +32,7 @@ function Rates({ sheet }: { sheet: string }) {
             <tr key={`${r.grade}-${r.from ?? 'start'}`} data-testid={`rate-row-${r.grade}-${r.from ?? 'start'}`}>
               <td>{r.grade}</td>
               <td data-testid="rate-from">{r.from ?? 'from the start'}</td>
+              <td data-testid="rate-to">{r.to ?? ''}</td>
               <td data-testid="rate-pct">{r.pct}</td>
             </tr>
           ))}

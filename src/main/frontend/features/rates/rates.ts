@@ -4,10 +4,11 @@ import { getJson, putJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 
 /** A grade's rate: a percent with two decimals ("12.50"), from a date (YYYY-MM-DD; null when it
- *  applies from the beginning of time). */
-export type Rate = { grade: string; pct: string; from: string | null };
-/** A rate as entered: the from-date blank for one from the beginning of time. */
-export type RateFields = { grade: string; pct: string; from: string };
+ *  applies from the beginning of time) through a date (null when it has no end). */
+export type Rate = { grade: string; pct: string; from: string | null; to: string | null };
+/** A rate as entered: the from-date blank for one from the beginning of time, the to-date blank for
+ *  one with no end. */
+export type RateFields = { grade: string; pct: string; from: string; to: string };
 
 /** A rate as entered: a percent 0.00 or more, with up to two decimals. */
 export const PCT = /^\d{1,5}(\.\d{1,2})?$/;
@@ -30,21 +31,23 @@ export function useSetRate(sheet: string) {
   const [user] = useCurrentUser();
   const client = useQueryClient();
   return useSubmitMutation({
-    mutationFn: ({ grade, pct, from }: RateFields) =>
-      putJson<Rate>(`${ratesPath(sheet)}/${grade}`, { user, pct, from }),
+    mutationFn: ({ grade, pct, from, to }: RateFields) =>
+      putJson<Rate>(`${ratesPath(sheet)}/${grade}`, { user, pct, from, to }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['rates', sheet] }),
   });
 }
 
 /** The rate (percent, two decimals) for a grade in force on a date (YYYY-MM-DD): the one with the
  *  latest from-date on or before it (a rate with no from-date applies from the beginning of time).
- *  Undefined when the grade has none that applies by then. */
-export function rateOf(rates: Rate[] | undefined, grade: string | undefined, date: string): string | undefined {
+ *  Undefined when the grade has none that applies by then, or that one's to-date is before the date
+ *  (unless `ignoreEnd`, which looks past to-dates). */
+export function rateOf(rates: Rate[] | undefined, grade: string | undefined, date: string, ignoreEnd = false): string | undefined {
   let best: Rate | undefined;
   for (const r of rates ?? []) {
     if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
     if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
   }
+  if (!ignoreEnd && best?.to != null && best.to < date) return undefined;
   return best?.pct;
 }
 
