@@ -104,6 +104,24 @@ export function useSaveClaim(sheet: string, personId: number) {
   });
 }
 
+/** Change a DRAFT claim's amount in its row: saved as the claim form's editor saves it (its date, note
+ *  and corrected claim kept), so the server applies the form's rules and writes CLAIM_EDITED. */
+export function useInlineAmount(sheet: string, claim: Claim) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (amount: string) =>
+      putJson<Claim>(`${sheetPath(sheet)}/claims/${claim.id}`, {
+        user, amount, date: claim.date, note: claim.note ?? '', corrects: claim.corrects ?? '',
+      }),
+    onSuccess: () => {
+      // a save releases the claim's lock, as the editor's save does
+      releaseCachedLock(client, sheet, claim.id);
+      return client.invalidateQueries({ queryKey: ['claims', sheet] });
+    },
+  });
+}
+
 /** Open (lock) or cancel (unlock) a claim's editor: an open editor locks the claim for every other
  *  user until it is saved or cancelled, or the sheet's today changes. The editor shows for the claim
  *  this user holds the lock on, so `run` marks the cached claim at once (the editor opens or closes on

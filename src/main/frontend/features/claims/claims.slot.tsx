@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, useInlineAmount, AMOUNT, SIGNED_AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -74,10 +74,16 @@ function ClaimRow({
   // a split with no amount (or not an amount) is refused on the row
   const [badSplitAmount, setBadSplitAmount] = useState(false);
   const redate = useRedateClaim(sheet, c.id);
+  const inline = useInlineAmount(sheet, c);
+  const [inlineAmount, setInlineAmount] = useState('');
+  // an inline amount that is not a number with up to two decimals is refused on the row
+  const [badInlineAmount, setBadInlineAmount] = useState(false);
   const [newDate, setNewDate] = useState('');
   // a re-date with no date (or not a date) is refused on the row
   const [badNewDate, setBadNewDate] = useState(false);
   const clearErrors = () => {
+    inline.reset();
+    setBadInlineAmount(false);
     redate.reset();
     setBadNewDate(false);
     split.reset();
@@ -91,6 +97,15 @@ function ClaimRow({
     action.reset();
     reassign.reset();
     defer.reset();
+  };
+  const saveInline = () => {
+    clearErrors();
+    const amount = inlineAmount.trim();
+    if (!SIGNED_AMOUNT.test(amount)) {
+      setBadInlineAmount(true);
+      return;
+    }
+    inline.mutate(amount, { onSuccess: () => setInlineAmount('') });
   };
   const deferClaim = () => {
     clearErrors();
@@ -210,6 +225,18 @@ function ClaimRow({
             Edit
           </button>
         )}{' '}
+        {/* offered on every row: only a DRAFT's amount may be changed here, under the claim form's rules */}
+        <input
+          data-testid="claim-inline-amount"
+          aria-label="New amount"
+          placeholder="0.00"
+          size={8}
+          value={inlineAmount}
+          onChange={(e) => { setInlineAmount(e.target.value); clearErrors(); }}
+        />{' '}
+        <button type="button" data-testid="claim-inline-save" disabled={inline.isPending} onClick={saveInline}>
+          Save amount
+        </button>{' '}
         {/* always offered: a change the status does not allow is refused with the claim's error */}
         <button type="button" data-testid="claim-open" disabled={action.isPending} onClick={() => act('open')}>
           Open
@@ -302,6 +329,25 @@ function ClaimRow({
         <button type="button" data-testid="claim-redate" disabled={redate.isPending} onClick={redateClaim}>
           Re-date
         </button>
+        {(badInlineAmount || inline.isError) && (
+          <p data-testid="claim-error">
+            {badInlineAmount
+              ? 'Enter the amount (a number with up to two decimals).'
+              : inline.error instanceof HttpError && inline.error.status === 400
+              ? 'A negative amount is a correction: it must name, by number, a SETTLED claim of the same person.'
+              : inline.error instanceof HttpError && inline.error.status === 403
+              ? archived ? 'The sheet is archived; nothing on it can be edited.' : 'A viewer may not edit a claim.'
+              : inline.error instanceof HttpError && inline.error.status === 423
+              ? "The claim's due-by is inside a closed period and cannot be edited."
+              : inline.error instanceof HttpError && inline.error.status === 422
+              ? 'The person is retired; a claim cannot be dated after their retirement date.'
+              : inline.error instanceof HttpError && inline.error.status === 409
+              ? c.status !== 'DRAFT'
+                ? `A ${c.status} claim cannot be edited; only a DRAFT can. To change it, void it and add a new one.`
+                : `${c.lockedBy ?? 'Another user'} is editing this claim; it is locked until they save or cancel it.`
+              : 'Could not save the amount.'}
+          </p>
+        )}
         {(badNewDate || redate.isError) && (
           <p data-testid="claim-error">
             {badNewDate
