@@ -1,0 +1,64 @@
+{
+  "checkpoint": 55,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp55_auto-close",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has grace days (settings, a whole number, blank means off, not dated; SETTING_CHANGED\nkey=grace-days value=<days>). When the sheet's today is changed, every open period whose to-date\nplus the grace days is before the new today is closed, in order of their to-dates, exactly as a\nclose by hand would, each writing PERIOD_CLOSED with auto=yes at its end; these lines come after\nthe new today is set and before the rollup lines of the today change.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has grace days (settings, a whole number, blank means off, not dated; SETTING_CHANGED\nkey=grace-days value=<days>). When the sheet's today is changed, every open period whose to-date\nplus the grace days is before the new today is closed, in order of their to-dates, exactly as a\nclose by hand would, each writing PERIOD_CLOSED with auto=yes at its end; these lines come after\nthe new today is set and before the rollup lines of the today change.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "05eb0076c713f0e99fb184a187b920ddc4475c9e",
+  "reset_sha": "",
+  "preagent_sha": "f931f19be136b2f868b1ced1e7b1cb518459764b",
+  "prev_sha": "f931f19be136b2f868b1ced1e7b1cb518459764b",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.9265778,
+    "input_tokens": 32,
+    "output_tokens": 8628,
+    "cache_read_tokens": 836769,
+    "cache_creation_tokens": 73317,
+    "num_turns": 17,
+    "duration_ms": 276475,
+    "duration_api_ms": 79899,
+    "model": "claude-opus-5-5",
+    "session_id": "a9ed3037-43f6-44c8-9e01-987e69d664a1",
+    "stop_reason": "success",
+    "result_text": "Grace days are in and all 4 acceptance tests pass with `bin/e2e`.\n\n**What it does now**\n- **New setting:** the settings form has a \"Grace days\" field. It takes a whole number of days, or blank to turn it off, and has no from-date. Saving it writes `SETTING_CHANGED key=grace-days value=<days>`, with the value empty when blank.\n- **Auto-close on a today change:** after the new today is set, every open period whose to-date plus the grace days is before the new today is closed, earliest to-date first. Each close works out its total the same way a close by hand does and writes `PERIOD_CLOSED ... auto=yes`. These lines come before the today change's `ROLLUP`/`TOTALS` lines. A blank setting closes nothing. A grace of 0 closes any period whose to-date is before the new today.\n- Periods are only auto-closed when today changes. Saving the setting alone closes nothing, even if a period is already past its grace days.\n\n**Changes by layer**\n- **Data:** `V40__sheet_grace_days.sql` adds a nullable `grace_days` column to the sheet, mapped in `Sheet.java`.\n- **Settings:** `AccessController` and `AccessService` read, check and save `graceDays` the same way as the other settings.\n- **Server:** `PeriodService.autoClose` does the closing, and `SheetService.setToday` calls it before recording the rollup. `PeriodService` already depends on `SheetService`, so the reverse link is `@Lazy` to avoid a circular dependency.\n- **Front end:** `access.ts` and `access.slot.tsx` add the field `setting-grace-days`, the in-force value `setting-grace-days-current`, and input checking.\n\n**Decision for you:** auto-closing ignores the permission matrix's `close` entry. A user whose role may not close a period by hand can still close one by changing today. I read the request's \"exactly as a close by hand would\" as being about how the close is carried out, not who may do it. If you want the role check applied too, it's a one-line change, but you'd also need to decide whether a refused auto-close should block the today change or just be skipped.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.9265778,
+        "num_turns": 17,
+        "duration_ms": 276475,
+        "duration_api_ms": 79899,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp55.agent.jsonl",
+  "agent_diff_file": "cp55.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

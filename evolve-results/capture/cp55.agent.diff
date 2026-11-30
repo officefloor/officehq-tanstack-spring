@@ -1,0 +1,328 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index bd772c69..cf6dbbc1 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -1,7 +1,7 @@
+ import { useState } from 'react';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { GRADES } from '../people/people';
+-import { CAP, FROM_DATE, FLOOR, GRADE_TERMS, LATE_PCT, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
++import { CAP, FROM_DATE, FLOOR, GRACE_DAYS, GRADE_TERMS, LATE_PCT, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+ 
+ /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
+ function Roles({ sheet }: { sheet: string }) {
+@@ -86,6 +86,7 @@ function Settings({ sheet }: { sheet: string }) {
+   const [latePct, setLatePct] = useState<string | null>(null);
+   const [policyDate, setPolicyDate] = useState<string | null>(null);
+   const [numberingFrom, setNumberingFrom] = useState<string | null>(null);
++  const [graceDays, setGraceDays] = useState<string | null>(null);
+   // each grade's own terms as typed (a grade not here: not typed into since the last save)
+   const [gradeTerms, setGradeTerms] = useState<Record<string, string>>({});
+   const setGrade = (grade: string) => (f: string | ((v: string | null) => string | null)) =>
+@@ -210,6 +211,14 @@ function Settings({ sheet }: { sheet: string }) {
+             }
+             fields.periodNumberingFrom = value;
+           }
++          if (graceDays !== null) {
++            const value = graceDays.trim();
++            if (!GRACE_DAYS.test(value)) {
++              setInvalid('Grace days are a whole number of days, 0 or more, or blank for off.');
++              return;
++            }
++            fields.graceDays = value;
++          }
+           const datedKeys = [
+             ...(fields.clerkLimit !== undefined ? ['clerk-limit'] : []),
+             ...(fields.floor !== undefined ? ['floor'] : []),
+@@ -254,6 +263,7 @@ function Settings({ sheet }: { sheet: string }) {
+               setLatePct(saved(fields.latePct));
+               setPolicyDate(saved(fields.policyDate));
+               setNumberingFrom(saved(fields.periodNumberingFrom));
++              setGraceDays(saved(fields.graceDays));
+               setFroms((all) => {
+                 const copy = { ...all };
+                 for (const [key, date] of Object.entries(fields.from ?? {})) {
+@@ -409,6 +419,20 @@ function Settings({ sheet }: { sheet: string }) {
+           />
+         </label>{' '}
+         In force <span data-testid="setting-period-numbering-from-current">{settings.data?.periodNumberingFrom ?? ''}</span>{' '}
++        <label>
++          Grace days{' '}
++          <input
++            data-testid="setting-grace-days"
++            placeholder="days (blank: off)"
++            size={5}
++            value={graceDays ?? settings.data?.graceDays ?? ''}
++            onInput={typed(setGraceDays)}
++            onChange={typed(setGraceDays)}
++            // entered once focused: filling it with the value it already shows (even blank) still sets it
++            onFocus={entered(setGraceDays)}
++          />
++        </label>{' '}
++        In force <span data-testid="setting-grace-days-current">{settings.data?.graceDays ?? ''}</span>{' '}
+         <fieldset data-testid="permission-matrix">
+           <legend>Who may do what (blank: the standing rule)</legend>
+           {PERM_ACTIONS.map((action) => (
+diff --git a/src/main/frontend/features/access/access.ts b/src/main/frontend/features/access/access.ts
+index 99c21b67..63181706 100644
+--- a/src/main/frontend/features/access/access.ts
++++ b/src/main/frontend/features/access/access.ts
+@@ -27,6 +27,9 @@ export type Settings = { clerkLimit: string | null; floor: string;
+   /** The period numbering from-date ('' when blank: off). While set and the sheet's today is on or
+    *  after it, a claim opened is numbered within its period. */
+   periodNumberingFrom: string;
++  /** The grace days ('' when blank: off): when the sheet's today is changed, an open period whose
++   *  to-date plus these days is before the new today is closed. Not dated. */
++  graceDays: string;
+   /** Each grade's own terms in days, by grade; a grade not here uses the sheet's terms. */
+   gradeTerms: Record<string, string>;
+   /** The permission matrix: for each action, the roles (comma separated) that may take it; '' when
+@@ -34,7 +37,7 @@ export type Settings = { clerkLimit: string | null; floor: string;
+   permissions: Record<string, string> };
+ /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
+  *  cleared (the grade then uses the sheet's terms). */
+-export type SettingsFields = { cap?: string; proofThreshold?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string;
++export type SettingsFields = { cap?: string; proofThreshold?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; graceDays?: string;
+   gradeTerms?: Record<string, string>;
+   /** Permission matrix entries to save, by action (blank: the standing rule). */
+   permissions?: Record<string, string>;
+@@ -61,6 +64,9 @@ export const FROM_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
+ /** A grade's own terms as entered: a whole number of days, 0 or more, or blank for the sheet's terms. */
+ export const GRADE_TERMS = /^(\d{1,5})?$/;
+ 
++/** Grace days as entered: a whole number of days, 0 or more, or blank for off. */
++export const GRACE_DAYS = /^(\d{1,5})?$/;
++
+ /** A period numbering from-date as entered: a date (YYYY-MM-DD), or blank for off. */
+ export const PERIOD_NUMBERING_FROM = /^(\d{4}-\d{2}-\d{2})?$/;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index 07ea28c5..ea888c80 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -47,6 +47,7 @@ public class AccessController {
+             Map<@Pattern(regexp = "[ABC]") String, @NotNull @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String> gradeTerms,
+             @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String cap,
+             @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String proofThreshold,
++            @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String graceDays,
+             Map<@Pattern(regexp = "floor|late-pct|terms|terms-[ABC]|clerk-limit|cap|proof-threshold") String,
+                     @NotNull @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String> from,
+             Map<@Pattern(regexp = "open|settle|void|reassign|close|reopen") String,
+@@ -85,6 +86,11 @@ public class AccessController {
+                     : new BigDecimal(proofThreshold.trim()).setScale(2);
+         }
+ 
++        /** The grace days entered; null when blank (off). */
++        Integer graceDaysValue() {
++            return graceDays == null || graceDays.isBlank() ? null : Integer.valueOf(graceDays.trim());
++        }
++
+         /** The cap entered; null when blank (none). */
+         BigDecimal capValue() {
+             return cap == null || cap.isBlank() ? null : new BigDecimal(cap.trim()).setScale(2);
+@@ -145,10 +151,10 @@ public class AccessController {
+      *  two decimals, the terms in days and the late percent with two decimals. */
+     public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
+             String periodNumberingFrom, Map<String, String> gradeTerms, String cap, String proofThreshold,
+-            Map<String, String> permissions) {
++            String graceDays, Map<String, String> permissions) {
+         static SettingsView of(BigDecimal clerkLimit, BigDecimal floor, int terms, BigDecimal latePct,
+                 LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, BigDecimal cap,
+-                BigDecimal proofThreshold, Map<Action, String> matrix) {
++                BigDecimal proofThreshold, Integer graceDays, Map<Action, String> matrix) {
+             Map<String, String> perms = new LinkedHashMap<>();
+             matrix.forEach((action, roles) -> perms.put(action.key(), roles));
+             Map<String, String> byGrade = new LinkedHashMap<>();
+@@ -158,7 +164,8 @@ public class AccessController {
+                     policyDate == null ? "" : policyDate.toString(),
+                     periodNumberingFrom == null ? "" : periodNumberingFrom.toString(), byGrade,
+                     cap == null ? "" : cap.setScale(2).toPlainString(),
+-                    proofThreshold == null ? "" : proofThreshold.setScale(2).toPlainString(), perms);
++                    proofThreshold == null ? "" : proofThreshold.setScale(2).toPlainString(),
++                    graceDays == null ? "" : graceDays.toString(), perms);
+         }
+     }
+ 
+@@ -184,7 +191,7 @@ public class AccessController {
+         return SettingsView.of(service.clerkLimit(id), service.floor(id), service.terms(id),
+                 service.latePct(id), service.policyDate(id), service.periodNumberingFrom(id),
+                 service.gradeTerms(id), service.cap(id), service.proofThreshold(id),
+-                service.permissions(id));
++                service.graceDays(id), service.permissions(id));
+     }
+ 
+     @PutMapping("/settings")
+@@ -195,7 +202,8 @@ public class AccessController {
+                 request.policyDate() != null, request.policyDateValue(),
+                 request.periodNumberingFrom() != null, request.periodNumberingFromValue(),
+                 request.gradeTermsValue(), request.cap() != null, request.capValue(),
+-                request.proofThreshold() != null, request.proofThresholdValue(), request.fromValue(),
++                request.proofThreshold() != null, request.proofThresholdValue(),
++                request.graceDays() != null, request.graceDaysValue(), request.fromValue(),
+                 request.permissionsValue());
+         return settings(id);
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 2ae3d7f2..e6b0b792 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -114,6 +114,7 @@ public class AccessService {
+             Integer terms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate,
+             boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, Map<String, Integer> termsByGrade,
+             boolean setCap, BigDecimal cap, boolean setProofThreshold, BigDecimal proofThreshold,
++            boolean setGraceDays, Integer graceDays,
+             Map<String, LocalDate> from, Map<Action, String> perms) {
+         viewers.requireEditor(sheetId, by);
+         sheet(sheetId);
+@@ -145,6 +146,9 @@ public class AccessService {
+         if (setProofThreshold) {
+             setProofThreshold(sheetId, by, proofThreshold, from.get(DatedSettings.PROOF_THRESHOLD));
+         }
++        if (setGraceDays) {
++            setGraceDays(sheetId, by, graceDays);
++        }
+         matrix.forEach((action, roles) -> setPermission(sheetId, by, action, roles));
+     }
+ 
+@@ -277,6 +281,24 @@ public class AccessService {
+         return dated.termsFor(sheetId, grade, date);
+     }
+ 
++    /** The sheet's grace days; null when blank (off). */
++    @Transactional(readOnly = true)
++    public Integer graceDays(String sheetId) {
++        return sheet(sheetId).getGraceDays();
++    }
++
++    /** Change the sheet's grace days (null: blank, off). Not dated: periods are closed by it only
++     *  when the sheet's today is next changed. */
++    @Transactional
++    public Integer setGraceDays(String sheetId, String by, Integer days) {
++        viewers.requireEditor(sheetId, by);
++        Sheet sheet = sheet(sheetId);
++        sheet.setGraceDays(days);
++        sheets.flush();
++        audit.change("SETTING_CHANGED", sheetId, by, "key=grace-days", "value=" + (days == null ? "" : days));
++        return days;
++    }
++
+     /** The sheet's period numbering from-date; null when blank (off). */
+     @Transactional(readOnly = true)
+     public LocalDate periodNumberingFrom(String sheetId) {
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index 6ffc3bec..e5605b34 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -71,6 +71,27 @@ public class PeriodService {
+         return period;
+     }
+ 
++    /** Close, in order of their to-dates, every open period whose to-date plus the sheet's grace days
++     *  is before the sheet's today, each exactly as a close by hand would (with auto=yes on its audit
++     *  line). Nothing when the grace days are blank. Called once the sheet's today has been changed. */
++    @Transactional
++    public void autoClose(String sheetId, String user, Integer graceDays) {
++        if (graceDays == null) {
++            return;
++        }
++        LocalDate today = sheets.today(sheetId);
++        List<Period> due = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
++                .filter(p -> !p.isClosed() && p.getTo().plusDays(graceDays).isBefore(today))
++                .sorted(java.util.Comparator.comparing(Period::getTo))
++                .toList();
++        for (Period period : due) {
++            period.close(personTotals(sheetId, period));
++            periods.flush();
++            audit.change("PERIOD_CLOSED", sheetId, user, "period=" + period.getName(),
++                    "total=" + period.getClosedTotal().toPlainString(), "auto=yes");
++        }
++    }
++
+     /** Reopen a closed period, making its due-total live again; refused for anyone but a steward
+      *  and for a period not closed. */
+     @Transactional
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 0c56f0f5..596a4d97 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -44,6 +44,11 @@ public class Sheet {
+     @Column(name = "period_numbering_from")
+     private LocalDate periodNumberingFrom;
+ 
++    /** Grace days: on a change of today, an open period whose to-date plus these days is before the
++     *  new today is closed; null (blank): off. */
++    @Column(name = "grace_days")
++    private Integer graceDays;
++
+     protected Sheet() {
+     }
+ 
+@@ -87,6 +92,14 @@ public class Sheet {
+         return policyDate != null ? policyDate : today;
+     }
+ 
++    public Integer getGraceDays() {
++        return graceDays;
++    }
++
++    public void setGraceDays(Integer graceDays) {
++        this.graceDays = graceDays;
++    }
++
+     public LocalDate getPeriodNumberingFrom() {
+         return periodNumberingFrom;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index e6341138..970f9a91 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -4,6 +4,8 @@ import net.officefloor.hq.app.access.ViewerGuard;
+ import java.time.LocalDate;
+ import net.officefloor.hq.app.period.Period;
+ import net.officefloor.hq.app.period.PeriodRepository;
++import net.officefloor.hq.app.period.PeriodService;
++import org.springframework.context.annotation.Lazy;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.dao.DataIntegrityViolationException;
+ import org.springframework.stereotype.Service;
+@@ -18,9 +20,12 @@ public class SheetService {
+     private final ClaimSequenceRepository sequences;
+ 
+     private final ViewerGuard viewers;
++    /** Lazy: the period service itself uses this one. */
++    private final PeriodService periodService;
+ 
+     public SheetService(SheetRepository sheets, RollupService rollup, PeriodRepository periods,
+-            ClaimSequenceRepository sequences, ViewerGuard viewers) {
++            ClaimSequenceRepository sequences, ViewerGuard viewers, @Lazy PeriodService periodService) {
++        this.periodService = periodService;
+         this.viewers = viewers;
+         this.sheets = sheets;
+         this.periods = periods;
+@@ -76,7 +81,8 @@ public class SheetService {
+                 .orElseThrow(() -> new SheetNotFoundException(id));
+     }
+ 
+-    /** Change the sheet's today; it has no audit line of its own, only the figures it moves. */
++    /** Change the sheet's today; it has no audit line of its own, only the periods its grace days
++     *  close and then the figures it moves. */
+     @Transactional
+     public Sheet setToday(String id, String user, LocalDate today) {
+         viewers.requireEditor(id, user);
+@@ -84,6 +90,7 @@ public class SheetService {
+         RollupService.Snapshot before = rollup.capture(id);
+         sheet.setToday(today);
+         sheets.flush();
++        periodService.autoClose(id, user, sheet.getGraceDays());
+         rollup.record(id, user, before);
+         return sheet;
+     }
+diff --git a/src/main/resources/db/migration/V40__sheet_grace_days.sql b/src/main/resources/db/migration/V40__sheet_grace_days.sql
+new file mode 100644
+index 00000000..ca834527
+--- /dev/null
++++ b/src/main/resources/db/migration/V40__sheet_grace_days.sql
+@@ -0,0 +1,3 @@
++-- Grace days: when the sheet's today is changed, every open period whose to-date plus this many days
++-- is before the new today is closed. Null (blank): off. Not dated.
++ALTER TABLE sheet ADD COLUMN grace_days INTEGER;
