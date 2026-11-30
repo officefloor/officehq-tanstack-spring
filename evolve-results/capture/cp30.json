@@ -1,0 +1,64 @@
+{
+  "checkpoint": 30,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp30_corrections",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A claim with a negative amount is a correction. It is allowed only when the claim form names, by\nnumber, a SETTLED claim of the same person that it corrects; otherwise it is refused. A\ncorrection's due is its amount times the rate, rounded like any claim, with no floor and no late\ncharge. It is numbered, opened and settled like any claim, counts in every total, and shows the\nnumber it corrects.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA claim with a negative amount is a correction. It is allowed only when the claim form names, by\nnumber, a SETTLED claim of the same person that it corrects; otherwise it is refused. A\ncorrection's due is its amount times the rate, rounded like any claim, with no floor and no late\ncharge. It is numbered, opened and settled like any claim, counts in every total, and shows the\nnumber it corrects.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "65cb00d528c2ad441fb31b6b5ffb11aabc214c96",
+  "reset_sha": "",
+  "preagent_sha": "b99f56c7d528829feed8138e9e4a954c00ac1131",
+  "prev_sha": "b99f56c7d528829feed8138e9e4a954c00ac1131",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.0425088000000002,
+    "input_tokens": 42,
+    "output_tokens": 14274,
+    "cache_read_tokens": 1088424,
+    "cache_creation_tokens": 67397,
+    "num_turns": 22,
+    "duration_ms": 600092,
+    "duration_api_ms": 122808,
+    "model": "claude-opus-5-5",
+    "session_id": "319f206f-901a-466c-9007-825e2916f82e",
+    "stop_reason": "success",
+    "result_text": "Corrections are in, and `bin/e2e` passes all 4 tests: the new corrections test and the three existing scenarios.\n\n**What a user sees**\n- The claim form has a new \"Corrects no.\" field (`claim-form-corrects`), and each claim row has a \"Corrects\" cell (`claim-corrects`) showing the number it corrects.\n- A negative amount is accepted only if that field holds the number of a settled claim belonging to the same person. Anything else is refused with `claim-form-error`, and nothing is written to the store or the audit file. The same rule applies when saving the claim editor.\n- A correction's due is its amount times the rate, rounded half-to-even like any claim (so \u22123.00 at 10% is \u22120.30). The sheet's minimum due doesn't apply to it, and it never gets a late charge. It is numbered, opened and settled like any claim, and counts negatively in the claimed and due totals. The audit lines are unchanged except that the amount is negative.\n\n**Changes**\n- **Database:** new migration `V24__claim_corrects.sql` adds a `corrects` column. The original claims table had an unnamed `amount >= 0` check that rejected the first correction, so the migration recreates the amount column. Its new check allows a negative amount only when `corrects` is set.\n- **Server:**\n  - `Claim` stores the corrected number.\n  - `ClaimService` checks the correction rule on both add and edit; a new `InvalidCorrectionException` refuses it with a 400.\n  - `ClaimController` accepts a minus sign and the `corrects` field, and returns `corrects` with each claim.\n  - `RollupService` skips the minimum due and the late charge for corrections.\n- **Front end:**\n  - The money helpers in `rates.ts` and `claims.ts` were wrong for negative values: \u22120.30 would have been read as +0.30 and shown as \"0.-30\". They now handle the sign, and rounding treats a negative amount the same as its positive counterpart.\n  - The form and the claim row are updated as described above.\n\n**Decisions the request didn't settle**\n- A positive amount that also names a claim number is refused, so only corrections carry a corrected number.\n- Quick-add still accepts only amounts of zero or more, so a correction must go through the claim form.\n- A correction that is open past its due-by date still counts in the overdue figures, but it adds no late charge.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.0425088000000002,
+        "num_turns": 22,
+        "duration_ms": 600092,
+        "duration_api_ms": 122808,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp30.agent.jsonl",
+  "agent_diff_file": "cp30.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
