@@ -4,21 +4,25 @@ import { usePeople } from '../people/people';
 import { useSettings } from '../access/access';
 import { useSheetToday } from '../session/session';
 import { useRates } from '../rates/rates';
-import { fiscalYearOf, fixed, type Period, periodDue, useClosePeriod, usePeriods, useReopenPeriod, useSoftClosePeriod } from './periods';
+import { fiscalYearOf, fixed, type Period, periodDue, useClosePeriod, useLockPeriod, usePeriods, useReopenPeriod, useSoftClosePeriod, useUnlockPeriod } from './periods';
 import { PeriodForm } from './PeriodForm';
 import { GeneratePeriods } from './GeneratePeriods';
 import { Fig } from '../locale/Fig';
 
-/** A period's row: its dates, its due-total (fixed once closed or soft-closed), whether it is closed (or soft) and the buttons that close, soft-close and reopen it. */
+/** A period's row: its dates, its due-total (fixed once closed or soft-closed), whether it is closed (or soft), whether it is locked and the buttons that close, soft-close, reopen, lock and unlock it. */
 function PeriodRow({ sheet, period: p, due, fiscalStart }: { sheet: string; period: Period; due: string; fiscalStart: number | null }) {
   const close = useClosePeriod(sheet, p.id);
   const reopen = useReopenPeriod(sheet, p.id);
   const soft = useSoftClosePeriod(sheet, p.id);
-  const pending = close.isPending || reopen.isPending || soft.isPending;
+  const lock = useLockPeriod(sheet, p.id);
+  const unlock = useUnlockPeriod(sheet, p.id);
+  const pending = close.isPending || reopen.isPending || soft.isPending || lock.isPending || unlock.isPending;
   const resetAll = () => {
     close.reset();
     reopen.reset();
     soft.reset();
+    lock.reset();
+    unlock.reset();
   };
   return (
     <tr data-testid={`period-row-${p.name}`}>
@@ -34,6 +38,9 @@ function PeriodRow({ sheet, period: p, due, fiscalStart }: { sheet: string; peri
       </td>
       <td>
         Closed <span data-testid="period-closed"><Fig>{p.closed ? 'yes' : p.softClosed ? 'soft' : 'no'}</Fig></span>
+      </td>
+      <td>
+        Locked <span data-testid="period-locked"><Fig>{p.locked ? 'yes' : 'no'}</Fig></span>
       </td>
       <td>
         <button
@@ -69,6 +76,28 @@ function PeriodRow({ sheet, period: p, due, fiscalStart }: { sheet: string; peri
         >
           Reopen
         </button>
+        <button
+          type="button"
+          data-testid="period-lock"
+          disabled={pending}
+          onClick={() => {
+            resetAll();
+            lock.mutate();
+          }}
+        >
+          Lock
+        </button>
+        <button
+          type="button"
+          data-testid="period-unlock"
+          disabled={pending}
+          onClick={() => {
+            resetAll();
+            unlock.mutate();
+          }}
+        >
+          Unlock
+        </button>
         {close.isError && (
           <p data-testid="period-error">
             Could not close the period: your role may not close it, or it is already closed.
@@ -81,7 +110,17 @@ function PeriodRow({ sheet, period: p, due, fiscalStart }: { sheet: string; peri
         )}
         {reopen.isError && (
           <p data-testid="period-error">
-            Could not reopen the period: your role may not reopen it, or it is not closed.
+            Could not reopen the period: your role may not reopen it, it is not closed, or it is locked.
+          </p>
+        )}
+        {lock.isError && (
+          <p data-testid="period-error">
+            Could not lock the period: only a steward may lock it, and it must not be locked already.
+          </p>
+        )}
+        {unlock.isError && (
+          <p data-testid="period-error">
+            Could not unlock the period: only a steward may unlock it, and it must be locked.
           </p>
         )}
       </td>

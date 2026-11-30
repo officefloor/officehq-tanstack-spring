@@ -55,7 +55,7 @@ public class PeriodController {
      *  for it fixed then too (by person id; empty while open), and each person's carried figure fixed then. */
     public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal,
             Map<Long, String> closedPersonTotals, boolean softClosed, Integer cap,
-            Map<Long, String> closedPersonCarried) {
+            Map<Long, String> closedPersonCarried, boolean locked) {
         static PeriodView of(Period p) {
             Map<Long, String> totals = new TreeMap<>();
             p.getClosedPersonTotals().forEach((person, total) -> totals.put(person, total.setScale(2).toPlainString()));
@@ -63,7 +63,7 @@ public class PeriodController {
             p.getClosedPersonCarried().forEach((person, c) -> carried.put(person, c.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFrom().toString(), p.getTo().toString(),
                     p.isClosed(), p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(),
-                    totals, p.isSoftClosed(), p.getCap(), carried);
+                    totals, p.isSoftClosed(), p.getCap(), carried, p.isLocked());
         }
     }
 
@@ -121,6 +121,20 @@ public class PeriodController {
     public PeriodView reopen(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody CloseRequest request) {
         return PeriodView.of(service.reopen(sheetId.trim(), request.user(), id));
+    }
+
+    /** Lock a period so it cannot be reopened; refused for anyone but a steward and for a period already locked. */
+    @PostMapping("/{id}/lock")
+    public PeriodView lock(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody CloseRequest request) {
+        return PeriodView.of(service.lock(sheetId.trim(), request.user(), id));
+    }
+
+    /** Unlock a locked period; refused for anyone but a steward and for a period not locked. */
+    @PostMapping("/{id}/unlock")
+    public PeriodView unlock(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody CloseRequest request) {
+        return PeriodView.of(service.unlock(sheetId.trim(), request.user(), id));
     }
 
     private static boolean blank(String text) {

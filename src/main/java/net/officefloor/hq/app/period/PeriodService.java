@@ -14,6 +14,7 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.access.Action;
 import net.officefloor.hq.app.access.ActionRefusedException;
+import net.officefloor.hq.app.access.Role;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimLogEntry;
 import net.officefloor.hq.app.claim.ClaimLogRepository;
@@ -133,6 +134,37 @@ public class PeriodService {
         period.reopen();
         periods.flush();
         audit.change("PERIOD_REOPENED", sheetId, user, "period=" + period.getName());
+        return period;
+    }
+
+    /** Lock a period, so it cannot be reopened; refused for anyone but a steward and for a period already locked. */
+    @Transactional
+    public Period lock(String sheetId, String user, Long id) {
+        Period period = lockable(sheetId, user, id);
+        period.lock();
+        periods.flush();
+        audit.change("PERIOD_LOCKED", sheetId, user, "period=" + period.getName());
+        return period;
+    }
+
+    /** Unlock a locked period; refused for anyone but a steward and for a period not locked. */
+    @Transactional
+    public Period unlock(String sheetId, String user, Long id) {
+        Period period = lockable(sheetId, user, id);
+        period.unlock();
+        periods.flush();
+        audit.change("PERIOD_UNLOCKED", sheetId, user, "period=" + period.getName());
+        return period;
+    }
+
+    private Period lockable(String sheetId, String user, Long id) {
+        viewers.requireEditor(sheetId, user);
+        sheets.today(sheetId); // refuses a sheet never loaded
+        Period period = periods.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PeriodNotFoundException(sheetId, id));
+        if (access.roleOf(sheetId, user.trim()) != Role.steward) {
+            throw new PeriodLockRefusedException("Only a steward may lock or unlock the period " + period.getName());
+        }
         return period;
     }
 

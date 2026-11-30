@@ -20,7 +20,9 @@ export type Period = { id: number; name: string; from: string; to: string;
   /** Whether the period is soft-closed: its figures are fixed, but claims dated inside it can still change. */
   softClosed?: boolean;
   /** The most OPEN or PENDING claims a person may have in the period; null for no cap. */
-  cap?: number | null };
+  cap?: number | null;
+  /** Whether a steward has locked the period: it cannot be reopened while locked. */
+  locked?: boolean };
 
 /** Whether the period's figures are fixed: it is closed or soft-closed. */
 export const fixed = (p: Period) => p.closed || !!p.softClosed;
@@ -85,6 +87,26 @@ export function useReopenPeriod(sheet: string, id: number) {
   const client = useQueryClient();
   return useSubmitMutation({
     mutationFn: () => postJson<Period>(`${periodsPath(sheet)}/${id}/reopen`, { user }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['periods', sheet] }),
+  });
+}
+
+/** Lock a period so it cannot be reopened; the server refuses anyone but a steward and a period already locked. */
+export function useLockPeriod(sheet: string, id: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: () => postJson<Period>(`${periodsPath(sheet)}/${id}/lock`, { user }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['periods', sheet] }),
+  });
+}
+
+/** Unlock a locked period; the server refuses anyone but a steward and a period not locked. */
+export function useUnlockPeriod(sheet: string, id: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: () => postJson<Period>(`${periodsPath(sheet)}/${id}/unlock`, { user }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['periods', sheet] }),
   });
 }

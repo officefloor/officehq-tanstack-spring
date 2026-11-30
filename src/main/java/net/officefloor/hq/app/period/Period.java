@@ -49,6 +49,10 @@ public class Period {
     @Column(name = "soft_closed", nullable = false)
     private boolean softClosed;
 
+    /** Whether the period is locked by a steward: it cannot be reopened while locked. */
+    @Column(nullable = false)
+    private boolean locked;
+
     /** The due-total fixed when the period was closed or soft-closed; null while open. */
     @Column(name = "closed_total")
     private BigDecimal closedTotal;
@@ -127,6 +131,26 @@ public class Period {
         return softClosed;
     }
 
+    public boolean isLocked() {
+        return locked;
+    }
+
+    /** Lock the period, so it cannot be reopened; refused when already locked. */
+    public void lock() {
+        if (locked) {
+            throw new PeriodClosedException("The period " + name + " is already locked");
+        }
+        locked = true;
+    }
+
+    /** Unlock the period; refused when not locked. */
+    public void unlock() {
+        if (!locked) {
+            throw new PeriodClosedException("The period " + name + " is not locked");
+        }
+        locked = false;
+    }
+
     public BigDecimal getClosedTotal() {
         return closedTotal;
     }
@@ -175,8 +199,12 @@ public class Period {
         closedTotal = sum;
     }
 
-    /** Reopen a closed or soft-closed period, making its due-total live again; refused when neither. */
+    /** Reopen a closed or soft-closed period, making its due-total live again; refused when neither,
+     *  or when the period is locked. */
     public void reopen() {
+        if (locked) {
+            throw new PeriodClosedException("The period " + name + " is locked");
+        }
         if (!closed && !softClosed) {
             throw new PeriodClosedException("The period " + name + " is not closed");
         }
