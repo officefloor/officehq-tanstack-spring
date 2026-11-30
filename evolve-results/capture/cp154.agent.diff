@@ -1,0 +1,93 @@
+diff --git a/src/main/frontend/features/classicSummary/classicSummary.slot.tsx b/src/main/frontend/features/classicSummary/classicSummary.slot.tsx
+new file mode 100644
+index 00000000..d208a11e
+--- /dev/null
++++ b/src/main/frontend/features/classicSummary/classicSummary.slot.tsx
+@@ -0,0 +1,51 @@
++import { SheetBody } from '../../slots/defs/sheetBody';
++import { personDueOf, useClaims } from '../claims/claims';
++import { usePeople } from '../people/people';
++import { useSettings } from '../access/access';
++import { useSheetToday } from '../session/session';
++import { fromHundredths, useRates } from '../rates/rates';
++import { fixed, periodDueNow, usePeriods } from '../periods/periods';
++
++/** The classic summary, shown beside the summary: per period, its due-total counting each claim by its status now
++ *  (OPEN, PENDING and SETTLED count; a closed period shows the figure fixed when it closed), and the sheet's
++ *  due-total with no trimming (everyone's due-total, as their row shows it, added up; an n/a one adds nothing). */
++function ClassicSummary({ sheet }: { sheet: string }) {
++  const claims = useClaims(sheet);
++  const people = usePeople(sheet);
++  const rates = useRates(sheet);
++  const periods = usePeriods(sheet);
++  const settings = useSettings(sheet);
++  const today = useSheetToday();
++  const loaded = claims.data && people.data && rates.data && settings.data && today;
++  const late = settings.data ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap } : undefined;
++  const total = loaded
++    ? fromHundredths((people.data ?? []).reduce((sum, p) => sum + (personDueOf(p, claims.data!, people.data!, rates.data,
++        settings.data!.floor, late!) ?? 0n), 0n))
++    : '';
++  return (
++    <section data-testid="classic-summary">
++      <h2>Classic summary</h2>
++      <table data-testid="classic-periods">
++        <tbody>
++          {(periods.data ?? []).map((p) => (
++            <tr key={p.id}>
++              <td>Period {p.name}</td>
++              <td>
++                Due{' '}
++                <span data-testid={`classic-period-${p.name}-due-total`}>
++                  {fixed(p) ? (p.closedTotal ?? '') : loaded ? periodDueNow(p, claims.data!, people.data!, rates.data,
++                    settings.data!.floor, late!) : ''}
++                </span>
++              </td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
++      <p>
++        Due-total <span data-testid="classic-due-total">{total}</span>
++      </p>
++    </section>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: 25.5, Component: ClassicSummary });
+diff --git a/src/main/frontend/features/periods/periods.ts b/src/main/frontend/features/periods/periods.ts
+index d1806993..24e40a84 100644
+--- a/src/main/frontend/features/periods/periods.ts
++++ b/src/main/frontend/features/periods/periods.ts
+@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
+ import { useSubmitMutation } from '../../api/useSubmitMutation';
+ import { getJson, postJson } from '../../api/http';
+ import { useCurrentUser } from '../session/session';
+-import { type Claim, figure, type Late, live, statusAt } from '../claims/claims';
++import { type Claim, counts, figure, type Late, live, statusAt } from '../claims/claims';
+ import type { Person } from '../people/people';
+ import { fromHundredths, hundredths, NA, type Rate } from '../rates/rates';
+ 
+@@ -105,6 +105,22 @@ export function periodDue(period: Period, claims: Claim[], people: Person[], rat
+   return fromHundredths(sum);
+ }
+ 
++/** A period's classic due-total (or, given a person, that person's share of it): like `periodDue`, but each claim counts by
++ *  its status now (OPEN, PENDING or SETTLED) rather than by its status at the end of the period. */
++export function periodDueNow(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
++  late: Late, personId?: number): string {
++  let sum = 0n;
++  for (const c of live(claims, people, late.today)) {
++    if (personId !== undefined && c.personId !== personId) continue;
++    const on = c.dueBy ?? c.date;
++    if (on < period.from || on > period.to) continue;
++    if (!counts(c)) continue;
++    const shown = figure(c, rates, people.find((p) => p.id === c.personId)?.grades, floor, late);
++    if (shown !== NA) sum += hundredths(shown);
++  }
++  return fromHundredths(sum);
++}
++
+ /** Generate one period per calendar month between two dates (a blank from-date is the sheet's today);
+  *  the server leaves out months already taken and refuses a to-date before the from-date. */
+ export function useGeneratePeriods(sheet: string) {
