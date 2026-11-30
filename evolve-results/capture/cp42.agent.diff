@@ -1,0 +1,364 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 92f5f296..43b02219 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -186,7 +186,8 @@ export function overdue(c: Claim, terms: string | undefined, today: string): boo
+  *  show them (rounded per claim) — a settled claim's frozen due, else the claim's figure (a stated
+  *  claim's bound one, else its live one at the grade's rate in force on its date, at least the
+  *  sheet's floor) plus its late charge; a live claim with no rate on its date adds nothing, nor does
+- *  one whose grade (the person's grade in force on its date) has no rate on the sheet's today.
++ *  one whose grade (the person's grade in force on its date) has no rate on the sheet's today (a rate
++ *  that has ended by today still lets its claims count).
+  *  Undefined (n/a) when the grade in force today has no rate on the sheet's today (`pct`), no live
+  *  claim counts and no settled or stated claim keeps a figure. */
+ export function personDue(mine: Claim[], pct: string | undefined, rates: Rate[] | undefined, grades: GradeSpan[] | undefined,
+@@ -198,10 +199,12 @@ export function personDue(mine: Claim[], pct: string | undefined, rates: Rate[]
+     if (fixed) {
+       sum += claimDue(c, rates, grades, floor, late) ?? 0n;
+       any = true;
+-    } else if (!bound(c) && rateOf(rates, gradeOn(grades, c.date), late.today) !== undefined) {
+-      // a live claim counts when the grade it is claimed under has a rate on the sheet's today
+-      any = true;
+-      sum += claimDue(c, rates, grades, floor, late) ?? 0n;
++    } else if (!bound(c) && rateOf(rates, gradeOn(grades, c.date), late.today, true) !== undefined) {
++      // a live claim counts when the grade it is claimed under has a rate on the sheet's today (or
++      // one that has since ended); one dated after its rate's end has no figure and is skipped
++      const d = claimDue(c, rates, grades, floor, late);
++      if (d !== undefined || rateOf(rates, gradeOn(grades, c.date), late.today) !== undefined) any = true;
++      sum += d ?? 0n;
+     }
+   }
+   return any ? sum : undefined;
+diff --git a/src/main/frontend/features/rates/RateForm.tsx b/src/main/frontend/features/rates/RateForm.tsx
+index a8fe2e09..331063bf 100644
+--- a/src/main/frontend/features/rates/RateForm.tsx
++++ b/src/main/frontend/features/rates/RateForm.tsx
+@@ -9,6 +9,7 @@ export function RateForm({ sheet }: { sheet: string }) {
+   const [grade, setGrade] = useState<string>(GRADES[0]);
+   const [pct, setPct] = useState('');
+   const [from, setFrom] = useState('');
++  const [to, setTo] = useState('');
+   const [invalid, setInvalid] = useState(false);
+   const changed = () => {
+     setInvalid(false);
+@@ -22,11 +23,13 @@ export function RateForm({ sheet }: { sheet: string }) {
+         changed();
+         const value = pct.trim();
+         const fromValue = from.trim();
+-        if (!PCT.test(value) || !DATE.test(fromValue)) {
++        const toValue = to.trim();
++        if (!PCT.test(value) || !DATE.test(fromValue) || !DATE.test(toValue)
++          || (fromValue !== '' && toValue !== '' && toValue < fromValue)) {
+           setInvalid(true);
+           return;
+         }
+-        save.mutate({ grade, pct: value, from: fromValue }, { onSuccess: () => setPct('') });
++        save.mutate({ grade, pct: value, from: fromValue, to: toValue }, { onSuccess: () => setPct('') });
+       }}
+     >
+       <label>
+@@ -72,12 +75,25 @@ export function RateForm({ sheet }: { sheet: string }) {
+           }}
+         />
+       </label>{' '}
++      <label>
++        To{' '}
++        <input
++          data-testid="rate-form-to"
++          placeholder="YYYY-MM-DD (blank: no end)"
++          size={12}
++          value={to}
++          onChange={(e) => {
++            setTo(e.target.value);
++            changed();
++          }}
++        />
++      </label>{' '}
+       <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
+         Set rate
+       </button>
+       {(invalid || save.isError) && (
+         <p data-testid="rate-form-error">
+-          {invalid ? 'A rate is a percent of 0.00 or more, with up to two decimals; a from-date is YYYY-MM-DD or blank.' : 'Could not set the rate.'}
++          {invalid ? 'A rate is a percent of 0.00 or more, with up to two decimals; a from-date and a to-date are YYYY-MM-DD or blank, the to-date not before the from-date.' : 'Could not set the rate.'}
+         </p>
+       )}
+     </form>
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index a2fe9a20..8ba27c9c 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -4,7 +4,7 @@ import { useSheetToday } from '../session/session';
+ import { NA, rateOf, useRates } from './rates';
+ import { RateForm } from './RateForm';
+ 
+-/** Per grade, the rate in force on the sheet's today; every rate set, with its from-date; and the
++/** Per grade, the rate in force on the sheet's today; every rate set, with its from-date and to-date; and the
+  *  form to set one. */
+ function Rates({ sheet }: { sheet: string }) {
+   const rates = useRates(sheet);
+@@ -32,6 +32,7 @@ function Rates({ sheet }: { sheet: string }) {
+             <tr key={`${r.grade}-${r.from ?? 'start'}`} data-testid={`rate-row-${r.grade}-${r.from ?? 'start'}`}>
+               <td>{r.grade}</td>
+               <td data-testid="rate-from">{r.from ?? 'from the start'}</td>
++              <td data-testid="rate-to">{r.to ?? ''}</td>
+               <td data-testid="rate-pct">{r.pct}</td>
+             </tr>
+           ))}
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index 8bbf8ec8..a4f70227 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -4,10 +4,11 @@ import { getJson, putJson } from '../../api/http';
+ import { useCurrentUser } from '../session/session';
+ 
+ /** A grade's rate: a percent with two decimals ("12.50"), from a date (YYYY-MM-DD; null when it
+- *  applies from the beginning of time). */
+-export type Rate = { grade: string; pct: string; from: string | null };
+-/** A rate as entered: the from-date blank for one from the beginning of time. */
+-export type RateFields = { grade: string; pct: string; from: string };
++ *  applies from the beginning of time) through a date (null when it has no end). */
++export type Rate = { grade: string; pct: string; from: string | null; to: string | null };
++/** A rate as entered: the from-date blank for one from the beginning of time, the to-date blank for
++ *  one with no end. */
++export type RateFields = { grade: string; pct: string; from: string; to: string };
+ 
+ /** A rate as entered: a percent 0.00 or more, with up to two decimals. */
+ export const PCT = /^\d{1,5}(\.\d{1,2})?$/;
+@@ -30,21 +31,23 @@ export function useSetRate(sheet: string) {
+   const [user] = useCurrentUser();
+   const client = useQueryClient();
+   return useSubmitMutation({
+-    mutationFn: ({ grade, pct, from }: RateFields) =>
+-      putJson<Rate>(`${ratesPath(sheet)}/${grade}`, { user, pct, from }),
++    mutationFn: ({ grade, pct, from, to }: RateFields) =>
++      putJson<Rate>(`${ratesPath(sheet)}/${grade}`, { user, pct, from, to }),
+     onSuccess: () => client.invalidateQueries({ queryKey: ['rates', sheet] }),
+   });
+ }
+ 
+ /** The rate (percent, two decimals) for a grade in force on a date (YYYY-MM-DD): the one with the
+  *  latest from-date on or before it (a rate with no from-date applies from the beginning of time).
+- *  Undefined when the grade has none that applies by then. */
+-export function rateOf(rates: Rate[] | undefined, grade: string | undefined, date: string): string | undefined {
++ *  Undefined when the grade has none that applies by then, or that one's to-date is before the date
++ *  (unless `ignoreEnd`, which looks past to-dates). */
++export function rateOf(rates: Rate[] | undefined, grade: string | undefined, date: string, ignoreEnd = false): string | undefined {
+   let best: Rate | undefined;
+   for (const r of rates ?? []) {
+     if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
+     if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
+   }
++  if (!ignoreEnd && best?.to != null && best.to < date) return undefined;
+   return best?.pct;
+ }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/rate/Rate.java b/src/main/java/net/officefloor/hq/app/rate/Rate.java
+index 6c08363c..6e2747c9 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/Rate.java
++++ b/src/main/java/net/officefloor/hq/app/rate/Rate.java
+@@ -28,16 +28,21 @@ public class Rate {
+     @Column(name = "from_date")
+     private LocalDate from;
+ 
++    /** The last date the rate applies; null when it has no end. */
++    @Column(name = "to_date")
++    private LocalDate to;
++
+     @Column(nullable = false, precision = 7, scale = 2)
+     private BigDecimal pct;
+ 
+     protected Rate() {
+     }
+ 
+-    public Rate(String sheetId, String grade, LocalDate from, BigDecimal pct) {
++    public Rate(String sheetId, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
+         this.sheetId = sheetId;
+         this.grade = grade;
+         this.from = from;
++        this.to = to;
+         this.pct = pct;
+     }
+ 
+@@ -57,6 +62,19 @@ public class Rate {
+         return from;
+     }
+ 
++    public LocalDate getTo() {
++        return to;
++    }
++
++    public void setTo(LocalDate to) {
++        this.to = to;
++    }
++
++    /** Whether the rate has ended by the date (its to-date is before it). */
++    public boolean endedBy(LocalDate date) {
++        return to != null && to.isBefore(date);
++    }
++
+     public BigDecimal getPct() {
+         return pct;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index 5d498f9e..91437933 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -26,7 +26,8 @@ public class RateController {
+     public record RateRequest(
+             @NotBlank @Size(max = 200) String user,
+             @NotNull @Pattern(regexp = "\\s*\\d{1,5}(\\.\\d{1,2})?\\s*") String pct,
+-            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String from) {
++            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String from,
++            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String to) {
+ 
+         BigDecimal pctValue() {
+             return new BigDecimal(pct.trim()).setScale(2);
+@@ -34,22 +35,33 @@ public class RateController {
+ 
+         /** The from-date entered, or null when blank (from the beginning of time). */
+         LocalDate fromValue() {
+-            if (from == null || from.isBlank()) {
++            return date(from);
++        }
++
++        /** The to-date entered, or null when blank (no end). */
++        LocalDate toValue() {
++            return date(to);
++        }
++
++        private static LocalDate date(String value) {
++            if (value == null || value.isBlank()) {
+                 return null;
+             }
+             try {
+-                return LocalDate.parse(from.trim());
++                return LocalDate.parse(value.trim());
+             } catch (DateTimeParseException e) {
+-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + from);
++                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + value);
+             }
+         }
+     }
+ 
+-    /** A grade's rate, its percent with two decimals, from a date (YYYY-MM-DD; null from the beginning of time). */
+-    public record RateView(String grade, String pct, String from) {
++    /** A grade's rate, its percent with two decimals, from a date (YYYY-MM-DD; null from the beginning
++     *  of time) through a date (null: no end). */
++    public record RateView(String grade, String pct, String from, String to) {
+         static RateView of(Rate rate) {
+             return new RateView(rate.getGrade(), rate.getPct().setScale(2).toPlainString(),
+-                    rate.getFrom() == null ? null : rate.getFrom().toString());
++                    rate.getFrom() == null ? null : rate.getFrom().toString(),
++                    rate.getTo() == null ? null : rate.getTo().toString());
+         }
+     }
+ 
+@@ -67,6 +79,7 @@ public class RateController {
+     @PutMapping("/{grade:[ABC]}")
+     public RateView set(@PathVariable String sheetId, @PathVariable String grade,
+             @Valid @RequestBody RateRequest request) {
+-        return RateView.of(service.set(sheetId.trim(), request.user(), grade, request.fromValue(), request.pctValue()));
++        return RateView.of(service.set(sheetId.trim(), request.user(), grade, request.fromValue(), request.toValue(),
++                request.pctValue()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateRepository.java b/src/main/java/net/officefloor/hq/app/rate/RateRepository.java
+index 2bb49735..24a69821 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateRepository.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateRepository.java
+@@ -23,8 +23,14 @@ public interface RateRepository extends JpaRepository<Rate, Long> {
+     }
+ 
+     /** The grade's rate in force on the date: the latest from-date on or before it; none when the
+-     *  date is before every rate the grade has. */
++     *  date is before every rate the grade has, or after that rate's to-date. */
+     default Optional<Rate> findInForce(String sheetId, String grade, LocalDate date) {
++        return findLatest(sheetId, grade, date).filter(r -> !r.endedBy(date));
++    }
++
++    /** The grade's rate with the latest from-date on or before the date, whether or not it has ended
++     *  by then; none when the date is before every rate the grade has. */
++    default Optional<Rate> findLatest(String sheetId, String grade, LocalDate date) {
+         return findBySheetIdAndGrade(sheetId, grade).stream()
+                 .filter(r -> r.appliesOn(date))
+                 .max(Comparator.comparing(Rate::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())));
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateService.java b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+index a1a8d20b..2c617e19 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+@@ -8,8 +8,10 @@ import java.util.List;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
+ 
+ @Service
+ public class RateService {
+@@ -36,23 +38,31 @@ public class RateService {
+                 .toList();
+     }
+ 
+-    /** Set the grade's rate from a date (null: from the beginning of time), replacing any rate the
++    /** Set the grade's rate from a date (null: from the beginning of time) through a date (null: no
++     *  end; refused when before the from-date), replacing any rate the
+      *  grade had with that same from-date. */
+     @Transactional
+-    public Rate set(String sheetId, String user, String grade, LocalDate from, BigDecimal pct) {
++    public Rate set(String sheetId, String user, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
+         sheets.today(sheetId);
++        if (from != null && to != null && to.isBefore(from)) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A to-date is not before the from-date");
++        }
+         RollupService.Snapshot before = rollup.capture(sheetId);
+         Rate rate = rates.findExact(sheetId, grade, from).orElse(null);
+         if (rate == null) {
+-            rate = new Rate(sheetId, grade, from, pct);
++            rate = new Rate(sheetId, grade, from, to, pct);
+         } else {
+             rate.setPct(pct);
++            rate.setTo(to);
+         }
+         rate = rates.saveAndFlush(rate);
+         List<String> fields = new ArrayList<>(List.of("grade=" + grade, "rate=" + pct.toPlainString()));
+         if (from != null) {
+             fields.add("from=" + from);
+         }
++        if (to != null) {
++            fields.add("to=" + to);
++        }
+         audit.change("RATE_SET", sheetId, user, fields.toArray(String[]::new));
+         rollup.record(sheetId, user, before);
+         return rate;
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 500ec162..b00e2fcb 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -124,9 +124,13 @@ public class RollupService {
+                 sum = sum.add(fixed);
+                 any = true;
+             } else if (!claim.isBound()
+-                    && rates.findInForce(sheetId, person.gradeOn(claim.getDate()), today).isPresent()) {
+-                any = true;
++                    && rates.findLatest(sheetId, person.gradeOn(claim.getDate()), today).isPresent()) {
++                // a rate that has ended by today still lets its claims count; one dated after its
++                // rate's end has no figure and is skipped
+                 BigDecimal live = liveDue(sheetId, person, claim);
++                if (live != null || rates.findInForce(sheetId, person.gradeOn(claim.getDate()), today).isPresent()) {
++                    any = true;
++                }
+                 if (live != null) {
+                     sum = sum.add(live).add(lateCharge(sheet, claim, live, rounding(sheet, claim)));
+                 }
+diff --git a/src/main/resources/db/migration/V32__rate_to_date.sql b/src/main/resources/db/migration/V32__rate_to_date.sql
+new file mode 100644
+index 00000000..6000b165
+--- /dev/null
++++ b/src/main/resources/db/migration/V32__rate_to_date.sql
+@@ -0,0 +1,3 @@
++-- A rate may end: it applies through its to-date (null = no end). A claim dated after the to-date of
++-- the rate that would apply to it has no rate in force (its due is n/a).
++ALTER TABLE rate ADD COLUMN to_date DATE;
