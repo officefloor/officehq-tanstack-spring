@@ -81,6 +81,32 @@ public class Plan {
         return dates;
     }
 
+    /** Up to `count` of the plan's dates after `today` and on or before its end, earliest first. */
+    public List<LocalDate> nextDates(LocalDate today, int count) {
+        List<LocalDate> next = new ArrayList<>();
+        if (day != null) {
+            for (YearMonth m = YearMonth.from(start); next.size() < count && !m.atDay(1).isAfter(end);
+                    m = m.plusMonths(1)) {
+                LocalDate d = m.atDay(Math.min(day, m.lengthOfMonth()));
+                if (!d.isBefore(start) && !d.isAfter(end) && d.isAfter(today)) {
+                    next.add(d);
+                }
+            }
+            return next;
+        }
+        LocalDate d = start;
+        if (d.isBefore(today)) {
+            long steps = (today.toEpochDay() - start.toEpochDay()) / every;
+            d = start.plusDays(steps * every);
+        }
+        for (; next.size() < count && !d.isAfter(end); d = d.plusDays(every)) {
+            if (d.isAfter(today)) {
+                next.add(d);
+            }
+        }
+        return next;
+    }
+
     public Long getId() {
         return id;
     }

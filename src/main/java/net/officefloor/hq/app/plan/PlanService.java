@@ -30,8 +30,11 @@ public class PlanService {
     private static final Pattern AMOUNT = Pattern.compile("\\s*\\d{1,15}(\\.\\d{1,2})?\\s*");
     private static final Pattern EVERY = Pattern.compile("\\s*\\d{1,9}\\s*");
 
-    /** A plan with how many claims it has made so far. */
-    public record PlanCount(Plan plan, int generated) {
+    /** How many of a plan's next dates are shown. */
+    public static final int NEXT_DATES = 5;
+
+    /** A plan with how many claims it has made so far and its next dates after the sheet's today. */
+    public record PlanCount(Plan plan, int generated, List<LocalDate> nextDates) {
     }
 
     private final PlanRepository plans;
@@ -59,19 +62,26 @@ public class PlanService {
     /** The sheet's plans, in the order they were added, each with how many claims it has made. */
     @Transactional(readOnly = true)
     public List<PlanCount> list(String sheetId) {
-        sheets.today(sheetId); // refuses a sheet never loaded
+        LocalDate today = sheets.today(sheetId); // refuses a sheet never loaded
         Map<Long, Integer> counts = new HashMap<>();
         for (PlanClaim c : made.findBySheetId(sheetId)) {
             counts.merge(c.getPlanId(), 1, Integer::sum);
         }
         return plans.findBySheetIdOrderByIdAsc(sheetId).stream()
-                .map(p -> new PlanCount(p, counts.getOrDefault(p.getId(), 0)))
+                .map(p -> new PlanCount(p, counts.getOrDefault(p.getId(), 0),
+                        p.nextDates(today, NEXT_DATES)))
                 .toList();
     }
 
     /** Add a plan for the person; a blank start is the sheet's today. It runs every N days, or instead
      *  monthly on a day of the month: exactly one is given. Refused for a bad amount, interval (a whole
      *  number of days, 1 or more) or day (1 to 31), a bad date, or an end before the start. */
+    /** The plan's next dates after the sheet's today. */
+    @Transactional(readOnly = true)
+    public List<LocalDate> nextDates(String sheetId, Plan plan) {
+        return plan.nextDates(sheets.today(sheetId), NEXT_DATES);
+    }
+
     @Transactional
     public Plan add(String sheetId, String user, Long personId, String amount, String start, String every,
             String day, String end) {

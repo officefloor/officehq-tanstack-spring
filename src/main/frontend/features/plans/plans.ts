@@ -4,7 +4,7 @@ import { getJson, postJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 
 /** A person's plan: an amount every N days (or monthly on a day of the month) from a start to an end,
- *  with how many claims it has made. */
+ *  with how many claims it has made and its next dates. */
 export type Plan = {
   id: number;
   personId: number;
@@ -14,6 +14,8 @@ export type Plan = {
   end: string;
   generated: number;
   day: number | null;
+  /** The next (up to five) plan dates after the sheet's today and on or before the end. */
+  nextDates: string[];
 };
 
 export type PlanFields = { amount: string; start: string; every: string; day: string; end: string };

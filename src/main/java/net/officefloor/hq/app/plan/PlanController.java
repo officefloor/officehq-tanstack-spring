@@ -25,12 +25,12 @@ public class PlanController {
 
     /** A plan: its person, amount with two decimals, dates, interval and how many claims it has made. */
     public record PlanView(Long id, Long personId, String amount, String start, Integer every, String end,
-            int generated, Integer day) {
+            int generated, Integer day, List<String> nextDates) {
         static PlanView of(PlanService.PlanCount c) {
             Plan p = c.plan();
             return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(),
                     p.getStart().toString(), p.getEvery(), p.getEnd().toString(), c.generated(),
-                    p.getDay());
+                    p.getDay(), c.nextDates().stream().map(Object::toString).toList());
         }
     }
 
@@ -59,7 +59,8 @@ public class PlanController {
             @Valid @RequestBody PlanRequest request) {
         Plan plan = service.add(sheetId.trim(), request.user(), personId, request.amount(), request.start(),
                 request.every(), request.day(), request.end());
-        return PlanView.of(new PlanService.PlanCount(plan, 0));
+        return PlanView.of(new PlanService.PlanCount(plan, 0,
+                service.nextDates(sheetId.trim(), plan)));
     }
 
     @PostMapping("/plans/generate")
