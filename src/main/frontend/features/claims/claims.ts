@@ -15,7 +15,11 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The due fixed when settled (two decimals); null while it is live (not settled, or no rate then). */
   settledDue: string | null;
   /** Who opened the claim; null while a draft. Whoever opened it cannot settle it. */
-  openedBy: string | null };
+  openedBy: string | null;
+  /** Whether the person's last statement bound this claim: it shows and totals the figure it had then. */
+  stated: boolean;
+  /** The figure the last statement bound (two decimals); null when not stated or when it was n/a. */
+  statedDue: string | null };
 export type ClaimFields = { amount: string; date: string; note: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */

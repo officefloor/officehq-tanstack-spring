@@ -60,15 +60,17 @@ public class ClaimController {
     }
 
     /** A claim, its amount with two decimals, its date as YYYY-MM-DD, its status, its number (null when none)
-     *  its due fixed when settled (null when not fixed: the due is live) and who opened it (null while a draft). */
+     *  its due fixed when settled (null when not fixed: the due is live), who opened it (null while a draft),
+     *  whether the person's last statement bound it and the figure bound then (null when not bound or n/a). */
     public record ClaimView(Long id, Long personId, String amount, String date, String note, String status,
-            Long number, String settledDue, String openedBy) {
+            Long number, String settledDue, String openedBy, boolean stated, String statedDue) {
         static ClaimView of(Claim claim) {
             return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
                     claim.getDate().toString(), claim.getNote(), claim.getStatus().name(),
                     claim.getNumber(),
                     claim.getSettledDue() == null ? null : claim.getSettledDue().setScale(2).toPlainString(),
-                    claim.getOpenedBy());
+                    claim.getOpenedBy(), claim.isStated(),
+                    claim.getStatedDue() == null ? null : claim.getStatedDue().setScale(2).toPlainString());
         }
     }
 

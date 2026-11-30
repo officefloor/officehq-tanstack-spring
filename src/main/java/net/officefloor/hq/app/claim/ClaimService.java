@@ -87,9 +87,9 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         if (next == ClaimStatus.SETTLED) {
-            claim.setSettledDue(rates.findInForce(sheetId, person.getGrade(), claim.getDate())
-                    .map(rate -> due(claim.getAmount(), rate.getPct()))
-                    .orElse(null));
+            // a claim bound by a statement keeps its bound figure; else its live figure now
+            claim.setSettledDue(claim.isStated() ? claim.getStatedDue()
+                    : liveDue(sheetId, person.getGrade(), claim));
         }
         claims.flush();
         String event = switch (next) {
@@ -123,6 +123,24 @@ public class ClaimService {
         }
         fields.addAll(List.of(extra));
         audit.change(event, claim.getSheetId(), user, fields.toArray(String[]::new));
+    }
+
+    /** The claim's live figure: its amount at the grade's rate in force on its date; null (n/a) when none. */
+    public BigDecimal liveDue(String sheetId, String grade, Claim claim) {
+        return rates.findInForce(sheetId, grade, claim.getDate())
+                .map(rate -> due(claim.getAmount(), rate.getPct()))
+                .orElse(null);
+    }
+
+    /** The figure the claim shows: fixed when settled, bound when stated, else live; null for n/a. */
+    public BigDecimal figure(String sheetId, String grade, Claim claim) {
+        if (claim.getSettledDue() != null) {
+            return claim.getSettledDue();
+        }
+        if (claim.isStated()) {
+            return claim.getStatedDue();
+        }
+        return liveDue(sheetId, grade, claim);
     }
 
     /** An amount times a percent rate, divided by 100, rounded half to even to two decimals. */

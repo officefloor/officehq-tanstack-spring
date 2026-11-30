@@ -51,6 +51,14 @@ public class Claim {
     @Column(name = "opened_by", length = 200)
     private String openedBy;
 
+    /** Whether the person's last statement bound this claim to the figure it had then. */
+    @Column(nullable = false)
+    private boolean stated;
+
+    /** The figure bound by the last statement; null when not stated or when that figure was n/a. */
+    @Column(name = "stated_due", precision = 19, scale = 2)
+    private BigDecimal statedDue;
+
     protected Claim() {
     }
 
@@ -116,6 +124,26 @@ public class Claim {
 
     public void setOpenedBy(String openedBy) {
         this.openedBy = openedBy;
+    }
+
+    public boolean isStated() {
+        return stated;
+    }
+
+    public BigDecimal getStatedDue() {
+        return statedDue;
+    }
+
+    /** Bind the claim to a figure (null: n/a) taken by a statement. */
+    public void bind(BigDecimal due) {
+        this.stated = true;
+        this.statedDue = due;
+    }
+
+    /** Release the claim from a statement: its figure is live again. */
+    public void unbind() {
+        this.stated = false;
+        this.statedDue = null;
     }
 
     /** Move to the given status; refused when the current status does not allow it. */

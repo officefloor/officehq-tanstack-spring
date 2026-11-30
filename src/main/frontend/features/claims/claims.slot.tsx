@@ -8,7 +8,15 @@ import { useSheetToday } from '../session/session';
 import { type Claim, type ClaimAction, claimed, counts, useClaimAction, useClaims } from './claims';
 import { ClaimForm } from './ClaimForm';
 
-/** A claim's row: its fields, its due (fixed once settled, else live at the grade's rate in force on its date), its status and the buttons that change it. */
+/** The figure a claim shows: fixed once settled, bound when stated by its person's last statement
+ *  (n/a when it was n/a then), else live at the grade's rate in force on its date. */
+function figure(c: Claim, rates: Rate[] | undefined, grade: string | undefined): string {
+  if (c.settledDue !== null) return c.settledDue;
+  if (c.stated) return c.statedDue ?? NA;
+  return due(c.amount, rateOf(rates, grade, c.date));
+}
+
+/** A claim's row: its fields, its due (fixed once settled, bound when stated, else live at the grade's rate in force on its date), its status and the buttons that change it. */
 function ClaimRow({
   sheet,
   claim: c,
@@ -37,7 +45,10 @@ function ClaimRow({
       <td data-testid="claim-date">{c.date}</td>
       <td data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</td>
       <td>
-        Due <span data-testid="claim-due">{c.settledDue ?? due(c.amount, rateOf(rates, grade, c.date))}</span>
+        Due <span data-testid="claim-due">{figure(c, rates, grade)}</span>
+      </td>
+      <td>
+        Stated <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>
       </td>
       <td data-testid="claim-number">{c.number ?? ''}</td>
       <td data-testid="claim-status">{c.status}</td>
@@ -79,17 +90,18 @@ function ClaimRow({
 }
 
 /** A person's due-total, in hundredths: the sum of the figures of their counting claims — a settled
- *  claim's frozen figure, else its live figure at the grade's rate in force on the claim's date, as
+ *  claim's frozen figure, a stated claim's bound figure, else its live figure at the grade's rate in force on the claim's date, as
  *  its row shows it (rounded per claim). Undefined (n/a) when the grade has no rate on the sheet's
- *  today (`pct`) and no settled claim keeps a figure. */
+ *  today (`pct`) and no settled or stated claim keeps a figure. */
 function personDue(mine: Claim[], pct: string | undefined, rates: Rate[] | undefined, grade: string | undefined): bigint | undefined {
   let sum = 0n;
   let any = pct !== undefined;
   for (const c of mine.filter(counts)) {
-    if (c.settledDue !== null) {
-      sum += hundredths(c.settledDue);
+    const fixed = c.settledDue ?? (c.stated ? c.statedDue : null);
+    if (fixed !== null) {
+      sum += hundredths(fixed);
       any = true;
-    } else if (pct !== undefined) {
+    } else if (pct !== undefined && !c.stated) {
       sum += dueOf(hundredths(c.amount), rateOf(rates, grade, c.date) ?? '0');
     }
   }
