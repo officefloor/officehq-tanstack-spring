@@ -153,6 +153,12 @@ public class Claim {
         return dueBy;
     }
 
+    /** The date that places the claim in a period: its due-by as fixed at creation (its date for a
+     *  claim made before due-bys were kept). */
+    public LocalDate getPeriodDate() {
+        return dueBy != null ? dueBy : date;
+    }
+
     public String getNote() {
         return note;
     }

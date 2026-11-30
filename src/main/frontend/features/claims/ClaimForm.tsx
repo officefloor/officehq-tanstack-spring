@@ -98,7 +98,7 @@ export function ClaimForm({
               : save.error instanceof HttpError && save.error.status === 400
                 ? 'A negative amount is a correction: it must name, by number, a SETTLED claim of the same person (and only a correction names one).'
             : save.error instanceof HttpError && save.error.status === 423
-              ? 'A claim dated inside a closed period cannot be added or changed.'
+              ? 'A claim whose due-by is inside a closed period cannot be added or changed.'
               : save.error instanceof HttpError && save.error.status === 422
                 ? 'The person is retired; a claim cannot be dated after their retirement date.'
               : save.error instanceof HttpError && save.error.status === 409

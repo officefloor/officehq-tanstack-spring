@@ -52,7 +52,7 @@ function ClaimRow({
       && !delegations.data?.some((d) => d.user === me && d.from <= today && today <= d.to);
     if (archived || viewer) return 'viewer';
     if (c.status !== 'DRAFT') return 'status';
-    if (periodOf(periods.data, c.date)?.closed) return 'closed';
+    if (periodOf(periods.data, c.dueBy ?? c.date)?.closed) return 'closed';
     if (c.lockedBy != null && c.lockedBy !== me) return 'locked';
     return undefined;
   };
@@ -151,7 +151,7 @@ function ClaimRow({
         Stated <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>
       </td>
       <td>
-        Period <span data-testid="claim-period">{periodOf(periods.data, c.date)?.name ?? ''}</span>
+        Period <span data-testid="claim-period">{periodOf(periods.data, c.dueBy ?? c.date)?.name ?? ''}</span>
       </td>
       <td>
         Due by <span data-testid="claim-due-by">{dueBy(c, terms)}</span>
@@ -296,7 +296,7 @@ function ClaimRow({
             {badNewDate
               ? 'Enter the new date for the claim (YYYY-MM-DD).'
               : redate.error instanceof HttpError && redate.error.status === 423
-              ? 'The claim, or its new date, is inside a closed period.'
+              ? "The claim's due-by is inside a closed period."
               : redate.error instanceof HttpError && redate.error.status === 403
               ? 'Only a steward can re-date a claim.'
               : redate.error instanceof HttpError && redate.error.status === 422
@@ -311,7 +311,7 @@ function ClaimRow({
             {badSplitAmount
               ? 'Enter the amount to split off (a number with up to two decimals).'
               : split.error instanceof HttpError && split.error.status === 423
-              ? 'The claim is dated inside a closed period.'
+              ? "The claim's due-by is inside a closed period."
               : split.error instanceof HttpError && split.error.status === 403
               ? 'Your role may not open a claim, so it may not split one.'
               : split.error instanceof HttpError && split.error.status === 409
@@ -326,7 +326,7 @@ function ClaimRow({
         {proof.isError && (
           <p data-testid="claim-error">
             {proof.error instanceof HttpError && proof.error.status === 423
-              ? 'The claim is dated inside a closed period.'
+              ? "The claim's due-by is inside a closed period."
               : proof.error instanceof HttpError && proof.error.status === 409
               ? `A ${c.status} claim takes no more proofs.`
               : 'Could not add a proof.'}
@@ -337,7 +337,7 @@ function ClaimRow({
             {badDeferDate
               ? 'Enter the date to defer the claim until (YYYY-MM-DD).'
               : defer.error instanceof HttpError && defer.error.status === 423
-              ? 'The claim is dated inside a closed period.'
+              ? "The claim's due-by is inside a closed period."
               : defer.error instanceof HttpError && defer.error.status === 409
               ? c.status !== 'OPEN'
                 ? `A ${c.status} claim cannot be deferred; only an OPEN one can.`
@@ -354,7 +354,7 @@ function ClaimRow({
               : reassign.error instanceof HttpError && reassign.error.status === 409
               ? `A ${c.status} claim cannot move to another person.`
               : reassign.error instanceof HttpError && reassign.error.status === 423
-              ? 'The claim is dated inside a closed period.'
+              ? "The claim's due-by is inside a closed period."
               : 'Could not move the claim.'}
           </p>
         )}
@@ -363,7 +363,7 @@ function ClaimRow({
             {editRefused === 'viewer' || (editor.error instanceof HttpError && editor.error.status === 403)
               ? archived ? 'The sheet is archived; nothing on it can be edited.' : 'A viewer may not edit a claim.'
               : editRefused === 'closed' || (editor.error instanceof HttpError && editor.error.status === 423)
-              ? 'The claim is dated inside a closed period and cannot be edited.'
+              ? "The claim's due-by is inside a closed period and cannot be edited."
               : editRefused === 'status' || (editor.error instanceof HttpError && editor.error.status === 409 && c.status !== 'DRAFT')
               ? `A ${c.status} claim cannot be edited; only a DRAFT can. To change it, void it and add a new one.`
               : editRefused === 'locked' || (editor.error instanceof HttpError && editor.error.status === 409)
@@ -374,7 +374,7 @@ function ClaimRow({
         {action.isError && (
           <p data-testid="claim-error">
             {action.error instanceof HttpError && action.error.status === 423
-              ? 'The claim is dated inside a closed period.'
+              ? "The claim's due-by is inside a closed period."
               : action.error instanceof HttpError && action.error.status === 409
               ? action.variables?.action === 'resettle'
                 ? `A ${c.status} claim cannot be re-settled; only a SETTLED one can.`

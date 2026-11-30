@@ -76,8 +76,9 @@ public class SheetService {
                 .orElseThrow(() -> new SheetNotFoundException(id));
     }
 
-    /** Give out the next number for a claim dated `claimDate` being opened: the sheet-wide number,
-     *  or while the sheet numbers by period, "<period name>-<n>" in the period the date falls in
+    /** Give out the next number for a claim being opened, `claimDate` the date placing it in a period
+     *  (its due-by): the sheet-wide number, or while the sheet numbers by period, "<period name>-<n>"
+     *  in the period the date falls in
      *  ("X-<n>" when in none). The sheet is locked so two at once never share one. */
     @Transactional
     public String nextClaimNumber(String id, LocalDate claimDate) {

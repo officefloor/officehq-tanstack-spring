@@ -158,7 +158,7 @@ public class PeriodService {
         Map<Long, ClaimStatus> asOfEnd = statusesAt(sheetId, period.getTo());
         for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
             ClaimStatus then = asOfEnd.get(claim.getId());
-            if (then == null || !then.counts() || !period.contains(claim.getDate())) {
+            if (then == null || !then.counts() || !period.contains(claim.getPeriodDate())) {
                 continue;
             }
             Person person = byId.get(claim.getPersonId());

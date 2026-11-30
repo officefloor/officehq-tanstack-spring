@@ -85,14 +85,16 @@ export function periodOf(periods: Period[] | undefined, date: string): Period | 
 }
 
 /** A period's due-total (or, given a person, that person's share of it): the dues (as their rows show them now, late charges and all)
- *  of the claims whose date falls in it and that counted (OPEN, PENDING or SETTLED) at the end of its last day, by the status their
+ *  of the claims whose due-by falls in it and that counted (OPEN, PENDING or SETTLED) at the end of its last day, by the status their
  *  log records then, added up; a claim whose figure is n/a adds nothing. */
 export function periodDue(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
   late: Late, personId?: number): string {
   let sum = 0n;
   for (const c of live(claims, people, late.today)) {
     if (personId !== undefined && c.personId !== personId) continue;
-    if (c.date < period.from || c.date > period.to) continue;
+    // a claim belongs to the period its due-by (fixed at creation) falls in
+    const on = c.dueBy ?? c.date;
+    if (on < period.from || on > period.to) continue;
     const then = statusAt(c, period.to);
     if (then !== 'OPEN' && then !== 'PENDING' && then !== 'SETTLED') continue;
     const shown = figure(c, rates, people.find((p) => p.id === c.personId)?.grades, floor, late);
