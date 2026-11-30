@@ -1,0 +1,64 @@
+{
+  "checkpoint": 27,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp27_patrons-and-backing",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A person may name other people on the sheet as their patrons, one at a time from their row (not\nthemselves, and not the same person twice; a refusal shows an error on the row; PATRON_ADDED\nname=<name> patron=<patron name>). Show each person's patrons (names, comma and space separated,\nsorted) and their backing: their patrons' due-totals added up, skipping n/a, 0.00 with no\npatrons.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA person may name other people on the sheet as their patrons, one at a time from their row (not\nthemselves, and not the same person twice; a refusal shows an error on the row; PATRON_ADDED\nname=<name> patron=<patron name>). Show each person's patrons (names, comma and space separated,\nsorted) and their backing: their patrons' due-totals added up, skipping n/a, 0.00 with no\npatrons.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "f916cf5eff3bde9b8d890deee420a2af163f6ebf",
+  "reset_sha": "",
+  "preagent_sha": "0fb6552e31d9f4db0c5db1c2114235d636c2f258",
+  "prev_sha": "0fb6552e31d9f4db0c5db1c2114235d636c2f258",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7624256,
+    "input_tokens": 36,
+    "output_tokens": 10236,
+    "cache_read_tokens": 714808,
+    "cache_creation_tokens": 51825,
+    "num_turns": 20,
+    "duration_ms": 243796,
+    "duration_api_ms": 92964,
+    "model": "claude-opus-5-5",
+    "session_id": "f27ea0f5-9b40-4040-8f63-3fe7f3e1bc24",
+    "stop_reason": "success",
+    "result_text": "People can now name patrons from their own row, and each row shows the patrons and the backing. All 4 Playwright tests pass under `bin/e2e`.\n\n**What the screen does**\n- Each person's row has a dropdown listing everyone on the sheet, plus an \"Add patron\" button.\n- Picking yourself, or someone who is already your patron, is refused with an error on the row (`person-patron-error`). Nothing is stored and no audit line is written.\n- A successful add writes `PATRON_ADDED sheet=<id> by=<user> name=<name> patron=<patron name>` to the audit file.\n- `person-patrons` shows the patron names sorted and joined with \", \". `person-backing` adds up the patrons' due-totals, skips any that are n/a, and shows 0.00 when there are no patrons.\n\n**Changes**\n- **Stored data:** a new table, migration `V22__person_patron.sql`. It stores each patron link by person id, so renaming a patron shows up straight away. The database also blocks naming yourself or the same patron twice.\n- **Server:**\n  - `PersonPatron` entity and its repository.\n  - `InvalidPatronException`, which refuses an add with a 409 Conflict.\n  - `PersonService.addPatron` and `PersonService.patrons`.\n  - A new endpoint, `POST /api/sheets/{sheetId}/people/{id}/patrons`.\n  - Each person returned by the API now includes their patron ids.\n- **Front end:**\n  - A new `features/people/patrons.slot.tsx` adds the patrons cell to each row.\n  - I moved the existing `personDue` function from `claims.slot.tsx` into `claims.ts`, unchanged, so the backing uses exactly the same calculation as the `person-due-total` shown on each row.\n\n**Limitations (the tests don't hit either)**\n- The patron error clears when you change the dropdown or press \"Add patron\" again. It does not clear when you take a different action on the row, such as Hold.\n- If two users add the same patron at the same moment, the database stops the duplicate. But the losing request comes back as a server error (500) rather than the 409, though the row still shows the error.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7624256,
+        "num_turns": 20,
+        "duration_ms": 243796,
+        "duration_api_ms": 92964,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp27.agent.jsonl",
+  "agent_diff_file": "cp27.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
