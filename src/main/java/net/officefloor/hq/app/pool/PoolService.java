@@ -35,7 +35,8 @@ public class PoolService {
     private static final int MAX_DEPTH = 3;
 
     /** A member as listed: the person (or, for a pool that is a member, null and the pool's name in
-     *  memberPool), their share, whether they are retired (so count 0.00), and their cut ('' when
+     *  memberPool), their share, whether they are retired (so get no cut, their share spread over the
+     *  members with a cut, as a held member's is), and their cut ('' when
      *  none). held: a hold of the person is in force on the sheet's today, so they get no cut and their
      *  share is spread over the members with a cut. dated: the membership's dates include the sheet's
      *  today; a member outside them is left out entirely (no total, no balance, no cut). */
@@ -76,7 +77,8 @@ public class PoolService {
     }
 
     /** The sheet's pools in the order they were added, each with its members, total share and balance.
-     *  A retired member (any retirement date set) counts 0.00 toward the total. A pool that is a member
+     *  A retired member (any retirement date set) counts their share as given toward the total, but
+     *  gets no cut: it is spread over the members with a cut. A pool that is a member
      *  of none shares out the sheet's pot; a pool that is a member of another shares out its cut there
      *  (so none when the pool above has no cuts). */
     @Transactional(readOnly = true)
@@ -117,7 +119,7 @@ public class PoolService {
                 boolean dated = m.isMemberOn(today);
                 listed.add(new Member(person.getId(), null, person.getName(), m.getShare(), person.isRetired(),
                         null, person.isHeldOn(today), dated, m.getFromDate(), m.getToDate()));
-                if (dated && !person.isRetired()) {
+                if (dated) {
                     total = total.add(m.getShare());
                 }
             }
@@ -168,8 +170,13 @@ public class PoolService {
      *  members with a cut (neither retired nor held) added up, rounded half to even to two decimals (a
      *  retired or held member's 0.00); the remainder (the pot minus the cuts) goes to the member with a
      *  cut with the largest share, the earliest added on a tie, so the cuts total exactly the pot. When
-     *  no member has a cut, each shows 0.00. */
+     *  no member has a cut, each shows 0.00 — unless every member in the pool on the sheet's today is
+     *  retired, when the pool shows no cuts. */
     private static List<Member> withCuts(List<Member> listed, BigDecimal pot) {
+        if (listed.stream().anyMatch(Member::dated)
+                && listed.stream().filter(Member::dated).allMatch(Member::retired)) {
+            return listed;
+        }
         BigDecimal[] cuts = new BigDecimal[listed.size()];
         BigDecimal sum = BigDecimal.ZERO.setScale(2);
         BigDecimal counted = BigDecimal.ZERO;

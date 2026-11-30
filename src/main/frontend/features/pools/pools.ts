@@ -4,7 +4,7 @@ import { getJson, postJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 
 /** A pool member: the person (null for another pool that is a member, named in memberPool), their name, their share percent with two decimals, and whether they are
- *  retired (a retired member's share counts 0.00 toward the pool's total). */
+ *  retired (a retired member's share counts toward the pool's total, but they get no cut: it is spread over the others). */
 export type PoolMember = { personId: number | null; memberPool: string | null; name: string; share: string; retired: boolean;
   /** Their cut of the pool's pot (two decimals): the sheet's pot for a pool that is a member of none,
    *  else its cut in the pool above; '' when the pool is unbalanced or has no pot. */

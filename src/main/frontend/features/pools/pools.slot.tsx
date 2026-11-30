@@ -30,7 +30,7 @@ function PoolRow({ sheet, pool, pools }: { sheet: string; pool: Pool; pools: Poo
             data-testid={`pool-member-${pool.name}-${m.memberPool !== null ? `pool-${m.memberPool}` : m.personId}`}
           >
             <span data-testid="pool-member-name">{m.memberPool !== null ? `pool:${m.name}` : m.name}</span>{' '}
-            <span data-testid="pool-share">{m.share}</span>%{m.retired ? ' (retired: counts 0.00)' : ''}
+            <span data-testid="pool-share">{m.share}</span>%{m.retired ? ' (retired: share spread over the others)' : ''}
             {m.from || m.to ? ` (from ${m.from ?? 'the start'} to ${m.to ?? 'open'})` : ''}, cut{' '}
             <span data-testid="pool-cut">{m.cut}</span>
           </li>
