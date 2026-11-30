@@ -71,6 +71,31 @@ public class PeriodService {
         return period;
     }
 
+    /** Soft-close a period, fixing its figures as they are now while claims dated inside it can still
+     *  change; refused for a role that may not close it and for a period already closed or soft-closed. */
+    @Transactional
+    public Period softClose(String sheetId, String user, Long id) {
+        viewers.requireEditor(sheetId, user);
+        sheets.today(sheetId); // refuses a sheet never loaded
+        Period period = periods.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PeriodNotFoundException(sheetId, id));
+        if (!access.may(sheetId, user.trim(), Action.close)) {
+            throw new ActionRefusedException("Your role may not close the period " + period.getName());
+        }
+        period.softClose(personTotals(sheetId, period));
+        periods.flush();
+        audit.change("PERIOD_SOFT_CLOSED", sheetId, user, "period=" + period.getName(),
+                "total=" + period.getClosedTotal().toPlainString());
+        return period;
+    }
+
+    /** Whether the date falls in a soft-closed period of the sheet. */
+    @Transactional(readOnly = true)
+    public boolean inSoftClosed(String sheetId, LocalDate date) {
+        return periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .anyMatch(p -> p.isSoftClosed() && p.contains(date));
+    }
+
     /** Close, in order of their to-dates, every open period whose to-date plus the sheet's grace days
      *  is before the sheet's today, each exactly as a close by hand would (with auto=yes on its audit
      *  line). Nothing when the grace days are blank. Called once the sheet's today has been changed. */

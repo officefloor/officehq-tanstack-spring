@@ -13,7 +13,12 @@ export type Period = { id: number; name: string; from: string; to: string;
   /** The due-total fixed when the period was closed (two decimals); null while open. */
   closedTotal: string | null;
   /** Each person's due-total for the period (by person id, two decimals), fixed when it was closed; empty while open. */
-  closedPersonTotals: Record<string, string> };
+  closedPersonTotals: Record<string, string>;
+  /** Whether the period is soft-closed: its figures are fixed, but claims dated inside it can still change. */
+  softClosed?: boolean };
+
+/** Whether the period's figures are fixed: it is closed or soft-closed. */
+export const fixed = (p: Period) => p.closed || !!p.softClosed;
 /** A period as entered: a blank from-date is the sheet's today. */
 export type PeriodFields = { name: string; from: string; to: string };
 
@@ -43,6 +48,17 @@ export function useClosePeriod(sheet: string, id: number) {
   const client = useQueryClient();
   return useSubmitMutation({
     mutationFn: () => postJson<Period>(`${periodsPath(sheet)}/${id}/close`, { user }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['periods', sheet] }),
+  });
+}
+
+/** Soft-close a period, fixing its figures while its claims can still change; the server refuses
+ *  a role that may not close it and a period already closed or soft-closed. */
+export function useSoftClosePeriod(sheet: string, id: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: () => postJson<Period>(`${periodsPath(sheet)}/${id}/soft-close`, { user }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['periods', sheet] }),
   });
 }

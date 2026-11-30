@@ -4,7 +4,7 @@ import { GRADES, usePeople } from '../people/people';
 import { useSettings } from '../access/access';
 import { useSheetToday } from '../session/session';
 import { fromHundredths, useRates } from '../rates/rates';
-import { periodDue, usePeriods } from '../periods/periods';
+import { fixed, periodDue, usePeriods } from '../periods/periods';
 
 /** Every status a claim can be in, as the summary lists them. */
 const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
@@ -56,7 +56,7 @@ function Summary({ sheet }: { sheet: string }) {
               <td>
                 Due{' '}
                 <span data-testid={`summary-period-${p.name}-due-total`}>
-                  {p.closed ? p.closedTotal : loaded ? periodDue(p, claims.data!, people.data!, rates.data,
+                  {fixed(p) ? p.closedTotal : loaded ? periodDue(p, claims.data!, people.data!, rates.data,
                     settings.data!.floor, late!) : ''}
                 </span>
               </td>

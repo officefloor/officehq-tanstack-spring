@@ -48,13 +48,13 @@ public class PeriodController {
      *  due-total fixed when it was closed (two decimals; null while open), with each person's due-total
      *  for it fixed then too (by person id; empty while open). */
     public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal,
-            Map<Long, String> closedPersonTotals) {
+            Map<Long, String> closedPersonTotals, boolean softClosed) {
         static PeriodView of(Period p) {
             Map<Long, String> totals = new TreeMap<>();
             p.getClosedPersonTotals().forEach((person, total) -> totals.put(person, total.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFrom().toString(), p.getTo().toString(),
                     p.isClosed(), p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(),
-                    totals);
+                    totals, p.isSoftClosed());
         }
     }
 
@@ -88,6 +88,13 @@ public class PeriodController {
     public PeriodView close(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody CloseRequest request) {
         return PeriodView.of(service.close(sheetId.trim(), request.user(), id));
+    }
+
+    /** Soft-close a period, fixing its figures while its claims can still change. */
+    @PostMapping("/{id}/soft-close")
+    public PeriodView softClose(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody CloseRequest request) {
+        return PeriodView.of(service.softClose(sheetId.trim(), request.user(), id));
     }
 
     /** Reopen a closed period, making its due-total live again; refused for anyone but a steward

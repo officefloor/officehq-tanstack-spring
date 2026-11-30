@@ -173,6 +173,9 @@ function ClaimRow({
       <td>
         Split from <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>
       </td>
+      <td>
+        Late entry <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>
+      </td>
       <td data-testid="claim-status">{c.status}</td>
       <td>
         Opened by <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>

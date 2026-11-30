@@ -4,7 +4,7 @@ import { useClaims } from '../claims/claims';
 import { usePeople } from '../people/people';
 import { useRates } from '../rates/rates';
 import { useSheetToday } from '../session/session';
-import { closedPersonDue, periodDue, usePeriods } from './periods';
+import { closedPersonDue, fixed, periodDue, usePeriods } from './periods';
 
 /** A person's due-total for each period on the sheet: fixed at the close while the period is closed, live otherwise. */
 function PersonPeriods({ sheet, personId }: { sheet: string; personId: number }) {
@@ -21,7 +21,7 @@ function PersonPeriods({ sheet, personId }: { sheet: string; personId: number })
         <span key={p.id}>
           {p.name}{' '}
           <span data-testid={`person-period-${p.name}-due-total`}>
-            {p.closed
+            {fixed(p)
               ? closedPersonDue(p, personId)
               : loaded
                 ? periodDue(p, claims.data!, people.data!, rates.data, settings.data!.floor,

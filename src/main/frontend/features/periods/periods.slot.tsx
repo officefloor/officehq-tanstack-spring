@@ -4,33 +4,39 @@ import { usePeople } from '../people/people';
 import { useSettings } from '../access/access';
 import { useSheetToday } from '../session/session';
 import { useRates } from '../rates/rates';
-import { type Period, periodDue, useClosePeriod, usePeriods, useReopenPeriod } from './periods';
+import { fixed, type Period, periodDue, useClosePeriod, usePeriods, useReopenPeriod, useSoftClosePeriod } from './periods';
 import { PeriodForm } from './PeriodForm';
 import { GeneratePeriods } from './GeneratePeriods';
 
-/** A period's row: its dates, its due-total (fixed once closed), whether it is closed and the buttons that close and reopen it. */
+/** A period's row: its dates, its due-total (fixed once closed or soft-closed), whether it is closed (or soft) and the buttons that close, soft-close and reopen it. */
 function PeriodRow({ sheet, period: p, due }: { sheet: string; period: Period; due: string }) {
   const close = useClosePeriod(sheet, p.id);
   const reopen = useReopenPeriod(sheet, p.id);
+  const soft = useSoftClosePeriod(sheet, p.id);
+  const pending = close.isPending || reopen.isPending || soft.isPending;
+  const resetAll = () => {
+    close.reset();
+    reopen.reset();
+    soft.reset();
+  };
   return (
     <tr data-testid={`period-row-${p.name}`}>
       <td data-testid="period-name">{p.name}</td>
       <td data-testid="period-from">{p.from}</td>
       <td data-testid="period-to">{p.to}</td>
       <td>
-        Due <span data-testid="period-due-total">{p.closed ? p.closedTotal : due}</span>
+        Due <span data-testid="period-due-total">{fixed(p) ? p.closedTotal : due}</span>
       </td>
       <td>
-        Closed <span data-testid="period-closed">{p.closed ? 'yes' : 'no'}</span>
+        Closed <span data-testid="period-closed">{p.closed ? 'yes' : p.softClosed ? 'soft' : 'no'}</span>
       </td>
       <td>
         <button
           type="button"
           data-testid="period-close"
-          disabled={close.isPending || reopen.isPending}
+          disabled={pending}
           onClick={() => {
-            reopen.reset();
-            close.reset();
+            resetAll();
             close.mutate();
           }}
         >
@@ -38,11 +44,21 @@ function PeriodRow({ sheet, period: p, due }: { sheet: string; period: Period; d
         </button>
         <button
           type="button"
-          data-testid="period-reopen"
-          disabled={close.isPending || reopen.isPending}
+          data-testid="period-soft-close"
+          disabled={pending}
           onClick={() => {
-            close.reset();
-            reopen.reset();
+            resetAll();
+            soft.mutate();
+          }}
+        >
+          Soft close
+        </button>
+        <button
+          type="button"
+          data-testid="period-reopen"
+          disabled={pending}
+          onClick={() => {
+            resetAll();
             reopen.mutate();
           }}
         >
@@ -51,6 +67,11 @@ function PeriodRow({ sheet, period: p, due }: { sheet: string; period: Period; d
         {close.isError && (
           <p data-testid="period-error">
             Could not close the period: your role may not close it, or it is already closed.
+          </p>
+        )}
+        {soft.isError && (
+          <p data-testid="period-error">
+            Could not soft-close the period: your role may not close it, or it is already closed.
           </p>
         )}
         {reopen.isError && (

@@ -89,9 +89,16 @@ public class ClaimService {
         LocalDate dueBy = on.plusDays(person.getTerms() != null ? person.getTerms()
                 : access.termsFor(sheetId, person.gradeOn(on), on));
         RollupService.Snapshot before = rollup.capture(sheetId);
-        Claim claim = claims.saveAndFlush(
-                new Claim(sheetId, personId, amount, on, note, corrects, claims.nextListOrder(), dueBy));
+        Claim fresh = new Claim(sheetId, personId, amount, on, note, corrects, claims.nextListOrder(), dueBy);
+        boolean late = periods.inSoftClosed(sheetId, on);
+        if (late) {
+            fresh.markLateEntry();
+        }
+        Claim claim = claims.saveAndFlush(fresh);
         auditClaim("CLAIM_ADDED", user, person, claim);
+        if (late) {
+            auditClaim("LATE_ENTRY", user, person, claim);
+        }
         logStatus(user, person, claim);
         rollup.record(sheetId, user, before);
         return claim;

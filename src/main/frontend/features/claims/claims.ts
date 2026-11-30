@@ -53,7 +53,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The number of the claim this one was split off; null when it was not split off another. */
   splitFrom?: string | null;
   /** Who holds the claim's editor open (null when no one): it is locked for everyone else. */
-  lockedBy?: string | null };
+  lockedBy?: string | null;
+  /** Whether the claim was added while its period was soft-closed. */
+  lateEntry?: boolean };
 export type ClaimFields = { amount: string; date: string; note: string; corrects?: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */

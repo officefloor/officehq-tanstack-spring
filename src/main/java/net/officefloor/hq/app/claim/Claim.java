@@ -92,6 +92,10 @@ public class Claim {
     @Column(name = "locked_by", length = 200)
     private String lockedBy;
 
+    /** Whether the claim was added while its period was soft-closed. */
+    @Column(name = "late_entry", nullable = false)
+    private boolean lateEntry;
+
     protected Claim() {
     }
 
@@ -282,5 +286,13 @@ public class Claim {
 
     public void unlock() {
         this.lockedBy = null;
+    }
+
+    public boolean isLateEntry() {
+        return lateEntry;
+    }
+
+    public void markLateEntry() {
+        this.lateEntry = true;
     }
 }

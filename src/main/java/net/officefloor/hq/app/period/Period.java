@@ -45,7 +45,11 @@ public class Period {
     @Column(nullable = false)
     private boolean closed;
 
-    /** The due-total fixed when the period was closed; null while open. */
+    /** Whether the period is soft-closed: its figures are fixed, but claims dated inside it can still change. */
+    @Column(name = "soft_closed", nullable = false)
+    private boolean softClosed;
+
+    /** The due-total fixed when the period was closed or soft-closed; null while open. */
     @Column(name = "closed_total")
     private BigDecimal closedTotal;
 
@@ -96,6 +100,10 @@ public class Period {
         return closed;
     }
 
+    public boolean isSoftClosed() {
+        return softClosed;
+    }
+
     public BigDecimal getClosedTotal() {
         return closedTotal;
     }
@@ -105,13 +113,28 @@ public class Period {
         return closedPersonTotals;
     }
 
-    /** Close the period, fixing each person's due-total for it (by person id) and the period's
-     *  due-total, their sum; refused when already closed. */
+    /** Close the period (a soft-closed one too), fixing each person's due-total for it (by person id)
+     *  and the period's due-total, their sum, afresh; refused when already closed. */
     public void close(Map<Long, BigDecimal> personTotals) {
         if (closed) {
             throw new PeriodClosedException("The period " + name + " is already closed");
         }
         closed = true;
+        softClosed = false;
+        fix(personTotals);
+    }
+
+    /** Soft-close an open period, fixing its figures as a close does while claims dated inside it can
+     *  still change; refused when already closed or soft-closed. */
+    public void softClose(Map<Long, BigDecimal> personTotals) {
+        if (closed || softClosed) {
+            throw new PeriodClosedException("The period " + name + " is already closed");
+        }
+        softClosed = true;
+        fix(personTotals);
+    }
+
+    private void fix(Map<Long, BigDecimal> personTotals) {
         BigDecimal sum = BigDecimal.ZERO.setScale(2);
         closedPersonTotals.clear();
         for (Map.Entry<Long, BigDecimal> e : personTotals.entrySet()) {
@@ -122,12 +145,13 @@ public class Period {
         closedTotal = sum;
     }
 
-    /** Reopen a closed period, making its due-total live again; refused when not closed. */
+    /** Reopen a closed or soft-closed period, making its due-total live again; refused when neither. */
     public void reopen() {
-        if (!closed) {
+        if (!closed && !softClosed) {
             throw new PeriodClosedException("The period " + name + " is not closed");
         }
         closed = false;
+        softClosed = false;
         closedTotal = null;
         closedPersonTotals.clear();
     }
