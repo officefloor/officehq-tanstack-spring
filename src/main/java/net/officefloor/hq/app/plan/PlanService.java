@@ -69,11 +69,12 @@ public class PlanService {
                 .toList();
     }
 
-    /** Add a plan for the person; a blank start is the sheet's today. Refused for a bad amount or
-     *  interval (a whole number of days, 1 or more), a bad date, or an end before the start. */
+    /** Add a plan for the person; a blank start is the sheet's today. It runs every N days, or instead
+     *  monthly on a day of the month: exactly one is given. Refused for a bad amount, interval (a whole
+     *  number of days, 1 or more) or day (1 to 31), a bad date, or an end before the start. */
     @Transactional
     public Plan add(String sheetId, String user, Long personId, String amount, String start, String every,
-            String end) {
+            String day, String end) {
         viewers.requireEditor(sheetId, user);
         LocalDate today = sheets.today(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
@@ -81,7 +82,16 @@ public class PlanService {
         if (amount == null || !AMOUNT.matcher(amount).matches()) {
             throw new InvalidPlanException("Not an amount of 0.00 or more with up to two decimals: " + amount);
         }
-        if (every == null || !EVERY.matcher(every).matches() || Integer.parseInt(every.trim()) < 1) {
+        boolean monthly = day != null && !day.isBlank();
+        if (monthly) {
+            if (every != null && !every.isBlank()) {
+                throw new InvalidPlanException("A plan runs every N days or monthly on a day, not both");
+            }
+            if (!EVERY.matcher(day).matches() || Integer.parseInt(day.trim()) < 1
+                    || Integer.parseInt(day.trim()) > 31) {
+                throw new InvalidPlanException("Not a day of the month, 1 to 31: " + day);
+            }
+        } else if (every == null || !EVERY.matcher(every).matches() || Integer.parseInt(every.trim()) < 1) {
             throw new InvalidPlanException("Not a whole number of days, 1 or more: " + every);
         }
         LocalDate from = start == null || start.isBlank() ? today : date(start);
@@ -93,10 +103,11 @@ public class PlanService {
             throw new InvalidPlanException("A plan's end is not before its start");
         }
         BigDecimal a = new BigDecimal(amount.trim()).setScale(2);
-        int n = Integer.parseInt(every.trim());
-        Plan plan = plans.saveAndFlush(new Plan(sheetId, personId, a, from, n, to));
+        Integer n = monthly ? null : Integer.valueOf(every.trim());
+        Integer d = monthly ? Integer.valueOf(day.trim()) : null;
+        Plan plan = plans.saveAndFlush(new Plan(sheetId, personId, a, from, n, d, to));
         audit.change("PLAN_ADDED", sheetId, user, "name=" + person.getName(), "amount=" + a.toPlainString(),
-                "start=" + from, "every=" + n, "end=" + to);
+                "start=" + from, monthly ? "day=" + d : "every=" + n, "end=" + to);
         return plan;
     }
 

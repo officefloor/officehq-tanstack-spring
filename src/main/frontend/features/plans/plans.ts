@@ -3,18 +3,20 @@ import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, postJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 
-/** A person's plan: an amount every N days from a start to an end, with how many claims it has made. */
+/** A person's plan: an amount every N days (or monthly on a day of the month) from a start to an end,
+ *  with how many claims it has made. */
 export type Plan = {
   id: number;
   personId: number;
   amount: string;
   start: string;
-  every: number;
+  every: number | null;
   end: string;
   generated: number;
+  day: number | null;
 };
 
-export type PlanFields = { amount: string; start: string; every: string; end: string };
+export type PlanFields = { amount: string; start: string; every: string; day: string; end: string };
 
 const sheetPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}`;
 
