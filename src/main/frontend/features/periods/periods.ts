@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, postJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
-import { type Claim, figure, type Late, live, statusAt } from '../claims/claims';
+import { type Claim, counts, figure, type Late, live, statusAt } from '../claims/claims';
 import type { Person } from '../people/people';
 import { fromHundredths, hundredths, NA, type Rate } from '../rates/rates';
 
@@ -99,6 +99,22 @@ export function periodDue(period: Period, claims: Claim[], people: Person[], rat
     if (on < period.from || on > period.to) continue;
     const then = statusAt(c, period.to);
     if (then !== 'OPEN' && then !== 'PENDING' && then !== 'SETTLED') continue;
+    const shown = figure(c, rates, people.find((p) => p.id === c.personId)?.grades, floor, late);
+    if (shown !== NA) sum += hundredths(shown);
+  }
+  return fromHundredths(sum);
+}
+
+/** A period's classic due-total (or, given a person, that person's share of it): like `periodDue`, but each claim counts by
+ *  its status now (OPEN, PENDING or SETTLED) rather than by its status at the end of the period. */
+export function periodDueNow(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
+  late: Late, personId?: number): string {
+  let sum = 0n;
+  for (const c of live(claims, people, late.today)) {
+    if (personId !== undefined && c.personId !== personId) continue;
+    const on = c.dueBy ?? c.date;
+    if (on < period.from || on > period.to) continue;
+    if (!counts(c)) continue;
     const shown = figure(c, rates, people.find((p) => p.id === c.personId)?.grades, floor, late);
     if (shown !== NA) sum += hundredths(shown);
   }
