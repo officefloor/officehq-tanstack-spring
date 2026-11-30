@@ -143,6 +143,16 @@ public class PersonService {
         return person;
     }
 
+    /** Gives the person a grade from the sheet's today, exactly as saving their editor (opened now,
+     *  with only the grade changed and a blank from-date) would. */
+    @Transactional
+    public Person regrade(String sheetId, String user, Long id, String grade) {
+        Person current = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+        return update(sheetId, user, id, current.getVersion(), current.getName(), grade, null,
+                current.getTerms(), current.getContact(), null);
+    }
+
     /** Retires the person from a date; a missing date takes the sheet's today. Once the sheet's today
      *  reaches it, their OPEN and PENDING claims not bound by a statement count in no live total. */
     @Transactional

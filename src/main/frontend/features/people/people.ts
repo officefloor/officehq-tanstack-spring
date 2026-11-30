@@ -106,6 +106,21 @@ export function useSavePerson(sheet: string) {
   });
 }
 
+/** Give the person a grade from the sheet's today, as their editor's save would. */
+export function useInlineGrade(sheet: string, personId: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (grade: string) => postJson<Person>(`${peoplePath(sheet)}/${personId}/grade`, { user, grade }),
+    // a grade moves the dues of the person's claims as well as the person
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ['people', sheet] }),
+        client.invalidateQueries({ queryKey: ['claims', sheet] }),
+      ]),
+  });
+}
+
 /** Retire the person from a date ('' takes the sheet's today). */
 export function useRetirePerson(sheet: string, personId: number) {
   const [user] = useCurrentUser();

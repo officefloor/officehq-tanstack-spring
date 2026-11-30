@@ -63,6 +63,12 @@ public class PersonController {
         }
     }
 
+    /** A grade chosen on the person's row: recorded from the sheet's today, as the person form would. */
+    public record InlineGradeRequest(
+            @NotBlank @Size(max = 200) String user,
+            @NotNull @Pattern(regexp = "[ABC]") String grade) {
+    }
+
     /** A retirement: the date retired from (YYYY-MM-DD; blank takes the sheet's today). */
     public record RetireRequest(
             @NotBlank @Size(max = 200) String user,
@@ -249,6 +255,13 @@ public class PersonController {
             @Valid @RequestBody PersonUpdateRequest request) {
         return view(sheetId, service.update(sheetId.trim(), request.user(), id, request.version(),
                 request.name(), request.grade(), request.gradeFromValue(), request.termsValue(), request.contact(), request.tags()));
+    }
+
+    /** Save the grade chosen on the person's row, from the sheet's today, as their editor's save would. */
+    @PostMapping("/{id}/grade")
+    public PersonView grade(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody InlineGradeRequest request) {
+        return view(sheetId, service.regrade(sheetId.trim(), request.user(), id, request.grade()));
     }
 
     @PostMapping("/{id}/retire")

@@ -178,6 +178,16 @@ public class SheetAsOf {
     }
 
     private void insert(String table, Map<String, Object> row) {
+        // a row since moved to another sheet (a statement carried by a transfer) is still there under
+        // its id: it is taken back as it stood then (all of it thrown away with the rebuild)
+        if (row.get("ID") != null) {
+            Integer there = jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE id = ?", Integer.class,
+                    row.get("ID"));
+            if (there != null && there > 0) {
+                update(table, row);
+                return;
+            }
+        }
         String columns = String.join(", ", row.keySet());
         String marks = String.join(", ", row.keySet().stream().map(c -> "?").toList());
         jdbc.update("INSERT INTO " + table + " (" + columns + ") VALUES (" + marks + ")", row.values().toArray());
