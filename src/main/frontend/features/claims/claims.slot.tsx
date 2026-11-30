@@ -191,6 +191,9 @@ function ClaimRow({
         Ref <span data-testid="claim-ref">{c.ref ?? ''}</span>
       </td>
       <td>
+        Tags <span data-testid="claim-tags">{(c.tags ?? []).join(', ')}</span>
+      </td>
+      <td>
         Corrects <span data-testid="claim-corrects">{c.corrects ?? ''}</span>
       </td>
       <td>

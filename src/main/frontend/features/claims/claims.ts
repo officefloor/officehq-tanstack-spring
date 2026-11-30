@@ -63,8 +63,10 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   grace?: number | null;
   /** The claim's external reference (spaces around it removed); null or absent when none. Unique on the
    *  sheet, compared without regard to case. */
-  ref?: string | null };
-export type ClaimFields = { amount: string; date: string; note: string; corrects?: string; ref?: string };
+  ref?: string | null;
+  /** The claim's tags (trimmed, lower-cased, no repeats), sorted; empty or absent when none. */
+  tags?: string[] };
+export type ClaimFields = { amount: string; date: string; note: string; corrects?: string; ref?: string; tags?: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */
 export const AMOUNT = /^\d+(\.\d{1,2})?$/;
@@ -81,6 +83,27 @@ export function isCorrection(c: Claim): boolean {
 export const DATE = /^(\d{4}-\d{2}-\d{2})?$/;
 
 const sheetPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}`;
+
+/** Every tag ever used on the sheet, sorted. */
+export function useTags(sheet: string) {
+  return useQuery({
+    queryKey: ['claims', sheet, 'tags'],
+    queryFn: () => getJson<string[]>(`${sheetPath(sheet)}/tags`),
+  });
+}
+
+/** A tag's due-total, with two decimals: the dues (as their rows show them now) of the claims carrying it that
+ *  count in a live total, added up; a claim whose figure is n/a adds nothing. */
+export function tagDue(tag: string, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
+  late: Late): string {
+  let sum = 0n;
+  for (const c of live(claims, people, late.today).filter(counts)) {
+    if (!(c.tags ?? []).includes(tag)) continue;
+    const d = claimDue(c, rates, people.find((p) => p.id === c.personId)?.grades, floor, late);
+    if (d !== undefined) sum += d;
+  }
+  return fromHundredths(sum);
+}
 
 /** The sheet's claims, newest first. */
 export function useClaims(sheet: string) {

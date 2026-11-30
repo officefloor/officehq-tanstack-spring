@@ -39,11 +39,13 @@ public class ClaimService {
 
     private final ViewerGuard viewers;
     private final HolidayService holidays;
+    private final SheetTagRepository tags;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RollupService rollup,
             SheetService sheets, PeriodService periods, Audit audit, AccessService access,
             ClaimLogRepository log, ViewerGuard viewers, PersonWatchRepository watches,
-            HolidayService holidays) {
+            HolidayService holidays, SheetTagRepository tags) {
+        this.tags = tags;
         this.holidays = holidays;
         this.watches = watches;
         this.viewers = viewers;
@@ -101,6 +103,13 @@ public class ClaimService {
     @Transactional
     public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date,
             String note, String corrects, String ref) {
+        return add(sheetId, user, personId, amount, date, note, corrects, ref, null);
+    }
+
+    /** Add a claim (see above) carrying the tags given (comma separated; blank or null: none). */
+    @Transactional
+    public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date,
+            String note, String corrects, String ref, String tagText) {
         viewers.requireEditor(sheetId, user);
         requireRefFree(sheetId, ref, null);
         LocalDate defaultDate = sheets.claimDefaultDate(sheetId);
@@ -117,12 +126,17 @@ public class ClaimService {
             fresh.markLateEntry();
         }
         fresh.setRef(ref);
+        fresh.setTags(tagText);
         Claim claim = claims.saveAndFlush(fresh);
+        noteTags(sheetId, claim);
+        List<String> extra = new ArrayList<>();
         if (claim.getRef() != null) {
-            auditClaim("CLAIM_ADDED", user, person, claim, claim.getNumber(), "ref=" + claim.getRef());
-        } else {
-            auditClaim("CLAIM_ADDED", user, person, claim);
+            extra.add("ref=" + claim.getRef());
         }
+        if (!claim.getTags().isEmpty()) {
+            extra.add("tags=" + String.join(",", claim.getTags()));
+        }
+        auditClaim("CLAIM_ADDED", user, person, claim, claim.getNumber(), extra.toArray(String[]::new));
         if (late) {
             auditClaim("LATE_ENTRY", user, person, claim);
         }
@@ -172,6 +186,13 @@ public class ClaimService {
     @Transactional
     public Claim update(String sheetId, String user, Long id, BigDecimal amount, LocalDate date,
             String note, String corrects, String ref) {
+        return update(sheetId, user, id, amount, date, note, corrects, ref, null);
+    }
+
+    /** Save a DRAFT claim's editor (see above); a null `tagText` keeps the claim's tags, a blank one removes them. */
+    @Transactional
+    public Claim update(String sheetId, String user, Long id, BigDecimal amount, LocalDate date,
+            String note, String corrects, String ref, String tagText) {
         viewers.requireEditor(sheetId, user);
         LocalDate today = sheets.today(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
@@ -196,6 +217,10 @@ public class ClaimService {
         claim.update(amount, date == null ? today : date, note, corrects);
         if (ref != null) {
             claim.setRef(ref);
+        }
+        if (tagText != null) {
+            claim.setTags(tagText);
+            noteTags(sheetId, claim);
         }
         claim.unlock();
         claims.flush();
@@ -474,6 +499,7 @@ public class ClaimService {
         added.setNumber(number);
         added.setOpenedBy(by);
         added.setSplitFrom(claim.getNumber());
+        added.setTags(String.join(",", claim.getTags()));
         if (periods.inSoftClosed(sheetId, dueBy)) {
             // its period (by its due-by) is soft-closed: it comes in as a late entry
             added.markLateEntry();
@@ -697,6 +723,21 @@ public class ClaimService {
         for (PersonWatch w : watches.findByPersonIdOrderByIdAsc(person.getId())) {
             audit.change("NOTIFY", person.getSheetId(), user, "user=" + w.getUser(), "person=" + person.getName(),
                     "number=" + number);
+        }
+    }
+
+    /** Every tag ever used on the sheet, sorted. */
+    @Transactional(readOnly = true)
+    public List<String> tags(String sheetId) {
+        return tags.findBySheetIdOrderByTagAsc(sheetId).stream().map(SheetTag::getTag).toList();
+    }
+
+    /** Keeps each of the claim's tags among the sheet's tags ever used. */
+    private void noteTags(String sheetId, Claim claim) {
+        for (String tag : claim.getTags()) {
+            if (!tags.existsBySheetIdAndTag(sheetId, tag)) {
+                tags.saveAndFlush(new SheetTag(sheetId, tag));
+            }
         }
     }
 

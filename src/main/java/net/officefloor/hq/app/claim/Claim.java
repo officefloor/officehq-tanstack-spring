@@ -108,6 +108,10 @@ public class Claim {
     @Column(name = "ref_key", length = 200)
     private String refKey;
 
+    /** The claim's tags, sorted and comma separated (no spaces); null when none. */
+    @Column(name = "tags", length = 1000)
+    private String tags;
+
     protected Claim() {
     }
 
@@ -347,5 +351,25 @@ public class Claim {
 
     public void markLateEntry() {
         this.lateEntry = true;
+    }
+
+    /** Tags as given (comma separated): each trimmed and lower-cased, blanks and repeats dropped, sorted. */
+    public static java.util.List<String> tagsOf(String tags) {
+        if (tags == null) {
+            return java.util.List.of();
+        }
+        return java.util.Arrays.stream(tags.split(",")).map(t -> t.strip().toLowerCase(java.util.Locale.ROOT))
+                .filter(t -> !t.isEmpty()).distinct().sorted().toList();
+    }
+
+    /** The claim's tags, sorted; empty when none. */
+    public java.util.List<String> getTags() {
+        return tagsOf(tags);
+    }
+
+    /** Set the claim's tags (comma separated; blank: none). */
+    public void setTags(String tags) {
+        java.util.List<String> list = tagsOf(tags);
+        this.tags = list.isEmpty() ? null : String.join(",", list);
     }
 }

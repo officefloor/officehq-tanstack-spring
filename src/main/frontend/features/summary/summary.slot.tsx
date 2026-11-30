@@ -1,5 +1,5 @@
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { type ClaimStatus, isActive, personDueOf, useClaims } from '../claims/claims';
+import { type ClaimStatus, isActive, personDueOf, tagDue, useClaims, useTags } from '../claims/claims';
 import { GRADES, usePeople } from '../people/people';
 import { useSettings } from '../access/access';
 import { useSheetToday } from '../session/session';
@@ -11,12 +11,13 @@ const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
 
 /** The sheet's summary, worked out from the same figures the lists show: per grade, the people on it
  *  today (retired people excluded), their due-totals added up (an n/a due-total adds nothing) and how many of them are active; per
- *  period, its due-total; per status, how many claims are in it. */
+ *  period, its due-total; per tag ever used on the sheet, its due-total; per status, how many claims are in it. */
 function Summary({ sheet }: { sheet: string }) {
   const claims = useClaims(sheet);
   const people = usePeople(sheet);
   const rates = useRates(sheet);
   const periods = usePeriods(sheet);
+  const tags = useTags(sheet);
   const settings = useSettings(sheet);
   const today = useSheetToday();
   const loaded = claims.data && people.data && rates.data && settings.data && today;
@@ -58,6 +59,21 @@ function Summary({ sheet }: { sheet: string }) {
                 <span data-testid={`summary-period-${p.name}-due-total`}>
                   {fixed(p) ? p.closedTotal : loaded ? periodDue(p, claims.data!, people.data!, rates.data,
                     settings.data!.floor, late!) : ''}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table data-testid="summary-tags">
+        <tbody>
+          {(tags.data ?? []).map((t) => (
+            <tr key={t}>
+              <td>Tag {t}</td>
+              <td>
+                Due{' '}
+                <span data-testid={`tag-${t}-due-total`}>
+                  {loaded ? tagDue(t, claims.data!, people.data!, rates.data, settings.data!.floor, late!) : ''}
                 </span>
               </td>
             </tr>

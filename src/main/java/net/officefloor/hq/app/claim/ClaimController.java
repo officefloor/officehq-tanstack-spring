@@ -38,7 +38,8 @@ public class ClaimController {
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String date,
             @Size(max = 1000) String note,
             @Size(max = 220) @Pattern(regexp = "\\s*(\\S+)?\\s*") String corrects,
-            @Size(max = 200) String ref) {
+            @Size(max = 200) String ref,
+            @Size(max = 1000) String tags) {
 
         /** The corrected claim's number (as it shows: "12", "P1-3" or "X-2"), or null when blank. */
         String correctsValue() {
@@ -79,7 +80,8 @@ public class ClaimController {
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             String roundsBy, String dueBy, List<String> log, String floor, String latePct, boolean deferred,
             String deferredUntil, int proofs, List<LateStep> lateSteps, String splitFrom, String lockedBy,
-            boolean lateEntry, String reminded, Integer grace, String ref) {
+            boolean lateEntry, String reminded, Integer grace, String ref,
+            List<String> tags) {
 
         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
         public record LateStep(String from, String pct) {
@@ -118,7 +120,7 @@ public class ClaimController {
                                     .toList(),
                     claim.getSplitFrom(), claim.getLockedBy(), claim.isLateEntry(),
                     claim.getReminded() == null ? null : claim.getReminded().toString(), grace,
-                    claim.getRef());
+                    claim.getRef(), claim.getTags());
         }
     }
 
@@ -156,6 +158,12 @@ public class ClaimController {
                 service.today(claim.getSheetId()), service.graces(claim.getSheetId(), List.of(claim)).get(claim.getId()));
     }
 
+    /** Every tag ever used on the sheet, sorted. */
+    @GetMapping("/tags")
+    public List<String> tags(@PathVariable String sheetId) {
+        return service.tags(sheetId.trim());
+    }
+
     /** The sheet's claims, newest first. */
     @GetMapping("/claims")
     public List<ClaimView> list(@PathVariable String sheetId) {
@@ -173,14 +181,14 @@ public class ClaimController {
     public ClaimView add(@PathVariable String sheetId, @PathVariable Long personId,
             @Valid @RequestBody ClaimRequest request) {
         return view(service.add(sheetId.trim(), request.user(), personId, request.amountValue(),
-                request.dateValue(), request.noteValue(), request.correctsValue(), request.ref()));
+                request.dateValue(), request.noteValue(), request.correctsValue(), request.ref(), request.tags()));
     }
 
     @PutMapping("/claims/{id}")
     public ClaimView update(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody ClaimRequest request) {
         return view(service.update(sheetId.trim(), request.user(), id, request.amountValue(),
-                request.dateValue(), request.noteValue(), request.correctsValue(), request.ref()));
+                request.dateValue(), request.noteValue(), request.correctsValue(), request.ref(), request.tags()));
     }
 
     /** Open a DRAFT claim's editor, locking it for every other user. */

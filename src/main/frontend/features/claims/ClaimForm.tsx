@@ -19,6 +19,7 @@ export function ClaimForm({
   const [note, setNote] = useState(editing?.note ?? '');
   const [corrects, setCorrects] = useState(editing?.corrects == null ? '' : String(editing.corrects));
   const [ref, setRef] = useState(editing?.ref ?? '');
+  const [tags, setTags] = useState((editing?.tags ?? []).join(', '));
   const [invalid, setInvalid] = useState(false);
   const changed = () => {
     setInvalid(false);
@@ -30,7 +31,7 @@ export function ClaimForm({
       onSubmit={(e) => {
         e.preventDefault();
         changed();
-        const f = { amount: amount.trim(), date: date.trim(), note, corrects: corrects.trim(), ref: ref.trim() };
+        const f = { amount: amount.trim(), date: date.trim(), note, corrects: corrects.trim(), ref: ref.trim(), tags };
         if (!SIGNED_AMOUNT.test(f.amount) || !DATE.test(f.date) || !CLAIM_NUMBER.test(f.corrects)) {
           setInvalid(true);
           return;
@@ -45,6 +46,7 @@ export function ClaimForm({
                 setNote('');
                 setCorrects('');
                 setRef('');
+                setTags('');
               }
             },
           },
@@ -98,6 +100,17 @@ export function ClaimForm({
         value={ref}
         onChange={(e) => {
           setRef(e.target.value);
+          changed();
+        }}
+      />{' '}
+      <input
+        data-testid="claim-form-tags"
+        placeholder="Tags (comma separated)"
+        size={14}
+        maxLength={1000}
+        value={tags}
+        onChange={(e) => {
+          setTags(e.target.value);
           changed();
         }}
       />{' '}
