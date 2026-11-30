@@ -528,11 +528,15 @@ function ClaimRow({
                 : action.variables?.action === 'approve' || action.variables?.action === 'reject'
                 ? c.openedBy === user.trim()
                   ? 'Whoever opened a claim cannot approve it.'
+                  : c.editedBy === user.trim()
+                  ? 'Whoever last edited a claim cannot approve it.'
                   : 'Only a steward can approve or reject a pending claim.'
                 : action.variables?.action === 'void' && c.status === 'SETTLED'
                 ? 'Only a steward can void a settled claim.'
                 : action.variables?.action === 'settle' && c.openedBy === user.trim()
                 ? 'Whoever opened a claim cannot settle it.'
+                : action.variables?.action === 'settle' && c.editedBy === user.trim()
+                ? 'Whoever last edited a claim cannot settle it.'
                 : `Your role may not ${action.variables?.action ?? 'change'} a claim.`
               : 'Could not change the claim.'}
           </p>

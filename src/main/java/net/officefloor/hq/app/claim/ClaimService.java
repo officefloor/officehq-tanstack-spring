@@ -227,6 +227,7 @@ public class ClaimService {
             claim.setTags(tagText);
             noteTags(sheetId, claim);
         }
+        claim.setEditedBy(user.trim());
         claim.unlock();
         claims.flush();
         auditClaim("CLAIM_EDITED", user, person, claim);
@@ -330,7 +331,7 @@ public class ClaimService {
             throw new ClaimDeferredException(id, claim.getDeferredUntil());
         }
         String by = user.trim();
-        if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
+        if (next == ClaimStatus.SETTLED && claim.isOpenedOrEditedBy(by)) {
             throw new SelfSettleException(id, by);
         }
         if (next == ClaimStatus.OPEN && (claim.getNote() == null || claim.getNote().isBlank())
@@ -554,8 +555,9 @@ public class ClaimService {
         Claim claim = pending(sheetId, id);
         String by = user.trim();
         requireSteward(sheetId, by);
-        if (by.equals(claim.getOpenedBy())) {
-            throw new ApprovalRefusedException("Claim " + id + " was opened by " + by + ", who cannot approve it");
+        if (claim.isOpenedOrEditedBy(by)) {
+            throw new ApprovalRefusedException("Claim " + id + " was opened or last edited by " + by
+                    + ", who cannot approve it");
         }
         RollupService.Snapshot before = rollup.capture(sheetId);
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)

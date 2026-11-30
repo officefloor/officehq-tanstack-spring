@@ -21,6 +21,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   settledDue: string | null;
   /** Who opened the claim; null while a draft. Whoever opened it cannot settle it. */
   openedBy: string | null;
+  /** Who last edited the claim; null when never edited. Like its opener, they cannot settle or approve it. */
+  editedBy?: string | null;
   /** Whether the person's last statement bound this claim: it shows and totals the figure it had then. */
   stated: boolean;
   /** The figure the last statement bound (two decimals); null when not stated or when it was n/a. */
