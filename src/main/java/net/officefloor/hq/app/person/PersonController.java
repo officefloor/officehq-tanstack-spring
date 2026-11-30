@@ -154,6 +154,10 @@ public class PersonController {
     public record TransferRequest(@NotBlank @Size(max = 200) String user, @NotNull @Size(max = 200) String toSheetId) {
     }
 
+    /** An undo of the transfer that brought a person here. */
+    public record TransferUndoRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
     /** A patron to add: the id of another person on the sheet. */
     public record PatronRequest(@NotBlank @Size(max = 200) String user, @NotNull Long patronId) {
     }
@@ -324,6 +328,14 @@ public class PersonController {
     public void transfer(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody TransferRequest request) {
         transfers.transfer(sheetId.trim(), request.user(), id, request.toSheetId());
+    }
+
+    /** Undo the transfer that brought the person here, on the day they arrived: they go back. */
+    @PostMapping("/{id}/transfer-undo")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void transferUndo(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody TransferUndoRequest request) {
+        transfers.undo(sheetId.trim(), request.user(), id);
     }
 
     /** Swap the person with the one above or below them in the list. */

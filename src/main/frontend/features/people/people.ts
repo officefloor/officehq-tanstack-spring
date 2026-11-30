@@ -209,6 +209,17 @@ export function useTransferPerson(sheet: string, personId: number) {
   });
 }
 
+/** Undo the transfer that brought the person to this sheet (a steward's action, on the day they
+ *  arrived): they go back to the sheet they came from, so everything the sheet shows is re-read. */
+export function useUndoTransfer(sheet: string, personId: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: () => postJson<void>(`${peoplePath(sheet)}/${personId}/transfer-undo`, { user }),
+    onSuccess: () => client.invalidateQueries({ predicate: (q) => sheetData(q.queryKey, sheet) }),
+  });
+}
+
 /** Swap the person with the one above (`up`) or below (`down`) them in the list. The list order is
  *  the order of every list-ordered action and of the rollup lines, so everything the sheet shows is re-read. */
 export function useMovePerson(sheet: string, personId: number) {

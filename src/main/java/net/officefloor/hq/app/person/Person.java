@@ -93,11 +93,24 @@ public class Person {
     @Column(name = "origin_sheet")
     private String originSheet;
 
+    /** The sheet-today the person arrived on this sheet by a transfer; null when not transferred in. */
+    @Column(name = "arrived_on")
+    private java.time.LocalDate arrivedOn;
+
     protected Person() {
     }
 
     public String getOriginSheet() {
         return originSheet;
+    }
+
+    public java.time.LocalDate getArrivedOn() {
+        return arrivedOn;
+    }
+
+    /** Records the sheet-today the person arrived on this sheet by a transfer. */
+    public void setArrivedOn(java.time.LocalDate arrivedOn) {
+        this.arrivedOn = arrivedOn;
     }
 
     public Person(String sheetId, String name, String grade) {
@@ -347,6 +360,7 @@ public class Person {
         Person p = new Person();
         p.sheetId = toSheetId;
         p.originSheet = originSheet;
+        p.arrivedOn = arrivedOn;
         p.setName(name);
         for (PersonGrade g : grades) {
             p.grades.add(new PersonGrade(g.getFrom(), g.getGrade()));
