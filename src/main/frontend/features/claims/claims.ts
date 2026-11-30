@@ -12,8 +12,8 @@ export type ClaimAction = 'open' | 'settle' | 'void';
 
 /** A claim: its amount with two decimals ("10.00"), its date (YYYY-MM-DD), its note and its status. */
 export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;
-  /** The sheet's number given when opened; null for a draft or a voided claim. */
-  number: number | null;
+  /** The number given when opened ("12", or by period "P1-3" / "X-2"); null for a draft. */
+  number: string | null;
   /** The due fixed when settled (two decimals); null while it is live (not settled, or no rate then). */
   settledDue: string | null;
   /** Who opened the claim; null while a draft. Whoever opened it cannot settle it. */
@@ -23,7 +23,7 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The figure the last statement bound (two decimals); null when not stated or when it was n/a. */
   statedDue: string | null;
   /** The number of the SETTLED claim of the same person this correction corrects; null when not a correction. */
-  corrects: number | null;
+  corrects: string | null;
   /** The date the claim's live figures round by: its own, or for a correction the date of the claim it corrects. */
   roundsBy: string };
 export type ClaimFields = { amount: string; date: string; note: string; corrects?: string };
@@ -32,8 +32,8 @@ export type ClaimFields = { amount: string; date: string; note: string; corrects
 export const AMOUNT = /^\d+(\.\d{1,2})?$/;
 /** A claim form's amount: as `AMOUNT`, or negative for a correction. */
 export const SIGNED_AMOUNT = /^-?\d+(\.\d{1,2})?$/;
-/** A corrected claim's number as entered: digits, or blank when not a correction. */
-export const CLAIM_NUMBER = /^(\d+)?$/;
+/** A corrected claim's number as entered ("12", "P1-3", "X-2"): no spaces, or blank when not a correction. */
+export const CLAIM_NUMBER = /^(\S+)?$/;
 
 /** Whether a claim is a correction: its amount is negative. */
 export function isCorrection(c: Claim): boolean {

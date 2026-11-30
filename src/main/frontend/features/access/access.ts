@@ -17,9 +17,15 @@ export type Settings = { clerkLimit: string | null; floor: string;
   latePct: string;
   /** The policy date as set ('' when blank: the sheet's today is in force). A claim dated before it
    *  rounds half up, one dated on or after it half to even. */
-  policyDate: string };
+  policyDate: string;
+  /** The period numbering from-date ('' when blank: off). While set and the sheet's today is on or
+   *  after it, a claim opened is numbered within its period. */
+  periodNumberingFrom: string };
 /** The settings to save: a setting left out is left as it is. */
-export type SettingsFields = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string };
+export type SettingsFields = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string };
+
+/** A period numbering from-date as entered: a date (YYYY-MM-DD), or blank for off. */
+export const PERIOD_NUMBERING_FROM = /^(\d{4}-\d{2}-\d{2})?$/;
 
 /** A policy date as entered: a date (YYYY-MM-DD), or blank for the sheet's today. */
 export const POLICY_DATE = /^(\d{4}-\d{2}-\d{2})?$/;

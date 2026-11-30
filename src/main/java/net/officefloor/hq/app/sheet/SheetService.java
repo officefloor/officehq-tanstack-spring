@@ -1,6 +1,8 @@
 package net.officefloor.hq.app.sheet;
 
 import java.time.LocalDate;
+import net.officefloor.hq.app.period.Period;
+import net.officefloor.hq.app.period.PeriodRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -11,9 +13,14 @@ public class SheetService {
 
     private final SheetRepository sheets;
     private final RollupService rollup;
+    private final PeriodRepository periods;
+    private final ClaimSequenceRepository sequences;
 
-    public SheetService(SheetRepository sheets, RollupService rollup) {
+    public SheetService(SheetRepository sheets, RollupService rollup, PeriodRepository periods,
+            ClaimSequenceRepository sequences) {
         this.sheets = sheets;
+        this.periods = periods;
+        this.sequences = sequences;
         this.rollup = rollup;
     }
 
@@ -36,13 +43,33 @@ public class SheetService {
                 .orElseThrow(() -> new SheetNotFoundException(id));
     }
 
-    /** Give out the sheet's next claim number; the sheet is locked so two at once never share one. */
+    /** Give out the next number for a claim dated `claimDate` being opened: the sheet-wide number,
+     *  or while the sheet numbers by period, "<period name>-<n>" in the period the date falls in
+     *  ("X-<n>" when in none). The sheet is locked so two at once never share one. */
     @Transactional
-    public long nextClaimNumber(String id) {
+    public String nextClaimNumber(String id, LocalDate claimDate) {
         Sheet sheet = sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
-        long number = sheet.nextClaimNumber();
+        String number;
+        if (sheet.numbersByPeriod()) {
+            Period period = periods.findBySheetIdOrderByFromAsc(id).stream()
+                    .filter(p -> p.contains(claimDate)).findFirst().orElse(null);
+            Long periodId = period == null ? null : period.getId();
+            ClaimSequence sequence = sequences.findBySheetIdAndPeriodId(id, periodId)
+                    .orElseGet(() -> sequences.save(new ClaimSequence(id, periodId)));
+            number = (period == null ? "X" : period.getName()) + "-" + sequence.next();
+            sequences.flush();
+        } else {
+            number = Long.toString(sheet.nextClaimNumber());
+        }
         sheets.flush();
         return number;
+    }
+
+    /** The sheet's period numbering from-date; null when blank (off). */
+    @Transactional(readOnly = true)
+    public LocalDate periodNumberingFrom(String id) {
+        return sheets.findById(id).map(Sheet::getPeriodNumberingFrom)
+                .orElseThrow(() -> new SheetNotFoundException(id));
     }
 
     /** Change the sheet's today; it has no audit line of its own, only the figures it moves. */

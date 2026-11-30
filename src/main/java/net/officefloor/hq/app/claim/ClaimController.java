@@ -35,11 +35,11 @@ public class ClaimController {
             @NotNull @Pattern(regexp = "\\s*-?\\d{1,15}(\\.\\d{1,2})?\\s*") String amount,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String date,
             @Size(max = 1000) String note,
-            @Pattern(regexp = "\\s*(\\d{1,15})?\\s*") String corrects) {
+            @Size(max = 220) @Pattern(regexp = "\\s*(\\S+)?\\s*") String corrects) {
 
-        /** The corrected claim's number, or null when blank. */
-        Long correctsValue() {
-            return corrects == null || corrects.isBlank() ? null : Long.valueOf(corrects.trim());
+        /** The corrected claim's number (as it shows: "12", "P1-3" or "X-2"), or null when blank. */
+        String correctsValue() {
+            return corrects == null || corrects.isBlank() ? null : corrects.trim();
         }
 
         BigDecimal amountValue() {
@@ -73,7 +73,7 @@ public class ClaimController {
      *  the number of the settled claim it corrects (null when not a correction), and the date its live
      *  figures round by (its own, or for a correction the date of the claim it corrects). */
     public record ClaimView(Long id, Long personId, String amount, String date, String note, String status,
-            Long number, String settledDue, String openedBy, boolean stated, String statedDue, Long corrects,
+            String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             String roundsBy) {
         public static ClaimView of(Claim claim) {
             return of(claim, List.of());

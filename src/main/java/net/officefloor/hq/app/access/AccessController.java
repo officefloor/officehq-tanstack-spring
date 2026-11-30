@@ -38,7 +38,20 @@ public class AccessController {
             @Pattern(regexp = "\\s*\\d{1,15}(\\.\\d{1,2})?\\s*") String floor,
             @Pattern(regexp = "\\s*\\d{1,5}\\s*") String terms,
             @Pattern(regexp = "\\s*\\d{1,5}(\\.\\d{1,2})?\\s*") String latePct,
-            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String policyDate) {
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String policyDate,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String periodNumberingFrom) {
+
+        /** The period numbering from-date entered; null when blank (off). */
+        LocalDate periodNumberingFromValue() {
+            if (periodNumberingFrom == null || periodNumberingFrom.isBlank()) {
+                return null;
+            }
+            try {
+                return LocalDate.parse(periodNumberingFrom.trim());
+            } catch (DateTimeParseException e) {
+                throw new InvalidPolicyDateException(periodNumberingFrom);
+            }
+        }
 
         /** The policy date entered; null when blank. */
         LocalDate policyDateValue() {
@@ -71,12 +84,14 @@ public class AccessController {
 
     /** The sheet's settings: the clerk limit with two decimals (null for no limit) and the floor with
      *  two decimals, the terms in days and the late percent with two decimals. */
-    public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate) {
+    public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
+            String periodNumberingFrom) {
         static SettingsView of(BigDecimal clerkLimit, BigDecimal floor, int terms, BigDecimal latePct,
-                LocalDate policyDate) {
+                LocalDate policyDate, LocalDate periodNumberingFrom) {
             return new SettingsView(clerkLimit == null ? null : clerkLimit.setScale(2).toPlainString(),
                     floor.setScale(2).toPlainString(), Integer.toString(terms), latePct.setScale(2).toPlainString(),
-                    policyDate == null ? "" : policyDate.toString());
+                    policyDate == null ? "" : policyDate.toString(),
+                    periodNumberingFrom == null ? "" : periodNumberingFrom.toString());
         }
     }
 
@@ -100,7 +115,7 @@ public class AccessController {
     public SettingsView settings(@PathVariable String sheetId) {
         String id = sheetId.trim();
         return SettingsView.of(service.clerkLimit(id), service.floor(id), service.terms(id),
-                service.latePct(id), service.policyDate(id));
+                service.latePct(id), service.policyDate(id), service.periodNumberingFrom(id));
     }
 
     @PutMapping("/settings")
@@ -108,7 +123,8 @@ public class AccessController {
         String id = sheetId.trim();
         service.saveSettings(id, request.user(), request.clerkLimit() != null, request.clerkLimitValue(),
                 request.floorValue(), request.termsValue(), request.latePctValue(),
-                request.policyDate() != null, request.policyDateValue());
+                request.policyDate() != null, request.policyDateValue(),
+                request.periodNumberingFrom() != null, request.periodNumberingFromValue());
         return settings(id);
     }
 }

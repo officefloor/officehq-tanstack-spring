@@ -43,7 +43,7 @@ public class Claim {
     /** The sheet's number given when opened; none while a draft; a voided claim keeps
      *  the number it had (never reused). */
     @Column(name = "claim_number")
-    private Long number;
+    private String number;
 
     /** The due fixed when settled; null while not settled or when the grade had no rate then. */
     @Column(name = "settled_due", precision = 19, scale = 2)
@@ -63,18 +63,18 @@ public class Claim {
 
     /** The number of the SETTLED claim of the same person this correction corrects; null when not a correction. */
     @Column(name = "corrects")
-    private Long corrects;
+    private String corrects;
 
     protected Claim() {
     }
 
-    public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, Long corrects) {
+    public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String corrects) {
         this.sheetId = sheetId;
         this.personId = personId;
         update(amount, date, note, corrects);
     }
 
-    public void update(BigDecimal amount, LocalDate date, String note, Long corrects) {
+    public void update(BigDecimal amount, LocalDate date, String note, String corrects) {
         this.amount = amount;
         this.date = date;
         this.note = note;
@@ -86,7 +86,7 @@ public class Claim {
         return amount.signum() < 0;
     }
 
-    public Long getCorrects() {
+    public String getCorrects() {
         return corrects;
     }
 
@@ -118,11 +118,11 @@ public class Claim {
         return status;
     }
 
-    public Long getNumber() {
+    public String getNumber() {
         return number;
     }
 
-    public void setNumber(Long number) {
+    public void setNumber(String number) {
         this.number = number;
     }
 

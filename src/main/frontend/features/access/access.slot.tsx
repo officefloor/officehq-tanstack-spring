@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { FLOOR, LATE_PCT, LIMIT, POLICY_DATE, ROLES, TERMS, type SettingsFields, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+import { FLOOR, LATE_PCT, LIMIT, PERIOD_NUMBERING_FROM, POLICY_DATE, ROLES, TERMS, type SettingsFields, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
 
 /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
 function Roles({ sheet }: { sheet: string }) {
@@ -71,7 +71,7 @@ function Roles({ sheet }: { sheet: string }) {
   );
 }
 
-/** The sheet's settings: the clerk limit, the floor, the terms, the late percent and the policy date in force, and the form to change them. Each
+/** The sheet's settings: the clerk limit, the floor, the terms, the late percent, the policy date and the period numbering from-date in force, and the form to change them. Each
  *  field shows the value in force until typed into; only the settings typed into (null: not) since
  *  the last save are saved, so saving one leaves the other as it is. */
 function Settings({ sheet }: { sheet: string }) {
@@ -82,6 +82,7 @@ function Settings({ sheet }: { sheet: string }) {
   const [terms, setTerms] = useState<string | null>(null);
   const [latePct, setLatePct] = useState<string | null>(null);
   const [policyDate, setPolicyDate] = useState<string | null>(null);
+  const [numberingFrom, setNumberingFrom] = useState<string | null>(null);
   const [invalid, setInvalid] = useState<string | null>(null);
   const typed = (set: (v: string) => void) => (e: { currentTarget: HTMLInputElement }) => {
     set(e.currentTarget.value);
@@ -143,6 +144,14 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.policyDate = value;
           }
+          if (numberingFrom !== null) {
+            const value = numberingFrom.trim();
+            if (!PERIOD_NUMBERING_FROM.test(value)) {
+              setInvalid('Period numbering from is a date (YYYY-MM-DD), or blank for off.');
+              return;
+            }
+            fields.periodNumberingFrom = value;
+          }
           save.mutate(fields, {
             // clear only what still holds the value saved: a field changed meanwhile keeps its new value
             onSuccess: () => {
@@ -152,6 +161,7 @@ function Settings({ sheet }: { sheet: string }) {
               setTerms(saved(fields.terms));
               setLatePct(saved(fields.latePct));
               setPolicyDate(saved(fields.policyDate));
+              setNumberingFrom(saved(fields.periodNumberingFrom));
             },
           });
         }}
@@ -227,6 +237,20 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         In force <span data-testid="setting-policy-date-current">{settings.data?.policyDate ?? ''}</span>{' '}
+        <label>
+          Period numbering from{' '}
+          <input
+            data-testid="setting-period-numbering-from"
+            placeholder="YYYY-MM-DD (blank: off)"
+            size={12}
+            value={numberingFrom ?? settings.data?.periodNumberingFrom ?? ''}
+            onInput={typed(setNumberingFrom)}
+            onChange={typed(setNumberingFrom)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setNumberingFrom)}
+          />
+        </label>{' '}
+        In force <span data-testid="setting-period-numbering-from-current">{settings.data?.periodNumberingFrom ?? ''}</span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>

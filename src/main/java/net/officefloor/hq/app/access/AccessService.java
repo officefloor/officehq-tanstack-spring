@@ -80,10 +80,12 @@ public class AccessService {
 
     /** Save the settings given: the clerk limit when `setLimit` (null: no limit), then the floor when
      *  not null, then the terms when not null, then the late percent when not null, then the policy
-     *  date when `setPolicyDate` (null: blank). Each is recorded as saved. */
+     *  date when `setPolicyDate` (null: blank), then the period numbering from-date when
+     *  `setPeriodNumberingFrom` (null: blank). Each is recorded as saved. */
     @Transactional
     public void saveSettings(String sheetId, String by, boolean setLimit, BigDecimal limit, BigDecimal floor,
-            Integer terms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate) {
+            Integer terms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate,
+            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom) {
         sheet(sheetId);
         if (setLimit) {
             setClerkLimit(sheetId, by, limit);
@@ -100,6 +102,27 @@ public class AccessService {
         if (setPolicyDate) {
             setPolicyDate(sheetId, by, policyDate);
         }
+        if (setPeriodNumberingFrom) {
+            setPeriodNumberingFrom(sheetId, by, periodNumberingFrom);
+        }
+    }
+
+    /** The sheet's period numbering from-date; null when blank (off). */
+    @Transactional(readOnly = true)
+    public LocalDate periodNumberingFrom(String sheetId) {
+        return sheet(sheetId).getPeriodNumberingFrom();
+    }
+
+    /** Change the sheet's period numbering from-date (null: blank, off). Only claims opened from now
+     *  on follow it: numbers already given are kept. */
+    @Transactional
+    public LocalDate setPeriodNumberingFrom(String sheetId, String by, LocalDate from) {
+        Sheet sheet = sheet(sheetId);
+        sheet.setPeriodNumberingFrom(from);
+        sheets.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=period-numbering-from",
+                "value=" + (from == null ? "" : from.toString()));
+        return from;
     }
 
     /** The sheet's policy date as set; null when blank (the sheet's today is then in force). */

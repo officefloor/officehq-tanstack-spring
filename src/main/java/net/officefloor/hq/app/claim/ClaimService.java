@@ -55,7 +55,7 @@ public class ClaimService {
      *  correction and must name, by number, a SETTLED claim of the same person. */
     @Transactional
     public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date,
-            String note, Long corrects) {
+            String note, String corrects) {
         LocalDate today = sheets.today(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
@@ -73,7 +73,7 @@ public class ClaimService {
     /** Save a DRAFT claim's editor; a missing date takes the sheet's today. Refused for any other status. */
     @Transactional
     public Claim update(String sheetId, String user, Long id, BigDecimal amount, LocalDate date,
-            String note, Long corrects) {
+            String note, String corrects) {
         LocalDate today = sheets.today(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
@@ -111,9 +111,9 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
             throw new SelfSettleException(id, by);
         }
-        Long number = claim.getNumber();
+        String number = claim.getNumber();
         if (next == ClaimStatus.OPEN) {
-            number = sheets.nextClaimNumber(sheetId);
+            number = sheets.nextClaimNumber(sheetId, claim.getDate());
             claim.setNumber(number);
             claim.setOpenedBy(by);
         }
@@ -146,7 +146,7 @@ public class ClaimService {
      * A negative amount (a correction) must name, by number, a SETTLED claim of the same person; a
      * corrected number is only given with a negative amount. Refused otherwise.
      */
-    private void requireValidCorrection(String sheetId, Long personId, BigDecimal amount, Long corrects) {
+    private void requireValidCorrection(String sheetId, Long personId, BigDecimal amount, String corrects) {
         if (amount.signum() >= 0) {
             if (corrects != null) {
                 throw new InvalidCorrectionException("Only a negative amount (a correction) corrects a claim");
@@ -169,7 +169,7 @@ public class ClaimService {
     }
 
     /** Records a claim change: the person's name, the amount with two decimals, the date and its number if any. */
-    private void auditClaim(String event, String user, Person person, Claim claim, Long number,
+    private void auditClaim(String event, String user, Person person, Claim claim, String number,
             String... extra) {
         List<String> fields = new ArrayList<>();
         fields.add("person=" + person.getName());
