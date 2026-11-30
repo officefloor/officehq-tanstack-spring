@@ -210,6 +210,18 @@ public class ClaimController {
         return bulk.redate(sheetId.trim(), request.user(), request.ids(), request.dateValue());
     }
 
+    /** A bulk void of the selected claims, with the reason chosen from the sheet's list (blank or absent: none). */
+    public record BulkVoidRequest(@NotBlank @Size(max = 200) String user, @NotNull List<@NotNull Long> ids,
+            @Size(max = 200) String reason) {
+    }
+
+    /** Void the selected claims in list order; reports how many were voided and how many refused. */
+    @PostMapping("/claims/bulk-void")
+    public ClaimBulkService.BulkVoidResult bulkVoid(@PathVariable String sheetId,
+            @Valid @RequestBody BulkVoidRequest request) {
+        return bulk.voidAll(sheetId.trim(), request.user(), request.ids(), request.reason());
+    }
+
     /** A claim just changed, with its status log. */
     private ClaimView view(Claim claim) {
         return ClaimView.of(claim, List.of(), service.log(claim.getSheetId(), claim.getId()), dated,

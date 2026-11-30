@@ -124,6 +124,22 @@ public class ClaimBulkService {
         return new BulkRedateResult(done[0], done[1]);
     }
 
+    /** How many of the selected claims were voided and how many were refused. */
+    public record BulkVoidResult(int voided, int refused) {
+    }
+
+    /**
+     * Void the selected claims in list order, each by the rules of voiding one claim with the reason
+     * chosen from the sheet's list (null or blank: none), each with its own CLAIM_VOIDED and rollup
+     * lines; a claim that cannot be voided is left as it is and counted as refused, as is a selected id
+     * that is not one of the sheet's claims.
+     */
+    public BulkVoidResult voidAll(String sheetId, String user, Collection<Long> ids, String reason) {
+        int[] done = apply(sheetId, user, ids,
+                id -> claims.changeStatus(sheetId, user, id, ClaimStatus.VOID, reason));
+        return new BulkVoidResult(done[0], done[1]);
+    }
+
     /** Change each selected claim's status in list order: how many went through and how many were refused. */
     private int[] apply(String sheetId, String user, Collection<Long> ids, ClaimStatus next) {
         return apply(sheetId, user, ids, id -> claims.changeStatus(sheetId, user, id, next));

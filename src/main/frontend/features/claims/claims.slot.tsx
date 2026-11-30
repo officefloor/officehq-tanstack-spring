@@ -7,7 +7,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useSplitClaim, useSettlePart, useRedateClaim, useWaiveClaim, useHoldClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useBulkVoid, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useSplitClaim, useSettlePart, useRedateClaim, useWaiveClaim, useHoldClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -1042,6 +1042,55 @@ function BulkRedate({ sheet }: { sheet: string }) {
   );
 }
 
+/** Void the selected claims together, with a reason when the sheet has void reasons: how many were
+ *  voided and how many were refused. */
+function BulkVoid({ sheet }: { sheet: string }) {
+  const selected = useSelectedClaims(sheet);
+  const reasons = useVoidReasons(sheet);
+  const voidAll = useBulkVoid(sheet);
+  const [reason, setReason] = useState('');
+  const listed = reasons.data ?? [];
+  return (
+    <section data-testid="bulk-void-claims">
+      {listed.length > 0 && (
+        <>
+          <select
+            data-testid="bulk-void-reason"
+            aria-label="Reason for voiding the selected claims"
+            value={reason}
+            onChange={(e) => { setReason(e.target.value); voidAll.reset(); }}
+          >
+            <option value="">Void reason…</option>
+            {listed.map((r) => (
+              <option key={r} value={r}>{r}</option>
+            ))}
+          </select>{' '}
+        </>
+      )}
+      <button
+        type="button"
+        data-testid="bulk-void"
+        disabled={voidAll.isPending}
+        onClick={() => {
+          voidAll.reset();
+          voidAll.mutate({ ids: [...selected], reason: listed.includes(reason) ? reason : '' }, {
+            onSuccess: () => { clearSelectedClaims(sheet); setReason(''); },
+          });
+        }}
+      >
+        Void selected ({selected.size})
+      </button>{' '}
+      {voidAll.isSuccess && (
+        <>
+          Voided <span data-testid="bulk-voided"><Fig>{voidAll.data.voided}</Fig></span>{' '}
+          Refused <span data-testid="bulk-void-refused"><Fig>{voidAll.data.refused}</Fig></span>
+        </>
+      )}
+      {voidAll.isError && <p data-testid="bulk-void-error">Could not void the selected claims.</p>}
+    </section>
+  );
+}
+
 export const contributions = [
   PersonRow.fill({ order: 10, Component: PersonClaims }),
   SheetBody.fill({ order: 20, Component: ClaimedTotal }),
@@ -1049,4 +1098,5 @@ export const contributions = [
   SheetBody.fill({ order: 26, Component: BulkSettle }),
   SheetBody.fill({ order: 27, Component: BulkReassign }),
   SheetBody.fill({ order: 28, Component: BulkRedate }),
+  SheetBody.fill({ order: 29, Component: BulkVoid }),
 ];

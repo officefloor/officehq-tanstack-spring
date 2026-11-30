@@ -661,6 +661,21 @@ export function useBulkRedate(sheet: string) {
   });
 }
 
+/** How many of the selected claims a bulk void voided and how many it refused. */
+export type BulkVoidResult = { voided: number; refused: number };
+
+/** Void the selected claims together, with a reason from the sheet's list ('' for none): the server
+ *  voids each that can be, in list order. */
+export function useBulkVoid(sheet: string) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: ({ ids, reason }: { ids: number[]; reason: string }) =>
+      postJson<BulkVoidResult>(`${sheetPath(sheet)}/claims/bulk-void`, { user, ids, reason }),
+    onSettled: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+}
+
 /** A person's overdue figures: how many of their counting claims are overdue, and those claims' due
  *  added up (in hundredths) as their due-total adds it; `mine` are the claims that may count live. */
 export function overdueFigures(mine: Claim[], lateOn: Late, pct: string | undefined,
