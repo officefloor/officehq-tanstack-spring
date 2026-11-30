@@ -30,9 +30,12 @@ public class RateService {
     private final PersonRepository people;
     private final ClaimRepository claims;
     private final RateLookup lookup;
+    private final RateVersionRepository versions;
 
     public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, ViewerGuard viewers,
-            PersonRepository people, ClaimRepository claims, RateLookup lookup) {
+            PersonRepository people, ClaimRepository claims, RateLookup lookup,
+            RateVersionRepository versions) {
+        this.versions = versions;
         this.lookup = lookup;
         this.people = people;
         this.claims = claims;
@@ -76,7 +79,8 @@ public class RateService {
 
     /** Set the grade's rate from a date (null: from the beginning of time) through a date (null: no
      *  end; refused when before the from-date), replacing any rate the
-     *  grade had with that same from-date. */
+     *  grade had with that same from-date: the value replaced is kept as an older version and the
+     *  rate becomes its newest version. */
     @Transactional
     public Rate set(String sheetId, String user, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
         viewers.requireEditor(sheetId, user);
@@ -89,6 +93,8 @@ public class RateService {
         if (rate == null) {
             rate = new Rate(sheetId, grade, from, to, pct);
         } else {
+            versions.save(new RateVersion(sheetId, rate.getId(), rate.getVersion(), rate.getPct(), rate.getTo()));
+            rate.setVersion(rate.getVersion() + 1);
             rate.setPct(pct);
             rate.setTo(to);
         }

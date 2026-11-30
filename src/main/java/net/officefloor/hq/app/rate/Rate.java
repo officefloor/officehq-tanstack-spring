@@ -35,6 +35,11 @@ public class Rate {
     @Column(nullable = false, precision = 7, scale = 2)
     private BigDecimal pct;
 
+    /** The rate's version count: the number of its newest version (this row); older ones are kept as
+     *  {@link RateVersion}s. */
+    @Column(nullable = false)
+    private int version = 1;
+
     protected Rate() {
     }
 
@@ -73,6 +78,14 @@ public class Rate {
     /** Whether the rate has ended by the date (its to-date is before it). */
     public boolean endedBy(LocalDate date) {
         return to != null && to.isBefore(date);
+    }
+
+    public int getVersion() {
+        return version;
+    }
+
+    public void setVersion(int version) {
+        this.version = version;
     }
 
     public BigDecimal getPct() {

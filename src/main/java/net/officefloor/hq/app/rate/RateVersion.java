@@ -1,0 +1,70 @@
+package net.officefloor.hq.app.rate;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+/** An older version of a rate: the value (and to-date) it had before a newer version replaced it. */
+@Entity
+@Table(name = "rate_version")
+public class RateVersion {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "sheet_id", nullable = false)
+    private String sheetId;
+
+    @Column(name = "rate_id", nullable = false)
+    private Long rateId;
+
+    @Column(nullable = false)
+    private int version;
+
+    @Column(nullable = false, precision = 7, scale = 2)
+    private BigDecimal pct;
+
+    @Column(name = "to_date")
+    private LocalDate to;
+
+    protected RateVersion() {
+    }
+
+    public RateVersion(String sheetId, Long rateId, int version, BigDecimal pct, LocalDate to) {
+        this.sheetId = sheetId;
+        this.rateId = rateId;
+        this.version = version;
+        this.pct = pct;
+        this.to = to;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public String getSheetId() {
+        return sheetId;
+    }
+
+    public Long getRateId() {
+        return rateId;
+    }
+
+    public int getVersion() {
+        return version;
+    }
+
+    public BigDecimal getPct() {
+        return pct;
+    }
+
+    public LocalDate getTo() {
+        return to;
+    }
+}

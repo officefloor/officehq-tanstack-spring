@@ -36,6 +36,9 @@ function Rates({ sheet }: { sheet: string }) {
               <td data-testid="rate-from">{r.from ?? 'from the start'}</td>
               <td data-testid="rate-to">{r.to ?? ''}</td>
               <td data-testid="rate-pct">{r.pct}</td>
+              <td>
+                v<span data-testid="rate-version">{r.version}</span>
+              </td>
             </tr>
           ))}
         </tbody>

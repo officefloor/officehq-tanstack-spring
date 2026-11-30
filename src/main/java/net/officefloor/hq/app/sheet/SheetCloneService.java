@@ -38,6 +38,8 @@ import net.officefloor.hq.app.pool.PoolMemberRepository;
 import net.officefloor.hq.app.pool.PoolRepository;
 import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.rate.RateVersion;
+import net.officefloor.hq.app.rate.RateVersionRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.setting.DatedSetting;
 import net.officefloor.hq.app.setting.DatedSettingRepository;
@@ -65,6 +67,7 @@ public class SheetCloneService {
     private final PermissionRepository permissions;
     private final DatedSettingRepository settings;
     private final RateRepository rates;
+    private final RateVersionRepository rateVersions;
     private final HolidayRepository holidays;
     private final VoidReasonRepository voidReasons;
     private final ClaimTemplateRepository templates;
@@ -85,7 +88,8 @@ public class SheetCloneService {
             ClaimTemplateRepository templates, PersonRepository people, PersonPatronRepository patrons,
             PoolRepository pools, PoolMemberRepository poolMembers, PeriodRepository periods,
             ClaimRepository claims, ClaimLogRepository logs, SheetTagRepository sheetTags,
-            RollupService rollup, Audit audit) {
+            RollupService rollup, Audit audit, RateVersionRepository rateVersions) {
+        this.rateVersions = rateVersions;
         this.sheets = sheets;
         this.sheetService = sheetService;
         this.access = access;
@@ -142,7 +146,12 @@ public class SheetCloneService {
         }
         for (Rate r : rates.findBySheetIdOrderByGradeAsc(sheetId).stream()
                 .sorted(Comparator.comparing(Rate::getId)).toList()) {
-            rates.save(new Rate(to, r.getGrade(), r.getFrom(), r.getTo(), r.getPct()));
+            Rate copy = new Rate(to, r.getGrade(), r.getFrom(), r.getTo(), r.getPct());
+            copy.setVersion(r.getVersion());
+            copy = rates.save(copy);
+            for (RateVersion v : rateVersions.findByRateIdOrderByVersionAsc(r.getId())) {
+                rateVersions.save(new RateVersion(to, copy.getId(), v.getVersion(), v.getPct(), v.getTo()));
+            }
         }
         for (Holiday h : holidays.findBySheetIdOrderByDateAsc(sheetId)) {
             holidays.save(new Holiday(to, h.getDate()));

@@ -8,7 +8,9 @@ import { useCurrentUser } from '../session/session';
 export type Rate = { grade: string; pct: string; from: string | null; to: string | null;
   /** 0 for the sheet's own rate; else how many levels up the ancestor sheet it falls back to is
    *  (1: the parent). Absent: 0. */
-  level?: number };
+  level?: number;
+  /** The rate's version count: the number of its newest version, the one shown and in force. */
+  version: number };
 /** A rate as entered: the from-date blank for one from the beginning of time, the to-date blank for
  *  one with no end. */
 export type RateFields = { grade: string; pct: string; from: string; to: string };

@@ -58,8 +58,9 @@ public class RateController {
 
     /** A grade's rate, its percent with two decimals, from a date (YYYY-MM-DD; null from the beginning
      *  of time) through a date (null: no end); `level` 0 for the sheet's own, else how many levels up
-     *  the ancestor sheet it falls back to is (1: the parent). */
-    public record RateView(String grade, String pct, String from, String to, int level) {
+     *  the ancestor sheet it falls back to is (1: the parent); `version` its version count (the
+     *  number of its newest version, the one shown). */
+    public record RateView(String grade, String pct, String from, String to, int level, int version) {
         static RateView of(Rate rate) {
             return of(rate, 0);
         }
@@ -67,7 +68,7 @@ public class RateController {
         static RateView of(Rate rate, int level) {
             return new RateView(rate.getGrade(), rate.getPct().setScale(2).toPlainString(),
                     rate.getFrom() == null ? null : rate.getFrom().toString(),
-                    rate.getTo() == null ? null : rate.getTo().toString(), level);
+                    rate.getTo() == null ? null : rate.getTo().toString(), level, rate.getVersion());
         }
     }
 
