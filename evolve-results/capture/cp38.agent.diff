@@ -1,0 +1,510 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index 04224abb..c66fc1be 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -1,6 +1,7 @@
+ import { useState } from 'react';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+-import { FLOOR, LATE_PCT, LIMIT, PERIOD_NUMBERING_FROM, POLICY_DATE, ROLES, TERMS, type SettingsFields, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
++import { GRADES } from '../people/people';
++import { FLOOR, GRADE_TERMS, LATE_PCT, LIMIT, PERIOD_NUMBERING_FROM, POLICY_DATE, ROLES, TERMS, type SettingsFields, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+ 
+ /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
+ function Roles({ sheet }: { sheet: string }) {
+@@ -83,6 +84,16 @@ function Settings({ sheet }: { sheet: string }) {
+   const [latePct, setLatePct] = useState<string | null>(null);
+   const [policyDate, setPolicyDate] = useState<string | null>(null);
+   const [numberingFrom, setNumberingFrom] = useState<string | null>(null);
++  // each grade's own terms as typed (a grade not here: not typed into since the last save)
++  const [gradeTerms, setGradeTerms] = useState<Record<string, string>>({});
++  const setGrade = (grade: string) => (f: string | ((v: string | null) => string | null)) =>
++    setGradeTerms((all) => {
++      const next = typeof f === 'function' ? f(all[grade] ?? null) : f;
++      const copy = { ...all };
++      if (next === null) delete copy[grade];
++      else copy[grade] = next;
++      return copy;
++    });
+   const [invalid, setInvalid] = useState<string | null>(null);
+   const typed = (set: (v: string) => void) => (e: { currentTarget: HTMLInputElement }) => {
+     set(e.currentTarget.value);
+@@ -152,6 +163,14 @@ function Settings({ sheet }: { sheet: string }) {
+             }
+             fields.periodNumberingFrom = value;
+           }
++          for (const [grade, typedTerms] of Object.entries(gradeTerms)) {
++            const value = typedTerms.trim();
++            if (!GRADE_TERMS.test(value)) {
++              setInvalid(`Terms for grade ${grade} are a whole number of days, 0 or more, or blank for the sheet's terms.`);
++              return;
++            }
++            fields.gradeTerms = { ...fields.gradeTerms, [grade]: value };
++          }
+           save.mutate(fields, {
+             // clear only what still holds the value saved: a field changed meanwhile keeps its new value
+             onSuccess: () => {
+@@ -162,6 +181,9 @@ function Settings({ sheet }: { sheet: string }) {
+               setLatePct(saved(fields.latePct));
+               setPolicyDate(saved(fields.policyDate));
+               setNumberingFrom(saved(fields.periodNumberingFrom));
++              for (const grade of Object.keys(fields.gradeTerms ?? {})) {
++                setGrade(grade)(saved(fields.gradeTerms![grade]));
++              }
+             },
+           });
+         }}
+@@ -209,6 +231,24 @@ function Settings({ sheet }: { sheet: string }) {
+           />
+         </label>{' '}
+         In force <span data-testid="setting-terms-current">{settings.data?.terms ?? ''}</span>{' '}
++        {GRADES.map((grade) => (
++          <span key={grade}>
++            <label>
++              Terms for grade {grade} (days){' '}
++              <input
++                data-testid={`setting-terms-${grade}`}
++                placeholder={`${settings.data?.terms ?? ''} (blank: sheet's terms)`}
++                size={5}
++                value={gradeTerms[grade] ?? settings.data?.gradeTerms?.[grade] ?? ''}
++                onInput={typed(setGrade(grade))}
++                onChange={typed(setGrade(grade))}
++                // entered once focused: filling it with the value it already shows (even blank) still sets it
++                onFocus={entered(setGrade(grade))}
++              />
++            </label>{' '}
++            In force <span data-testid={`setting-terms-${grade}-current`}>{settings.data?.gradeTerms?.[grade] ?? ''}</span>{' '}
++          </span>
++        ))}
+         <label>
+           Late percent{' '}
+           <input
+diff --git a/src/main/frontend/features/access/access.ts b/src/main/frontend/features/access/access.ts
+index 14b9a121..93aed527 100644
+--- a/src/main/frontend/features/access/access.ts
++++ b/src/main/frontend/features/access/access.ts
+@@ -20,9 +20,16 @@ export type Settings = { clerkLimit: string | null; floor: string;
+   policyDate: string;
+   /** The period numbering from-date ('' when blank: off). While set and the sheet's today is on or
+    *  after it, a claim opened is numbered within its period. */
+-  periodNumberingFrom: string };
+-/** The settings to save: a setting left out is left as it is. */
+-export type SettingsFields = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string };
++  periodNumberingFrom: string;
++  /** Each grade's own terms in days, by grade; a grade not here uses the sheet's terms. */
++  gradeTerms: Record<string, string> };
++/** The settings to save: a setting left out is left as it is. A grade's terms given blank are
++ *  cleared (the grade then uses the sheet's terms). */
++export type SettingsFields = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string;
++  gradeTerms?: Record<string, string> };
++
++/** A grade's own terms as entered: a whole number of days, 0 or more, or blank for the sheet's terms. */
++export const GRADE_TERMS = /^(\d{1,5})?$/;
+ 
+ /** A period numbering from-date as entered: a date (YYYY-MM-DD), or blank for off. */
+ export const PERIOD_NUMBERING_FROM = /^(\d{4}-\d{2}-\d{2})?$/;
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 993bbe10..d521824e 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -26,7 +26,10 @@ export type Claim = { id: number; personId: number; amount: string; date: string
+   /** The number of the SETTLED claim of the same person this correction corrects; null when not a correction. */
+   corrects: string | null;
+   /** The date the claim's live figures round by: its own, or for a correction the date of the claim it corrects. */
+-  roundsBy: string };
++  roundsBy: string;
++  /** The date the claim is due by (YYYY-MM-DD): fixed when it was created, from the terms of its
++   *  person's grade in force on its date; it does not follow later changes to the terms or its date. */
++  dueBy: string };
+ export type ClaimFields = { amount: string; date: string; note: string; corrects?: string };
+ 
+ /** An amount as entered: a number 0.00 or more, with up to two decimals. */
+@@ -165,11 +168,9 @@ export function figure(c: Claim, rates: Rate[] | undefined, grades: GradeSpan[]
+   return d === undefined ? NA : fromHundredths(d);
+ }
+ 
+-/** A claim's due-by (YYYY-MM-DD): its date plus the sheet's terms in days; '' while the terms are not known. */
++/** A claim's due-by (YYYY-MM-DD), fixed when it was created; '' while the terms are not known. */
+ export function dueBy(c: Claim, terms: string | undefined): string {
+-  if (terms === undefined) return '';
+-  const [y, m, d] = c.date.split('-').map(Number);
+-  return new Date(Date.UTC(y, m - 1, d + Number(terms))).toISOString().slice(0, 10);
++  return terms === undefined ? '' : c.dueBy ?? '';
+ }
+ 
+ /** Whether a claim is overdue: it is OPEN or PENDING and its due-by is before the sheet's today. */
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index e383a22c..042e15a7 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -2,12 +2,16 @@ package net.officefloor.hq.app.access;
+ 
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
+ import jakarta.validation.constraints.Pattern;
+ import jakarta.validation.constraints.Size;
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
+ import java.time.format.DateTimeParseException;
++import java.util.LinkedHashMap;
+ import java.util.List;
++import java.util.Map;
++import java.util.TreeMap;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.PutMapping;
+@@ -39,7 +43,18 @@ public class AccessController {
+             @Pattern(regexp = "\\s*\\d{1,5}\\s*") String terms,
+             @Pattern(regexp = "\\s*\\d{1,5}(\\.\\d{1,2})?\\s*") String latePct,
+             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String policyDate,
+-            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String periodNumberingFrom) {
++            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String periodNumberingFrom,
++            Map<@Pattern(regexp = "[ABC]") String, @NotNull @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String> gradeTerms) {
++
++        /** Each grade's own terms entered, by grade; null for a grade whose terms were cleared (blank). */
++        Map<String, Integer> gradeTermsValue() {
++            Map<String, Integer> byGrade = new LinkedHashMap<>();
++            if (gradeTerms != null) {
++                new TreeMap<>(gradeTerms).forEach((grade, days) ->
++                        byGrade.put(grade, days.isBlank() ? null : Integer.valueOf(days.trim())));
++            }
++            return byGrade;
++        }
+ 
+         /** The period numbering from-date entered; null when blank (off). */
+         LocalDate periodNumberingFromValue() {
+@@ -85,13 +100,15 @@ public class AccessController {
+     /** The sheet's settings: the clerk limit with two decimals (null for no limit) and the floor with
+      *  two decimals, the terms in days and the late percent with two decimals. */
+     public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
+-            String periodNumberingFrom) {
++            String periodNumberingFrom, Map<String, String> gradeTerms) {
+         static SettingsView of(BigDecimal clerkLimit, BigDecimal floor, int terms, BigDecimal latePct,
+-                LocalDate policyDate, LocalDate periodNumberingFrom) {
++                LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms) {
++            Map<String, String> byGrade = new LinkedHashMap<>();
++            gradeTerms.forEach((grade, days) -> byGrade.put(grade, Integer.toString(days)));
+             return new SettingsView(clerkLimit == null ? null : clerkLimit.setScale(2).toPlainString(),
+                     floor.setScale(2).toPlainString(), Integer.toString(terms), latePct.setScale(2).toPlainString(),
+                     policyDate == null ? "" : policyDate.toString(),
+-                    periodNumberingFrom == null ? "" : periodNumberingFrom.toString());
++                    periodNumberingFrom == null ? "" : periodNumberingFrom.toString(), byGrade);
+         }
+     }
+ 
+@@ -115,7 +132,8 @@ public class AccessController {
+     public SettingsView settings(@PathVariable String sheetId) {
+         String id = sheetId.trim();
+         return SettingsView.of(service.clerkLimit(id), service.floor(id), service.terms(id),
+-                service.latePct(id), service.policyDate(id), service.periodNumberingFrom(id));
++                service.latePct(id), service.policyDate(id), service.periodNumberingFrom(id),
++                service.gradeTerms(id));
+     }
+ 
+     @PutMapping("/settings")
+@@ -124,7 +142,8 @@ public class AccessController {
+         service.saveSettings(id, request.user(), request.clerkLimit() != null, request.clerkLimitValue(),
+                 request.floorValue(), request.termsValue(), request.latePctValue(),
+                 request.policyDate() != null, request.policyDateValue(),
+-                request.periodNumberingFrom() != null, request.periodNumberingFromValue());
++                request.periodNumberingFrom() != null, request.periodNumberingFromValue(),
++                request.gradeTermsValue());
+         return settings(id);
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 27495437..2a251eea 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -2,7 +2,9 @@ package net.officefloor.hq.app.access;
+ 
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
++import java.util.LinkedHashMap;
+ import java.util.List;
++import java.util.Map;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import net.officefloor.hq.app.sheet.Sheet;
+@@ -19,8 +21,11 @@ public class AccessService {
+     private final SheetRepository sheets;
+     private final Audit audit;
+     private final RollupService rollup;
++    private final GradeTermsRepository gradeTerms;
+ 
+-    public AccessService(RoleRepository roles, SheetRepository sheets, Audit audit, RollupService rollup) {
++    public AccessService(RoleRepository roles, SheetRepository sheets, Audit audit, RollupService rollup,
++            GradeTermsRepository gradeTerms) {
++        this.gradeTerms = gradeTerms;
+         this.rollup = rollup;
+         this.roles = roles;
+         this.sheets = sheets;
+@@ -81,11 +86,12 @@ public class AccessService {
+     /** Save the settings given: the clerk limit when `setLimit` (null: no limit), then the floor when
+      *  not null, then the terms when not null, then the late percent when not null, then the policy
+      *  date when `setPolicyDate` (null: blank), then the period numbering from-date when
+-     *  `setPeriodNumberingFrom` (null: blank). Each is recorded as saved. */
++     *  `setPeriodNumberingFrom` (null: blank), then each grade's own terms given, by grade (null:
++     *  cleared, the grade then uses the sheet's terms). Each is recorded as saved. */
+     @Transactional
+     public void saveSettings(String sheetId, String by, boolean setLimit, BigDecimal limit, BigDecimal floor,
+             Integer terms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate,
+-            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom) {
++            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, Map<String, Integer> termsByGrade) {
+         sheet(sheetId);
+         if (setLimit) {
+             setClerkLimit(sheetId, by, limit);
+@@ -105,6 +111,46 @@ public class AccessService {
+         if (setPeriodNumberingFrom) {
+             setPeriodNumberingFrom(sheetId, by, periodNumberingFrom);
+         }
++        termsByGrade.forEach((grade, days) -> setGradeTerms(sheetId, by, grade, days));
++    }
++
++    /** Each grade's own terms on the sheet, by grade; a grade not here uses the sheet's terms. */
++    @Transactional(readOnly = true)
++    public Map<String, Integer> gradeTerms(String sheetId) {
++        Map<String, Integer> byGrade = new LinkedHashMap<>();
++        for (GradeTerms t : gradeTerms.findBySheetIdOrderByGradeAsc(sheetId)) {
++            byGrade.put(t.getGrade(), t.getTerms());
++        }
++        return byGrade;
++    }
++
++    /** Set a grade's own terms (null: clear them, the grade then uses the sheet's terms). Only claims
++     *  created from now on follow them: a claim's due-by is fixed when it is created. */
++    @Transactional
++    public void setGradeTerms(String sheetId, String by, String grade, Integer days) {
++        sheet(sheetId);
++        GradeTerms.Key key = new GradeTerms.Key(sheetId, grade);
++        if (days == null) {
++            gradeTerms.findById(key).ifPresent(gradeTerms::delete);
++        } else {
++            GradeTerms t = gradeTerms.findById(key).orElseGet(() -> new GradeTerms(sheetId, grade, days));
++            t.setTerms(days);
++            gradeTerms.save(t);
++        }
++        gradeTerms.flush();
++        audit.change("SETTING_CHANGED", sheetId, by, "key=terms-" + grade, "value=" + (days == null ? "" : days));
++    }
++
++    /** The terms in force for a grade: its own when set, else the sheet's; the sheet's for no grade. */
++    @Transactional(readOnly = true)
++    public int termsFor(String sheetId, String grade) {
++        if (grade != null) {
++            var own = gradeTerms.findById(new GradeTerms.Key(sheetId, grade));
++            if (own.isPresent()) {
++                return own.get().getTerms();
++            }
++        }
++        return terms(sheetId);
+     }
+ 
+     /** The sheet's period numbering from-date; null when blank (off). */
+@@ -169,15 +215,14 @@ public class AccessService {
+         return sheet(sheetId).getTerms();
+     }
+ 
+-    /** Change the sheet's terms; every claim's due-by (and so whether it is overdue) follows them. */
++    /** Change the sheet's terms; only claims created from now on (of a grade without its own terms)
++     *  follow them: a claim's due-by is fixed when it is created. */
+     @Transactional
+     public int setTerms(String sheetId, String by, int terms) {
+         Sheet sheet = sheet(sheetId);
+-        RollupService.Snapshot before = rollup.capture(sheetId);
+         sheet.setTerms(terms);
+         sheets.flush();
+         audit.change("SETTING_CHANGED", sheetId, by, "key=terms", "value=" + terms);
+-        rollup.record(sheetId, by, before);
+         return terms;
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/access/GradeTerms.java b/src/main/java/net/officefloor/hq/app/access/GradeTerms.java
+new file mode 100644
+index 00000000..a1c4a35d
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/access/GradeTerms.java
+@@ -0,0 +1,57 @@
++package net.officefloor.hq.app.access;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.IdClass;
++import jakarta.persistence.Table;
++import java.io.Serializable;
++
++/** A grade's own terms on a sheet: a claim of a person of this grade is due by its date plus this many days. */
++@Entity
++@Table(name = "grade_terms")
++@IdClass(GradeTerms.Key.class)
++public class GradeTerms {
++
++    public record Key(String sheetId, String grade) implements Serializable {
++        public Key() {
++            this(null, null);
++        }
++    }
++
++    @Id
++    @Column(name = "sheet_id")
++    private String sheetId;
++
++    @Id
++    @Column(name = "grade")
++    private String grade;
++
++    @Column(name = "terms_days", nullable = false)
++    private int terms;
++
++    protected GradeTerms() {
++    }
++
++    public GradeTerms(String sheetId, String grade, int terms) {
++        this.sheetId = sheetId;
++        this.grade = grade;
++        this.terms = terms;
++    }
++
++    public String getSheetId() {
++        return sheetId;
++    }
++
++    public String getGrade() {
++        return grade;
++    }
++
++    public int getTerms() {
++        return terms;
++    }
++
++    public void setTerms(int terms) {
++        this.terms = terms;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/access/GradeTermsRepository.java b/src/main/java/net/officefloor/hq/app/access/GradeTermsRepository.java
+new file mode 100644
+index 00000000..39399f8a
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/access/GradeTermsRepository.java
+@@ -0,0 +1,12 @@
++package net.officefloor.hq.app.access;
++
++import java.util.List;
++import java.util.Optional;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface GradeTermsRepository extends JpaRepository<GradeTerms, GradeTerms.Key> {
++
++    List<GradeTerms> findBySheetIdOrderByGradeAsc(String sheetId);
++
++    Optional<GradeTerms> findBySheetIdAndGrade(String sheetId, String grade);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index d429d6ed..235b2589 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -69,12 +69,18 @@ public class Claim {
+     @Column(name = "list_order", nullable = false)
+     private Long listOrder;
+ 
++    /** The date the claim is due by: fixed when it is created (its date plus the terms of its person's
++     *  grade in force on that date); it does not follow later changes to the terms or the claim's date. */
++    @Column(name = "due_by", nullable = false)
++    private LocalDate dueBy;
++
+     protected Claim() {
+     }
+ 
+     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String corrects,
+-            Long listOrder) {
++            Long listOrder, LocalDate dueBy) {
+         this.sheetId = sheetId;
++        this.dueBy = dueBy;
+         this.listOrder = listOrder;
+         this.personId = personId;
+         update(amount, date, note, corrects);
+@@ -116,6 +122,10 @@ public class Claim {
+         return date;
+     }
+ 
++    public LocalDate getDueBy() {
++        return dueBy;
++    }
++
+     public String getNote() {
+         return note;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 5e7ece21..48411fde 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -74,7 +74,7 @@ public class ClaimController {
+      *  figures round by (its own, or for a correction the date of the claim it corrects). */
+     public record ClaimView(Long id, Long personId, String amount, String date, String note, String status,
+             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
+-            String roundsBy) {
++            String roundsBy, String dueBy) {
+         public static ClaimView of(Claim claim) {
+             return of(claim, List.of());
+         }
+@@ -87,7 +87,8 @@ public class ClaimController {
+                     claim.getSettledDue() == null ? null : claim.getSettledDue().setScale(2).toPlainString(),
+                     claim.getOpenedBy(), claim.isStated(),
+                     claim.getStatedDue() == null ? null : claim.getStatedDue().setScale(2).toPlainString(),
+-                    claim.getCorrects(), RollupService.roundingDate(claim, others).toString());
++                    claim.getCorrects(), RollupService.roundingDate(claim, others).toString(),
++                    claim.getDueBy().toString());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index c492f5be..25bfaaf9 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -63,10 +63,12 @@ public class ClaimService {
+         periods.requireOpen(sheetId, date == null ? today : date);
+         person.requireClaimable(date == null ? today : date);
+         requireValidCorrection(sheetId, personId, amount, corrects);
++        LocalDate on = date == null ? today : date;
++        // due-by is fixed now: the terms of the person's grade in force on the claim's date
++        LocalDate dueBy = on.plusDays(access.termsFor(sheetId, person.gradeOn(on)));
+         RollupService.Snapshot before = rollup.capture(sheetId);
+         Claim claim = claims.saveAndFlush(
+-                new Claim(sheetId, personId, amount, date == null ? today : date, note, corrects,
+-                        claims.nextListOrder()));
++                new Claim(sheetId, personId, amount, on, note, corrects, claims.nextListOrder(), dueBy));
+         auditClaim("CLAIM_ADDED", user, person, claim);
+         rollup.record(sheetId, user, before);
+         return claim;
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 7f21e89a..23450e6c 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -185,7 +185,7 @@ public class RollupService {
+                 || sheet.getLatePct().signum() == 0) {
+             return zero;
+         }
+-        LocalDate dueBy = claim.getDate().plusDays(sheet.getTerms());
++        LocalDate dueBy = claim.getDueBy();
+         if (!dueBy.isBefore(sheet.getToday())) {
+             return zero;
+         }
+diff --git a/src/main/resources/db/migration/V29__terms_per_grade_and_due_by.sql b/src/main/resources/db/migration/V29__terms_per_grade_and_due_by.sql
+new file mode 100644
+index 00000000..3d59dc9c
+--- /dev/null
++++ b/src/main/resources/db/migration/V29__terms_per_grade_and_due_by.sql
+@@ -0,0 +1,12 @@
++-- Terms per grade: a grade with its own terms (days) uses them; a grade without uses the sheet's terms.
++CREATE TABLE grade_terms (
++    sheet_id VARCHAR(255) NOT NULL,
++    grade VARCHAR(1) NOT NULL,
++    terms_days INT NOT NULL CHECK (terms_days >= 0),
++    PRIMARY KEY (sheet_id, grade)
++);
++-- A claim's due-by is fixed when the claim is created; claims already stored take their date plus
++-- the sheet's terms as they stand now.
++ALTER TABLE claim ADD COLUMN due_by DATE;
++UPDATE claim c SET due_by = DATEADD(DAY, (SELECT s.terms_days FROM sheet s WHERE s.id = c.sheet_id), c.claim_date);
++ALTER TABLE claim ALTER COLUMN due_by SET NOT NULL;
