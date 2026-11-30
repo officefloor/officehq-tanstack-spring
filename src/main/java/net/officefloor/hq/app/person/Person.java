@@ -47,6 +47,10 @@ public class Person {
     @Column(name = "terms")
     private Integer terms;
 
+    /** The person's contact: trimmed and lower-cased; null when they have none. */
+    @Column(name = "contact")
+    private String contact;
+
     /** Raised on every save; an editor's save must name the version it loaded. */
     @Version
     @Column(nullable = false)
@@ -120,6 +124,20 @@ public class Person {
 
     public void setTerms(Integer terms) {
         this.terms = terms;
+    }
+
+    public String getContact() {
+        return contact;
+    }
+
+    /** Sets the contact, stored trimmed and lower-cased; blank (or null) is none. */
+    public void setContact(String contact) {
+        this.contact = contactOf(contact);
+    }
+
+    /** A contact as stored: trimmed and lower-cased; null when blank. */
+    public static String contactOf(String contact) {
+        return contact == null || contact.isBlank() ? null : contact.trim().toLowerCase(Locale.ROOT);
     }
 
     public long getVersion() {

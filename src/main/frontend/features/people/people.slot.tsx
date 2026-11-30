@@ -42,6 +42,7 @@ function People({ sheet }: { sheet: string }) {
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
               <td data-testid="person-terms">{p.terms ?? ''}</td>
+              <td data-testid="person-contact">{p.contact ?? ''}</td>
               <PersonRow.Slot sheet={sheet} personId={p.id} />
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => {

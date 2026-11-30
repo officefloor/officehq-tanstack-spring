@@ -13,6 +13,8 @@ export type Person = { id: number; name: string;
   grade: string;
   /** The person's own terms in days; null when they have none. */
   terms: number | null;
+  /** The person's contact (trimmed, lower-cased); null when they have none. */
+  contact: string | null;
   /** Every grade the person holds, by from-date (null: from the beginning of time). */
   grades: GradeSpan[];
   version: number; retired: boolean; retiredFrom: string | null;
@@ -29,7 +31,9 @@ export type PersonFields = { name: string; grade: string;
   /** The date an editor's grade is recorded from (YYYY-MM-DD); blank takes the sheet's today. */
   gradeFrom?: string;
   /** The person's own terms in days; blank for none. */
-  terms?: string };
+  terms?: string;
+  /** The person's contact; blank for none. */
+  contact?: string };
 
 /** A hold from a date (YYYY-MM-DD; null from the beginning of time) to a to-date (null: open-ended), both inclusive. */
 export type HoldSpan = { from: string | null; to: string | null };

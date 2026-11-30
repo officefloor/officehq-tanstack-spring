@@ -48,19 +48,28 @@ public class PersonService {
 
     @Transactional
     public Person add(String sheetId, String user, String name, String grade, Integer terms) {
+        return add(sheetId, user, name, grade, terms, null);
+    }
+
+    @Transactional
+    public Person add(String sheetId, String user, String name, String grade, Integer terms, String contact) {
         viewers.requireEditor(sheetId, user);
         requireSheet(sheetId);
         requireNameFree(sheetId, name, null);
+        requireContactFree(sheetId, contact, null);
         RollupService.Snapshot before = rollup.capture(sheetId);
         Person fresh = new Person(sheetId, name, grade);
         fresh.setTerms(terms);
+        fresh.setContact(contact);
         Person person = people.saveAndFlush(fresh);
-        if (terms == null) {
-            audit.change("PERSON_ADDED", sheetId, user, "name=" + person.getName(), "grade=" + grade);
-        } else {
-            audit.change("PERSON_ADDED", sheetId, user, "name=" + person.getName(), "grade=" + grade,
-                    "terms=" + terms);
+        List<String> fields = new ArrayList<>(List.of("name=" + person.getName(), "grade=" + grade));
+        if (terms != null) {
+            fields.add("terms=" + terms);
         }
+        if (person.getContact() != null) {
+            fields.add("contact=" + person.getContact());
+        }
+        audit.change("PERSON_ADDED", sheetId, user, fields.toArray(String[]::new));
         rollup.record(sheetId, user, before);
         return person;
     }
@@ -73,7 +82,7 @@ public class PersonService {
      */
     @Transactional
     public Person update(String sheetId, String user, Long id, long version, String name, String grade,
-            LocalDate gradeFrom, Integer terms) {
+            LocalDate gradeFrom, Integer terms, String contact) {
         viewers.requireEditor(sheetId, user);
         LocalDate today = sheetService.today(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
@@ -82,6 +91,7 @@ public class PersonService {
             throw new PersonChangedException(sheetId, id);
         }
         requireNameFree(sheetId, name, id);
+        requireContactFree(sheetId, contact, id);
         RollupService.Snapshot before = rollup.capture(sheetId);
         person.setName(name);
         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
@@ -89,13 +99,17 @@ public class PersonService {
         }
         boolean termsChanged = !java.util.Objects.equals(terms, person.getTerms());
         person.setTerms(terms);
+        boolean contactChanged = !java.util.Objects.equals(Person.contactOf(contact), person.getContact());
+        person.setContact(contact);
         people.flush();
+        List<String> fields = new ArrayList<>(List.of("name=" + person.getName(), "grade=" + person.gradeOn(today)));
         if (termsChanged) {
-            audit.change("PERSON_EDITED", sheetId, user, "name=" + person.getName(), "grade=" + person.gradeOn(today),
-                    "terms=" + (terms == null ? "" : terms.toString()));
-        } else {
-            audit.change("PERSON_EDITED", sheetId, user, "name=" + person.getName(), "grade=" + person.gradeOn(today));
+            fields.add("terms=" + (terms == null ? "" : terms.toString()));
         }
+        if (contactChanged) {
+            fields.add("contact=" + (person.getContact() == null ? "" : person.getContact()));
+        }
+        audit.change("PERSON_EDITED", sheetId, user, fields.toArray(String[]::new));
         rollup.record(sheetId, user, before);
         return person;
     }
@@ -212,6 +226,17 @@ public class PersonService {
                 .ifPresent(other -> {
                     throw new DuplicatePersonNameException(sheetId, name.trim());
                 });
+    }
+
+    /** Refuses a contact already given to anyone on the sheet other than the person `self`; blank is none. */
+    private void requireContactFree(String sheetId, String contact, Long self) {
+        String key = Person.contactOf(contact);
+        if (key == null) {
+            return;
+        }
+        if (people.findBySheetIdAndContact(sheetId, key).stream().anyMatch(other -> !other.getId().equals(self))) {
+            throw new DuplicateContactException(sheetId, key);
+        }
     }
 
     private void requireSheet(String sheetId) {

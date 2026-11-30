@@ -6,6 +6,9 @@ import { GRADES, type Person, useEditingPerson, usePeople, useSavePerson } from 
 /** The status the server refuses an editor's save with when someone else saved the person since. */
 const CHANGED_MEANWHILE = 412;
 
+/** The status the server refuses a contact already given to someone else on the sheet with. */
+const CONTACT_TAKEN = 422;
+
 /** A person's own terms as entered: a whole number of days, or blank for none. */
 const TERMS = /^\s*(\d{1,5})?\s*$/;
 
@@ -23,6 +26,8 @@ export function PersonForm({ sheet, editing, refusal, onRefused }: { sheet: stri
   const [gradeFrom, setGradeFrom] = useState('');
   // the person's own terms in days: blank for none
   const [terms, setTerms] = useState(editing?.terms == null ? '' : String(editing.terms));
+  // the person's contact: blank for none
+  const [contact, setContact] = useState(editing?.contact ?? '');
   // The version of the person this editor loaded; kept until the editor is opened again.
   const [version] = useState(editing?.version);
   const [invalid, setInvalid] = useState(false);
@@ -51,7 +56,7 @@ export function PersonForm({ sheet, editing, refusal, onRefused }: { sheet: stri
           return;
         }
         save.mutate(
-          { id: editing?.id, version, name, grade, gradeFrom: gradeFrom.trim(), terms: terms.trim() },
+          { id: editing?.id, version, name, grade, gradeFrom: gradeFrom.trim(), terms: terms.trim(), contact: contact.trim() },
           {
             onError: async (error) => {
               if (!editing || !(error instanceof HttpError) || error.status !== CHANGED_MEANWHILE) return;
@@ -61,6 +66,7 @@ export function PersonForm({ sheet, editing, refusal, onRefused }: { sheet: stri
                 setName(current.name);
                 setGrade(current.grade);
                 setTerms(current.terms == null ? '' : String(current.terms));
+                setContact(current.contact ?? '');
               }
             },
             onSuccess: () => {
@@ -71,6 +77,7 @@ export function PersonForm({ sheet, editing, refusal, onRefused }: { sheet: stri
                 setGrade('A');
                 setGradeFrom('');
                 setTerms('');
+                setContact('');
               }
             },
           },
@@ -129,6 +136,17 @@ export function PersonForm({ sheet, editing, refusal, onRefused }: { sheet: stri
           }}
         />
       </label>{' '}
+      <label>
+        Contact{' '}
+        <input
+          data-testid="person-form-contact"
+          value={contact}
+          onChange={(e) => {
+            setContact(e.target.value);
+            changed();
+          }}
+        />
+      </label>{' '}
       <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
         {editing ? 'Save' : 'Add person'}
       </button>
@@ -145,9 +163,11 @@ export function PersonForm({ sheet, editing, refusal, onRefused }: { sheet: stri
               ? refusal
               : save.error instanceof HttpError && save.error.status === 409
                 ? 'That name is already in use on this sheet.'
-                : save.error instanceof HttpError && save.error.status === CHANGED_MEANWHILE
-                  ? 'Someone else has saved this person since you opened the editor; it now shows their values. Open the editor again to change them.'
-                  : 'Could not save the person.'}
+                : save.error instanceof HttpError && save.error.status === CONTACT_TAKEN
+                  ? 'That contact is already given to someone else on this sheet.'
+                  : save.error instanceof HttpError && save.error.status === CHANGED_MEANWHILE
+                    ? 'Someone else has saved this person since you opened the editor; it now shows their values. Open the editor again to change them.'
+                    : 'Could not save the person.'}
         </p>
       )}
     </form>

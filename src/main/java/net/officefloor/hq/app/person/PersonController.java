@@ -32,7 +32,8 @@ public class PersonController {
             @NotBlank @Size(max = 200) String user,
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
-            @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String terms) {
+            @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String terms,
+            @Size(max = 200) String contact) {
 
         Integer termsValue() {
             return parseTerms(terms);
@@ -46,6 +47,7 @@ public class PersonController {
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String gradeFrom,
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String terms,
+            @Size(max = 200) String contact,
             @NotNull Long version) {
 
         /** The person's own terms in days; null (blank) for none. */
@@ -127,10 +129,10 @@ public class PersonController {
      *  by from-date. `retiredFrom` (YYYY-MM-DD) is null when not retired, and set means retired.
      *  `patrons` are the ids of the people they have named as patrons; `watchers` the users watching
      *  them, in the order they started watching. */
-    public record PersonView(Long id, String name, String grade, Integer terms, List<GradeView> grades, long version, boolean retired,
+    public record PersonView(Long id, String name, String grade, Integer terms, String contact, List<GradeView> grades, long version, boolean retired,
             String retiredFrom, boolean held, List<HoldView> holds, List<Long> patrons, List<String> watchers) {
         static PersonView of(Person person, LocalDate today, List<Long> patrons, List<String> watchers) {
-            return new PersonView(person.getId(), person.getName(), person.gradeOn(today), person.getTerms(),
+            return new PersonView(person.getId(), person.getName(), person.gradeOn(today), person.getTerms(), person.getContact(),
                     person.getGrades().stream().map(GradeView::of).toList(), person.getVersion(),
                     person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
                     person.isHeld(), person.getHolds().stream().map(HoldView::of).toList(), patrons, watchers);
@@ -181,14 +183,14 @@ public class PersonController {
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request) {
         return view(sheetId, service.add(sheetId.trim(), request.user(), request.name(), request.grade(),
-                request.termsValue()));
+                request.termsValue(), request.contact()));
     }
 
     @PutMapping("/{id}")
     public PersonView update(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody PersonUpdateRequest request) {
         return view(sheetId, service.update(sheetId.trim(), request.user(), id, request.version(),
-                request.name(), request.grade(), request.gradeFromValue(), request.termsValue()));
+                request.name(), request.grade(), request.gradeFromValue(), request.termsValue(), request.contact()));
     }
 
     @PostMapping("/{id}/retire")
