@@ -1,0 +1,52 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSubmitMutation } from '../../api/useSubmitMutation';
+import { getJson, postJson } from '../../api/http';
+import { useCurrentUser } from '../session/session';
+
+/** A pool member: the person, their name, their share percent with two decimals, and whether they are
+ *  retired (a retired member's share counts 0.00 toward the pool's total). */
+export type PoolMember = { personId: number; name: string; share: string; retired: boolean };
+
+/** A pool: its name, its members in the order they joined, the total of its counted shares (two
+ *  decimals) and whether that total is exactly 100.00. */
+export type Pool = { name: string; members: PoolMember[]; totalShare: string; balanced: boolean };
+
+/** A share percent as the member form takes it: more than 0.00, at most 100.00, up to two decimals. */
+export const SHARE = /^\d{1,3}(\.\d{1,2})?$/;
+
+export function validShare(share: string): boolean {
+  if (!SHARE.test(share)) return false;
+  const n = Number(share);
+  return n > 0 && n <= 100;
+}
+
+const poolsPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}/pools`;
+
+/** The sheet's pools, in the order they were added. */
+export function usePools(sheet: string) {
+  return useQuery({
+    queryKey: ['pools', sheet],
+    queryFn: () => getJson<Pool[]>(poolsPath(sheet)),
+  });
+}
+
+/** Add a pool (its name trimmed); a blank name or one the sheet already has is refused. */
+export function useAddPool(sheet: string) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (name: string) => postJson<{ name: string }>(poolsPath(sheet), { user, name }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['pools', sheet] }),
+  });
+}
+
+/** Add a person to the pool with a share; a person already in it, or a bad share, is refused. */
+export function useAddPoolMember(sheet: string, pool: string) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (m: { personId: number; share: string }) =>
+      postJson<void>(`${poolsPath(sheet)}/members`, { user, pool, ...m }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['pools', sheet] }),
+  });
+}

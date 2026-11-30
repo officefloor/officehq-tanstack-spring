@@ -94,7 +94,11 @@ export function useRetirePerson(sheet: string, personId: number) {
   const client = useQueryClient();
   return useSubmitMutation({
     mutationFn: (date: string) => postJson<Person>(`${peoplePath(sheet)}/${personId}/retire`, { user, date }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['people', sheet] }),
+    onSuccess: () => {
+      // a retired member's share no longer counts toward a pool's total
+      void client.invalidateQueries({ queryKey: ['pools', sheet] });
+      return client.invalidateQueries({ queryKey: ['people', sheet] });
+    },
   });
 }
 

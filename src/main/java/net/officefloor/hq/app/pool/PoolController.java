@@ -1,0 +1,70 @@
+package net.officefloor.hq.app.pool;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/sheets/{sheetId}/pools")
+public class PoolController {
+
+    /** A pool to add, by the signed-in user; a blank or taken name is refused by the service. */
+    public record PoolRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String name) {
+    }
+
+    /** A person to add to the named pool with a share percent, by the signed-in user. */
+    public record MemberRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String pool,
+            Long personId, @Size(max = 40) String share) {
+    }
+
+    /** A member: the person, their name, their share with two decimals, and whether they are retired. */
+    public record MemberView(Long personId, String name, String share, boolean retired) {
+        static MemberView of(PoolService.Member m) {
+            return new MemberView(m.personId(), m.name(), m.share().setScale(2).toPlainString(), m.retired());
+        }
+    }
+
+    /** A pool: its name, members, the total of its counted shares and whether that is exactly 100.00. */
+    public record PoolView(String name, List<MemberView> members, String totalShare, boolean balanced) {
+        static PoolView of(PoolService.Listed p) {
+            return new PoolView(p.name(), p.members().stream().map(MemberView::of).toList(),
+                    p.totalShare().setScale(2).toPlainString(), p.balanced());
+        }
+    }
+
+    /** The pool added: its name. */
+    public record AddedPool(String name) {
+    }
+
+    private final PoolService service;
+
+    public PoolController(PoolService service) {
+        this.service = service;
+    }
+
+    @GetMapping
+    public List<PoolView> list(@PathVariable String sheetId) {
+        return service.list(sheetId.trim()).stream().map(PoolView::of).toList();
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public AddedPool add(@PathVariable String sheetId, @Valid @RequestBody PoolRequest request) {
+        return new AddedPool(service.add(sheetId.trim(), request.user().trim(), request.name()).getName());
+    }
+
+    @PostMapping("/members")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void addMember(@PathVariable String sheetId, @Valid @RequestBody MemberRequest request) {
+        service.addMember(sheetId.trim(), request.user().trim(), request.pool(), request.personId(), request.share());
+    }
+}
