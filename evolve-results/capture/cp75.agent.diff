@@ -1,0 +1,291 @@
+diff --git a/src/main/frontend/features/people/bulkGrade.slot.tsx b/src/main/frontend/features/people/bulkGrade.slot.tsx
+new file mode 100644
+index 00000000..b0e7b99d
+--- /dev/null
++++ b/src/main/frontend/features/people/bulkGrade.slot.tsx
+@@ -0,0 +1,83 @@
++import { useState } from 'react';
++import { SheetBody } from '../../slots/defs/sheetBody';
++import { DATE } from '../claims/claims';
++import { GRADES, useBulkGrade } from './people';
++import { clearSelectedPeople, useSelectedPeople } from './selection';
++
++/** Give the selected people a grade together, from a date (blank: the sheet's today): how many were changed. */
++function BulkGrade({ sheet }: { sheet: string }) {
++  const selected = useSelectedPeople(sheet);
++  const bulk = useBulkGrade(sheet);
++  const [grade, setGrade] = useState<string>('A');
++  const [from, setFrom] = useState('');
++  const [invalid, setInvalid] = useState(false);
++  const changed = () => {
++    setInvalid(false);
++    bulk.reset();
++  };
++  return (
++    <section data-testid="bulk-grade-panel">
++      <label>
++        Grade selected{' '}
++        <select
++          data-testid="bulk-grade"
++          value={grade}
++          onChange={(e) => {
++            setGrade(e.target.value);
++            changed();
++          }}
++        >
++          {GRADES.map((g) => (
++            <option key={g} value={g}>
++              {g}
++            </option>
++          ))}
++        </select>
++      </label>{' '}
++      <label>
++        From{' '}
++        <input
++          data-testid="bulk-grade-from"
++          placeholder="YYYY-MM-DD (today)"
++          size={12}
++          value={from}
++          onChange={(e) => {
++            setFrom(e.target.value);
++            changed();
++          }}
++        />
++      </label>{' '}
++      <button
++        type="button"
++        data-testid="bulk-grade-apply"
++        disabled={bulk.isPending}
++        onClick={() => {
++          changed();
++          const f = from.trim();
++          if (!DATE.test(f)) {
++            setInvalid(true);
++            return;
++          }
++          bulk.mutate(
++            { ids: [...selected], grade, from: f },
++            { onSuccess: () => clearSelectedPeople(sheet) },
++          );
++        }}
++      >
++        Grade selected ({selected.size})
++      </button>{' '}
++      {bulk.isSuccess && (
++        <span>
++          Changed <span data-testid="bulk-graded">{bulk.data.changed}</span>
++        </span>
++      )}
++      {(invalid || bulk.isError) && (
++        <p data-testid="person-error">
++          {invalid ? 'A from-date is YYYY-MM-DD, or blank for the sheet\'s today.' : 'Could not grade the selected people.'}
++        </p>
++      )}
++    </section>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: 11.5, Component: BulkGrade });
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 65d893ad..9f4fb191 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -122,3 +122,23 @@ export function useToggleWatch(sheet: string, personId: number) {
+     onSuccess: () => client.invalidateQueries({ queryKey: ['people', sheet] }),
+   });
+ }
++
++/** How many of the selected people a bulk grade changed and how many it refused. */
++export type BulkGradeResult = { changed: number; refused: number };
++
++/** Give the selected people a grade from a date ('' takes the sheet's today): the server changes each
++ *  that can be, in list order, as their own editor would. */
++export function useBulkGrade(sheet: string) {
++  const [user] = useCurrentUser();
++  const client = useQueryClient();
++  return useSubmitMutation({
++    mutationFn: (f: { ids: number[]; grade: string; from: string }) =>
++      postJson<BulkGradeResult>(`${peoplePath(sheet)}/bulk-grade`, { user, ...f }),
++    // a grade moves the dues of the person's claims as well as the person
++    onSettled: () =>
++      Promise.all([
++        client.invalidateQueries({ queryKey: ['people', sheet] }),
++        client.invalidateQueries({ queryKey: ['claims', sheet] }),
++      ]),
++  });
++}
+diff --git a/src/main/frontend/features/people/select.slot.tsx b/src/main/frontend/features/people/select.slot.tsx
+new file mode 100644
+index 00000000..27878ad5
+--- /dev/null
++++ b/src/main/frontend/features/people/select.slot.tsx
+@@ -0,0 +1,20 @@
++import { PersonRow } from '../../slots/defs/personRow';
++import { selectPerson, useSelectedPeople } from './selection';
++
++/** The checkbox that ticks a person for a bulk action. */
++function PersonSelect({ sheet, personId }: { sheet: string; personId: number }) {
++  const selected = useSelectedPeople(sheet).has(personId);
++  return (
++    <td>
++      <input
++        type="checkbox"
++        data-testid="person-select"
++        aria-label="Select"
++        checked={selected}
++        onChange={(e) => selectPerson(sheet, personId, e.target.checked)}
++      />
++    </td>
++  );
++}
++
++export const contribution = PersonRow.fill({ order: 0, Component: PersonSelect });
+diff --git a/src/main/frontend/features/people/selection.ts b/src/main/frontend/features/people/selection.ts
+new file mode 100644
+index 00000000..ee22263b
+--- /dev/null
++++ b/src/main/frontend/features/people/selection.ts
+@@ -0,0 +1,36 @@
++import { useSyncExternalStore } from 'react';
++
++// The people ticked for a bulk action, per sheet. Kept in the page (not the store or the URL): a
++// selection is the signed-in user's own, and it is dropped once a bulk action has run.
++const selected = new Map<string, ReadonlySet<number>>();
++const listeners = new Set<() => void>();
++const NONE: ReadonlySet<number> = new Set();
++
++function emit() {
++  listeners.forEach((l) => l());
++}
++
++function subscribe(l: () => void) {
++  listeners.add(l);
++  return () => listeners.delete(l);
++}
++
++/** The ids of the sheet's selected people. */
++export function useSelectedPeople(sheet: string): ReadonlySet<number> {
++  return useSyncExternalStore(subscribe, () => selected.get(sheet) ?? NONE);
++}
++
++/** Tick or untick a person. */
++export function selectPerson(sheet: string, id: number, on: boolean): void {
++  const next = new Set(selected.get(sheet) ?? NONE);
++  if (on) next.add(id);
++  else next.delete(id);
++  selected.set(sheet, next);
++  emit();
++}
++
++/** Untick every person of the sheet. */
++export function clearSelectedPeople(sheet: string): void {
++  selected.delete(sheet);
++  emit();
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonBulkService.java b/src/main/java/net/officefloor/hq/app/person/PersonBulkService.java
+new file mode 100644
+index 00000000..813a55de
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/PersonBulkService.java
+@@ -0,0 +1,59 @@
++package net.officefloor.hq.app.person;
++
++import java.time.LocalDate;
++import java.util.Collection;
++import java.util.List;
++import java.util.Set;
++import net.officefloor.hq.app.access.ViewerGuard;
++import org.springframework.stereotype.Service;
++
++/**
++ * Actions on many selected people at once. Each person is changed in its own transaction (through
++ * {@link PersonService}), exactly as their own form would change them, so one that is refused
++ * writes nothing and leaves the others to go through.
++ */
++@Service
++public class PersonBulkService {
++
++    /** How many of the selected people were changed and how many were refused. */
++    public record BulkGradeResult(int changed, int refused) {
++    }
++
++    private final PersonService service;
++    private final PersonRepository people;
++    private final ViewerGuard viewers;
++
++    public PersonBulkService(PersonService service, PersonRepository people, ViewerGuard viewers) {
++        this.service = service;
++        this.people = people;
++        this.viewers = viewers;
++    }
++
++    /**
++     * Gives each selected person, in list order, the grade from a date (null: the sheet's today), as
++     * saving their editor with only the grade and its from-date changed would. A person who cannot
++     * be changed is left as they are and counted as refused, as is a selected id that is not one of
++     * the sheet's people. A viewer, or an archived sheet, refuses the whole action.
++     */
++    public BulkGradeResult grade(String sheetId, String user, Collection<Long> ids, String grade, LocalDate from) {
++        viewers.requireEditor(sheetId, user);
++        Set<Long> selected = Set.copyOf(ids);
++        List<Person> ordered = service.list(sheetId).stream().filter(p -> selected.contains(p.getId())).toList();
++        int changed = 0;
++        int refused = selected.size() - ordered.size();
++        for (Person person : ordered) {
++            try {
++                // as an editor opened now would: the person as stored, at their latest version
++                Person current = people.findByIdAndSheetId(person.getId(), sheetId).orElseThrow(
++                        () -> new PersonNotFoundException(sheetId, person.getId()));
++                service.update(sheetId, user, current.getId(), current.getVersion(), current.getName(), grade, from,
++                        current.getTerms());
++                changed++;
++            } catch (RuntimeException e) {
++                // refused: its transaction wrote nothing
++                refused++;
++            }
++        }
++        return new BulkGradeResult(changed, refused);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 6aa7a747..e5187d46 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -137,14 +137,35 @@ public class PersonController {
+         }
+     }
+ 
++    /** A grade given to the selected people together, from a date (YYYY-MM-DD; blank takes the sheet's today). */
++    public record BulkGradeRequest(
++            @NotBlank @Size(max = 200) String user,
++            @NotNull List<@NotNull Long> ids,
++            @NotNull @Pattern(regexp = "[ABC]") String grade,
++            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String from) {
++
++        LocalDate fromValue() {
++            return parseDate(from);
++        }
++    }
++
+     private final PersonService service;
++    private final PersonBulkService bulk;
+     private final SheetService sheets;
+ 
+-    public PersonController(PersonService service, SheetService sheets) {
++    public PersonController(PersonService service, PersonBulkService bulk, SheetService sheets) {
+         this.service = service;
++        this.bulk = bulk;
+         this.sheets = sheets;
+     }
+ 
++    /** Give the selected people a grade from a date, in list order; reports how many were changed and how many refused. */
++    @PostMapping("/bulk-grade")
++    public PersonBulkService.BulkGradeResult bulkGrade(@PathVariable String sheetId,
++            @Valid @RequestBody BulkGradeRequest request) {
++        return bulk.grade(sheetId.trim(), request.user(), request.ids(), request.grade(), request.fromValue());
++    }
++
+     @GetMapping
+     public List<PersonView> list(@PathVariable String sheetId) {
+         String sheet = sheetId.trim();
