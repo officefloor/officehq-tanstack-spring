@@ -1,0 +1,64 @@
+{
+  "checkpoint": 147,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp147_snapshot-lines",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Show on each person their snapshot lines: one per SNAPSHOT written for them, oldest first, as\n<the day being left> <due-total>.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nShow on each person their snapshot lines: one per SNAPSHOT written for them, oldest first, as\n<the day being left> <due-total>.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "c3d71235507acc05adbedda9d09eeca9ffb3a2d5",
+  "reset_sha": "",
+  "preagent_sha": "137cdfedeeb5fef3f5946b760bc239591a3b2f98",
+  "prev_sha": "137cdfedeeb5fef3f5946b760bc239591a3b2f98",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.0128000000000001,
+    "input_tokens": 62,
+    "output_tokens": 11436,
+    "cache_read_tokens": 1504000,
+    "cache_creation_tokens": 60379,
+    "num_turns": 32,
+    "duration_ms": 519877,
+    "duration_api_ms": 116313,
+    "model": "claude-opus-5-5",
+    "session_id": "be8352c8-9d84-4d63-86be-39f5f5a30d69",
+    "stop_reason": "success",
+    "result_text": "Each person's row now lists their snapshot lines, oldest first, as `<the day being left> <due-total>` (for example `2026-03-10 1.00`, or `2026-03-12 n/a` when they have no due-total). `bin/e2e` passes all 4 tests in the spec.\n\n**Stored data:** a new migration, `V83__person_snapshot.sql`, adds a `person_snapshot` table. Each row holds the sheet, the person, the day being left and the due-total, and its history is tracked like the other per-sheet tables. The day column is called `snapshot_day` because `DAY` is a reserved word in the database (H2) and the first build failed on it.\n\n**Server:**\n- When the sheet's today changes, `SheetService.setToday` now saves one row per person next to each `SNAPSHOT` audit line it already writes. The audit lines are unchanged.\n- The person list and single-person responses gain a `snapshots` field with the lines oldest first.\n- Merging a person into another, or transferring them to another sheet, deletes their snapshot lines, the same way their watches are dropped.\n- The new table is added to the list in `SheetAsOf` that rebuilds a sheet as of a past date. Without that, the rebuild would fail when it deletes people who have snapshot rows.\n\n**Front end:** a new row cell, `features/people/snapshots.slot.tsx`, shows each line in an element with `data-testid=\"person-snapshot-line\"`.\n\n**Decision for you:** cloning a sheet does not copy anyone's snapshot lines, because no `SNAPSHOT` was ever written on the clone. Past retirements, by contrast, are copied on clone. If you'd rather clones keep the history, it's a small addition to `Person.cloneTo` and the clone service.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.0128000000000001,
+        "num_turns": 32,
+        "duration_ms": 519877,
+        "duration_api_ms": 116313,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp147.agent.jsonl",
+  "agent_diff_file": "cp147.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
