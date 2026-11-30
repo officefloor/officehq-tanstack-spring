@@ -7,7 +7,8 @@ const auditPath = (sheet: string, name: string) =>
 /**
  * Read the sheet's audit lines from the audit file, newest first, exactly as the file holds them:
  * all of them for a blank name, else only those carrying name=<name> or person=<name> (names
- * compared trimmed and case-blind). Run on demand, so every press re-reads the file.
+ * compared trimmed and case-blind), followed by the matching lines of the sheet's descendants (sheets
+ * by id) and then of the sheet the person came from. Run on demand, so every press re-reads the file.
  */
 export function useAuditView(sheet: string) {
   return useMutation({

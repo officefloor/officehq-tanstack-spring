@@ -1,14 +1,21 @@
 package net.officefloor.hq.app.audit;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.sheet.Sheet;
+import net.officefloor.hq.app.sheet.SheetRepository;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,9 +24,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * The audit viewer: reads the sheet's lines from the audit file (it keeps no record of its own),
- * newest first, optionally only those about one person. For a person transferred in from another
- * sheet, this sheet's lines about them are followed by the lines about them from the sheet they came
- * from (up to their transfer here), newest first, each as that sheet's file holds it.
+ * newest first, optionally only those about one person. Filtered by a name, this sheet's lines about
+ * them are followed by the lines about them from each of the sheet's descendants (sheets by id, each
+ * sheet's lines newest first), then, for a person transferred in from another sheet, the lines about
+ * them from the sheet they came from (up to their transfer here), newest first, each as that sheet's
+ * file holds it.
  */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/audit")
@@ -31,10 +40,12 @@ public class AuditViewController {
 
     private final Audit audit;
     private final PersonRepository people;
+    private final SheetRepository sheets;
 
-    public AuditViewController(Audit audit, PersonRepository people) {
+    public AuditViewController(Audit audit, PersonRepository people, SheetRepository sheets) {
         this.audit = audit;
         this.people = people;
+        this.sheets = sheets;
     }
 
     @GetMapping
@@ -47,12 +58,35 @@ public class AuditViewController {
         }
         String sheet = sheetId.trim();
         List<String> about = new ArrayList<>(lines.stream().filter(line -> isAbout(line, key)).toList());
+        for (String descendant : descendantsOf(sheet)) {
+            List<String> theirs = new ArrayList<>(audit.linesOf(descendant));
+            Collections.reverse(theirs);
+            theirs.stream().filter(line -> isAbout(line, key)).forEach(about::add);
+        }
         String origin = people.findBySheetIdAndNameOrAlias(sheet, name)
                 .map(Person::getOriginSheet).orElse(null);
         if (origin != null && !origin.equals(sheet)) {
             about.addAll(originLines(origin, sheet, key));
         }
         return about;
+    }
+
+    /** Every sheet below `sheet` (not itself), in id order; a loop of parents is not followed round. */
+    private Set<String> descendantsOf(String sheet) {
+        Set<String> seen = new HashSet<>();
+        seen.add(sheet);
+        Set<String> found = new TreeSet<>();
+        Deque<String> todo = new ArrayDeque<>();
+        todo.add(sheet);
+        while (!todo.isEmpty()) {
+            for (Sheet child : sheets.findByParentIdOrderByIdAsc(todo.poll())) {
+                if (seen.add(child.getId())) {
+                    found.add(child.getId());
+                    todo.add(child.getId());
+                }
+            }
+        }
+        return found;
     }
 
     /** The origin sheet's lines about the person, newest first, from their transfer to `sheet` back. */
