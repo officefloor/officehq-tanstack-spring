@@ -1,0 +1,31 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 06297936..6ad8de54 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -369,9 +369,10 @@ export function isActive(personId: number, claims: Claim[], people: LivePerson[]
+     .some((c) => outstanding(c) && c.date >= from && c.date <= today);
+ }
+ 
+-/** The sum of the counting (OPEN, PENDING and SETTLED) claims' amounts (a correction's is negative), with two decimals. */
++/** The sum of the counting (OPEN, PENDING and SETTLED) claims' amounts, leaving out corrections (claims that
++ *  correct another), with two decimals. */
+ export function claimed(claims: Claim[]): string {
+-  return fromHundredths(claims.filter(counts).reduce((sum, c) => sum + hundredths(c.amount), 0n));
++  return fromHundredths(claims.filter((c) => counts(c) && !c.corrects).reduce((sum, c) => sum + hundredths(c.amount), 0n));
+ }
+ 
+ /** What a late charge needs: the sheet's terms, its today and its late percent (each undefined or
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index b8eac8d5..d5cf6e17 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -92,7 +92,8 @@ public class RollupService {
+         for (Person person : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
+             List<Claim> mine = all.stream().filter(c -> c.getPersonId().equals(person.getId()))
+                     .filter(c -> countsLive(person, c, today)).toList();
+-            BigDecimal claimed = mine.stream().filter(c -> c.getStatus().counts()).map(Claim::getAmount)
++            BigDecimal claimed = mine.stream().filter(c -> c.getStatus().counts())
++                    .filter(c -> !c.isCorrection()).map(Claim::getAmount)
+                     .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
+             List<Claim> late = mine.stream().filter(c -> c.getStatus().counts())
+                     .filter(c -> overdue(sheetId, person, c, today)).toList();
