@@ -39,7 +39,8 @@ public class Claim {
     @Column(nullable = false, length = 10)
     private ClaimStatus status = ClaimStatus.DRAFT;
 
-    /** The sheet's number given when opened; none while a draft or once voided. */
+    /** The sheet's number given when opened; none while a draft; a voided claim keeps
+     *  the number it had (never reused). */
     @Column(name = "claim_number")
     private Long number;
 

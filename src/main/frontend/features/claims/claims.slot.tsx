@@ -29,7 +29,10 @@ function ClaimRow({
 }) {
   const action = useClaimAction(sheet, c.id);
   const periods = usePeriods(sheet);
+  // an Edit of a claim that is no longer a DRAFT is refused on the row: only a draft can be edited
+  const [editRefused, setEditRefused] = useState(false);
   const act = (a: ClaimAction) => {
+    setEditRefused(false);
     action.reset();
     action.mutate(a);
   };
@@ -54,11 +57,19 @@ function ClaimRow({
       </td>
       <td>
         {editing ? (
-          <button type="button" data-testid="claim-cancel" onClick={() => { action.reset(); onCancel(); }}>
+          <button type="button" data-testid="claim-cancel" onClick={() => { setEditRefused(false); action.reset(); onCancel(); }}>
             Cancel
           </button>
         ) : (
-          <button type="button" data-testid="claim-edit" onClick={() => { action.reset(); onEdit(); }}>
+          <button type="button" data-testid="claim-edit" onClick={() => {
+            action.reset();
+            if (c.status !== 'DRAFT') {
+              setEditRefused(true);
+              return;
+            }
+            setEditRefused(false);
+            onEdit();
+          }}>
             Edit
           </button>
         )}{' '}
@@ -72,9 +83,11 @@ function ClaimRow({
         <button type="button" data-testid="claim-void" disabled={action.isPending} onClick={() => act('void')}>
           Void
         </button>
-        {action.isError && (
+        {(editRefused || action.isError) && (
           <p data-testid="claim-error">
-            {action.error instanceof HttpError && action.error.status === 423
+            {editRefused
+              ? `A ${c.status} claim cannot be edited; only a DRAFT can. To change it, void it and add a new one.`
+              : action.error instanceof HttpError && action.error.status === 423
               ? 'The claim is dated inside a closed period.'
               : action.error instanceof HttpError && action.error.status === 409
               ? `A ${c.status} claim cannot be changed that way.`

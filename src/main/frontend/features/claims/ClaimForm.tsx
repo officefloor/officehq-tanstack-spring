@@ -88,7 +88,9 @@ export function ClaimForm({
             ? 'An amount of 0.00 or more, with up to two decimals, is required; a date is YYYY-MM-DD.'
             : save.error instanceof HttpError && save.error.status === 423
               ? 'A claim dated inside a closed period cannot be added or changed.'
-              : 'Could not save the claim.'}
+              : save.error instanceof HttpError && save.error.status === 409
+                ? 'Only a DRAFT claim can be edited; to change it, void it and add a new one.'
+                : 'Could not save the claim.'}
         </p>
       )}
     </form>

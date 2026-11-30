@@ -56,13 +56,17 @@ public class ClaimService {
         return claim;
     }
 
-    /** Save a claim's editor; a missing date takes the sheet's today. */
+    /** Save a DRAFT claim's editor; a missing date takes the sheet's today. Refused for any other status. */
     @Transactional
     public Claim update(String sheetId, String user, Long id, BigDecimal amount, LocalDate date,
             String note) {
         LocalDate today = sheets.today(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            // only a draft can be edited: to change an open claim, void it and add a new one
+            throw new ClaimNotEditableException(id, claim.getStatus());
+        }
         periods.requireOpen(sheetId, claim.getDate());
         periods.requireOpen(sheetId, date == null ? today : date);
         RollupService.Snapshot before = rollup.capture(sheetId);
@@ -92,8 +96,6 @@ public class ClaimService {
             number = sheets.nextClaimNumber(sheetId);
             claim.setNumber(number);
             claim.setOpenedBy(by);
-        } else if (next == ClaimStatus.VOID) {
-            claim.setNumber(null);
         }
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
