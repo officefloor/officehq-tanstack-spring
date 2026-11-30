@@ -1,0 +1,220 @@
+diff --git a/src/main/frontend/features/treeSearch/treeSearch.slot.tsx b/src/main/frontend/features/treeSearch/treeSearch.slot.tsx
+new file mode 100644
+index 00000000..2ffad1b7
+--- /dev/null
++++ b/src/main/frontend/features/treeSearch/treeSearch.slot.tsx
+@@ -0,0 +1,49 @@
++import { useState } from 'react';
++import { SheetBody } from '../../slots/defs/sheetBody';
++import { useTreeSearch } from './treeSearch';
++
++/** The tree search: a text box and a button listing, over this sheet and every other sheet of its
++ *  tree, each person whose name or an alias contains the text, as `<sheet> <name> <due-total>`. */
++function TreeSearch({ sheet }: { sheet: string }) {
++  const search = useTreeSearch(sheet);
++  const [text, setText] = useState('');
++  return (
++    <section data-testid="tree-search">
++      <h2>Search the tree</h2>
++      <form
++        onSubmit={(e) => {
++          e.preventDefault();
++          search.reset();
++          search.mutate(text);
++        }}
++      >
++        <label>
++          Name{' '}
++          <input
++            data-testid="search-name"
++            size={20}
++            value={text}
++            onChange={(e) => {
++              setText(e.target.value);
++              search.reset();
++            }}
++          />
++        </label>{' '}
++        <button type="submit" data-testid="search" disabled={search.isPending}>
++          Search
++        </button>{' '}
++        Found <strong data-testid="search-count">{search.data ? search.data.length : ''}</strong>
++        {search.isError && <p data-testid="search-error">Could not search.</p>}
++      </form>
++      <ol data-testid="search-lines">
++        {(search.data ?? []).map((f, i) => (
++          <li key={i} data-testid="search-line">
++            {`${f.sheet} ${f.name} ${f.dueTotal}`}
++          </li>
++        ))}
++      </ol>
++    </section>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: 39, Component: TreeSearch });
+diff --git a/src/main/frontend/features/treeSearch/treeSearch.ts b/src/main/frontend/features/treeSearch/treeSearch.ts
+new file mode 100644
+index 00000000..d7f736a6
+--- /dev/null
++++ b/src/main/frontend/features/treeSearch/treeSearch.ts
+@@ -0,0 +1,17 @@
++import { useMutation } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++
++/** A person found over the sheet's tree: their sheet, name and due-total ('n/a' when none). */
++export type Found = { sheet: string; name: string; dueTotal: string };
++
++/**
++ * Search the sheet and every other sheet of its tree for people whose name or an alias contains
++ * the text (case ignored): this sheet's people first in list order, then the other sheets' by
++ * sheet id. Run on demand, so every press re-reads the store.
++ */
++export function useTreeSearch(sheet: string) {
++  return useMutation({
++    mutationFn: (text: string) =>
++      getJson<Found[]>(`/api/sheets/${encodeURIComponent(sheet)}/tree-search?q=${encodeURIComponent(text)}`),
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/TreeSearchController.java b/src/main/java/net/officefloor/hq/app/rollup/TreeSearchController.java
+new file mode 100644
+index 00000000..7136b3cd
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rollup/TreeSearchController.java
+@@ -0,0 +1,32 @@
++package net.officefloor.hq.app.rollup;
++
++import java.util.List;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets")
++public class TreeSearchController {
++
++    /** A line as the screen shows it: the due-total as two-decimal text, or n/a. */
++    public record FoundView(String sheet, String name, String dueTotal) {
++    }
++
++    private final TreeSearchService service;
++
++    public TreeSearchController(TreeSearchService service) {
++        this.service = service;
++    }
++
++    /** Everyone over the sheet's tree whose name or an alias contains `q`, case ignored. */
++    @GetMapping("/{id}/tree-search")
++    public List<FoundView> search(@PathVariable String id, @RequestParam(defaultValue = "") String q) {
++        return service.search(id.trim(), q).stream()
++                .map(f -> new FoundView(f.sheetId(), f.name(),
++                        f.dueTotal() == null ? "n/a" : f.dueTotal().setScale(2).toPlainString()))
++                .toList();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/TreeSearchService.java b/src/main/java/net/officefloor/hq/app/rollup/TreeSearchService.java
+new file mode 100644
+index 00000000..151f04c1
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rollup/TreeSearchService.java
+@@ -0,0 +1,98 @@
++package net.officefloor.hq.app.rollup;
++
++import java.math.BigDecimal;
++import java.util.ArrayDeque;
++import java.util.ArrayList;
++import java.util.Deque;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Locale;
++import java.util.Map;
++import java.util.Set;
++import java.util.TreeSet;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.sheet.Sheet;
++import net.officefloor.hq.app.sheet.SheetRepository;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * The tree search: over a sheet and every other sheet of its tree (the topmost sheet above it and
++ * every sheet below that), each person whose name or an alias contains the text, case ignored —
++ * this sheet's people first, in list order, then the other sheets' people by sheet id, each sheet's
++ * in its list order — with their due-total as their sheet shows it.
++ */
++@Service
++public class TreeSearchService {
++
++    /** A person found: their sheet, their name and their due-total (null: n/a). */
++    public record Found(String sheetId, String name, BigDecimal dueTotal) {
++    }
++
++    private final RollupService rollup;
++    private final SheetRepository sheets;
++    private final PersonRepository people;
++
++    public TreeSearchService(RollupService rollup, SheetRepository sheets, PersonRepository people) {
++        this.rollup = rollup;
++        this.sheets = sheets;
++        this.people = people;
++    }
++
++    @Transactional(readOnly = true)
++    public List<Found> search(String sheetId, String text) {
++        String needle = text == null ? "" : text.toLowerCase(Locale.ROOT);
++        List<String> order = new ArrayList<>();
++        order.add(sheetId);
++        Set<String> others = new TreeSet<>(treeOf(sheetId));
++        others.remove(sheetId);
++        order.addAll(others);
++        List<Found> found = new ArrayList<>();
++        for (String id : order) {
++            Map<Long, RollupService.Figures> figures = rollup.capture(id).people();
++            for (Person person : people.findBySheetIdOrderByListPositionAscIdAsc(id)) {
++                if (matches(person, needle)) {
++                    RollupService.Figures f = figures.get(person.getId());
++                    found.add(new Found(id, person.getName(), f == null ? null : f.dueTotal()));
++                }
++            }
++        }
++        return found;
++    }
++
++    private static boolean matches(Person person, String needle) {
++        if (person.getName().toLowerCase(Locale.ROOT).contains(needle)) {
++            return true;
++        }
++        return person.getAliases().stream().anyMatch(a -> a.toLowerCase(Locale.ROOT).contains(needle));
++    }
++
++    /** Every sheet of the sheet's tree: its topmost ancestor and all below it (loops not followed round). */
++    private Set<String> treeOf(String sheetId) {
++        String root = sheetId;
++        Set<String> up = new HashSet<>();
++        up.add(root);
++        while (true) {
++            String parent = sheets.findById(root).map(Sheet::getParentId).orElse(null);
++            if (parent == null || !up.add(parent) || sheets.findById(parent).isEmpty()) {
++                break;
++            }
++            root = parent;
++        }
++        Set<String> seen = new HashSet<>();
++        Deque<String> todo = new ArrayDeque<>();
++        todo.add(root);
++        while (!todo.isEmpty()) {
++            String id = todo.poll();
++            if (!seen.add(id)) {
++                continue;
++            }
++            for (Sheet child : sheets.findByParentIdOrderByIdAsc(id)) {
++                todo.add(child.getId());
++            }
++        }
++        seen.add(sheetId);
++        return seen;
++    }
++}
