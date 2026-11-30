@@ -1,0 +1,68 @@
+{
+  "checkpoint": 188,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp188_clone-source-rates",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    126
+  ],
+  "replaced_tests": [
+    "cp126_clone-sheet.spec.ts::clone sheet"
+  ],
+  "request": {
+    "spec": "When a grade has no rate in force on a date on a sheet nor on its parents, a sheet that was\ncloned uses the rate of the sheet it was cloned from (and so on up that sheet's parents and\nsource).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nWhen a grade has no rate in force on a date on a sheet nor on its parents, a sheet that was\ncloned uses the rate of the sheet it was cloned from (and so on up that sheet's parents and\nsource).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "0ac067470b3e816e41666ae1417d201e981f98ae",
+  "reset_sha": "",
+  "preagent_sha": "7a8da9f4971edd7b9506bd40ba37acd6f41347eb",
+  "prev_sha": "7a8da9f4971edd7b9506bd40ba37acd6f41347eb",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5341886000000001,
+    "input_tokens": 30,
+    "output_tokens": 5829,
+    "cache_read_tokens": 511363,
+    "cache_creation_tokens": 39402,
+    "num_turns": 15,
+    "duration_ms": 307613,
+    "duration_api_ms": 60885,
+    "model": "claude-opus-5-5",
+    "session_id": "ed95b404-fbb0-478e-a9e9-d49e053a285c",
+    "stop_reason": "success",
+    "result_text": "Clone fallback for rates is in, and `bin/e2e` passes all 4 tests: the main \"clone source rates\" test and scenarios 1\u20133. Now, when a grade has no rate in force on a date on a sheet or on its parents, a cloned sheet uses the rate from the sheet it was cloned from. The lookup then keeps going up that sheet's parents and its own source.\n\n**What changed:**\n- **Stored data:** a new migration, `V104__sheet_cloned_from.sql`, adds a `cloned_from` column to the sheet table. It also re-creates the sheet's history trigger, as the earlier migrations that changed this table did.\n- **Recording the source:** `Sheet.cloneTo` now sets `clonedFrom` to the id of the sheet being cloned.\n- **Rate lookup:** `RateLookup.chain` now lists the sheet and up to 3 levels of parents, as before. It then adds the source sheet with its parents and its own source, and so on. Each sheet appears once, so a loop can't make it go round forever.\n- **Viewing an earlier date:** `SheetAsOf.restoreAncestorRates` now restores the rates of the source sheets too, not only the parents. Otherwise looking at a cloned sheet on a past date would mix past rates with current ones.\n\n**Behaviour to know about:**\n- **Inherited rates list:** `RateService.inherited` also uses this chain. Its list now includes rates from the source sheets, each numbered by how far along the chain it sits.\n- **Parents' sources:** if a parent sheet was itself cloned, its source is not checked. Only the sources of the sheet itself and of the sheets it was cloned from are followed. The request reads that way and the test passes, but it's worth a look if you meant the wider reading.\n- **Sheets cloned before this change:** they have no source recorded, so they won't fall back to anything.\n\nNo front-end change was needed.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5341886000000001,
+        "num_turns": 15,
+        "duration_ms": 307613,
+        "duration_api_ms": 60885,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp188.agent.jsonl",
+  "agent_diff_file": "cp188.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
