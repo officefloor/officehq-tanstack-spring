@@ -2,19 +2,12 @@ import { useState } from 'react';
 import { PersonRow } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { type Person, usePeople } from '../people/people';
-import { due, dueOf, fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../rates/rates';
+import { dueOf, fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../rates/rates';
 import { HttpError } from '../../api/http';
 import { useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, useClaimAction, useClaims } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, figure, useClaimAction, useClaims } from './claims';
+import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
-
-/** The figure a claim shows: fixed once settled, bound when stated by its person's last statement
- *  (n/a when it was n/a then), else live at the grade's rate in force on its date. */
-function figure(c: Claim, rates: Rate[] | undefined, grade: string | undefined): string {
-  if (c.settledDue !== null) return c.settledDue;
-  if (c.stated) return c.statedDue ?? NA;
-  return due(c.amount, rateOf(rates, grade, c.date));
-}
 
 /** A claim's row: its fields, its due (fixed once settled, bound when stated, else live at the grade's rate in force on its date), its status and the buttons that change it. */
 function ClaimRow({
@@ -35,6 +28,7 @@ function ClaimRow({
   onCancel: () => void;
 }) {
   const action = useClaimAction(sheet, c.id);
+  const periods = usePeriods(sheet);
   const act = (a: ClaimAction) => {
     action.reset();
     action.mutate(a);
@@ -49,6 +43,9 @@ function ClaimRow({
       </td>
       <td>
         Stated <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>
+      </td>
+      <td>
+        Period <span data-testid="claim-period">{periodOf(periods.data, c.date)?.name ?? ''}</span>
       </td>
       <td data-testid="claim-number">{c.number ?? ''}</td>
       <td data-testid="claim-status">{c.status}</td>

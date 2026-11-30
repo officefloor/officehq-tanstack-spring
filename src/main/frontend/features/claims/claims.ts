@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, postJson, putJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
+import { due, NA, type Rate, rateOf } from '../rates/rates';
 
 /** A claim's status: DRAFT -> OPEN -> SETTLED, and DRAFT or OPEN -> VOID. */
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
@@ -75,4 +76,12 @@ function cents(amount: string): number {
 export function claimed(claims: Claim[]): string {
   const total = claims.filter(counts).reduce((sum, c) => sum + cents(c.amount), 0);
   return `${Math.floor(total / 100)}.${String(total % 100).padStart(2, '0')}`;
+}
+
+/** The figure a claim shows: fixed once settled, bound when stated by its person's last statement
+ *  (n/a when it was n/a then), else live at the grade's rate in force on its date. */
+export function figure(c: Claim, rates: Rate[] | undefined, grade: string | undefined): string {
+  if (c.settledDue !== null) return c.settledDue;
+  if (c.stated) return c.statedDue ?? NA;
+  return due(c.amount, rateOf(rates, grade, c.date));
 }
