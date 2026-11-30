@@ -1,8 +1,17 @@
 package net.officefloor.hq.app.period;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.person.Person;
+import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,12 +21,63 @@ public class PeriodService {
 
     private final PeriodRepository periods;
     private final SheetService sheets;
+    private final ClaimRepository claims;
+    private final PersonRepository people;
+    private final RollupService rollup;
     private final Audit audit;
 
-    public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit) {
+    public PeriodService(PeriodRepository periods, SheetService sheets, ClaimRepository claims,
+            PersonRepository people, RollupService rollup, Audit audit) {
         this.periods = periods;
         this.sheets = sheets;
+        this.claims = claims;
+        this.people = people;
+        this.rollup = rollup;
         this.audit = audit;
+    }
+
+    /** Close a period, fixing its due-total as it is now; refused when already closed. */
+    @Transactional
+    public Period close(String sheetId, String user, Long id) {
+        sheets.today(sheetId); // refuses a sheet never loaded
+        Period period = periods.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PeriodNotFoundException(sheetId, id));
+        period.close(dueTotal(sheetId, period));
+        periods.flush();
+        audit.change("PERIOD_CLOSED", sheetId, user, "period=" + period.getName(),
+                "total=" + period.getClosedTotal().toPlainString());
+        return period;
+    }
+
+    /** Refuse a change to a claim dated inside a closed period of the sheet. */
+    @Transactional(readOnly = true)
+    public void requireOpen(String sheetId, LocalDate date) {
+        for (Period period : periods.findBySheetIdOrderByFromAsc(sheetId)) {
+            if (period.isClosed() && period.contains(date)) {
+                throw new PeriodClosedException("The period " + period.getName() + " is closed");
+            }
+        }
+    }
+
+    /** A period's due-total: the figures of the counting claims dated in it, added up; a claim
+     *  whose figure is n/a adds nothing. */
+    private BigDecimal dueTotal(String sheetId, Period period) {
+        Map<Long, Person> byId = people.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .collect(Collectors.toMap(Person::getId, Function.identity()));
+        BigDecimal sum = BigDecimal.ZERO.setScale(2);
+        for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+            if (!claim.getStatus().counts() || !period.contains(claim.getDate())) {
+                continue;
+            }
+            Person person = byId.get(claim.getPersonId());
+            BigDecimal figure = claim.getSettledDue() != null ? claim.getSettledDue()
+                    : claim.isStated() ? claim.getStatedDue()
+                    : person == null ? null : rollup.liveDue(sheetId, person.getGrade(), claim);
+            if (figure != null) {
+                sum = sum.add(figure);
+            }
+        }
+        return sum;
     }
 
     /** The sheet's periods, by from-date. */

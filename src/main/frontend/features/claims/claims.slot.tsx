@@ -74,7 +74,9 @@ function ClaimRow({
         </button>
         {action.isError && (
           <p data-testid="claim-error">
-            {action.error instanceof HttpError && action.error.status === 409
+            {action.error instanceof HttpError && action.error.status === 423
+              ? 'The claim is dated inside a closed period.'
+              : action.error instanceof HttpError && action.error.status === 409
               ? `A ${c.status} claim cannot be changed that way.`
               : action.error instanceof HttpError && action.error.status === 403
               ? 'Whoever opened a claim cannot settle it.'

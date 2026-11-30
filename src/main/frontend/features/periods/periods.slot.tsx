@@ -2,7 +2,7 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { type Claim, counts, figure, useClaims } from '../claims/claims';
 import { type Person, usePeople } from '../people/people';
 import { fromHundredths, hundredths, NA, type Rate, useRates } from '../rates/rates';
-import { type Period, usePeriods } from './periods';
+import { type Period, useClosePeriod, usePeriods } from './periods';
 import { PeriodForm } from './PeriodForm';
 
 /** A period's due-total: the figures (as their rows show them) of the counting claims whose date
@@ -15,6 +15,38 @@ function periodDue(period: Period, claims: Claim[], people: Person[], rates: Rat
     if (shown !== NA) sum += hundredths(shown);
   }
   return fromHundredths(sum);
+}
+
+/** A period's row: its dates, its due-total (fixed once closed), whether it is closed and the button that closes it. */
+function PeriodRow({ sheet, period: p, due }: { sheet: string; period: Period; due: string }) {
+  const close = useClosePeriod(sheet, p.id);
+  return (
+    <tr data-testid={`period-row-${p.name}`}>
+      <td data-testid="period-name">{p.name}</td>
+      <td data-testid="period-from">{p.from}</td>
+      <td data-testid="period-to">{p.to}</td>
+      <td>
+        Due <span data-testid="period-due-total">{p.closed ? p.closedTotal : due}</span>
+      </td>
+      <td>
+        Closed <span data-testid="period-closed">{p.closed ? 'yes' : 'no'}</span>
+      </td>
+      <td>
+        <button
+          type="button"
+          data-testid="period-close"
+          disabled={close.isPending}
+          onClick={() => {
+            close.reset();
+            close.mutate();
+          }}
+        >
+          Close
+        </button>
+        {close.isError && <p data-testid="period-error">Could not close the period: it is already closed.</p>}
+      </td>
+    </tr>
+  );
 }
 
 /** The sheet's periods, each with its dates and due-total, and the form to add one. */
@@ -32,14 +64,12 @@ function Periods({ sheet }: { sheet: string }) {
       <table data-testid="periods-list">
         <tbody>
           {(periods.data ?? []).map((p) => (
-            <tr key={p.id} data-testid={`period-row-${p.name}`}>
-              <td data-testid="period-name">{p.name}</td>
-              <td data-testid="period-from">{p.from}</td>
-              <td data-testid="period-to">{p.to}</td>
-              <td>
-                Due <span data-testid="period-due-total">{loaded ? periodDue(p, claims.data!, people.data!, rates.data) : ''}</span>
-              </td>
-            </tr>
+            <PeriodRow
+              key={p.id}
+              sheet={sheet}
+              period={p}
+              due={loaded ? periodDue(p, claims.data!, people.data!, rates.data) : ''}
+            />
           ))}
         </tbody>
       </table>

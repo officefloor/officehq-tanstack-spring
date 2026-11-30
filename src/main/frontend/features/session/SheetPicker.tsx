@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useSheet, useSheetParam } from './session';
+import { useSheet, useSheetDataReady, useSheetParam } from './session';
 import { SheetToday } from './SheetToday';
 import { SheetBody } from '../../slots/defs/sheetBody';
 
@@ -8,6 +8,8 @@ export function SheetPicker() {
   const [sheet, setSheet] = useSheetParam();
   const [input, setInput] = useState(sheet);
   const loaded = useSheet();
+  // the sheet shows as loaded only once its screens have read what they show
+  const ready = useSheetDataReady(sheet);
   return (
     <section data-testid="sheet-picker">
       <form
@@ -29,7 +31,7 @@ export function SheetPicker() {
       {loaded.data && loaded.data.id === sheet && !loaded.isFetching && (
         <>
           <p>
-            Sheet: <strong data-testid="sheet-current-id">{loaded.data.id}</strong>
+            Sheet: {ready && <strong data-testid="sheet-current-id">{loaded.data.id}</strong>}
           </p>
           <SheetToday key={loaded.data.id} view={loaded.data} />
           <SheetBody.Slot sheet={loaded.data.id} />

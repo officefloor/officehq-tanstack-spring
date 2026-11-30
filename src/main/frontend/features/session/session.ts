@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { postJson } from '../../api/http';
 import { asString, useSearchParam } from '../../url/useSearchParam';
@@ -16,9 +16,15 @@ export type SheetView = { id: string; today: string };
 export function useSheet({ refetchOnMount = true }: { refetchOnMount?: boolean } = {}) {
   const [user] = useCurrentUser();
   const [sheet] = useSheetParam();
+  const client = useQueryClient();
   return useQuery({
     queryKey: ['sheet', sheet],
-    queryFn: () => postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}/load`, { user }),
+    queryFn: async () => {
+      const view = await postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}/load`, { user });
+      // (re-)loading a sheet re-reads everything kept under it: drop what was read before
+      client.removeQueries({ predicate: (q) => sheetData(q.queryKey, view.id) });
+      return view;
+    },
     enabled: user !== '' && sheet !== '',
     refetchOnMount,
   });
@@ -44,8 +50,22 @@ export function useSetSheetToday() {
       client.setQueryData(['sheet', view.id], view);
       // Everything else kept under this sheet may depend on its today: re-read it.
       await client.invalidateQueries({
-        predicate: (q) => q.queryKey[0] !== 'sheet' && q.queryKey.includes(view.id),
+        predicate: (q) => sheetData(q.queryKey, view.id),
       });
     },
   });
+}
+
+/** Whether a query key is data kept under the sheet (anything but the sheet itself). */
+export function sheetData(key: readonly unknown[], sheet: string): boolean {
+  return key[0] !== 'sheet' && key.includes(sheet);
+}
+
+/** Whether everything the open sheet's screens read has arrived: at least one of its queries
+ *  exists, none is still waiting for its first answer and none is fetching. */
+export function useSheetDataReady(sheet: string): boolean {
+  const client = useQueryClient();
+  const fetching = useIsFetching({ predicate: (q) => sheetData(q.queryKey, sheet) });
+  const queries = client.getQueryCache().findAll({ predicate: (q) => sheetData(q.queryKey, sheet) });
+  return fetching === 0 && queries.length > 0 && queries.every((q) => q.state.data !== undefined || q.state.status === 'error');
 }

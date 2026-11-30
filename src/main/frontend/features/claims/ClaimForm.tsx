@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { HttpError } from '../../api/http';
 import { AMOUNT, type Claim, DATE, useSaveClaim } from './claims';
 
 /** A person's claim form: adds a claim, or, when `editing` is given, saves that claim's editor. */
@@ -85,7 +86,9 @@ export function ClaimForm({
         <p data-testid="claim-form-error">
           {invalid
             ? 'An amount of 0.00 or more, with up to two decimals, is required; a date is YYYY-MM-DD.'
-            : 'Could not save the claim.'}
+            : save.error instanceof HttpError && save.error.status === 423
+              ? 'A claim dated inside a closed period cannot be added or changed.'
+              : 'Could not save the claim.'}
         </p>
       )}
     </form>

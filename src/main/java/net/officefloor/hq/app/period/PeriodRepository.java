@@ -9,5 +9,7 @@ public interface PeriodRepository extends JpaRepository<Period, Long> {
     /** The sheet's periods, by from-date. */
     List<Period> findBySheetIdOrderByFromAsc(String sheetId);
 
+    Optional<Period> findByIdAndSheetId(Long id, String sheetId);
+
     Optional<Period> findBySheetIdAndNameKey(String sheetId, String nameKey);
 }

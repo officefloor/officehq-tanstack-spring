@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
@@ -20,10 +21,12 @@ public class ClaimService {
     private final PersonRepository people;
     private final RollupService rollup;
     private final SheetService sheets;
+    private final PeriodService periods;
     private final Audit audit;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RollupService rollup,
-            SheetService sheets, Audit audit) {
+            SheetService sheets, PeriodService periods, Audit audit) {
+        this.periods = periods;
         this.claims = claims;
         this.people = people;
         this.rollup = rollup;
@@ -45,6 +48,7 @@ public class ClaimService {
         LocalDate today = sheets.today(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
+        periods.requireOpen(sheetId, date == null ? today : date);
         RollupService.Snapshot before = rollup.capture(sheetId);
         Claim claim = claims.saveAndFlush(new Claim(sheetId, personId, amount, date == null ? today : date, note));
         auditClaim("CLAIM_ADDED", user, person, claim);
@@ -59,6 +63,8 @@ public class ClaimService {
         LocalDate today = sheets.today(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        periods.requireOpen(sheetId, claim.getDate());
+        periods.requireOpen(sheetId, date == null ? today : date);
         RollupService.Snapshot before = rollup.capture(sheetId);
         claim.update(amount, date == null ? today : date, note);
         claims.flush();
@@ -74,6 +80,7 @@ public class ClaimService {
     public Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        periods.requireOpen(sheetId, claim.getDate());
         RollupService.Snapshot before = rollup.capture(sheetId);
         claim.changeStatus(next);
         String by = user.trim();

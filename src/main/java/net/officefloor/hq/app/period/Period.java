@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Locale;
 
@@ -32,6 +33,14 @@ public class Period {
 
     @Column(name = "to_date", nullable = false)
     private LocalDate to;
+
+    /** Whether the period is closed: no claim dated inside it can change. */
+    @Column(nullable = false)
+    private boolean closed;
+
+    /** The due-total fixed when the period was closed; null while open. */
+    @Column(name = "closed_total")
+    private BigDecimal closedTotal;
 
     protected Period() {
     }
@@ -67,6 +76,23 @@ public class Period {
 
     public LocalDate getTo() {
         return to;
+    }
+
+    public boolean isClosed() {
+        return closed;
+    }
+
+    public BigDecimal getClosedTotal() {
+        return closedTotal;
+    }
+
+    /** Close the period, fixing its due-total; refused when already closed. */
+    public void close(BigDecimal total) {
+        if (closed) {
+            throw new PeriodClosedException("The period " + name + " is already closed");
+        }
+        closed = true;
+        closedTotal = total.setScale(2);
     }
 
     /** Whether the period's dates share any day with from..to (inclusive). */

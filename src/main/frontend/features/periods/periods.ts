@@ -4,7 +4,11 @@ import { getJson, postJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 
 /** A period: its name (unique on the sheet) and its from and to dates (YYYY-MM-DD), both inclusive. */
-export type Period = { id: number; name: string; from: string; to: string };
+export type Period = { id: number; name: string; from: string; to: string;
+  /** Whether the period is closed: no claim dated inside it can change. */
+  closed: boolean;
+  /** The due-total fixed when the period was closed (two decimals); null while open. */
+  closedTotal: string | null };
 /** A period as entered: a blank from-date is the sheet's today. */
 export type PeriodFields = { name: string; from: string; to: string };
 
@@ -24,6 +28,16 @@ export function useAddPeriod(sheet: string) {
   const client = useQueryClient();
   return useSubmitMutation({
     mutationFn: (f: PeriodFields) => postJson<Period>(periodsPath(sheet), { user, ...f }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['periods', sheet] }),
+  });
+}
+
+/** Close a period, fixing its due-total; the server refuses one already closed. */
+export function useClosePeriod(sheet: string, id: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: () => postJson<Period>(`${periodsPath(sheet)}/${id}/close`, { user }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['periods', sheet] }),
   });
 }
