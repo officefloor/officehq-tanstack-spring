@@ -185,7 +185,7 @@ public class RollupService {
                 || sheet.getLatePct().signum() == 0) {
             return zero;
         }
-        LocalDate dueBy = claim.getDate().plusDays(sheet.getTerms());
+        LocalDate dueBy = claim.getDueBy();
         if (!dueBy.isBefore(sheet.getToday())) {
             return zero;
         }

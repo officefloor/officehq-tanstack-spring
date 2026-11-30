@@ -2,7 +2,9 @@ package net.officefloor.hq.app.access;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
@@ -19,8 +21,11 @@ public class AccessService {
     private final SheetRepository sheets;
     private final Audit audit;
     private final RollupService rollup;
+    private final GradeTermsRepository gradeTerms;
 
-    public AccessService(RoleRepository roles, SheetRepository sheets, Audit audit, RollupService rollup) {
+    public AccessService(RoleRepository roles, SheetRepository sheets, Audit audit, RollupService rollup,
+            GradeTermsRepository gradeTerms) {
+        this.gradeTerms = gradeTerms;
         this.rollup = rollup;
         this.roles = roles;
         this.sheets = sheets;
@@ -81,11 +86,12 @@ public class AccessService {
     /** Save the settings given: the clerk limit when `setLimit` (null: no limit), then the floor when
      *  not null, then the terms when not null, then the late percent when not null, then the policy
      *  date when `setPolicyDate` (null: blank), then the period numbering from-date when
-     *  `setPeriodNumberingFrom` (null: blank). Each is recorded as saved. */
+     *  `setPeriodNumberingFrom` (null: blank), then each grade's own terms given, by grade (null:
+     *  cleared, the grade then uses the sheet's terms). Each is recorded as saved. */
     @Transactional
     public void saveSettings(String sheetId, String by, boolean setLimit, BigDecimal limit, BigDecimal floor,
             Integer terms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate,
-            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom) {
+            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, Map<String, Integer> termsByGrade) {
         sheet(sheetId);
         if (setLimit) {
             setClerkLimit(sheetId, by, limit);
@@ -105,6 +111,46 @@ public class AccessService {
         if (setPeriodNumberingFrom) {
             setPeriodNumberingFrom(sheetId, by, periodNumberingFrom);
         }
+        termsByGrade.forEach((grade, days) -> setGradeTerms(sheetId, by, grade, days));
+    }
+
+    /** Each grade's own terms on the sheet, by grade; a grade not here uses the sheet's terms. */
+    @Transactional(readOnly = true)
+    public Map<String, Integer> gradeTerms(String sheetId) {
+        Map<String, Integer> byGrade = new LinkedHashMap<>();
+        for (GradeTerms t : gradeTerms.findBySheetIdOrderByGradeAsc(sheetId)) {
+            byGrade.put(t.getGrade(), t.getTerms());
+        }
+        return byGrade;
+    }
+
+    /** Set a grade's own terms (null: clear them, the grade then uses the sheet's terms). Only claims
+     *  created from now on follow them: a claim's due-by is fixed when it is created. */
+    @Transactional
+    public void setGradeTerms(String sheetId, String by, String grade, Integer days) {
+        sheet(sheetId);
+        GradeTerms.Key key = new GradeTerms.Key(sheetId, grade);
+        if (days == null) {
+            gradeTerms.findById(key).ifPresent(gradeTerms::delete);
+        } else {
+            GradeTerms t = gradeTerms.findById(key).orElseGet(() -> new GradeTerms(sheetId, grade, days));
+            t.setTerms(days);
+            gradeTerms.save(t);
+        }
+        gradeTerms.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=terms-" + grade, "value=" + (days == null ? "" : days));
+    }
+
+    /** The terms in force for a grade: its own when set, else the sheet's; the sheet's for no grade. */
+    @Transactional(readOnly = true)
+    public int termsFor(String sheetId, String grade) {
+        if (grade != null) {
+            var own = gradeTerms.findById(new GradeTerms.Key(sheetId, grade));
+            if (own.isPresent()) {
+                return own.get().getTerms();
+            }
+        }
+        return terms(sheetId);
     }
 
     /** The sheet's period numbering from-date; null when blank (off). */
@@ -169,15 +215,14 @@ public class AccessService {
         return sheet(sheetId).getTerms();
     }
 
-    /** Change the sheet's terms; every claim's due-by (and so whether it is overdue) follows them. */
+    /** Change the sheet's terms; only claims created from now on (of a grade without its own terms)
+     *  follow them: a claim's due-by is fixed when it is created. */
     @Transactional
     public int setTerms(String sheetId, String by, int terms) {
         Sheet sheet = sheet(sheetId);
-        RollupService.Snapshot before = rollup.capture(sheetId);
         sheet.setTerms(terms);
         sheets.flush();
         audit.change("SETTING_CHANGED", sheetId, by, "key=terms", "value=" + terms);
-        rollup.record(sheetId, by, before);
         return terms;
     }
 

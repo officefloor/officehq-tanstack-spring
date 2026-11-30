@@ -63,10 +63,12 @@ public class ClaimService {
         periods.requireOpen(sheetId, date == null ? today : date);
         person.requireClaimable(date == null ? today : date);
         requireValidCorrection(sheetId, personId, amount, corrects);
+        LocalDate on = date == null ? today : date;
+        // due-by is fixed now: the terms of the person's grade in force on the claim's date
+        LocalDate dueBy = on.plusDays(access.termsFor(sheetId, person.gradeOn(on)));
         RollupService.Snapshot before = rollup.capture(sheetId);
         Claim claim = claims.saveAndFlush(
-                new Claim(sheetId, personId, amount, date == null ? today : date, note, corrects,
-                        claims.nextListOrder()));
+                new Claim(sheetId, personId, amount, on, note, corrects, claims.nextListOrder(), dueBy));
         auditClaim("CLAIM_ADDED", user, person, claim);
         rollup.record(sheetId, user, before);
         return claim;

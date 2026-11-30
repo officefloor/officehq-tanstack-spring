@@ -2,12 +2,16 @@ package net.officefloor.hq.app.access;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -39,7 +43,18 @@ public class AccessController {
             @Pattern(regexp = "\\s*\\d{1,5}\\s*") String terms,
             @Pattern(regexp = "\\s*\\d{1,5}(\\.\\d{1,2})?\\s*") String latePct,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String policyDate,
-            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String periodNumberingFrom) {
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String periodNumberingFrom,
+            Map<@Pattern(regexp = "[ABC]") String, @NotNull @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String> gradeTerms) {
+
+        /** Each grade's own terms entered, by grade; null for a grade whose terms were cleared (blank). */
+        Map<String, Integer> gradeTermsValue() {
+            Map<String, Integer> byGrade = new LinkedHashMap<>();
+            if (gradeTerms != null) {
+                new TreeMap<>(gradeTerms).forEach((grade, days) ->
+                        byGrade.put(grade, days.isBlank() ? null : Integer.valueOf(days.trim())));
+            }
+            return byGrade;
+        }
 
         /** The period numbering from-date entered; null when blank (off). */
         LocalDate periodNumberingFromValue() {
@@ -85,13 +100,15 @@ public class AccessController {
     /** The sheet's settings: the clerk limit with two decimals (null for no limit) and the floor with
      *  two decimals, the terms in days and the late percent with two decimals. */
     public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
-            String periodNumberingFrom) {
+            String periodNumberingFrom, Map<String, String> gradeTerms) {
         static SettingsView of(BigDecimal clerkLimit, BigDecimal floor, int terms, BigDecimal latePct,
-                LocalDate policyDate, LocalDate periodNumberingFrom) {
+                LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms) {
+            Map<String, String> byGrade = new LinkedHashMap<>();
+            gradeTerms.forEach((grade, days) -> byGrade.put(grade, Integer.toString(days)));
             return new SettingsView(clerkLimit == null ? null : clerkLimit.setScale(2).toPlainString(),
                     floor.setScale(2).toPlainString(), Integer.toString(terms), latePct.setScale(2).toPlainString(),
                     policyDate == null ? "" : policyDate.toString(),
-                    periodNumberingFrom == null ? "" : periodNumberingFrom.toString());
+                    periodNumberingFrom == null ? "" : periodNumberingFrom.toString(), byGrade);
         }
     }
 
@@ -115,7 +132,8 @@ public class AccessController {
     public SettingsView settings(@PathVariable String sheetId) {
         String id = sheetId.trim();
         return SettingsView.of(service.clerkLimit(id), service.floor(id), service.terms(id),
-                service.latePct(id), service.policyDate(id), service.periodNumberingFrom(id));
+                service.latePct(id), service.policyDate(id), service.periodNumberingFrom(id),
+                service.gradeTerms(id));
     }
 
     @PutMapping("/settings")
@@ -124,7 +142,8 @@ public class AccessController {
         service.saveSettings(id, request.user(), request.clerkLimit() != null, request.clerkLimitValue(),
                 request.floorValue(), request.termsValue(), request.latePctValue(),
                 request.policyDate() != null, request.policyDateValue(),
-                request.periodNumberingFrom() != null, request.periodNumberingFromValue());
+                request.periodNumberingFrom() != null, request.periodNumberingFromValue(),
+                request.gradeTermsValue());
         return settings(id);
     }
 }

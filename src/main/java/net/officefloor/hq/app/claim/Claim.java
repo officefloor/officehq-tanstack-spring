@@ -69,12 +69,18 @@ public class Claim {
     @Column(name = "list_order", nullable = false)
     private Long listOrder;
 
+    /** The date the claim is due by: fixed when it is created (its date plus the terms of its person's
+     *  grade in force on that date); it does not follow later changes to the terms or the claim's date. */
+    @Column(name = "due_by", nullable = false)
+    private LocalDate dueBy;
+
     protected Claim() {
     }
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String corrects,
-            Long listOrder) {
+            Long listOrder, LocalDate dueBy) {
         this.sheetId = sheetId;
+        this.dueBy = dueBy;
         this.listOrder = listOrder;
         this.personId = personId;
         update(amount, date, note, corrects);
@@ -114,6 +120,10 @@ public class Claim {
 
     public LocalDate getDate() {
         return date;
+    }
+
+    public LocalDate getDueBy() {
+        return dueBy;
     }
 
     public String getNote() {

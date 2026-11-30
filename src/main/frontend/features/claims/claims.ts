@@ -26,7 +26,10 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The number of the SETTLED claim of the same person this correction corrects; null when not a correction. */
   corrects: string | null;
   /** The date the claim's live figures round by: its own, or for a correction the date of the claim it corrects. */
-  roundsBy: string };
+  roundsBy: string;
+  /** The date the claim is due by (YYYY-MM-DD): fixed when it was created, from the terms of its
+   *  person's grade in force on its date; it does not follow later changes to the terms or its date. */
+  dueBy: string };
 export type ClaimFields = { amount: string; date: string; note: string; corrects?: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */
@@ -165,11 +168,9 @@ export function figure(c: Claim, rates: Rate[] | undefined, grades: GradeSpan[] 
   return d === undefined ? NA : fromHundredths(d);
 }
 
-/** A claim's due-by (YYYY-MM-DD): its date plus the sheet's terms in days; '' while the terms are not known. */
+/** A claim's due-by (YYYY-MM-DD), fixed when it was created; '' while the terms are not known. */
 export function dueBy(c: Claim, terms: string | undefined): string {
-  if (terms === undefined) return '';
-  const [y, m, d] = c.date.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d + Number(terms))).toISOString().slice(0, 10);
+  return terms === undefined ? '' : c.dueBy ?? '';
 }
 
 /** Whether a claim is overdue: it is OPEN or PENDING and its due-by is before the sheet's today. */

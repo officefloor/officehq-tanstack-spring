@@ -20,9 +20,16 @@ export type Settings = { clerkLimit: string | null; floor: string;
   policyDate: string;
   /** The period numbering from-date ('' when blank: off). While set and the sheet's today is on or
    *  after it, a claim opened is numbered within its period. */
-  periodNumberingFrom: string };
-/** The settings to save: a setting left out is left as it is. */
-export type SettingsFields = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string };
+  periodNumberingFrom: string;
+  /** Each grade's own terms in days, by grade; a grade not here uses the sheet's terms. */
+  gradeTerms: Record<string, string> };
+/** The settings to save: a setting left out is left as it is. A grade's terms given blank are
+ *  cleared (the grade then uses the sheet's terms). */
+export type SettingsFields = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string;
+  gradeTerms?: Record<string, string> };
+
+/** A grade's own terms as entered: a whole number of days, 0 or more, or blank for the sheet's terms. */
+export const GRADE_TERMS = /^(\d{1,5})?$/;
 
 /** A period numbering from-date as entered: a date (YYYY-MM-DD), or blank for off. */
 export const PERIOD_NUMBERING_FROM = /^(\d{4}-\d{2}-\d{2})?$/;

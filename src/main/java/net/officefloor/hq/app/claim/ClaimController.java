@@ -74,7 +74,7 @@ public class ClaimController {
      *  figures round by (its own, or for a correction the date of the claim it corrects). */
     public record ClaimView(Long id, Long personId, String amount, String date, String note, String status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
-            String roundsBy) {
+            String roundsBy, String dueBy) {
         public static ClaimView of(Claim claim) {
             return of(claim, List.of());
         }
@@ -87,7 +87,8 @@ public class ClaimController {
                     claim.getSettledDue() == null ? null : claim.getSettledDue().setScale(2).toPlainString(),
                     claim.getOpenedBy(), claim.isStated(),
                     claim.getStatedDue() == null ? null : claim.getStatedDue().setScale(2).toPlainString(),
-                    claim.getCorrects(), RollupService.roundingDate(claim, others).toString());
+                    claim.getCorrects(), RollupService.roundingDate(claim, others).toString(),
+                    claim.getDueBy().toString());
         }
     }
 

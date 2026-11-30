@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { FLOOR, LATE_PCT, LIMIT, PERIOD_NUMBERING_FROM, POLICY_DATE, ROLES, TERMS, type SettingsFields, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+import { GRADES } from '../people/people';
+import { FLOOR, GRADE_TERMS, LATE_PCT, LIMIT, PERIOD_NUMBERING_FROM, POLICY_DATE, ROLES, TERMS, type SettingsFields, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
 
 /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
 function Roles({ sheet }: { sheet: string }) {
@@ -83,6 +84,16 @@ function Settings({ sheet }: { sheet: string }) {
   const [latePct, setLatePct] = useState<string | null>(null);
   const [policyDate, setPolicyDate] = useState<string | null>(null);
   const [numberingFrom, setNumberingFrom] = useState<string | null>(null);
+  // each grade's own terms as typed (a grade not here: not typed into since the last save)
+  const [gradeTerms, setGradeTerms] = useState<Record<string, string>>({});
+  const setGrade = (grade: string) => (f: string | ((v: string | null) => string | null)) =>
+    setGradeTerms((all) => {
+      const next = typeof f === 'function' ? f(all[grade] ?? null) : f;
+      const copy = { ...all };
+      if (next === null) delete copy[grade];
+      else copy[grade] = next;
+      return copy;
+    });
   const [invalid, setInvalid] = useState<string | null>(null);
   const typed = (set: (v: string) => void) => (e: { currentTarget: HTMLInputElement }) => {
     set(e.currentTarget.value);
@@ -152,6 +163,14 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.periodNumberingFrom = value;
           }
+          for (const [grade, typedTerms] of Object.entries(gradeTerms)) {
+            const value = typedTerms.trim();
+            if (!GRADE_TERMS.test(value)) {
+              setInvalid(`Terms for grade ${grade} are a whole number of days, 0 or more, or blank for the sheet's terms.`);
+              return;
+            }
+            fields.gradeTerms = { ...fields.gradeTerms, [grade]: value };
+          }
           save.mutate(fields, {
             // clear only what still holds the value saved: a field changed meanwhile keeps its new value
             onSuccess: () => {
@@ -162,6 +181,9 @@ function Settings({ sheet }: { sheet: string }) {
               setLatePct(saved(fields.latePct));
               setPolicyDate(saved(fields.policyDate));
               setNumberingFrom(saved(fields.periodNumberingFrom));
+              for (const grade of Object.keys(fields.gradeTerms ?? {})) {
+                setGrade(grade)(saved(fields.gradeTerms![grade]));
+              }
             },
           });
         }}
@@ -209,6 +231,24 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         In force <span data-testid="setting-terms-current">{settings.data?.terms ?? ''}</span>{' '}
+        {GRADES.map((grade) => (
+          <span key={grade}>
+            <label>
+              Terms for grade {grade} (days){' '}
+              <input
+                data-testid={`setting-terms-${grade}`}
+                placeholder={`${settings.data?.terms ?? ''} (blank: sheet's terms)`}
+                size={5}
+                value={gradeTerms[grade] ?? settings.data?.gradeTerms?.[grade] ?? ''}
+                onInput={typed(setGrade(grade))}
+                onChange={typed(setGrade(grade))}
+                // entered once focused: filling it with the value it already shows (even blank) still sets it
+                onFocus={entered(setGrade(grade))}
+              />
+            </label>{' '}
+            In force <span data-testid={`setting-terms-${grade}-current`}>{settings.data?.gradeTerms?.[grade] ?? ''}</span>{' '}
+          </span>
+        ))}
         <label>
           Late percent{' '}
           <input
