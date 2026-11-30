@@ -279,6 +279,14 @@ public class Claim {
         this.statedDue = due;
     }
 
+    /** Move the claim, whatever its status, to the person another was merged into, at a place in the
+     *  list: it keeps its number, date and status, and is released from any statement that bound it. */
+    public void mergeInto(Long personId, Long listOrder) {
+        this.personId = personId;
+        this.listOrder = listOrder;
+        unbind();
+    }
+
     /** Release the claim from a statement: its figure is live again. */
     public void unbind() {
         this.stated = false;

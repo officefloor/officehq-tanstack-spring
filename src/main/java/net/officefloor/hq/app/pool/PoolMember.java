@@ -47,6 +47,16 @@ public class PoolMember {
         return personId;
     }
 
+    /** Hand the place in the pool to another person (one merged into them). */
+    public void moveTo(Long personId) {
+        this.personId = personId;
+    }
+
+    /** Add another share to this member's (the share of one merged into them). */
+    public void addShare(BigDecimal more) {
+        this.share = this.share.add(more);
+    }
+
     public BigDecimal getShare() {
         return share;
     }

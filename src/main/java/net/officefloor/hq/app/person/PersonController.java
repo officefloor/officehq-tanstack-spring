@@ -118,6 +118,10 @@ public class PersonController {
     public record AliasRequest(@NotBlank @Size(max = 200) String user, @NotNull @Size(max = 200) String alias) {
     }
 
+    /** A merge: the id of the other person on the sheet the person is merged into. */
+    public record MergeRequest(@NotBlank @Size(max = 200) String user, @NotNull Long intoId) {
+    }
+
     /** A patron to add: the id of another person on the sheet. */
     public record PatronRequest(@NotBlank @Size(max = 200) String user, @NotNull Long patronId) {
     }
@@ -160,8 +164,11 @@ public class PersonController {
     private final PersonService service;
     private final PersonBulkService bulk;
     private final SheetService sheets;
+    private final PersonMergeService merges;
 
-    public PersonController(PersonService service, PersonBulkService bulk, SheetService sheets) {
+    public PersonController(PersonService service, PersonBulkService bulk, SheetService sheets,
+            PersonMergeService merges) {
+        this.merges = merges;
         this.service = service;
         this.bulk = bulk;
         this.sheets = sheets;
@@ -221,6 +228,13 @@ public class PersonController {
     public PersonView addAlias(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody AliasRequest request) {
         return view(sheetId, service.addAlias(sheetId.trim(), request.user(), id, request.alias()));
+    }
+
+    /** Merge the person into another; returns the person merged into. */
+    @PostMapping("/{id}/merge")
+    public PersonView merge(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody MergeRequest request) {
+        return view(sheetId, merges.merge(sheetId.trim(), request.user(), id, request.intoId()));
     }
 
     @PostMapping("/{id}/watch")

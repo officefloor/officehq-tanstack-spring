@@ -200,6 +200,11 @@ public class Person {
         aliases.add(new PersonAlias(alias));
     }
 
+    /** The aliases as entered, in the order they were added. */
+    public List<String> getAliasesAsAdded() {
+        return aliases.stream().map(PersonAlias::getAlias).toList();
+    }
+
     public void retire(LocalDate from) {
         this.retiredFrom = from;
     }

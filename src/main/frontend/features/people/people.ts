@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, postJson, putJson } from '../../api/http';
 import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
-import { useCurrentUser } from '../session/session';
+import { sheetData, useCurrentUser } from '../session/session';
 
 export const GRADES = ['A', 'B', 'C'] as const;
 
@@ -131,6 +131,17 @@ export function useAddAlias(sheet: string, personId: number) {
   return useSubmitMutation({
     mutationFn: (alias: string) => postJson<Person>(`${peoplePath(sheet)}/${personId}/aliases`, { user, alias }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['people', sheet] }),
+  });
+}
+
+/** Merge the person into another (by id): a steward's action. The merged person leaves the sheet,
+ *  their claims, pool places and patrons going to the other, so everything the sheet shows is re-read. */
+export function useMergePerson(sheet: string, personId: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (intoId: number) => postJson<Person>(`${peoplePath(sheet)}/${personId}/merge`, { user, intoId }),
+    onSuccess: () => client.invalidateQueries({ predicate: (q) => sheetData(q.queryKey, sheet) }),
   });
 }
 

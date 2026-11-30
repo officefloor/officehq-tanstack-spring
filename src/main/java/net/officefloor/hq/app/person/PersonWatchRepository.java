@@ -12,5 +12,7 @@ public interface PersonWatchRepository extends JpaRepository<PersonWatch, Long> 
     /** The person's watchers, in the order they started watching. */
     List<PersonWatch> findByPersonIdOrderByIdAsc(Long personId);
 
+    List<PersonWatch> findByPersonId(Long personId);
+
     Optional<PersonWatch> findByPersonIdAndUser(Long personId, String user);
 }
