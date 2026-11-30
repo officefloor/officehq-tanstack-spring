@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Set;
+import net.officefloor.hq.app.access.Delegations;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -23,10 +25,15 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class Audit {
 
-    private final Path file;
+    /** The lines that only report figures (or notify) after a change: never marked for=. */
+    private static final Set<String> REPORTS = Set.of("ROLLUP", "TOTALS", "ALERT", "NOTIFY");
 
-    public Audit(@Value("${app.audit.file:.run/audit.log}") String path) {
+    private final Path file;
+    private final Delegations delegations;
+
+    public Audit(@Value("${app.audit.file:.run/audit.log}") String path, Delegations delegations) {
         this.file = Path.of(path);
+        this.delegations = delegations;
     }
 
     /** Append one audit record. Tests assert the exact line(s) in the file. */
@@ -46,7 +53,9 @@ public class Audit {
     /**
      * Record a sheet change: the event, then sheet=&lt;id&gt; and by=&lt;user&gt;, then the fields (each
      * already "key=value"), separated by single spaces. Within a transaction the line is written only
-     * once it commits, so a change that is refused or rolled back writes nothing.
+     * once it commits, so a change that is refused or rolled back writes nothing. A change made by a
+     * user acting as a steward by delegation (the sheet's today in its range) ends with
+     * for=&lt;the steward who delegated&gt;; a line that only reports figures does not.
      */
     public void change(String event, String sheetId, String user, String... fields) {
         StringBuilder line = new StringBuilder(event)
@@ -54,6 +63,12 @@ public class Audit {
                 .append(" by=").append(user.trim());
         for (String field : fields) {
             line.append(' ').append(field);
+        }
+        if (!REPORTS.contains(event)) {
+            String steward = delegations.actingFor(sheetId, user);
+            if (steward != null) {
+                line.append(" for=").append(steward);
+            }
         }
         String entry = line.toString();
         if (TransactionSynchronizationManager.isSynchronizationActive()) {

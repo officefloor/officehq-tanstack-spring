@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { GRADES } from '../people/people';
-import { CAP, FROM_DATE, FLOOR, GRACE_DAYS, GRADE_TERMS, LATE_PCT, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+import { CAP, FROM_DATE, FLOOR, GRACE_DAYS, GRADE_TERMS, LATE_PCT, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, DELEGATE_DATE, useDelegate, useDelegations, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
 
 /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
 function Roles({ sheet }: { sheet: string }) {
@@ -68,6 +68,82 @@ function Roles({ sheet }: { sheet: string }) {
           ))}
         </tbody>
       </table>
+    </section>
+  );
+}
+
+/** The form a steward delegates the steward role with, and every delegation made. */
+function Delegations({ sheet }: { sheet: string }) {
+  const delegations = useDelegations(sheet);
+  const save = useDelegate(sheet);
+  const [name, setName] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [invalid, setInvalid] = useState<string | null>(null);
+  const changed = () => {
+    setInvalid(null);
+    save.reset();
+  };
+  return (
+    <section data-testid="delegations">
+      <h2>Delegations</h2>
+      <form
+        data-testid="delegate-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          changed();
+          const n = name.trim();
+          const f = from.trim();
+          const t = to.trim();
+          if (n === '') {
+            setInvalid('Give the user to delegate the steward role to.');
+            return;
+          }
+          if ((f !== '' && !DELEGATE_DATE.test(f)) || !DELEGATE_DATE.test(t)) {
+            setInvalid('A from-date and a to-date are dates (YYYY-MM-DD); a blank from-date is the sheet\'s today.');
+            return;
+          }
+          if (f !== '' && t < f) {
+            setInvalid('The to-date is before the from-date.');
+            return;
+          }
+          save.mutate({ name: n, from: f, to: t });
+        }}
+      >
+        <label>
+          User{' '}
+          <input data-testid="delegate-user" value={name} onChange={(e) => { setName(e.target.value); changed(); }} />
+        </label>{' '}
+        <label>
+          From{' '}
+          <input data-testid="delegate-from" placeholder="YYYY-MM-DD (blank: today)" size={12} value={from}
+            onChange={(e) => { setFrom(e.target.value); changed(); }} />
+        </label>{' '}
+        <label>
+          To{' '}
+          <input data-testid="delegate-to" placeholder="YYYY-MM-DD" size={12} value={to}
+            onChange={(e) => { setTo(e.target.value); changed(); }} />
+        </label>{' '}
+        <button type="submit" data-testid="delegate-submit" disabled={save.isPending}>
+          Delegate steward
+        </button>
+        {(invalid !== null || save.isError) && (
+          <p data-testid="delegate-error">
+            {invalid ?? 'Could not delegate: only a steward may delegate, to a to-date on or after the from-date.'}
+          </p>
+        )}
+      </form>
+      {delegations.isError && <p data-testid="delegations-error">Could not load the delegations.</p>}
+      <ul data-testid="delegations-list">
+        {(delegations.data ?? []).map((d) => (
+          <li key={d.id} data-testid="delegate-line">
+            <span data-testid="delegate-line-steward">{d.steward}</span> delegates to{' '}
+            <span data-testid="delegate-line-user">{d.user}</span> from{' '}
+            <span data-testid="delegate-line-from">{d.from}</span> to{' '}
+            <span data-testid="delegate-line-to">{d.to}</span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -474,4 +550,5 @@ function Settings({ sheet }: { sheet: string }) {
 export const contributions = [
   SheetBody.fill({ order: 3, Component: Roles }),
   SheetBody.fill({ order: 4, Component: Settings }),
+  SheetBody.fill({ order: 4.5, Component: Delegations }),
 ];

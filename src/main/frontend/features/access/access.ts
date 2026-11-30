@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
-import { getJson, putJson } from '../../api/http';
+import { getJson, postJson, putJson } from '../../api/http';
 import { sheetData, useCurrentUser } from '../session/session';
 
 /** A user's role on a sheet: a clerk (the default for any name) settles a claim only when its due
@@ -131,5 +131,31 @@ export function useSaveSettings(sheet: string) {
       // a dated setting moves the figures of the claims dated on or after it: re-read the sheet's data
       return client.invalidateQueries({ predicate: (q) => sheetData(q.queryKey, sheet) });
     },
+  });
+}
+
+/** A steward's delegation of the steward role to a user, from a date to a date, inclusive. */
+export type Delegation = { id: number; user: string; steward: string; from: string; to: string };
+
+/** A delegation date as entered: a date (YYYY-MM-DD); a blank from-date is the sheet's today. */
+export const DELEGATE_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The sheet's delegations of the steward role, in the order they were made. */
+export function useDelegations(sheet: string) {
+  return useQuery({
+    queryKey: ['delegations', sheet],
+    queryFn: () => getJson<Delegation[]>(`${sheetPath(sheet)}/delegations`),
+  });
+}
+
+/** Delegate the steward role to a user; refused for anyone but a steward. */
+export function useDelegate(sheet: string) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (d: { name: string; from: string; to: string }) =>
+      postJson<Delegation>(`${sheetPath(sheet)}/delegations`, { user, ...d }),
+    // the delegate may now act as a steward: re-read everything kept under the sheet
+    onSuccess: () => client.invalidateQueries({ predicate: (q) => sheetData(q.queryKey, sheet) }),
   });
 }

@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -26,6 +27,36 @@ public class AccessController {
     /** A role assigned to a user name: clerk or steward. */
     public record RoleRequest(@NotBlank @Size(max = 200) String user, @NotBlank @Size(max = 200) String name,
             @NotBlank @Size(max = 20) String role) {
+    }
+
+    /** A delegation of the steward role, as entered: dates YYYY-MM-DD; a blank from-date is the
+     *  sheet's today. */
+    public record DelegateRequest(@NotBlank @Size(max = 200) String user, @NotBlank @Size(max = 200) String name,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String from,
+            @NotBlank @Pattern(regexp = "\\s*\\d{4}-\\d{2}-\\d{2}\\s*") String to) {
+
+        LocalDate fromValue() {
+            return from == null || from.isBlank() ? null : date(from);
+        }
+
+        LocalDate toValue() {
+            return date(to);
+        }
+
+        private static LocalDate date(String value) {
+            try {
+                return LocalDate.parse(value.trim());
+            } catch (DateTimeParseException e) {
+                throw new InvalidDelegationException("Not a date: " + value);
+            }
+        }
+    }
+
+    public record DelegationView(long id, String user, String steward, String from, String to) {
+        static DelegationView of(Delegation d) {
+            return new DelegationView(d.getId(), d.getUser(), d.getSteward(), d.getFrom().toString(),
+                    d.getTo().toString());
+        }
     }
 
     public record RoleView(String user, String role) {
@@ -183,6 +214,17 @@ public class AccessController {
     @PutMapping("/roles")
     public RoleView setRole(@PathVariable String sheetId, @Valid @RequestBody RoleRequest request) {
         return RoleView.of(service.setRole(sheetId.trim(), request.user(), request.name(), request.role()));
+    }
+
+    @GetMapping("/delegations")
+    public List<DelegationView> delegations(@PathVariable String sheetId) {
+        return service.delegations(sheetId.trim()).stream().map(DelegationView::of).toList();
+    }
+
+    @PostMapping("/delegations")
+    public DelegationView delegate(@PathVariable String sheetId, @Valid @RequestBody DelegateRequest request) {
+        return DelegationView.of(service.delegate(sheetId.trim(), request.user(), request.name(),
+                request.fromValue(), request.toValue()));
     }
 
     @GetMapping("/settings")
