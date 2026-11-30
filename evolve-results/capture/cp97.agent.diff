@@ -1,0 +1,71 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index defccee6..94c187ce 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -111,6 +111,24 @@ export function tagDue(tag: string, claims: Claim[], people: Person[], rates: Ra
+   return fromHundredths(sum);
+ }
+ 
++/** Every calendar month (yyyy-mm) any of the sheet's claims is dated in, earliest first. */
++export function claimMonths(claims: Claim[]): string[] {
++  return [...new Set(claims.map((c) => c.date.slice(0, 7)))].sort();
++}
++
++/** A calendar month's due-total (yyyy-mm): the due of the counting claims dated in it, added up per person as their
++ *  due-total adds it (not held to the cap) and then over everyone (not trimmed; an n/a figure adds nothing). */
++export function monthDue(month: string, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
++  late: Late): string {
++  const inMonth = live(claims, people, late.today).filter((c) => c.date.slice(0, 7) === month);
++  let sum = 0n;
++  for (const p of people) {
++    sum += personDue(inMonth.filter((c) => c.personId === p.id), rateOf(rates, p.grade, late.today), rates, p.grades,
++      floor, late) ?? 0n;
++  }
++  return fromHundredths(sum);
++}
++
+ /** The sheet's claims, newest first. */
+ export function useClaims(sheet: string) {
+   return useQuery({
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 6f6b72e8..c8e1f631 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -1,5 +1,5 @@
+ import { SheetBody } from '../../slots/defs/sheetBody';
+-import { type ClaimStatus, isActive, personDueOf, tagDue, useClaims, useTags } from '../claims/claims';
++import { type ClaimStatus, claimMonths, isActive, monthDue, personDueOf, tagDue, useClaims, useTags } from '../claims/claims';
+ import { GRADES, usePeople } from '../people/people';
+ import { useSettings } from '../access/access';
+ import { useSheetToday } from '../session/session';
+@@ -13,7 +13,7 @@ const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
+ /** The sheet's summary, worked out from the same figures the lists show: per grade, the people on it
+  *  today (retired people excluded), their due-totals added up (an n/a due-total adds nothing) and how many of them are active; per
+  *  period, its due-total; per tag ever used on the sheet, its due-total; per status, how many claims are in it; per void reason on the list,
+- *  how many VOID claims were voided with it. */
++ *  how many VOID claims were voided with it; per calendar month any claim is dated in, its due-total. */
+ function Summary({ sheet }: { sheet: string }) {
+   const claims = useClaims(sheet);
+   const people = usePeople(sheet);
+@@ -83,6 +83,21 @@ function Summary({ sheet }: { sheet: string }) {
+           ))}
+         </tbody>
+       </table>
++      <table data-testid="summary-months">
++        <tbody>
++          {claimMonths(claims.data ?? []).map((m) => (
++            <tr key={m}>
++              <td>Month {m}</td>
++              <td>
++                Due{' '}
++                <span data-testid={`month-${m}-due-total`}>
++                  {loaded ? monthDue(m, claims.data!, people.data!, rates.data, settings.data!.floor, late!) : ''}
++                </span>
++              </td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
+       <table data-testid="summary-statuses">
+         <tbody>
+           {STATUSES.map((s) => (
