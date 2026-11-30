@@ -1,0 +1,329 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index b7f7ea4b..2ea59ae2 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -163,6 +163,7 @@ function Settings({ sheet }: { sheet: string }) {
+   const [latePct, setLatePct] = useState<string | null>(null);
+   const [policyDate, setPolicyDate] = useState<string | null>(null);
+   const [numberingFrom, setNumberingFrom] = useState<string | null>(null);
++  const [entryDate, setEntryDate] = useState<string | null>(null);
+   const [graceDays, setGraceDays] = useState<string | null>(null);
+   // each grade's own terms as typed (a grade not here: not typed into since the last save)
+   const [gradeTerms, setGradeTerms] = useState<Record<string, string>>({});
+@@ -296,6 +297,14 @@ function Settings({ sheet }: { sheet: string }) {
+             }
+             fields.periodNumberingFrom = value;
+           }
++          if (entryDate !== null) {
++            const value = entryDate.trim();
++            if (!PERIOD_NUMBERING_FROM.test(value)) {
++              setInvalid('An entry date is a date (YYYY-MM-DD), or blank for off.');
++              return;
++            }
++            fields.entryDate = value;
++          }
+           if (graceDays !== null) {
+             const value = graceDays.trim();
+             if (!GRACE_DAYS.test(value)) {
+@@ -350,6 +359,7 @@ function Settings({ sheet }: { sheet: string }) {
+               setLatePct(saved(fields.latePct));
+               setPolicyDate(saved(fields.policyDate));
+               setNumberingFrom(saved(fields.periodNumberingFrom));
++              setEntryDate(saved(fields.entryDate));
+               setGraceDays(saved(fields.graceDays));
+               setFroms((all) => {
+                 const copy = { ...all };
+@@ -521,6 +531,20 @@ function Settings({ sheet }: { sheet: string }) {
+           />
+         </label>{' '}
+         In force <span data-testid="setting-period-numbering-from-current">{settings.data?.periodNumberingFrom ?? ''}</span>{' '}
++        <label>
++          Entry date{' '}
++          <input
++            data-testid="setting-entry-date"
++            placeholder="YYYY-MM-DD (blank: off)"
++            size={12}
++            value={entryDate ?? settings.data?.entryDate ?? ''}
++            onInput={typed(setEntryDate)}
++            onChange={typed(setEntryDate)}
++            // entered once focused: filling it with the value it already shows (even blank) still sets it
++            onFocus={entered(setEntryDate)}
++          />
++        </label>{' '}
++        In force <span data-testid="setting-entry-date-current">{settings.data?.entryDate ?? ''}</span>{' '}
+         <label>
+           Grace days{' '}
+           <input
+diff --git a/src/main/frontend/features/access/access.ts b/src/main/frontend/features/access/access.ts
+index 959369ac..c63bd844 100644
+--- a/src/main/frontend/features/access/access.ts
++++ b/src/main/frontend/features/access/access.ts
+@@ -30,6 +30,9 @@ export type Settings = { clerkLimit: string | null; floor: string;
+   /** The period numbering from-date ('' when blank: off). While set and the sheet's today is on or
+    *  after it, a claim opened is numbered within its period. */
+   periodNumberingFrom: string;
++  /** The entry date ('' when blank: off). While set, it is the default date of a new claim in place
++   *  of the sheet's today. Not dated. */
++  entryDate: string;
+   /** The grace days ('' when blank: off): when the sheet's today is changed, an open period whose
+    *  to-date plus these days is before the new today is closed. Not dated. */
+   graceDays: string;
+@@ -40,7 +43,7 @@ export type Settings = { clerkLimit: string | null; floor: string;
+   permissions: Record<string, string> };
+ /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
+  *  cleared (the grade then uses the sheet's terms). */
+-export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; graceDays?: string;
++export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string;
+   gradeTerms?: Record<string, string>;
+   /** Permission matrix entries to save, by action (blank: the standing rule). */
+   permissions?: Record<string, string>;
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index d226a665..d0f6aa6c 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -75,6 +75,7 @@ public class AccessController {
+             @Pattern(regexp = "\\s*\\d{1,5}(\\.\\d{1,2})?\\s*") String latePct,
+             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String policyDate,
+             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String periodNumberingFrom,
++            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String entryDate,
+             Map<@Pattern(regexp = "[ABC]") String, @NotNull @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String> gradeTerms,
+             @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String cap,
+             @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String proofThreshold,
+@@ -156,6 +157,18 @@ public class AccessController {
+             }
+         }
+ 
++        /** The entry date entered; null when blank (off). */
++        LocalDate entryDateValue() {
++            if (entryDate == null || entryDate.isBlank()) {
++                return null;
++            }
++            try {
++                return LocalDate.parse(entryDate.trim());
++            } catch (DateTimeParseException e) {
++                throw new InvalidPolicyDateException(entryDate);
++            }
++        }
++
+         /** The policy date entered; null when blank. */
+         LocalDate policyDateValue() {
+             if (policyDate == null || policyDate.isBlank()) {
+@@ -189,11 +202,11 @@ public class AccessController {
+      *  two decimals, the terms in days and the late percent with two decimals. */
+     public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
+             String periodNumberingFrom, Map<String, String> gradeTerms, String cap, String proofThreshold,
+-            String graceDays, Map<String, String> permissions, String noteThreshold) {
++            String graceDays, Map<String, String> permissions, String noteThreshold, String entryDate) {
+         static SettingsView of(BigDecimal clerkLimit, BigDecimal floor, int terms, BigDecimal latePct,
+                 LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, BigDecimal cap,
+                 BigDecimal proofThreshold, Integer graceDays, Map<Action, String> matrix,
+-                BigDecimal noteThreshold) {
++                BigDecimal noteThreshold, LocalDate entryDate) {
+             Map<String, String> perms = new LinkedHashMap<>();
+             matrix.forEach((action, roles) -> perms.put(action.key(), roles));
+             Map<String, String> byGrade = new LinkedHashMap<>();
+@@ -205,7 +218,8 @@ public class AccessController {
+                     cap == null ? "" : cap.setScale(2).toPlainString(),
+                     proofThreshold == null ? "" : proofThreshold.setScale(2).toPlainString(),
+                     graceDays == null ? "" : graceDays.toString(), perms,
+-                    noteThreshold == null ? "" : noteThreshold.setScale(2).toPlainString());
++                    noteThreshold == null ? "" : noteThreshold.setScale(2).toPlainString(),
++                    entryDate == null ? "" : entryDate.toString());
+         }
+     }
+ 
+@@ -242,7 +256,8 @@ public class AccessController {
+         return SettingsView.of(service.clerkLimit(id), service.floor(id), service.terms(id),
+                 service.latePct(id), service.policyDate(id), service.periodNumberingFrom(id),
+                 service.gradeTerms(id), service.cap(id), service.proofThreshold(id),
+-                service.graceDays(id), service.permissions(id), service.noteThreshold(id));
++                service.graceDays(id), service.permissions(id), service.noteThreshold(id),
++                service.entryDate(id));
+     }
+ 
+     @PutMapping("/settings")
+@@ -252,6 +267,7 @@ public class AccessController {
+                 request.floorValue(), request.termsValue(), request.latePctValue(),
+                 request.policyDate() != null, request.policyDateValue(),
+                 request.periodNumberingFrom() != null, request.periodNumberingFromValue(),
++                request.entryDate() != null, request.entryDateValue(),
+                 request.gradeTermsValue(), request.cap() != null, request.capValue(),
+                 request.proofThreshold() != null, request.proofThresholdValue(),
+                 request.graceDays() != null, request.graceDaysValue(),
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index e7be1045..2ea6c12f 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -155,7 +155,8 @@ public class AccessService {
+     @Transactional
+     public void saveSettings(String sheetId, String by, boolean setLimit, BigDecimal limit, BigDecimal floor,
+             Integer terms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate,
+-            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, Map<String, Integer> termsByGrade,
++            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, boolean setEntryDate,
++            LocalDate entryDate, Map<String, Integer> termsByGrade,
+             boolean setCap, BigDecimal cap, boolean setProofThreshold, BigDecimal proofThreshold,
+             boolean setGraceDays, Integer graceDays, boolean setNoteThreshold, BigDecimal noteThreshold,
+             Map<String, LocalDate> from, Map<Action, String> perms) {
+@@ -181,6 +182,9 @@ public class AccessService {
+         if (setPeriodNumberingFrom) {
+             setPeriodNumberingFrom(sheetId, by, periodNumberingFrom);
+         }
++        if (setEntryDate) {
++            setEntryDate(sheetId, by, entryDate);
++        }
+         termsByGrade.forEach((grade, days) ->
+                 setGradeTerms(sheetId, by, grade, days, from.get(DatedSettings.gradeTerms(grade))));
+         if (setCap) {
+@@ -391,6 +395,24 @@ public class AccessService {
+         return from;
+     }
+ 
++    /** The sheet's entry date; null when blank (off). */
++    @Transactional(readOnly = true)
++    public LocalDate entryDate(String sheetId) {
++        return sheet(sheetId).getEntryDate();
++    }
++
++    /** Change the sheet's entry date (null: blank, off): while set, the default date of a new claim. */
++    @Transactional
++    public LocalDate setEntryDate(String sheetId, String by, LocalDate date) {
++        viewers.requireEditor(sheetId, by);
++        Sheet sheet = sheet(sheetId);
++        sheet.setEntryDate(date);
++        sheets.flush();
++        audit.change("SETTING_CHANGED", sheetId, by, "key=entry-date",
++                "value=" + (date == null ? "" : date.toString()));
++        return date;
++    }
++
+     /** The sheet's policy date as set; null when blank (the sheet's today is then in force). */
+     @Transactional(readOnly = true)
+     public LocalDate policyDate(String sheetId) {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index df022538..61934680 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -74,17 +74,17 @@ public class ClaimService {
+         return add(sheetId, user, personId, amount, date, note, null);
+     }
+ 
+-    /** Add a claim for the person; a missing date takes the sheet's today. A negative amount is a
++    /** Add a claim for the person; a missing date takes the sheet's entry date while set, else its today. A negative amount is a
+      *  correction and must name, by number, a SETTLED claim of the same person. */
+     @Transactional
+     public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date,
+             String note, String corrects) {
+         viewers.requireEditor(sheetId, user);
+-        LocalDate today = sheets.today(sheetId);
++        LocalDate defaultDate = sheets.claimDefaultDate(sheetId);
+         Person person = people.findByIdAndSheetId(personId, sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
+         requireAddable(sheetId, person, amount, date, corrects);
+-        LocalDate on = date == null ? today : date;
++        LocalDate on = date == null ? defaultDate : date;
+         // due-by is fixed now: the person's own terms, else those of their grade in force on the claim's date
+         LocalDate dueBy = on.plusDays(person.getTerms() != null ? person.getTerms()
+                 : access.termsFor(sheetId, person.gradeOn(on), on));
+@@ -110,7 +110,7 @@ public class ClaimService {
+     @Transactional(readOnly = true)
+     public void requireAddable(String sheetId, Person person, BigDecimal amount, LocalDate date,
+             String corrects) {
+-        LocalDate on = date == null ? sheets.today(sheetId) : date;
++        LocalDate on = date == null ? sheets.claimDefaultDate(sheetId) : date;
+         periods.requireOpen(sheetId, on);
+         person.requireClaimable(on);
+         requireValidCorrection(sheetId, person.getId(), amount, corrects);
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonBulkService.java b/src/main/java/net/officefloor/hq/app/person/PersonBulkService.java
+index 813a55de..8afcd7a9 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonBulkService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonBulkService.java
+@@ -33,10 +33,11 @@ public class PersonBulkService {
+      * Gives each selected person, in list order, the grade from a date (null: the sheet's today), as
+      * saving their editor with only the grade and its from-date changed would. A person who cannot
+      * be changed is left as they are and counted as refused, as is a selected id that is not one of
+-     * the sheet's people. A viewer, or an archived sheet, refuses the whole action.
++     * the sheet's people. An archived sheet refuses the whole action; for a viewer every person is
++     * refused (none changed, nothing written).
+      */
+     public BulkGradeResult grade(String sheetId, String user, Collection<Long> ids, String grade, LocalDate from) {
+-        viewers.requireEditor(sheetId, user);
++        viewers.requireNotArchived(sheetId);
+         Set<Long> selected = Set.copyOf(ids);
+         List<Person> ordered = service.list(sheetId).stream().filter(p -> selected.contains(p.getId())).toList();
+         int changed = 0;
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 50982bfd..b503cda8 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -189,7 +189,7 @@ public class PersonService {
+     /** Toggles whether the user watches the person: starts watching when not, else stops. */
+     @Transactional
+     public Person toggleWatch(String sheetId, String user, Long id) {
+-        viewers.requireNotArchived(sheetId);
++        viewers.requireEditor(sheetId, user);
+         String by = user.trim();
+         Person person = people.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 65b9a656..403c562a 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -44,6 +44,11 @@ public class Sheet {
+     @Column(name = "period_numbering_from")
+     private LocalDate periodNumberingFrom;
+ 
++    /** The entry date: while set, the default date of a new claim in place of the sheet's today;
++     *  null (blank): off. */
++    @Column(name = "entry_date")
++    private LocalDate entryDate;
++
+     /** Grace days: on a change of today, an open period whose to-date plus these days is before the
+      *  new today is closed; null (blank): off. */
+     @Column(name = "grace_days")
+@@ -126,6 +131,19 @@ public class Sheet {
+         return periodNumberingFrom != null && !today.isBefore(periodNumberingFrom);
+     }
+ 
++    public LocalDate getEntryDate() {
++        return entryDate;
++    }
++
++    public void setEntryDate(LocalDate entryDate) {
++        this.entryDate = entryDate;
++    }
++
++    /** The default date of a new claim: the entry date while set, else the sheet's today. */
++    public LocalDate claimDefaultDate() {
++        return entryDate != null ? entryDate : today;
++    }
++
+     /** Give out the sheet's next claim number. */
+     public long nextClaimNumber() {
+         return ++lastClaimNumber;
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index fea2c33f..a33be888 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -69,6 +69,13 @@ public class SheetService {
+                 .orElseThrow(() -> new SheetNotFoundException(id));
+     }
+ 
++    /** The default date of a new claim on the sheet: its entry date while set, else its today. */
++    @Transactional(readOnly = true)
++    public LocalDate claimDefaultDate(String id) {
++        return sheets.findById(id).map(Sheet::claimDefaultDate)
++                .orElseThrow(() -> new SheetNotFoundException(id));
++    }
++
+     /** Give out the next number for a claim dated `claimDate` being opened: the sheet-wide number,
+      *  or while the sheet numbers by period, "<period name>-<n>" in the period the date falls in
+      *  ("X-<n>" when in none). The sheet is locked so two at once never share one. */
+diff --git a/src/main/resources/db/migration/V51__entry_date.sql b/src/main/resources/db/migration/V51__entry_date.sql
+new file mode 100644
+index 00000000..c290ec24
+--- /dev/null
++++ b/src/main/resources/db/migration/V51__entry_date.sql
+@@ -0,0 +1,3 @@
++-- Entry date: while set, the default date of a new claim (claim form, quick-add, a pasted line with
++-- a blank date, a correction) in place of the sheet's today. Null (blank): off, not dated.
++ALTER TABLE sheet ADD COLUMN entry_date DATE;
