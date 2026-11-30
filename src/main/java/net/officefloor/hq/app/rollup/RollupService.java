@@ -92,7 +92,8 @@ public class RollupService {
         for (Person person : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
             List<Claim> mine = all.stream().filter(c -> c.getPersonId().equals(person.getId()))
                     .filter(c -> countsLive(person, c, today)).toList();
-            BigDecimal claimed = mine.stream().filter(c -> c.getStatus().counts()).map(Claim::getAmount)
+            BigDecimal claimed = mine.stream().filter(c -> c.getStatus().counts())
+                    .filter(c -> !c.isCorrection()).map(Claim::getAmount)
                     .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
             List<Claim> late = mine.stream().filter(c -> c.getStatus().counts())
                     .filter(c -> overdue(sheetId, person, c, today)).toList();

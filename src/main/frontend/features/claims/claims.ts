@@ -369,9 +369,10 @@ export function isActive(personId: number, claims: Claim[], people: LivePerson[]
     .some((c) => outstanding(c) && c.date >= from && c.date <= today);
 }
 
-/** The sum of the counting (OPEN, PENDING and SETTLED) claims' amounts (a correction's is negative), with two decimals. */
+/** The sum of the counting (OPEN, PENDING and SETTLED) claims' amounts, leaving out corrections (claims that
+ *  correct another), with two decimals. */
 export function claimed(claims: Claim[]): string {
-  return fromHundredths(claims.filter(counts).reduce((sum, c) => sum + hundredths(c.amount), 0n));
+  return fromHundredths(claims.filter((c) => counts(c) && !c.corrects).reduce((sum, c) => sum + hundredths(c.amount), 0n));
 }
 
 /** What a late charge needs: the sheet's terms, its today and its late percent (each undefined or
