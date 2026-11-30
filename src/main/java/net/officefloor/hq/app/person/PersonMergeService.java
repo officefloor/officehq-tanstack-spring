@@ -32,6 +32,7 @@ public class PersonMergeService {
     private final PersonRepository people;
     private final PersonPatronRepository patrons;
     private final PersonWatchRepository watches;
+    private final PersonSnapshotRepository snapshots;
     private final ClaimRepository claims;
     private final StatementRepository statements;
     private final PoolMemberRepository poolMembers;
@@ -41,7 +42,7 @@ public class PersonMergeService {
     private final Audit audit;
     private final net.officefloor.hq.app.plan.PlanRepository plans;
 
-    public PersonMergeService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches,
+    public PersonMergeService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches, PersonSnapshotRepository snapshots,
             ClaimRepository claims, StatementRepository statements, PoolMemberRepository poolMembers,
             AccessService access, ViewerGuard viewers, RollupService rollup, Audit audit,
             net.officefloor.hq.app.plan.PlanRepository plans) {
@@ -49,6 +50,7 @@ public class PersonMergeService {
         this.people = people;
         this.patrons = patrons;
         this.watches = watches;
+        this.snapshots = snapshots;
         this.claims = claims;
         this.statements = statements;
         this.poolMembers = poolMembers;
@@ -129,6 +131,9 @@ public class PersonMergeService {
         statements.carry(from.getId(), sheetId, into.getId());
         watches.deleteAll(watches.findByPersonId(from.getId()));
         watches.flush();
+        // their snapshot lines go with them
+        snapshots.deleteAll(snapshots.findByPersonIdOrderByIdAsc(from.getId()));
+        snapshots.flush();
 
         String fromName = from.getName();
         List<String> aliases = new java.util.ArrayList<>();

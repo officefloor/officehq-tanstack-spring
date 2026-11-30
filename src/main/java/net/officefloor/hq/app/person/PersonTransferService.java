@@ -44,6 +44,7 @@ public class PersonTransferService {
     private final PersonRepository people;
     private final PersonPatronRepository patrons;
     private final PersonWatchRepository watches;
+    private final PersonSnapshotRepository snapshots;
     private final ClaimRepository claims;
     private final ClaimLogRepository logs;
     private final ClaimCommentRepository comments;
@@ -60,7 +61,7 @@ public class PersonTransferService {
     private final net.officefloor.hq.app.plan.PlanClaimRepository planClaims;
 
     public PersonTransferService(PersonRepository people, PersonPatronRepository patrons,
-            PersonWatchRepository watches, ClaimRepository claims, ClaimLogRepository logs,
+            PersonWatchRepository watches, PersonSnapshotRepository snapshots, ClaimRepository claims, ClaimLogRepository logs,
             ClaimCommentRepository comments, SheetTagRepository sheetTags, StatementRepository statements,
             PoolMemberRepository poolMembers, SheetService sheets, AccessService access, ViewerGuard viewers,
             RollupService rollup, Audit audit, net.officefloor.hq.app.plan.PlanRepository plans,
@@ -71,6 +72,7 @@ public class PersonTransferService {
         this.people = people;
         this.patrons = patrons;
         this.watches = watches;
+        this.snapshots = snapshots;
         this.claims = claims;
         this.logs = logs;
         this.comments = comments;
@@ -231,6 +233,9 @@ public class PersonTransferService {
         poolMembers.flush();
         watches.deleteAll(watches.findByPersonId(from.getId()));
         watches.flush();
+        // their snapshot lines go with them
+        snapshots.deleteAll(snapshots.findByPersonIdOrderByIdAsc(from.getId()));
+        snapshots.flush();
         claims.deleteAll(moving);
         claims.flush();
         String name = from.getName();

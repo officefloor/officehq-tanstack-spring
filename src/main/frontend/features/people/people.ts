@@ -22,6 +22,9 @@ export type Person = { id: number; name: string;
   version: number; retired: boolean; retiredFrom: string | null;
   /** The person's past retirements, by from-date: each from its from-date to the day they were unretired. */
   retirements: RetirementSpan[];
+  /** The person's snapshot lines, oldest first: one per change of the sheet's today, as
+   *  "<the day being left> <due-total>". */
+  snapshots: string[];
   /** Whether the person has any hold at all. */
   held: boolean;
   /** The person's holds, by from-date: their OPEN claims dated within one (and not bound by a statement)

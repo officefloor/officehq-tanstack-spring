@@ -66,6 +66,7 @@ public class SheetAsOf {
         t.put("PERSON_ALIAS", byPerson);
         t.put("PERSON_PATRON", bySheet);
         t.put("PERSON_WATCH", bySheet);
+        t.put("PERSON_SNAPSHOT", bySheet);
         t.put("HOLIDAY", bySheet);
         t.put("SHEET_TAG", bySheet);
         t.put("PERIOD_PERSON_TOTAL", byPeriod);

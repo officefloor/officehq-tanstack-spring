@@ -22,6 +22,7 @@ public class PersonService {
     private final PersonRepository people;
     private final PersonPatronRepository patrons;
     private final PersonWatchRepository watches;
+    private final PersonSnapshotRepository snapshots;
     private final SheetRepository sheets;
     private final Audit audit;
     private final RollupService rollup;
@@ -30,13 +31,14 @@ public class PersonService {
     private final ViewerGuard viewers;
     private final SheetTagRepository sheetTags;
 
-    public PersonService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches, SheetRepository sheets, Audit audit, RollupService rollup,
+    public PersonService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches, PersonSnapshotRepository snapshots, SheetRepository sheets, Audit audit, RollupService rollup,
             SheetService sheetService, ViewerGuard viewers, SheetTagRepository sheetTags) {
         this.sheetTags = sheetTags;
         this.viewers = viewers;
         this.people = people;
         this.patrons = patrons;
         this.watches = watches;
+        this.snapshots = snapshots;
         this.sheetService = sheetService;
         this.rollup = rollup;
         this.sheets = sheets;
@@ -276,6 +278,22 @@ public class PersonService {
             byPerson.computeIfAbsent(w.getPersonId(), k -> new ArrayList<>()).add(w.getUser());
         }
         return byPerson;
+    }
+
+    /** Each person's snapshot lines on the sheet (person id to "<day> <due-total>"), oldest first. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<String>> snapshotLines(String sheetId) {
+        Map<Long, List<String>> byPerson = new HashMap<>();
+        for (PersonSnapshot s : snapshots.findBySheetIdOrderByIdAsc(sheetId)) {
+            byPerson.computeIfAbsent(s.getPersonId(), k -> new ArrayList<>()).add(s.line());
+        }
+        return byPerson;
+    }
+
+    /** The person's snapshot lines ("<day> <due-total>"), oldest first. */
+    @Transactional(readOnly = true)
+    public List<String> snapshotLinesOf(Long personId) {
+        return snapshots.findByPersonIdOrderByIdAsc(personId).stream().map(PersonSnapshot::line).toList();
     }
 
     /** The users watching the person, in the order they started watching. */

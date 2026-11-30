@@ -2,6 +2,8 @@ package net.officefloor.hq.app.sheet;
 
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.person.PersonSnapshot;
+import net.officefloor.hq.app.person.PersonSnapshotRepository;
 import net.officefloor.hq.app.access.ActionRefusedException;
 import net.officefloor.hq.app.access.Delegations;
 import net.officefloor.hq.app.access.ViewerGuard;
@@ -27,12 +29,15 @@ public class SheetService {
     private final Delegations delegations;
     private final Audit audit;
     private final ClaimRepository claims;
+    private final PersonSnapshotRepository snapshots;
     /** Lazy: the period service itself uses this one. */
     private final PeriodService periodService;
 
     public SheetService(SheetRepository sheets, RollupService rollup, PeriodRepository periods,
             ClaimSequenceRepository sequences, ViewerGuard viewers, Delegations delegations, Audit audit,
-            @Lazy PeriodService periodService, ClaimRepository claims) {
+            @Lazy PeriodService periodService, ClaimRepository claims,
+            PersonSnapshotRepository snapshots) {
+        this.snapshots = snapshots;
         this.claims = claims;
         this.delegations = delegations;
         this.audit = audit;
@@ -187,7 +192,7 @@ public class SheetService {
                 .orElseThrow(() -> new SheetNotFoundException(id));
     }
 
-    /** Change the sheet's today: a SNAPSHOT line per person (in list order) with their due-total
+    /** Change the sheet's today: a SNAPSHOT line per person (kept as their snapshot line too) (in list order) with their due-total
      *  on the day being left, then the periods its grace days close and then the figures it moves. */
     @Transactional
     public Sheet setToday(String id, String user, LocalDate today) {
@@ -196,8 +201,13 @@ public class SheetService {
         RollupService.Snapshot before = rollup.capture(id);
         boolean changed = !today.equals(sheet.getToday());
         if (changed) {
-            before.people().values().forEach(f -> audit.change("SNAPSHOT", id, user, "name=" + f.name(),
-                    "due-total=" + (f.dueTotal() == null ? "n/a" : f.dueTotal().setScale(2).toPlainString())));
+            LocalDate left = sheet.getToday();
+            before.people().forEach((personId, f) -> {
+                String dueTotal = f.dueTotal() == null ? "n/a" : f.dueTotal().setScale(2).toPlainString();
+                snapshots.save(new PersonSnapshot(id, personId, left, dueTotal));
+                audit.change("SNAPSHOT", id, user, "name=" + f.name(), "due-total=" + dueTotal);
+            });
+            snapshots.flush();
         }
         sheet.setToday(today);
         sheets.flush();
