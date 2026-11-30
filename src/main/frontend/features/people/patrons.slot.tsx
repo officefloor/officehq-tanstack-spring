@@ -27,7 +27,7 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
   let backing = 0n;
   for (const p of patrons) {
     backing += personDue(counted.filter((c) => c.personId === p.id), rateOf(rates.data, p.grade, today), rates.data,
-      p.grade, settings?.floor, lateOn) ?? 0n;
+      p.grades, settings?.floor, lateOn) ?? 0n;
   }
   return (
     <td>

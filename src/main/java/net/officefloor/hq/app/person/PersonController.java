@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -38,7 +39,13 @@ public class PersonController {
             @NotBlank @Size(max = 200) String user,
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String gradeFrom,
             @NotNull Long version) {
+
+        /** The date the grade is recorded from; null (blank) takes the sheet's today. */
+        LocalDate gradeFromValue() {
+            return parseDate(gradeFrom);
+        }
     }
 
     /** A retirement: the date retired from (YYYY-MM-DD; blank takes the sheet's today). */
@@ -47,14 +54,19 @@ public class PersonController {
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String date) {
 
         LocalDate dateValue() {
-            if (date == null || date.isBlank()) {
-                return null;
-            }
-            try {
-                return LocalDate.parse(date.trim());
-            } catch (DateTimeParseException e) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + date);
-            }
+            return parseDate(date);
+        }
+    }
+
+    /** A date as entered (YYYY-MM-DD); null when blank. */
+    static LocalDate parseDate(String date) {
+        if (date == null || date.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(date.trim());
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + date);
         }
     }
 
@@ -66,21 +78,32 @@ public class PersonController {
     public record PatronRequest(@NotBlank @Size(max = 200) String user, @NotNull Long patronId) {
     }
 
-    /** A person; `retiredFrom` (YYYY-MM-DD) is null when not retired, and set means retired.
+    /** A grade the person holds from a date (YYYY-MM-DD; null from the beginning of time). */
+    public record GradeView(String from, String grade) {
+        static GradeView of(PersonGrade g) {
+            return new GradeView(g.getFrom() == null ? null : g.getFrom().toString(), g.getGrade());
+        }
+    }
+
+    /** A person; `grade` is the one in force on the sheet's today, `grades` every grade they hold
+     *  by from-date. `retiredFrom` (YYYY-MM-DD) is null when not retired, and set means retired.
      *  `patrons` are the ids of the people they have named as patrons. */
-    public record PersonView(Long id, String name, String grade, long version, boolean retired, String retiredFrom,
-            boolean held, List<Long> patrons) {
-        static PersonView of(Person person, List<Long> patrons) {
-            return new PersonView(person.getId(), person.getName(), person.getGrade(), person.getVersion(),
+    public record PersonView(Long id, String name, String grade, List<GradeView> grades, long version, boolean retired,
+            String retiredFrom, boolean held, List<Long> patrons) {
+        static PersonView of(Person person, LocalDate today, List<Long> patrons) {
+            return new PersonView(person.getId(), person.getName(), person.gradeOn(today),
+                    person.getGrades().stream().map(GradeView::of).toList(), person.getVersion(),
                     person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
                     person.isHeld(), patrons);
         }
     }
 
     private final PersonService service;
+    private final SheetService sheets;
 
-    public PersonController(PersonService service) {
+    public PersonController(PersonService service, SheetService sheets) {
         this.service = service;
+        this.sheets = sheets;
     }
 
     @GetMapping
@@ -88,7 +111,8 @@ public class PersonController {
         String sheet = sheetId.trim();
         List<Person> people = service.list(sheet);
         Map<Long, List<Long>> patrons = service.patrons(sheet);
-        return people.stream().map(p -> PersonView.of(p, patrons.getOrDefault(p.getId(), List.of()))).toList();
+        LocalDate today = sheets.today(sheet);
+        return people.stream().map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of()))).toList();
     }
 
     @PostMapping
@@ -101,7 +125,7 @@ public class PersonController {
     public PersonView update(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody PersonUpdateRequest request) {
         return view(sheetId, service.update(sheetId.trim(), request.user(), id, request.version(),
-                request.name(), request.grade()));
+                request.name(), request.grade(), request.gradeFromValue()));
     }
 
     @PostMapping("/{id}/retire")
@@ -123,7 +147,8 @@ public class PersonController {
     }
 
     private PersonView view(String sheetId, Person person) {
-        return PersonView.of(person, service.patrons(sheetId.trim()).getOrDefault(person.getId(), List.of()));
+        String sheet = sheetId.trim();
+        return PersonView.of(person, sheets.today(sheet), service.patrons(sheet).getOrDefault(person.getId(), List.of()));
     }
 
     /** Two saves of the same person raced, and this one lost: as if it had seen the newer version. */

@@ -8,12 +8,32 @@ export const GRADES = ['A', 'B', 'C'] as const;
 
 /** A person; `version` is raised on every save, and an editor's save names the version it loaded.
  *  `retiredFrom` (YYYY-MM-DD) is null when not retired; a person with it set counts as retired. */
-export type Person = { id: number; name: string; grade: string; version: number; retired: boolean; retiredFrom: string | null;
+export type Person = { id: number; name: string;
+  /** The grade in force on the sheet's today. */
+  grade: string;
+  /** Every grade the person holds, by from-date (null: from the beginning of time). */
+  grades: GradeSpan[];
+  version: number; retired: boolean; retiredFrom: string | null;
   /** Whether the person is on hold: their OPEN claims count in no live total while held. */
   held: boolean;
   /** The ids of the people this person has named as patrons. */
   patrons: number[] };
-export type PersonFields = { name: string; grade: string };
+export type PersonFields = { name: string; grade: string;
+  /** The date an editor's grade is recorded from (YYYY-MM-DD); blank takes the sheet's today. */
+  gradeFrom?: string };
+
+/** A grade a person holds from a date (YYYY-MM-DD; null from the beginning of time). */
+export type GradeSpan = { from: string | null; grade: string };
+
+/** The grade in force on a date (YYYY-MM-DD): the one with the latest from-date on or before it. */
+export function gradeOn(grades: GradeSpan[] | undefined, date: string): string | undefined {
+  let best: GradeSpan | undefined;
+  for (const g of grades ?? []) {
+    if (g.from !== null && g.from > date) continue;
+    if (best === undefined || (best.from ?? '') < (g.from ?? '')) best = g;
+  }
+  return best?.grade;
+}
 
 const peoplePath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}/people`;
 

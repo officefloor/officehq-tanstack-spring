@@ -14,7 +14,7 @@ function periodDue(period: Period, claims: Claim[], people: Person[], rates: Rat
   let sum = 0n;
   for (const c of live(claims, people)) {
     if (!counts(c) || c.date < period.from || c.date > period.to) continue;
-    const shown = figure(c, rates, people.find((p) => p.id === c.personId)?.grade, floor, late);
+    const shown = figure(c, rates, people.find((p) => p.id === c.personId)?.grades, floor, late);
     if (shown !== NA) sum += hundredths(shown);
   }
   return fromHundredths(sum);

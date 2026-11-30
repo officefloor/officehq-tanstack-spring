@@ -94,7 +94,7 @@ public class ClaimService {
         Person owner = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         // its due while still OPEN: the bound figure (or else the live one) with its late charge
-        BigDecimal dueNow = rollup.due(sheetId, owner.getGrade(), claim);
+        BigDecimal dueNow = rollup.due(sheetId, owner, claim);
         claim.changeStatus(next);
         String by = user.trim();
         if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
@@ -150,19 +150,19 @@ public class ClaimService {
     }
 
     /** The claim's live figure: its amount at the grade's rate in force on its date; null (n/a) when none. */
-    public BigDecimal liveDue(String sheetId, String grade, Claim claim) {
-        return rollup.liveDue(sheetId, grade, claim);
+    public BigDecimal liveDue(String sheetId, Person person, Claim claim) {
+        return rollup.liveDue(sheetId, person, claim);
     }
 
     /** The figure the claim shows: fixed when settled, bound when stated, else live; null for n/a. */
-    public BigDecimal figure(String sheetId, String grade, Claim claim) {
+    public BigDecimal figure(String sheetId, Person person, Claim claim) {
         if (claim.getSettledDue() != null) {
             return claim.getSettledDue();
         }
         if (claim.isStated()) {
             return claim.getStatedDue();
         }
-        return liveDue(sheetId, grade, claim);
+        return liveDue(sheetId, person, claim);
     }
 
 }

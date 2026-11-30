@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, postJson, putJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
+import { type GradeSpan, gradeOn } from '../people/people';
 import { dueOf, flooredDueOf, fromHundredths, hundredths, NA, type Rate, rateOf } from '../rates/rates';
 
 /** A claim's status: DRAFT -> OPEN -> SETTLED, and DRAFT or OPEN -> VOID. */
@@ -101,9 +102,9 @@ export function lateCharge(c: Claim, figure: bigint, late: Late): bigint {
 
 /** A claim's due in hundredths: fixed once settled (its late charge frozen in), else the figure
  *  under it — bound when stated by its person's last statement, else live at the grade's rate in
- *  force on its date, but at least the sheet's floor — plus its late charge. Undefined (n/a) when
+ *  force on its date (the person's grade in force on that date), but at least the sheet's floor — plus its late charge. Undefined (n/a) when
  *  that figure is n/a. */
-export function claimDue(c: Claim, rates: Rate[] | undefined, grade: string | undefined, floor: string | undefined,
+export function claimDue(c: Claim, rates: Rate[] | undefined, grades: GradeSpan[] | undefined, floor: string | undefined,
   late: Late): bigint | undefined {
   if (c.settledDue !== null) return hundredths(c.settledDue);
   let base: bigint;
@@ -111,7 +112,7 @@ export function claimDue(c: Claim, rates: Rate[] | undefined, grade: string | un
     if (c.statedDue === null) return undefined;
     base = hundredths(c.statedDue);
   } else {
-    const rate = rateOf(rates, grade, c.date);
+    const rate = rateOf(rates, gradeOn(grades, c.date), c.date);
     if (rate === undefined) return undefined;
     base = flooredDueOf(hundredths(c.amount), rate, floor);
   }
@@ -119,9 +120,9 @@ export function claimDue(c: Claim, rates: Rate[] | undefined, grade: string | un
 }
 
 /** The due a claim shows (see `claimDue`), with two decimals; n/a when its figure is. */
-export function figure(c: Claim, rates: Rate[] | undefined, grade: string | undefined, floor: string | undefined,
+export function figure(c: Claim, rates: Rate[] | undefined, grades: GradeSpan[] | undefined, floor: string | undefined,
   late: Late): string {
-  const d = claimDue(c, rates, grade, floor, late);
+  const d = claimDue(c, rates, grades, floor, late);
   return d === undefined ? NA : fromHundredths(d);
 }
 
@@ -140,20 +141,23 @@ export function overdue(c: Claim, terms: string | undefined, today: string): boo
 /** A person's due-total, in hundredths: the sum of the dues of their counting claims as their rows
  *  show them (rounded per claim) — a settled claim's frozen due, else the claim's figure (a stated
  *  claim's bound one, else its live one at the grade's rate in force on its date, at least the
- *  sheet's floor) plus its late charge; a live claim with no rate on its date adds nothing.
- *  Undefined (n/a) when the grade has no rate on the sheet's today (`pct`) and no settled or stated
- *  claim keeps a figure. */
-export function personDue(mine: Claim[], pct: string | undefined, rates: Rate[] | undefined, grade: string | undefined,
+ *  sheet's floor) plus its late charge; a live claim with no rate on its date adds nothing, nor does
+ *  one whose grade (the person's grade in force on its date) has no rate on the sheet's today.
+ *  Undefined (n/a) when the grade in force today has no rate on the sheet's today (`pct`), no live
+ *  claim counts and no settled or stated claim keeps a figure. */
+export function personDue(mine: Claim[], pct: string | undefined, rates: Rate[] | undefined, grades: GradeSpan[] | undefined,
   floor: string | undefined, late: Late): bigint | undefined {
   let sum = 0n;
   let any = pct !== undefined;
   for (const c of mine.filter(counts)) {
     const fixed = c.settledDue !== null || (c.stated && c.statedDue !== null);
     if (fixed) {
-      sum += claimDue(c, rates, grade, floor, late) ?? 0n;
+      sum += claimDue(c, rates, grades, floor, late) ?? 0n;
       any = true;
-    } else if (pct !== undefined && !c.stated) {
-      sum += claimDue(c, rates, grade, floor, late) ?? 0n;
+    } else if (!c.stated && rateOf(rates, gradeOn(grades, c.date), late.today) !== undefined) {
+      // a live claim counts when the grade it is claimed under has a rate on the sheet's today
+      any = true;
+      sum += claimDue(c, rates, grades, floor, late) ?? 0n;
     }
   }
   return any ? sum : undefined;

@@ -46,17 +46,21 @@ public class PersonService {
         requireNameFree(sheetId, name, null);
         RollupService.Snapshot before = rollup.capture(sheetId);
         Person person = people.saveAndFlush(new Person(sheetId, name, grade));
-        audit.change("PERSON_ADDED", sheetId, user, "name=" + person.getName(), "grade=" + person.getGrade());
+        audit.change("PERSON_ADDED", sheetId, user, "name=" + person.getName(), "grade=" + grade);
         rollup.record(sheetId, user, before);
         return person;
     }
 
     /**
      * Saves a person's editor. `version` is the version of the person the editor loaded: when
-     * someone else has saved the person since, the save is refused and nothing is stored.
+     * someone else has saved the person since, the save is refused and nothing is stored. The grade
+     * is recorded from `gradeFrom` (null: the sheet's today), keeping the grades already recorded —
+     * except that a save leaving the grade in force today as it is, with no from-date, records none.
      */
     @Transactional
-    public Person update(String sheetId, String user, Long id, long version, String name, String grade) {
+    public Person update(String sheetId, String user, Long id, long version, String name, String grade,
+            LocalDate gradeFrom) {
+        LocalDate today = sheetService.today(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
         if (person.getVersion() != version) {
@@ -65,9 +69,11 @@ public class PersonService {
         requireNameFree(sheetId, name, id);
         RollupService.Snapshot before = rollup.capture(sheetId);
         person.setName(name);
-        person.setGrade(grade);
+        if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
+            person.setGradeFrom(gradeFrom == null ? today : gradeFrom, grade);
+        }
         people.flush();
-        audit.change("PERSON_EDITED", sheetId, user, "name=" + person.getName(), "grade=" + person.getGrade());
+        audit.change("PERSON_EDITED", sheetId, user, "name=" + person.getName(), "grade=" + person.gradeOn(today));
         rollup.record(sheetId, user, before);
         return person;
     }

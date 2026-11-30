@@ -64,17 +64,16 @@ public class StatementService {
         LocalDate today = sheets.today(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
-        String grade = person.getGrade();
         List<Claim> mine = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId);
 
         RollupService.Snapshot before = rollup.capture(sheetId);
         // a held person's OPEN claims do not count, so the statement neither totals nor binds them
         List<Claim> live = mine.stream().filter(c -> RollupService.countsLive(person, c)).toList();
-        BigDecimal dueTotal = rollup.dueTotal(sheetId, grade, today, live);
+        BigDecimal dueTotal = rollup.dueTotal(sheetId, person, today, live);
         int counted = 0;
         for (Claim claim : mine) {
             if (claim.getStatus().counts() && RollupService.countsLive(person, claim)) {
-                claim.bind(claimService.figure(sheetId, grade, claim));
+                claim.bind(claimService.figure(sheetId, person, claim));
                 counted++;
             } else {
                 claim.unbind();

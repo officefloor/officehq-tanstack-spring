@@ -135,11 +135,13 @@ function Settings({ sheet }: { sheet: string }) {
             fields.latePct = value;
           }
           save.mutate(fields, {
+            // clear only what still holds the value saved: a field changed meanwhile keeps its new value
             onSuccess: () => {
-              setLimit(null);
-              setFloor(null);
-              setTerms(null);
-              setLatePct(null);
+              const saved = (was: string | undefined) => (v: string | null) => (v !== null && v.trim() === was ? null : v);
+              setLimit(saved(fields.clerkLimit));
+              setFloor(saved(fields.floor));
+              setTerms(saved(fields.terms));
+              setLatePct(saved(fields.latePct));
             },
           });
         }}

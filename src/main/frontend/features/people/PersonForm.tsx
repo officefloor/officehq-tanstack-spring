@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { HttpError } from '../../api/http';
+import { DATE } from '../claims/claims';
 import { GRADES, type Person, useEditingPerson, usePeople, useSavePerson } from './people';
 
 /** The status the server refuses an editor's save with when someone else saved the person since. */
@@ -12,6 +13,8 @@ export function PersonForm({ sheet, editing }: { sheet: string; editing?: Person
   const people = usePeople(sheet);
   const [name, setName] = useState(editing?.name ?? '');
   const [grade, setGrade] = useState(editing?.grade ?? 'A');
+  // the date the grade is recorded from: blank takes the sheet's today
+  const [gradeFrom, setGradeFrom] = useState('');
   // The version of the person this editor loaded; kept until the editor is opened again.
   const [version] = useState(editing?.version);
   const [invalid, setInvalid] = useState(false);
@@ -25,12 +28,12 @@ export function PersonForm({ sheet, editing }: { sheet: string; editing?: Person
       onSubmit={(e) => {
         e.preventDefault();
         changed();
-        if (name.trim() === '') {
+        if (name.trim() === '' || !DATE.test(gradeFrom.trim())) {
           setInvalid(true);
           return;
         }
         save.mutate(
-          { id: editing?.id, version, name, grade },
+          { id: editing?.id, version, name, grade, gradeFrom: gradeFrom.trim() },
           {
             onError: async (error) => {
               if (!editing || !(error instanceof HttpError) || error.status !== CHANGED_MEANWHILE) return;
@@ -47,6 +50,7 @@ export function PersonForm({ sheet, editing }: { sheet: string; editing?: Person
               } else {
                 setName('');
                 setGrade('A');
+                setGradeFrom('');
               }
             },
           },
@@ -81,6 +85,18 @@ export function PersonForm({ sheet, editing }: { sheet: string; editing?: Person
           ))}
         </select>
       </label>{' '}
+      <label>
+        From{' '}
+        <input
+          data-testid="person-form-grade-from"
+          placeholder="YYYY-MM-DD"
+          value={gradeFrom}
+          onChange={(e) => {
+            setGradeFrom(e.target.value);
+            changed();
+          }}
+        />
+      </label>{' '}
       <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
         {editing ? 'Save' : 'Add person'}
       </button>
@@ -92,7 +108,7 @@ export function PersonForm({ sheet, editing }: { sheet: string; editing?: Person
       {(invalid || save.isError) && (
         <p data-testid="person-form-error">
           {invalid
-            ? 'A name is required.'
+            ? name.trim() === '' ? 'A name is required.' : 'The from-date must be YYYY-MM-DD, or blank for the sheet\'s today.'
             : save.error instanceof HttpError && save.error.status === 409
               ? 'That name is already in use on this sheet.'
               : save.error instanceof HttpError && save.error.status === CHANGED_MEANWHILE

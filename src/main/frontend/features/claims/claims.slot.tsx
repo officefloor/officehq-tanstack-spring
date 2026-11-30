@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { PersonRow } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { type Person, usePeople } from '../people/people';
+import { type GradeSpan, type Person, usePeople } from '../people/people';
 import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../rates/rates';
 import { useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
@@ -15,7 +15,7 @@ function ClaimRow({
   sheet,
   claim: c,
   rates,
-  grade,
+  grades,
   floor,
   terms,
   today,
@@ -27,7 +27,7 @@ function ClaimRow({
   sheet: string;
   claim: Claim;
   rates: Rate[] | undefined;
-  grade: string | undefined;
+  grades: GradeSpan[] | undefined;
   floor: string | undefined;
   terms: string | undefined;
   today: string;
@@ -52,7 +52,7 @@ function ClaimRow({
       <td data-testid="claim-date">{c.date}</td>
       <td data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</td>
       <td>
-        Due <span data-testid="claim-due">{figure(c, rates, grade, floor, { terms, today, pct: latePct })}</span>
+        Due <span data-testid="claim-due">{figure(c, rates, grades, floor, { terms, today, pct: latePct })}</span>
       </td>
       <td>
         Stated <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>
@@ -134,19 +134,21 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const counted = live(mine, people.data);
   const total = claimed(counted);
   const today = useSheetToday();
-  const grade = people.data?.find((p) => p.id === personId)?.grade;
+  const person = people.data?.find((p) => p.id === personId);
+  const grade = person?.grade;
+  const grades = person?.grades;
   // whether the person's due-total shows at all depends on a rate for their grade on the sheet's today
   const pct = rateOf(rates.data, grade, today);
   const editing = mine.find((c) => c.id === editingId);
   const lateOn: Late = { terms, today, pct: latePct };
-  const late = overdueFigures(counted, lateOn, pct, rates.data, grade, floor);
+  const late = overdueFigures(counted, lateOn, pct, rates.data, grades, floor);
   return (
     <>
       <td>
         Claimed <span data-testid="person-claimed">{total}</span>
       </td>
       <td>
-        Due <span data-testid="person-due-total">{dueText(personDue(counted, pct, rates.data, grade, floor, lateOn))}</span>
+        Due <span data-testid="person-due-total">{dueText(personDue(counted, pct, rates.data, grades, floor, lateOn))}</span>
       </td>
       <td>
         Overdue <span data-testid="person-overdue-count">{late.count}</span>{' '}
@@ -169,7 +171,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                 sheet={sheet}
                 claim={c}
                 rates={rates.data}
-                grade={grade}
+                grades={grades}
                 floor={floor}
                 terms={terms}
                 today={today}
@@ -189,9 +191,9 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
 /** A person's overdue figures: how many of their counting claims are overdue, and those claims' due
  *  added up (in hundredths) as their due-total adds it; `mine` are the claims that may count live. */
 function overdueFigures(mine: Claim[], lateOn: Late, pct: string | undefined,
-  rates: Rate[] | undefined, grade: string | undefined, floor: string | undefined): { count: number; total: bigint } {
+  rates: Rate[] | undefined, grades: GradeSpan[] | undefined, floor: string | undefined): { count: number; total: bigint } {
   const late = mine.filter(counts).filter((c) => overdue(c, lateOn.terms, lateOn.today));
-  return { count: late.length, total: personDue(late, pct, rates, grade, floor, lateOn) ?? 0n };
+  return { count: late.length, total: personDue(late, pct, rates, grades, floor, lateOn) ?? 0n };
 }
 
 /** A due-total in hundredths as shown: n/a when undefined. */
@@ -204,7 +206,7 @@ function dueTotal(claims: Claim[], people: Person[], rates: Rate[] | undefined, 
   lateOn: Late): string {
   let sum = 0n;
   for (const p of people) {
-    sum += personDue(live(claims, people).filter((c) => c.personId === p.id), rateOf(rates, p.grade, today), rates, p.grade,
+    sum += personDue(live(claims, people).filter((c) => c.personId === p.id), rateOf(rates, p.grade, today), rates, p.grades,
       floor, lateOn) ?? 0n;
   }
   return fromHundredths(sum);
@@ -218,7 +220,7 @@ function overdueTotals(claims: Claim[], people: Person[], rates: Rate[] | undefi
   const counted = live(claims, people);
   for (const p of people) {
     const late = overdueFigures(counted.filter((c) => c.personId === p.id), lateOn, rateOf(rates, p.grade, today),
-      rates, p.grade, floor);
+      rates, p.grades, floor);
     count += late.count;
     total += late.total;
   }

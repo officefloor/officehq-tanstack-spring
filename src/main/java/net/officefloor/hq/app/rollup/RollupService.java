@@ -75,7 +75,7 @@ public class RollupService {
             BigDecimal claimed = mine.stream().filter(c -> c.getStatus().counts()).map(Claim::getAmount)
                     .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
             figures.put(person.getId(), new Figures(person.getName(), claimed,
-                    dueTotal(sheetId, person.getGrade(), today, mine)));
+                    dueTotal(sheetId, person, today, mine)));
         }
         return new Snapshot(figures);
     }
@@ -103,12 +103,13 @@ public class RollupService {
 
     /**
      * A person's due-total as the sheet shows it: the sum of their counting claims' figures — a
-     * fixed (settled or stated) figure always, a live one only when the grade has a rate on the
-     * sheet's today — each with its late charge on top. Null (n/a) when the grade has no rate today and no fixed figure counts.
+     * fixed (settled or stated) figure always, a live one only when the grade it is claimed under (the
+     * person's grade in force on its date) has a rate on the sheet's today — each with its late charge
+     * on top. Null (n/a) when no such rate counts (nor one for the grade in force today) and no fixed figure counts.
      */
-    public BigDecimal dueTotal(String sheetId, String grade, LocalDate today, List<Claim> mine) {
+    public BigDecimal dueTotal(String sheetId, Person person, LocalDate today, List<Claim> mine) {
         Sheet sheet = sheet(sheetId);
-        boolean rated = rates.findInForce(sheetId, grade, today).isPresent();
+        boolean rated = rates.findInForce(sheetId, person.gradeOn(today), today).isPresent();
         boolean any = rated;
         BigDecimal sum = BigDecimal.ZERO.setScale(2);
         for (Claim claim : mine) {
@@ -122,8 +123,10 @@ public class RollupService {
             if (fixed != null) {
                 sum = sum.add(fixed);
                 any = true;
-            } else if (rated && !claim.isStated()) {
-                BigDecimal live = liveDue(sheetId, grade, claim);
+            } else if (!claim.isStated()
+                    && rates.findInForce(sheetId, person.gradeOn(claim.getDate()), today).isPresent()) {
+                any = true;
+                BigDecimal live = liveDue(sheetId, person, claim);
                 if (live != null) {
                     sum = sum.add(live).add(lateCharge(sheet, claim, live));
                 }
@@ -140,12 +143,12 @@ public class RollupService {
         return person == null || !person.isHeld() || claim.getStatus() != ClaimStatus.OPEN;
     }
 
-    /** The claim's live figure: its amount at the grade's rate in force on its date, but at least the
-     *  sheet's floor; null (n/a) when no rate is in force then. */
-    public BigDecimal liveDue(String sheetId, String grade, Claim claim) {
+    /** The claim's live figure: its amount at the rate, in force on its date, of the person's grade in
+     *  force on that date, but at least the sheet's floor; null (n/a) when no rate is in force then. */
+    public BigDecimal liveDue(String sheetId, Person person, Claim claim) {
         BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor)
                 .orElseThrow(() -> new SheetNotFoundException(sheetId));
-        return rates.findInForce(sheetId, grade, claim.getDate())
+        return rates.findInForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
                 .map(rate -> claim.getAmount().multiply(rate.getPct()).movePointLeft(2)
                         .setScale(2, RoundingMode.HALF_EVEN).max(floor).setScale(2))
                 .orElse(null);
@@ -155,11 +158,11 @@ public class RollupService {
      * The claim's due as the sheet shows it: fixed once settled (the late charge frozen in), else the
      * figure under it (bound by a statement, or live) plus its late charge; null (n/a) when that figure is.
      */
-    public BigDecimal due(String sheetId, String grade, Claim claim) {
+    public BigDecimal due(String sheetId, Person person, Claim claim) {
         if (claim.getSettledDue() != null) {
             return claim.getSettledDue();
         }
-        BigDecimal figure = claim.isStated() ? claim.getStatedDue() : liveDue(sheetId, grade, claim);
+        BigDecimal figure = claim.isStated() ? claim.getStatedDue() : liveDue(sheetId, person, claim);
         return figure == null ? null : figure.add(lateCharge(sheet(sheetId), claim, figure)).setScale(2);
     }
 

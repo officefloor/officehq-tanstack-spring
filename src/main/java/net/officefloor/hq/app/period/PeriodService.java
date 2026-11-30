@@ -74,7 +74,7 @@ public class PeriodService {
                 continue;
             }
             BigDecimal figure = claim.getSettledDue() != null ? claim.getSettledDue()
-                    : person == null ? null : rollup.due(sheetId, person.getGrade(), claim);
+                    : person == null ? null : rollup.due(sheetId, person, claim);
             if (figure != null) {
                 sum = sum.add(figure);
             }
