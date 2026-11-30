@@ -1,0 +1,64 @@
+{
+  "checkpoint": 165,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp165_escalate",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet gains an escalation gap (settings, a number of days, blank means off, not dated;\nSETTING_CHANGED key=escalate-after value=<days>). Reminding a claim whose previous reminder was at\nleast that many days before the sheet's today escalates it: ESCALATE naming the claim is written\nafter the REMIND line, once per claim ever.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet gains an escalation gap (settings, a number of days, blank means off, not dated;\nSETTING_CHANGED key=escalate-after value=<days>). Reminding a claim whose previous reminder was at\nleast that many days before the sheet's today escalates it: ESCALATE naming the claim is written\nafter the REMIND line, once per claim ever.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "a17f65ec97913771b22a733647671bddd61a277c",
+  "reset_sha": "",
+  "preagent_sha": "08dcdf071b05dfa1cbfa11475f47f656d3fa89b1",
+  "prev_sha": "08dcdf071b05dfa1cbfa11475f47f656d3fa89b1",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7495538,
+    "input_tokens": 38,
+    "output_tokens": 8942,
+    "cache_read_tokens": 794809,
+    "cache_creation_tokens": 51450,
+    "num_turns": 19,
+    "duration_ms": 294102,
+    "duration_api_ms": 81103,
+    "model": "claude-opus-5-5",
+    "session_id": "4593d9d3-fa94-4abe-924b-b98c793bd318",
+    "stop_reason": "success",
+    "result_text": "The escalation gap is in, and all 4 tests in `bin/e2e` pass.\n\n**What it does**\n- **New setting:** \"Escalate after\" (`setting-escalate-after`), a number of days. Blank means off, and it isn't dated. Saving it writes `SETTING_CHANGED key=escalate-after value=<days>`.\n- **Escalating:** when a reminder is sent and the claim's previous reminder was at least that many days before the sheet's today, the claim is escalated. An `ESCALATE` line naming the claim is written right after the `REMIND` line.\n- **Once per claim:** a new `escalated` flag on the claim stops it from escalating again. A claim that has never been reminded can't escalate on its first reminder, because there's no previous reminder to measure from.\n\n**Where it lives**\n- **Database:** `V91__escalation.sql` adds `sheet.escalate_after` and `claim.escalated`. It also re-creates the history triggers on `sheet` and `claim`, as earlier migrations had to after changing those tables.\n- **Server:**\n  - `Sheet` and `Claim` carry the new fields.\n  - `AccessService` and `AccessController` read, validate and save the setting.\n  - `ClaimService.remind` does the escalation.\n- **Front end:** the input and its \"In force\" value (`setting-escalate-after-current`) are in `access.slot.tsx`, with the type added in `access.ts`.\n\nA few places that copy sheets and claims now carry the new fields too:\n- **Cloning a sheet** keeps the escalation setting.\n- **Transferring a claim to another sheet** keeps its escalated flag, so it still can't escalate twice.\n- **Viewing a sheet as of a date before it was started** shows the setting as blank.\n\nThe tests don't check these paths.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7495538,
+        "num_turns": 19,
+        "duration_ms": 294102,
+        "duration_api_ms": 81103,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp165.agent.jsonl",
+  "agent_diff_file": "cp165.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
