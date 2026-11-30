@@ -101,7 +101,7 @@ public class RollupService {
     }
 
     /**
-     * A person's due-total as the sheet shows it: the sum of their counting claims' figures — a
+     * A person's due-total as the sheet shows it, held to the sheet's cap (an n/a one is not): the sum of their counting claims' figures — a
      * fixed (settled, or stated and not PENDING) figure always, a live one only when the grade it is claimed under (the
      * person's grade in force on its date) has a rate on the sheet's today — each with its late charge
      * on top. Null (n/a) when no such rate counts (nor one for the grade in force today) and no fixed figure counts.
@@ -136,7 +136,13 @@ public class RollupService {
                 }
             }
         }
-        return any ? sum.setScale(2) : null;
+        return any ? capped(sheet, sum.setScale(2)) : null;
+    }
+
+    /** A due-total held to the sheet's cap: at most the cap when one is set. */
+    private static BigDecimal capped(Sheet sheet, BigDecimal dueTotal) {
+        BigDecimal cap = sheet.getCap();
+        return cap != null && dueTotal.compareTo(cap) > 0 ? cap.setScale(2) : dueTotal;
     }
 
     /**

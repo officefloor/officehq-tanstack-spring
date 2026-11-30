@@ -44,7 +44,13 @@ public class AccessController {
             @Pattern(regexp = "\\s*\\d{1,5}(\\.\\d{1,2})?\\s*") String latePct,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String policyDate,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String periodNumberingFrom,
-            Map<@Pattern(regexp = "[ABC]") String, @NotNull @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String> gradeTerms) {
+            Map<@Pattern(regexp = "[ABC]") String, @NotNull @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String> gradeTerms,
+            @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String cap) {
+
+        /** The cap entered; null when blank (none). */
+        BigDecimal capValue() {
+            return cap == null || cap.isBlank() ? null : new BigDecimal(cap.trim()).setScale(2);
+        }
 
         /** Each grade's own terms entered, by grade; null for a grade whose terms were cleared (blank). */
         Map<String, Integer> gradeTermsValue() {
@@ -100,15 +106,16 @@ public class AccessController {
     /** The sheet's settings: the clerk limit with two decimals (null for no limit) and the floor with
      *  two decimals, the terms in days and the late percent with two decimals. */
     public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
-            String periodNumberingFrom, Map<String, String> gradeTerms) {
+            String periodNumberingFrom, Map<String, String> gradeTerms, String cap) {
         static SettingsView of(BigDecimal clerkLimit, BigDecimal floor, int terms, BigDecimal latePct,
-                LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms) {
+                LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, BigDecimal cap) {
             Map<String, String> byGrade = new LinkedHashMap<>();
             gradeTerms.forEach((grade, days) -> byGrade.put(grade, Integer.toString(days)));
             return new SettingsView(clerkLimit == null ? null : clerkLimit.setScale(2).toPlainString(),
                     floor.setScale(2).toPlainString(), Integer.toString(terms), latePct.setScale(2).toPlainString(),
                     policyDate == null ? "" : policyDate.toString(),
-                    periodNumberingFrom == null ? "" : periodNumberingFrom.toString(), byGrade);
+                    periodNumberingFrom == null ? "" : periodNumberingFrom.toString(), byGrade,
+                    cap == null ? "" : cap.setScale(2).toPlainString());
         }
     }
 
@@ -133,7 +140,7 @@ public class AccessController {
         String id = sheetId.trim();
         return SettingsView.of(service.clerkLimit(id), service.floor(id), service.terms(id),
                 service.latePct(id), service.policyDate(id), service.periodNumberingFrom(id),
-                service.gradeTerms(id));
+                service.gradeTerms(id), service.cap(id));
     }
 
     @PutMapping("/settings")
@@ -143,7 +150,7 @@ public class AccessController {
                 request.floorValue(), request.termsValue(), request.latePctValue(),
                 request.policyDate() != null, request.policyDateValue(),
                 request.periodNumberingFrom() != null, request.periodNumberingFromValue(),
-                request.gradeTermsValue());
+                request.gradeTermsValue(), request.cap() != null, request.capValue());
         return settings(id);
     }
 }

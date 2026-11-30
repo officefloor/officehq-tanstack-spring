@@ -38,6 +38,10 @@ public class Sheet {
     @Column(name = "due_floor", nullable = false, precision = 19, scale = 2)
     private BigDecimal floor = new BigDecimal("1.00");
 
+    /** The most a person's due-total may be (two decimals); null: no cap. */
+    @Column(name = "due_cap", precision = 19, scale = 2)
+    private BigDecimal cap;
+
     /** The sheet's terms: a claim is due by its date plus this many days. */
     @Column(name = "terms_days", nullable = false)
     private int terms = 14;
@@ -101,6 +105,14 @@ public class Sheet {
 
     public void setFloor(BigDecimal floor) {
         this.floor = floor;
+    }
+
+    public BigDecimal getCap() {
+        return cap;
+    }
+
+    public void setCap(BigDecimal cap) {
+        this.cap = cap;
     }
 
     public int getTerms() {

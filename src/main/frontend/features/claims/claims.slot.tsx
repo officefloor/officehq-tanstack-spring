@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, dueBy, figure, type Late, live, overdue, overdueFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useClaimAction, useClaims, useReassignClaim } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useClaimAction, useClaims, useReassignClaim } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -232,7 +232,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   // whether the person's due-total shows at all depends on a rate for their grade on the sheet's today
   const pct = rateOf(rates.data, grade, today);
   const editing = mine.find((c) => c.id === editingId);
-  const lateOn: Late = { terms, today, pct: latePct, policy };
+  const lateOn: Late = { terms, today, pct: latePct, policy, cap: settings?.cap };
+  const due = personDue(counted, pct, rates.data, grades, floor, lateOn);
   const late = overdueFigures(counted, lateOn, pct, rates.data, grades, floor);
   return (
     <>
@@ -240,7 +241,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         Claimed <span data-testid="person-claimed">{total}</span>
       </td>
       <td>
-        Due <span data-testid="person-due-total">{dueText(personDue(counted, pct, rates.data, grades, floor, lateOn))}</span>
+        Due <span data-testid="person-due-total">{dueText(capped(due, lateOn.cap))}</span>{' '}
+        Excess <span data-testid="person-excess">{fromHundredths(excess(due, lateOn.cap))}</span>
       </td>
       <td>
         Overdue <span data-testid="person-overdue-count">{late.count}</span>{' '}
@@ -295,7 +297,7 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
   const settings = useSettings(sheet);
   const loaded = claims.data && people.data && rates.data && today && settings.data;
   const lateOn: Late | undefined = settings.data
-    ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate } : undefined;
+    ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap } : undefined;
   const late = loaded ? overdueTotals(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : undefined;
   return (
     <section data-testid="rollup">

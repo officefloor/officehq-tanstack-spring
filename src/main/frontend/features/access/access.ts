@@ -10,6 +10,8 @@ export type RoleAssignment = { user: string; role: string };
 /** The sheet's settings: the clerk limit with two decimals (null for no limit), and the floor with
  *  two decimals: the least a claim's live due may be. */
 export type Settings = { clerkLimit: string | null; floor: string;
+  /** The cap with two decimals ('' when blank: none): the most a person's due-total may be. */
+  cap: string;
   /** The terms: a claim is due by its date plus this many days. */
   terms: string;
   /** The late percent (two decimals): an overdue claim's due gains this percent of its figure for
@@ -25,7 +27,7 @@ export type Settings = { clerkLimit: string | null; floor: string;
   gradeTerms: Record<string, string> };
 /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
  *  cleared (the grade then uses the sheet's terms). */
-export type SettingsFields = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string;
+export type SettingsFields = { cap?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string;
   gradeTerms?: Record<string, string> };
 
 /** A grade's own terms as entered: a whole number of days, 0 or more, or blank for the sheet's terms. */
@@ -45,6 +47,9 @@ export const TERMS = /^\d{1,5}$/;
 
 /** A floor as entered: a number 0.00 or more with up to two decimals. */
 export const FLOOR = /^\d{1,15}(\.\d{1,2})?$/;
+
+/** A cap as entered: a number 0.00 or more with up to two decimals, or blank for none. */
+export const CAP = /^(\d{1,15}(\.\d{1,2})?)?$/;
 
 /** A clerk limit as entered: a number 0.00 or more with up to two decimals, or blank for none. */
 export const LIMIT = /^(\d{1,15}(\.\d{1,2})?)?$/;

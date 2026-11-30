@@ -31,7 +31,7 @@ function ExportPeople({ sheet }: { sheet: string }) {
   const loaded = people.data && claims.data && rates.data && settings && today;
   const download = () => {
     if (!loaded) return;
-    const late: Late = { terms: settings.terms, today, pct: settings.latePct, policy: settings.policyDate };
+    const late: Late = { terms: settings.terms, today, pct: settings.latePct, policy: settings.policyDate, cap: settings.cap };
     const due = (p: Person) => {
       const d = personDueOf(p, claims.data!, people.data!, rates.data, settings.floor, late);
       return d === undefined ? NA : fromHundredths(d);

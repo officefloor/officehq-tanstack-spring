@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { GRADES } from '../people/people';
-import { FLOOR, GRADE_TERMS, LATE_PCT, LIMIT, PERIOD_NUMBERING_FROM, POLICY_DATE, ROLES, TERMS, type SettingsFields, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+import { CAP, FLOOR, GRADE_TERMS, LATE_PCT, LIMIT, PERIOD_NUMBERING_FROM, POLICY_DATE, ROLES, TERMS, type SettingsFields, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
 
 /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
 function Roles({ sheet }: { sheet: string }) {
@@ -80,6 +80,7 @@ function Settings({ sheet }: { sheet: string }) {
   const save = useSaveSettings(sheet);
   const [limit, setLimit] = useState<string | null>(null);
   const [floor, setFloor] = useState<string | null>(null);
+  const [cap, setCap] = useState<string | null>(null);
   const [terms, setTerms] = useState<string | null>(null);
   const [latePct, setLatePct] = useState<string | null>(null);
   const [policyDate, setPolicyDate] = useState<string | null>(null);
@@ -131,6 +132,14 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.floor = value;
           }
+          if (cap !== null) {
+            const value = cap.trim();
+            if (!CAP.test(value)) {
+              setInvalid('A cap is a number of 0.00 or more, with up to two decimals, or blank for none.');
+              return;
+            }
+            fields.cap = value;
+          }
           if (terms !== null) {
             const value = terms.trim();
             if (!TERMS.test(value)) {
@@ -177,6 +186,7 @@ function Settings({ sheet }: { sheet: string }) {
               const saved = (was: string | undefined) => (v: string | null) => (v !== null && v.trim() === was ? null : v);
               setLimit(saved(fields.clerkLimit));
               setFloor(saved(fields.floor));
+              setCap(saved(fields.cap));
               setTerms(saved(fields.terms));
               setLatePct(saved(fields.latePct));
               setPolicyDate(saved(fields.policyDate));
@@ -217,6 +227,20 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         In force <span data-testid="setting-floor-current">{settings.data?.floor ?? ''}</span>{' '}
+        <label>
+          Cap{' '}
+          <input
+            data-testid="setting-cap"
+            placeholder="0.00 (blank: none)"
+            size={10}
+            value={cap ?? settings.data?.cap ?? ''}
+            onInput={typed(setCap)}
+            onChange={typed(setCap)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setCap)}
+          />
+        </label>{' '}
+        In force <span data-testid="setting-cap-current">{settings.data?.cap ?? ''}</span>{' '}
         <label>
           Terms (days){' '}
           <input

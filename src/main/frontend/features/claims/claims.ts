@@ -127,7 +127,24 @@ export function claimed(claims: Claim[]): string {
  *  '' while not known: no charge). */
 export type Late = { terms: string | undefined; today: string; pct: string | undefined;
   /** The sheet's policy date as set ('' or undefined when blank: the sheet's today is in force). */
-  policy?: string };
+  policy?: string;
+  /** The sheet's cap (two decimals; '', null or undefined when blank: none): the most a person's due-total may be. */
+  cap?: string | null };
+
+/** A person's due-total (in hundredths; undefined is n/a) held to the sheet's cap: at most the cap when one is
+ *  set. A due-total of n/a is not capped. */
+export function capped(due: bigint | undefined, cap: string | null | undefined): bigint | undefined {
+  if (due === undefined || cap === undefined || cap === null || cap.trim() === '') return due;
+  const max = hundredths(cap);
+  return due > max ? max : due;
+}
+
+/** How far a person's due-total (in hundredths; undefined is n/a) is above the sheet's cap: 0 when it is not, when no
+ *  cap is set or when it is n/a. */
+export function excess(due: bigint | undefined, cap: string | null | undefined): bigint {
+  const held = capped(due, cap);
+  return due === undefined || held === undefined ? 0n : due - held;
+}
 
 /** Whether a claim's live figures round half up: it rounds by a date before the policy date in force
  *  (the sheet's today when the policy date is blank); else half to even. */
@@ -210,8 +227,14 @@ export function personDue(mine: Claim[], pct: string | undefined, rates: Rate[] 
   return any ? sum : undefined;
 }
 
-/** A person's due-total as their row shows it (in hundredths; undefined is n/a), from all the sheet's claims. */
+/** A person's due-total as their row shows it, held to the sheet's cap (in hundredths; undefined is n/a), from all the sheet's claims. */
 export function personDueOf(p: Person, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string | undefined,
+  late: Late): bigint | undefined {
+  return capped(uncappedDueOf(p, claims, people, rates, floor, late), late.cap);
+}
+
+/** A person's due-total before the sheet's cap (in hundredths; undefined is n/a), from all the sheet's claims. */
+export function uncappedDueOf(p: Person, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string | undefined,
   late: Late): bigint | undefined {
   return personDue(live(claims, people).filter((c) => c.personId === p.id), rateOf(rates, p.grade, late.today), rates,
     p.grades, floor, late);

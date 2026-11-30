@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { PersonRow } from '../../slots/defs/personRow';
 import { useSettings } from '../access/access';
-import { type Late, live, personDue, useClaims } from '../claims/claims';
+import { capped, type Late, live, personDue, useClaims } from '../claims/claims';
 import { fromHundredths, rateOf, useRates } from '../rates/rates';
 import { useSheetToday } from '../session/session';
 import { useAddPatron, usePeople } from './people';
@@ -22,12 +22,12 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
   const person = all.find((p) => p.id === personId);
   const patrons = all.filter((p) => person?.patrons.includes(p.id));
   const names = patrons.map((p) => p.name).sort((a, b) => a.localeCompare(b)).join(', ');
-  const lateOn: Late = { terms: settings?.terms, today, pct: settings?.latePct, policy: settings?.policyDate };
+  const lateOn: Late = { terms: settings?.terms, today, pct: settings?.latePct, policy: settings?.policyDate, cap: settings?.cap };
   const counted = live(claims.data ?? [], people.data);
   let backing = 0n;
   for (const p of patrons) {
-    backing += personDue(counted.filter((c) => c.personId === p.id), rateOf(rates.data, p.grade, today), rates.data,
-      p.grades, settings?.floor, lateOn) ?? 0n;
+    backing += capped(personDue(counted.filter((c) => c.personId === p.id), rateOf(rates.data, p.grade, today), rates.data,
+      p.grades, settings?.floor, lateOn), lateOn.cap) ?? 0n;
   }
   return (
     <td>

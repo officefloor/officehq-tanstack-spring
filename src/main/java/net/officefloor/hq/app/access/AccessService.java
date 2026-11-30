@@ -87,11 +87,12 @@ public class AccessService {
      *  not null, then the terms when not null, then the late percent when not null, then the policy
      *  date when `setPolicyDate` (null: blank), then the period numbering from-date when
      *  `setPeriodNumberingFrom` (null: blank), then each grade's own terms given, by grade (null:
-     *  cleared, the grade then uses the sheet's terms). Each is recorded as saved. */
+     *  cleared, the grade then uses the sheet's terms), then the cap when `setCap` (null: none). Each is recorded as saved. */
     @Transactional
     public void saveSettings(String sheetId, String by, boolean setLimit, BigDecimal limit, BigDecimal floor,
             Integer terms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate,
-            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, Map<String, Integer> termsByGrade) {
+            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, Map<String, Integer> termsByGrade,
+            boolean setCap, BigDecimal cap) {
         sheet(sheetId);
         if (setLimit) {
             setClerkLimit(sheetId, by, limit);
@@ -112,6 +113,9 @@ public class AccessService {
             setPeriodNumberingFrom(sheetId, by, periodNumberingFrom);
         }
         termsByGrade.forEach((grade, days) -> setGradeTerms(sheetId, by, grade, days));
+        if (setCap) {
+            setCap(sheetId, by, cap);
+        }
     }
 
     /** Each grade's own terms on the sheet, by grade; a grade not here uses the sheet's terms. */
@@ -188,6 +192,24 @@ public class AccessService {
                 "value=" + (policyDate == null ? "" : policyDate.toString()));
         rollup.record(sheetId, by, before);
         return policyDate;
+    }
+
+    /** The sheet's cap: the most a person's due-total may be; null for none. */
+    @Transactional(readOnly = true)
+    public BigDecimal cap(String sheetId) {
+        return sheet(sheetId).getCap();
+    }
+
+    /** Change the sheet's cap (null: none); every due-total (and so every total of them) follows it. */
+    @Transactional
+    public BigDecimal setCap(String sheetId, String by, BigDecimal cap) {
+        Sheet sheet = sheet(sheetId);
+        RollupService.Snapshot before = rollup.capture(sheetId);
+        sheet.setCap(cap);
+        sheets.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=cap", "value=" + (cap == null ? "" : cap.toPlainString()));
+        rollup.record(sheetId, by, before);
+        return cap;
     }
 
     /** The sheet's late percent: what an overdue claim's due gains per full 30 days overdue. */
