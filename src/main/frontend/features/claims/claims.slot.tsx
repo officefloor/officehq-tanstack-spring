@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useClaimAction, useClaims, useReassignClaim } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useReassignClaim } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -341,8 +341,37 @@ function BulkOpen({ sheet }: { sheet: string }) {
   );
 }
 
+/** Settle the selected claims together: how many were settled (PENDING counts) and how many were refused. */
+function BulkSettle({ sheet }: { sheet: string }) {
+  const selected = useSelectedClaims(sheet);
+  const settle = useBulkSettle(sheet);
+  return (
+    <section data-testid="bulk-settle-claims">
+      <button
+        type="button"
+        data-testid="bulk-settle"
+        disabled={settle.isPending}
+        onClick={() => {
+          settle.reset();
+          settle.mutate([...selected], { onSuccess: () => clearSelectedClaims(sheet) });
+        }}
+      >
+        Settle selected ({selected.size})
+      </button>{' '}
+      {settle.isSuccess && (
+        <>
+          Settled <span data-testid="bulk-settled">{settle.data.settled}</span>{' '}
+          Refused <span data-testid="bulk-settle-refused">{settle.data.refused}</span>
+        </>
+      )}
+      {settle.isError && <p data-testid="bulk-settle-error">Could not settle the selected claims.</p>}
+    </section>
+  );
+}
+
 export const contributions = [
   PersonRow.fill({ order: 10, Component: PersonClaims }),
   SheetBody.fill({ order: 20, Component: ClaimedTotal }),
   SheetBody.fill({ order: 25, Component: BulkOpen }),
+  SheetBody.fill({ order: 26, Component: BulkSettle }),
 ];

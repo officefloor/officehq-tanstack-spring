@@ -30,12 +30,33 @@ public class ClaimBulkService {
         this.people = people;
     }
 
+    /** How many of the selected claims were settled (or made PENDING) and how many were refused. */
+    public record BulkSettleResult(int settled, int refused) {
+    }
+
     /**
      * Open the selected claims in list order (the people in their list order, newest claim first
      * within a person), each numbered as it opens; a claim that cannot be opened is left as it is
      * and counted as refused, as is a selected id that is not one of the sheet's claims.
      */
     public BulkResult open(String sheetId, String user, Collection<Long> ids) {
+        int[] done = apply(sheetId, user, ids, ClaimStatus.OPEN);
+        return new BulkResult(done[0], done[1]);
+    }
+
+    /**
+     * Settle the selected claims in list order, each by the rules of settling one claim: a claim
+     * that goes to PENDING (a clerk's settle above the clerk limit) counts as settled; a claim that
+     * cannot be settled is left as it is and counted as refused, as is a selected id that is not one
+     * of the sheet's claims.
+     */
+    public BulkSettleResult settle(String sheetId, String user, Collection<Long> ids) {
+        int[] done = apply(sheetId, user, ids, ClaimStatus.SETTLED);
+        return new BulkSettleResult(done[0], done[1]);
+    }
+
+    /** Change each selected claim's status in list order: how many went through and how many were refused. */
+    private int[] apply(String sheetId, String user, Collection<Long> ids, ClaimStatus next) {
         Set<Long> selected = Set.copyOf(ids);
         Map<Long, Integer> personOrder = new HashMap<>();
         List<Person> listed = people.findBySheetIdOrderByIdAsc(sheetId);
@@ -47,17 +68,17 @@ public class ClaimBulkService {
         ordered.sort(Comparator
                 .comparing((Claim c) -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE))
                 .thenComparing(Claim::getId, Comparator.reverseOrder()));
-        int opened = 0;
+        int passed = 0;
         int refused = selected.size() - ordered.size();
         for (Claim claim : ordered) {
             try {
-                claims.changeStatus(sheetId, user, claim.getId(), ClaimStatus.OPEN);
-                opened++;
+                claims.changeStatus(sheetId, user, claim.getId(), next);
+                passed++;
             } catch (RuntimeException e) {
-                // refused (not a draft, dated in a closed period, ...): its transaction wrote nothing
+                // refused (wrong status, dated in a closed period, self-settle, ...): its transaction wrote nothing
                 refused++;
             }
         }
-        return new BulkResult(opened, refused);
+        return new int[] {passed, refused};
     }
 }

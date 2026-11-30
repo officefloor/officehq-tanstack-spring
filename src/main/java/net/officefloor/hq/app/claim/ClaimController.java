@@ -112,6 +112,14 @@ public class ClaimController {
         return bulk.open(sheetId.trim(), request.user(), request.ids());
     }
 
+    /** Settle the selected claims in list order; reports how many were settled (or made PENDING) and how
+     *  many refused. */
+    @PostMapping("/claims/bulk-settle")
+    public ClaimBulkService.BulkSettleResult bulkSettle(@PathVariable String sheetId,
+            @Valid @RequestBody BulkRequest request) {
+        return bulk.settle(sheetId.trim(), request.user(), request.ids());
+    }
+
     /** A claim just changed, with its status log. */
     private ClaimView view(Claim claim) {
         return ClaimView.of(claim, List.of(), service.log(claim.getSheetId(), claim.getId()));

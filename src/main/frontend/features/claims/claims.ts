@@ -253,6 +253,19 @@ export function useBulkOpen(sheet: string) {
   });
 }
 
+/** How many of the selected claims a bulk settle settled (PENDING counts) and how many it refused. */
+export type BulkSettleResult = { settled: number; refused: number };
+
+/** Settle the selected claims together: the server settles each that can be, in list order. */
+export function useBulkSettle(sheet: string) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (ids: number[]) => postJson<BulkSettleResult>(`${sheetPath(sheet)}/claims/bulk-settle`, { user, ids }),
+    onSettled: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+}
+
 /** A person's overdue figures: how many of their counting claims are overdue, and those claims' due
  *  added up (in hundredths) as their due-total adds it; `mine` are the claims that may count live. */
 export function overdueFigures(mine: Claim[], lateOn: Late, pct: string | undefined,
