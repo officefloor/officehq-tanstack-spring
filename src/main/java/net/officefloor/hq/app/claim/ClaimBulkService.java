@@ -134,7 +134,7 @@ public class ClaimBulkService {
     /** The sheet's selected claims in list order (the people in their list order, each person's claims in theirs). */
     private List<Claim> ordered(String sheetId, Set<Long> selected) {
         Map<Long, Integer> personOrder = new HashMap<>();
-        List<Person> listed = people.findBySheetIdOrderByIdAsc(sheetId);
+        List<Person> listed = people.findBySheetIdOrderByListPositionAscIdAsc(sheetId);
         for (int i = 0; i < listed.size(); i++) {
             personOrder.put(listed.get(i).getId(), i);
         }

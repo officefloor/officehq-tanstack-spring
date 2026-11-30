@@ -138,7 +138,10 @@ public class PersonTransferService {
             renumbered.put(c.getNumber(), number);
         }
 
-        Person arrived = people.saveAndFlush(from.transferTo(to));
+        Person arriving = from.transferTo(to);
+        // they go to the end of the other sheet's list
+        arriving.setListPosition(people.maxListPosition(to) + 1);
+        Person arrived = people.saveAndFlush(arriving);
         for (Claim c : moving) {
             Claim copy = claims.saveAndFlush(c.transferTo(to, arrived.getId(), claims.nextListOrder(),
                     numberOf.get(c.getId()), n -> n == null ? null : renumbered.getOrDefault(n, n)));

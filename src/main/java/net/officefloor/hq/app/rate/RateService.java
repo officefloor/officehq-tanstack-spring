@@ -119,7 +119,7 @@ public class RateService {
     public Preview preview(String sheetId, String grade, BigDecimal pct) {
         sheets.today(sheetId); // refuses a sheet never loaded
         java.util.Map<Long, Person> byId = new java.util.HashMap<>();
-        for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person person : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
             byId.put(person.getId(), person);
         }
         int count = 0;

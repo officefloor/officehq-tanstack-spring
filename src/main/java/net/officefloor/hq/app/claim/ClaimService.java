@@ -75,7 +75,7 @@ public class ClaimService {
     @Transactional(readOnly = true)
     public java.util.Map<Long, Integer> graces(String sheetId, List<Claim> of) {
         java.util.Map<Long, Person> byId = new java.util.HashMap<>();
-        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person p : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
             byId.put(p.getId(), p);
         }
         java.util.Map<Long, Integer> graces = new java.util.HashMap<>();

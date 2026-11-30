@@ -7,8 +7,12 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface PersonRepository extends JpaRepository<Person, Long> {
 
-    /** The sheet's people in the order they were added. */
-    List<Person> findBySheetIdOrderByIdAsc(String sheetId);
+    /** The sheet's people in list order: by position, then in the order they were added. */
+    List<Person> findBySheetIdOrderByListPositionAscIdAsc(String sheetId);
+
+    /** The highest position on the sheet's list; 0 when it has no one. */
+    @Query("select coalesce(max(p.listPosition), 0) from Person p where p.sheetId = ?1")
+    int maxListPosition(String sheetId);
 
     /** The person on the sheet with this name key (trimmed, lower-cased name), if any. */
     Optional<Person> findBySheetIdAndNameKey(String sheetId, String nameKey);

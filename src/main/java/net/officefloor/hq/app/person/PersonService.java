@@ -39,11 +39,11 @@ public class PersonService {
         this.audit = audit;
     }
 
-    /** The sheet's people, in the order they were added. */
+    /** The sheet's people, in list order. */
     @Transactional(readOnly = true)
     public List<Person> list(String sheetId) {
         requireSheet(sheetId);
-        return people.findBySheetIdOrderByIdAsc(sheetId);
+        return people.findBySheetIdOrderByListPositionAscIdAsc(sheetId);
     }
 
     @Transactional
@@ -61,6 +61,7 @@ public class PersonService {
         Person fresh = new Person(sheetId, name, grade);
         fresh.setTerms(terms);
         fresh.setContact(contact);
+        fresh.setListPosition(people.maxListPosition(sheetId) + 1);
         Person person = people.saveAndFlush(fresh);
         List<String> fields = new ArrayList<>(List.of("name=" + person.getName(), "grade=" + grade));
         if (terms != null) {
@@ -156,6 +157,32 @@ public class PersonService {
         people.flush();
         audit.change("PERSON_HELD", sheetId, user, "name=" + person.getName(), "from=" + start);
         rollup.record(sheetId, user, before);
+        return person;
+    }
+
+    /**
+     * Swaps the person with the one above them in the list (`up`) or below (`down`); refused for the
+     * top person up and the bottom person down. Positions are renumbered from 1 in list order first.
+     */
+    @Transactional
+    public Person move(String sheetId, String user, Long id, boolean up) {
+        viewers.requireEditor(sheetId, user);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+        List<Person> listed = people.findBySheetIdOrderByListPositionAscIdAsc(sheetId);
+        int at = listed.indexOf(person);
+        int to = up ? at - 1 : at + 1;
+        if (to < 0 || to >= listed.size()) {
+            throw new PersonNotMovableException(person.getName() + (up ? " is already at the top." : " is already at the bottom."));
+        }
+        java.util.Collections.swap(listed, at, to);
+        for (int i = 0; i < listed.size(); i++) {
+            if (listed.get(i).getListPosition() != i + 1) {
+                listed.get(i).setListPosition(i + 1);
+            }
+        }
+        people.flush();
+        audit.change("PERSON_MOVED", sheetId, user, "name=" + person.getName(), "position=" + (to + 1));
         return person;
     }
 
@@ -276,7 +303,7 @@ public class PersonService {
         java.util.Set<String> elsewhere = keysElsewhereInTree(sheetId);
         java.util.Set<Long> ids = new java.util.HashSet<>();
         if (!elsewhere.isEmpty()) {
-            for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            for (Person p : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
                 if (p.keys().stream().anyMatch(elsewhere::contains)) {
                     ids.add(p.getId());
                 }

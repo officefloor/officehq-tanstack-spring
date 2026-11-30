@@ -51,6 +51,10 @@ public class Person {
     @Column(name = "contact")
     private String contact;
 
+    /** The person's place in the sheet's list: people are listed by it (then by id). */
+    @Column(name = "list_position", nullable = false)
+    private int listPosition;
+
     /** Raised on every save; an editor's save must name the version it loaded. */
     @Version
     @Column(nullable = false)
@@ -143,6 +147,14 @@ public class Person {
     /** A contact as stored: trimmed and lower-cased; null when blank. */
     public static String contactOf(String contact) {
         return contact == null || contact.isBlank() ? null : contact.trim().toLowerCase(Locale.ROOT);
+    }
+
+    public int getListPosition() {
+        return listPosition;
+    }
+
+    public void setListPosition(int listPosition) {
+        this.listPosition = listPosition;
     }
 
     public long getVersion() {

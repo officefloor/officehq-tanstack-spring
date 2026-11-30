@@ -148,7 +148,7 @@ public class PeriodService {
      *  charge, as shown now) of their claims dated in it that counted at the end of the period's last day (by the
      *  status their log records then), added up; a claim whose figure is n/a adds nothing. */
     private Map<Long, BigDecimal> personTotals(String sheetId, Period period) {
-        Map<Long, Person> byId = people.findBySheetIdOrderByIdAsc(sheetId).stream()
+        Map<Long, Person> byId = people.findBySheetIdOrderByListPositionAscIdAsc(sheetId).stream()
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
         Map<Long, BigDecimal> sums = new HashMap<>();
         for (Long personId : byId.keySet()) {

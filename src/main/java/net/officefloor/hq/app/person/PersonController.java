@@ -118,6 +118,10 @@ public class PersonController {
     public record AliasRequest(@NotBlank @Size(max = 200) String user, @NotNull @Size(max = 200) String alias) {
     }
 
+    /** A move up or down the list: `direction` is up or down. */
+    public record MoveRequest(@NotBlank @Size(max = 200) String user, @NotNull @Pattern(regexp = "up|down") String direction) {
+    }
+
     /** A merge: the id of the other person on the sheet the person is merged into. */
     public record MergeRequest(@NotBlank @Size(max = 200) String user, @NotNull Long intoId) {
     }
@@ -250,6 +254,13 @@ public class PersonController {
     public void transfer(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody TransferRequest request) {
         transfers.transfer(sheetId.trim(), request.user(), id, request.toSheetId());
+    }
+
+    /** Swap the person with the one above or below them in the list. */
+    @PostMapping("/{id}/move")
+    public PersonView move(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody MoveRequest request) {
+        return view(sheetId, service.move(sheetId.trim(), request.user(), id, "up".equals(request.direction())));
     }
 
     @PostMapping("/{id}/watch")

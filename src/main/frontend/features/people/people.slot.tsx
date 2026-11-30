@@ -5,7 +5,7 @@ import { useEditingPerson, usePeople, useShowRetired } from './people';
 import { PersonForm } from './PersonForm';
 import { QuickAdd } from './QuickAdd';
 
-/** The sheet's people, in the order they were added, with the form to add or edit one. */
+/** The sheet's people, in list order, with the form to add or edit one. */
 function People({ sheet }: { sheet: string }) {
   const people = usePeople(sheet);
   const [editingId, setEditing] = useEditingPerson();

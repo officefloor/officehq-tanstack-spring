@@ -69,7 +69,7 @@ export const useEditingPerson = () => useSearchParam('editPerson', asString);
 /** Whether retired people are listed: off when the screen is first opened; loading a sheet leaves it as it is. */
 export const useShowRetired = () => useSearchParam('showRetired', asFlag);
 
-/** The sheet's people, in the order they were added. */
+/** The sheet's people, in list order (each one's position, which the up and down buttons swap). */
 export function usePeople(sheet: string) {
   return useQuery({
     queryKey: ['people', sheet],
@@ -156,6 +156,18 @@ export function useTransferPerson(sheet: string, personId: number) {
   return useSubmitMutation({
     mutationFn: (toSheetId: string) =>
       postJson<void>(`${peoplePath(sheet)}/${personId}/transfer`, { user, toSheetId }),
+    onSuccess: () => client.invalidateQueries({ predicate: (q) => sheetData(q.queryKey, sheet) }),
+  });
+}
+
+/** Swap the person with the one above (`up`) or below (`down`) them in the list. The list order is
+ *  the order of every list-ordered action and of the rollup lines, so everything the sheet shows is re-read. */
+export function useMovePerson(sheet: string, personId: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (direction: 'up' | 'down') =>
+      postJson<Person>(`${peoplePath(sheet)}/${personId}/move`, { user, direction }),
     onSuccess: () => client.invalidateQueries({ predicate: (q) => sheetData(q.queryKey, sheet) }),
   });
 }
