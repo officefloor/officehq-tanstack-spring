@@ -7,6 +7,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.SheetTag;
+import net.officefloor.hq.app.claim.SheetTagRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetNotFoundException;
 import net.officefloor.hq.app.sheet.SheetRepository;
@@ -26,9 +28,11 @@ public class PersonService {
     private final SheetService sheetService;
 
     private final ViewerGuard viewers;
+    private final SheetTagRepository sheetTags;
 
     public PersonService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches, SheetRepository sheets, Audit audit, RollupService rollup,
-            SheetService sheetService, ViewerGuard viewers) {
+            SheetService sheetService, ViewerGuard viewers, SheetTagRepository sheetTags) {
+        this.sheetTags = sheetTags;
         this.viewers = viewers;
         this.people = people;
         this.patrons = patrons;
@@ -53,6 +57,13 @@ public class PersonService {
 
     @Transactional
     public Person add(String sheetId, String user, String name, String grade, Integer terms, String contact) {
+        return add(sheetId, user, name, grade, terms, contact, null);
+    }
+
+    /** Add a person carrying the tags given (comma separated; blank or null: none). */
+    @Transactional
+    public Person add(String sheetId, String user, String name, String grade, Integer terms, String contact,
+            String tagText) {
         viewers.requireEditor(sheetId, user);
         requireSheet(sheetId);
         requireNameFree(sheetId, name, null);
@@ -61,8 +72,10 @@ public class PersonService {
         Person fresh = new Person(sheetId, name, grade);
         fresh.setTerms(terms);
         fresh.setContact(contact);
+        fresh.setTags(tagText);
         fresh.setListPosition(people.maxListPosition(sheetId) + 1);
         Person person = people.saveAndFlush(fresh);
+        noteTags(sheetId, person);
         List<String> fields = new ArrayList<>(List.of("name=" + person.getName(), "grade=" + grade));
         if (terms != null) {
             fields.add("terms=" + terms);
@@ -84,6 +97,13 @@ public class PersonService {
     @Transactional
     public Person update(String sheetId, String user, Long id, long version, String name, String grade,
             LocalDate gradeFrom, Integer terms, String contact) {
+        return update(sheetId, user, id, version, name, grade, gradeFrom, terms, contact, null);
+    }
+
+    /** Saves a person's editor (see above); a null `tagText` keeps the person's tags, a blank one removes them. */
+    @Transactional
+    public Person update(String sheetId, String user, Long id, long version, String name, String grade,
+            LocalDate gradeFrom, Integer terms, String contact, String tagText) {
         viewers.requireEditor(sheetId, user);
         LocalDate today = sheetService.today(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
@@ -106,6 +126,10 @@ public class PersonService {
         person.setTerms(terms);
         boolean contactChanged = !java.util.Objects.equals(Person.contactOf(contact), person.getContact());
         person.setContact(contact);
+        if (tagText != null) {
+            person.setTags(tagText);
+            noteTags(sheetId, person);
+        }
         people.flush();
         List<String> fields = new ArrayList<>(List.of("name=" + person.getName(), "grade=" + person.gradeOn(today)));
         if (termsChanged) {
@@ -351,6 +375,15 @@ public class PersonService {
         people.flush();
         audit.change("PERSON_ALIAS_ADDED", sheetId, user, "name=" + person.getName(), "alias=" + alias.trim());
         return person;
+    }
+
+    /** Keeps each of the person's tags among the sheet's tags ever used. */
+    private void noteTags(String sheetId, Person person) {
+        for (String tag : person.getTags()) {
+            if (!sheetTags.existsBySheetIdAndTag(sheetId, tag)) {
+                sheetTags.saveAndFlush(new SheetTag(sheetId, tag));
+            }
+        }
     }
 
     /** Refuses a contact already given to anyone on the sheet other than the person `self`; blank is none. */

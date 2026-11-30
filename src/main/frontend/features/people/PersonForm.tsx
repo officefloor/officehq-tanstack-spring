@@ -28,6 +28,8 @@ export function PersonForm({ sheet, editing, refusal, onRefused }: { sheet: stri
   const [terms, setTerms] = useState(editing?.terms == null ? '' : String(editing.terms));
   // the person's contact: blank for none
   const [contact, setContact] = useState(editing?.contact ?? '');
+  // the person's tags, comma separated: blank for none
+  const [tags, setTags] = useState((editing?.tags ?? []).join(', '));
   // The version of the person this editor loaded; kept until the editor is opened again.
   const [version] = useState(editing?.version);
   const [invalid, setInvalid] = useState(false);
@@ -56,7 +58,7 @@ export function PersonForm({ sheet, editing, refusal, onRefused }: { sheet: stri
           return;
         }
         save.mutate(
-          { id: editing?.id, version, name, grade, gradeFrom: gradeFrom.trim(), terms: terms.trim(), contact: contact.trim() },
+          { id: editing?.id, version, name, grade, gradeFrom: gradeFrom.trim(), terms: terms.trim(), contact: contact.trim(), tags: tags.trim() },
           {
             onError: async (error) => {
               if (!editing || !(error instanceof HttpError) || error.status !== CHANGED_MEANWHILE) return;
@@ -67,6 +69,7 @@ export function PersonForm({ sheet, editing, refusal, onRefused }: { sheet: stri
                 setGrade(current.grade);
                 setTerms(current.terms == null ? '' : String(current.terms));
                 setContact(current.contact ?? '');
+                setTags((current.tags ?? []).join(', '));
               }
             },
             onSuccess: () => {
@@ -78,6 +81,7 @@ export function PersonForm({ sheet, editing, refusal, onRefused }: { sheet: stri
                 setGradeFrom('');
                 setTerms('');
                 setContact('');
+                setTags('');
               }
             },
           },
@@ -143,6 +147,18 @@ export function PersonForm({ sheet, editing, refusal, onRefused }: { sheet: stri
           value={contact}
           onChange={(e) => {
             setContact(e.target.value);
+            changed();
+          }}
+        />
+      </label>{' '}
+      <label>
+        Tags{' '}
+        <input
+          data-testid="person-form-tags"
+          placeholder="comma separated"
+          value={tags}
+          onChange={(e) => {
+            setTags(e.target.value);
             changed();
           }}
         />

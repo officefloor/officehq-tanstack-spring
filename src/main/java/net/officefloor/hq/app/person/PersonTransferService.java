@@ -170,6 +170,11 @@ public class PersonTransferService {
             // they go to the end of the other sheet's list
             arriving.setListPosition(people.maxListPosition(to) + 1);
             arrived = people.saveAndFlush(arriving);
+            for (String tag : arrived.getTags()) {
+                if (!sheetTags.existsBySheetIdAndTag(to, tag)) {
+                    sheetTags.saveAndFlush(new SheetTag(to, tag));
+                }
+            }
         } else {
             // merged as a merge does: their claims after the other's own, their name and aliases joined
             arrived = into;

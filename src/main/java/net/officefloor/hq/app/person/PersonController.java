@@ -33,7 +33,8 @@ public class PersonController {
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String terms,
-            @Size(max = 200) String contact) {
+            @Size(max = 200) String contact,
+            @Size(max = 1000) String tags) {
 
         Integer termsValue() {
             return parseTerms(terms);
@@ -48,7 +49,8 @@ public class PersonController {
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String gradeFrom,
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String terms,
             @Size(max = 200) String contact,
-            @NotNull Long version) {
+            @NotNull Long version,
+            @Size(max = 1000) String tags) {
 
         /** The person's own terms in days; null (blank) for none. */
         Integer termsValue() {
@@ -159,14 +161,15 @@ public class PersonController {
      *  when not transferred in). */
     public record PersonView(Long id, String name, String grade, Integer terms, String contact, List<GradeView> grades, long version, boolean retired,
             String retiredFrom, boolean held, List<HoldView> holds, List<Long> patrons, List<String> watchers,
-            List<String> aliases, boolean clashing, String origin, List<RetirementView> retirements) {
+            List<String> aliases, boolean clashing, String origin, List<RetirementView> retirements,
+            List<String> tags) {
         static PersonView of(Person person, LocalDate today, List<Long> patrons, List<String> watchers, boolean clashing) {
             return new PersonView(person.getId(), person.getName(), person.gradeOn(today), person.getTerms(), person.getContact(),
                     person.getGrades().stream().map(GradeView::of).toList(), person.getVersion(),
                     person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
                     person.isHeld(), person.getHolds().stream().map(HoldView::of).toList(), patrons, watchers,
                     person.getAliases(), clashing, person.getOriginSheet(),
-                    person.getPastRetirements().stream().map(RetirementView::of).toList());
+                    person.getPastRetirements().stream().map(RetirementView::of).toList(), person.getTags());
         }
     }
 
@@ -238,14 +241,14 @@ public class PersonController {
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request) {
         return view(sheetId, service.add(sheetId.trim(), request.user(), request.name(), request.grade(),
-                request.termsValue(), request.contact()));
+                request.termsValue(), request.contact(), request.tags()));
     }
 
     @PutMapping("/{id}")
     public PersonView update(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody PersonUpdateRequest request) {
         return view(sheetId, service.update(sheetId.trim(), request.user(), id, request.version(),
-                request.name(), request.grade(), request.gradeFromValue(), request.termsValue(), request.contact()));
+                request.name(), request.grade(), request.gradeFromValue(), request.termsValue(), request.contact(), request.tags()));
     }
 
     @PostMapping("/{id}/retire")

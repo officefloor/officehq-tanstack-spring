@@ -51,6 +51,10 @@ public class Person {
     @Column(name = "contact")
     private String contact;
 
+    /** The person's tags, sorted and comma separated (no spaces); null when none. */
+    @Column(name = "tags", length = 1000)
+    private String tags;
+
     /** The person's place in the sheet's list: people are listed by it (then by id). */
     @Column(name = "list_position", nullable = false)
     private int listPosition;
@@ -160,6 +164,17 @@ public class Person {
     /** A contact as stored: trimmed and lower-cased; null when blank. */
     public static String contactOf(String contact) {
         return contact == null || contact.isBlank() ? null : contact.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /** The person's tags, sorted; empty when none. */
+    public List<String> getTags() {
+        return net.officefloor.hq.app.claim.Claim.tagsOf(tags);
+    }
+
+    /** Set the person's tags (comma separated: trimmed, lower-cased, blanks and repeats dropped; blank: none). */
+    public void setTags(String tags) {
+        List<String> list = net.officefloor.hq.app.claim.Claim.tagsOf(tags);
+        this.tags = list.isEmpty() ? null : String.join(",", list);
     }
 
     public int getListPosition() {
@@ -283,6 +298,7 @@ public class Person {
         }
         p.terms = terms;
         p.contact = contact;
+        p.tags = tags;
         for (PersonAlias a : aliases) {
             p.aliases.add(new PersonAlias(a.getAlias()));
         }
@@ -301,6 +317,7 @@ public class Person {
         }
         p.terms = terms;
         p.contact = contact;
+        p.tags = tags;
         p.listPosition = listPosition;
         p.retiredFrom = retiredFrom;
         for (PersonHold h : holds) {

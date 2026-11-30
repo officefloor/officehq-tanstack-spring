@@ -102,14 +102,15 @@ export function useTags(sheet: string) {
   });
 }
 
-/** A tag's due-total, with two decimals: the dues (as their rows show them now) of the claims carrying it that
- *  count in a live total, added up; a claim whose figure is n/a adds nothing. */
+/** A tag's due-total, with two decimals: the dues (as their rows show them now) of the claims carrying it, or
+ *  whose person carries it (counted once), that count in a live total, added up; a claim whose figure is n/a adds nothing. */
 export function tagDue(tag: string, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
   late: Late): string {
   let sum = 0n;
   for (const c of live(claims, people, late.today).filter(counts)) {
-    if (!(c.tags ?? []).includes(tag)) continue;
-    const d = claimDue(c, rates, people.find((p) => p.id === c.personId)?.grades, floor, late);
+    const person = people.find((p) => p.id === c.personId);
+    if (!(c.tags ?? []).includes(tag) && !(person?.tags ?? []).includes(tag)) continue;
+    const d = claimDue(c, rates, person?.grades, floor, late);
     if (d !== undefined) sum += d;
   }
   return fromHundredths(sum);

@@ -15,6 +15,8 @@ export type Person = { id: number; name: string;
   terms: number | null;
   /** The person's contact (trimmed, lower-cased); null when they have none. */
   contact: string | null;
+  /** The person's tags, sorted (trimmed, lower-cased, repeats dropped); empty when none. */
+  tags: string[];
   /** Every grade the person holds, by from-date (null: from the beginning of time). */
   grades: GradeSpan[];
   version: number; retired: boolean; retiredFrom: string | null;
@@ -42,7 +44,9 @@ export type PersonFields = { name: string; grade: string;
   /** The person's own terms in days; blank for none. */
   terms?: string;
   /** The person's contact; blank for none. */
-  contact?: string };
+  contact?: string;
+  /** The person's tags, comma separated; blank for none. */
+  tags?: string };
 
 /** A hold from a date (YYYY-MM-DD; null from the beginning of time) to a to-date (null: open-ended), both inclusive. */
 /** A past retirement: from its from-date to the day the person was unretired (YYYY-MM-DD). */
@@ -94,7 +98,11 @@ export function useSavePerson(sheet: string) {
       id === undefined
         ? postJson<Person>(peoplePath(sheet), { user, ...f })
         : putJson<Person>(`${peoplePath(sheet)}/${id}`, { user, version, ...f }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['people', sheet] }),
+    onSuccess: () => {
+      // a person's tags join the sheet's tags ever used
+      void client.invalidateQueries({ queryKey: ['claims', sheet, 'tags'] });
+      return client.invalidateQueries({ queryKey: ['people', sheet] });
+    },
   });
 }
 
