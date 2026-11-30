@@ -69,6 +69,12 @@ public class SheetService {
                 .orElseThrow(() -> new SheetNotFoundException(id));
     }
 
+    /** The sheet's pot; null when blank (none). */
+    @Transactional(readOnly = true)
+    public java.math.BigDecimal pot(String id) {
+        return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getPot();
+    }
+
     /** The default date of a new claim on the sheet: its entry date while set, else its today. */
     @Transactional(readOnly = true)
     public LocalDate claimDefaultDate(String id) {

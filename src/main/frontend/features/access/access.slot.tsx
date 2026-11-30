@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { GRADES } from '../people/people';
-import { CAP, FROM_DATE, FLOOR, GRACE_DAYS, GRADE_TERMS, LATE_PCT, NOTE_THRESHOLD, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, DELEGATE_DATE, useDelegate, useDelegations, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+import { CAP, FROM_DATE, FLOOR, GRACE_DAYS, GRADE_TERMS, LATE_PCT, NOTE_THRESHOLD, POT, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, DELEGATE_DATE, useDelegate, useDelegations, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
 
 /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
 function Roles({ sheet }: { sheet: string }) {
@@ -165,6 +165,7 @@ function Settings({ sheet }: { sheet: string }) {
   const [numberingFrom, setNumberingFrom] = useState<string | null>(null);
   const [entryDate, setEntryDate] = useState<string | null>(null);
   const [graceDays, setGraceDays] = useState<string | null>(null);
+  const [pot, setPot] = useState<string | null>(null);
   // each grade's own terms as typed (a grade not here: not typed into since the last save)
   const [gradeTerms, setGradeTerms] = useState<Record<string, string>>({});
   const setGrade = (grade: string) => (f: string | ((v: string | null) => string | null)) =>
@@ -333,6 +334,14 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.graceDays = value;
           }
+          if (pot !== null) {
+            const value = pot.trim();
+            if (!POT.test(value)) {
+              setInvalid('A pot is a number of 0.00 or more, with up to two decimals, or blank for none.');
+              return;
+            }
+            fields.pot = value;
+          }
           const datedKeys = [
             ...(fields.clerkLimit !== undefined ? ['clerk-limit'] : []),
             ...(fields.floor !== undefined ? ['floor'] : []),
@@ -399,6 +408,7 @@ function Settings({ sheet }: { sheet: string }) {
               setNumberingFrom(saved(fields.periodNumberingFrom));
               setEntryDate(saved(fields.entryDate));
               setGraceDays(saved(fields.graceDays));
+              setPot(saved(fields.pot));
               setFroms((all) => {
                 const copy = { ...all };
                 for (const [key, date] of Object.entries(fields.from ?? {})) {
@@ -641,6 +651,20 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         In force <span data-testid="setting-grace-days-current">{settings.data?.graceDays ?? ''}</span>{' '}
+        <label>
+          Pot{' '}
+          <input
+            data-testid="setting-pot"
+            placeholder="0.00 (blank: none)"
+            size={10}
+            value={pot ?? settings.data?.pot ?? ''}
+            onInput={typed(setPot)}
+            onChange={typed(setPot)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setPot)}
+          />
+        </label>{' '}
+        In force <span data-testid="setting-pot-current">{settings.data?.pot ?? ''}</span>{' '}
         <fieldset data-testid="permission-matrix">
           <legend>Who may do what (blank: the standing rule)</legend>
           {PERM_ACTIONS.map((action) => (

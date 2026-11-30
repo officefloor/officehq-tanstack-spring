@@ -5,7 +5,9 @@ import { useCurrentUser } from '../session/session';
 
 /** A pool member: the person, their name, their share percent with two decimals, and whether they are
  *  retired (a retired member's share counts 0.00 toward the pool's total). */
-export type PoolMember = { personId: number; name: string; share: string; retired: boolean };
+export type PoolMember = { personId: number; name: string; share: string; retired: boolean;
+  /** Their cut of the sheet's pot (two decimals); '' when the pool is unbalanced or there is no pot. */
+  cut: string };
 
 /** A pool: its name, its members in the order they joined, the total of its counted shares (two
  *  decimals) and whether that total is exactly 100.00. */

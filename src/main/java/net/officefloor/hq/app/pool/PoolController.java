@@ -26,10 +26,12 @@ public class PoolController {
             Long personId, @Size(max = 40) String share) {
     }
 
-    /** A member: the person, their name, their share with two decimals, and whether they are retired. */
-    public record MemberView(Long personId, String name, String share, boolean retired) {
+    /** A member: the person, their name, their share with two decimals, whether they are retired, and
+     *  their cut of the pot with two decimals ('' when the pool is unbalanced or there is no pot). */
+    public record MemberView(Long personId, String name, String share, boolean retired, String cut) {
         static MemberView of(PoolService.Member m) {
-            return new MemberView(m.personId(), m.name(), m.share().setScale(2).toPlainString(), m.retired());
+            return new MemberView(m.personId(), m.name(), m.share().setScale(2).toPlainString(), m.retired(),
+                    m.cut() == null ? "" : m.cut().setScale(2).toPlainString());
         }
     }
 

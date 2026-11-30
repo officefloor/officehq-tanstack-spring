@@ -160,7 +160,7 @@ public class AccessService {
             boolean setCap, BigDecimal cap, boolean setProofThreshold, BigDecimal proofThreshold,
             boolean setGraceDays, Integer graceDays, boolean setNoteThreshold, BigDecimal noteThreshold,
             Map<String, Integer> graceByGrade, Map<String, BigDecimal> proofThresholdByGrade,
-            Map<String, LocalDate> from, Map<Action, String> perms) {
+            Map<String, LocalDate> from, Map<Action, String> perms, boolean setPot, BigDecimal pot) {
         viewers.requireEditor(sheetId, by);
         sheet(sheetId);
         Map<Action, String> matrix = new java.util.EnumMap<>(Action.class);
@@ -204,7 +204,29 @@ public class AccessService {
         if (setNoteThreshold) {
             setNoteThreshold(sheetId, by, noteThreshold, from.get(DatedSettings.NOTE_THRESHOLD));
         }
+        if (setPot) {
+            setPot(sheetId, by, pot);
+        }
         matrix.forEach((action, roles) -> setPermission(sheetId, by, action, roles));
+    }
+
+    /** The sheet's pot; null when blank (none). */
+    @Transactional(readOnly = true)
+    public BigDecimal pot(String sheetId) {
+        return sheet(sheetId).getPot();
+    }
+
+    /** Change the sheet's pot (null: blank, none): every balanced pool's members' cuts follow it. Not dated. */
+    @Transactional
+    public BigDecimal setPot(String sheetId, String by, BigDecimal pot) {
+        viewers.requireEditor(sheetId, by);
+        Sheet sheet = sheet(sheetId);
+        BigDecimal value = pot == null ? null : pot.setScale(2);
+        sheet.setPot(value);
+        sheets.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=pot",
+                "value=" + (value == null ? "" : value.toPlainString()));
+        return value;
     }
 
     /** The permission matrix as set, by action: each entry the roles (comma separated) that may take

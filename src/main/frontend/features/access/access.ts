@@ -36,6 +36,9 @@ export type Settings = { clerkLimit: string | null; floor: string;
   /** The grace days ('' when blank: off): when the sheet's today is changed, an open period whose
    *  to-date plus these days is before the new today is closed. Not dated. */
   graceDays: string;
+  /** The pot with two decimals ('' when blank: none): shared out among each balanced pool's members
+   *  by their shares. Not dated. */
+  pot: string;
   /** Each grade's own terms in days, by grade; a grade not here uses the sheet's terms. */
   gradeTerms: Record<string, string>;
   /** Each grade's grace days in force on the sheet's today, by grade; a grade not here has none. */
@@ -48,7 +51,7 @@ export type Settings = { clerkLimit: string | null; floor: string;
   permissions: Record<string, string> };
 /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
  *  cleared (the grade then uses the sheet's terms). */
-export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string;
+export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; pot?: string;
   gradeTerms?: Record<string, string>;
   /** Grace days to save, by grade (blank: none). */
   gradeGrace?: Record<string, string>;
@@ -105,6 +108,9 @@ export const PROOF_THRESHOLD = /^(\d{1,15}(\.\d{1,2})?)?$/;
 
 /** A note threshold as entered: a number 0.00 or more with up to two decimals, or blank for none. */
 export const NOTE_THRESHOLD = /^(\d{1,15}(\.\d{1,2})?)?$/;
+
+/** A pot as entered: a number of 0.00 or more with up to two decimals, or blank for none. */
+export const POT = /^(\d{1,15}(\.\d{1,2})?)?$/;
 
 /** A clerk limit as entered: a number 0.00 or more with up to two decimals, or blank for none. */
 export const LIMIT = /^(\d{1,15}(\.\d{1,2})?)?$/;

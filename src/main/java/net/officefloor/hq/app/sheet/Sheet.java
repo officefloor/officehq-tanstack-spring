@@ -58,6 +58,11 @@ public class Sheet {
     @Column(name = "grace_days")
     private Integer graceDays;
 
+    /** The pot: shared out among the members of each balanced pool by their shares; null (blank):
+     *  none. Not dated. */
+    @Column(name = "pot", precision = 17, scale = 2)
+    private java.math.BigDecimal pot;
+
     /** Whether the sheet is archived: everything on it stays visible, every change is refused. */
     @Column(name = "archived", nullable = false)
     private boolean archived;
@@ -111,6 +116,14 @@ public class Sheet {
 
     public void setGraceDays(Integer graceDays) {
         this.graceDays = graceDays;
+    }
+
+    public java.math.BigDecimal getPot() {
+        return pot;
+    }
+
+    public void setPot(java.math.BigDecimal pot) {
+        this.pot = pot;
     }
 
     public boolean isArchived() {
