@@ -26,6 +26,9 @@ function PeriodRow({ sheet, period: p, due, fiscalStart }: { sheet: string; peri
       <td data-testid="period-to">{p.to}</td>
       <td data-testid="period-fy">{fiscalStart === null ? '' : fiscalYearOf(p.from, fiscalStart)}</td>
       <td>
+        Cap <span data-testid="period-cap">{p.cap == null ? '' : String(p.cap)}</span>
+      </td>
+      <td>
         Due <span data-testid="period-due-total">{fixed(p) ? p.closedTotal : due}</span>
       </td>
       <td>

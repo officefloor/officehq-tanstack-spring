@@ -589,6 +589,9 @@ function ClaimRow({
             {action.error instanceof HttpError && action.error.status === 423
               ? "The claim's due-by is inside a closed period."
               : action.error instanceof HttpError && action.error.status === 409
+                && action.variables?.action === 'open' && c.status === 'DRAFT'
+              ? "The person already has as many OPEN or PENDING claims in the claim's period as its cap allows."
+              : action.error instanceof HttpError && action.error.status === 409
               ? action.variables?.action === 'resettle'
                 ? `A ${c.status} claim cannot be re-settled; only a SETTLED one can.`
                 : action.variables?.action === 'delete'

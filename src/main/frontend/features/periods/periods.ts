@@ -15,12 +15,14 @@ export type Period = { id: number; name: string; from: string; to: string;
   /** Each person's due-total for the period (by person id, two decimals), fixed when it was closed; empty while open. */
   closedPersonTotals: Record<string, string>;
   /** Whether the period is soft-closed: its figures are fixed, but claims dated inside it can still change. */
-  softClosed?: boolean };
+  softClosed?: boolean;
+  /** The most OPEN or PENDING claims a person may have in the period; null for no cap. */
+  cap?: number | null };
 
 /** Whether the period's figures are fixed: it is closed or soft-closed. */
 export const fixed = (p: Period) => p.closed || !!p.softClosed;
 /** A period as entered: a blank from-date is the sheet's today. */
-export type PeriodFields = { name: string; from: string; to: string };
+export type PeriodFields = { name: string; from: string; to: string; cap: string };
 
 const periodsPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}/periods`;
 

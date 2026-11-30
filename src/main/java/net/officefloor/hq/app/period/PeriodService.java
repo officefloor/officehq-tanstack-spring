@@ -144,6 +144,26 @@ public class PeriodService {
         }
     }
 
+    /** Refuse opening the claim when the period it belongs to caps open claims per person and its person
+     *  already has that many OPEN or PENDING claims in it. */
+    @Transactional(readOnly = true)
+    public void requireUnderCap(String sheetId, Claim claim) {
+        LocalDate on = claim.getPeriodDate();
+        for (Period period : periods.findBySheetIdOrderByFromAsc(sheetId)) {
+            if (period.getCap() == null || !period.contains(on)) {
+                continue;
+            }
+            long held = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, claim.getPersonId()).stream()
+                    .filter(c -> !c.getId().equals(claim.getId()) && c.getStatus().isOutstanding()
+                            && period.contains(c.getPeriodDate()))
+                    .count();
+            if (held >= period.getCap()) {
+                throw new PeriodCapReachedException("The person already has " + held
+                        + " open claims in the period " + period.getName() + ", its cap");
+            }
+        }
+    }
+
     /** Each person's due-total for a period (by person id, every person on the sheet): the dues (each figure with its late
      *  charge, as shown now) of their claims dated in it that counted at the end of the period's last day (by the
      *  status their log records then), added up; a claim whose figure is n/a adds nothing. */
@@ -203,10 +223,14 @@ public class PeriodService {
         return periods.findBySheetIdOrderByFromAsc(sheetId);
     }
 
-    /** Add a period (a null from-date is the sheet's today); refused when its name is taken, its dates are reversed or it overlaps another. */
+    /** Add a period (a null from-date is the sheet's today; a null cap is none); refused when its name is
+     *  taken, its dates are reversed, it overlaps another or its cap is below 1. */
     @Transactional
-    public Period add(String sheetId, String user, String name, LocalDate from, LocalDate to) {
+    public Period add(String sheetId, String user, String name, LocalDate from, LocalDate to, Integer cap) {
         viewers.requireEditor(sheetId, user);
+        if (cap != null && cap < 1) {
+            throw new InvalidPeriodException("A period's cap must be a whole number of at least 1");
+        }
         LocalDate today = sheets.today(sheetId);
         if (from == null) {
             from = today;
@@ -222,9 +246,14 @@ public class PeriodService {
                 throw new InvalidPeriodException("The period overlaps " + other.getName());
             }
         }
-        Period period = periods.saveAndFlush(new Period(sheetId, name, from, to));
-        audit.change("PERIOD_ADDED", sheetId, user, "period=" + period.getName(),
-                "from=" + period.getFrom(), "to=" + period.getTo());
+        Period period = periods.saveAndFlush(new Period(sheetId, name, from, to, cap));
+        if (cap == null) {
+            audit.change("PERIOD_ADDED", sheetId, user, "period=" + period.getName(),
+                    "from=" + period.getFrom(), "to=" + period.getTo());
+        } else {
+            audit.change("PERIOD_ADDED", sheetId, user, "period=" + period.getName(),
+                    "from=" + period.getFrom(), "to=" + period.getTo(), "cap=" + cap);
+        }
         return period;
     }
 

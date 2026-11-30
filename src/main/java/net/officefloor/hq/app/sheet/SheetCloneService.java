@@ -159,7 +159,7 @@ public class SheetCloneService {
         // periods, all open
         for (Period p : periods.findBySheetIdOrderByFromAsc(sheetId).stream()
                 .sorted(Comparator.comparing(Period::getId)).toList()) {
-            periods.save(new Period(to, p.getName(), p.getFrom(), p.getTo()));
+            periods.save(new Period(to, p.getName(), p.getFrom(), p.getTo(), p.getCap()));
         }
         sheets.flush();
 

@@ -334,6 +334,10 @@ public class ClaimService {
         if (!allowed) {
             throw new ClaimStatusConflictException(id, claim.getStatus(), next);
         }
+        if (next == ClaimStatus.OPEN) {
+            // its period may cap how many OPEN or PENDING claims its person has in it
+            periods.requireUnderCap(sheetId, claim);
+        }
         // a SETTLED claim is voided only by a steward, within 7 days of its settlement
         BigDecimal reversed = null;
         boolean voidsSettled = next == ClaimStatus.VOID && claim.getStatus() == ClaimStatus.SETTLED;

@@ -29,7 +29,8 @@ public class PeriodController {
             @NotBlank @Size(max = 200) String user,
             @NotBlank @Size(max = 200) String name,
             String from,
-            @NotNull String to) {
+            @NotNull String to,
+            @jakarta.validation.constraints.Pattern(regexp = "\\s*(\\d{1,6})?\\s*") String cap) {
     }
 
     /** A generate of monthly periods: a from-date (blank: the sheet's today) and a to-date. */
@@ -53,13 +54,13 @@ public class PeriodController {
      *  due-total fixed when it was closed (two decimals; null while open), with each person's due-total
      *  for it fixed then too (by person id; empty while open). */
     public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal,
-            Map<Long, String> closedPersonTotals, boolean softClosed) {
+            Map<Long, String> closedPersonTotals, boolean softClosed, Integer cap) {
         static PeriodView of(Period p) {
             Map<Long, String> totals = new TreeMap<>();
             p.getClosedPersonTotals().forEach((person, total) -> totals.put(person, total.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFrom().toString(), p.getTo().toString(),
                     p.isClosed(), p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(),
-                    totals, p.isSoftClosed());
+                    totals, p.isSoftClosed(), p.getCap());
         }
     }
 
@@ -78,7 +79,8 @@ public class PeriodController {
     @ResponseStatus(HttpStatus.CREATED)
     public PeriodView add(@PathVariable String sheetId, @Valid @RequestBody PeriodRequest request) {
         return PeriodView.of(service.add(sheetId.trim(), request.user(), request.name(),
-                blank(request.from()) ? null : date(request.from()), date(request.to())));
+                blank(request.from()) ? null : date(request.from()), date(request.to()),
+                blank(request.cap()) ? null : Integer.valueOf(request.cap().trim())));
     }
 
     /** Generate one period per calendar month between two dates, leaving out months already taken. */
