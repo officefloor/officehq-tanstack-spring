@@ -84,7 +84,7 @@ public class RateService {
     @Transactional
     public Rate set(String sheetId, String user, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
         viewers.requireEditor(sheetId, user);
-        sheets.today(sheetId);
+        LocalDate today = sheets.today(sheetId);
         if (from != null && to != null && to.isBefore(from)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A to-date is not before the from-date");
         }
@@ -98,6 +98,8 @@ public class RateService {
             rate.setPct(pct);
             rate.setTo(to);
         }
+        // a from-date on or after today makes it forward-only: it applies to claims added from now on
+        rate.setForwardAfter(from != null && !from.isBefore(today) ? claims.lastAddedMark() : null);
         rate = rates.saveAndFlush(rate);
         List<String> fields = new ArrayList<>(List.of("grade=" + grade, "rate=" + pct.toPlainString()));
         if (from != null) {

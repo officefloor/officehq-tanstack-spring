@@ -77,6 +77,11 @@ public class Claim {
     @Column(name = "list_order", nullable = false)
     private Long listOrder;
 
+    /** The order the claim was added in, across the store: null for its own id; a clone of a claim
+     *  keeps the mark of the claim it copies. */
+    @Column(name = "added_mark")
+    private Long addedMark;
+
     /** The date the claim is due by: fixed when it is created (its date plus the terms of its person's
      *  grade in force on that date); it does not follow later changes to the terms or the claim's date. */
     @Column(name = "due_by", nullable = false)
@@ -160,6 +165,17 @@ public class Claim {
 
     public String getCorrects() {
         return corrects;
+    }
+
+    /** The order the claim was added in, across the store (see {@code addedMark}): compared with a
+     *  forward-only rate's mark to tell whether the claim was added after the rate was saved. */
+    public Long getAddedMark() {
+        return addedMark != null ? addedMark : id;
+    }
+
+    /** Keep the mark of the claim this one copies (a clone of a sheet). */
+    public void setAddedMark(Long addedMark) {
+        this.addedMark = addedMark;
     }
 
     public Long getId() {

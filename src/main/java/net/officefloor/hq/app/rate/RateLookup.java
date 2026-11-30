@@ -42,8 +42,14 @@ public class RateLookup {
     /** The grade's rate in force on the date: the sheet's own, else the nearest ancestor's in force
      *  then; none when no level has one in force. */
     public Optional<Rate> findInForce(String sheetId, String grade, LocalDate date) {
+        return findInForce(sheetId, grade, date, null);
+    }
+
+    /** The grade's rate in force on the date for a claim with this added mark (null: any claim):
+     *  forward-only rates saved after the claim was added are left out on every level. */
+    public Optional<Rate> findInForce(String sheetId, String grade, LocalDate date, Long addedMark) {
         for (String id : chain(sheetId)) {
-            Optional<Rate> rate = rates.findInForce(id, grade, date);
+            Optional<Rate> rate = rates.findInForce(id, grade, date, addedMark);
             if (rate.isPresent()) {
                 return rate;
             }
@@ -55,12 +61,17 @@ public class RateLookup {
      *  {@link #findInForce}), else the nearest level's latest one; none when the date is before every
      *  rate the grade has on every level. */
     public Optional<Rate> findLatest(String sheetId, String grade, LocalDate date) {
-        Optional<Rate> inForce = findInForce(sheetId, grade, date);
+        return findLatest(sheetId, grade, date, null);
+    }
+
+    /** As {@link #findLatest(String, String, LocalDate)} for a claim with this added mark (null: any claim). */
+    public Optional<Rate> findLatest(String sheetId, String grade, LocalDate date, Long addedMark) {
+        Optional<Rate> inForce = findInForce(sheetId, grade, date, addedMark);
         if (inForce.isPresent()) {
             return inForce;
         }
         for (String id : chain(sheetId)) {
-            Optional<Rate> rate = rates.findLatest(id, grade, date);
+            Optional<Rate> rate = rates.findLatest(id, grade, date, addedMark);
             if (rate.isPresent()) {
                 return rate;
             }

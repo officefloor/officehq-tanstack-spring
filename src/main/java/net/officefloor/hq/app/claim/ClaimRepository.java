@@ -25,6 +25,11 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     /** The claim on the sheet carrying the reference key, if any. */
     Optional<Claim> findFirstBySheetIdAndRefKey(String sheetId, String refKey);
 
+    /** The highest mark of any claim added so far, across the store (0 when none): see
+     *  {@link Claim#getAddedMark}. */
+    @Query(value = "SELECT COALESCE(MAX(COALESCE(added_mark, id)), 0) FROM claim", nativeQuery = true)
+    Long lastAddedMark();
+
     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
 
     /** The user's locks on a person's claims (an editor they hold open). */

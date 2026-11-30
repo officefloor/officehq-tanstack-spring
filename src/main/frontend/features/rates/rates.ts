@@ -10,7 +10,10 @@ export type Rate = { grade: string; pct: string; from: string | null; to: string
    *  (1: the parent). Absent: 0. */
   level?: number;
   /** The rate's version count: the number of its newest version, the one shown and in force. */
-  version: number };
+  version: number;
+  /** Set for a forward-only rate (saved with a from-date on or after the sheet's today): it applies
+   *  only to claims whose `addedMark` is above it. Null or absent: it applies to every claim. */
+  forwardAfter?: number | null };
 /** A rate as entered: the from-date blank for one from the beginning of time, the to-date blank for
  *  one with no end. */
 export type RateFields = { grade: string; pct: string; from: string; to: string };
@@ -47,11 +50,14 @@ export function useSetRate(sheet: string) {
  *  then (see `level`). On each level, the one with the latest from-date on or before the date (a
  *  rate with no from-date applies from the beginning of time), unless its to-date is before the date.
  *  Undefined when no level has one in force; `ignoreEnd` then looks past to-dates, taking the nearest
- *  level's latest rate that applies by the date. */
-export function rateOf(rates: Rate[] | undefined, grade: string | undefined, date: string, ignoreEnd = false): string | undefined {
+ *  level's latest rate that applies by the date. For a claim (`addedMark` given), a forward-only rate
+ *  saved after the claim was added is left out; without one (the rate in force) every rate counts. */
+export function rateOf(rates: Rate[] | undefined, grade: string | undefined, date: string, ignoreEnd = false,
+  addedMark?: number | null): string | undefined {
   const latest: (Rate | undefined)[] = [];
   for (const r of rates ?? []) {
     if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
+    if (!appliesToClaim(r, addedMark)) continue;
     const level = r.level ?? 0;
     const best = latest[level];
     if (best === undefined || (best.from ?? '') < (r.from ?? '')) latest[level] = r;
@@ -61,6 +67,12 @@ export function rateOf(rates: Rate[] | undefined, grade: string | undefined, dat
   }
   if (!ignoreEnd) return undefined;
   return latest.find((best) => best !== undefined)?.pct;
+}
+
+/** Whether a rate applies to a claim with this added mark: every claim unless it is forward-only, else
+ *  only those added after it was saved. No mark (no claim in view): it applies. */
+export function appliesToClaim(r: Rate, addedMark?: number | null): boolean {
+  return r.forwardAfter == null || addedMark == null || addedMark > r.forwardAfter;
 }
 
 /** A decimal of two places ("13.50", "-0.30") as an exact whole number of hundredths. */

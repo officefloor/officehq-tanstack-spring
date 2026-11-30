@@ -20,6 +20,9 @@ export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'r
 
 /** A claim: its amount with two decimals ("10.00"), its date (YYYY-MM-DD), its note and its status. */
 export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;
+  /** The order the claim was added in across the store: a forward-only rate applies only to claims
+   *  marked above its `forwardAfter`. Absent: every rate applies to it. */
+  addedMark?: number | null;
   /** The number given when opened ("12", or by period "P1-3" / "X-2"); null for a draft. */
   number: string | null;
   /** The due fixed when settled (two decimals); null while it is live (not settled, or no rate then). */
@@ -457,7 +460,7 @@ export function claimDue(c: Claim, rates: Rate[] | undefined, grades: GradeSpan[
     if (c.statedDue === null) return undefined;
     base = hundredths(c.statedDue);
   } else {
-    const rate = rateOf(rates, gradeOn(grades, c.date), c.date);
+    const rate = rateOf(rates, gradeOn(grades, c.date), c.date, false, c.addedMark);
     if (rate === undefined) return undefined;
     base = dueOf(hundredths(c.amount), rate, roundsHalfUp(c, late));
   }
@@ -510,11 +513,11 @@ export function personDue(mine: Claim[], pct: string | undefined, rates: Rate[] 
     if (fixed) {
       sum += claimDue(c, rates, grades, floor, late) ?? 0n;
       any = true;
-    } else if (!bound(c) && rateOf(rates, gradeOn(grades, c.date), late.today, true) !== undefined) {
+    } else if (!bound(c) && rateOf(rates, gradeOn(grades, c.date), late.today, true, c.addedMark) !== undefined) {
       // a live claim counts when the grade it is claimed under has a rate on the sheet's today (or
       // one that has since ended); one dated after its rate's end has no figure and is skipped
       const d = claimDue(c, rates, grades, floor, late);
-      if (d !== undefined || rateOf(rates, gradeOn(grades, c.date), late.today) !== undefined) any = true;
+      if (d !== undefined || rateOf(rates, gradeOn(grades, c.date), late.today, false, c.addedMark) !== undefined) any = true;
       sum += d ?? 0n;
     }
   }

@@ -40,6 +40,12 @@ public class Rate {
     @Column(nullable = false)
     private int version = 1;
 
+    /** Set for a forward-only rate (saved with a from-date on or after the sheet's today): the
+     *  highest claim mark there was when it was saved; it applies only to claims marked above it.
+     *  Null: it applies to every claim. */
+    @Column(name = "forward_after")
+    private Long forwardAfter;
+
     protected Rate() {
     }
 
@@ -94,6 +100,20 @@ public class Rate {
 
     public void setPct(BigDecimal pct) {
         this.pct = pct;
+    }
+
+    public Long getForwardAfter() {
+        return forwardAfter;
+    }
+
+    public void setForwardAfter(Long forwardAfter) {
+        this.forwardAfter = forwardAfter;
+    }
+
+    /** Whether the rate applies to the claim with this added mark: every claim unless forward-only,
+     *  else only those added after it was saved. A null mark (no claim in view) is always applied. */
+    public boolean appliesToClaim(Long addedMark) {
+        return forwardAfter == null || addedMark == null || addedMark > forwardAfter;
     }
 
     /** Whether the rate applies on the date (its from-date is none or on or before it). */

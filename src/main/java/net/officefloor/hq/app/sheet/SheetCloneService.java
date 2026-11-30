@@ -148,6 +148,7 @@ public class SheetCloneService {
                 .sorted(Comparator.comparing(Rate::getId)).toList()) {
             Rate copy = new Rate(to, r.getGrade(), r.getFrom(), r.getTo(), r.getPct());
             copy.setVersion(r.getVersion());
+            copy.setForwardAfter(r.getForwardAfter());
             copy = rates.save(copy);
             for (RateVersion v : rateVersions.findByRateIdOrderByVersionAsc(r.getId())) {
                 rateVersions.save(new RateVersion(to, copy.getId(), v.getVersion(), v.getPct(), v.getTo()));
@@ -228,8 +229,11 @@ public class SheetCloneService {
             renumbered.put(c.getNumber(), number);
         }
         for (Claim c : listed) {
-            Claim copy = claims.saveAndFlush(c.transferTo(to, personOf.get(c.getPersonId()), claims.nextListOrder(),
-                    numberOf.get(c.getId()), n -> n == null ? null : renumbered.getOrDefault(n, n)));
+            Claim made = c.transferTo(to, personOf.get(c.getPersonId()), claims.nextListOrder(),
+                    numberOf.get(c.getId()), n -> n == null ? null : renumbered.getOrDefault(n, n));
+            // a clone's claim was added when the claim it copies was (for forward-only rates)
+            made.setAddedMark(c.getAddedMark());
+            Claim copy = claims.saveAndFlush(made);
             for (ClaimLogEntry e : logsOf.get(c.getId())) {
                 logs.save(new ClaimLogEntry(to, copy.getId(), e.getStatus(), e.getBy(), e.getOn(), e.getDue()));
             }

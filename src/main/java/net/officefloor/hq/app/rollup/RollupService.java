@@ -214,11 +214,12 @@ public class RollupService {
                 sum = sum.add(fixed);
                 any = true;
             } else if (!claim.isBound()
-                    && rates.findLatest(sheetId, person.gradeOn(claim.getDate()), today).isPresent()) {
+                    && rates.findLatest(sheetId, person.gradeOn(claim.getDate()), today, claim.getAddedMark()).isPresent()) {
                 // a rate that has ended by today still lets its claims count; one dated after its
                 // rate's end has no figure and is skipped
                 BigDecimal live = liveDue(sheetId, person, claim);
-                if (live != null || rates.findInForce(sheetId, person.gradeOn(claim.getDate()), today).isPresent()) {
+                if (live != null || rates.findInForce(sheetId, person.gradeOn(claim.getDate()), today,
+                        claim.getAddedMark()).isPresent()) {
                     any = true;
                 }
                 if (live != null) {
@@ -251,13 +252,15 @@ public class RollupService {
         return !person.isHeldOn(claim.getDate()) && !person.isRetiredOn(today);
     }
 
-    /** The claim's live figure: its amount at the rate, in force on its date, of the person's grade in
+    /** The claim's live figure: its amount at the rate, in force on its date (leaving out any
+     *  forward-only rate saved after the claim was added), of the person's grade in
      *  force on that date — the rate figure alone, before any late charge or floor; null (n/a) when
      *  no rate is in force then. */
     public BigDecimal liveDue(String sheetId, Person person, Claim claim) {
         Sheet sheet = sheet(sheetId);
         RoundingMode mode = rounding(sheet, claim);
-        return rates.findInForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
+        // a forward-only rate saved after the claim was added does not apply to it
+        return rates.findInForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedMark())
                 .map(rate -> claim.getAmount().multiply(rate.getPct()).movePointLeft(2).setScale(2, mode))
                 .orElse(null);
     }

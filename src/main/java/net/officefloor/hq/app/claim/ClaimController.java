@@ -75,14 +75,16 @@ public class ClaimController {
      *  its due fixed when settled (null when not fixed: the due is live), who opened it (null while a draft),
      *  whether the person's last statement bound it and the figure bound then (null when not bound or n/a),
      *  the number of the settled claim it corrects (null when not a correction), and the date its live
-     *  figures round by (its own, or for a correction the date of the claim it corrects). */
+     *  figures round by (its own, or for a correction the date of the claim it corrects), and the order
+     *  it was added in across the store (`addedMark`: a forward-only rate applies only to claims marked
+     *  above the rate's `forwardAfter`). */
     public record ClaimView(Long id, Long personId, String amount, String date, String note, String status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             String roundsBy, String dueBy, List<String> log, String floor, String latePct, boolean deferred,
             String deferredUntil, int proofs, List<LateStep> lateSteps, String splitFrom, String lockedBy,
             boolean lateEntry, String reminded, Integer grace, String ref,
             List<String> tags, String voidReason, List<String> comments, String editedBy, Integer batch,
-            List<String> lines, String rounding) {
+            List<String> lines, String rounding, Long addedMark) {
 
         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
         public record LateStep(String from, String pct) {
@@ -136,7 +138,8 @@ public class ClaimController {
                     claim.getRef(), claim.getTags(), claim.getVoidReason(), comments, claim.getEditedBy(),
                     claim.getSettleBatch(), lines,
                     dated == null ? null
-                            : dated.rounding(claim.getSheetId(), RollupService.roundingDate(claim, others)));
+                            : dated.rounding(claim.getSheetId(), RollupService.roundingDate(claim, others)),
+                    claim.getAddedMark());
         }
     }
 
