@@ -1,0 +1,529 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index 7d7838d8..f1b18365 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -1,6 +1,6 @@
+ import { useState } from 'react';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+-import { LIMIT, ROLES, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
++import { FLOOR, LIMIT, ROLES, type SettingsFields, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+ 
+ /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
+ function Roles({ sheet }: { sheet: string }) {
+@@ -71,12 +71,20 @@ function Roles({ sheet }: { sheet: string }) {
+   );
+ }
+ 
+-/** The sheet's settings: the clerk limit in force, and the form to change it. */
++/** The sheet's settings: the clerk limit and the floor in force, and the form to change them. Each
++ *  field shows the value in force until typed into; only the settings typed into (null: not) since
++ *  the last save are saved, so saving one leaves the other as it is. */
+ function Settings({ sheet }: { sheet: string }) {
+   const settings = useSettings(sheet);
+   const save = useSaveSettings(sheet);
+-  const [limit, setLimit] = useState('');
+-  const [invalid, setInvalid] = useState(false);
++  const [limit, setLimit] = useState<string | null>(null);
++  const [floor, setFloor] = useState<string | null>(null);
++  const [invalid, setInvalid] = useState<string | null>(null);
++  const typed = (set: (v: string) => void) => (e: { currentTarget: HTMLInputElement }) => {
++    set(e.currentTarget.value);
++    setInvalid(null);
++    save.reset();
++  };
+   return (
+     <section data-testid="settings">
+       <h2>Settings</h2>
+@@ -84,14 +92,31 @@ function Settings({ sheet }: { sheet: string }) {
+         data-testid="settings-form"
+         onSubmit={(e) => {
+           e.preventDefault();
+-          setInvalid(false);
++          setInvalid(null);
+           save.reset();
+-          const value = limit.trim();
+-          if (!LIMIT.test(value)) {
+-            setInvalid(true);
+-            return;
++          const fields: SettingsFields = {};
++          if (limit !== null) {
++            const value = limit.trim();
++            if (!LIMIT.test(value)) {
++              setInvalid('A clerk limit is a number of 0.00 or more, with up to two decimals, or blank for no limit.');
++              return;
++            }
++            fields.clerkLimit = value;
++          }
++          if (floor !== null) {
++            const value = floor.trim();
++            if (!FLOOR.test(value)) {
++              setInvalid('A floor is a number of 0.00 or more, with up to two decimals.');
++              return;
++            }
++            fields.floor = value;
+           }
+-          save.mutate({ clerkLimit: value });
++          save.mutate(fields, {
++            onSuccess: () => {
++              setLimit(null);
++              setFloor(null);
++            },
++          });
+         }}
+       >
+         <label>
+@@ -100,22 +125,32 @@ function Settings({ sheet }: { sheet: string }) {
+             data-testid="setting-clerk-limit"
+             placeholder="0.00 (blank: no limit)"
+             size={10}
+-            value={limit}
+-            onChange={(e) => {
+-              setLimit(e.target.value);
+-              setInvalid(false);
+-              save.reset();
+-            }}
++            value={limit ?? settings.data?.clerkLimit ?? ''}
++            // onInput as well: typing the value already shown still counts as setting it
++            onInput={typed(setLimit)}
++            onChange={typed(setLimit)}
+           />
+         </label>{' '}
+         In force <span data-testid="setting-clerk-limit-current">{settings.data?.clerkLimit ?? ''}</span>{' '}
++        <label>
++          Floor{' '}
++          <input
++            data-testid="setting-floor"
++            placeholder="0.00"
++            size={10}
++            value={floor ?? settings.data?.floor ?? ''}
++            onInput={typed(setFloor)}
++            onChange={typed(setFloor)}
++          />
++        </label>{' '}
++        In force <span data-testid="setting-floor-current">{settings.data?.floor ?? ''}</span>{' '}
+         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
+           Save settings
+         </button>
+-        {(invalid || save.isError || settings.isError) && (
++        {(invalid !== null || save.isError || settings.isError) && (
+           <p data-testid="settings-error">
+-            {invalid
+-              ? 'A clerk limit is a number of 0.00 or more, with up to two decimals, or blank for no limit.'
++            {invalid !== null
++              ? invalid
+               : settings.isError
+               ? 'Could not load the settings.'
+               : 'Could not save the settings.'}
+diff --git a/src/main/frontend/features/access/access.ts b/src/main/frontend/features/access/access.ts
+index 0cca4c13..01795db7 100644
+--- a/src/main/frontend/features/access/access.ts
++++ b/src/main/frontend/features/access/access.ts
+@@ -7,8 +7,14 @@ import { useCurrentUser } from '../session/session';
+  *  is within the clerk limit; a steward settles anything. */
+ export const ROLES = ['clerk', 'steward'] as const;
+ export type RoleAssignment = { user: string; role: string };
+-/** The sheet's settings: the clerk limit with two decimals, null for no limit. */
+-export type Settings = { clerkLimit: string | null };
++/** The sheet's settings: the clerk limit with two decimals (null for no limit), and the floor with
++ *  two decimals: the least a claim's live due may be. */
++export type Settings = { clerkLimit: string | null; floor: string };
++/** The settings to save: a setting left out is left as it is. */
++export type SettingsFields = { clerkLimit?: string; floor?: string };
++
++/** A floor as entered: a number 0.00 or more with up to two decimals. */
++export const FLOOR = /^\d{1,15}(\.\d{1,2})?$/;
+ 
+ /** A clerk limit as entered: a number 0.00 or more with up to two decimals, or blank for none. */
+ export const LIMIT = /^(\d{1,15}(\.\d{1,2})?)?$/;
+@@ -47,7 +53,7 @@ export function useSaveSettings(sheet: string) {
+   const [user] = useCurrentUser();
+   const client = useQueryClient();
+   return useSubmitMutation({
+-    mutationFn: (s: { clerkLimit: string }) => putJson<Settings>(`${sheetPath(sheet)}/settings`, { user, ...s }),
++    mutationFn: (s: SettingsFields) => putJson<Settings>(`${sheetPath(sheet)}/settings`, { user, ...s }),
+     onSuccess: (saved) => {
+       client.setQueryData(['settings', sheet], saved);
+       return client.invalidateQueries({ queryKey: ['settings', sheet] });
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 795276a9..de860e57 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -2,7 +2,8 @@ import { useState } from 'react';
+ import { PersonRow } from '../../slots/defs/personRow';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { type Person, usePeople } from '../people/people';
+-import { dueOf, fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../rates/rates';
++import { flooredDueOf, fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../rates/rates';
++import { useSettings } from '../access/access';
+ import { HttpError } from '../../api/http';
+ import { useCurrentUser, useSheetToday } from '../session/session';
+ import { type Claim, type ClaimAction, claimed, counts, figure, live, useClaimAction, useClaims } from './claims';
+@@ -15,6 +16,7 @@ function ClaimRow({
+   claim: c,
+   rates,
+   grade,
++  floor,
+   editing,
+   onEdit,
+   onCancel,
+@@ -23,6 +25,7 @@ function ClaimRow({
+   claim: Claim;
+   rates: Rate[] | undefined;
+   grade: string | undefined;
++  floor: string | undefined;
+   editing: boolean;
+   onEdit: () => void;
+   onCancel: () => void;
+@@ -43,7 +46,7 @@ function ClaimRow({
+       <td data-testid="claim-date">{c.date}</td>
+       <td data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</td>
+       <td>
+-        Due <span data-testid="claim-due">{figure(c, rates, grade)}</span>
++        Due <span data-testid="claim-due">{figure(c, rates, grade, floor)}</span>
+       </td>
+       <td>
+         Stated <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>
+@@ -105,10 +108,11 @@ function ClaimRow({
+ }
+ 
+ /** A person's due-total, in hundredths: the sum of the figures of their counting claims — a settled
+- *  claim's frozen figure, a stated claim's bound figure, else its live figure at the grade's rate in force on the claim's date, as
+- *  its row shows it (rounded per claim). Undefined (n/a) when the grade has no rate on the sheet's
++ *  claim's frozen figure, a stated claim's bound figure, else its live figure at the grade's rate in force on the claim's date
++ *  (at least the sheet's floor), as its row shows it (rounded per claim); a live claim with no rate on its date adds nothing. Undefined (n/a) when the grade has no rate on the sheet's
+  *  today (`pct`) and no settled or stated claim keeps a figure. */
+-function personDue(mine: Claim[], pct: string | undefined, rates: Rate[] | undefined, grade: string | undefined): bigint | undefined {
++function personDue(mine: Claim[], pct: string | undefined, rates: Rate[] | undefined, grade: string | undefined,
++  floor: string | undefined): bigint | undefined {
+   let sum = 0n;
+   let any = pct !== undefined;
+   for (const c of mine.filter(counts)) {
+@@ -117,7 +121,8 @@ function personDue(mine: Claim[], pct: string | undefined, rates: Rate[] | undef
+       sum += hundredths(fixed);
+       any = true;
+     } else if (pct !== undefined && !c.stated) {
+-      sum += dueOf(hundredths(c.amount), rateOf(rates, grade, c.date) ?? '0');
++      const rate = rateOf(rates, grade, c.date);
++      if (rate !== undefined) sum += flooredDueOf(hundredths(c.amount), rate, floor);
+     }
+   }
+   return any ? sum : undefined;
+@@ -129,6 +134,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+   const [editingId, setEditing] = useState<number | undefined>();
+   const people = usePeople(sheet);
+   const rates = useRates(sheet);
++  const floor = useSettings(sheet).data?.floor;
+   const mine = claims.data?.filter((c) => c.personId === personId) ?? [];
+   // what counts toward the person's figures: a held person's OPEN claims do not
+   const counted = live(mine, people.data);
+@@ -144,7 +150,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+         Claimed <span data-testid="person-claimed">{total}</span>
+       </td>
+       <td>
+-        Due <span data-testid="person-due-total">{dueText(personDue(counted, pct, rates.data, grade))}</span>
++        Due <span data-testid="person-due-total">{dueText(personDue(counted, pct, rates.data, grade, floor))}</span>
+       </td>
+       <td>
+         {/* keyed so opening an editor (or closing it) re-fills the form from that claim */}
+@@ -164,6 +170,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+                 claim={c}
+                 rates={rates.data}
+                 grade={grade}
++                floor={floor}
+                 editing={editing?.id === c.id}
+                 onEdit={() => setEditing(c.id)}
+                 onCancel={() => setEditing(undefined)}
+@@ -182,10 +189,10 @@ function dueText(n: bigint | undefined): string {
+ }
+ 
+ /** The sheet's due-total: each person's due-total added up, skipping anyone whose due-total is n/a. */
+-function dueTotal(claims: Claim[], people: Person[], rates: Rate[] | undefined, today: string): string {
++function dueTotal(claims: Claim[], people: Person[], rates: Rate[] | undefined, today: string, floor: string): string {
+   let sum = 0n;
+   for (const p of people) {
+-    sum += personDue(live(claims, people).filter((c) => c.personId === p.id), rateOf(rates, p.grade, today), rates, p.grade) ?? 0n;
++    sum += personDue(live(claims, people).filter((c) => c.personId === p.id), rateOf(rates, p.grade, today), rates, p.grade, floor) ?? 0n;
+   }
+   return fromHundredths(sum);
+ }
+@@ -196,13 +203,14 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
+   const people = usePeople(sheet);
+   const rates = useRates(sheet);
+   const today = useSheetToday();
+-  const loaded = claims.data && people.data && rates.data && today;
++  const settings = useSettings(sheet);
++  const loaded = claims.data && people.data && rates.data && today && settings.data;
+   return (
+     <section data-testid="rollup">
+       Claimed total <strong data-testid="rollup-claimed-total">{claimed(live(claims.data ?? [], people.data))}</strong>{' '}
+       Due total{' '}
+       <strong data-testid="rollup-due-total">
+-        {loaded ? dueTotal(claims.data!, people.data!, rates.data, today) : ''}
++        {loaded ? dueTotal(claims.data!, people.data!, rates.data, today, settings.data!.floor) : ''}
+       </strong>
+       {claims.isError && <p data-testid="claims-error">Could not load the claims.</p>}
+     </section>
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 0347462b..8d03f3db 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -86,9 +86,10 @@ export function claimed(claims: Claim[]): string {
+ }
+ 
+ /** The figure a claim shows: fixed once settled, bound when stated by its person's last statement
+- *  (n/a when it was n/a then), else live at the grade's rate in force on its date. */
+-export function figure(c: Claim, rates: Rate[] | undefined, grade: string | undefined): string {
++ *  (n/a when it was n/a then), else live at the grade's rate in force on its date, but at least the
++ *  sheet's floor. */
++export function figure(c: Claim, rates: Rate[] | undefined, grade: string | undefined, floor: string | undefined): string {
+   if (c.settledDue !== null) return c.settledDue;
+   if (c.stated) return c.statedDue ?? NA;
+-  return due(c.amount, rateOf(rates, grade, c.date));
++  return due(c.amount, rateOf(rates, grade, c.date), floor);
+ }
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 9a4884dd..e04a187a 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -1,17 +1,18 @@
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { type Claim, counts, figure, live, useClaims } from '../claims/claims';
+ import { type Person, usePeople } from '../people/people';
++import { useSettings } from '../access/access';
+ import { fromHundredths, hundredths, NA, type Rate, useRates } from '../rates/rates';
+ import { type Period, useClosePeriod, usePeriods } from './periods';
+ import { PeriodForm } from './PeriodForm';
+ 
+ /** A period's due-total: the figures (as their rows show them) of the counting claims whose date
+  *  falls in it, added up; a claim whose figure is n/a adds nothing. */
+-function periodDue(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined): string {
++function periodDue(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string): string {
+   let sum = 0n;
+   for (const c of live(claims, people)) {
+     if (!counts(c) || c.date < period.from || c.date > period.to) continue;
+-    const shown = figure(c, rates, people.find((p) => p.id === c.personId)?.grade);
++    const shown = figure(c, rates, people.find((p) => p.id === c.personId)?.grade, floor);
+     if (shown !== NA) sum += hundredths(shown);
+   }
+   return fromHundredths(sum);
+@@ -55,7 +56,8 @@ function Periods({ sheet }: { sheet: string }) {
+   const claims = useClaims(sheet);
+   const people = usePeople(sheet);
+   const rates = useRates(sheet);
+-  const loaded = claims.data && people.data && rates.data;
++  const settings = useSettings(sheet);
++  const loaded = claims.data && people.data && rates.data && settings.data;
+   return (
+     <section data-testid="periods">
+       <h2>Periods</h2>
+@@ -68,7 +70,7 @@ function Periods({ sheet }: { sheet: string }) {
+               key={p.id}
+               sheet={sheet}
+               period={p}
+-              due={loaded ? periodDue(p, claims.data!, people.data!, rates.data) : ''}
++              due={loaded ? periodDue(p, claims.data!, people.data!, rates.data, settings.data!.floor) : ''}
+             />
+           ))}
+         </tbody>
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index 27226a4b..f10d7bab 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -68,7 +68,15 @@ export function dueOf(amount: bigint, pct: string): bigint {
+   return r > 5000n || (r === 5000n && q % 2n === 1n) ? q + 1n : q;
+ }
+ 
+-/** The due on an amount (two decimals) at a rate, or n/a when there is no rate. */
+-export function due(amount: string, pct: string | undefined): string {
+-  return pct === undefined ? NA : fromHundredths(dueOf(hundredths(amount), pct));
++/** The live due on an amount (in hundredths) at a rate, but at least the sheet's floor (two
++ *  decimals; none while not known); in hundredths. */
++export function flooredDueOf(amount: bigint, pct: string, floor: string | undefined): bigint {
++  const d = dueOf(amount, pct);
++  const f = floor === undefined ? 0n : hundredths(floor);
++  return d < f ? f : d;
++}
++
++/** The live due on an amount (two decimals) at a rate, at least the floor; n/a when there is no rate. */
++export function due(amount: string, pct: string | undefined, floor: string | undefined): string {
++  return pct === undefined ? NA : fromHundredths(flooredDueOf(hundredths(amount), pct, floor));
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index 531c7700..9d2af637 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -28,20 +28,28 @@ public class AccessController {
+         }
+     }
+ 
+-    /** The sheet's settings as entered: the clerk limit, a number 0.00 or more with up to two
+-     *  decimals, or blank for no limit. */
++    /** The settings to save, as entered; a setting left out (null) is left as it is. The clerk limit is
++     *  a number 0.00 or more with up to two decimals, or blank for no limit; the floor a number 0.00
++     *  or more with up to two decimals. */
+     public record SettingsRequest(@NotBlank @Size(max = 200) String user,
+-            @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String clerkLimit) {
++            @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String clerkLimit,
++            @Pattern(regexp = "\\s*\\d{1,15}(\\.\\d{1,2})?\\s*") String floor) {
+ 
+         BigDecimal clerkLimitValue() {
+             return clerkLimit == null || clerkLimit.isBlank() ? null : new BigDecimal(clerkLimit.trim()).setScale(2);
+         }
++
++        BigDecimal floorValue() {
++            return floor == null ? null : new BigDecimal(floor.trim()).setScale(2);
++        }
+     }
+ 
+-    /** The sheet's settings: the clerk limit with two decimals, null for no limit. */
+-    public record SettingsView(String clerkLimit) {
+-        static SettingsView of(BigDecimal clerkLimit) {
+-            return new SettingsView(clerkLimit == null ? null : clerkLimit.setScale(2).toPlainString());
++    /** The sheet's settings: the clerk limit with two decimals (null for no limit) and the floor with
++     *  two decimals. */
++    public record SettingsView(String clerkLimit, String floor) {
++        static SettingsView of(BigDecimal clerkLimit, BigDecimal floor) {
++            return new SettingsView(clerkLimit == null ? null : clerkLimit.setScale(2).toPlainString(),
++                    floor.setScale(2).toPlainString());
+         }
+     }
+ 
+@@ -63,11 +71,15 @@ public class AccessController {
+ 
+     @GetMapping("/settings")
+     public SettingsView settings(@PathVariable String sheetId) {
+-        return SettingsView.of(service.clerkLimit(sheetId.trim()));
++        String id = sheetId.trim();
++        return SettingsView.of(service.clerkLimit(id), service.floor(id));
+     }
+ 
+     @PutMapping("/settings")
+     public SettingsView saveSettings(@PathVariable String sheetId, @Valid @RequestBody SettingsRequest request) {
+-        return SettingsView.of(service.setClerkLimit(sheetId.trim(), request.user(), request.clerkLimitValue()));
++        String id = sheetId.trim();
++        service.saveSettings(id, request.user(), request.clerkLimit() != null, request.clerkLimitValue(),
++                request.floorValue());
++        return settings(id);
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 5a22a169..253b9595 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -3,6 +3,7 @@ package net.officefloor.hq.app.access;
+ import java.math.BigDecimal;
+ import java.util.List;
+ import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.rollup.RollupService;
+ import net.officefloor.hq.app.sheet.Sheet;
+ import net.officefloor.hq.app.sheet.SheetNotFoundException;
+ import net.officefloor.hq.app.sheet.SheetRepository;
+@@ -16,8 +17,10 @@ public class AccessService {
+     private final RoleRepository roles;
+     private final SheetRepository sheets;
+     private final Audit audit;
++    private final RollupService rollup;
+ 
+-    public AccessService(RoleRepository roles, SheetRepository sheets, Audit audit) {
++    public AccessService(RoleRepository roles, SheetRepository sheets, Audit audit, RollupService rollup) {
++        this.rollup = rollup;
+         this.roles = roles;
+         this.sheets = sheets;
+         this.audit = audit;
+@@ -74,6 +77,37 @@ public class AccessService {
+         return limit;
+     }
+ 
++    /** Save the settings given: the clerk limit when `setLimit` (null: no limit), then the floor when
++     *  not null. Each is recorded as saved. */
++    @Transactional
++    public void saveSettings(String sheetId, String by, boolean setLimit, BigDecimal limit, BigDecimal floor) {
++        sheet(sheetId);
++        if (setLimit) {
++            setClerkLimit(sheetId, by, limit);
++        }
++        if (floor != null) {
++            setFloor(sheetId, by, floor);
++        }
++    }
++
++    /** The sheet's floor: the least a claim's live due may be. */
++    @Transactional(readOnly = true)
++    public BigDecimal floor(String sheetId) {
++        return sheet(sheetId).getFloor();
++    }
++
++    /** Change the sheet's floor; every live due (and so every live total) follows it. */
++    @Transactional
++    public BigDecimal setFloor(String sheetId, String by, BigDecimal floor) {
++        Sheet sheet = sheet(sheetId);
++        RollupService.Snapshot before = rollup.capture(sheetId);
++        sheet.setFloor(floor);
++        sheets.flush();
++        audit.change("SETTING_CHANGED", sheetId, by, "key=floor", "value=" + floor.setScale(2).toPlainString());
++        rollup.record(sheetId, by, before);
++        return floor;
++    }
++
+     /** Refuses a settle by a clerk of a claim due above the clerk limit; a due of n/a (null) is within
+      *  any limit, and a steward settles anything. */
+     @Transactional(readOnly = true)
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 88381406..396cd128 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -136,11 +136,14 @@ public class RollupService {
+         return person == null || !person.isHeld() || claim.getStatus() != ClaimStatus.OPEN;
+     }
+ 
+-    /** The claim's live figure: its amount at the grade's rate in force on its date; null (n/a) when none. */
++    /** The claim's live figure: its amount at the grade's rate in force on its date, but at least the
++     *  sheet's floor; null (n/a) when no rate is in force then. */
+     public BigDecimal liveDue(String sheetId, String grade, Claim claim) {
++        BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor)
++                .orElseThrow(() -> new SheetNotFoundException(sheetId));
+         return rates.findInForce(sheetId, grade, claim.getDate())
+                 .map(rate -> claim.getAmount().multiply(rate.getPct()).movePointLeft(2)
+-                        .setScale(2, RoundingMode.HALF_EVEN))
++                        .setScale(2, RoundingMode.HALF_EVEN).max(floor).setScale(2))
+                 .orElse(null);
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 0da8e1b6..39eb44b9 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -34,6 +34,10 @@ public class Sheet {
+     @Column(name = "clerk_limit", precision = 19, scale = 2)
+     private BigDecimal clerkLimit;
+ 
++    /** The least a claim's live due may be (two decimals). */
++    @Column(name = "due_floor", nullable = false, precision = 19, scale = 2)
++    private BigDecimal floor = new BigDecimal("1.00");
++
+     protected Sheet() {
+     }
+ 
+@@ -72,6 +76,14 @@ public class Sheet {
+         this.clerkLimit = clerkLimit;
+     }
+ 
++    public BigDecimal getFloor() {
++        return floor;
++    }
++
++    public void setFloor(BigDecimal floor) {
++        this.floor = floor;
++    }
++
+     /** Give out the sheet's next claim number. */
+     public long nextClaimNumber() {
+         return ++lastClaimNumber;
+diff --git a/src/main/resources/db/migration/V19__sheet_floor.sql b/src/main/resources/db/migration/V19__sheet_floor.sql
+new file mode 100644
+index 00000000..7d083141
+--- /dev/null
++++ b/src/main/resources/db/migration/V19__sheet_floor.sql
+@@ -0,0 +1,2 @@
++-- The least a claim's live due may be (two decimals); starts at 1.00.
++ALTER TABLE sheet ADD COLUMN due_floor DECIMAL(19, 2) DEFAULT 1.00 NOT NULL CHECK (due_floor >= 0);
