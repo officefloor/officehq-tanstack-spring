@@ -1,0 +1,64 @@
+{
+  "checkpoint": 151,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp151_rounding-mode",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet gains a rounding mode (settings, dated like the floor; SETTING_CHANGED key=rounding\nvalue=<half-up or half-even>; anything else is refused with an error on the settings; blank means\nnone). A claim whose date has a rounding mode in force rounds every live figure by that mode; a\nclaim with none in force on its date rounds by the policy date as before.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet gains a rounding mode (settings, dated like the floor; SETTING_CHANGED key=rounding\nvalue=<half-up or half-even>; anything else is refused with an error on the settings; blank means\nnone). A claim whose date has a rounding mode in force rounds every live figure by that mode; a\nclaim with none in force on its date rounds by the policy date as before.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "16814796b4354a566ff0c20da821200ab67cf14e",
+  "reset_sha": "",
+  "preagent_sha": "d1d7d661b321e9d0124196b7325cb912b8aacf3a",
+  "prev_sha": "d1d7d661b321e9d0124196b7325cb912b8aacf3a",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.3590717999999997,
+    "input_tokens": 64,
+    "output_tokens": 12494,
+    "cache_read_tokens": 2016039,
+    "cache_creation_tokens": 88216,
+    "num_turns": 32,
+    "duration_ms": 672882,
+    "duration_api_ms": 137934,
+    "model": "claude-opus-5-5",
+    "session_id": "77ca1907-e062-4a3d-ae06-14b04e9166f1",
+    "stop_reason": "success",
+    "result_text": "The sheet now has a dated rounding mode setting, and all 4 tests in `bin/e2e` pass.\n\n**How it behaves**\n- **Settings:** there's a new Rounding field with its own from-date and an \"in force\" value (`setting-rounding`, `setting-rounding-from`, `setting-rounding-current`). It accepts `half-up`, `half-even`, or blank for none. Anything else shows `settings-error` and saves nothing; the server refuses it too.\n- **Storage and audit:** it's kept the same way as the floor setting, so no schema change was needed. Each save writes `SETTING_CHANGED key=rounding value=<mode> from=<date>`, followed by `ROLLUP`/`TOTALS` lines when totals move.\n- **Figures:** `RollupService.rounding` uses the mode in force on the claim's date. A correction uses the date of the claim it corrects, as before. With no mode in force, the policy date decides as before.\n- **Front end:** the screen works out dues itself as well as the server, so each claim sent to the browser now carries the mode in force on its date (a new `rounding` field). `roundsHalfUp` in `claims.ts` uses it, so the screen matches the server.\n\n**One fix outside the request:** scenario 1 never touches rounding, but it failed on a bug that was already there. When \"today\" changed, each person's day-end snapshot was saved before the date moved. Viewing the sheet \"as of\" the day being left then showed a snapshot that shouldn't exist yet. I reordered `SheetService.setToday` so the snapshots are saved just after today changes. The audit order is unchanged, but this changes what the as-of view shows, so you may want to look at it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.3590717999999997,
+        "num_turns": 32,
+        "duration_ms": 672882,
+        "duration_api_ms": 137934,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp151.agent.jsonl",
+  "agent_diff_file": "cp151.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
