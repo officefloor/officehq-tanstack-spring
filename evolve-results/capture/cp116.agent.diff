@@ -1,0 +1,144 @@
+diff --git a/src/main/frontend/features/people/import.slot.tsx b/src/main/frontend/features/people/import.slot.tsx
+index 4f8ea5f3..ed4ef683 100644
+--- a/src/main/frontend/features/people/import.slot.tsx
++++ b/src/main/frontend/features/people/import.slot.tsx
+@@ -5,20 +5,21 @@ import { useSubmitMutation } from '../../api/useSubmitMutation';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { sheetData, useCurrentUser } from '../session/session';
+ 
+-/** Import lines of name,grade,terms,contact: a person per line, all or none. */
++/** Import lines of name,grade,terms,contact: a person added or updated per line, all or none. */
+ function useImportPeople(sheet: string) {
+   const [user] = useCurrentUser();
+   const client = useQueryClient();
+   return useSubmitMutation({
+     mutationFn: (text: string) =>
+-      postJson<{ added: number }>(`/api/sheets/${encodeURIComponent(sheet)}/people/import`, { user, text }),
+-    // new people change the people list and the sheet's figures
++      postJson<{ added: number; updated: number }>(`/api/sheets/${encodeURIComponent(sheet)}/people/import`, { user, text }),
++    // new and updated people change the people list and the sheet's figures
+     onSuccess: () => client.invalidateQueries({ predicate: (q) => sheetData(q.queryKey, sheet) }),
+   });
+ }
+ 
+ /** The import box: one person per line as name,grade,terms,contact (terms and contact may be absent
+- *  or blank), with how many the last import added. */
++ *  or blank) — a line naming a person on the sheet (by name or alias) updates them — with how many the
++ *  last import added and updated. */
+ function ImportPeople({ sheet }: { sheet: string }) {
+   const imp = useImportPeople(sheet);
+   const [text, setText] = useState('');
+@@ -49,10 +50,11 @@ function ImportPeople({ sheet }: { sheet: string }) {
+         <button type="submit" data-testid="import-submit" disabled={imp.isPending}>
+           Import people
+         </button>{' '}
+-        Added: <span data-testid="import-added">{imp.isSuccess ? String(imp.data.added) : ''}</span>
++        Added: <span data-testid="import-added">{imp.isSuccess ? String(imp.data.added) : ''}</span>{' '}
++        Updated: <span data-testid="import-updated">{imp.isSuccess ? String(imp.data.updated) : ''}</span>
+         {imp.isError && (
+           <p data-testid="import-error">
+-            Nothing was imported: every line must be a person the person form would add
++            Nothing was imported: every line must be a person the person form would add, or an update the person editor would save
+             (name,grade,terms,contact), with no name or contact given twice.
+           </p>
+         )}
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonImportController.java b/src/main/java/net/officefloor/hq/app/person/PersonImportController.java
+index aad78e22..4f218cb7 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonImportController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonImportController.java
+@@ -19,8 +19,8 @@ public class PersonImportController {
+     public record ImportRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200_000) String text) {
+     }
+ 
+-    /** How many people the import added. */
+-    public record ImportResult(int added) {
++    /** How many people the import added, and how many it updated. */
++    public record ImportResult(int added, int updated) {
+     }
+ 
+     private final PersonImportService service;
+@@ -32,6 +32,7 @@ public class PersonImportController {
+     @PostMapping
+     @ResponseStatus(HttpStatus.CREATED)
+     public ImportResult importPeople(@PathVariable String sheetId, @Valid @RequestBody ImportRequest request) {
+-        return new ImportResult(service.importPeople(sheetId.trim(), request.user(), request.text()));
++        PersonImportService.Result result = service.importPeople(sheetId.trim(), request.user(), request.text());
++        return new ImportResult(result.added(), result.updated());
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonImportService.java b/src/main/java/net/officefloor/hq/app/person/PersonImportService.java
+index d958ba08..58e36720 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonImportService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonImportService.java
+@@ -11,9 +11,11 @@ import org.springframework.transaction.annotation.Transactional;
+ 
+ /**
+  * The import box: lines of name,grade,terms,contact (terms and contact may be absent or blank), each a
+- * person added as the person form adds them. Every line is checked first by the form's rules, and a
+- * name or contact repeated within the import is refused; when any line fails nothing is added,
+- * otherwise every person is added, in order.
++ * person added as the person form adds them — or, when the name matches a person on the sheet (by name
++ * or alias, as names are compared), that person updated as the person editor saves them: the grade
++ * recorded from the sheet's today, and the terms and contact set when the line gives them. Every line
++ * is checked first by the form's rules, and a name, person or contact repeated within the import is
++ * refused; when any line fails nothing is imported, otherwise every line is applied, in order.
+  */
+ @Service
+ public class PersonImportService {
+@@ -25,17 +27,23 @@ public class PersonImportService {
+     private record Line(String name, String grade, Integer terms, String contact) {
+     }
+ 
++    /** How many people an import added, and how many it updated. */
++    public record Result(int added, int updated) {
++    }
++
+     private final PersonService people;
++    private final PersonRepository repository;
+     private final ViewerGuard viewers;
+ 
+-    public PersonImportService(PersonService people, ViewerGuard viewers) {
++    public PersonImportService(PersonService people, PersonRepository repository, ViewerGuard viewers) {
+         this.people = people;
++        this.repository = repository;
+         this.viewers = viewers;
+     }
+ 
+-    /** Add a person per imported line, all or none: how many were added. */
++    /** Add or update a person per imported line, all or none: how many were added and updated. */
+     @Transactional
+-    public int importPeople(String sheetId, String user, String text) {
++    public Result importPeople(String sheetId, String user, String text) {
+         viewers.requireEditor(sheetId, user);
+         List<Line> lines = new ArrayList<>();
+         Set<String> names = new HashSet<>();
+@@ -59,10 +67,27 @@ public class PersonImportService {
+         }
+         // each add checks the name, aliases and contact against the sheet (and its tree); a refusal
+         // rolls the whole import back, and the audit lines are written only once it commits
++        // a line naming a person on the sheet (by name or alias) updates them as their editor would
++        Set<Long> matched = new HashSet<>();
++        int added = 0;
++        int updated = 0;
+         for (Line line : lines) {
+-            people.add(sheetId, user, line.name(), line.grade(), line.terms(), line.contact());
++            Person existing = repository.findBySheetIdAndNameOrAlias(sheetId, line.name()).orElse(null);
++            if (existing == null) {
++                people.add(sheetId, user, line.name(), line.grade(), line.terms(), line.contact());
++                added++;
++                continue;
++            }
++            if (!matched.add(existing.getId())) {
++                throw new InvalidImportException("The person " + existing.getName() + " is given twice");
++            }
++            Integer terms = line.terms() != null ? line.terms() : existing.getTerms();
++            String contact = Person.contactOf(line.contact()) != null ? line.contact() : existing.getContact();
++            people.update(sheetId, user, existing.getId(), existing.getVersion(), existing.getName(),
++                    line.grade(), null, terms, contact);
++            updated++;
+         }
+-        return lines.size();
++        return new Result(added, updated);
+     }
+ 
+     private Line parse(String raw) {
