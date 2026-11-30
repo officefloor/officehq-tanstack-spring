@@ -1,0 +1,112 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 6fcd6728..c047c5d9 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -48,7 +48,7 @@ export type Claim = { id: number; personId: number; amount: string; date: string
+   /** The sheet's late percents (two decimals) by from-date (YYYY-MM-DD), earliest first; before the first, 0.00.
+    *  Null when not given (the claim's `latePct`, or the sheet's then, applies at every boundary). */
+   lateSteps?: { from: string; pct: string }[] | null;
+-  /** Whether the claim is deferred on the sheet's today: an OPEN claim whose deferred-until date is after
++  /** Whether the claim is deferred on the sheet's today: an OPEN (or VOID) claim whose deferred-until date is after
+    *  today. It counts in no total, is not overdue and cannot be settled until today reaches that date. */
+   deferred?: boolean;
+   /** The date the claim was last deferred until (YYYY-MM-DD), kept once that date has passed; null when never deferred. */
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index cb69dafa..f9c3ff85 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -1,10 +1,54 @@
+ import { useState } from 'react';
+ import { PersonRow } from '../../slots/defs/personRow';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+-import { useEditingPerson, usePeople, useShowRetired } from './people';
++import { type Person, useEditingPerson, usePeople, useShowRetired } from './people';
+ import { PersonForm } from './PersonForm';
+ import { QuickAdd } from './QuickAdd';
+ 
++import { type Late, personDueOf, useClaims } from '../claims/claims';
++import { useRates } from '../rates/rates';
++import { useSettings } from '../access/access';
++import { useSheetToday } from '../session/session';
++import { asString, useSearchParam } from '../../url/useSearchParam';
++
++/** The keys the people list can be sorted by on this user's screen; `added` is list order. */
++const SORT_KEYS = ['added', 'name', 'grade', 'due-total'] as const;
++type SortKey = (typeof SORT_KEYS)[number];
++const asSortKey = (raw: unknown): SortKey => {
++  const s = asString(raw);
++  return (SORT_KEYS as readonly string[]).includes(s) ? (s as SortKey) : 'added';
++};
++
++/** How the people list is sorted on this screen: added (list order) when the screen is first
++ *  opened; loading a sheet leaves it as it is. Only what the screen shows changes. */
++const useSortBy = () => useSearchParam('sortBy', asSortKey);
++
++/** The key a name is compared by: trimmed and lower-cased (as the server compares names). */
++const nameKey = (name: string) => name.trim().toLowerCase();
++const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
++
++/** The people sorted by the key; equal keys keep list order (the sort is stable). Due-total puts
++ *  n/a last, as the rows show it. */
++function useSorted(sheet: string, listed: Person[] | undefined, all: Person[] | undefined, key: SortKey) {
++  const claims = useClaims(sheet);
++  const rates = useRates(sheet);
++  const settings = useSettings(sheet);
++  const today = useSheetToday();
++  if (!listed || key === 'added') return listed;
++  if (key === 'name') return [...listed].sort((a, b) => cmp(nameKey(a.name), nameKey(b.name)));
++  if (key === 'grade') return [...listed].sort((a, b) => cmp(a.grade, b.grade));
++  if (!claims.data || !settings.data || !all) return listed;
++  const s = settings.data;
++  const lateOn: Late = { terms: s.terms, today, pct: s.latePct, policy: s.policyDate, cap: s.cap };
++  const due = new Map(listed.map((p) => [p.id, personDueOf(p, claims.data!, all, rates.data, s.floor, lateOn)]));
++  return [...listed].sort((a, b) => {
++    const x = due.get(a.id);
++    const y = due.get(b.id);
++    if (x === undefined || y === undefined) return x === y ? 0 : x === undefined ? 1 : -1;
++    return x < y ? -1 : x > y ? 1 : 0;
++  });
++}
++
+ /** The sheet's people, in list order, with the form to add or edit one. */
+ function People({ sheet }: { sheet: string }) {
+   const people = usePeople(sheet);
+@@ -17,7 +61,8 @@ function People({ sheet }: { sheet: string }) {
+   // why the last editor's save was refused: the editor closes back to adding, still showing it
+   const [refusal, setRefusal] = useState<string>();
+   // a retired person has no row at all unless "show retired" is on
+-  const listed = people.data?.filter((p) => showRetired || !p.retired);
++  const [sortBy, setSortBy] = useSortBy();
++  const listed = useSorted(sheet, people.data?.filter((p) => showRetired || !p.retired), people.data, sortBy);
+   return (
+     <section data-testid="people">
+       <h2>People</h2>
+@@ -33,6 +78,13 @@ function People({ sheet }: { sheet: string }) {
+           onChange={(e) => setShowRetired(e.target.checked ? true : undefined)}
+         />{' '}
+         Show retired
++      </label>{' '}
++      <label>
++        Sort by{' '}
++        <select data-testid="sort-by" value={sortBy}
++          onChange={(e) => setSortBy(e.target.value === 'added' ? undefined : (e.target.value as SortKey))}>
++          {SORT_KEYS.map((k) => <option key={k} value={k}>{k}</option>)}
++        </select>
+       </label>
+       {people.isError && <p data-testid="people-error">Could not load the people.</p>}
+       <table data-testid="people-list">
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 7ddc9674..bad131dd 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -102,7 +102,9 @@ public class ClaimController {
+          *  the date it was last deferred until (null when never deferred). */
+         public static ClaimView of(Claim claim, List<Claim> others, List<String> log, DatedSettings dated,
+                 LocalDate today, Integer grace, List<String> comments) {
+-            boolean deferred = claim.isDeferredOn(today);
++            // a voided claim keeps showing the deferral it was voided under (it counts in no total either way)
++            boolean deferred = claim.isDeferredOn(today) || (claim.getStatus() == ClaimStatus.VOID
++                    && claim.getDeferredUntil() != null && today != null && today.isBefore(claim.getDeferredUntil()));
+             return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
+                     claim.getDate().toString(), claim.getNote(), claim.getStatus().name(),
+                     claim.getNumber(),
