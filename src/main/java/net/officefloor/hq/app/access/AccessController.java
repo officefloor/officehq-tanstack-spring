@@ -48,7 +48,18 @@ public class AccessController {
             @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String cap,
             @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String proofThreshold,
             Map<@Pattern(regexp = "floor|late-pct|terms|terms-[ABC]|clerk-limit|cap|proof-threshold") String,
-                    @NotNull @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String> from) {
+                    @NotNull @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String> from,
+            Map<@Pattern(regexp = "open|settle|void|reassign|close|reopen") String,
+                    @NotNull @Size(max = 200) String> permissions) {
+
+        /** The permission matrix entries entered, by action; an action left out is left as it is. */
+        Map<Action, String> permissionsValue() {
+            Map<Action, String> byAction = new java.util.EnumMap<>(Action.class);
+            if (permissions != null) {
+                permissions.forEach((key, roles) -> byAction.put(Action.of(key), roles));
+            }
+            return byAction;
+        }
 
         /** The from-date entered for each dated setting, by key; a key left blank is not here (the
          *  sheet's today). */
@@ -133,10 +144,13 @@ public class AccessController {
     /** The sheet's settings: the clerk limit with two decimals (null for no limit) and the floor with
      *  two decimals, the terms in days and the late percent with two decimals. */
     public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
-            String periodNumberingFrom, Map<String, String> gradeTerms, String cap, String proofThreshold) {
+            String periodNumberingFrom, Map<String, String> gradeTerms, String cap, String proofThreshold,
+            Map<String, String> permissions) {
         static SettingsView of(BigDecimal clerkLimit, BigDecimal floor, int terms, BigDecimal latePct,
                 LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, BigDecimal cap,
-                BigDecimal proofThreshold) {
+                BigDecimal proofThreshold, Map<Action, String> matrix) {
+            Map<String, String> perms = new LinkedHashMap<>();
+            matrix.forEach((action, roles) -> perms.put(action.key(), roles));
             Map<String, String> byGrade = new LinkedHashMap<>();
             gradeTerms.forEach((grade, days) -> byGrade.put(grade, Integer.toString(days)));
             return new SettingsView(clerkLimit == null ? null : clerkLimit.setScale(2).toPlainString(),
@@ -144,7 +158,7 @@ public class AccessController {
                     policyDate == null ? "" : policyDate.toString(),
                     periodNumberingFrom == null ? "" : periodNumberingFrom.toString(), byGrade,
                     cap == null ? "" : cap.setScale(2).toPlainString(),
-                    proofThreshold == null ? "" : proofThreshold.setScale(2).toPlainString());
+                    proofThreshold == null ? "" : proofThreshold.setScale(2).toPlainString(), perms);
         }
     }
 
@@ -169,7 +183,8 @@ public class AccessController {
         String id = sheetId.trim();
         return SettingsView.of(service.clerkLimit(id), service.floor(id), service.terms(id),
                 service.latePct(id), service.policyDate(id), service.periodNumberingFrom(id),
-                service.gradeTerms(id), service.cap(id), service.proofThreshold(id));
+                service.gradeTerms(id), service.cap(id), service.proofThreshold(id),
+                service.permissions(id));
     }
 
     @PutMapping("/settings")
@@ -180,7 +195,8 @@ public class AccessController {
                 request.policyDate() != null, request.policyDateValue(),
                 request.periodNumberingFrom() != null, request.periodNumberingFromValue(),
                 request.gradeTermsValue(), request.cap() != null, request.capValue(),
-                request.proofThreshold() != null, request.proofThresholdValue(), request.fromValue());
+                request.proofThreshold() != null, request.proofThresholdValue(), request.fromValue(),
+                request.permissionsValue());
         return settings(id);
     }
 }

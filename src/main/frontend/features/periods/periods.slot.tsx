@@ -47,10 +47,14 @@ function PeriodRow({ sheet, period: p, due }: { sheet: string; period: Period; d
         >
           Reopen
         </button>
-        {close.isError && <p data-testid="period-error">Could not close the period: it is already closed.</p>}
+        {close.isError && (
+          <p data-testid="period-error">
+            Could not close the period: your role may not close it, or it is already closed.
+          </p>
+        )}
         {reopen.isError && (
           <p data-testid="period-error">
-            Could not reopen the period: only a steward can reopen it, and only once it is closed.
+            Could not reopen the period: your role may not reopen it, or it is not closed.
           </p>
         )}
       </td>

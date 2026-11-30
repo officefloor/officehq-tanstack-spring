@@ -27,14 +27,32 @@ export type Settings = { clerkLimit: string | null; floor: string;
    *  after it, a claim opened is numbered within its period. */
   periodNumberingFrom: string;
   /** Each grade's own terms in days, by grade; a grade not here uses the sheet's terms. */
-  gradeTerms: Record<string, string> };
+  gradeTerms: Record<string, string>;
+  /** The permission matrix: for each action, the roles (comma separated) that may take it; '' when
+   *  blank (the standing rule). */
+  permissions: Record<string, string> };
 /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
  *  cleared (the grade then uses the sheet's terms). */
 export type SettingsFields = { cap?: string; proofThreshold?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string;
   gradeTerms?: Record<string, string>;
+  /** Permission matrix entries to save, by action (blank: the standing rule). */
+  permissions?: Record<string, string>;
   /** The from-date of each dated setting saved, by key (floor, late-pct, terms, terms-<grade>,
    *  clerk-limit, cap, proof-threshold); a key not here is saved from the sheet's today. */
   from?: Record<string, string> };
+
+/** The actions the permission matrix governs, and the roles that take each by the standing rule. */
+export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
+export const PERM_STANDING: Record<string, string> = {
+  open: 'clerk,steward', settle: 'clerk,steward', void: 'clerk,steward', close: 'clerk,steward',
+  reassign: 'steward', reopen: 'steward',
+};
+
+/** A permission matrix entry as entered: a comma separated list of roles, or blank for the standing rule. */
+export function validRoles(value: string): boolean {
+  if (value.trim() === '') return true;
+  return value.split(',').every((r) => (ROLES as readonly string[]).includes(r.trim()));
+}
 
 /** A from-date as entered: a date (YYYY-MM-DD), or blank for the sheet's today. */
 export const FROM_DATE = /^(\d{4}-\d{2}-\d{2})?$/;

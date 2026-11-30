@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { GRADES } from '../people/people';
-import { CAP, FROM_DATE, FLOOR, GRADE_TERMS, LATE_PCT, LIMIT, PERIOD_NUMBERING_FROM, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+import { CAP, FROM_DATE, FLOOR, GRADE_TERMS, LATE_PCT, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
 
 /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
 function Roles({ sheet }: { sheet: string }) {
@@ -94,6 +94,16 @@ function Settings({ sheet }: { sheet: string }) {
       const copy = { ...all };
       if (next === null) delete copy[grade];
       else copy[grade] = next;
+      return copy;
+    });
+  // each permission matrix entry as typed, by action (not here: not typed into since the last save)
+  const [perms, setPerms] = useState<Record<string, string>>({});
+  const setPerm = (action: string) => (f: string | ((v: string | null) => string | null)) =>
+    setPerms((all) => {
+      const next = typeof f === 'function' ? f(all[action] ?? null) : f;
+      const copy = { ...all };
+      if (next === null) delete copy[action];
+      else copy[action] = next;
       return copy;
     });
   // each dated setting's from-date as typed, by key (blank or not here: from the sheet's today)
@@ -225,6 +235,13 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.gradeTerms = { ...fields.gradeTerms, [grade]: value };
           }
+          for (const [action, typedRoles] of Object.entries(perms)) {
+            if (!validRoles(typedRoles)) {
+              setInvalid(`Who may ${action} is a comma separated list of roles (clerk, steward), or blank for the standing rule.`);
+              return;
+            }
+            fields.permissions = { ...fields.permissions, [action]: typedRoles.trim() };
+          }
           save.mutate(fields, {
             // clear only what still holds the value saved: a field changed meanwhile keeps its new value
             onSuccess: () => {
@@ -244,6 +261,9 @@ function Settings({ sheet }: { sheet: string }) {
                 }
                 return copy;
               });
+              for (const action of Object.keys(fields.permissions ?? {})) {
+                setPerm(action)(saved(fields.permissions![action]));
+              }
               for (const grade of Object.keys(fields.gradeTerms ?? {})) {
                 setGrade(grade)(saved(fields.gradeTerms![grade]));
               }
@@ -389,6 +409,27 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         In force <span data-testid="setting-period-numbering-from-current">{settings.data?.periodNumberingFrom ?? ''}</span>{' '}
+        <fieldset data-testid="permission-matrix">
+          <legend>Who may do what (blank: the standing rule)</legend>
+          {PERM_ACTIONS.map((action) => (
+            <span key={action}>
+              <label>
+                {action}{' '}
+                <input
+                  data-testid={`setting-perm-${action}`}
+                  placeholder={PERM_STANDING[action]}
+                  size={14}
+                  value={perms[action] ?? settings.data?.permissions?.[action] ?? ''}
+                  onInput={typed(setPerm(action))}
+                  onChange={typed(setPerm(action))}
+                  // entered once focused: filling it with the value it already shows (even blank) still sets it
+                  onFocus={entered(setPerm(action))}
+                />
+              </label>{' '}
+              In force <span data-testid={`setting-perm-${action}-current`}>{settings.data?.permissions?.[action] ?? ''}</span>{' '}
+            </span>
+          ))}
+        </fieldset>
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>

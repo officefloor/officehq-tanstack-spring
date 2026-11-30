@@ -187,7 +187,7 @@ function ClaimRow({
         <button type="button" data-testid="claim-reject" disabled={action.isPending} onClick={() => act('reject')}>
           Reject
         </button>{' '}
-        {/* offered on every row: only a steward may move a DRAFT, OPEN or PENDING claim */}
+        {/* offered on every row: only a role the permission matrix allows may move a DRAFT, OPEN or PENDING claim */}
         <select
           data-testid="claim-reassign-to"
           aria-label="Move to person"
@@ -246,7 +246,7 @@ function ClaimRow({
             {noTarget
               ? 'Choose the person to move the claim to.'
               : reassign.error instanceof HttpError && reassign.error.status === 403
-              ? 'Only a steward can move a claim to another person.'
+              ? 'Your role may not move a claim to another person.'
               : reassign.error instanceof HttpError && reassign.error.status === 409
               ? `A ${c.status} claim cannot move to another person.`
               : reassign.error instanceof HttpError && reassign.error.status === 423
@@ -273,11 +273,13 @@ function ClaimRow({
               : action.error instanceof HttpError && action.error.status === 403
               ? action.variables?.action === 'resettle'
                 ? 'Only a steward can re-settle a claim.'
-                : c.status === 'PENDING'
+                : action.variables?.action === 'approve' || action.variables?.action === 'reject'
                 ? c.openedBy === user.trim()
                   ? 'Whoever opened a claim cannot approve it.'
                   : 'Only a steward can approve or reject a pending claim.'
-                : 'Whoever opened a claim cannot settle it.'
+                : action.variables?.action === 'settle' && c.openedBy === user.trim()
+                ? 'Whoever opened a claim cannot settle it.'
+                : `Your role may not ${action.variables?.action ?? 'change'} a claim.`
               : 'Could not change the claim.'}
           </p>
         )}

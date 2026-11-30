@@ -11,7 +11,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
-import net.officefloor.hq.app.access.Role;
+import net.officefloor.hq.app.access.Action;
+import net.officefloor.hq.app.access.ActionRefusedException;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimLogEntry;
 import net.officefloor.hq.app.claim.ClaimLogRepository;
@@ -55,6 +56,9 @@ public class PeriodService {
         sheets.today(sheetId); // refuses a sheet never loaded
         Period period = periods.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PeriodNotFoundException(sheetId, id));
+        if (!access.may(sheetId, user.trim(), Action.close)) {
+            throw new ActionRefusedException("Your role may not close the period " + period.getName());
+        }
         period.close(personTotals(sheetId, period));
         periods.flush();
         audit.change("PERIOD_CLOSED", sheetId, user, "period=" + period.getName(),
@@ -69,8 +73,8 @@ public class PeriodService {
         sheets.today(sheetId); // refuses a sheet never loaded
         Period period = periods.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PeriodNotFoundException(sheetId, id));
-        if (access.roleOf(sheetId, user) != Role.steward) {
-            throw new PeriodReopenRefusedException("Only a steward can reopen the period " + period.getName());
+        if (!access.may(sheetId, user.trim(), Action.reopen)) {
+            throw new PeriodReopenRefusedException("Your role may not reopen the period " + period.getName());
         }
         period.reopen();
         periods.flush();

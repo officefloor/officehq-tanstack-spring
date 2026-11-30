@@ -23,11 +23,13 @@ public class AccessService {
     private final Audit audit;
     private final RollupService rollup;
     private final DatedSettings dated;
+    private final PermissionRepository permissions;
 
     private static final List<String> GRADES = List.of("A", "B", "C");
 
     public AccessService(RoleRepository roles, SheetRepository sheets, Audit audit, RollupService rollup,
-            DatedSettings dated) {
+            DatedSettings dated, PermissionRepository permissions) {
+        this.permissions = permissions;
         this.dated = dated;
         this.rollup = rollup;
         this.roles = roles;
@@ -107,8 +109,10 @@ public class AccessService {
             Integer terms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate,
             boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, Map<String, Integer> termsByGrade,
             boolean setCap, BigDecimal cap, boolean setProofThreshold, BigDecimal proofThreshold,
-            Map<String, LocalDate> from) {
+            Map<String, LocalDate> from, Map<Action, String> perms) {
         sheet(sheetId);
+        Map<Action, String> matrix = new java.util.EnumMap<>(Action.class);
+        perms.forEach((action, roles) -> matrix.put(action, normalRoles(roles)));
         if (setLimit) {
             setClerkLimit(sheetId, by, limit, from.get(DatedSettings.CLERK_LIMIT));
         }
@@ -135,6 +139,73 @@ public class AccessService {
         if (setProofThreshold) {
             setProofThreshold(sheetId, by, proofThreshold, from.get(DatedSettings.PROOF_THRESHOLD));
         }
+        matrix.forEach((action, roles) -> setPermission(sheetId, by, action, roles));
+    }
+
+    /** The permission matrix as set, by action: each entry the roles (comma separated) that may take
+     *  it, '' when blank (the standing rule). */
+    @Transactional(readOnly = true)
+    public Map<Action, String> permissions(String sheetId) {
+        sheet(sheetId);
+        Map<Action, String> matrix = new java.util.EnumMap<>(Action.class);
+        for (Action action : Action.values()) {
+            matrix.put(action, "");
+        }
+        for (Permission p : permissions.findBySheetId(sheetId)) {
+            Action action = Action.of(p.getAction());
+            if (action != null) {
+                matrix.put(action, p.getRoles());
+            }
+        }
+        return matrix;
+    }
+
+    /** Record the roles (comma separated; blank: the standing rule) that may take an action. Not dated. */
+    @Transactional
+    public void setPermission(String sheetId, String by, Action action, String roles) {
+        sheet(sheetId);
+        String value = normalRoles(roles);
+        Permission entry = permissions.findBySheetIdAndAction(sheetId, action.key()).orElse(null);
+        if (value.isEmpty()) {
+            if (entry != null) {
+                permissions.delete(entry);
+            }
+        } else if (entry == null) {
+            permissions.save(new Permission(sheetId, action.key(), value));
+        } else {
+            entry.setRoles(value);
+        }
+        permissions.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=perm-" + action.key(), "value=" + value);
+    }
+
+    /** A matrix entry as entered, each role trimmed, joined by commas; '' for blank. Refused when it
+     *  names anything but a role. */
+    private static String normalRoles(String roles) {
+        if (roles == null || roles.isBlank()) {
+            return "";
+        }
+        List<String> names = new java.util.ArrayList<>();
+        for (String part : roles.split(",")) {
+            String name = part.trim();
+            if (Role.parse(name) == null) {
+                throw new InvalidPermissionException("Not a role: " + name);
+            }
+            if (!names.contains(name)) {
+                names.add(name);
+            }
+        }
+        return String.join(",", names);
+    }
+
+    /** Whether the user's role may take the action: by the matrix entry, or the standing rule when blank. */
+    @Transactional(readOnly = true)
+    public boolean may(String sheetId, String user, Action action) {
+        Role role = roleOf(sheetId, user);
+        return permissions.findBySheetIdAndAction(sheetId, action.key())
+                .map(p -> java.util.Arrays.stream(p.getRoles().split(",")).map(String::trim)
+                        .anyMatch(r -> r.equals(role.name())))
+                .orElse(action.standing().contains(role));
     }
 
     /** The sheet's proof threshold in force on its today; null for none. */

@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
+import net.officefloor.hq.app.access.Action;
+import net.officefloor.hq.app.access.ActionRefusedException;
 import net.officefloor.hq.app.access.Role;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Person;
@@ -127,6 +129,15 @@ public class ClaimService {
     public Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        Action action = switch (next) {
+            case OPEN -> Action.open;
+            case SETTLED -> Action.settle;
+            case VOID -> Action.void_;
+            case DRAFT, PENDING -> null;
+        };
+        if (action != null && !access.may(sheetId, user.trim(), action)) {
+            throw new ActionRefusedException("Your role may not " + action.key() + " a claim");
+        }
         periods.requireOpen(sheetId, claim.getDate());
         RollupService.Snapshot before = rollup.capture(sheetId);
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
@@ -321,8 +332,8 @@ public class ClaimService {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
         String by = user.trim();
-        if (access.roleOf(sheetId, by) != Role.steward) {
-            throw new ReassignRefusedException("Only a steward moves a claim to another person");
+        if (!access.may(sheetId, by, Action.reassign)) {
+            throw new ReassignRefusedException("Your role may not move a claim to another person");
         }
         Person from = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
