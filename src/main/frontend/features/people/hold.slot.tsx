@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useColumnShown } from './columns';
 import { PersonRow } from '../../slots/defs/personRow';
 import { useRowAction } from './rowAction';
 import { DATE } from '../claims/claims';
@@ -18,9 +19,10 @@ function PersonHold({ sheet, personId }: { sheet: string; personId: number }) {
     hold.reset();
   };
   const acted = useRowAction(personId, changed);
+  const shown = useColumnShown();
   return (
     <td>
-      Held <span data-testid="person-hold"><Fig>{person?.held ? 'yes' : 'no'}</Fig></span>{' '}
+      {shown('hold') && <>Held <span data-testid="person-hold"><Fig>{person?.held ? 'yes' : 'no'}</Fig></span>{' '}</>}
       {person && person.holds.length > 0 && (
         <ul>
           {person.holds.map((h, i) => (

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useColumnShown } from './columns';
 import { PersonRow } from '../../slots/defs/personRow';
 import { useRowAction } from './rowAction';
 import { useAddAlias, usePeople } from './people';
@@ -16,9 +17,10 @@ function PersonAliases({ sheet, personId }: { sheet: string; personId: number })
     add.reset();
   };
   const acted = useRowAction(personId, changed);
+  const shown = useColumnShown();
   return (
     <td>
-      Aliases <span data-testid="person-aliases">{(person?.aliases ?? []).join(', ')}</span>{' '}
+      {shown('aliases') && <>Aliases <span data-testid="person-aliases">{(person?.aliases ?? []).join(', ')}</span>{' '}</>}
       <input
         data-testid="person-alias-input"
         placeholder="Alias"

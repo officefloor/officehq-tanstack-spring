@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useColumnShown } from './columns';
 import { PersonRow } from '../../slots/defs/personRow';
 import { useClaims } from '../claims/claims';
 import { fromHundredths, hundredths } from '../rates/rates';
@@ -57,10 +58,11 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
   let exact = 0n;
   named.forEach((p, i) => { exact += (figures.get(p.id) ?? 0n) * shares[i]; });
   const backing = roundHalfEven(exact, 10000n);
+  const shown = useColumnShown();
   return (
     <td>
-      Patrons <span data-testid="person-patrons">{names}</span>{' '}
-      Backing <span data-testid="person-backing"><Fig>{fromHundredths(backing)}</Fig></span>{' '}
+      {shown('patrons') && <>Patrons <span data-testid="person-patrons">{names}</span>{' '}</>}
+      {shown('backing') && <>Backing <span data-testid="person-backing"><Fig>{fromHundredths(backing)}</Fig></span>{' '}</>}
       {/* every other person is offered: naming oneself or a patron twice is refused with the row's error */}
       <select
         data-testid="person-patron-select"

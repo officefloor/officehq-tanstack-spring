@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useColumnShown } from '../people/columns';
 import { PersonRow } from '../../slots/defs/personRow';
 import { useRowAction } from '../people/rowAction';
 import { NA } from '../rates/rates';
@@ -19,11 +20,12 @@ function PersonStatements({ sheet, personId }: { sheet: string; personId: number
     cancel.reset();
   });
   const mine = statements.data?.find((s) => s.personId === personId);
+  const shown = useColumnShown();
   return (
     <td>
-      Statements <span data-testid="person-statement-count"><Fig>{statements.data ? (mine?.count ?? 0) : ''}</Fig></span>{' '}
-      Last <span data-testid="person-stated-total"><Fig>{mine ? (mine.lastDueTotal ?? NA) : ''}</Fig></span>{' '}
-      on <span data-testid="person-statement-date">{mine?.lastDate ?? ''}</span>{' '}
+      {shown('statement-count') && <>Statements <span data-testid="person-statement-count"><Fig>{statements.data ? (mine?.count ?? 0) : ''}</Fig></span>{' '}</>}
+      {shown('stated-total') && <>Last <span data-testid="person-stated-total"><Fig>{mine ? (mine.lastDueTotal ?? NA) : ''}</Fig></span>{' '}</>}
+      {shown('statement-date') && <>on <span data-testid="person-statement-date">{mine?.lastDate ?? ''}</span>{' '}</>}
       <input
         data-testid="person-statement-asof"
         placeholder="YYYY-MM-DD (now)"

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useColumnShown } from './columns';
 import { PersonRow } from '../../slots/defs/personRow';
 import { useRowAction } from './rowAction';
 import { DATE } from '../claims/claims';
@@ -19,9 +20,10 @@ function PersonRetire({ sheet, personId }: { sheet: string; personId: number }) 
     unretire.reset();
   };
   const acted = useRowAction(personId, changed);
+  const shown = useColumnShown();
   return (
     <td>
-      Retired <span data-testid="person-retired"><Fig>{person?.retired ? 'yes' : 'no'}</Fig></span>{' '}
+      {shown('retired') && <>Retired <span data-testid="person-retired"><Fig>{person?.retired ? 'yes' : 'no'}</Fig></span>{' '}</>}
       from <span data-testid="person-retired-from">{person?.retiredFrom ?? ''}</span>{' '}
       <input
         data-testid="person-retire-date"

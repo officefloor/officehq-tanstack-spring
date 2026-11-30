@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useColumnShown } from '../people/columns';
 import { PersonRow } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { type GradeSpan, type Person, usePeople } from '../people/people';
@@ -676,23 +677,32 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const late = overdueFigures(counted, lateOn, pct, rates.data, grades, floor);
   const aged = agedFigures(counted, lateOn, pct, rates.data, grades, floor);
   const split = settledOpenFigures(counted, lateOn, pct, rates.data, grades, floor);
+  const shown = useColumnShown();
   return (
     <>
-      <td>
-        Claimed <span data-testid="person-claimed"><Fig>{total}</Fig></span>
-      </td>
-      <td>
-        Due <span data-testid="person-due-total"><Fig>{dueText(capped(due, lateOn.cap))}</Fig></span>{' '}
-        Excess <span data-testid="person-excess"><Fig>{fromHundredths(excess(due, lateOn.cap))}</Fig></span>
-      </td>
+      {shown('claimed') && (
+        <td>
+          Claimed <span data-testid="person-claimed"><Fig>{total}</Fig></span>
+        </td>
+      )}
+      {/* the excess over the cap belongs to the due-total column */}
+      {shown('due-total') && (
+        <td>
+          Due <span data-testid="person-due-total"><Fig>{dueText(capped(due, lateOn.cap))}</Fig></span>{' '}
+          Excess <span data-testid="person-excess"><Fig>{fromHundredths(excess(due, lateOn.cap))}</Fig></span>
+        </td>
+      )}
       <td>
         Settled <span data-testid="person-settled-total"><Fig>{fromHundredths(split.settled)}</Fig></span>{' '}
         Open <span data-testid="person-open-total"><Fig>{fromHundredths(split.open)}</Fig></span>
       </td>
-      <td>
-        Overdue <span data-testid="person-overdue-count"><Fig>{late.count}</Fig></span>{' '}
-        <span data-testid="person-overdue-total"><Fig>{fromHundredths(late.total)}</Fig></span>
-      </td>
+      {(shown('overdue-count') || shown('overdue-total')) && (
+        <td>
+          Overdue{' '}
+          {shown('overdue-count') && <><span data-testid="person-overdue-count"><Fig>{late.count}</Fig></span>{' '}</>}
+          {shown('overdue-total') && <span data-testid="person-overdue-total"><Fig>{fromHundredths(late.total)}</Fig></span>}
+        </td>
+      )}
       <td>
         Aged 0-30 <span data-testid="person-aged-0-30"><Fig>{fromHundredths(aged.upTo30)}</Fig></span>{' '}
         31-60 <span data-testid="person-aged-31-60"><Fig>{fromHundredths(aged.upTo60)}</Fig></span>{' '}

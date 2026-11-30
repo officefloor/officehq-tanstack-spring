@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useColumnShown } from './columns';
+import { ColumnChooser } from './ColumnChooser';
 import { PersonRow } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { type Person, useEditingPerson, usePeople, useShowRetired } from './people';
@@ -63,6 +65,7 @@ function People({ sheet }: { sheet: string }) {
   const [refusal, setRefusal] = useState<string>();
   // a retired person has no row at all unless "show retired" is on
   const [sortBy, setSortBy] = useSortBy();
+  const shown = useColumnShown();
   const listed = useSorted(sheet, people.data?.filter((p) => showRetired || !p.retired), people.data, sortBy);
   return (
     <section data-testid="people">
@@ -87,6 +90,7 @@ function People({ sheet }: { sheet: string }) {
           {SORT_KEYS.map((k) => <option key={k} value={k}>{k}</option>)}
         </select>
       </label>
+      <ColumnChooser />
       {people.isError && <p data-testid="people-error">Could not load the people.</p>}
       <table data-testid="people-list">
         <tbody>
@@ -94,8 +98,8 @@ function People({ sheet }: { sheet: string }) {
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
-              <td data-testid="person-terms"><Fig>{p.terms ?? ''}</Fig></td>
-              <td data-testid="person-contact">{p.contact ?? ''}</td>
+              {shown('terms') && <td data-testid="person-terms"><Fig>{p.terms ?? ''}</Fig></td>}
+              {shown('contact') && <td data-testid="person-contact">{p.contact ?? ''}</td>}
               <td data-testid="person-tags">{(p.tags ?? []).join(', ')}</td>
               <td>From <span data-testid="person-origin">{p.origin ?? ''}</span></td>
               <td>Clashing <span data-testid="person-clashing"><Fig>{p.clashing ? 'yes' : 'no'}</Fig></span></td>
