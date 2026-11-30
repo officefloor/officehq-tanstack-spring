@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, dueBy, figure, type Late, live, overdue, personDue, personDueOf, useBulkOpen, useClaimAction, useClaims, useReassignClaim } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, dueBy, figure, type Late, live, overdue, overdueFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useClaimAction, useClaims, useReassignClaim } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -281,42 +281,9 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   );
 }
 
-/** A person's overdue figures: how many of their counting claims are overdue, and those claims' due
- *  added up (in hundredths) as their due-total adds it; `mine` are the claims that may count live. */
-function overdueFigures(mine: Claim[], lateOn: Late, pct: string | undefined,
-  rates: Rate[] | undefined, grades: GradeSpan[] | undefined, floor: string | undefined): { count: number; total: bigint } {
-  const late = mine.filter(counts).filter((c) => overdue(c, lateOn.terms, lateOn.today));
-  return { count: late.length, total: personDue(late, pct, rates, grades, floor, lateOn) ?? 0n };
-}
-
 /** A due-total in hundredths as shown: n/a when undefined. */
 function dueText(n: bigint | undefined): string {
   return n === undefined ? NA : fromHundredths(n);
-}
-
-/** The sheet's due-total: each person's due-total added up, skipping anyone whose due-total is n/a. */
-function dueTotal(claims: Claim[], people: Person[], rates: Rate[] | undefined, today: string, floor: string,
-  lateOn: Late): string {
-  let sum = 0n;
-  for (const p of people) {
-    sum += personDueOf(p, claims, people, rates, floor, { ...lateOn, today }) ?? 0n;
-  }
-  return fromHundredths(sum);
-}
-
-/** The sheet's overdue figures: each person's overdue count and overdue-total added up. */
-function overdueTotals(claims: Claim[], people: Person[], rates: Rate[] | undefined, today: string, floor: string,
-  lateOn: Late): { count: number; total: bigint } {
-  let count = 0;
-  let total = 0n;
-  const counted = live(claims, people);
-  for (const p of people) {
-    const late = overdueFigures(counted.filter((c) => c.personId === p.id), lateOn, rateOf(rates, p.grade, today),
-      rates, p.grades, floor);
-    count += late.count;
-    total += late.total;
-  }
-  return { count, total };
 }
 
 /** The sheet's claimed-total (everyone's claims added up), due-total and overdue figures. */

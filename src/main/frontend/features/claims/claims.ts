@@ -226,3 +226,36 @@ export function useBulkOpen(sheet: string) {
     onSettled: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
   });
 }
+
+/** A person's overdue figures: how many of their counting claims are overdue, and those claims' due
+ *  added up (in hundredths) as their due-total adds it; `mine` are the claims that may count live. */
+export function overdueFigures(mine: Claim[], lateOn: Late, pct: string | undefined,
+  rates: Rate[] | undefined, grades: GradeSpan[] | undefined, floor: string | undefined): { count: number; total: bigint } {
+  const late = mine.filter(counts).filter((c) => overdue(c, lateOn.terms, lateOn.today));
+  return { count: late.length, total: personDue(late, pct, rates, grades, floor, lateOn) ?? 0n };
+}
+
+/** The sheet's due-total: each person's due-total added up, skipping anyone whose due-total is n/a. */
+export function dueTotal(claims: Claim[], people: Person[], rates: Rate[] | undefined, today: string, floor: string,
+  lateOn: Late): string {
+  let sum = 0n;
+  for (const p of people) {
+    sum += personDueOf(p, claims, people, rates, floor, { ...lateOn, today }) ?? 0n;
+  }
+  return fromHundredths(sum);
+}
+
+/** The sheet's overdue figures: each person's overdue count and overdue-total added up. */
+export function overdueTotals(claims: Claim[], people: Person[], rates: Rate[] | undefined, today: string, floor: string,
+  lateOn: Late): { count: number; total: bigint } {
+  let count = 0;
+  let total = 0n;
+  const counted = live(claims, people);
+  for (const p of people) {
+    const late = overdueFigures(counted.filter((c) => c.personId === p.id), lateOn, rateOf(rates, p.grade, today),
+      rates, p.grades, floor);
+    count += late.count;
+    total += late.total;
+  }
+  return { count, total };
+}
