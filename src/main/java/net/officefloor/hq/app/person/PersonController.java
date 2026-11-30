@@ -144,16 +144,17 @@ public class PersonController {
     /** A person; `grade` is the one in force on the sheet's today, `grades` every grade they hold
      *  by from-date. `retiredFrom` (YYYY-MM-DD) is null when not retired, and set means retired.
      *  `patrons` are the ids of the people they have named as patrons; `watchers` the users watching
-     *  them, in the order they started watching. */
+     *  them, in the order they started watching. `origin` is the sheet they were transferred from (null
+     *  when not transferred in). */
     public record PersonView(Long id, String name, String grade, Integer terms, String contact, List<GradeView> grades, long version, boolean retired,
             String retiredFrom, boolean held, List<HoldView> holds, List<Long> patrons, List<String> watchers,
-            List<String> aliases, boolean clashing) {
+            List<String> aliases, boolean clashing, String origin) {
         static PersonView of(Person person, LocalDate today, List<Long> patrons, List<String> watchers, boolean clashing) {
             return new PersonView(person.getId(), person.getName(), person.gradeOn(today), person.getTerms(), person.getContact(),
                     person.getGrades().stream().map(GradeView::of).toList(), person.getVersion(),
                     person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
                     person.isHeld(), person.getHolds().stream().map(HoldView::of).toList(), patrons, watchers,
-                    person.getAliases(), clashing);
+                    person.getAliases(), clashing, person.getOriginSheet());
         }
     }
 

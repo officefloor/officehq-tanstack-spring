@@ -43,6 +43,7 @@ function People({ sheet }: { sheet: string }) {
               <td data-testid="person-grade">{p.grade}</td>
               <td data-testid="person-terms">{p.terms ?? ''}</td>
               <td data-testid="person-contact">{p.contact ?? ''}</td>
+              <td>From <span data-testid="person-origin">{p.origin ?? ''}</span></td>
               <td>Clashing <span data-testid="person-clashing">{p.clashing ? 'yes' : 'no'}</span></td>
               <PersonRow.Slot sheet={sheet} personId={p.id} />
               <td>

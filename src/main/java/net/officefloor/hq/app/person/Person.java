@@ -75,7 +75,15 @@ public class Person {
     @CollectionTable(name = "person_alias", joinColumns = @JoinColumn(name = "person_id"))
     private List<PersonAlias> aliases = new ArrayList<>();
 
+    /** The sheet the person was transferred from; null when they were not transferred in. */
+    @Column(name = "origin_sheet")
+    private String originSheet;
+
     protected Person() {
+    }
+
+    public String getOriginSheet() {
+        return originSheet;
     }
 
     public Person(String sheetId, String name, String grade) {
@@ -237,10 +245,11 @@ public class Person {
     }
 
     /** A copy of the person for another sheet: their name, every grade (with its from-date), terms,
-     *  contact and aliases; no holds. */
+     *  contact and aliases; no holds. It records this sheet as the one they came from. */
     public Person transferTo(String toSheetId) {
         Person p = new Person();
         p.sheetId = toSheetId;
+        p.originSheet = sheetId;
         p.setName(name);
         for (PersonGrade g : grades) {
             p.grades.add(new PersonGrade(g.getFrom(), g.getGrade()));

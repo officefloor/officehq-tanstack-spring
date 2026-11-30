@@ -31,7 +31,9 @@ export type Person = { id: number; name: string;
   aliases: string[];
   /** Whether the person's name or an alias is used as a name or alias on another sheet of the
    *  sheet's tree (its ancestors, its descendants and theirs). */
-  clashing: boolean };
+  clashing: boolean;
+  /** The sheet the person was transferred from; null when they were not transferred in. */
+  origin: string | null };
 export type PersonFields = { name: string; grade: string;
   /** The date an editor's grade is recorded from (YYYY-MM-DD); blank takes the sheet's today. */
   gradeFrom?: string;
