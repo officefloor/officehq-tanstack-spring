@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { PersonRow } from '../../slots/defs/personRow';
+import { useRowAction } from './rowAction';
 import { DATE } from '../claims/claims';
 import { usePeople, useRetirePerson } from './people';
 
@@ -14,6 +15,7 @@ function PersonRetire({ sheet, personId }: { sheet: string; personId: number }) 
     setInvalid(false);
     retire.reset();
   };
+  const acted = useRowAction(personId, changed);
   return (
     <td>
       Retired <span data-testid="person-retired">{person?.retired ? 'yes' : 'no'}</span>{' '}
@@ -33,7 +35,7 @@ function PersonRetire({ sheet, personId }: { sheet: string; personId: number }) 
         data-testid="person-retire"
         disabled={retire.isPending}
         onClick={() => {
-          changed();
+          acted();
           const d = date.trim();
           if (!DATE.test(d)) {
             setInvalid(true);

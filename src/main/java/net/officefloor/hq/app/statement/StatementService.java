@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.statement;
 
+import net.officefloor.hq.app.access.ViewerGuard;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
@@ -32,8 +33,11 @@ public class StatementService {
     private final SheetService sheets;
     private final Audit audit;
 
+    private final ViewerGuard viewers;
+
     public StatementService(StatementRepository statements, ClaimRepository claims, ClaimService claimService,
-            PersonRepository people, RollupService rollup, SheetService sheets, Audit audit) {
+            PersonRepository people, RollupService rollup, SheetService sheets, Audit audit, ViewerGuard viewers) {
+        this.viewers = viewers;
         this.statements = statements;
         this.claims = claims;
         this.claimService = claimService;
@@ -61,6 +65,7 @@ public class StatementService {
      */
     @Transactional
     public Statement take(String sheetId, String user, Long personId) {
+        viewers.requireEditor(sheetId, user);
         LocalDate today = sheets.today(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));

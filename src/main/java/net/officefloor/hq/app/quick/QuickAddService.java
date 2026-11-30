@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.quick;
 
+import net.officefloor.hq.app.access.ViewerGuard;
 import java.math.BigDecimal;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimService;
@@ -25,7 +26,10 @@ public class QuickAddService {
     private final PersonService personService;
     private final ClaimService claimService;
 
-    public QuickAddService(PersonRepository people, PersonService personService, ClaimService claimService) {
+    private final ViewerGuard viewers;
+
+    public QuickAddService(PersonRepository people, PersonService personService, ClaimService claimService, ViewerGuard viewers) {
+        this.viewers = viewers;
         this.people = people;
         this.personService = personService;
         this.claimService = claimService;
@@ -33,6 +37,7 @@ public class QuickAddService {
 
     @Transactional
     public Claim add(String sheetId, String user, String name, BigDecimal amount) {
+        viewers.requireEditor(sheetId, user);
         Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(name))
                 .orElseGet(() -> personService.add(sheetId, user, name, NEW_PERSON_GRADE));
         return claimService.add(sheetId, user, person.getId(), amount, null, "");

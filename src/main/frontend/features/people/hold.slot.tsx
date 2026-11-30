@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { PersonRow } from '../../slots/defs/personRow';
+import { useRowAction } from './rowAction';
 import { DATE } from '../claims/claims';
 import { useHoldPerson, usePeople } from './people';
 
@@ -15,6 +16,7 @@ function PersonHold({ sheet, personId }: { sheet: string; personId: number }) {
     setInvalid(false);
     hold.reset();
   };
+  const acted = useRowAction(personId, changed);
   return (
     <td>
       Held <span data-testid="person-hold">{person?.held ? 'yes' : 'no'}</span>{' '}
@@ -52,7 +54,7 @@ function PersonHold({ sheet, personId }: { sheet: string; personId: number }) {
         data-testid="person-hold-toggle"
         disabled={hold.isPending || !person}
         onClick={() => {
-          changed();
+          acted();
           const f = from.trim();
           const t = to.trim();
           if (!DATE.test(f) || !DATE.test(t) || (f !== '' && t !== '' && t < f)) {

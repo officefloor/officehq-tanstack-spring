@@ -4,8 +4,9 @@ import { getJson, putJson } from '../../api/http';
 import { sheetData, useCurrentUser } from '../session/session';
 
 /** A user's role on a sheet: a clerk (the default for any name) settles a claim only when its due
- *  is within the clerk limit; a steward settles anything. */
-export const ROLES = ['clerk', 'steward'] as const;
+ *  is within the clerk limit; a steward settles anything; a viewer sees everything and may change
+ *  nothing (the server refuses each change). */
+export const ROLES = ['clerk', 'steward', 'viewer'] as const;
 export type RoleAssignment = { user: string; role: string };
 /** The sheet's settings: the clerk limit with two decimals (null for no limit), and the floor with
  *  two decimals: the least a claim's live due may be. */

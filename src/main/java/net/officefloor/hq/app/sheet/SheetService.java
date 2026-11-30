@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.sheet;
 
+import net.officefloor.hq.app.access.ViewerGuard;
 import java.time.LocalDate;
 import net.officefloor.hq.app.period.Period;
 import net.officefloor.hq.app.period.PeriodRepository;
@@ -16,8 +17,11 @@ public class SheetService {
     private final PeriodRepository periods;
     private final ClaimSequenceRepository sequences;
 
+    private final ViewerGuard viewers;
+
     public SheetService(SheetRepository sheets, RollupService rollup, PeriodRepository periods,
-            ClaimSequenceRepository sequences) {
+            ClaimSequenceRepository sequences, ViewerGuard viewers) {
+        this.viewers = viewers;
         this.sheets = sheets;
         this.periods = periods;
         this.sequences = sequences;
@@ -75,6 +79,7 @@ public class SheetService {
     /** Change the sheet's today; it has no audit line of its own, only the figures it moves. */
     @Transactional
     public Sheet setToday(String id, String user, LocalDate today) {
+        viewers.requireEditor(id, user);
         Sheet sheet = sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id));
         RollupService.Snapshot before = rollup.capture(id);
         sheet.setToday(today);

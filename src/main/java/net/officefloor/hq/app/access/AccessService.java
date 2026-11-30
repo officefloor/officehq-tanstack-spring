@@ -27,8 +27,11 @@ public class AccessService {
 
     private static final List<String> GRADES = List.of("A", "B", "C");
 
+    private final ViewerGuard viewers;
+
     public AccessService(RoleRepository roles, SheetRepository sheets, Audit audit, RollupService rollup,
-            DatedSettings dated, PermissionRepository permissions) {
+            DatedSettings dated, PermissionRepository permissions, ViewerGuard viewers) {
+        this.viewers = viewers;
         this.permissions = permissions;
         this.dated = dated;
         this.rollup = rollup;
@@ -57,6 +60,7 @@ public class AccessService {
     /** Assign a role to a user name on the sheet. */
     @Transactional
     public RoleAssignment setRole(String sheetId, String by, String user, String roleName) {
+        viewers.requireEditor(sheetId, by);
         sheet(sheetId);
         Role role = Role.parse(roleName.trim());
         if (role == null) {
@@ -80,6 +84,7 @@ public class AccessService {
     /** Record the sheet's clerk limit (null: no limit) from a date (null: the sheet's today). */
     @Transactional
     public BigDecimal setClerkLimit(String sheetId, String by, BigDecimal limit, LocalDate from) {
+        viewers.requireEditor(sheetId, by);
         Sheet sheet = sheet(sheetId);
         dated.record(sheetId, DatedSettings.CLERK_LIMIT, from == null ? sheet.getToday() : from,
                 limit == null ? null : limit.setScale(2).toPlainString());
@@ -110,6 +115,7 @@ public class AccessService {
             boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, Map<String, Integer> termsByGrade,
             boolean setCap, BigDecimal cap, boolean setProofThreshold, BigDecimal proofThreshold,
             Map<String, LocalDate> from, Map<Action, String> perms) {
+        viewers.requireEditor(sheetId, by);
         sheet(sheetId);
         Map<Action, String> matrix = new java.util.EnumMap<>(Action.class);
         perms.forEach((action, roles) -> matrix.put(action, normalRoles(roles)));
@@ -163,6 +169,7 @@ public class AccessService {
     /** Record the roles (comma separated; blank: the standing rule) that may take an action. Not dated. */
     @Transactional
     public void setPermission(String sheetId, String by, Action action, String roles) {
+        viewers.requireEditor(sheetId, by);
         sheet(sheetId);
         String value = normalRoles(roles);
         Permission entry = permissions.findBySheetIdAndAction(sheetId, action.key()).orElse(null);
@@ -218,6 +225,7 @@ public class AccessService {
      *  whose due is above the threshold in force on its date is settled or approved only with a proof. */
     @Transactional
     public BigDecimal setProofThreshold(String sheetId, String by, BigDecimal threshold, LocalDate from) {
+        viewers.requireEditor(sheetId, by);
         Sheet sheet = sheet(sheetId);
         dated.record(sheetId, DatedSettings.PROOF_THRESHOLD, from == null ? sheet.getToday() : from,
                 threshold == null ? null : threshold.setScale(2).toPlainString());
@@ -254,6 +262,7 @@ public class AccessService {
      *  on its date. */
     @Transactional
     public void setGradeTerms(String sheetId, String by, String grade, Integer days, LocalDate from) {
+        viewers.requireEditor(sheetId, by);
         Sheet sheet = sheet(sheetId);
         dated.record(sheetId, DatedSettings.gradeTerms(grade), from == null ? sheet.getToday() : from,
                 days == null ? null : days.toString());
@@ -278,6 +287,7 @@ public class AccessService {
      *  on follow it: numbers already given are kept. */
     @Transactional
     public LocalDate setPeriodNumberingFrom(String sheetId, String by, LocalDate from) {
+        viewers.requireEditor(sheetId, by);
         Sheet sheet = sheet(sheetId);
         sheet.setPeriodNumberingFrom(from);
         sheets.flush();
@@ -295,6 +305,7 @@ public class AccessService {
     /** Change the sheet's policy date (null: blank); every live figure's rounding follows it. */
     @Transactional
     public LocalDate setPolicyDate(String sheetId, String by, LocalDate policyDate) {
+        viewers.requireEditor(sheetId, by);
         Sheet sheet = sheet(sheetId);
         RollupService.Snapshot before = rollup.capture(sheetId);
         sheet.setPolicyDate(policyDate);
@@ -315,6 +326,7 @@ public class AccessService {
      *  (and so every total of them) follows the cap in force on the sheet's today. */
     @Transactional
     public BigDecimal setCap(String sheetId, String by, BigDecimal cap, LocalDate from) {
+        viewers.requireEditor(sheetId, by);
         Sheet sheet = sheet(sheetId);
         RollupService.Snapshot before = rollup.capture(sheetId);
         dated.record(sheetId, DatedSettings.CAP, from == null ? sheet.getToday() : from,
@@ -335,6 +347,7 @@ public class AccessService {
      *  follows the late percent in force on its date. */
     @Transactional
     public BigDecimal setLatePct(String sheetId, String by, BigDecimal latePct, LocalDate from) {
+        viewers.requireEditor(sheetId, by);
         Sheet sheet = sheet(sheetId);
         RollupService.Snapshot before = rollup.capture(sheetId);
         dated.record(sheetId, DatedSettings.LATE_PCT, from == null ? sheet.getToday() : from,
@@ -355,6 +368,7 @@ public class AccessService {
      *  it is created, by the terms in force on its date. */
     @Transactional
     public int setTerms(String sheetId, String by, int terms, LocalDate from) {
+        viewers.requireEditor(sheetId, by);
         Sheet sheet = sheet(sheetId);
         dated.record(sheetId, DatedSettings.TERMS, from == null ? sheet.getToday() : from, Integer.toString(terms));
         audit.change("SETTING_CHANGED", sheetId, by, withFrom(from, "key=terms", "value=" + terms));
@@ -371,6 +385,7 @@ public class AccessService {
      *  floor in force on its date. */
     @Transactional
     public BigDecimal setFloor(String sheetId, String by, BigDecimal floor, LocalDate from) {
+        viewers.requireEditor(sheetId, by);
         Sheet sheet = sheet(sheetId);
         RollupService.Snapshot before = rollup.capture(sheetId);
         dated.record(sheetId, DatedSettings.FLOOR, from == null ? sheet.getToday() : from,

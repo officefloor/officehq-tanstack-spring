@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.period;
 
+import net.officefloor.hq.app.access.ViewerGuard;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -37,9 +38,12 @@ public class PeriodService {
     private final AccessService access;
     private final ClaimLogRepository log;
 
+    private final ViewerGuard viewers;
+
     public PeriodService(PeriodRepository periods, SheetService sheets, ClaimRepository claims,
             PersonRepository people, RollupService rollup, Audit audit, AccessService access,
-            ClaimLogRepository log) {
+            ClaimLogRepository log, ViewerGuard viewers) {
+        this.viewers = viewers;
         this.log = log;
         this.access = access;
         this.periods = periods;
@@ -53,6 +57,7 @@ public class PeriodService {
     /** Close a period, fixing its due-total as it is now; refused when already closed. */
     @Transactional
     public Period close(String sheetId, String user, Long id) {
+        viewers.requireEditor(sheetId, user);
         sheets.today(sheetId); // refuses a sheet never loaded
         Period period = periods.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PeriodNotFoundException(sheetId, id));
@@ -70,6 +75,7 @@ public class PeriodService {
      *  and for a period not closed. */
     @Transactional
     public Period reopen(String sheetId, String user, Long id) {
+        viewers.requireEditor(sheetId, user);
         sheets.today(sheetId); // refuses a sheet never loaded
         Period period = periods.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PeriodNotFoundException(sheetId, id));
@@ -154,6 +160,7 @@ public class PeriodService {
     /** Add a period (a null from-date is the sheet's today); refused when its name is taken, its dates are reversed or it overlaps another. */
     @Transactional
     public Period add(String sheetId, String user, String name, LocalDate from, LocalDate to) {
+        viewers.requireEditor(sheetId, user);
         LocalDate today = sheets.today(sheetId);
         if (from == null) {
             from = today;

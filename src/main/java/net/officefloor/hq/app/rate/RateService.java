@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.rate;
 
+import net.officefloor.hq.app.access.ViewerGuard;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -21,7 +22,10 @@ public class RateService {
     private final Audit audit;
     private final RollupService rollup;
 
-    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup) {
+    private final ViewerGuard viewers;
+
+    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, ViewerGuard viewers) {
+        this.viewers = viewers;
         this.rates = rates;
         this.rollup = rollup;
         this.sheets = sheets;
@@ -43,6 +47,7 @@ public class RateService {
      *  grade had with that same from-date. */
     @Transactional
     public Rate set(String sheetId, String user, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
+        viewers.requireEditor(sheetId, user);
         sheets.today(sheetId);
         if (from != null && to != null && to.isBefore(from)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A to-date is not before the from-date");

@@ -1,4 +1,5 @@
 import { PersonRow } from '../../slots/defs/personRow';
+import { useRowAction } from '../people/rowAction';
 import { NA } from '../rates/rates';
 import { useStatements, useTakeStatement } from './statements';
 
@@ -6,6 +7,7 @@ import { useStatements, useTakeStatement } from './statements';
 function PersonStatements({ sheet, personId }: { sheet: string; personId: number }) {
   const statements = useStatements(sheet);
   const take = useTakeStatement(sheet, personId);
+  const acted = useRowAction(personId, () => take.reset());
   const mine = statements.data?.find((s) => s.personId === personId);
   return (
     <td>
@@ -17,7 +19,7 @@ function PersonStatements({ sheet, personId }: { sheet: string; personId: number
         data-testid="person-statement"
         disabled={take.isPending}
         onClick={() => {
-          take.reset();
+          acted();
           take.mutate();
         }}
       >

@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.claim;
 
+import net.officefloor.hq.app.access.ViewerGuard;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -31,7 +32,10 @@ public class ClaimPasteService {
     private final ClaimService claims;
     private final PersonRepository people;
 
-    public ClaimPasteService(ClaimService claims, PersonRepository people) {
+    private final ViewerGuard viewers;
+
+    public ClaimPasteService(ClaimService claims, PersonRepository people, ViewerGuard viewers) {
+        this.viewers = viewers;
         this.claims = claims;
         this.people = people;
     }
@@ -39,6 +43,7 @@ public class ClaimPasteService {
     /** Add a DRAFT claim per pasted line: how many were added. */
     @Transactional
     public int paste(String sheetId, String user, String text) {
+        viewers.requireEditor(sheetId, user);
         List<Line> lines = new ArrayList<>();
         for (String raw : (text == null ? "" : text).split("\\r?\\n")) {
             if (raw.isBlank()) {

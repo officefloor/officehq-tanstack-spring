@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.claim;
 
+import net.officefloor.hq.app.access.ViewerGuard;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -32,9 +33,12 @@ public class ClaimService {
     private final AccessService access;
     private final ClaimLogRepository log;
 
+    private final ViewerGuard viewers;
+
     public ClaimService(ClaimRepository claims, PersonRepository people, RollupService rollup,
             SheetService sheets, PeriodService periods, Audit audit, AccessService access,
-            ClaimLogRepository log) {
+            ClaimLogRepository log, ViewerGuard viewers) {
+        this.viewers = viewers;
         this.log = log;
         this.access = access;
         this.periods = periods;
@@ -62,6 +66,7 @@ public class ClaimService {
     @Transactional
     public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date,
             String note) {
+        viewers.requireEditor(sheetId, user);
         return add(sheetId, user, personId, amount, date, note, null);
     }
 
@@ -70,6 +75,7 @@ public class ClaimService {
     @Transactional
     public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date,
             String note, String corrects) {
+        viewers.requireEditor(sheetId, user);
         LocalDate today = sheets.today(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
@@ -102,6 +108,7 @@ public class ClaimService {
     @Transactional
     public Claim update(String sheetId, String user, Long id, BigDecimal amount, LocalDate date,
             String note, String corrects) {
+        viewers.requireEditor(sheetId, user);
         LocalDate today = sheets.today(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
@@ -127,6 +134,7 @@ public class ClaimService {
      *  does not allow it. A clerk's settle of a claim due above the clerk limit makes it PENDING instead. */
     @Transactional
     public Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next) {
+        viewers.requireEditor(sheetId, user);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
         Action action = switch (next) {
@@ -211,6 +219,7 @@ public class ClaimService {
      *  claim dated in a closed period. */
     @Transactional
     public Claim addProof(String sheetId, String user, Long id) {
+        viewers.requireEditor(sheetId, user);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
         if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID) {
@@ -229,6 +238,7 @@ public class ClaimService {
      *  that is not OPEN, a date not after today, or a claim dated in a closed period. */
     @Transactional
     public Claim defer(String sheetId, String user, Long id, LocalDate until) {
+        viewers.requireEditor(sheetId, user);
         LocalDate today = sheets.today(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
@@ -254,6 +264,7 @@ public class ClaimService {
      *  live figure with its late charge). Refused for a clerk and for whoever opened the claim. */
     @Transactional
     public Claim approve(String sheetId, String user, Long id) {
+        viewers.requireEditor(sheetId, user);
         Claim claim = pending(sheetId, id);
         String by = user.trim();
         requireSteward(sheetId, by);
@@ -279,6 +290,7 @@ public class ClaimService {
      *  Refused for anyone but a steward, any other status, or a claim dated in a closed period. */
     @Transactional
     public Claim resettle(String sheetId, String user, Long id) {
+        viewers.requireEditor(sheetId, user);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
         String by = user.trim();
@@ -307,6 +319,7 @@ public class ClaimService {
      *  person's last statement if that statement bound it. Refused for a clerk or a blank reason. */
     @Transactional
     public Claim reject(String sheetId, String user, Long id, String reason) {
+        viewers.requireEditor(sheetId, user);
         Claim claim = pending(sheetId, id);
         String by = user.trim();
         requireSteward(sheetId, by);
@@ -329,6 +342,7 @@ public class ClaimService {
      *  claim. Refused for a clerk, a SETTLED or VOID claim, or a move to the person it already has. */
     @Transactional
     public Claim reassign(String sheetId, String user, Long id, Long toPersonId) {
+        viewers.requireEditor(sheetId, user);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
         String by = user.trim();

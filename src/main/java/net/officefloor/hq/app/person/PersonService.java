@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.person;
 
+import net.officefloor.hq.app.access.ViewerGuard;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -23,8 +24,11 @@ public class PersonService {
     private final RollupService rollup;
     private final SheetService sheetService;
 
+    private final ViewerGuard viewers;
+
     public PersonService(PersonRepository people, PersonPatronRepository patrons, SheetRepository sheets, Audit audit, RollupService rollup,
-            SheetService sheetService) {
+            SheetService sheetService, ViewerGuard viewers) {
+        this.viewers = viewers;
         this.people = people;
         this.patrons = patrons;
         this.sheetService = sheetService;
@@ -42,6 +46,7 @@ public class PersonService {
 
     @Transactional
     public Person add(String sheetId, String user, String name, String grade) {
+        viewers.requireEditor(sheetId, user);
         requireSheet(sheetId);
         requireNameFree(sheetId, name, null);
         RollupService.Snapshot before = rollup.capture(sheetId);
@@ -60,6 +65,7 @@ public class PersonService {
     @Transactional
     public Person update(String sheetId, String user, Long id, long version, String name, String grade,
             LocalDate gradeFrom) {
+        viewers.requireEditor(sheetId, user);
         LocalDate today = sheetService.today(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
@@ -81,6 +87,7 @@ public class PersonService {
     /** Retires the person from a date; a missing date takes the sheet's today. */
     @Transactional
     public Person retire(String sheetId, String user, Long id, LocalDate from) {
+        viewers.requireEditor(sheetId, user);
         LocalDate today = sheetService.today(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
@@ -98,6 +105,7 @@ public class PersonService {
      */
     @Transactional
     public Person hold(String sheetId, String user, Long id, LocalDate from, LocalDate to) {
+        viewers.requireEditor(sheetId, user);
         LocalDate today = sheetService.today(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
@@ -126,6 +134,7 @@ public class PersonService {
     /** Names another person on the sheet as the person's patron; refused for themselves or a patron already named. */
     @Transactional
     public Person addPatron(String sheetId, String user, Long id, Long patronId) {
+        viewers.requireEditor(sheetId, user);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
         Person patron = people.findByIdAndSheetId(patronId, sheetId)

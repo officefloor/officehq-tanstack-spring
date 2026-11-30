@@ -237,7 +237,7 @@ function Settings({ sheet }: { sheet: string }) {
           }
           for (const [action, typedRoles] of Object.entries(perms)) {
             if (!validRoles(typedRoles)) {
-              setInvalid(`Who may ${action} is a comma separated list of roles (clerk, steward), or blank for the standing rule.`);
+              setInvalid(`Who may ${action} is a comma separated list of roles (${ROLES.join(', ')}), or blank for the standing rule.`);
               return;
             }
             fields.permissions = { ...fields.permissions, [action]: typedRoles.trim() };
