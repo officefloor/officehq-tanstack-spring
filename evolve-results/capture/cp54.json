@@ -1,0 +1,64 @@
+{
+  "checkpoint": 54,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp54_viewer-role",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A third role, viewer, can be assigned. A viewer sees every screen and figure and can change nothing:\nevery form submission and every action, including changing the sheet's today, a statement, a hold\nand the paste box, is refused with its usual error, writes nothing and changes nothing. A bulk\nbutton (open, settle, reassign, grade, retire, hold, re-date, void) or a generate button (periods, a\nfiscal year, quarters, plans) pressed by a viewer goes through with nothing done: its counts show 0\ndone and every selected item refused, and no error shows; a paste, an import, a rollover and every\nother form or action by a viewer is refused with its error.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA third role, viewer, can be assigned. A viewer sees every screen and figure and can change nothing:\nevery form submission and every action, including changing the sheet's today, a statement, a hold\nand the paste box, is refused with its usual error, writes nothing and changes nothing. A bulk\nbutton (open, settle, reassign, grade, retire, hold, re-date, void) or a generate button (periods, a\nfiscal year, quarters, plans) pressed by a viewer goes through with nothing done: its counts show 0\ndone and every selected item refused, and no error shows; a paste, an import, a rollover and every\nother form or action by a viewer is refused with its error.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "ab1c2bf3ed7a0886847c9c7af1cb231ad8f70008",
+  "reset_sha": "",
+  "preagent_sha": "e8462d827c58ce1fc78e340836fbb5fcd9c77149",
+  "prev_sha": "e8462d827c58ce1fc78e340836fbb5fcd9c77149",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.2685165999999999,
+    "input_tokens": 6,
+    "output_tokens": 847,
+    "cache_read_tokens": 173617,
+    "cache_creation_tokens": 1001,
+    "num_turns": 2,
+    "duration_ms": 10254,
+    "duration_api_ms": 130471,
+    "model": "claude-opus-5-5",
+    "session_id": "ddb2c372-61eb-42bd-b9d4-ab5001926d1a",
+    "stop_reason": "success",
+    "result_text": "You can now assign the viewer role, and the server refuses every change a viewer tries. All 4 tests in `bin/e2e` pass.\n\n**Server**\n- `Role` now has `viewer`. Migration `V39__viewer_role.sql` rebuilds the role column's check constraint so it allows the new value.\n- A new component, `access/ViewerGuard`, looks up the user's role and refuses a viewer with the existing 403 \"action refused\" error. It runs as the first line of every method that writes: 36 in all, covering people, claims, quick-add, paste, statements, periods, rates, settings, role assignment and the sheet's today. A refused change writes nothing to the store or the audit file. Loading a sheet is still allowed, so a viewer sees every screen and figure.\n- **Bulk buttons:** bulk open and bulk settle go through one claim at a time, and the guard refuses each claim. So a viewer's bulk press finishes with 0 done, every selected claim counted as refused, and no error shown.\n\n**Front end**\n- `viewer` is added to the roles the role form and the permission settings accept.\n- **Error fix:** the statement, hold and retire parts of a person's row all use the same `person-error` testid. A refused statement left its error showing, so the next action on that row (a refused hold) found two errors at once and the test failed. A small shared signal (`features/people/rowAction.ts`) now clears every error on a person's row when any action on that row is taken, which is what AGENTS.md requires.\n\n**Not built:** the request also lists bulk actions (reassign, grade, retire, hold, re-date, void), generate buttons (periods, a fiscal year, quarters, plans), import and rollover. None of these exist in this app yet, so there was nothing to change. If they are added later, their service methods need the same `viewers.requireEditor(...)` call to behave as the request describes.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.2685165999999999,
+        "num_turns": 2,
+        "duration_ms": 10254,
+        "duration_api_ms": 130471,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp54.agent.jsonl",
+  "agent_diff_file": "cp54.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

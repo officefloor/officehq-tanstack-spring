@@ -1,0 +1,691 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index 7b6630d2..bd772c69 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -237,7 +237,7 @@ function Settings({ sheet }: { sheet: string }) {
+           }
+           for (const [action, typedRoles] of Object.entries(perms)) {
+             if (!validRoles(typedRoles)) {
+-              setInvalid(`Who may ${action} is a comma separated list of roles (clerk, steward), or blank for the standing rule.`);
++              setInvalid(`Who may ${action} is a comma separated list of roles (${ROLES.join(', ')}), or blank for the standing rule.`);
+               return;
+             }
+             fields.permissions = { ...fields.permissions, [action]: typedRoles.trim() };
+diff --git a/src/main/frontend/features/access/access.ts b/src/main/frontend/features/access/access.ts
+index a31b70e5..99c21b67 100644
+--- a/src/main/frontend/features/access/access.ts
++++ b/src/main/frontend/features/access/access.ts
+@@ -4,8 +4,9 @@ import { getJson, putJson } from '../../api/http';
+ import { sheetData, useCurrentUser } from '../session/session';
+ 
+ /** A user's role on a sheet: a clerk (the default for any name) settles a claim only when its due
+- *  is within the clerk limit; a steward settles anything. */
+-export const ROLES = ['clerk', 'steward'] as const;
++ *  is within the clerk limit; a steward settles anything; a viewer sees everything and may change
++ *  nothing (the server refuses each change). */
++export const ROLES = ['clerk', 'steward', 'viewer'] as const;
+ export type RoleAssignment = { user: string; role: string };
+ /** The sheet's settings: the clerk limit with two decimals (null for no limit), and the floor with
+  *  two decimals: the least a claim's live due may be. */
+diff --git a/src/main/frontend/features/people/hold.slot.tsx b/src/main/frontend/features/people/hold.slot.tsx
+index c183a545..f1f65a44 100644
+--- a/src/main/frontend/features/people/hold.slot.tsx
++++ b/src/main/frontend/features/people/hold.slot.tsx
+@@ -1,5 +1,6 @@
+ import { useState } from 'react';
+ import { PersonRow } from '../../slots/defs/personRow';
++import { useRowAction } from './rowAction';
+ import { DATE } from '../claims/claims';
+ import { useHoldPerson, usePeople } from './people';
+ 
+@@ -15,6 +16,7 @@ function PersonHold({ sheet, personId }: { sheet: string; personId: number }) {
+     setInvalid(false);
+     hold.reset();
+   };
++  const acted = useRowAction(personId, changed);
+   return (
+     <td>
+       Held <span data-testid="person-hold">{person?.held ? 'yes' : 'no'}</span>{' '}
+@@ -52,7 +54,7 @@ function PersonHold({ sheet, personId }: { sheet: string; personId: number }) {
+         data-testid="person-hold-toggle"
+         disabled={hold.isPending || !person}
+         onClick={() => {
+-          changed();
++          acted();
+           const f = from.trim();
+           const t = to.trim();
+           if (!DATE.test(f) || !DATE.test(t) || (f !== '' && t !== '' && t < f)) {
+diff --git a/src/main/frontend/features/people/retire.slot.tsx b/src/main/frontend/features/people/retire.slot.tsx
+index b8464000..0536f10e 100644
+--- a/src/main/frontend/features/people/retire.slot.tsx
++++ b/src/main/frontend/features/people/retire.slot.tsx
+@@ -1,5 +1,6 @@
+ import { useState } from 'react';
+ import { PersonRow } from '../../slots/defs/personRow';
++import { useRowAction } from './rowAction';
+ import { DATE } from '../claims/claims';
+ import { usePeople, useRetirePerson } from './people';
+ 
+@@ -14,6 +15,7 @@ function PersonRetire({ sheet, personId }: { sheet: string; personId: number })
+     setInvalid(false);
+     retire.reset();
+   };
++  const acted = useRowAction(personId, changed);
+   return (
+     <td>
+       Retired <span data-testid="person-retired">{person?.retired ? 'yes' : 'no'}</span>{' '}
+@@ -33,7 +35,7 @@ function PersonRetire({ sheet, personId }: { sheet: string; personId: number })
+         data-testid="person-retire"
+         disabled={retire.isPending}
+         onClick={() => {
+-          changed();
++          acted();
+           const d = date.trim();
+           if (!DATE.test(d)) {
+             setInvalid(true);
+diff --git a/src/main/frontend/features/people/rowAction.ts b/src/main/frontend/features/people/rowAction.ts
+new file mode 100644
+index 00000000..4758b179
+--- /dev/null
++++ b/src/main/frontend/features/people/rowAction.ts
+@@ -0,0 +1,21 @@
++import { useEffect, useRef } from 'react';
++
++/** Each slot on a person's row shows its own error. An action taken on the row clears every slot's
++ *  error on that row, so an error left over from an earlier action never lingers next to a new one. */
++const rowActions = new EventTarget();
++
++/** Subscribe `clear` to actions on the person's row; returns the function that announces an action
++ *  (clearing every slot's error on the row, this one's included). Call it before acting. */
++export function useRowAction(personId: number, clear: () => void): () => void {
++  const latest = useRef(clear);
++  latest.current = clear;
++  useEffect(() => {
++    const type = `row-${personId}`;
++    const listener = () => latest.current();
++    rowActions.addEventListener(type, listener);
++    return () => rowActions.removeEventListener(type, listener);
++  }, [personId]);
++  return () => {
++    rowActions.dispatchEvent(new Event(`row-${personId}`));
++  };
++}
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index 38dbbc1e..0dc91bb7 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -1,4 +1,5 @@
+ import { PersonRow } from '../../slots/defs/personRow';
++import { useRowAction } from '../people/rowAction';
+ import { NA } from '../rates/rates';
+ import { useStatements, useTakeStatement } from './statements';
+ 
+@@ -6,6 +7,7 @@ import { useStatements, useTakeStatement } from './statements';
+ function PersonStatements({ sheet, personId }: { sheet: string; personId: number }) {
+   const statements = useStatements(sheet);
+   const take = useTakeStatement(sheet, personId);
++  const acted = useRowAction(personId, () => take.reset());
+   const mine = statements.data?.find((s) => s.personId === personId);
+   return (
+     <td>
+@@ -17,7 +19,7 @@ function PersonStatements({ sheet, personId }: { sheet: string; personId: number
+         data-testid="person-statement"
+         disabled={take.isPending}
+         onClick={() => {
+-          take.reset();
++          acted();
+           take.mutate();
+         }}
+       >
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 5cd744f6..2ae3d7f2 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -27,8 +27,11 @@ public class AccessService {
+ 
+     private static final List<String> GRADES = List.of("A", "B", "C");
+ 
++    private final ViewerGuard viewers;
++
+     public AccessService(RoleRepository roles, SheetRepository sheets, Audit audit, RollupService rollup,
+-            DatedSettings dated, PermissionRepository permissions) {
++            DatedSettings dated, PermissionRepository permissions, ViewerGuard viewers) {
++        this.viewers = viewers;
+         this.permissions = permissions;
+         this.dated = dated;
+         this.rollup = rollup;
+@@ -57,6 +60,7 @@ public class AccessService {
+     /** Assign a role to a user name on the sheet. */
+     @Transactional
+     public RoleAssignment setRole(String sheetId, String by, String user, String roleName) {
++        viewers.requireEditor(sheetId, by);
+         sheet(sheetId);
+         Role role = Role.parse(roleName.trim());
+         if (role == null) {
+@@ -80,6 +84,7 @@ public class AccessService {
+     /** Record the sheet's clerk limit (null: no limit) from a date (null: the sheet's today). */
+     @Transactional
+     public BigDecimal setClerkLimit(String sheetId, String by, BigDecimal limit, LocalDate from) {
++        viewers.requireEditor(sheetId, by);
+         Sheet sheet = sheet(sheetId);
+         dated.record(sheetId, DatedSettings.CLERK_LIMIT, from == null ? sheet.getToday() : from,
+                 limit == null ? null : limit.setScale(2).toPlainString());
+@@ -110,6 +115,7 @@ public class AccessService {
+             boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, Map<String, Integer> termsByGrade,
+             boolean setCap, BigDecimal cap, boolean setProofThreshold, BigDecimal proofThreshold,
+             Map<String, LocalDate> from, Map<Action, String> perms) {
++        viewers.requireEditor(sheetId, by);
+         sheet(sheetId);
+         Map<Action, String> matrix = new java.util.EnumMap<>(Action.class);
+         perms.forEach((action, roles) -> matrix.put(action, normalRoles(roles)));
+@@ -163,6 +169,7 @@ public class AccessService {
+     /** Record the roles (comma separated; blank: the standing rule) that may take an action. Not dated. */
+     @Transactional
+     public void setPermission(String sheetId, String by, Action action, String roles) {
++        viewers.requireEditor(sheetId, by);
+         sheet(sheetId);
+         String value = normalRoles(roles);
+         Permission entry = permissions.findBySheetIdAndAction(sheetId, action.key()).orElse(null);
+@@ -218,6 +225,7 @@ public class AccessService {
+      *  whose due is above the threshold in force on its date is settled or approved only with a proof. */
+     @Transactional
+     public BigDecimal setProofThreshold(String sheetId, String by, BigDecimal threshold, LocalDate from) {
++        viewers.requireEditor(sheetId, by);
+         Sheet sheet = sheet(sheetId);
+         dated.record(sheetId, DatedSettings.PROOF_THRESHOLD, from == null ? sheet.getToday() : from,
+                 threshold == null ? null : threshold.setScale(2).toPlainString());
+@@ -254,6 +262,7 @@ public class AccessService {
+      *  on its date. */
+     @Transactional
+     public void setGradeTerms(String sheetId, String by, String grade, Integer days, LocalDate from) {
++        viewers.requireEditor(sheetId, by);
+         Sheet sheet = sheet(sheetId);
+         dated.record(sheetId, DatedSettings.gradeTerms(grade), from == null ? sheet.getToday() : from,
+                 days == null ? null : days.toString());
+@@ -278,6 +287,7 @@ public class AccessService {
+      *  on follow it: numbers already given are kept. */
+     @Transactional
+     public LocalDate setPeriodNumberingFrom(String sheetId, String by, LocalDate from) {
++        viewers.requireEditor(sheetId, by);
+         Sheet sheet = sheet(sheetId);
+         sheet.setPeriodNumberingFrom(from);
+         sheets.flush();
+@@ -295,6 +305,7 @@ public class AccessService {
+     /** Change the sheet's policy date (null: blank); every live figure's rounding follows it. */
+     @Transactional
+     public LocalDate setPolicyDate(String sheetId, String by, LocalDate policyDate) {
++        viewers.requireEditor(sheetId, by);
+         Sheet sheet = sheet(sheetId);
+         RollupService.Snapshot before = rollup.capture(sheetId);
+         sheet.setPolicyDate(policyDate);
+@@ -315,6 +326,7 @@ public class AccessService {
+      *  (and so every total of them) follows the cap in force on the sheet's today. */
+     @Transactional
+     public BigDecimal setCap(String sheetId, String by, BigDecimal cap, LocalDate from) {
++        viewers.requireEditor(sheetId, by);
+         Sheet sheet = sheet(sheetId);
+         RollupService.Snapshot before = rollup.capture(sheetId);
+         dated.record(sheetId, DatedSettings.CAP, from == null ? sheet.getToday() : from,
+@@ -335,6 +347,7 @@ public class AccessService {
+      *  follows the late percent in force on its date. */
+     @Transactional
+     public BigDecimal setLatePct(String sheetId, String by, BigDecimal latePct, LocalDate from) {
++        viewers.requireEditor(sheetId, by);
+         Sheet sheet = sheet(sheetId);
+         RollupService.Snapshot before = rollup.capture(sheetId);
+         dated.record(sheetId, DatedSettings.LATE_PCT, from == null ? sheet.getToday() : from,
+@@ -355,6 +368,7 @@ public class AccessService {
+      *  it is created, by the terms in force on its date. */
+     @Transactional
+     public int setTerms(String sheetId, String by, int terms, LocalDate from) {
++        viewers.requireEditor(sheetId, by);
+         Sheet sheet = sheet(sheetId);
+         dated.record(sheetId, DatedSettings.TERMS, from == null ? sheet.getToday() : from, Integer.toString(terms));
+         audit.change("SETTING_CHANGED", sheetId, by, withFrom(from, "key=terms", "value=" + terms));
+@@ -371,6 +385,7 @@ public class AccessService {
+      *  floor in force on its date. */
+     @Transactional
+     public BigDecimal setFloor(String sheetId, String by, BigDecimal floor, LocalDate from) {
++        viewers.requireEditor(sheetId, by);
+         Sheet sheet = sheet(sheetId);
+         RollupService.Snapshot before = rollup.capture(sheetId);
+         dated.record(sheetId, DatedSettings.FLOOR, from == null ? sheet.getToday() : from,
+diff --git a/src/main/java/net/officefloor/hq/app/access/Role.java b/src/main/java/net/officefloor/hq/app/access/Role.java
+index 848d6099..a649221e 100644
+--- a/src/main/java/net/officefloor/hq/app/access/Role.java
++++ b/src/main/java/net/officefloor/hq/app/access/Role.java
+@@ -1,9 +1,9 @@
+ package net.officefloor.hq.app.access;
+ 
+ /** A user's role on a sheet: a clerk (the default) settles a claim only within the clerk limit;
+- *  a steward settles any. */
++ *  a steward settles any; a viewer sees everything and may change nothing. */
+ public enum Role {
+-    clerk, steward;
++    clerk, steward, viewer;
+ 
+     /** The role named exactly, or null when there is none by that name. */
+     public static Role parse(String name) {
+diff --git a/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java b/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java
+new file mode 100644
+index 00000000..6c4238bb
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java
+@@ -0,0 +1,29 @@
++package net.officefloor.hq.app.access;
++
++import org.springframework.stereotype.Component;
++import org.springframework.transaction.annotation.Transactional;
++
++/** Refuses every change by a viewer: a viewer sees the sheet and may change nothing on it. */
++@Component
++public class ViewerGuard {
++
++    private final RoleRepository roles;
++
++    public ViewerGuard(RoleRepository roles) {
++        this.roles = roles;
++    }
++
++    /** Whether the user is a viewer on the sheet. */
++    @Transactional(readOnly = true)
++    public boolean isViewer(String sheetId, String user) {
++        return user != null && roles.findBySheetIdAndUser(sheetId, user.trim())
++                .map(a -> a.getRole() == Role.viewer).orElse(false);
++    }
++
++    /** Refuse the change (writing nothing) when the user is a viewer on the sheet. */
++    public void requireEditor(String sheetId, String user) {
++        if (isViewer(sheetId, user)) {
++            throw new ActionRefusedException("A viewer may not change anything");
++        }
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimPasteService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimPasteService.java
+index 450fbcb8..3d8c60a3 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimPasteService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimPasteService.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.claim;
+ 
++import net.officefloor.hq.app.access.ViewerGuard;
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
+ import java.time.format.DateTimeParseException;
+@@ -31,7 +32,10 @@ public class ClaimPasteService {
+     private final ClaimService claims;
+     private final PersonRepository people;
+ 
+-    public ClaimPasteService(ClaimService claims, PersonRepository people) {
++    private final ViewerGuard viewers;
++
++    public ClaimPasteService(ClaimService claims, PersonRepository people, ViewerGuard viewers) {
++        this.viewers = viewers;
+         this.claims = claims;
+         this.people = people;
+     }
+@@ -39,6 +43,7 @@ public class ClaimPasteService {
+     /** Add a DRAFT claim per pasted line: how many were added. */
+     @Transactional
+     public int paste(String sheetId, String user, String text) {
++        viewers.requireEditor(sheetId, user);
+         List<Line> lines = new ArrayList<>();
+         for (String raw : (text == null ? "" : text).split("\\r?\\n")) {
+             if (raw.isBlank()) {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 311c4488..5e9afc8a 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.claim;
+ 
++import net.officefloor.hq.app.access.ViewerGuard;
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
+ import java.util.ArrayList;
+@@ -32,9 +33,12 @@ public class ClaimService {
+     private final AccessService access;
+     private final ClaimLogRepository log;
+ 
++    private final ViewerGuard viewers;
++
+     public ClaimService(ClaimRepository claims, PersonRepository people, RollupService rollup,
+             SheetService sheets, PeriodService periods, Audit audit, AccessService access,
+-            ClaimLogRepository log) {
++            ClaimLogRepository log, ViewerGuard viewers) {
++        this.viewers = viewers;
+         this.log = log;
+         this.access = access;
+         this.periods = periods;
+@@ -62,6 +66,7 @@ public class ClaimService {
+     @Transactional
+     public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date,
+             String note) {
++        viewers.requireEditor(sheetId, user);
+         return add(sheetId, user, personId, amount, date, note, null);
+     }
+ 
+@@ -70,6 +75,7 @@ public class ClaimService {
+     @Transactional
+     public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date,
+             String note, String corrects) {
++        viewers.requireEditor(sheetId, user);
+         LocalDate today = sheets.today(sheetId);
+         Person person = people.findByIdAndSheetId(personId, sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
+@@ -102,6 +108,7 @@ public class ClaimService {
+     @Transactional
+     public Claim update(String sheetId, String user, Long id, BigDecimal amount, LocalDate date,
+             String note, String corrects) {
++        viewers.requireEditor(sheetId, user);
+         LocalDate today = sheets.today(sheetId);
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+@@ -127,6 +134,7 @@ public class ClaimService {
+      *  does not allow it. A clerk's settle of a claim due above the clerk limit makes it PENDING instead. */
+     @Transactional
+     public Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next) {
++        viewers.requireEditor(sheetId, user);
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+         Action action = switch (next) {
+@@ -211,6 +219,7 @@ public class ClaimService {
+      *  claim dated in a closed period. */
+     @Transactional
+     public Claim addProof(String sheetId, String user, Long id) {
++        viewers.requireEditor(sheetId, user);
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+         if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID) {
+@@ -229,6 +238,7 @@ public class ClaimService {
+      *  that is not OPEN, a date not after today, or a claim dated in a closed period. */
+     @Transactional
+     public Claim defer(String sheetId, String user, Long id, LocalDate until) {
++        viewers.requireEditor(sheetId, user);
+         LocalDate today = sheets.today(sheetId);
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+@@ -254,6 +264,7 @@ public class ClaimService {
+      *  live figure with its late charge). Refused for a clerk and for whoever opened the claim. */
+     @Transactional
+     public Claim approve(String sheetId, String user, Long id) {
++        viewers.requireEditor(sheetId, user);
+         Claim claim = pending(sheetId, id);
+         String by = user.trim();
+         requireSteward(sheetId, by);
+@@ -279,6 +290,7 @@ public class ClaimService {
+      *  Refused for anyone but a steward, any other status, or a claim dated in a closed period. */
+     @Transactional
+     public Claim resettle(String sheetId, String user, Long id) {
++        viewers.requireEditor(sheetId, user);
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+         String by = user.trim();
+@@ -307,6 +319,7 @@ public class ClaimService {
+      *  person's last statement if that statement bound it. Refused for a clerk or a blank reason. */
+     @Transactional
+     public Claim reject(String sheetId, String user, Long id, String reason) {
++        viewers.requireEditor(sheetId, user);
+         Claim claim = pending(sheetId, id);
+         String by = user.trim();
+         requireSteward(sheetId, by);
+@@ -329,6 +342,7 @@ public class ClaimService {
+      *  claim. Refused for a clerk, a SETTLED or VOID claim, or a move to the person it already has. */
+     @Transactional
+     public Claim reassign(String sheetId, String user, Long id, Long toPersonId) {
++        viewers.requireEditor(sheetId, user);
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+         String by = user.trim();
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index 96ccf8ab..6ffc3bec 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.period;
+ 
++import net.officefloor.hq.app.access.ViewerGuard;
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
+ import java.util.HashMap;
+@@ -37,9 +38,12 @@ public class PeriodService {
+     private final AccessService access;
+     private final ClaimLogRepository log;
+ 
++    private final ViewerGuard viewers;
++
+     public PeriodService(PeriodRepository periods, SheetService sheets, ClaimRepository claims,
+             PersonRepository people, RollupService rollup, Audit audit, AccessService access,
+-            ClaimLogRepository log) {
++            ClaimLogRepository log, ViewerGuard viewers) {
++        this.viewers = viewers;
+         this.log = log;
+         this.access = access;
+         this.periods = periods;
+@@ -53,6 +57,7 @@ public class PeriodService {
+     /** Close a period, fixing its due-total as it is now; refused when already closed. */
+     @Transactional
+     public Period close(String sheetId, String user, Long id) {
++        viewers.requireEditor(sheetId, user);
+         sheets.today(sheetId); // refuses a sheet never loaded
+         Period period = periods.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new PeriodNotFoundException(sheetId, id));
+@@ -70,6 +75,7 @@ public class PeriodService {
+      *  and for a period not closed. */
+     @Transactional
+     public Period reopen(String sheetId, String user, Long id) {
++        viewers.requireEditor(sheetId, user);
+         sheets.today(sheetId); // refuses a sheet never loaded
+         Period period = periods.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new PeriodNotFoundException(sheetId, id));
+@@ -154,6 +160,7 @@ public class PeriodService {
+     /** Add a period (a null from-date is the sheet's today); refused when its name is taken, its dates are reversed or it overlaps another. */
+     @Transactional
+     public Period add(String sheetId, String user, String name, LocalDate from, LocalDate to) {
++        viewers.requireEditor(sheetId, user);
+         LocalDate today = sheets.today(sheetId);
+         if (from == null) {
+             from = today;
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 2f0b791d..0b9b63bd 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.person;
+ 
++import net.officefloor.hq.app.access.ViewerGuard;
+ import java.time.LocalDate;
+ import java.util.ArrayList;
+ import java.util.HashMap;
+@@ -23,8 +24,11 @@ public class PersonService {
+     private final RollupService rollup;
+     private final SheetService sheetService;
+ 
++    private final ViewerGuard viewers;
++
+     public PersonService(PersonRepository people, PersonPatronRepository patrons, SheetRepository sheets, Audit audit, RollupService rollup,
+-            SheetService sheetService) {
++            SheetService sheetService, ViewerGuard viewers) {
++        this.viewers = viewers;
+         this.people = people;
+         this.patrons = patrons;
+         this.sheetService = sheetService;
+@@ -42,6 +46,7 @@ public class PersonService {
+ 
+     @Transactional
+     public Person add(String sheetId, String user, String name, String grade) {
++        viewers.requireEditor(sheetId, user);
+         requireSheet(sheetId);
+         requireNameFree(sheetId, name, null);
+         RollupService.Snapshot before = rollup.capture(sheetId);
+@@ -60,6 +65,7 @@ public class PersonService {
+     @Transactional
+     public Person update(String sheetId, String user, Long id, long version, String name, String grade,
+             LocalDate gradeFrom) {
++        viewers.requireEditor(sheetId, user);
+         LocalDate today = sheetService.today(sheetId);
+         Person person = people.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+@@ -81,6 +87,7 @@ public class PersonService {
+     /** Retires the person from a date; a missing date takes the sheet's today. */
+     @Transactional
+     public Person retire(String sheetId, String user, Long id, LocalDate from) {
++        viewers.requireEditor(sheetId, user);
+         LocalDate today = sheetService.today(sheetId);
+         Person person = people.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+@@ -98,6 +105,7 @@ public class PersonService {
+      */
+     @Transactional
+     public Person hold(String sheetId, String user, Long id, LocalDate from, LocalDate to) {
++        viewers.requireEditor(sheetId, user);
+         LocalDate today = sheetService.today(sheetId);
+         Person person = people.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+@@ -126,6 +134,7 @@ public class PersonService {
+     /** Names another person on the sheet as the person's patron; refused for themselves or a patron already named. */
+     @Transactional
+     public Person addPatron(String sheetId, String user, Long id, Long patronId) {
++        viewers.requireEditor(sheetId, user);
+         Person person = people.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+         Person patron = people.findByIdAndSheetId(patronId, sheetId)
+diff --git a/src/main/java/net/officefloor/hq/app/quick/QuickAddService.java b/src/main/java/net/officefloor/hq/app/quick/QuickAddService.java
+index 82c663a2..92246f0d 100644
+--- a/src/main/java/net/officefloor/hq/app/quick/QuickAddService.java
++++ b/src/main/java/net/officefloor/hq/app/quick/QuickAddService.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.quick;
+ 
++import net.officefloor.hq.app.access.ViewerGuard;
+ import java.math.BigDecimal;
+ import net.officefloor.hq.app.claim.Claim;
+ import net.officefloor.hq.app.claim.ClaimService;
+@@ -25,7 +26,10 @@ public class QuickAddService {
+     private final PersonService personService;
+     private final ClaimService claimService;
+ 
+-    public QuickAddService(PersonRepository people, PersonService personService, ClaimService claimService) {
++    private final ViewerGuard viewers;
++
++    public QuickAddService(PersonRepository people, PersonService personService, ClaimService claimService, ViewerGuard viewers) {
++        this.viewers = viewers;
+         this.people = people;
+         this.personService = personService;
+         this.claimService = claimService;
+@@ -33,6 +37,7 @@ public class QuickAddService {
+ 
+     @Transactional
+     public Claim add(String sheetId, String user, String name, BigDecimal amount) {
++        viewers.requireEditor(sheetId, user);
+         Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(name))
+                 .orElseGet(() -> personService.add(sheetId, user, name, NEW_PERSON_GRADE));
+         return claimService.add(sheetId, user, person.getId(), amount, null, "");
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateService.java b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+index 2c617e19..13517a21 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.rate;
+ 
++import net.officefloor.hq.app.access.ViewerGuard;
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
+ import java.util.ArrayList;
+@@ -21,7 +22,10 @@ public class RateService {
+     private final Audit audit;
+     private final RollupService rollup;
+ 
+-    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup) {
++    private final ViewerGuard viewers;
++
++    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, ViewerGuard viewers) {
++        this.viewers = viewers;
+         this.rates = rates;
+         this.rollup = rollup;
+         this.sheets = sheets;
+@@ -43,6 +47,7 @@ public class RateService {
+      *  grade had with that same from-date. */
+     @Transactional
+     public Rate set(String sheetId, String user, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
++        viewers.requireEditor(sheetId, user);
+         sheets.today(sheetId);
+         if (from != null && to != null && to.isBefore(from)) {
+             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A to-date is not before the from-date");
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 155a7e4b..e6341138 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.sheet;
+ 
++import net.officefloor.hq.app.access.ViewerGuard;
+ import java.time.LocalDate;
+ import net.officefloor.hq.app.period.Period;
+ import net.officefloor.hq.app.period.PeriodRepository;
+@@ -16,8 +17,11 @@ public class SheetService {
+     private final PeriodRepository periods;
+     private final ClaimSequenceRepository sequences;
+ 
++    private final ViewerGuard viewers;
++
+     public SheetService(SheetRepository sheets, RollupService rollup, PeriodRepository periods,
+-            ClaimSequenceRepository sequences) {
++            ClaimSequenceRepository sequences, ViewerGuard viewers) {
++        this.viewers = viewers;
+         this.sheets = sheets;
+         this.periods = periods;
+         this.sequences = sequences;
+@@ -75,6 +79,7 @@ public class SheetService {
+     /** Change the sheet's today; it has no audit line of its own, only the figures it moves. */
+     @Transactional
+     public Sheet setToday(String id, String user, LocalDate today) {
++        viewers.requireEditor(id, user);
+         Sheet sheet = sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id));
+         RollupService.Snapshot before = rollup.capture(id);
+         sheet.setToday(today);
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index f91b4532..02ea8422 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.statement;
+ 
++import net.officefloor.hq.app.access.ViewerGuard;
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
+ import java.util.LinkedHashMap;
+@@ -32,8 +33,11 @@ public class StatementService {
+     private final SheetService sheets;
+     private final Audit audit;
+ 
++    private final ViewerGuard viewers;
++
+     public StatementService(StatementRepository statements, ClaimRepository claims, ClaimService claimService,
+-            PersonRepository people, RollupService rollup, SheetService sheets, Audit audit) {
++            PersonRepository people, RollupService rollup, SheetService sheets, Audit audit, ViewerGuard viewers) {
++        this.viewers = viewers;
+         this.statements = statements;
+         this.claims = claims;
+         this.claimService = claimService;
+@@ -61,6 +65,7 @@ public class StatementService {
+      */
+     @Transactional
+     public Statement take(String sheetId, String user, Long personId) {
++        viewers.requireEditor(sheetId, user);
+         LocalDate today = sheets.today(sheetId);
+         Person person = people.findByIdAndSheetId(personId, sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
+diff --git a/src/main/resources/db/migration/V39__viewer_role.sql b/src/main/resources/db/migration/V39__viewer_role.sql
+new file mode 100644
+index 00000000..4be4efcb
+--- /dev/null
++++ b/src/main/resources/db/migration/V39__viewer_role.sql
+@@ -0,0 +1,7 @@
++-- A third role, viewer: sees every screen and figure and may change nothing.
++ALTER TABLE sheet_role ADD COLUMN role_v2 VARCHAR(20);
++UPDATE sheet_role SET role_v2 = role;
++ALTER TABLE sheet_role DROP COLUMN role;
++ALTER TABLE sheet_role ALTER COLUMN role_v2 RENAME TO role;
++ALTER TABLE sheet_role ALTER COLUMN role SET NOT NULL;
++ALTER TABLE sheet_role ADD CONSTRAINT sheet_role_role_check CHECK (role IN ('clerk', 'steward', 'viewer'));
