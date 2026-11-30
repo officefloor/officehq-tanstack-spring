@@ -1,0 +1,147 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 331712ff..2cb981cd 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
+ import { useDelegations, useRoles, useSettings } from '../access/access';
+ import { HttpError } from '../../api/http';
+ import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
+-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, useInlineAmount, AMOUNT, SIGNED_AMOUNT } from './claims';
++import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, useInlineAmount, AMOUNT, SIGNED_AMOUNT } from './claims';
+ import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
+ import { periodOf, usePeriods } from '../periods/periods';
+ import { ClaimForm } from './ClaimForm';
+@@ -859,10 +859,47 @@ function BulkReassign({ sheet }: { sheet: string }) {
+   );
+ }
+ 
++/** Re-date the selected claims together to one date: how many were re-dated and how many were refused. */
++function BulkRedate({ sheet }: { sheet: string }) {
++  const selected = useSelectedClaims(sheet);
++  const redate = useBulkRedate(sheet);
++  const [date, setDate] = useState('');
++  return (
++    <section data-testid="bulk-redate-claims">
++      <input
++        type="date"
++        data-testid="bulk-redate-date"
++        aria-label="Re-date selected to"
++        value={date}
++        onChange={(e) => { setDate(e.target.value); redate.reset(); }}
++      />{' '}
++      <button
++        type="button"
++        data-testid="bulk-redate"
++        disabled={redate.isPending}
++        onClick={() => {
++          redate.reset();
++          redate.mutate({ ids: [...selected], date }, { onSuccess: () => clearSelectedClaims(sheet) });
++        }}
++      >
++        Re-date selected ({selected.size})
++      </button>{' '}
++      {redate.isSuccess && (
++        <>
++          Re-dated <span data-testid="bulk-redated">{redate.data.redated}</span>{' '}
++          Refused <span data-testid="bulk-redate-refused">{redate.data.refused}</span>
++        </>
++      )}
++      {redate.isError && <p data-testid="bulk-redate-error">Could not re-date the selected claims.</p>}
++    </section>
++  );
++}
++
+ export const contributions = [
+   PersonRow.fill({ order: 10, Component: PersonClaims }),
+   SheetBody.fill({ order: 20, Component: ClaimedTotal }),
+   SheetBody.fill({ order: 25, Component: BulkOpen }),
+   SheetBody.fill({ order: 26, Component: BulkSettle }),
+   SheetBody.fill({ order: 27, Component: BulkReassign }),
++  SheetBody.fill({ order: 28, Component: BulkRedate }),
+ ];
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 30591f7c..06297936 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -573,6 +573,20 @@ export function useBulkReassign(sheet: string) {
+   });
+ }
+ 
++/** How many of the selected claims a bulk re-date re-dated and how many it refused. */
++export type BulkRedateResult = { redated: number; refused: number };
++
++/** Re-date the selected claims together: the server re-dates each that can be, in list order. */
++export function useBulkRedate(sheet: string) {
++  const [user] = useCurrentUser();
++  const client = useQueryClient();
++  return useSubmitMutation({
++    mutationFn: ({ ids, date }: { ids: number[]; date: string }) =>
++      postJson<BulkRedateResult>(`${sheetPath(sheet)}/claims/bulk-redate`, { user, ids, date }),
++    onSettled: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
++  });
++}
++
+ /** A person's overdue figures: how many of their counting claims are overdue, and those claims' due
+  *  added up (in hundredths) as their due-total adds it; `mine` are the claims that may count live. */
+ export function overdueFigures(mine: Claim[], lateOn: Late, pct: string | undefined,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java
+index 3d91a1c2..4a661b17 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java
+@@ -108,6 +108,22 @@ public class ClaimBulkService {
+         return new BulkReassignResult(done[0], done[1]);
+     }
+ 
++    /** How many of the selected claims were re-dated and how many were refused. */
++    public record BulkRedateResult(int redated, int refused) {
++    }
++
++    /**
++     * Re-date the selected claims to the date in list order, each by the rules of re-dating one claim
++     * (each with its own CLAIM_REDATED and rollup lines); a claim that cannot be re-dated is left as it
++     * is and counted as refused, as is a selected id that is not one of the sheet's claims. A date left
++     * out is the sheet's today.
++     */
++    public BulkRedateResult redate(String sheetId, String user, Collection<Long> ids, java.time.LocalDate date) {
++        java.time.LocalDate to = date != null ? date : claims.today(sheetId);
++        int[] done = apply(sheetId, user, ids, id -> claims.redate(sheetId, user, id, to));
++        return new BulkRedateResult(done[0], done[1]);
++    }
++
+     /** Change each selected claim's status in list order: how many went through and how many were refused. */
+     private int[] apply(String sheetId, String user, Collection<Long> ids, ClaimStatus next) {
+         return apply(sheetId, user, ids, id -> claims.changeStatus(sheetId, user, id, next));
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 05882ed5..2c0c00ed 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -179,6 +179,29 @@ public class ClaimController {
+         return bulk.reassign(sheetId.trim(), request.user(), request.ids(), request.personId());
+     }
+ 
++    /** A bulk re-date of the selected claims to one date (YYYY-MM-DD; blank is the sheet's today). */
++    public record BulkRedateRequest(@NotBlank @Size(max = 200) String user, @NotNull List<@NotNull Long> ids,
++            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String date) {
++
++        LocalDate dateValue() {
++            if (date == null || date.isBlank()) {
++                return null;
++            }
++            try {
++                return LocalDate.parse(date.trim());
++            } catch (DateTimeParseException e) {
++                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + date);
++            }
++        }
++    }
++
++    /** Re-date the selected claims in list order; reports how many were re-dated and how many refused. */
++    @PostMapping("/claims/bulk-redate")
++    public ClaimBulkService.BulkRedateResult bulkRedate(@PathVariable String sheetId,
++            @Valid @RequestBody BulkRedateRequest request) {
++        return bulk.redate(sheetId.trim(), request.user(), request.ids(), request.dateValue());
++    }
++
+     /** A claim just changed, with its status log. */
+     private ClaimView view(Claim claim) {
+         return ClaimView.of(claim, List.of(), service.log(claim.getSheetId(), claim.getId()), dated,
