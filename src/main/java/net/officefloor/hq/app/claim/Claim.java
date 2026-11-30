@@ -102,6 +102,10 @@ public class Claim {
     @Column(name = "reminded")
     private LocalDate reminded;
 
+    /** Whether the claim has been escalated by a reminder (once per claim ever). */
+    @Column(nullable = false)
+    private boolean escalated;
+
     /** How many proofs the claim has: raised by one at a time. */
     @Column(nullable = false)
     private int proofs;
@@ -354,6 +358,21 @@ public class Claim {
         return (status == ClaimStatus.OPEN || status == ClaimStatus.PENDING) && !today.equals(reminded);
     }
 
+    public boolean isEscalated() {
+        return escalated;
+    }
+
+    /** Whether reminding on `today` escalates the claim: it was not escalated before and its previous
+     *  reminder was at least `gap` days before `today` (a null gap: off). */
+    public boolean escalatesOn(LocalDate today, Integer gap) {
+        return gap != null && !escalated && reminded != null && !reminded.plusDays(gap).isAfter(today);
+    }
+
+    /** Record that the claim was escalated. */
+    public void escalate() {
+        this.escalated = true;
+    }
+
     /** Record a reminder written on `today`. */
     public void remind(LocalDate today) {
         this.reminded = today;
@@ -474,6 +493,7 @@ public class Claim {
         c.terms = terms;
         c.deferredUntil = deferredUntil;
         c.reminded = reminded;
+        c.escalated = escalated;
         c.proofs = proofs;
         c.splitFrom = renumber.apply(splitFrom);
         c.lateEntry = lateEntry;

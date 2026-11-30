@@ -168,6 +168,7 @@ function Settings({ sheet }: { sheet: string }) {
   const [numberingFrom, setNumberingFrom] = useState<string | null>(null);
   const [entryDate, setEntryDate] = useState<string | null>(null);
   const [graceDays, setGraceDays] = useState<string | null>(null);
+  const [escalateAfter, setEscalateAfter] = useState<string | null>(null);
   const [pot, setPot] = useState<string | null>(null);
   const [alertThreshold, setAlertThreshold] = useState<string | null>(null);
   const [parent, setParent] = useState<string | null>(null);
@@ -356,6 +357,14 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.graceDays = value;
           }
+          if (escalateAfter !== null) {
+            const value = escalateAfter.trim();
+            if (!GRACE_DAYS.test(value)) {
+              setInvalid('An escalation gap is a whole number of days, 0 or more, or blank for off.');
+              return;
+            }
+            fields.escalateAfter = value;
+          }
           if (pot !== null) {
             const value = pot.trim();
             if (!POT.test(value)) {
@@ -453,6 +462,7 @@ function Settings({ sheet }: { sheet: string }) {
               setNumberingFrom(saved(fields.periodNumberingFrom));
               setEntryDate(saved(fields.entryDate));
               setGraceDays(saved(fields.graceDays));
+              setEscalateAfter(saved(fields.escalateAfter));
               setPot(saved(fields.pot));
               setAlertThreshold(saved(fields.alertThreshold));
               setParent(saved(fields.parent));
@@ -729,6 +739,20 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         In force <span data-testid="setting-grace-days-current"><Fig>{settings.data?.graceDays ?? ''}</Fig></span>{' '}
+        <label>
+          Escalate after{' '}
+          <input
+            data-testid="setting-escalate-after"
+            placeholder="days (blank: off)"
+            size={5}
+            value={escalateAfter ?? settings.data?.escalateAfter ?? ''}
+            onInput={typed(setEscalateAfter)}
+            onChange={typed(setEscalateAfter)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setEscalateAfter)}
+          />
+        </label>{' '}
+        In force <span data-testid="setting-escalate-after-current"><Fig>{settings.data?.escalateAfter ?? ''}</Fig></span>{' '}
         <label>
           Pot{' '}
           <input

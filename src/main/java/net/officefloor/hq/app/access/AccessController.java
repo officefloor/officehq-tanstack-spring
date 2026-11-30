@@ -92,7 +92,13 @@ public class AccessController {
             @Size(max = 255) String parent,
             @Pattern(regexp = "\\s*(0?[1-9]|1[0-2])\\s*") String fiscalStartMonth,
             @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String alertThreshold,
-            @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String reviewThreshold) {
+            @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String reviewThreshold,
+            @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String escalateAfter) {
+
+        /** The escalation gap entered; null when blank (off). */
+        Integer escalateAfterValue() {
+            return escalateAfter == null || escalateAfter.isBlank() ? null : Integer.valueOf(escalateAfter.trim());
+        }
 
         /** The review threshold entered; null when blank (none). */
         BigDecimal reviewThresholdValue() {
@@ -260,13 +266,15 @@ public class AccessController {
             String periodNumberingFrom, Map<String, String> gradeTerms, String cap, String proofThreshold,
             String graceDays, Map<String, String> permissions, String noteThreshold, String entryDate,
             Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold, String pot, String parent,
-            String fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold) {
+            String fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
+            String escalateAfter) {
         static SettingsView of(BigDecimal clerkLimit, BigDecimal floor, int terms, BigDecimal latePct,
                 LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, BigDecimal cap,
                 BigDecimal proofThreshold, Integer graceDays, Map<Action, String> matrix,
                 BigDecimal noteThreshold, LocalDate entryDate, Map<String, Integer> gradeGrace,
                 Map<String, BigDecimal> gradeProofThreshold, BigDecimal pot, String parent,
-                int fiscalStartMonth, BigDecimal alertThreshold, String rounding, BigDecimal reviewThreshold) {
+                int fiscalStartMonth, BigDecimal alertThreshold, String rounding, BigDecimal reviewThreshold,
+                Integer escalateAfter) {
             Map<String, String> perms = new LinkedHashMap<>();
             matrix.forEach((action, roles) -> perms.put(action.key(), roles));
             Map<String, String> byGrade = new LinkedHashMap<>();
@@ -288,7 +296,8 @@ public class AccessController {
                     Integer.toString(fiscalStartMonth),
                     alertThreshold == null ? "" : alertThreshold.setScale(2).toPlainString(),
                     rounding == null ? "" : rounding,
-                    reviewThreshold == null ? "" : reviewThreshold.setScale(2).toPlainString());
+                    reviewThreshold == null ? "" : reviewThreshold.setScale(2).toPlainString(),
+                    escalateAfter == null ? "" : escalateAfter.toString());
         }
     }
 
@@ -328,7 +337,7 @@ public class AccessController {
                 service.graceDays(id), service.permissions(id), service.noteThreshold(id),
                 service.entryDate(id), service.gradeGrace(id), service.gradeProofThreshold(id), service.pot(id),
                 service.parent(id), service.fiscalStartMonth(id), service.alertThreshold(id),
-                service.rounding(id), service.reviewThreshold(id));
+                service.rounding(id), service.reviewThreshold(id), service.escalateAfter(id));
     }
 
     @PutMapping("/settings")
@@ -348,7 +357,8 @@ public class AccessController {
                 request.parent() != null, request.parent(), request.fiscalStartMonthValue(),
                 request.alertThreshold() != null, request.alertThresholdValue(),
                 request.rounding() != null, request.roundingValue(),
-                request.reviewThreshold() != null, request.reviewThresholdValue());
+                request.reviewThreshold() != null, request.reviewThresholdValue(),
+                request.escalateAfter() != null, request.escalateAfterValue());
         return settings(id);
     }
 }

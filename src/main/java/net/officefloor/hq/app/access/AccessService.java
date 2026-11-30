@@ -163,7 +163,7 @@ public class AccessService {
             Map<String, LocalDate> from, Map<Action, String> perms, boolean setPot, BigDecimal pot,
             boolean setParent, String parent, Integer fiscalStartMonth, boolean setAlertThreshold,
             BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
-            BigDecimal reviewThreshold) {
+            BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter) {
         viewers.requireEditor(sheetId, by);
         sheet(sheetId);
         if (setParent) {
@@ -204,6 +204,9 @@ public class AccessService {
                 from.get(DatedSettings.gradeProofThreshold(grade))));
         if (setGraceDays) {
             setGraceDays(sheetId, by, graceDays);
+        }
+        if (setEscalateAfter) {
+            setEscalateAfter(sheetId, by, escalateAfter);
         }
         graceByGrade.forEach((grade, days) ->
                 setGradeGrace(sheetId, by, grade, days, from.get(DatedSettings.gradeGrace(grade))));
@@ -569,6 +572,23 @@ public class AccessService {
         sheet.setGraceDays(days);
         sheets.flush();
         audit.change("SETTING_CHANGED", sheetId, by, "key=grace-days", "value=" + (days == null ? "" : days));
+        return days;
+    }
+
+    /** The sheet's escalation gap in days; null when blank (off). */
+    @Transactional(readOnly = true)
+    public Integer escalateAfter(String sheetId) {
+        return sheet(sheetId).getEscalateAfter();
+    }
+
+    /** Change the sheet's escalation gap (null: blank, off). Not dated. */
+    @Transactional
+    public Integer setEscalateAfter(String sheetId, String by, Integer days) {
+        viewers.requireEditor(sheetId, by);
+        Sheet sheet = sheet(sheetId);
+        sheet.setEscalateAfter(days);
+        sheets.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=escalate-after", "value=" + (days == null ? "" : days));
         return days;
     }
 

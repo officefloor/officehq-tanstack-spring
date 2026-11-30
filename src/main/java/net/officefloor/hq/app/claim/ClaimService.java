@@ -562,9 +562,16 @@ public class ClaimService {
         }
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        boolean escalates = claim.escalatesOn(today, access.escalateAfter(sheetId));
         claim.remind(today);
+        if (escalates) {
+            claim.escalate();
+        }
         claims.flush();
         auditClaim("REMIND", user, person, claim);
+        if (escalates) {
+            auditClaim("ESCALATE", user, person, claim);
+        }
         return claim;
     }
 

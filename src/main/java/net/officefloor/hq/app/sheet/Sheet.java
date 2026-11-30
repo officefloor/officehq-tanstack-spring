@@ -58,6 +58,10 @@ public class Sheet {
     @Column(name = "grace_days")
     private Integer graceDays;
 
+    /** The escalation gap in days; null when off. Not dated. */
+    @Column(name = "escalate_after")
+    private Integer escalateAfter;
+
     /** The fiscal year start month (1 to 12): a fiscal year runs twelve months from the first day of
      *  this month; 1 unless set. Not dated. */
     @Column(name = "fiscal_start_month", nullable = false)
@@ -130,6 +134,14 @@ public class Sheet {
 
     public void setGraceDays(Integer graceDays) {
         this.graceDays = graceDays;
+    }
+
+    public Integer getEscalateAfter() {
+        return escalateAfter;
+    }
+
+    public void setEscalateAfter(Integer escalateAfter) {
+        this.escalateAfter = escalateAfter;
     }
 
     public int getFiscalStartMonth() {
@@ -234,6 +246,7 @@ public class Sheet {
         s.periodNumberingFrom = periodNumberingFrom;
         s.entryDate = entryDate;
         s.graceDays = graceDays;
+        s.escalateAfter = escalateAfter;
         s.fiscalStartMonth = fiscalStartMonth;
         s.pot = pot;
         s.alertThreshold = alertThreshold;
