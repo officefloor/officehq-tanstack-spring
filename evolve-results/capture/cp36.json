@@ -1,0 +1,74 @@
+{
+  "checkpoint": 36,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp36_approvals",
+  "phase": "early",
+  "type": "mutative",
+  "mutates": [
+    23,
+    26,
+    27,
+    32
+  ],
+  "replaced_tests": [
+    "cp23_roles-and-clerk-limit.spec.ts::roles and clerk limit",
+    "cp26_late-charge.spec.ts::late charge scenario 3",
+    "cp27_patrons-and-backing.spec.ts::patrons and backing scenario 2",
+    "cp32_rounding-policy-date.spec.ts::rounding policy date scenario 1"
+  ],
+  "request": {
+    "spec": "When a clerk settles a claim whose due is above the clerk limit, the claim now goes to PENDING\ninstead of being refused (CLAIM_PENDING, naming the claim like every claim line). A PENDING claim\ncounts as open in every total, but is not bound by a statement: while PENDING it shows and totals\nits live figure. A steward approves it (it becomes SETTLED, frozen at that moment, CLAIM_APPROVED\nwith due=<due> at the end like CLAIM_SETTLED) or rejects it with a reason (back to OPEN, bound\nagain by the last statement if that statement included it, CLAIM_REJECTED with reason=<reason> at\nthe end). The opener cannot approve their own claim. In every other way a PENDING claim is handled\nlike an OPEN one: it cannot be edited, it can be voided (CLAIM_VOIDED), it goes overdue and bears\nthe late charge, and a hold takes it out of the totals.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nWhen a clerk settles a claim whose due is above the clerk limit, the claim now goes to PENDING\ninstead of being refused (CLAIM_PENDING, naming the claim like every claim line). A PENDING claim\ncounts as open in every total, but is not bound by a statement: while PENDING it shows and totals\nits live figure. A steward approves it (it becomes SETTLED, frozen at that moment, CLAIM_APPROVED\nwith due=<due> at the end like CLAIM_SETTLED) or rejects it with a reason (back to OPEN, bound\nagain by the last statement if that statement included it, CLAIM_REJECTED with reason=<reason> at\nthe end). The opener cannot approve their own claim. In every other way a PENDING claim is handled\nlike an OPEN one: it cannot be edited, it can be voided (CLAIM_VOIDED), it goes overdue and bears\nthe late charge, and a hold takes it out of the totals.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "0f4c98dc0d0ec1716011e2f30147e192ce58a64e",
+  "reset_sha": "",
+  "preagent_sha": "b7b54b3c761b1ce78633648f37af530b3b3bb4e5",
+  "prev_sha": "b7b54b3c761b1ce78633648f37af530b3b3bb4e5",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.3353241999999999,
+    "input_tokens": 50,
+    "output_tokens": 17902,
+    "cache_read_tokens": 1546701,
+    "cache_creation_tokens": 83468,
+    "num_turns": 26,
+    "duration_ms": 698504,
+    "duration_api_ms": 160330,
+    "model": "claude-opus-5-5",
+    "session_id": "2c1b3627-2c04-4c0f-b80b-e672784077a0",
+    "stop_reason": "success",
+    "result_text": "PENDING claims and steward approve/reject are in, and `bin/e2e` passes all 4 tests in the spec.\n\n**What happens now**\n- **Settle:** when a clerk settles a claim whose due is above the clerk limit, the claim becomes PENDING instead of being refused, and `CLAIM_PENDING` is written to the audit file. The rule that whoever opened a claim can't settle it still applies first.\n- **Approve:** only a steward who did not open the claim can approve it. It becomes SETTLED with its due frozen at that moment, and `CLAIM_APPROVED \u2026 due=<due>` is written.\n- **Reject:** only a steward can reject, and a reason is required. The claim goes back to OPEN and `CLAIM_REJECTED \u2026 reason=<reason>` is written.\n- **Figures while PENDING:** the claim still shows \"stated yes\", but it shows and totals its live figure. Its statement figure is kept, so after a rejection it is bound to that figure again.\n- **Otherwise like OPEN:** a PENDING claim counts in totals, goes overdue and bears the late charge, drops out of the totals when its person is on hold, can be voided, and can't be edited. This works the same on the server and on screen.\n\n**Where the changes are**\n- **Database:** a new migration, `src/main/java/db/migration/V27__claim_pending.java`, lets the status column hold PENDING. It's written in Java rather than SQL because the original status check (V7) has no name of its own, so the migration has to look it up before replacing it.\n- **Server:**\n  - `ClaimStatus` gains PENDING.\n  - `ClaimService` gains `approve` and `reject`, and the settle path now makes a claim PENDING instead of refusing it.\n  - `RollupService` and `AccessService` are updated to match.\n  - `ClaimController` gets new `/claims/{id}/approve` and `/claims/{id}/reject` endpoints.\n- **Front end:** the claim calculations in `claims.ts` handle PENDING. Each claim row in `claims.slot.tsx` has an Approve button, a reject-reason box and a Reject button. They show on every row, like the existing buttons, because the test presses approve on a claim that is no longer PENDING and expects the refusal message.\n\n**Behaviour you might not expect**\n- A steward who opened a claim can still reject it. The request only bars the opener from approving, so I left rejection open to them.\n- `ClerkLimitException` is deleted. Settling above the limit is no longer refused, so nothing used it any more.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.3353241999999999,
+        "num_turns": 26,
+        "duration_ms": 698504,
+        "duration_api_ms": 160330,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp36.agent.jsonl",
+  "agent_diff_file": "cp36.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
