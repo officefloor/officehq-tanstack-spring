@@ -71,6 +71,16 @@ export function useArchiveSheet() {
   });
 }
 
+/** Clone the open sheet to another, never used, id (a steward only); answers with the clone's id. */
+export function useCloneSheet() {
+  const [user] = useCurrentUser();
+  const [sheet] = useSheetParam();
+  return useSubmitMutation({
+    mutationFn: (to: string) =>
+      postJson<{ to: string }>(`/api/sheets/${encodeURIComponent(sheet)}/clone`, { user, to }),
+  });
+}
+
 /** Whether a query key is data kept under the sheet (anything but the sheet itself). */
 export function sheetData(key: readonly unknown[], sheet: string): boolean {
   return key[0] !== 'sheet' && key.includes(sheet);

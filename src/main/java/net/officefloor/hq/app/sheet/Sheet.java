@@ -188,4 +188,19 @@ public class Sheet {
     public void recordSettleBatch(int batch) {
         lastSettleBatch = Math.max(lastSettleBatch, batch);
     }
+
+    /** A copy of this sheet's own settings for a clone with id `toId`, made by `user`: its today,
+     *  policy date, period numbering from-date, entry date, grace days, pot and parent. Not archived,
+     *  and its claim numbers and settle batches start afresh. */
+    public Sheet cloneTo(String toId, String user) {
+        Sheet s = new Sheet(toId, user);
+        s.today = today;
+        s.policyDate = policyDate;
+        s.periodNumberingFrom = periodNumberingFrom;
+        s.entryDate = entryDate;
+        s.graceDays = graceDays;
+        s.pot = pot;
+        s.parentId = parentId;
+        return s;
+    }
 }

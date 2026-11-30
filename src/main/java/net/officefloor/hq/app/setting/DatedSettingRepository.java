@@ -7,4 +7,7 @@ public interface DatedSettingRepository extends JpaRepository<DatedSetting, Date
 
     /** The setting's values on the sheet, latest from-date first. */
     List<DatedSetting> findBySheetIdAndKeyOrderByFromDesc(String sheetId, String key);
+
+    /** Every dated setting of the sheet. */
+    List<DatedSetting> findBySheetId(String sheetId);
 }

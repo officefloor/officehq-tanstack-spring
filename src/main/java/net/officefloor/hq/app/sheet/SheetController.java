@@ -27,6 +27,13 @@ public class SheetController {
     public record ArchiveRequest(@NotBlank @Size(max = 200) String user) {
     }
 
+    public record CloneRequest(@NotBlank @Size(max = 200) String user, @NotBlank @Size(max = 200) String to) {
+    }
+
+    /** The id of the clone just made. */
+    public record CloneView(String to) {
+    }
+
     /** `lastBatch` the number of the sheet's last bulk-settle batch, null when there has been none. */
     public record SheetView(String id, LocalDate today, boolean archived, Integer lastBatch) {
         static SheetView of(Sheet sheet) {
@@ -37,8 +44,10 @@ public class SheetController {
 
     private final SheetService service;
     private final SheetAsOf sheetAsOf;
+    private final SheetCloneService cloner;
 
-    public SheetController(SheetService service, SheetAsOf sheetAsOf) {
+    public SheetController(SheetService service, SheetAsOf sheetAsOf, SheetCloneService cloner) {
+        this.cloner = cloner;
         this.service = service;
         this.sheetAsOf = sheetAsOf;
     }
@@ -69,5 +78,11 @@ public class SheetController {
     @PostMapping("/{id}/archive")
     public SheetView archive(@PathVariable String id, @Valid @RequestBody ArchiveRequest request) {
         return SheetView.of(service.archive(id.trim(), request.user().trim()));
+    }
+
+    /** Clone the sheet to another, never used, id (a steward only). */
+    @PostMapping("/{id}/clone")
+    public CloneView cloneSheet(@PathVariable String id, @Valid @RequestBody CloneRequest request) {
+        return new CloneView(cloner.cloneSheet(id.trim(), request.user().trim(), request.to()));
     }
 }

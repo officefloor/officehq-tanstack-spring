@@ -288,4 +288,30 @@ public class Person {
         }
         return p;
     }
+
+    /** A copy of the person for a clone of their sheet: their name, every grade (with its from-date),
+     *  terms, contact, place in the list, aliases, holds, retirement (current and past) and origin. */
+    public Person cloneTo(String toSheetId) {
+        Person p = new Person();
+        p.sheetId = toSheetId;
+        p.originSheet = originSheet;
+        p.setName(name);
+        for (PersonGrade g : grades) {
+            p.grades.add(new PersonGrade(g.getFrom(), g.getGrade()));
+        }
+        p.terms = terms;
+        p.contact = contact;
+        p.listPosition = listPosition;
+        p.retiredFrom = retiredFrom;
+        for (PersonHold h : holds) {
+            p.holds.add(new PersonHold(h.getFrom(), h.getTo()));
+        }
+        for (PersonAlias a : aliases) {
+            p.aliases.add(new PersonAlias(a.getAlias()));
+        }
+        for (PersonRetirement r : pastRetirements) {
+            p.pastRetirements.add(new PersonRetirement(r.getFrom(), r.getTo()));
+        }
+        return p;
+    }
 }

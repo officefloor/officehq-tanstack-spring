@@ -129,6 +129,19 @@ public class RollupService {
         }
     }
 
+    /** Record every person's figures (a ROLLUP line each, in list order) and the sheet's totals (a
+     *  TOTALS line), whether or not they moved: the figures of a sheet just made whole (a clone). */
+    public void recordAll(String sheetId, String user) {
+        Snapshot now = capture(sheetId);
+        for (Figures f : now.people().values()) {
+            audit.change("ROLLUP", sheetId, user, "person=" + f.name(),
+                    "claimed=" + text(f.claimed()), "due-total=" + text(f.dueTotal()),
+                    "overdue-total=" + text(f.overdueTotal()));
+        }
+        audit.change("TOTALS", sheetId, user, "claimed-total=" + text(now.claimedTotal()),
+                "due-total=" + text(now.dueTotal()), "overdue-total=" + text(now.overdueTotal()));
+    }
+
     /**
      * A person's due-total as the sheet shows it, held to the sheet's cap (an n/a one is not): the sum of their counting claims' figures — a
      * fixed (settled, or stated and not PENDING) figure always, a live one only when the grade it is claimed under (the
