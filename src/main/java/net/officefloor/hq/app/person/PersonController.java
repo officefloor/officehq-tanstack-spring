@@ -114,6 +114,10 @@ public class PersonController {
     public record WatchRequest(@NotBlank @Size(max = 200) String user) {
     }
 
+    /** An alias to add: another name the person is known by (blank is refused). */
+    public record AliasRequest(@NotBlank @Size(max = 200) String user, @NotNull @Size(max = 200) String alias) {
+    }
+
     /** A patron to add: the id of another person on the sheet. */
     public record PatronRequest(@NotBlank @Size(max = 200) String user, @NotNull Long patronId) {
     }
@@ -130,12 +134,14 @@ public class PersonController {
      *  `patrons` are the ids of the people they have named as patrons; `watchers` the users watching
      *  them, in the order they started watching. */
     public record PersonView(Long id, String name, String grade, Integer terms, String contact, List<GradeView> grades, long version, boolean retired,
-            String retiredFrom, boolean held, List<HoldView> holds, List<Long> patrons, List<String> watchers) {
+            String retiredFrom, boolean held, List<HoldView> holds, List<Long> patrons, List<String> watchers,
+            List<String> aliases) {
         static PersonView of(Person person, LocalDate today, List<Long> patrons, List<String> watchers) {
             return new PersonView(person.getId(), person.getName(), person.gradeOn(today), person.getTerms(), person.getContact(),
                     person.getGrades().stream().map(GradeView::of).toList(), person.getVersion(),
                     person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
-                    person.isHeld(), person.getHolds().stream().map(HoldView::of).toList(), patrons, watchers);
+                    person.isHeld(), person.getHolds().stream().map(HoldView::of).toList(), patrons, watchers,
+                    person.getAliases());
         }
     }
 
@@ -209,6 +215,12 @@ public class PersonController {
     public PersonView addPatron(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody PatronRequest request) {
         return view(sheetId, service.addPatron(sheetId.trim(), request.user(), id, request.patronId()));
+    }
+
+    @PostMapping("/{id}/aliases")
+    public PersonView addAlias(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody AliasRequest request) {
+        return view(sheetId, service.addAlias(sheetId.trim(), request.user(), id, request.alias()));
     }
 
     @PostMapping("/{id}/watch")

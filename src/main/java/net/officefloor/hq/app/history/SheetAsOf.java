@@ -58,6 +58,7 @@ public class SheetAsOf {
         t.put("STATEMENT", bySheet);
         t.put("PERSON_GRADE", byPerson);
         t.put("PERSON_HOLD", byPerson);
+        t.put("PERSON_ALIAS", byPerson);
         t.put("PERSON_PATRON", bySheet);
         t.put("PERSON_WATCH", bySheet);
         t.put("HOLIDAY", bySheet);

@@ -66,6 +66,11 @@ public class Person {
     @CollectionTable(name = "person_hold", joinColumns = @JoinColumn(name = "person_id"))
     private List<PersonHold> holds = new ArrayList<>();
 
+    /** Other names the person is known by. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_alias", joinColumns = @JoinColumn(name = "person_id"))
+    private List<PersonAlias> aliases = new ArrayList<>();
+
     protected Person() {
     }
 
@@ -182,6 +187,17 @@ public class Person {
     /** Adds a hold from a date to an optional to-date. */
     public void addHold(LocalDate from, LocalDate to) {
         holds.add(new PersonHold(from, to));
+    }
+
+    /** The person's aliases, sorted as names are compared (by key, then as entered). */
+    public List<String> getAliases() {
+        return aliases.stream().sorted(Comparator.comparing(PersonAlias::getAliasKey)
+                .thenComparing(PersonAlias::getAlias)).map(PersonAlias::getAlias).toList();
+    }
+
+    /** Adds an alias, kept trimmed. */
+    public void addAlias(String alias) {
+        aliases.add(new PersonAlias(alias));
     }
 
     public void retire(LocalDate from) {

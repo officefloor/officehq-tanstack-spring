@@ -38,7 +38,7 @@ public class QuickAddService {
     @Transactional
     public Claim add(String sheetId, String user, String name, BigDecimal amount) {
         viewers.requireEditor(sheetId, user);
-        Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(name))
+        Person person = people.findBySheetIdAndNameOrAlias(sheetId, name)
                 .orElseGet(() -> personService.add(sheetId, user, name, NEW_PERSON_GRADE, null));
         return claimService.add(sheetId, user, person.getId(), amount, null, "");
     }

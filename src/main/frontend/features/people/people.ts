@@ -26,7 +26,9 @@ export type Person = { id: number; name: string;
   /** The ids of the people this person has named as patrons. */
   patrons: number[];
   /** The users watching this person, in the order they started watching. */
-  watchers: string[] };
+  watchers: string[];
+  /** Other names the person is known by, sorted as names are compared. */
+  aliases: string[] };
 export type PersonFields = { name: string; grade: string;
   /** The date an editor's grade is recorded from (YYYY-MM-DD); blank takes the sheet's today. */
   gradeFrom?: string;
@@ -113,6 +115,17 @@ export function useAddPatron(sheet: string, personId: number) {
   const client = useQueryClient();
   return useSubmitMutation({
     mutationFn: (patronId: number) => postJson<Person>(`${peoplePath(sheet)}/${personId}/patrons`, { user, patronId }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['people', sheet] }),
+  });
+}
+
+/** Add an alias (another name the person is known by); the server refuses a blank one, or one equal
+ *  (as names are compared) to any name or alias on the sheet. */
+export function useAddAlias(sheet: string, personId: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (alias: string) => postJson<Person>(`${peoplePath(sheet)}/${personId}/aliases`, { user, alias }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['people', sheet] }),
   });
 }

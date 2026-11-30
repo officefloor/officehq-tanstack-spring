@@ -79,7 +79,7 @@ public class ClaimPasteService {
         if (f.length < 2 || f[0].isBlank()) {
             throw new InvalidPasteException("Not name,amount,date,note: " + raw);
         }
-        Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(f[0]))
+        Person person = people.findBySheetIdAndNameOrAlias(sheetId, f[0])
                 .orElseThrow(() -> new InvalidPasteException("No one named " + f[0].trim() + " on the sheet"));
         if (!AMOUNT.matcher(f[1]).matches()) {
             throw new InvalidPasteException("Not an amount of 0.00 or more with up to two decimals: " + f[1]);

@@ -219,13 +219,37 @@ public class PersonService {
         return person;
     }
 
-    /** Refuses a name already used on the sheet by anyone other than the person `self`. */
+    /** Refuses a name already used on the sheet by anyone other than the person `self`, or used as anyone's alias. */
     private void requireNameFree(String sheetId, String name, Long self) {
         people.findBySheetIdAndNameKey(sheetId, Person.keyOf(name))
                 .filter(other -> !other.getId().equals(self))
                 .ifPresent(other -> {
                     throw new DuplicatePersonNameException(sheetId, name.trim());
                 });
+        if (!people.findBySheetIdAndAliasKey(sheetId, Person.keyOf(name)).isEmpty()) {
+            throw new DuplicatePersonNameException(sheetId, name.trim());
+        }
+    }
+
+    /** Adds an alias to the person; refused when blank, or equal (as names are compared) to any name or
+     *  alias on the sheet. */
+    @Transactional
+    public Person addAlias(String sheetId, String user, Long id, String alias) {
+        viewers.requireEditor(sheetId, user);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+        if (alias == null || alias.isBlank()) {
+            throw new InvalidAliasException("An alias may not be blank.");
+        }
+        String key = Person.keyOf(alias);
+        if (people.findBySheetIdAndNameKey(sheetId, key).isPresent()
+                || !people.findBySheetIdAndAliasKey(sheetId, key).isEmpty()) {
+            throw new InvalidAliasException("The name " + alias.trim() + " is already in use on the sheet.");
+        }
+        person.addAlias(alias);
+        people.flush();
+        audit.change("PERSON_ALIAS_ADDED", sheetId, user, "name=" + person.getName(), "alias=" + alias.trim());
+        return person;
     }
 
     /** Refuses a contact already given to anyone on the sheet other than the person `self`; blank is none. */
