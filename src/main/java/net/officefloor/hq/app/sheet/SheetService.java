@@ -104,7 +104,8 @@ public class SheetService {
     }
 
     /** Give out the next number for a claim being opened, `claimDate` the date placing it in a period
-     *  (its due-by): the sheet-wide number, or while the sheet numbers by period, "<period name>-<n>"
+     *  (its due-by): the sheet-wide number "FY<yyyy>-<n>", from 1 in the fiscal year the date falls in and
+     *  shared across the sheet's tree, or while the sheet numbers by period, "<period name>-<n>"
      *  in the period the date falls in
      *  ("X-<n>" when in none). The sheet is locked so two at once never share one. */
     @Transactional
@@ -128,15 +129,22 @@ public class SheetService {
             number = (period == null ? "X" : period.getName()) + "-" + sequence.next();
             sequences.flush();
         } else {
-            // one sheet-wide sequence across the sheet's whole tree: the next after the last given anywhere in it
-            long last = sheet.getLastClaimNumber();
+            // one sheet-wide sequence per fiscal year (of the claim's date, by this sheet's fiscal start
+            // month) across the sheet's whole tree: the next after the last given anywhere in it
+            int fy = claimDate.getMonthValue() >= sheet.getFiscalStartMonth()
+                    ? claimDate.getYear() : claimDate.getYear() - 1;
+            ClaimSequence own = sequences.findBySheetIdAndPeriodIdIsNullAndFiscalYear(id, fy)
+                    .orElseGet(() -> sequences.save(ClaimSequence.fiscal(id, fy)));
+            long last = own.getLastNumber();
             for (String other : treeOf(id)) {
                 if (!other.equals(id)) {
-                    last = Math.max(last, sheets.findForUpdate(other).map(Sheet::getLastClaimNumber).orElse(0L));
+                    last = Math.max(last, sequences.findBySheetIdAndPeriodIdIsNullAndFiscalYear(other, fy)
+                            .map(ClaimSequence::getLastNumber).orElse(0L));
                 }
             }
-            sheet.setLastClaimNumber(last + 1);
-            number = Long.toString(last + 1);
+            own.setLastNumber(last + 1);
+            sequences.flush();
+            number = "FY" + fy + "-" + (last + 1);
         }
         sheets.flush();
         return number;
