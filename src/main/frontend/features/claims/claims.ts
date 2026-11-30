@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, postJson, putJson } from '../../api/http';
-import { useCurrentUser } from '../session/session';
+import { type SheetView, useCurrentUser } from '../session/session';
 import { type GradeSpan, gradeOn, heldOn, type HoldSpan, type Person } from '../people/people';
 import { dueOf, fromHundredths, hundredths, NA, type Rate, rateOf } from '../rates/rates';
 
@@ -23,6 +23,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   openedBy: string | null;
   /** Who last edited the claim; null when never edited. Like its opener, they cannot settle or approve it. */
   editedBy?: string | null;
+  /** The bulk-settle batch that settled it (or made it PENDING); null when settled one at a time or not settled. */
+  batch?: number | null;
   /** Whether the person's last statement bound this claim: it shows and totals the figure it had then. */
   stated: boolean;
   /** The figure the last statement bound (two decimals); null when not stated or when it was n/a. */
@@ -518,7 +520,9 @@ export function useBulkOpen(sheet: string) {
 }
 
 /** How many of the selected claims a bulk settle settled (PENDING counts) and how many it refused. */
-export type BulkSettleResult = { settled: number; refused: number };
+export type BulkSettleResult = { settled: number; refused: number;
+  /** The number of the batch it made; null when it settled none. */
+  batch: number | null };
 
 /** Settle the selected claims together: the server settles each that can be, in list order. */
 export function useBulkSettle(sheet: string) {
@@ -526,6 +530,12 @@ export function useBulkSettle(sheet: string) {
   const client = useQueryClient();
   return useSubmitMutation({
     mutationFn: (ids: number[]) => postJson<BulkSettleResult>(`${sheetPath(sheet)}/claims/bulk-settle`, { user, ids }),
+    onSuccess: (result) => {
+      if (result.batch != null) {
+        // the sheet's last batch is now this one (re-loading the sheet would re-read everything)
+        client.setQueryData<SheetView>(['sheet', sheet], (view) => (view ? { ...view, lastBatch: result.batch } : view));
+      }
+    },
     onSettled: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
   });
 }

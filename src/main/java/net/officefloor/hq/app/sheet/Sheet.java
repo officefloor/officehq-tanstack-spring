@@ -29,6 +29,10 @@ public class Sheet {
     @Column(name = "last_claim_number", nullable = false)
     private long lastClaimNumber;
 
+    /** The last bulk-settle batch number on this sheet (0 before any batch). */
+    @Column(name = "last_settle_batch", nullable = false)
+    private int lastSettleBatch;
+
 
 
 
@@ -147,5 +151,15 @@ public class Sheet {
     /** Give out the sheet's next claim number. */
     public long nextClaimNumber() {
         return ++lastClaimNumber;
+    }
+
+    /** The last bulk-settle batch number (0 before any batch). */
+    public int getLastSettleBatch() {
+        return lastSettleBatch;
+    }
+
+    /** Record that a batch with this number settled a claim (numbers never go back). */
+    public void recordSettleBatch(int batch) {
+        lastSettleBatch = Math.max(lastSettleBatch, batch);
     }
 }

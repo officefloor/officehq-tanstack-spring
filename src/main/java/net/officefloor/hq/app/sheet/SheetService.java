@@ -76,6 +76,21 @@ public class SheetService {
                 .orElseThrow(() -> new SheetNotFoundException(id));
     }
 
+    /** The number the sheet's next bulk-settle batch would take. */
+    @Transactional(readOnly = true)
+    public int nextSettleBatch(String id) {
+        return sheets.findById(id).map(s -> s.getLastSettleBatch() + 1)
+                .orElseThrow(() -> new SheetNotFoundException(id));
+    }
+
+    /** Record (within the settling claim's transaction) that the batch settled a claim. */
+    @Transactional
+    public void recordSettleBatch(String id, int batch) {
+        Sheet sheet = sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
+        sheet.recordSettleBatch(batch);
+        sheets.flush();
+    }
+
     /** Give out the next number for a claim being opened, `claimDate` the date placing it in a period
      *  (its due-by): the sheet-wide number, or while the sheet numbers by period, "<period name>-<n>"
      *  in the period the date falls in

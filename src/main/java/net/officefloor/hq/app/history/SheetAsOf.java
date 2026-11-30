@@ -125,7 +125,7 @@ public class SheetAsOf {
         if (sheet.isEmpty()) {
             // the sheet had not been started by then: it stands as a new one
             jdbc.update("UPDATE sheet SET last_claim_number = 0, policy_date = NULL, period_numbering_from = NULL,"
-                    + " grace_days = NULL, archived = FALSE WHERE id = ?", sheetId);
+                    + " grace_days = NULL, archived = FALSE, last_settle_batch = 0 WHERE id = ?", sheetId);
         }
         for (Map<String, Object> row : sheet) {
             update("SHEET", row);

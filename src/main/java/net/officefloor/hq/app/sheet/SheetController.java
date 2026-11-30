@@ -27,9 +27,11 @@ public class SheetController {
     public record ArchiveRequest(@NotBlank @Size(max = 200) String user) {
     }
 
-    public record SheetView(String id, LocalDate today, boolean archived) {
+    /** `lastBatch` the number of the sheet's last bulk-settle batch, null when there has been none. */
+    public record SheetView(String id, LocalDate today, boolean archived, Integer lastBatch) {
         static SheetView of(Sheet sheet) {
-            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived());
+            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived(),
+                    sheet.getLastSettleBatch() == 0 ? null : sheet.getLastSettleBatch());
         }
     }
 

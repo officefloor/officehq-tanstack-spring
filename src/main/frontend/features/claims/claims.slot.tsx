@@ -215,6 +215,9 @@ function ClaimRow({
       </td>
       <td data-testid="claim-number">{c.number ?? ''}</td>
       <td>
+        Batch <span data-testid="claim-batch">{c.batch ?? ''}</span>
+      </td>
+      <td>
         Ref <span data-testid="claim-ref">{c.ref ?? ''}</span>
       </td>
       <td>
@@ -696,6 +699,7 @@ function BulkOpen({ sheet }: { sheet: string }) {
 function BulkSettle({ sheet }: { sheet: string }) {
   const selected = useSelectedClaims(sheet);
   const settle = useBulkSettle(sheet);
+  const lastBatch = useSheet({ refetchOnMount: false }).data?.lastBatch;
   return (
     <section data-testid="bulk-settle-claims">
       <button
@@ -709,6 +713,7 @@ function BulkSettle({ sheet }: { sheet: string }) {
       >
         Settle selected ({selected.size})
       </button>{' '}
+      Last batch <span data-testid="bulk-settle-batch">{lastBatch ?? ''}</span>{' '}
       {settle.isSuccess && (
         <>
           Settled <span data-testid="bulk-settled">{settle.data.settled}</span>{' '}

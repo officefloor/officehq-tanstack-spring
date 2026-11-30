@@ -289,6 +289,15 @@ public class ClaimService {
      *  sheet's list (null or blank: none): while the list is not empty a void needs one on it. */
     @Transactional
     public Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next, String voidReason) {
+        return changeStatus(sheetId, user, id, next, voidReason, null);
+    }
+
+    /** As {@link #changeStatus(String, String, Long, ClaimStatus, String)}, a settle made as part of the
+     *  bulk-settle batch numbered `batch` (null: one at a time); a claim it settles (or makes PENDING)
+     *  keeps the batch number, and the sheet records the batch. */
+    @Transactional
+    public Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next, String voidReason,
+            Integer batch) {
         viewers.requireEditor(sheetId, user);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
@@ -367,6 +376,12 @@ public class ClaimService {
         if (to == ClaimStatus.SETTLED) {
             // settling freezes the due it had, late charge and all
             claim.setSettledDue(dueNow);
+        }
+        if (next == ClaimStatus.SETTLED) {
+            claim.setSettleBatch(batch);
+            if (batch != null) {
+                sheets.recordSettleBatch(sheetId, batch);
+            }
         }
         claims.flush();
         String event = switch (to) {

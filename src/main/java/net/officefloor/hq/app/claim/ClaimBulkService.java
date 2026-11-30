@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 
 /**
@@ -25,14 +26,17 @@ public class ClaimBulkService {
 
     private final ClaimService claims;
     private final PersonRepository people;
+    private final SheetService sheets;
 
-    public ClaimBulkService(ClaimService claims, PersonRepository people) {
+    public ClaimBulkService(ClaimService claims, PersonRepository people, SheetService sheets) {
         this.claims = claims;
         this.people = people;
+        this.sheets = sheets;
     }
 
     /** How many of the selected claims were settled (or made PENDING) and how many were refused. */
-    public record BulkSettleResult(int settled, int refused) {
+    /** `batch` the number of the batch it made, null when it settled none. */
+    public record BulkSettleResult(int settled, int refused, Integer batch) {
     }
 
     /**
@@ -52,8 +56,10 @@ public class ClaimBulkService {
      * of the sheet's claims.
      */
     public BulkSettleResult settle(String sheetId, String user, Collection<Long> ids) {
-        int[] done = apply(sheetId, user, ids, ClaimStatus.SETTLED);
-        return new BulkSettleResult(done[0], done[1]);
+        int batch = sheets.nextSettleBatch(sheetId);
+        int[] done = apply(sheetId, user, ids,
+                id -> claims.changeStatus(sheetId, user, id, ClaimStatus.SETTLED, null, batch));
+        return new BulkSettleResult(done[0], done[1], done[0] > 0 ? batch : null);
     }
 
     /** How many of the selected claims were moved to another person and how many were refused. */
