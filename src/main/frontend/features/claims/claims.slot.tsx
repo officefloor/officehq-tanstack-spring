@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimDue, claimed, counts, dueBy, figure, type Late, live, overdue, useClaimAction, useClaims } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, dueBy, figure, type Late, live, overdue, personDue, useClaimAction, useClaims } from './claims';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
 
@@ -117,28 +117,6 @@ function ClaimRow({
       </td>
     </tr>
   );
-}
-
-/** A person's due-total, in hundredths: the sum of the dues of their counting claims as their rows
- *  show them (rounded per claim) — a settled claim's frozen due, else the claim's figure (a stated
- *  claim's bound one, else its live one at the grade's rate in force on its date, at least the
- *  sheet's floor) plus its late charge; a live claim with no rate on its date adds nothing.
- *  Undefined (n/a) when the grade has no rate on the sheet's today (`pct`) and no settled or stated
- *  claim keeps a figure. */
-function personDue(mine: Claim[], pct: string | undefined, rates: Rate[] | undefined, grade: string | undefined,
-  floor: string | undefined, late: Late): bigint | undefined {
-  let sum = 0n;
-  let any = pct !== undefined;
-  for (const c of mine.filter(counts)) {
-    const fixed = c.settledDue !== null || (c.stated && c.statedDue !== null);
-    if (fixed) {
-      sum += claimDue(c, rates, grade, floor, late) ?? 0n;
-      any = true;
-    } else if (pct !== undefined && !c.stated) {
-      sum += claimDue(c, rates, grade, floor, late) ?? 0n;
-    }
-  }
-  return any ? sum : undefined;
 }
 
 /** A person's claims: what they have claimed, their claims newest first, and the claim form. */

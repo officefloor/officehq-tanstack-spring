@@ -1,7 +1,10 @@
 package net.officefloor.hq.app.person;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetNotFoundException;
@@ -14,14 +17,16 @@ import org.springframework.transaction.annotation.Transactional;
 public class PersonService {
 
     private final PersonRepository people;
+    private final PersonPatronRepository patrons;
     private final SheetRepository sheets;
     private final Audit audit;
     private final RollupService rollup;
     private final SheetService sheetService;
 
-    public PersonService(PersonRepository people, SheetRepository sheets, Audit audit, RollupService rollup,
+    public PersonService(PersonRepository people, PersonPatronRepository patrons, SheetRepository sheets, Audit audit, RollupService rollup,
             SheetService sheetService) {
         this.people = people;
+        this.patrons = patrons;
         this.sheetService = sheetService;
         this.rollup = rollup;
         this.sheets = sheets;
@@ -96,6 +101,34 @@ public class PersonService {
         people.flush();
         audit.change(held ? "PERSON_HELD" : "PERSON_RELEASED", sheetId, user, "name=" + person.getName());
         rollup.record(sheetId, user, before);
+        return person;
+    }
+
+    /** Each person's patrons on the sheet (person id to patron ids, in the order they were named). */
+    @Transactional(readOnly = true)
+    public Map<Long, List<Long>> patrons(String sheetId) {
+        Map<Long, List<Long>> byPerson = new HashMap<>();
+        for (PersonPatron link : patrons.findBySheetId(sheetId)) {
+            byPerson.computeIfAbsent(link.getPersonId(), k -> new ArrayList<>()).add(link.getPatronId());
+        }
+        return byPerson;
+    }
+
+    /** Names another person on the sheet as the person's patron; refused for themselves or a patron already named. */
+    @Transactional
+    public Person addPatron(String sheetId, String user, Long id, Long patronId) {
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+        Person patron = people.findByIdAndSheetId(patronId, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, patronId));
+        if (person.getId().equals(patron.getId())) {
+            throw new InvalidPatronException(person.getName() + " cannot be their own patron");
+        }
+        if (patrons.existsByPersonIdAndPatronId(person.getId(), patron.getId())) {
+            throw new InvalidPatronException(patron.getName() + " is already a patron of " + person.getName());
+        }
+        patrons.saveAndFlush(new PersonPatron(sheetId, person.getId(), patron.getId()));
+        audit.change("PATRON_ADDED", sheetId, user, "name=" + person.getName(), "patron=" + patron.getName());
         return person;
     }
 

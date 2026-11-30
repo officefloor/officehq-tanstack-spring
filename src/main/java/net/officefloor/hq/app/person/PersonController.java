@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -61,13 +62,18 @@ public class PersonController {
     public record HoldRequest(@NotBlank @Size(max = 200) String user, @NotNull Boolean held) {
     }
 
-    /** A person; `retiredFrom` (YYYY-MM-DD) is null when not retired, and set means retired. */
+    /** A patron to add: the id of another person on the sheet. */
+    public record PatronRequest(@NotBlank @Size(max = 200) String user, @NotNull Long patronId) {
+    }
+
+    /** A person; `retiredFrom` (YYYY-MM-DD) is null when not retired, and set means retired.
+     *  `patrons` are the ids of the people they have named as patrons. */
     public record PersonView(Long id, String name, String grade, long version, boolean retired, String retiredFrom,
-            boolean held) {
-        static PersonView of(Person person) {
+            boolean held, List<Long> patrons) {
+        static PersonView of(Person person, List<Long> patrons) {
             return new PersonView(person.getId(), person.getName(), person.getGrade(), person.getVersion(),
                     person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
-                    person.isHeld());
+                    person.isHeld(), patrons);
         }
     }
 
@@ -79,32 +85,45 @@ public class PersonController {
 
     @GetMapping
     public List<PersonView> list(@PathVariable String sheetId) {
-        return service.list(sheetId.trim()).stream().map(PersonView::of).toList();
+        String sheet = sheetId.trim();
+        List<Person> people = service.list(sheet);
+        Map<Long, List<Long>> patrons = service.patrons(sheet);
+        return people.stream().map(p -> PersonView.of(p, patrons.getOrDefault(p.getId(), List.of()))).toList();
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request) {
-        return PersonView.of(service.add(sheetId.trim(), request.user(), request.name(), request.grade()));
+        return view(sheetId, service.add(sheetId.trim(), request.user(), request.name(), request.grade()));
     }
 
     @PutMapping("/{id}")
     public PersonView update(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody PersonUpdateRequest request) {
-        return PersonView.of(service.update(sheetId.trim(), request.user(), id, request.version(),
+        return view(sheetId, service.update(sheetId.trim(), request.user(), id, request.version(),
                 request.name(), request.grade()));
     }
 
     @PostMapping("/{id}/retire")
     public PersonView retire(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody RetireRequest request) {
-        return PersonView.of(service.retire(sheetId.trim(), request.user(), id, request.dateValue()));
+        return view(sheetId, service.retire(sheetId.trim(), request.user(), id, request.dateValue()));
     }
 
     @PostMapping("/{id}/hold")
     public PersonView hold(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody HoldRequest request) {
-        return PersonView.of(service.hold(sheetId.trim(), request.user(), id, request.held()));
+        return view(sheetId, service.hold(sheetId.trim(), request.user(), id, request.held()));
+    }
+
+    @PostMapping("/{id}/patrons")
+    public PersonView addPatron(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody PatronRequest request) {
+        return view(sheetId, service.addPatron(sheetId.trim(), request.user(), id, request.patronId()));
+    }
+
+    private PersonView view(String sheetId, Person person) {
+        return PersonView.of(person, service.patrons(sheetId.trim()).getOrDefault(person.getId(), List.of()));
     }
 
     /** Two saves of the same person raced, and this one lost: as if it had seen the newer version. */

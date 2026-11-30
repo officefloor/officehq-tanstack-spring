@@ -136,3 +136,25 @@ export function dueBy(c: Claim, terms: string | undefined): string {
 export function overdue(c: Claim, terms: string | undefined, today: string): boolean {
   return c.status === 'OPEN' && terms !== undefined && today !== '' && dueBy(c, terms) < today;
 }
+
+/** A person's due-total, in hundredths: the sum of the dues of their counting claims as their rows
+ *  show them (rounded per claim) — a settled claim's frozen due, else the claim's figure (a stated
+ *  claim's bound one, else its live one at the grade's rate in force on its date, at least the
+ *  sheet's floor) plus its late charge; a live claim with no rate on its date adds nothing.
+ *  Undefined (n/a) when the grade has no rate on the sheet's today (`pct`) and no settled or stated
+ *  claim keeps a figure. */
+export function personDue(mine: Claim[], pct: string | undefined, rates: Rate[] | undefined, grade: string | undefined,
+  floor: string | undefined, late: Late): bigint | undefined {
+  let sum = 0n;
+  let any = pct !== undefined;
+  for (const c of mine.filter(counts)) {
+    const fixed = c.settledDue !== null || (c.stated && c.statedDue !== null);
+    if (fixed) {
+      sum += claimDue(c, rates, grade, floor, late) ?? 0n;
+      any = true;
+    } else if (pct !== undefined && !c.stated) {
+      sum += claimDue(c, rates, grade, floor, late) ?? 0n;
+    }
+  }
+  return any ? sum : undefined;
+}
