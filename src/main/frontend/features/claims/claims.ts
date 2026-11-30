@@ -29,8 +29,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   corrects: string | null;
   /** The date the claim's live figures round by: its own, or for a correction the date of the claim it corrects. */
   roundsBy: string;
-  /** The date the claim is due by (YYYY-MM-DD): fixed when it was created, from the terms of its
-   *  person's grade in force on its date; it does not follow later changes to the terms or its date. */
+  /** The date the claim is due by (YYYY-MM-DD): fixed when it was created, the terms-th business day after its date (weekends and holidays skipped), by the terms of its
+   *  person's grade in force on its date; it does not follow later changes to the terms, the holidays or its date. */
   dueBy: string;
   /** The claim's status log, oldest first: one line per status it has had, as
    *  "<STATUS> by <user> on <date> due=<due>" (the sheet's today then, and its due as computed then). */

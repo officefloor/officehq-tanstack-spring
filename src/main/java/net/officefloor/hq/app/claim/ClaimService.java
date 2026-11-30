@@ -120,12 +120,12 @@ public class ClaimService {
         requireValidCorrection(sheetId, person.getId(), amount, corrects);
     }
 
-    /** The due-by a claim dated `on` for the person is fixed with: the person's own terms, else those
-     *  of their grade in force on the date; when that falls on a holiday on the sheet (now), the next
-     *  day that is not one. */
+    /** The due-by a claim dated `on` for the person is fixed with: the terms-th business day after
+     *  its date (skipping Saturdays, Sundays and the sheet's holidays as they are now), by the
+     *  person's own terms, else those of their grade in force on the date. */
     private LocalDate dueByFor(String sheetId, Person person, LocalDate on) {
-        return holidays.pastHolidays(sheetId, on.plusDays(person.getTerms() != null ? person.getTerms()
-                : access.termsFor(sheetId, person.gradeOn(on), on)));
+        return holidays.businessDaysAfter(sheetId, on, person.getTerms() != null ? person.getTerms()
+                : access.termsFor(sheetId, person.gradeOn(on), on));
     }
 
     /** Save a DRAFT claim's editor; a missing date takes the sheet's today. Refused for any other status. */

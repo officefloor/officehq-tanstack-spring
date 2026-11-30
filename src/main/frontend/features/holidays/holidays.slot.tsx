@@ -4,7 +4,7 @@ import { useAddHoliday, useHolidays } from './holidays';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The sheet's holidays (a claim's due-by, when fixed, is moved past them) and the entry to add one. */
+/** The sheet's holidays (a claim's due-by, when fixed, counts business days past them and weekends) and the entry to add one. */
 function Holidays({ sheet }: { sheet: string }) {
   const holidays = useHolidays(sheet);
   const add = useAddHoliday(sheet);

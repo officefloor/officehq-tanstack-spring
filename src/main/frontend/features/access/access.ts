@@ -19,7 +19,7 @@ export type Settings = { clerkLimit: string | null; floor: string;
   /** The note threshold with two decimals ('' when blank: none): a claim due above it is opened only
    *  with a note. */
   noteThreshold: string;
-  /** The terms: a claim is due by its date plus this many days. */
+  /** The terms: a claim is due by the this-many-th business day after its date (weekends and holidays skipped). */
   terms: string;
   /** The late percent (two decimals): an overdue claim's due gains this percent of its figure for
    *  every full 30 days it is overdue. */

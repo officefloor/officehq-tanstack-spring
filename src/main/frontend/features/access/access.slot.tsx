@@ -268,7 +268,7 @@ function Settings({ sheet }: { sheet: string }) {
           if (terms !== null) {
             const value = terms.trim();
             if (!TERMS.test(value)) {
-              setInvalid('Terms are a whole number of days, 0 or more.');
+              setInvalid('Terms are a whole number of business days, 0 or more.');
               return;
             }
             fields.terms = value;
@@ -308,7 +308,7 @@ function Settings({ sheet }: { sheet: string }) {
           if (graceDays !== null) {
             const value = graceDays.trim();
             if (!GRACE_DAYS.test(value)) {
-              setInvalid('Grace days are a whole number of days, 0 or more, or blank for off.');
+              setInvalid('Grace days are a whole number of business days, 0 or more, or blank for off.');
               return;
             }
             fields.graceDays = value;
@@ -334,7 +334,7 @@ function Settings({ sheet }: { sheet: string }) {
           for (const [grade, typedTerms] of Object.entries(gradeTerms)) {
             const value = typedTerms.trim();
             if (!GRADE_TERMS.test(value)) {
-              setInvalid(`Terms for grade ${grade} are a whole number of days, 0 or more, or blank for the sheet's terms.`);
+              setInvalid(`Terms for grade ${grade} are a whole number of business days, 0 or more, or blank for the sheet's terms.`);
               return;
             }
             fields.gradeTerms = { ...fields.gradeTerms, [grade]: value };
@@ -455,7 +455,7 @@ function Settings({ sheet }: { sheet: string }) {
         {fromField('note-threshold')}{' '}
         In force <span data-testid="setting-note-threshold-current">{settings.data?.noteThreshold ?? ''}</span>{' '}
         <label>
-          Terms (days){' '}
+          Terms (business days){' '}
           <input
             data-testid="setting-terms"
             placeholder="14"
@@ -472,7 +472,7 @@ function Settings({ sheet }: { sheet: string }) {
         {GRADES.map((grade) => (
           <span key={grade}>
             <label>
-              Terms for grade {grade} (days){' '}
+              Terms for grade {grade} (business days){' '}
               <input
                 data-testid={`setting-terms-${grade}`}
                 placeholder={`${settings.data?.terms ?? ''} (blank: sheet's terms)`}
