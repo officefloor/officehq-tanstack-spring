@@ -80,6 +80,25 @@ public class PersonService {
         return person;
     }
 
+    /**
+     * Puts the person on hold (`held` true) or takes them off it. While held, their OPEN claims
+     * count in no live total. Asking for the state they are already in changes nothing.
+     */
+    @Transactional
+    public Person hold(String sheetId, String user, Long id, boolean held) {
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+        if (person.isHeld() == held) {
+            return person;
+        }
+        RollupService.Snapshot before = rollup.capture(sheetId);
+        person.setHeld(held);
+        people.flush();
+        audit.change(held ? "PERSON_HELD" : "PERSON_RELEASED", sheetId, user, "name=" + person.getName());
+        rollup.record(sheetId, user, before);
+        return person;
+    }
+
     /** Refuses a name already used on the sheet by anyone other than the person `self`. */
     private void requireNameFree(String sheetId, String name, Long self) {
         people.findBySheetIdAndNameKey(sheetId, Person.keyOf(name))

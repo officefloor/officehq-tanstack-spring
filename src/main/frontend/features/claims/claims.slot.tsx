@@ -5,7 +5,7 @@ import { type Person, usePeople } from '../people/people';
 import { dueOf, fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../rates/rates';
 import { HttpError } from '../../api/http';
 import { useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, figure, useClaimAction, useClaims } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, figure, live, useClaimAction, useClaims } from './claims';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
 
@@ -127,7 +127,9 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const people = usePeople(sheet);
   const rates = useRates(sheet);
   const mine = claims.data?.filter((c) => c.personId === personId) ?? [];
-  const total = claimed(mine);
+  // what counts toward the person's figures: a held person's OPEN claims do not
+  const counted = live(mine, people.data);
+  const total = claimed(counted);
   const today = useSheetToday();
   const grade = people.data?.find((p) => p.id === personId)?.grade;
   // whether the person's due-total shows at all depends on a rate for their grade on the sheet's today
@@ -139,7 +141,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         Claimed <span data-testid="person-claimed">{total}</span>
       </td>
       <td>
-        Due <span data-testid="person-due-total">{dueText(personDue(mine, pct, rates.data, grade))}</span>
+        Due <span data-testid="person-due-total">{dueText(personDue(counted, pct, rates.data, grade))}</span>
       </td>
       <td>
         {/* keyed so opening an editor (or closing it) re-fills the form from that claim */}
@@ -180,7 +182,7 @@ function dueText(n: bigint | undefined): string {
 function dueTotal(claims: Claim[], people: Person[], rates: Rate[] | undefined, today: string): string {
   let sum = 0n;
   for (const p of people) {
-    sum += personDue(claims.filter((c) => c.personId === p.id), rateOf(rates, p.grade, today), rates, p.grade) ?? 0n;
+    sum += personDue(live(claims, people).filter((c) => c.personId === p.id), rateOf(rates, p.grade, today), rates, p.grade) ?? 0n;
   }
   return fromHundredths(sum);
 }
@@ -194,7 +196,7 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
   const loaded = claims.data && people.data && rates.data && today;
   return (
     <section data-testid="rollup">
-      Claimed total <strong data-testid="rollup-claimed-total">{claimed(claims.data ?? [])}</strong>{' '}
+      Claimed total <strong data-testid="rollup-claimed-total">{claimed(live(claims.data ?? [], people.data))}</strong>{' '}
       Due total{' '}
       <strong data-testid="rollup-due-total">
         {loaded ? dueTotal(claims.data!, people.data!, rates.data, today) : ''}

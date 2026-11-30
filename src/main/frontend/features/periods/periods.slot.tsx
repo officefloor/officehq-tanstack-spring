@@ -1,5 +1,5 @@
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { type Claim, counts, figure, useClaims } from '../claims/claims';
+import { type Claim, counts, figure, live, useClaims } from '../claims/claims';
 import { type Person, usePeople } from '../people/people';
 import { fromHundredths, hundredths, NA, type Rate, useRates } from '../rates/rates';
 import { type Period, useClosePeriod, usePeriods } from './periods';
@@ -9,7 +9,7 @@ import { PeriodForm } from './PeriodForm';
  *  falls in it, added up; a claim whose figure is n/a adds nothing. */
 function periodDue(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined): string {
   let sum = 0n;
-  for (const c of claims) {
+  for (const c of live(claims, people)) {
     if (!counts(c) || c.date < period.from || c.date > period.to) continue;
     const shown = figure(c, rates, people.find((p) => p.id === c.personId)?.grade);
     if (shown !== NA) sum += hundredths(shown);

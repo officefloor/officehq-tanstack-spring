@@ -10,6 +10,7 @@ import java.util.Objects;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.RateRepository;
@@ -68,7 +69,8 @@ public class RollupService {
         List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
         Map<Long, Figures> figures = new LinkedHashMap<>();
         for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
-            List<Claim> mine = all.stream().filter(c -> c.getPersonId().equals(person.getId())).toList();
+            List<Claim> mine = all.stream().filter(c -> c.getPersonId().equals(person.getId()))
+                    .filter(c -> countsLive(person, c)).toList();
             BigDecimal claimed = mine.stream().filter(c -> c.getStatus().counts()).map(Claim::getAmount)
                     .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
             figures.put(person.getId(), new Figures(person.getName(), claimed,
@@ -124,6 +126,14 @@ public class RollupService {
             }
         }
         return any ? sum.setScale(2) : null;
+    }
+
+    /**
+     * Whether the claim may count in a live total (the person's, the sheet's or a period's): any
+     * claim of a person not on hold; of a held person, all but their OPEN claims.
+     */
+    public static boolean countsLive(Person person, Claim claim) {
+        return person == null || !person.isHeld() || claim.getStatus() != ClaimStatus.OPEN;
     }
 
     /** The claim's live figure: its amount at the grade's rate in force on its date; null (n/a) when none. */

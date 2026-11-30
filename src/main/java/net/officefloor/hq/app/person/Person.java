@@ -41,6 +41,10 @@ public class Person {
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
 
+    /** Whether the person is on hold: their OPEN claims count in no live total while held. */
+    @Column(nullable = false)
+    private boolean held;
+
     protected Person() {
     }
 
@@ -91,6 +95,14 @@ public class Person {
 
     public boolean isRetired() {
         return retiredFrom != null;
+    }
+
+    public boolean isHeld() {
+        return held;
+    }
+
+    public void setHeld(boolean held) {
+        this.held = held;
     }
 
     public void retire(LocalDate from) {

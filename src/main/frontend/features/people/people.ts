@@ -8,7 +8,9 @@ export const GRADES = ['A', 'B', 'C'] as const;
 
 /** A person; `version` is raised on every save, and an editor's save names the version it loaded.
  *  `retiredFrom` (YYYY-MM-DD) is null when not retired; a person with it set counts as retired. */
-export type Person = { id: number; name: string; grade: string; version: number; retired: boolean; retiredFrom: string | null };
+export type Person = { id: number; name: string; grade: string; version: number; retired: boolean; retiredFrom: string | null;
+  /** Whether the person is on hold: their OPEN claims count in no live total while held. */
+  held: boolean };
 export type PersonFields = { name: string; grade: string };
 
 const peoplePath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}/people`;
@@ -47,6 +49,16 @@ export function useRetirePerson(sheet: string, personId: number) {
   const client = useQueryClient();
   return useSubmitMutation({
     mutationFn: (date: string) => postJson<Person>(`${peoplePath(sheet)}/${personId}/retire`, { user, date }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['people', sheet] }),
+  });
+}
+
+/** Put the person on hold (true) or take them off it (false). */
+export function useHoldPerson(sheet: string, personId: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (held: boolean) => postJson<Person>(`${peoplePath(sheet)}/${personId}/hold`, { user, held }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['people', sheet] }),
   });
 }

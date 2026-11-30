@@ -66,6 +66,13 @@ export function counts(claim: Claim): boolean {
   return claim.status === 'OPEN' || claim.status === 'SETTLED';
 }
 
+/** The claims that may count in a live total (a person's, the sheet's or a period's): all but the
+ *  OPEN claims of a person on hold. Whether each counts at all is still up to `counts`. */
+export function live(claims: Claim[], people: { id: number; held: boolean }[] | undefined): Claim[] {
+  const held = new Set((people ?? []).filter((p) => p.held).map((p) => p.id));
+  return claims.filter((c) => !(c.status === 'OPEN' && held.has(c.personId)));
+}
+
 /** An amount of two decimals ("13.50") as whole cents, so sums are exact. */
 function cents(amount: string): number {
   const [whole, frac = ''] = amount.split('.');

@@ -70,6 +70,9 @@ public class PeriodService {
                 continue;
             }
             Person person = byId.get(claim.getPersonId());
+            if (!RollupService.countsLive(person, claim)) {
+                continue;
+            }
             BigDecimal figure = claim.getSettledDue() != null ? claim.getSettledDue()
                     : claim.isStated() ? claim.getStatedDue()
                     : person == null ? null : rollup.liveDue(sheetId, person.getGrade(), claim);

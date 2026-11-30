@@ -57,11 +57,17 @@ public class PersonController {
         }
     }
 
+    /** A hold: whether the person is to be held (true) or released (false). */
+    public record HoldRequest(@NotBlank @Size(max = 200) String user, @NotNull Boolean held) {
+    }
+
     /** A person; `retiredFrom` (YYYY-MM-DD) is null when not retired, and set means retired. */
-    public record PersonView(Long id, String name, String grade, long version, boolean retired, String retiredFrom) {
+    public record PersonView(Long id, String name, String grade, long version, boolean retired, String retiredFrom,
+            boolean held) {
         static PersonView of(Person person) {
             return new PersonView(person.getId(), person.getName(), person.getGrade(), person.getVersion(),
-                    person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString());
+                    person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
+                    person.isHeld());
         }
     }
 
@@ -93,6 +99,12 @@ public class PersonController {
     public PersonView retire(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody RetireRequest request) {
         return PersonView.of(service.retire(sheetId.trim(), request.user(), id, request.dateValue()));
+    }
+
+    @PostMapping("/{id}/hold")
+    public PersonView hold(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody HoldRequest request) {
+        return PersonView.of(service.hold(sheetId.trim(), request.user(), id, request.held()));
     }
 
     /** Two saves of the same person raced, and this one lost: as if it had seen the newer version. */
