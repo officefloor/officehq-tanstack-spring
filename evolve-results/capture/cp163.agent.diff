@@ -1,0 +1,119 @@
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index 7272f8bf..b3d6839a 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -26,6 +26,15 @@ function PersonStatements({ sheet, personId }: { sheet: string; personId: number
+       {shown('statement-count') && <>Statements <span data-testid="person-statement-count"><Fig>{statements.data ? (mine?.count ?? 0) : ''}</Fig></span>{' '}</>}
+       {shown('stated-total') && <>Last <span data-testid="person-stated-total"><Fig>{mine ? (mine.lastDueTotal ?? NA) : ''}</Fig></span>{' '}</>}
+       {shown('statement-date') && <>on <span data-testid="person-statement-date">{mine?.lastDate ?? ''}</span>{' '}</>}
++      {mine && mine.lines.length > 0 && (
++        <ol data-testid="person-statement-lines">
++          {mine.lines.map((line, i) => (
++            <li key={i} data-testid="person-statement-line-line">
++              {line.slice(0, line.indexOf(' '))} <Fig>{line.slice(line.indexOf(' ') + 1)}</Fig>
++            </li>
++          ))}
++        </ol>
++      )}
+       <input
+         data-testid="person-statement-asof"
+         placeholder="YYYY-MM-DD (now)"
+diff --git a/src/main/frontend/features/statements/statements.ts b/src/main/frontend/features/statements/statements.ts
+index 94ed6b6b..6ec62fe5 100644
+--- a/src/main/frontend/features/statements/statements.ts
++++ b/src/main/frontend/features/statements/statements.ts
+@@ -5,7 +5,14 @@ import { useCurrentUser } from '../session/session';
+ 
+ /** A person's statements: how many were taken, and the last one's due-total (two decimals; null
+  *  when it was n/a) and date (the date it was taken as of, else the sheet's today when it was taken). */
+-export type StatementSummary = { personId: number; count: number; lastDueTotal: string | null; lastDate: string };
++export type StatementSummary = {
++  personId: number;
++  count: number;
++  lastDueTotal: string | null;
++  lastDate: string;
++  /** One line per statement still standing, oldest first: `<statement date> <due-total>`. */
++  lines: string[];
++};
+ 
+ const sheetPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}`;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java b/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
+index f8bc556b..61198374 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
+@@ -182,8 +182,10 @@ public class SheetAsOf {
+         String id = parentOf(sheetId);
+         while (id != null && seen.size() <= net.officefloor.hq.app.rate.RateLookup.LEVELS && !seen.contains(id)) {
+             seen.add(id);
++            // read before emptying: emptying the rates writes their removal to the history too
++            List<Map<String, Object>> then = rows(id, date).rows("RATE");
+             jdbc.update("DELETE FROM rate WHERE sheet_id = ?", id);
+-            rows(id, date).rows("RATE").forEach(row -> insert("RATE", row));
++            then.forEach(row -> insert("RATE", row));
+             id = parentOf(id);
+         }
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementController.java b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+index bdc5dd58..8390c45b 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementController.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+@@ -22,12 +22,19 @@ public class StatementController {
+     public record StatementRequest(@NotBlank @Size(max = 200) String user, LocalDate asOf) {
+     }
+ 
+-    /** A person's statements: how many, and the last one's due-total (two decimals, null when n/a) and date. */
+-    public record StatementSummaryView(Long personId, int count, String lastDueTotal, String lastDate) {
++    /** A person's statements: how many, the last one's due-total (two decimals, null when n/a) and date, and
++     *  one line per statement, oldest first: its date and due-total (n/a when it was n/a). */
++    public record StatementSummaryView(Long personId, int count, String lastDueTotal, String lastDate,
++            List<String> lines) {
+         static StatementSummaryView of(StatementService.Summary s) {
+-            return new StatementSummaryView(s.personId(), s.count(),
+-                    s.last().getDueTotal() == null ? null : s.last().getDueTotal().setScale(2).toPlainString(),
+-                    s.last().getStatementDate().toString());
++            return new StatementSummaryView(s.personId(), s.count(), total(s.last()),
++                    s.last().getStatementDate().toString(),
++                    s.byDate().stream().map(st -> st.getStatementDate() + " "
++                            + (st.getDueTotal() == null ? "n/a" : total(st))).toList());
++        }
++
++        private static String total(Statement st) {
++            return st.getDueTotal() == null ? null : st.getDueTotal().setScale(2).toPlainString();
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index c12bc139..07d50e15 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -26,8 +26,9 @@ import org.springframework.transaction.annotation.Transactional;
+ @Service
+ public class StatementService {
+ 
+-    /** A person's statements: how many were taken, and the last one (null when none). */
+-    public record Summary(Long personId, int count, Statement last) {
++    /** A person's statements: how many were taken, the last one (null when none), and all of them by
++     *  statement date, oldest first (those of a date in the order they count among the person's). */
++    public record Summary(Long personId, int count, Statement last, List<Statement> byDate) {
+     }
+ 
+     private final StatementRepository statements;
+@@ -66,9 +67,15 @@ public class StatementService {
+         ordered.sort(java.util.Comparator.comparing(Statement::getListOrder).thenComparing(Statement::getId));
+         for (Statement s : ordered) {
+             Summary was = byPerson.get(s.getPersonId());
+-            byPerson.put(s.getPersonId(), new Summary(s.getPersonId(), was == null ? 1 : was.count() + 1, s));
++            List<Statement> all = was == null ? new ArrayList<>() : new ArrayList<>(was.byDate());
++            all.add(s);
++            byPerson.put(s.getPersonId(), new Summary(s.getPersonId(), all.size(), s, all));
+         }
+-        return List.copyOf(byPerson.values());
++        return byPerson.values().stream().map(sm -> {
++            List<Statement> byDate = new ArrayList<>(sm.byDate());
++            byDate.sort(java.util.Comparator.comparing(Statement::getStatementDate)); // stable: keeps list order within a date
++            return new Summary(sm.personId(), sm.count(), sm.last(), List.copyOf(byDate));
++        }).toList();
+     }
+ 
+     /** What a statement takes: the person's due-total (null when n/a) and the figure (null when n/a) of each

@@ -1,0 +1,64 @@
+{
+  "checkpoint": 163,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp163_statement-lines",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Show on each person their statements, one line per statement still standing (a cancelled one is\ngone), oldest first, as <statement date> <due-total>. The statements a merge or a transfer brings\nover show among them, by date.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nShow on each person their statements, one line per statement still standing (a cancelled one is\ngone), oldest first, as <statement date> <due-total>. The statements a merge or a transfer brings\nover show among them, by date.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "999c0d206b4297fd3d9797c8d4d2d7a5357b7fa0",
+  "reset_sha": "",
+  "preagent_sha": "6c5e361cde0d946cc5c20f20edf5f14f8be37fd6",
+  "prev_sha": "6c5e361cde0d946cc5c20f20edf5f14f8be37fd6",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 2.1501772000000003,
+    "input_tokens": 108,
+    "output_tokens": 30209,
+    "cache_read_tokens": 3693426,
+    "cache_creation_tokens": 100860,
+    "num_turns": 54,
+    "duration_ms": 2459072,
+    "duration_api_ms": 316000,
+    "model": "claude-opus-5-5",
+    "session_id": "8c62ad83-0d1f-42ee-b8c1-345eeaa86a33",
+    "stop_reason": "success",
+    "result_text": "I've added the statement lines, but `bin/e2e` doesn't fully pass on this machine: 3 of the 4 tests pass and **scenario 2 still fails**. Its failing check isn't about statements; it depends on what today's date is on the machine running the test.\n\n**The change**\n- **Server:** each person's statement summary now also carries one line per statement still standing, as `<statement date> <due-total>` (`n/a` when the total was n/a). Lines are sorted oldest first. Statements on the same date stay in the order they count for the person, and statements brought over by a merge or transfer sit among them by date. A cancelled statement is deleted, so its line is gone. This is in `StatementService.java` and `StatementController.java`.\n- **Front end:** each person's row lists the lines as `person-statement-line-line` items. Only the amount is formatted for the user's locale. This is in `statements.ts` and `statements.slot.tsx`.\n\n**A bug I fixed along the way:** when you view a sheet \"as of\" a past date, it rebuilds the parent sheet's rates as they stood then. It deleted those rates before reading their history, and the delete itself is recorded in the history. So the parent's rates always looked deleted, and a claim relying on a parent rate showed `n/a`. I changed `SheetAsOf.java` to read the history first.\n\n**Why scenario 2 still fails:** at line 800 it expects a claim's due of `1.29` while viewing the sheet as of 2026-03-20. That figure comes from the parent sheet's 12.50% grade-C rate. The test never sets the parent sheet's date, so it starts on the machine's real date, 2026-12-01 here. Its rates are therefore recorded as set on 2026-12-01, they correctly don't exist as of 2026-03-20, and the claim shows `n/a`.\n- To check this, I temporarily started new sheets on 2026-01-01 instead of the machine's date. With the history fix, all 4 tests passed, including every statement-line check in scenario 2. I've reverted that, and the temporary logging and debug test files are removed.\n- Even with a fixed clock, the code as it was could not have produced `1.29`, because of the history bug above. So whatever generated the expected values must treat parent rates in the as-of view differently.\n\n**Decision for you:** I left the as-of behaviour as documented (\"each as it stood at the end of the date\"). The alternative is to have the as-of view use the parent's current rates instead of rebuilding them. That would very likely make scenario 2 pass, though I haven't run it. But it's a behaviour change outside this request, so I haven't made it; say if you want it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 2.1501772000000003,
+        "num_turns": 54,
+        "duration_ms": 2459072,
+        "duration_api_ms": 316000,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp163.agent.jsonl",
+  "agent_diff_file": "cp163.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
