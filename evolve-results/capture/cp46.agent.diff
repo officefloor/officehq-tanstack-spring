@@ -1,0 +1,167 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 7fc575f7..5ddd4e9f 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -143,6 +143,11 @@ function ClaimRow({
+         <button type="button" data-testid="claim-void" disabled={action.isPending} onClick={() => act('void')}>
+           Void
+         </button>
++        {/* offered on every row: only a steward may re-settle a SETTLED claim */}
++        {' '}
++        <button type="button" data-testid="claim-resettle" disabled={action.isPending} onClick={() => act('resettle')}>
++          Re-settle
++        </button>
+         {/* approve and reject are offered on every row too: only a PENDING claim takes them */}
+         {' '}
+         <button type="button" data-testid="claim-approve" disabled={action.isPending} onClick={() => act('approve')}>
+@@ -193,11 +198,15 @@ function ClaimRow({
+               : action.error instanceof HttpError && action.error.status === 423
+               ? 'The claim is dated inside a closed period.'
+               : action.error instanceof HttpError && action.error.status === 409
+-              ? `A ${c.status} claim cannot be changed that way.`
++              ? action.variables?.action === 'resettle'
++                ? `A ${c.status} claim cannot be re-settled; only a SETTLED one can.`
++                : `A ${c.status} claim cannot be changed that way.`
+               : action.error instanceof HttpError && action.error.status === 400
+               ? 'A rejection needs a reason.'
+               : action.error instanceof HttpError && action.error.status === 403
+-              ? c.status === 'PENDING'
++              ? action.variables?.action === 'resettle'
++                ? 'Only a steward can re-settle a claim.'
++                : c.status === 'PENDING'
+                 ? c.openedBy === user.trim()
+                   ? 'Whoever opened a claim cannot approve it.'
+                   : 'Only a steward can approve or reject a pending claim.'
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 072130ec..b6589a1e 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -9,7 +9,8 @@ import { dueOf, flooredDueOf, fromHundredths, hundredths, NA, type Rate, rateOf
+  *  claim due above the clerk limit makes it PENDING; a steward approves it (SETTLED) or rejects it (OPEN). */
+ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
+ /** A status change a claim's buttons ask for. */
+-export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
++/** 'resettle' freezes a SETTLED claim's due again at today's figure (a steward only). */
++export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
+ 
+ /** A claim: its amount with two decimals ("10.00"), its date (YYYY-MM-DD), its note and its status. */
+ export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index cccc45a8..8855146f 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -163,6 +163,13 @@ public class ClaimController {
+         return view(service.changeStatus(sheetId.trim(), request.user(), id, ClaimStatus.SETTLED));
+     }
+ 
++    /** Re-settle a SETTLED claim at the figure it would have today as an open claim; only a steward may. */
++    @PostMapping("/claims/{id}/resettle")
++    public ClaimView resettle(@PathVariable String sheetId, @PathVariable Long id,
++            @Valid @RequestBody StatusRequest request) {
++        return view(service.resettle(sheetId.trim(), request.user(), id));
++    }
++
+     /** A rejection of a PENDING claim, made by the signed-in user, with its reason. */
+     public record RejectRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String reason) {
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 7618c258..9e41a3ba 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -188,6 +188,35 @@ public class ClaimService {
+         return claim;
+     }
+ 
++    /** A steward's re-settle of a SETTLED claim: its due is frozen again at the figure it would have
++     *  today as an OPEN claim bound by no statement (today's rates, grades, floor and late charge).
++     *  Refused for anyone but a steward, any other status, or a claim dated in a closed period. */
++    @Transactional
++    public Claim resettle(String sheetId, String user, Long id) {
++        Claim claim = claims.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
++        String by = user.trim();
++        if (access.roleOf(sheetId, by) != Role.steward) {
++            throw new ResettleRefusedException("Only a steward re-settles a claim");
++        }
++        if (claim.getStatus() != ClaimStatus.SETTLED) {
++            throw new ClaimStatusConflictException(id, claim.getStatus(), ClaimStatus.SETTLED);
++        }
++        periods.requireOpen(sheetId, claim.getDate());
++        RollupService.Snapshot before = rollup.capture(sheetId);
++        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
++        BigDecimal old = claim.getSettledDue();
++        BigDecimal now = rollup.openDue(sheetId, person, claim);
++        claim.setSettledDue(now);
++        claims.flush();
++        logStatus(user, person, claim);
++        auditClaim("CLAIM_RESETTLED", user, person, claim, claim.getNumber(), "old=" + text(old),
++                "new=" + text(now));
++        rollup.record(sheetId, user, before);
++        return claim;
++    }
++
+     /** A steward's rejection of a PENDING claim, with a reason: it is OPEN again, bound again by its
+      *  person's last statement if that statement bound it. Refused for a clerk or a blank reason. */
+     @Transactional
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ResettleRefusedException.java b/src/main/java/net/officefloor/hq/app/claim/ResettleRefusedException.java
+new file mode 100644
+index 00000000..19168e53
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/ResettleRefusedException.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.claim;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** A re-settle of a SETTLED claim by someone who may not make it: only a steward may. */
++@ResponseStatus(HttpStatus.FORBIDDEN)
++public class ResettleRefusedException extends RuntimeException {
++
++    public ResettleRefusedException(String message) {
++        super(message);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index a8dc415c..c208b075 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -210,6 +210,18 @@ public class RollupService {
+                 : figure.add(lateCharge(sheet, claim, figure, rounding(sheet, claim))).setScale(2);
+     }
+ 
++    /**
++     * The due the claim would have today as an OPEN claim bound by no statement: its live figure
++     * (today's rates, grades and floor) plus its late charge as of the sheet's today; null (n/a) when
++     * its live figure is.
++     */
++    public BigDecimal openDue(String sheetId, Person person, Claim claim) {
++        BigDecimal live = liveDue(sheetId, person, claim);
++        Sheet sheet = sheet(sheetId);
++        return live == null ? null
++                : live.add(lateChargeIfOutstanding(sheet, claim, live, rounding(sheet, claim))).setScale(2);
++    }
++
+     /**
+      * The late charge on a claim's figure (bound or live): the sheet's late percent of it for every
+      * full 30 days the claim is overdue on the sheet's today, rounded to two decimals by `mode`.
+@@ -217,9 +229,16 @@ public class RollupService {
+      * due-by is), is a correction, or its figure is n/a.
+      */
+     public static BigDecimal lateCharge(Sheet sheet, Claim claim, BigDecimal figure, RoundingMode mode) {
++        if (!claim.getStatus().isOutstanding()) {
++            return BigDecimal.ZERO.setScale(2);
++        }
++        return lateChargeIfOutstanding(sheet, claim, figure, mode);
++    }
++
++    /** The late charge {@link #lateCharge} would put on the claim's figure were it OPEN, whatever its status. */
++    private static BigDecimal lateChargeIfOutstanding(Sheet sheet, Claim claim, BigDecimal figure, RoundingMode mode) {
+         BigDecimal zero = BigDecimal.ZERO.setScale(2);
+-        if (figure == null || !claim.getStatus().isOutstanding() || claim.isCorrection()
+-                || sheet.getLatePct().signum() == 0) {
++        if (figure == null || claim.isCorrection() || sheet.getLatePct().signum() == 0) {
+             return zero;
+         }
+         LocalDate dueBy = claim.getDueBy();
