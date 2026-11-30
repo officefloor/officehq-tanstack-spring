@@ -39,10 +39,12 @@ public class PeriodService {
     private final ClaimLogRepository log;
 
     private final ViewerGuard viewers;
+    private final PeriodOpeningRepository openings;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, ClaimRepository claims,
             PersonRepository people, RollupService rollup, Audit audit, AccessService access,
-            ClaimLogRepository log, ViewerGuard viewers) {
+            ClaimLogRepository log, ViewerGuard viewers, PeriodOpeningRepository openings) {
+        this.openings = openings;
         this.viewers = viewers;
         this.log = log;
         this.access = access;
@@ -196,8 +198,8 @@ public class PeriodService {
 
     /** Each person's carried figure for a period (by person id, every person on the sheet): the dues (as their rows
      *  show them now) of their claims that belong to a period of the sheet ending before this one starts and were
-     *  still OPEN or PENDING at the end of this period's last day (by the status their log records then), added up;
-     *  a claim whose figure is n/a adds nothing. */
+     *  still OPEN or PENDING at the end of this period's last day (by the status their log records then), added up,
+     *  with their opening balance for the period; a claim whose figure is n/a adds nothing. */
     private Map<Long, BigDecimal> personCarried(String sheetId, Period period) {
         Map<Long, Person> byId = people.findBySheetIdOrderByListPositionAscIdAsc(sheetId).stream()
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
@@ -222,6 +224,12 @@ public class PeriodService {
             BigDecimal figure = claim.getSettledDue() != null ? claim.getSettledDue() : rollup.due(sheetId, person, claim);
             if (figure != null) {
                 sums.merge(claim.getPersonId(), figure, BigDecimal::add);
+            }
+        }
+        // each person's opening balance for the period is carried into it too
+        for (PeriodOpening opening : openings.findByPeriodId(period.getId())) {
+            if (byId.containsKey(opening.getPersonId())) {
+                sums.merge(opening.getPersonId(), opening.getAmount(), BigDecimal::add);
             }
         }
         return sums;

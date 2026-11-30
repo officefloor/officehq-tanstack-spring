@@ -113,13 +113,24 @@ export function periodDue(period: Period, claims: Claim[], people: Person[], rat
   return fromHundredths(sum);
 }
 
+/** The sheet's opening balances: by period id, each person's (by person id, two decimals). */
+export type Openings = Record<string, Record<string, string>>;
+
+/** The sheet's opening balances, each part of its person's carried figure for its period. */
+export function useOpenings(sheet: string) {
+  return useQuery({
+    queryKey: ['openings', sheet],
+    queryFn: () => getJson<Openings>(`/api/sheets/${encodeURIComponent(sheet)}/openings`),
+  });
+}
+
 /** A person's carried figure for a period: the dues (as their rows show them now) of their claims that belong to a period
  *  of the sheet ending before this one starts and were still OPEN or PENDING at the end of this period's last day, by the
- *  status their log records then, added up; 0.00 when nothing is carried. */
+ *  status their log records then, added up, with their opening balance for the period; 0.00 when nothing is carried. */
 export function carriedDue(period: Period, periods: Period[], claims: Claim[], people: Person[], rates: Rate[] | undefined,
-  floor: string, late: Late, personId: number): string {
+  floor: string, late: Late, personId: number, openings?: Openings): string {
   const earlier = periods.filter((p) => p.to < period.from);
-  let sum = 0n;
+  let sum = hundredths(openings?.[String(period.id)]?.[String(personId)] ?? '0.00');
   for (const c of live(claims, people, late.today)) {
     if (c.personId !== personId) continue;
     const on = c.dueBy ?? c.date;
