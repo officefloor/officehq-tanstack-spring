@@ -345,6 +345,16 @@ export function useSplitClaim(sheet: string, id: number) {
   });
 }
 
+/** Part-settle an OPEN claim: the amount is split off and the new claim settled at once (or PENDING). */
+export function useSettlePart(sheet: string, id: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (amount: string) => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/settle-part`, { user, amount }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+}
+
 /** Move a claim to another person on the sheet (a steward only; a SETTLED or VOID claim cannot move). */
 export function useReassignClaim(sheet: string, id: number) {
   const [user] = useCurrentUser();

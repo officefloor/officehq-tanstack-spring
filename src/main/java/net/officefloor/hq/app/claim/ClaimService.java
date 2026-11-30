@@ -310,6 +310,13 @@ public class ClaimService {
     @Transactional
     public Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next, String voidReason,
             Integer batch) {
+        return changeStatus(sheetId, user, id, next, voidReason, batch, false);
+    }
+
+    /** As {@link #changeStatus(String, String, Long, ClaimStatus, String, Integer)}; `judgedElsewhere`: a
+     *  settle whose four-eyes and proof rules were already judged on the claim it was split off. */
+    private Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next, String voidReason,
+            Integer batch, boolean judgedElsewhere) {
         viewers.requireEditor(sheetId, user);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
@@ -367,7 +374,7 @@ public class ClaimService {
             throw new ClaimDeferredException(id, claim.getDeferredUntil());
         }
         String by = user.trim();
-        if (next == ClaimStatus.SETTLED && claim.isOpenedOrEditedBy(by)) {
+        if (next == ClaimStatus.SETTLED && !judgedElsewhere && claim.isOpenedOrEditedBy(by)) {
             throw new SelfSettleException(id, by);
         }
         if (next == ClaimStatus.OPEN && (claim.getNote() == null || claim.getNote().isBlank())
@@ -375,7 +382,7 @@ public class ClaimService {
             // due above the note threshold in force on its date: it needs a note to open
             throw new NoteRequiredException(id);
         }
-        if (next == ClaimStatus.SETTLED) {
+        if (next == ClaimStatus.SETTLED && !judgedElsewhere) {
             // before the clerk limit: without a proof it never goes to PENDING
             requireProof(sheetId, person, claim, dueNow);
         }
@@ -680,6 +687,33 @@ public class ClaimService {
         auditClaim("CLAIM_OPENED", user, person, added, number);
         rollup.record(sheetId, user, before);
         return new Split(claim, added);
+    }
+
+    /** Part-settle an OPEN claim: the amount is split off exactly as {@link #split} does, and the new
+     *  claim settled at once by the user exactly as a settle does (PENDING when the clerk limit says so).
+     *  The four-eyes and proof rules are judged on the original claim (as it was before the split); the
+     *  new claim's opener (the user) may still settle it. A refused split or settle refuses the whole
+     *  action, writing nothing. */
+    @Transactional
+    public Split partSettle(String sheetId, String user, Long id, BigDecimal amount) {
+        viewers.requireEditor(sheetId, user);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        String by = user.trim();
+        if (!access.may(sheetId, by, Action.settle)) {
+            throw new ActionRefusedException("Your role may not settle a claim");
+        }
+        if (claim.getStatus() == ClaimStatus.OPEN && !claim.isDeferredOn(sheets.today(sheetId))) {
+            if (claim.isOpenedOrEditedBy(by)) {
+                throw new SelfSettleException(id, by);
+            }
+            Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                    .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+            requireProof(sheetId, person, claim, rollup.due(sheetId, person, claim));
+        }
+        Split split = split(sheetId, user, id, amount);
+        Claim settled = changeStatus(sheetId, user, split.added().getId(), ClaimStatus.SETTLED, null, null, true);
+        return new Split(split.original(), settled);
     }
 
     /** A steward's approval of a PENDING claim: it becomes SETTLED, its due frozen as it is now (its

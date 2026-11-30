@@ -7,7 +7,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useSplitClaim, useRedateClaim, useWaiveClaim, useHoldClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useSplitClaim, useSettlePart, useRedateClaim, useWaiveClaim, useHoldClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -94,6 +94,10 @@ function ClaimRow({
   const [splitAmount, setSplitAmount] = useState('');
   // a split with no amount (or not an amount) is refused on the row
   const [badSplitAmount, setBadSplitAmount] = useState(false);
+  const settlePart = useSettlePart(sheet, c.id);
+  const [partAmount, setPartAmount] = useState('');
+  // a part-settle with no amount (or not an amount) is refused on the row
+  const [badPartAmount, setBadPartAmount] = useState(false);
   const redate = useRedateClaim(sheet, c.id);
   const waive = useWaiveClaim(sheet, c.id);
   const holdClaim = useHoldClaim(sheet, c.id);
@@ -113,6 +117,8 @@ function ClaimRow({
     setBadNewDate(false);
     split.reset();
     setBadSplitAmount(false);
+    settlePart.reset();
+    setBadPartAmount(false);
     proof.reset();
     remind.reset();
     comment.reset();
@@ -188,6 +194,15 @@ function ClaimRow({
       return;
     }
     split.mutate(amount, { onSuccess: () => setSplitAmount('') });
+  };
+  const settleClaimPart = () => {
+    clearErrors();
+    const amount = partAmount.trim();
+    if (!AMOUNT.test(amount)) {
+      setBadPartAmount(true);
+      return;
+    }
+    settlePart.mutate(amount, { onSuccess: () => setPartAmount('') });
   };
   const move = () => {
     clearErrors();
@@ -491,6 +506,18 @@ function ClaimRow({
           Split
         </button>
         {' '}
+        {/* offered on every row: an OPEN claim's part is split off and settled at once */}
+        <input
+          data-testid="claim-settle-part-amount"
+          aria-label="Amount to settle"
+          placeholder="0.00"
+          value={partAmount}
+          onChange={(e) => { setPartAmount(e.target.value); clearErrors(); }}
+        />{' '}
+        <button type="button" data-testid="claim-settle-part" disabled={settlePart.isPending} onClick={settleClaimPart}>
+          Settle part
+        </button>
+        {' '}
         {/* offered on every row: only a steward may re-date an OPEN or PENDING claim */}
         <input
           data-testid="claim-date-new"
@@ -583,6 +610,26 @@ function ClaimRow({
                 ? 'A deferred claim cannot be split.'
                 : "The amount split off must be more than 0.00 and less than the claim's amount."
               : 'Could not split the claim.'}
+          </p>
+        )}
+        {(badPartAmount || settlePart.isError) && (
+          <p data-testid="claim-error">
+            {badPartAmount
+              ? 'Enter the amount to settle (a number with up to two decimals).'
+              : settlePart.error instanceof HttpError && settlePart.error.status === 423
+              ? "The claim's due-by is inside a closed period."
+              : settlePart.error instanceof HttpError && settlePart.error.status === 403
+              ? archived ? 'The sheet is archived; nothing on it can be changed.'
+                : 'You may not settle part of this claim: your role may not open or settle a claim, or you opened or last edited it.'
+              : settlePart.error instanceof HttpError && settlePart.error.status === 422
+              ? 'The claim needs its proofs before any of it can be settled.'
+              : settlePart.error instanceof HttpError && settlePart.error.status === 409
+              ? c.status !== 'OPEN'
+                ? `A ${c.status} claim cannot be part-settled; only an OPEN one can.`
+                : c.deferred
+                ? 'A deferred claim cannot be part-settled.'
+                : "The amount settled must be more than 0.00 and less than the claim's amount."
+              : 'Could not settle part of the claim.'}
           </p>
         )}
         {proof.isError && (

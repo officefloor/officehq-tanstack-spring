@@ -479,4 +479,12 @@ public class ClaimController {
             @Valid @RequestBody SplitRequest request) {
         return view(service.split(sheetId.trim(), request.user(), id, request.amountValue()).added());
     }
+
+    /** Part-settle an OPEN claim: the amount is split off and the new claim settled at once. */
+    @PostMapping("/claims/{id}/settle-part")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ClaimView settlePart(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody SplitRequest request) {
+        return view(service.partSettle(sheetId.trim(), request.user(), id, request.amountValue()).added());
+    }
 }
