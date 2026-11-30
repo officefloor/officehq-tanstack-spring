@@ -54,6 +54,8 @@ public class SheetAsOf {
         String bySheet = "sheet_id = ?";
         String byPerson = "person_id IN (SELECT id FROM person WHERE sheet_id = ?)";
         String byPeriod = "period_id IN (SELECT id FROM period WHERE sheet_id = ?)";
+        t.put("PLAN_CLAIM", bySheet);
+        t.put("PLAN", bySheet);
         t.put("POOL_MEMBER", bySheet);
         t.put("POOL", bySheet);
         t.put("CLAIM", bySheet);

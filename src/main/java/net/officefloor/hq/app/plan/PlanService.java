@@ -1,0 +1,142 @@
+package net.officefloor.hq.app.plan;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.access.ViewerGuard;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.person.Person;
+import net.officefloor.hq.app.person.PersonNotFoundException;
+import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Service
+public class PlanService {
+
+    /** The claim form's amount without a correction: 0.00 or more, up to two decimals. */
+    private static final Pattern AMOUNT = Pattern.compile("\\s*\\d{1,15}(\\.\\d{1,2})?\\s*");
+    private static final Pattern EVERY = Pattern.compile("\\s*\\d{1,9}\\s*");
+
+    /** A plan with how many claims it has made so far. */
+    public record PlanCount(Plan plan, int generated) {
+    }
+
+    private final PlanRepository plans;
+    private final PlanClaimRepository made;
+    private final PersonRepository people;
+    private final ClaimService claims;
+    private final SheetService sheets;
+    private final ViewerGuard viewers;
+    private final Audit audit;
+    private final TransactionTemplate eachDate;
+
+    public PlanService(PlanRepository plans, PlanClaimRepository made, PersonRepository people, ClaimService claims,
+            SheetService sheets, ViewerGuard viewers, Audit audit, PlatformTransactionManager transactions) {
+        this.plans = plans;
+        this.made = made;
+        this.people = people;
+        this.claims = claims;
+        this.sheets = sheets;
+        this.viewers = viewers;
+        this.audit = audit;
+        this.eachDate = new TransactionTemplate(transactions);
+        this.eachDate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    /** The sheet's plans, in the order they were added, each with how many claims it has made. */
+    @Transactional(readOnly = true)
+    public List<PlanCount> list(String sheetId) {
+        sheets.today(sheetId); // refuses a sheet never loaded
+        Map<Long, Integer> counts = new HashMap<>();
+        for (PlanClaim c : made.findBySheetId(sheetId)) {
+            counts.merge(c.getPlanId(), 1, Integer::sum);
+        }
+        return plans.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .map(p -> new PlanCount(p, counts.getOrDefault(p.getId(), 0)))
+                .toList();
+    }
+
+    /** Add a plan for the person; a blank start is the sheet's today. Refused for a bad amount or
+     *  interval (a whole number of days, 1 or more), a bad date, or an end before the start. */
+    @Transactional
+    public Plan add(String sheetId, String user, Long personId, String amount, String start, String every,
+            String end) {
+        viewers.requireEditor(sheetId, user);
+        LocalDate today = sheets.today(sheetId);
+        Person person = people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
+        if (amount == null || !AMOUNT.matcher(amount).matches()) {
+            throw new InvalidPlanException("Not an amount of 0.00 or more with up to two decimals: " + amount);
+        }
+        if (every == null || !EVERY.matcher(every).matches() || Integer.parseInt(every.trim()) < 1) {
+            throw new InvalidPlanException("Not a whole number of days, 1 or more: " + every);
+        }
+        LocalDate from = start == null || start.isBlank() ? today : date(start);
+        if (end == null || end.isBlank()) {
+            throw new InvalidPlanException("A plan needs an end date");
+        }
+        LocalDate to = date(end);
+        if (to.isBefore(from)) {
+            throw new InvalidPlanException("A plan's end is not before its start");
+        }
+        BigDecimal a = new BigDecimal(amount.trim()).setScale(2);
+        int n = Integer.parseInt(every.trim());
+        Plan plan = plans.saveAndFlush(new Plan(sheetId, personId, a, from, n, to));
+        audit.change("PLAN_ADDED", sheetId, user, "name=" + person.getName(), "amount=" + a.toPlainString(),
+                "start=" + from, "every=" + n, "end=" + to);
+        return plan;
+    }
+
+    /** Make, for every plan in the order they were added, a DRAFT claim for each plan date up to its end
+     *  and the sheet's today that has none yet, by the claim form's rules: a date the form refuses is
+     *  skipped (and tried again next time). How many were made. Each claim is made on its own, so a
+     *  refused one rolls back alone. */
+    public int generate(String sheetId, String user) {
+        viewers.requireEditor(sheetId, user);
+        LocalDate today = sheets.today(sheetId);
+        Set<String> done = new HashSet<>();
+        for (PlanClaim c : made.findBySheetId(sheetId)) {
+            done.add(c.getPlanId() + "@" + c.getOnDate());
+        }
+        int count = 0;
+        for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
+            for (LocalDate on : plan.datesUpTo(today)) {
+                if (done.contains(plan.getId() + "@" + on)) {
+                    continue;
+                }
+                try {
+                    eachDate.executeWithoutResult(status -> {
+                        Claim claim = claims.add(sheetId, user, plan.getPersonId(), plan.getAmount(), on, "",
+                                null, null);
+                        made.saveAndFlush(new PlanClaim(sheetId, plan.getId(), on, claim.getId()));
+                    });
+                    count++;
+                } catch (RuntimeException refused) {
+                    // the claim form refuses this date for now: skipped, tried again next time
+                }
+            }
+        }
+        return count;
+    }
+
+    private static LocalDate date(String text) {
+        try {
+            return LocalDate.parse(text.trim());
+        } catch (DateTimeParseException e) {
+            throw new InvalidPlanException("Not a date: " + text);
+        }
+    }
+}

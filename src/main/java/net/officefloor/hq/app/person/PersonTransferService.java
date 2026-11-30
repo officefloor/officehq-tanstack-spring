@@ -53,12 +53,17 @@ public class PersonTransferService {
     private final ViewerGuard viewers;
     private final RollupService rollup;
     private final Audit audit;
+    private final net.officefloor.hq.app.plan.PlanRepository plans;
+    private final net.officefloor.hq.app.plan.PlanClaimRepository planClaims;
 
     public PersonTransferService(PersonRepository people, PersonPatronRepository patrons,
             PersonWatchRepository watches, ClaimRepository claims, ClaimLogRepository logs,
             ClaimCommentRepository comments, SheetTagRepository sheetTags, StatementRepository statements,
             PoolMemberRepository poolMembers, SheetService sheets, AccessService access, ViewerGuard viewers,
-            RollupService rollup, Audit audit) {
+            RollupService rollup, Audit audit, net.officefloor.hq.app.plan.PlanRepository plans,
+            net.officefloor.hq.app.plan.PlanClaimRepository planClaims) {
+        this.plans = plans;
+        this.planClaims = planClaims;
         this.people = people;
         this.patrons = patrons;
         this.watches = watches;
@@ -194,7 +199,13 @@ public class PersonTransferService {
         logs.flush();
         comments.flush();
 
-        // the person leaves this sheet entirely
+        // the person leaves this sheet entirely, their plans (and what those made) with them
+        List<net.officefloor.hq.app.plan.Plan> theirPlans = plans.findByPersonId(from.getId());
+        planClaims.deleteAll(planClaims.findByPlanIdIn(
+                theirPlans.stream().map(net.officefloor.hq.app.plan.Plan::getId).toList()));
+        planClaims.flush();
+        plans.deleteAll(theirPlans);
+        plans.flush();
         statements.deleteAll(statements.findByPersonId(from.getId()));
         statements.flush();
         patrons.deleteAll(patrons.findByPersonIdOrderByIdAsc(from.getId()));

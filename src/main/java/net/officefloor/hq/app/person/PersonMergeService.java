@@ -38,10 +38,13 @@ public class PersonMergeService {
     private final ViewerGuard viewers;
     private final RollupService rollup;
     private final Audit audit;
+    private final net.officefloor.hq.app.plan.PlanRepository plans;
 
     public PersonMergeService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches,
             ClaimRepository claims, StatementRepository statements, PoolMemberRepository poolMembers,
-            AccessService access, ViewerGuard viewers, RollupService rollup, Audit audit) {
+            AccessService access, ViewerGuard viewers, RollupService rollup, Audit audit,
+            net.officefloor.hq.app.plan.PlanRepository plans) {
+        this.plans = plans;
         this.people = people;
         this.patrons = patrons;
         this.watches = watches;
@@ -113,6 +116,12 @@ public class PersonMergeService {
             }
             poolMembers.flush();
         }
+
+        // plans move to the other, with the claims they made
+        for (net.officefloor.hq.app.plan.Plan plan : plans.findByPersonId(from.getId())) {
+            plan.moveTo(into.getId());
+        }
+        plans.flush();
 
         // statements, watchers (and holds and contact, with the person) are dropped
         statements.deleteAll(statements.findByPersonId(from.getId()));
