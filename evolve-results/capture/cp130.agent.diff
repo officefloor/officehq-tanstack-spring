@@ -1,0 +1,67 @@
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index c8e1f631..331af880 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -3,7 +3,7 @@ import { type ClaimStatus, claimMonths, isActive, monthDue, personDueOf, tagDue,
+ import { GRADES, usePeople } from '../people/people';
+ import { useSettings } from '../access/access';
+ import { useSheetToday } from '../session/session';
+-import { fromHundredths, useRates } from '../rates/rates';
++import { fromHundredths, hundredths, useRates } from '../rates/rates';
+ import { fixed, periodDue, usePeriods } from '../periods/periods';
+ import { useVoidReasons } from '../voidReasons/voidReasons';
+ 
+@@ -12,7 +12,7 @@ const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
+ 
+ /** The sheet's summary, worked out from the same figures the lists show: per grade, the people on it
+  *  today (retired people excluded), their due-totals added up (an n/a due-total adds nothing) and how many of them are active; per
+- *  period, its due-total; per tag ever used on the sheet, its due-total; per status, how many claims are in it; per void reason on the list,
++ *  period, its due-total and its change from the period before it by from-date (none for the earliest); per tag ever used on the sheet, its due-total; per status, how many claims are in it; per void reason on the list,
+  *  how many VOID claims were voided with it; per calendar month any claim is dated in, its due-total. */
+ function Summary({ sheet }: { sheet: string }) {
+   const claims = useClaims(sheet);
+@@ -54,18 +54,32 @@ function Summary({ sheet }: { sheet: string }) {
+       </table>
+       <table data-testid="summary-periods">
+         <tbody>
+-          {(periods.data ?? []).map((p) => (
+-            <tr key={p.id}>
+-              <td>Period {p.name}</td>
+-              <td>
+-                Due{' '}
+-                <span data-testid={`summary-period-${p.name}-due-total`}>
+-                  {fixed(p) ? p.closedTotal : loaded ? periodDue(p, claims.data!, people.data!, rates.data,
+-                    settings.data!.floor, late!) : ''}
+-                </span>
+-              </td>
+-            </tr>
+-          ))}
++          {(() => {
++            const list = periods.data ?? [];
++            const dueOfPeriod = (p: (typeof list)[number]) =>
++              fixed(p) ? (p.closedTotal ?? '') : loaded ? periodDue(p, claims.data!, people.data!, rates.data,
++                settings.data!.floor, late!) : '';
++            const dues = new Map(list.map((p) => [p.id, dueOfPeriod(p)]));
++            // the period before each one, by from-date
++            const byFrom = [...list].sort((a, b) => a.from.localeCompare(b.from) || a.id - b.id);
++            const change = new Map<number, string>();
++            byFrom.forEach((p, i) => {
++              const prev = i > 0 ? dues.get(byFrom[i - 1].id) ?? '' : '';
++              const cur = dues.get(p.id) ?? '';
++              change.set(p.id, i > 0 && prev !== '' && cur !== '' ? fromHundredths(hundredths(cur) - hundredths(prev)) : '');
++            });
++            return list.map((p) => (
++              <tr key={p.id}>
++                <td>Period {p.name}</td>
++                <td>
++                  Due <span data-testid={`summary-period-${p.name}-due-total`}>{dues.get(p.id)}</span>
++                </td>
++                <td>
++                  Change <span data-testid={`summary-period-${p.name}-change`}>{change.get(p.id)}</span>
++                </td>
++              </tr>
++            ));
++          })()}
+         </tbody>
+       </table>
+       <table data-testid="summary-tags">
