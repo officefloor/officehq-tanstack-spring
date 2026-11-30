@@ -1,0 +1,79 @@
+import { SheetBody } from '../../slots/defs/sheetBody';
+import { type ClaimStatus, personDueOf, useClaims } from '../claims/claims';
+import { GRADES, usePeople } from '../people/people';
+import { useSettings } from '../access/access';
+import { useSheetToday } from '../session/session';
+import { fromHundredths, useRates } from '../rates/rates';
+import { periodDue, usePeriods } from '../periods/periods';
+
+/** Every status a claim can be in, as the summary lists them. */
+const STATUSES: (ClaimStatus | 'PENDING')[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
+
+/** The sheet's summary, worked out from the same figures the lists show: per grade, the people on it
+ *  today (retired people excluded) and their due-totals added up (an n/a due-total adds nothing); per
+ *  period, its due-total; per status, how many claims are in it. */
+function Summary({ sheet }: { sheet: string }) {
+  const claims = useClaims(sheet);
+  const people = usePeople(sheet);
+  const rates = useRates(sheet);
+  const periods = usePeriods(sheet);
+  const settings = useSettings(sheet);
+  const today = useSheetToday();
+  const loaded = claims.data && people.data && rates.data && settings.data && today;
+  const late = settings.data ? { terms: settings.data.terms, today, pct: settings.data.latePct } : undefined;
+  return (
+    <section data-testid="summary">
+      <h2>Summary</h2>
+      <table data-testid="summary-grades">
+        <tbody>
+          {GRADES.map((g) => {
+            const on = (people.data ?? []).filter((p) => !p.retired && p.grade === g);
+            const due = loaded
+              ? fromHundredths(on.reduce((sum, p) => sum + (personDueOf(p, claims.data!, people.data!, rates.data,
+                  settings.data!.floor, late!) ?? 0n), 0n))
+              : '';
+            return (
+              <tr key={g}>
+                <td>Grade {g}</td>
+                <td>People <span data-testid={`summary-grade-${g}-count`}>{people.data ? on.length : ''}</span></td>
+                <td>Due <span data-testid={`summary-grade-${g}-due-total`}>{due}</span></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <table data-testid="summary-periods">
+        <tbody>
+          {(periods.data ?? []).map((p) => (
+            <tr key={p.id}>
+              <td>Period {p.name}</td>
+              <td>
+                Due{' '}
+                <span data-testid={`summary-period-${p.name}-due-total`}>
+                  {p.closed ? p.closedTotal : loaded ? periodDue(p, claims.data!, people.data!, rates.data,
+                    settings.data!.floor, late!) : ''}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table data-testid="summary-statuses">
+        <tbody>
+          {STATUSES.map((s) => (
+            <tr key={s}>
+              <td>{s}</td>
+              <td>
+                <span data-testid={`summary-status-${s}-count`}>
+                  {claims.data ? claims.data.filter((c) => c.status === s).length : ''}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+export const contribution = SheetBody.fill({ order: 25, Component: Summary });

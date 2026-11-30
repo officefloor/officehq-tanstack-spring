@@ -1,24 +1,11 @@
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { type Claim, counts, figure, type Late, live, useClaims } from '../claims/claims';
-import { type Person, usePeople } from '../people/people';
+import { useClaims } from '../claims/claims';
+import { usePeople } from '../people/people';
 import { useSettings } from '../access/access';
 import { useSheetToday } from '../session/session';
-import { fromHundredths, hundredths, NA, type Rate, useRates } from '../rates/rates';
-import { type Period, useClosePeriod, usePeriods, useReopenPeriod } from './periods';
+import { useRates } from '../rates/rates';
+import { type Period, periodDue, useClosePeriod, usePeriods, useReopenPeriod } from './periods';
 import { PeriodForm } from './PeriodForm';
-
-/** A period's due-total: the dues (as their rows show them, late charges and all) of the counting claims whose date
- *  falls in it, added up; a claim whose figure is n/a adds nothing. */
-function periodDue(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
-  late: Late): string {
-  let sum = 0n;
-  for (const c of live(claims, people)) {
-    if (!counts(c) || c.date < period.from || c.date > period.to) continue;
-    const shown = figure(c, rates, people.find((p) => p.id === c.personId)?.grades, floor, late);
-    if (shown !== NA) sum += hundredths(shown);
-  }
-  return fromHundredths(sum);
-}
 
 /** A period's row: its dates, its due-total (fixed once closed), whether it is closed and the buttons that close and reopen it. */
 function PeriodRow({ sheet, period: p, due }: { sheet: string; period: Period; due: string }) {

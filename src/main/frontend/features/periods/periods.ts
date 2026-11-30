@@ -2,6 +2,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, postJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
+import { type Claim, counts, figure, type Late, live } from '../claims/claims';
+import type { Person } from '../people/people';
+import { fromHundredths, hundredths, NA, type Rate } from '../rates/rates';
 
 /** A period: its name (unique on the sheet) and its from and to dates (YYYY-MM-DD), both inclusive. */
 export type Period = { id: number; name: string; from: string; to: string;
@@ -56,4 +59,17 @@ export function useReopenPeriod(sheet: string, id: number) {
 /** The period whose dates contain the date (YYYY-MM-DD), or undefined when none does. */
 export function periodOf(periods: Period[] | undefined, date: string): Period | undefined {
   return periods?.find((p) => p.from <= date && date <= p.to);
+}
+
+/** A period's due-total: the dues (as their rows show them, late charges and all) of the counting claims whose date
+ *  falls in it, added up; a claim whose figure is n/a adds nothing. */
+export function periodDue(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
+  late: Late): string {
+  let sum = 0n;
+  for (const c of live(claims, people)) {
+    if (!counts(c) || c.date < period.from || c.date > period.to) continue;
+    const shown = figure(c, rates, people.find((p) => p.id === c.personId)?.grades, floor, late);
+    if (shown !== NA) sum += hundredths(shown);
+  }
+  return fromHundredths(sum);
 }

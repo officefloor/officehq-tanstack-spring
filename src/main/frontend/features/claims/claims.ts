@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, postJson, putJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
-import { type GradeSpan, gradeOn } from '../people/people';
+import { type GradeSpan, gradeOn, type Person } from '../people/people';
 import { dueOf, flooredDueOf, fromHundredths, hundredths, NA, type Rate, rateOf } from '../rates/rates';
 
 /** A claim's status: DRAFT -> OPEN -> SETTLED, and DRAFT or OPEN -> VOID. */
@@ -165,4 +165,11 @@ export function personDue(mine: Claim[], pct: string | undefined, rates: Rate[] 
     }
   }
   return any ? sum : undefined;
+}
+
+/** A person's due-total as their row shows it (in hundredths; undefined is n/a), from all the sheet's claims. */
+export function personDueOf(p: Person, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string | undefined,
+  late: Late): bigint | undefined {
+  return personDue(live(claims, people).filter((c) => c.personId === p.id), rateOf(rates, p.grade, late.today), rates,
+    p.grades, floor, late);
 }

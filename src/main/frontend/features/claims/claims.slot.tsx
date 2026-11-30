@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, dueBy, figure, type Late, live, overdue, personDue, useClaimAction, useClaims } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, dueBy, figure, type Late, live, overdue, personDue, personDueOf, useClaimAction, useClaims } from './claims';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
 
@@ -209,8 +209,7 @@ function dueTotal(claims: Claim[], people: Person[], rates: Rate[] | undefined, 
   lateOn: Late): string {
   let sum = 0n;
   for (const p of people) {
-    sum += personDue(live(claims, people).filter((c) => c.personId === p.id), rateOf(rates, p.grade, today), rates, p.grades,
-      floor, lateOn) ?? 0n;
+    sum += personDueOf(p, claims, people, rates, floor, { ...lateOn, today }) ?? 0n;
   }
   return fromHundredths(sum);
 }
