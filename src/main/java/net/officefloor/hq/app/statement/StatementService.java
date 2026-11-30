@@ -12,7 +12,7 @@ import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
-import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,17 +28,17 @@ public class StatementService {
     private final ClaimRepository claims;
     private final ClaimService claimService;
     private final PersonRepository people;
-    private final RateRepository rates;
+    private final RollupService rollup;
     private final SheetService sheets;
     private final Audit audit;
 
     public StatementService(StatementRepository statements, ClaimRepository claims, ClaimService claimService,
-            PersonRepository people, RateRepository rates, SheetService sheets, Audit audit) {
+            PersonRepository people, RollupService rollup, SheetService sheets, Audit audit) {
         this.statements = statements;
         this.claims = claims;
         this.claimService = claimService;
         this.people = people;
-        this.rates = rates;
+        this.rollup = rollup;
         this.sheets = sheets;
         this.audit = audit;
     }
@@ -67,7 +67,8 @@ public class StatementService {
         String grade = person.getGrade();
         List<Claim> mine = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId);
 
-        BigDecimal dueTotal = dueTotal(sheetId, grade, today, mine);
+        RollupService.Snapshot before = rollup.capture(sheetId);
+        BigDecimal dueTotal = rollup.dueTotal(sheetId, grade, today, mine);
         int counted = 0;
         for (Claim claim : mine) {
             if (claim.getStatus().counts()) {
@@ -82,34 +83,7 @@ public class StatementService {
         Statement statement = statements.saveAndFlush(new Statement(sheetId, personId, dueTotal, counted, today, by));
         audit.change("STATEMENT", sheetId, user, "name=" + person.getName(),
                 "due-total=" + (dueTotal == null ? "n/a" : dueTotal.toPlainString()), "claims=" + counted);
+        rollup.record(sheetId, user, before);
         return statement;
-    }
-
-    /**
-     * The person's due-total as the sheet shows it: the sum of their counting claims' figures — a
-     * fixed (settled or stated) figure always, a live one only when the grade has a rate on the
-     * sheet's today. Null (n/a) when the grade has no rate today and no fixed figure counts.
-     */
-    private BigDecimal dueTotal(String sheetId, String grade, LocalDate today, List<Claim> mine) {
-        boolean rated = rates.findInForce(sheetId, grade, today).isPresent();
-        boolean any = rated;
-        BigDecimal sum = BigDecimal.ZERO.setScale(2);
-        for (Claim claim : mine) {
-            if (!claim.getStatus().counts()) {
-                continue;
-            }
-            BigDecimal fixed = claim.getSettledDue() != null ? claim.getSettledDue()
-                    : claim.isStated() ? claim.getStatedDue() : null;
-            if (fixed != null) {
-                sum = sum.add(fixed);
-                any = true;
-            } else if (rated && !claim.isStated()) {
-                BigDecimal live = claimService.liveDue(sheetId, grade, claim);
-                if (live != null) {
-                    sum = sum.add(live);
-                }
-            }
-        }
-        return any ? sum.setScale(2) : null;
     }
 }

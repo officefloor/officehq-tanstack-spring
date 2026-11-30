@@ -1,0 +1,144 @@
+package net.officefloor.hq.app.rollup;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.person.Person;
+import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.sheet.Sheet;
+import net.officefloor.hq.app.sheet.SheetNotFoundException;
+import net.officefloor.hq.app.sheet.SheetRepository;
+import org.springframework.stereotype.Service;
+
+/**
+ * The sheet's figures — each person's claimed and due-total, and the sheet's claimed-total and
+ * due-total — as the sheet shows them. A change captures them before it runs and, once its own
+ * audit lines are recorded, {@link #record records} a ROLLUP line per person whose figures moved
+ * and a TOTALS line when the sheet's totals moved.
+ */
+@Service
+public class RollupService {
+
+    /** A person's figures; a null due-total is n/a. */
+    public record Figures(String name, BigDecimal claimed, BigDecimal dueTotal) {
+    }
+
+    /** The sheet's figures at one moment: each person's, in the order they were added. */
+    public record Snapshot(Map<Long, Figures> people) {
+
+        public BigDecimal claimedTotal() {
+            return people.values().stream().map(Figures::claimed)
+                    .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+        }
+
+        /** Everyone's due-total added up, skipping anyone whose due-total is n/a. */
+        public BigDecimal dueTotal() {
+            return people.values().stream().map(Figures::dueTotal).filter(Objects::nonNull)
+                    .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+        }
+    }
+
+    private final PersonRepository people;
+    private final ClaimRepository claims;
+    private final RateRepository rates;
+    private final SheetRepository sheets;
+    private final Audit audit;
+
+    public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
+            SheetRepository sheets, Audit audit) {
+        this.people = people;
+        this.claims = claims;
+        this.rates = rates;
+        this.sheets = sheets;
+        this.audit = audit;
+    }
+
+    /** The sheet's figures now, as the current transaction sees them. */
+    public Snapshot capture(String sheetId) {
+        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday)
+                .orElseThrow(() -> new SheetNotFoundException(sheetId));
+        List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
+        Map<Long, Figures> figures = new LinkedHashMap<>();
+        for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            List<Claim> mine = all.stream().filter(c -> c.getPersonId().equals(person.getId())).toList();
+            BigDecimal claimed = mine.stream().filter(c -> c.getStatus().counts()).map(Claim::getAmount)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
+            figures.put(person.getId(), new Figures(person.getName(), claimed,
+                    dueTotal(sheetId, person.getGrade(), today, mine)));
+        }
+        return new Snapshot(figures);
+    }
+
+    /**
+     * Record what moved since `before`: a ROLLUP line per person whose claimed or due-total changed
+     * (a person new since then counts as changed), then a TOTALS line when the sheet's totals did.
+     */
+    public void record(String sheetId, String user, Snapshot before) {
+        Snapshot after = capture(sheetId);
+        for (Map.Entry<Long, Figures> entry : after.people().entrySet()) {
+            Figures now = entry.getValue();
+            Figures was = before.people().get(entry.getKey());
+            if (was != null && same(was.claimed(), now.claimed()) && same(was.dueTotal(), now.dueTotal())) {
+                continue;
+            }
+            audit.change("ROLLUP", sheetId, user, "person=" + now.name(),
+                    "claimed=" + text(now.claimed()), "due-total=" + text(now.dueTotal()));
+        }
+        if (!same(before.claimedTotal(), after.claimedTotal()) || !same(before.dueTotal(), after.dueTotal())) {
+            audit.change("TOTALS", sheetId, user, "claimed-total=" + text(after.claimedTotal()),
+                    "due-total=" + text(after.dueTotal()));
+        }
+    }
+
+    /**
+     * A person's due-total as the sheet shows it: the sum of their counting claims' figures — a
+     * fixed (settled or stated) figure always, a live one only when the grade has a rate on the
+     * sheet's today. Null (n/a) when the grade has no rate today and no fixed figure counts.
+     */
+    public BigDecimal dueTotal(String sheetId, String grade, LocalDate today, List<Claim> mine) {
+        boolean rated = rates.findInForce(sheetId, grade, today).isPresent();
+        boolean any = rated;
+        BigDecimal sum = BigDecimal.ZERO.setScale(2);
+        for (Claim claim : mine) {
+            if (!claim.getStatus().counts()) {
+                continue;
+            }
+            BigDecimal fixed = claim.getSettledDue() != null ? claim.getSettledDue()
+                    : claim.isStated() ? claim.getStatedDue() : null;
+            if (fixed != null) {
+                sum = sum.add(fixed);
+                any = true;
+            } else if (rated && !claim.isStated()) {
+                BigDecimal live = liveDue(sheetId, grade, claim);
+                if (live != null) {
+                    sum = sum.add(live);
+                }
+            }
+        }
+        return any ? sum.setScale(2) : null;
+    }
+
+    /** The claim's live figure: its amount at the grade's rate in force on its date; null (n/a) when none. */
+    public BigDecimal liveDue(String sheetId, String grade, Claim claim) {
+        return rates.findInForce(sheetId, grade, claim.getDate())
+                .map(rate -> claim.getAmount().multiply(rate.getPct()).movePointLeft(2)
+                        .setScale(2, RoundingMode.HALF_EVEN))
+                .orElse(null);
+    }
+
+    private static boolean same(BigDecimal a, BigDecimal b) {
+        return a == null ? b == null : b != null && a.compareTo(b) == 0;
+    }
+
+    private static String text(BigDecimal n) {
+        return n == null ? "n/a" : n.setScale(2).toPlainString();
+    }
+}

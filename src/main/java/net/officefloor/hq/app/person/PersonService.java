@@ -2,6 +2,7 @@ package net.officefloor.hq.app.person;
 
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetNotFoundException;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import org.springframework.stereotype.Service;
@@ -13,9 +14,11 @@ public class PersonService {
     private final PersonRepository people;
     private final SheetRepository sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
-    public PersonService(PersonRepository people, SheetRepository sheets, Audit audit) {
+    public PersonService(PersonRepository people, SheetRepository sheets, Audit audit, RollupService rollup) {
         this.people = people;
+        this.rollup = rollup;
         this.sheets = sheets;
         this.audit = audit;
     }
@@ -31,8 +34,10 @@ public class PersonService {
     public Person add(String sheetId, String user, String name, String grade) {
         requireSheet(sheetId);
         requireNameFree(sheetId, name, null);
+        RollupService.Snapshot before = rollup.capture(sheetId);
         Person person = people.saveAndFlush(new Person(sheetId, name, grade));
         audit.change("PERSON_ADDED", sheetId, user, "name=" + person.getName(), "grade=" + person.getGrade());
+        rollup.record(sheetId, user, before);
         return person;
     }
 
@@ -48,10 +53,12 @@ public class PersonService {
             throw new PersonChangedException(sheetId, id);
         }
         requireNameFree(sheetId, name, id);
+        RollupService.Snapshot before = rollup.capture(sheetId);
         person.setName(name);
         person.setGrade(grade);
         people.flush();
         audit.change("PERSON_EDITED", sheetId, user, "name=" + person.getName(), "grade=" + person.getGrade());
+        rollup.record(sheetId, user, before);
         return person;
     }
 

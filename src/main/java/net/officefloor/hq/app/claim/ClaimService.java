@@ -1,7 +1,6 @@
 package net.officefloor.hq.app.claim;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -9,7 +8,7 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
-import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,15 +18,15 @@ public class ClaimService {
 
     private final ClaimRepository claims;
     private final PersonRepository people;
-    private final RateRepository rates;
+    private final RollupService rollup;
     private final SheetService sheets;
     private final Audit audit;
 
-    public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates,
+    public ClaimService(ClaimRepository claims, PersonRepository people, RollupService rollup,
             SheetService sheets, Audit audit) {
         this.claims = claims;
         this.people = people;
-        this.rates = rates;
+        this.rollup = rollup;
         this.sheets = sheets;
         this.audit = audit;
     }
@@ -46,8 +45,10 @@ public class ClaimService {
         LocalDate today = sheets.today(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
+        RollupService.Snapshot before = rollup.capture(sheetId);
         Claim claim = claims.saveAndFlush(new Claim(sheetId, personId, amount, date == null ? today : date, note));
         auditClaim("CLAIM_ADDED", user, person, claim);
+        rollup.record(sheetId, user, before);
         return claim;
     }
 
@@ -58,11 +59,13 @@ public class ClaimService {
         LocalDate today = sheets.today(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        RollupService.Snapshot before = rollup.capture(sheetId);
         claim.update(amount, date == null ? today : date, note);
         claims.flush();
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         auditClaim("CLAIM_EDITED", user, person, claim);
+        rollup.record(sheetId, user, before);
         return claim;
     }
 
@@ -71,6 +74,7 @@ public class ClaimService {
     public Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        RollupService.Snapshot before = rollup.capture(sheetId);
         claim.changeStatus(next);
         String by = user.trim();
         if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
@@ -104,6 +108,7 @@ public class ClaimService {
         } else {
             auditClaim(event, user, person, claim, number);
         }
+        rollup.record(sheetId, user, before);
         return claim;
     }
 
@@ -127,9 +132,7 @@ public class ClaimService {
 
     /** The claim's live figure: its amount at the grade's rate in force on its date; null (n/a) when none. */
     public BigDecimal liveDue(String sheetId, String grade, Claim claim) {
-        return rates.findInForce(sheetId, grade, claim.getDate())
-                .map(rate -> due(claim.getAmount(), rate.getPct()))
-                .orElse(null);
+        return rollup.liveDue(sheetId, grade, claim);
     }
 
     /** The figure the claim shows: fixed when settled, bound when stated, else live; null for n/a. */
@@ -143,8 +146,4 @@ public class ClaimService {
         return liveDue(sheetId, grade, claim);
     }
 
-    /** An amount times a percent rate, divided by 100, rounded half to even to two decimals. */
-    private static BigDecimal due(BigDecimal amount, BigDecimal pct) {
-        return amount.multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
-    }
 }
