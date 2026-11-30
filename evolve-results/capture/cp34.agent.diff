@@ -1,0 +1,235 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index a16e1ba8..d33f7ca4 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -6,7 +6,8 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
+ import { useSettings } from '../access/access';
+ import { HttpError } from '../../api/http';
+ import { useCurrentUser, useSheetToday } from '../session/session';
+-import { type Claim, type ClaimAction, claimed, counts, dueBy, figure, type Late, live, overdue, personDue, personDueOf, useClaimAction, useClaims } from './claims';
++import { type Claim, type ClaimAction, claimed, counts, dueBy, figure, type Late, live, overdue, personDue, personDueOf, useBulkOpen, useClaimAction, useClaims } from './claims';
++import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
+ import { periodOf, usePeriods } from '../periods/periods';
+ import { ClaimForm } from './ClaimForm';
+ 
+@@ -43,6 +44,7 @@ function ClaimRow({
+   const [user] = useCurrentUser();
+   // an Edit of a claim that is no longer a DRAFT is refused on the row: only a draft can be edited
+   const [editRefused, setEditRefused] = useState(false);
++  const selected = useSelectedClaims(sheet).has(c.id);
+   const act = (a: ClaimAction) => {
+     setEditRefused(false);
+     action.reset();
+@@ -50,6 +52,15 @@ function ClaimRow({
+   };
+   return (
+     <tr data-testid={`claim-row-${c.id}`}>
++      <td>
++        <input
++          type="checkbox"
++          data-testid="claim-select"
++          aria-label="Select claim"
++          checked={selected}
++          onChange={(e) => selectClaim(sheet, c.id, e.target.checked)}
++        />
++      </td>
+       <td data-testid="claim-amount">{c.amount}</td>
+       <td data-testid="claim-date">{c.date}</td>
+       <td data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</td>
+@@ -258,7 +269,36 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
+   );
+ }
+ 
++/** Open the selected claims together: how many were opened and how many were refused. */
++function BulkOpen({ sheet }: { sheet: string }) {
++  const selected = useSelectedClaims(sheet);
++  const open = useBulkOpen(sheet);
++  return (
++    <section data-testid="bulk-claims">
++      <button
++        type="button"
++        data-testid="bulk-open"
++        disabled={open.isPending}
++        onClick={() => {
++          open.reset();
++          open.mutate([...selected], { onSuccess: () => clearSelectedClaims(sheet) });
++        }}
++      >
++        Open selected ({selected.size})
++      </button>{' '}
++      {open.isSuccess && (
++        <>
++          Opened <span data-testid="bulk-opened">{open.data.opened}</span>{' '}
++          Refused <span data-testid="bulk-refused">{open.data.refused}</span>
++        </>
++      )}
++      {open.isError && <p data-testid="bulk-open-error">Could not open the selected claims.</p>}
++    </section>
++  );
++}
++
+ export const contributions = [
+   PersonRow.fill({ order: 10, Component: PersonClaims }),
+   SheetBody.fill({ order: 20, Component: ClaimedTotal }),
++  SheetBody.fill({ order: 25, Component: BulkOpen }),
+ ];
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 2df7929c..456296a4 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -184,3 +184,16 @@ export function personDueOf(p: Person, claims: Claim[], people: Person[], rates:
+   return personDue(live(claims, people).filter((c) => c.personId === p.id), rateOf(rates, p.grade, late.today), rates,
+     p.grades, floor, late);
+ }
++
++/** How many of the selected claims a bulk open opened and how many it refused. */
++export type BulkOpenResult = { opened: number; refused: number };
++
++/** Open the selected claims together: the server opens each that can be, in list order. */
++export function useBulkOpen(sheet: string) {
++  const [user] = useCurrentUser();
++  const client = useQueryClient();
++  return useSubmitMutation({
++    mutationFn: (ids: number[]) => postJson<BulkOpenResult>(`${sheetPath(sheet)}/claims/bulk-open`, { user, ids }),
++    onSettled: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
++  });
++}
+diff --git a/src/main/frontend/features/claims/selection.ts b/src/main/frontend/features/claims/selection.ts
+new file mode 100644
+index 00000000..72a45881
+--- /dev/null
++++ b/src/main/frontend/features/claims/selection.ts
+@@ -0,0 +1,36 @@
++import { useSyncExternalStore } from 'react';
++
++// The claims ticked for a bulk action, per sheet. Kept in the page (not the store or the URL): a
++// selection is the signed-in user's own, and it is dropped once a bulk action has run.
++const selected = new Map<string, ReadonlySet<number>>();
++const listeners = new Set<() => void>();
++const NONE: ReadonlySet<number> = new Set();
++
++function emit() {
++  listeners.forEach((l) => l());
++}
++
++function subscribe(l: () => void) {
++  listeners.add(l);
++  return () => listeners.delete(l);
++}
++
++/** The ids of the sheet's selected claims. */
++export function useSelectedClaims(sheet: string): ReadonlySet<number> {
++  return useSyncExternalStore(subscribe, () => selected.get(sheet) ?? NONE);
++}
++
++/** Tick or untick a claim. */
++export function selectClaim(sheet: string, id: number, on: boolean): void {
++  const next = new Set(selected.get(sheet) ?? NONE);
++  if (on) next.add(id);
++  else next.delete(id);
++  selected.set(sheet, next);
++  emit();
++}
++
++/** Untick every claim of the sheet. */
++export function clearSelectedClaims(sheet: string): void {
++  selected.delete(sheet);
++  emit();
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java
+new file mode 100644
+index 00000000..18d9c904
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java
+@@ -0,0 +1,63 @@
++package net.officefloor.hq.app.claim;
++
++import java.util.ArrayList;
++import java.util.Collection;
++import java.util.Comparator;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonRepository;
++import org.springframework.stereotype.Service;
++
++/**
++ * Actions on many selected claims at once. Each claim is changed in its own transaction (through
++ * {@link ClaimService}), so one that is refused writes nothing and leaves the others to go through.
++ */
++@Service
++public class ClaimBulkService {
++
++    /** How many of the selected claims were opened and how many were refused. */
++    public record BulkResult(int opened, int refused) {
++    }
++
++    private final ClaimService claims;
++    private final PersonRepository people;
++
++    public ClaimBulkService(ClaimService claims, PersonRepository people) {
++        this.claims = claims;
++        this.people = people;
++    }
++
++    /**
++     * Open the selected claims in list order (the people in their list order, newest claim first
++     * within a person), each numbered as it opens; a claim that cannot be opened is left as it is
++     * and counted as refused, as is a selected id that is not one of the sheet's claims.
++     */
++    public BulkResult open(String sheetId, String user, Collection<Long> ids) {
++        Set<Long> selected = Set.copyOf(ids);
++        Map<Long, Integer> personOrder = new HashMap<>();
++        List<Person> listed = people.findBySheetIdOrderByIdAsc(sheetId);
++        for (int i = 0; i < listed.size(); i++) {
++            personOrder.put(listed.get(i).getId(), i);
++        }
++        List<Claim> ordered = new ArrayList<>(claims.list(sheetId).stream()
++                .filter(c -> selected.contains(c.getId())).toList());
++        ordered.sort(Comparator
++                .comparing((Claim c) -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE))
++                .thenComparing(Claim::getId, Comparator.reverseOrder()));
++        int opened = 0;
++        int refused = selected.size() - ordered.size();
++        for (Claim claim : ordered) {
++            try {
++                claims.changeStatus(sheetId, user, claim.getId(), ClaimStatus.OPEN);
++                opened++;
++            } catch (RuntimeException e) {
++                // refused (not a draft, dated in a closed period, ...): its transaction wrote nothing
++                refused++;
++            }
++        }
++        return new BulkResult(opened, refused);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 2ee23a3e..88768f6d 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -91,10 +91,22 @@ public class ClaimController {
+         }
+     }
+ 
++    /** A bulk action on the selected claims, made by the signed-in user. */
++    public record BulkRequest(@NotBlank @Size(max = 200) String user, @NotNull List<@NotNull Long> ids) {
++    }
++
+     private final ClaimService service;
++    private final ClaimBulkService bulk;
+ 
+-    public ClaimController(ClaimService service) {
++    public ClaimController(ClaimService service, ClaimBulkService bulk) {
+         this.service = service;
++        this.bulk = bulk;
++    }
++
++    /** Open the selected claims in list order; reports how many were opened and how many refused. */
++    @PostMapping("/claims/bulk-open")
++    public ClaimBulkService.BulkResult bulkOpen(@PathVariable String sheetId, @Valid @RequestBody BulkRequest request) {
++        return bulk.open(sheetId.trim(), request.user(), request.ids());
+     }
+ 
+     /** The sheet's claims, newest first. */
