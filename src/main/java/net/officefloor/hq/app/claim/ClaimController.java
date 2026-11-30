@@ -85,7 +85,7 @@ public class ClaimController {
             boolean lateEntry, String reminded, Integer grace, String ref,
             List<String> tags, String voidReason, List<String> comments, String editedBy, Integer batch,
             List<String> lines, String rounding, Long addedMark, String reviewDay, boolean waived,
-            int proofsReceipt, int proofsPhoto) {
+            int proofsReceipt, int proofsPhoto, boolean held) {
 
         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
         public record LateStep(String from, String pct) {
@@ -142,7 +142,7 @@ public class ClaimController {
                             : dated.rounding(claim.getSheetId(), RollupService.roundingDate(claim, others)),
                     claim.getAddedMark(),
                     claim.getReviewDay() == null ? null : claim.getReviewDay().toString(), claim.isWaived(),
-                    claim.getProofs(ProofKind.RECEIPT), claim.getProofs(ProofKind.PHOTO));
+                    claim.getProofs(ProofKind.RECEIPT), claim.getProofs(ProofKind.PHOTO), claim.isHeld());
         }
     }
 
@@ -386,6 +386,13 @@ public class ClaimController {
     public ClaimView waive(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody StatusRequest request) {
         return view(service.waive(sheetId.trim(), request.user(), id));
+    }
+
+    /** Hold an OPEN or PENDING claim, or release it when held; refused for any other status. */
+    @PostMapping("/claims/{id}/hold")
+    public ClaimView hold(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody StatusRequest request) {
+        return view(service.toggleHold(sheetId.trim(), request.user(), id));
     }
 
     /** Raise a claim's proofs count by one; refused for a SETTLED or VOID claim or one in a closed period. */

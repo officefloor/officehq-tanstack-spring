@@ -896,6 +896,27 @@ public class ClaimService {
         return claim;
     }
 
+    /** Hold an OPEN or PENDING claim, or release it when held (CLAIM_HELD or CLAIM_RELEASED naming the
+     *  claim): while held and bound by no statement, it counts in no live total. Refused for any other status. */
+    @Transactional
+    public Claim toggleHold(String sheetId, String user, Long id) {
+        viewers.requireEditor(sheetId, user);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        if (claim.getStatus() != ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.PENDING) {
+            throw new InvalidClaimHoldException("Only an OPEN or PENDING claim can be held or released; claim "
+                    + id + " is " + claim.getStatus());
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        RollupService.Snapshot before = rollup.capture(sheetId);
+        claim.toggleHeld();
+        claims.flush();
+        auditClaim(claim.isHeld() ? "CLAIM_HELD" : "CLAIM_RELEASED", user, person, claim, claim.getNumber());
+        rollup.record(sheetId, user, before);
+        return claim;
+    }
+
     /** Comment a claim: the comment is kept with the user and the sheet's today, and COMMENT_ADDED is
      *  written. Refused (writing nothing) for an empty comment, a viewer or an archived sheet. */
     @Transactional

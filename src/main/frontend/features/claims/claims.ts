@@ -81,6 +81,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   reviewDay?: string | null;
   /** Whether a steward has waived the claim's late charge: it bears none from then on. */
   waived?: boolean;
+  /** Whether the claim is held: while OPEN or PENDING and not bound by a statement, it counts in no live total. */
+  held?: boolean;
   /** The grace days in force on the claim's date for its person's grade in force on that date; null or absent when
    *  none. The claim is overdue only once its due-by plus these days is before the sheet's today. */
   grace?: number | null;
@@ -307,6 +309,16 @@ export function useWaiveClaim(sheet: string, id: number) {
   });
 }
 
+/** Hold an OPEN or PENDING claim, or release it when held; the server refuses any other status. */
+export function useHoldClaim(sheet: string, id: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: () => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/hold`, { user }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+}
+
 /** The kinds a proof may be. */
 export const PROOF_KINDS = ['receipt', 'photo'] as const;
 export type ProofKind = (typeof PROOF_KINDS)[number];
@@ -378,7 +390,7 @@ export function bound(claim: Claim): boolean {
 export type LivePerson = { id: number; holds: HoldSpan[]; retiredFrom?: string | null };
 
 /** The claims that may count in a live total (a person's, the sheet's or a period's): all but the deferred
- *  claims and the OPEN and PENDING claims, not bound by a statement, dated within a hold of their person or
+ *  claims and the OPEN and PENDING claims, not bound by a statement, that are held or dated within a hold of their person or
  *  of a person whose retirement date the sheet's `today` (YYYY-MM-DD) has reached. Whether each counts at all is
  *  still up to `counts`. */
 export function live(claims: Claim[], people: LivePerson[] | undefined, today: string): Claim[] {
@@ -386,6 +398,7 @@ export function live(claims: Claim[], people: LivePerson[] | undefined, today: s
   return claims.filter((c) => {
     if (c.deferred) return false;
     if (!outstanding(c) || bound(c)) return true;
+    if (c.held) return false;
     const p = byId.get(c.personId);
     if (heldOn(p?.holds, c.date)) return false;
     return !(p?.retiredFrom && today && p.retiredFrom <= today);

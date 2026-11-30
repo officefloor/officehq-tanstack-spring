@@ -238,14 +238,20 @@ public class RollupService {
     /**
      * Whether the claim may count in a live total (the person's, the sheet's or a period's) on
      * `today`: it is not deferred on `today` (a deferred claim counts in no total), and it is not an
-     * OPEN or PENDING one, bound by no statement, dated within one of its person's holds or of a
-     * person whose retirement date `today` has reached.
+     * OPEN or PENDING one, bound by no statement, that is held, dated within one of its person's holds
+     * or of a person whose retirement date `today` has reached.
      */
     public static boolean countsLive(Person person, Claim claim, LocalDate today) {
         if (claim.isDeferredOn(today)) {
             return false;
         }
-        if (person == null || !claim.getStatus().isOutstanding() || claim.isBound()) {
+        if (!claim.getStatus().isOutstanding() || claim.isBound()) {
+            return true;
+        }
+        if (claim.isHeld()) {
+            return false;
+        }
+        if (person == null) {
             return true;
         }
         return !person.isHeldOn(claim.getDate()) && !person.isRetiredOn(today);

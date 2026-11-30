@@ -115,6 +115,10 @@ public class Claim {
     @Column(nullable = false)
     private boolean waived;
 
+    /** Whether the claim is held: while OPEN or PENDING and bound by no statement, it counts in no live total. */
+    @Column(nullable = false)
+    private boolean held;
+
     /** How many proofs the claim has: raised by one at a time. */
     @Column(nullable = false)
     private int proofs;
@@ -398,6 +402,16 @@ public class Claim {
         return waived;
     }
 
+    /** Whether the claim is held. */
+    public boolean isHeld() {
+        return held;
+    }
+
+    /** Hold the claim, or release it when held. */
+    public void toggleHeld() {
+        this.held = !held;
+    }
+
     /** Waive the claim's late charge: it bears none from now on. */
     public void waive() {
         this.waived = true;
@@ -541,6 +555,7 @@ public class Claim {
         c.reminded = reminded;
         c.escalated = escalated;
         c.waived = waived;
+        c.held = held;
         c.proofs = proofs;
         c.proofsReceipt = proofsReceipt;
         c.proofsPhoto = proofsPhoto;
