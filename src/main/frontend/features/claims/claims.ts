@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, postJson, putJson } from '../../api/http';
 import { type SheetView, useCurrentUser } from '../session/session';
@@ -685,4 +685,15 @@ export function settledOpenTotals(claims: Claim[], people: Person[], rates: Rate
     open += f.open;
   }
   return { settled, open };
+}
+
+/**
+ * Read the claim's timeline from the audit file, newest first, exactly as the file holds the lines: those
+ * carrying its number, or, for a claim with no number, those naming its person, amount and date together.
+ * Run on demand, so every press re-reads the file.
+ */
+export function useClaimTimeline(sheet: string, id: number) {
+  return useMutation({
+    mutationFn: () => getJson<string[]>(`${sheetPath(sheet)}/claims/${id}/timeline`),
+  });
 }

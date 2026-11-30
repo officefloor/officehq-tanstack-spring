@@ -1013,6 +1013,37 @@ public class ClaimService {
         }
     }
 
+    /**
+     * The claim's timeline: the sheet's audit lines about it, newest first, exactly as the file holds
+     * them. A numbered claim's lines are those carrying number=&lt;its number&gt;; an unnumbered claim's
+     * are those naming its person, amount and date together (and carrying no number).
+     */
+    @Transactional(readOnly = true)
+    public List<String> timeline(String sheetId, Long id) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        List<String> lines = new ArrayList<>(audit.linesOf(sheetId));
+        java.util.Collections.reverse(lines);
+        String number = claim.getNumber();
+        if (number != null && !number.isBlank()) {
+            String field = "number=" + number;
+            return lines.stream().filter(l -> hasField(l, field)).toList();
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        String together = " person=" + person.getName()
+                + " amount=" + claim.getAmount().setScale(2).toPlainString()
+                + " date=" + claim.getDate();
+        return lines.stream()
+                .filter(l -> (l + " ").contains(together + " ") && !l.contains(" number="))
+                .toList();
+    }
+
+    /** Whether the line carries exactly this key=value field. */
+    private static boolean hasField(String line, String field) {
+        return (line + " ").contains(" " + field + " ");
+    }
+
     private void auditClaim(String event, String user, Person person, Claim claim) {
         auditClaim(event, user, person, claim, claim.getNumber());
     }

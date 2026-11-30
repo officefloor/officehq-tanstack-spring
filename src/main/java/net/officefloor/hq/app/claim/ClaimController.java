@@ -235,6 +235,12 @@ public class ClaimController {
                         lines.getOrDefault(c.getId(), List.of()))).toList();
     }
 
+    /** The claim's timeline: its audit lines, newest first, as the file holds them. */
+    @GetMapping("/claims/{id}/timeline")
+    public List<String> timeline(@PathVariable String sheetId, @PathVariable Long id) {
+        return service.timeline(sheetId.trim(), id);
+    }
+
     @PostMapping("/people/{personId}/claims")
     @ResponseStatus(HttpStatus.CREATED)
     public ClaimView add(@PathVariable String sheetId, @PathVariable Long personId,

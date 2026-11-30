@@ -7,7 +7,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, useInlineAmount, AMOUNT, SIGNED_AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -75,6 +75,7 @@ function ClaimRow({
   const [badDeferDate, setBadDeferDate] = useState(false);
   const proof = useAddProof(sheet, c.id);
   const remind = useRemindClaim(sheet, c.id);
+  const timeline = useClaimTimeline(sheet, c.id);
   const comment = useCommentClaim(sheet, c.id);
   const [commentText, setCommentText] = useState('');
   // an empty comment is refused on the row
@@ -269,6 +270,17 @@ function ClaimRow({
         <ol data-testid="claim-log">
           {(c.log ?? []).map((line, i) => (
             <li key={i} data-testid="claim-log-line"><Fig>{line}</Fig></li>
+          ))}
+        </ol>
+      </td>
+      <td>
+        <button type="button" data-testid="claim-timeline" disabled={timeline.isPending}
+          onClick={() => { timeline.reset(); timeline.mutate(); }}>
+          Timeline
+        </button>
+        <ol data-testid="claim-timeline-lines">
+          {(timeline.data ?? []).map((line, i) => (
+            <li key={i} data-testid="claim-timeline-line">{line}</li>
           ))}
         </ol>
       </td>
