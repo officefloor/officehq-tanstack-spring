@@ -42,16 +42,27 @@ public class RollupService {
                     .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
         }
 
-        /** Everyone's due-total added up, skipping anyone whose due-total is n/a. */
+        /** Everyone's due-total added up, skipping anyone whose due-total is n/a, trimmed (see
+         *  {@link #trimmedSum}). */
         public BigDecimal dueTotal() {
-            return people.values().stream().map(Figures::dueTotal).filter(Objects::nonNull)
-                    .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+            return trimmedSum(people.values().stream().map(Figures::dueTotal).filter(Objects::nonNull).toList());
         }
 
-        /** Everyone's overdue-total added up. */
+        /** Everyone's overdue-total added up, trimmed (see {@link #trimmedSum}). */
         public BigDecimal overdueTotal() {
-            return people.values().stream().map(Figures::overdueTotal)
-                    .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+            return trimmedSum(people.values().stream().map(Figures::overdueTotal).toList());
+        }
+
+        /** Figures added up, leaving out the single highest and the single lowest when there are
+         *  three or more. */
+        static BigDecimal trimmedSum(List<BigDecimal> figures) {
+            BigDecimal sum = figures.stream().reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+            if (figures.size() < 3) {
+                return sum;
+            }
+            BigDecimal lo = figures.stream().min(BigDecimal::compareTo).orElseThrow();
+            BigDecimal hi = figures.stream().max(BigDecimal::compareTo).orElseThrow();
+            return sum.subtract(lo).subtract(hi).setScale(2);
         }
     }
 

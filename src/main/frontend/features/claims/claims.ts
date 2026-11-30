@@ -361,24 +361,40 @@ export function overdueFigures(mine: Claim[], lateOn: Late, pct: string | undefi
 /** The sheet's due-total: each person's due-total added up, skipping anyone whose due-total is n/a. */
 export function dueTotal(claims: Claim[], people: Person[], rates: Rate[] | undefined, today: string, floor: string,
   lateOn: Late): string {
-  let sum = 0n;
+  const figures: bigint[] = [];
   for (const p of people) {
-    sum += personDueOf(p, claims, people, rates, floor, { ...lateOn, today }) ?? 0n;
+    const due = personDueOf(p, claims, people, rates, floor, { ...lateOn, today });
+    if (due !== undefined) figures.push(due);
   }
-  return fromHundredths(sum);
+  return fromHundredths(trimmedSum(figures));
+}
+
+/** People's figures added up, leaving out the single highest and the single lowest when there are
+ *  three or more of them (the sheet's due-total and overdue-total are trimmed this way). */
+export function trimmedSum(figures: bigint[]): bigint {
+  let sum = 0n;
+  for (const f of figures) sum += f;
+  if (figures.length < 3) return sum;
+  let lo = figures[0];
+  let hi = figures[0];
+  for (const f of figures) {
+    if (f < lo) lo = f;
+    if (f > hi) hi = f;
+  }
+  return sum - lo - hi;
 }
 
 /** The sheet's overdue figures: each person's overdue count and overdue-total added up. */
 export function overdueTotals(claims: Claim[], people: Person[], rates: Rate[] | undefined, today: string, floor: string,
   lateOn: Late): { count: number; total: bigint } {
   let count = 0;
-  let total = 0n;
+  const totals: bigint[] = [];
   const counted = live(claims, people);
   for (const p of people) {
     const late = overdueFigures(counted.filter((c) => c.personId === p.id), lateOn, rateOf(rates, p.grade, today),
       rates, p.grades, floor);
     count += late.count;
-    total += late.total;
+    totals.push(late.total);
   }
-  return { count, total };
+  return { count, total: trimmedSum(totals) };
 }
