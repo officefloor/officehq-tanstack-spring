@@ -8,7 +8,10 @@ import { useCurrentUser } from '../session/session';
 export type PoolMember = { personId: number | null; memberPool: string | null; name: string; share: string; retired: boolean;
   /** Their cut of the pool's pot (two decimals): the sheet's pot for a pool that is a member of none,
    *  else its cut in the pool above; '' when the pool is unbalanced or has no pot. */
-  cut: string };
+  cut: string;
+  /** The membership's from- and to-date (inclusive), null when not set; outside them the member is
+   *  left out of the total, the balance and the cuts. */
+  from: string | null; to: string | null };
 
 /** A pool: its name, its members in the order they joined, the total of its counted shares (two
  *  decimals) and whether that total is exactly 100.00. */
@@ -43,13 +46,13 @@ export function useAddPool(sheet: string) {
   });
 }
 
-/** Add a member to the pool with a share: a person (personId) or another pool (memberPool). A person
- *  already in it, a bad share, or a pool that cannot nest there is refused. */
+/** Add a member to the pool with a share: a person (personId) or another pool (memberPool), with an
+ *  optional from- and to-date (a to-date before the from-date is refused). A person already in it, a bad share, or a pool that cannot nest there is refused. */
 export function useAddPoolMember(sheet: string, pool: string) {
   const [user] = useCurrentUser();
   const client = useQueryClient();
   return useSubmitMutation({
-    mutationFn: (m: { personId?: number; memberPool?: string; share: string }) =>
+    mutationFn: (m: { personId?: number; memberPool?: string; share: string; from?: string; to?: string }) =>
       postJson<void>(`${poolsPath(sheet)}/members`, { user, pool, ...m }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['pools', sheet] }),
   });

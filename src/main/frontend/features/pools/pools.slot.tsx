@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { usePeople } from '../people/people';
+import { DATE } from '../claims/claims';
 import { type Pool, useAddPool, useAddPoolMember, usePools, validShare } from './pools';
 
 /** One pool: its total share, whether it is balanced, its members and the entry to add one. */
@@ -10,6 +11,8 @@ function PoolRow({ sheet, pool, pools }: { sheet: string; pool: Pool; pools: Poo
   /** The chosen member: 'person:<id>' or 'pool:<name>'. */
   const [member, setMember] = useState('');
   const [share, setShare] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [invalid, setInvalid] = useState(false);
   const changed = () => {
     setInvalid(false);
@@ -27,7 +30,8 @@ function PoolRow({ sheet, pool, pools }: { sheet: string; pool: Pool; pools: Poo
             data-testid={`pool-member-${pool.name}-${m.memberPool !== null ? `pool-${m.memberPool}` : m.personId}`}
           >
             <span data-testid="pool-member-name">{m.memberPool !== null ? `pool:${m.name}` : m.name}</span>{' '}
-            <span data-testid="pool-share">{m.share}</span>%{m.retired ? ' (retired: counts 0.00)' : ''}, cut{' '}
+            <span data-testid="pool-share">{m.share}</span>%{m.retired ? ' (retired: counts 0.00)' : ''}
+            {m.from || m.to ? ` (from ${m.from ?? 'the start'} to ${m.to ?? 'open'})` : ''}, cut{' '}
             <span data-testid="pool-cut">{m.cut}</span>
           </li>
         ))}
@@ -37,7 +41,9 @@ function PoolRow({ sheet, pool, pools }: { sheet: string; pool: Pool; pools: Poo
           e.preventDefault();
           changed();
           const s = share.trim();
-          if (member === '' || !validShare(s)) {
+          const f = from.trim();
+          const t = to.trim();
+          if (member === '' || !validShare(s) || !DATE.test(f) || !DATE.test(t) || (f !== '' && t !== '' && t < f)) {
             setInvalid(true);
             return;
           }
@@ -45,11 +51,13 @@ function PoolRow({ sheet, pool, pools }: { sheet: string; pool: Pool; pools: Poo
             ? { memberPool: member.slice('pool:'.length) }
             : { personId: Number(member.slice('person:'.length)) };
           add.mutate(
-            { ...chosen, share: s },
+            { ...chosen, share: s, from: f, to: t },
             {
               onSuccess: () => {
                 setMember('');
                 setShare('');
+                setFrom('');
+                setTo('');
               },
             },
           );
@@ -85,13 +93,33 @@ function PoolRow({ sheet, pool, pools }: { sheet: string; pool: Pool; pools: Poo
             changed();
           }}
         />{' '}
+        <input
+          data-testid="pool-member-from"
+          placeholder="From YYYY-MM-DD (optional)"
+          size={12}
+          value={from}
+          onChange={(e) => {
+            setFrom(e.target.value);
+            changed();
+          }}
+        />{' '}
+        <input
+          data-testid="pool-member-to"
+          placeholder="To YYYY-MM-DD (optional)"
+          size={12}
+          value={to}
+          onChange={(e) => {
+            setTo(e.target.value);
+            changed();
+          }}
+        />{' '}
         <button type="submit" data-testid="pool-member-add" disabled={add.isPending}>
           Add member
         </button>
         {(invalid || add.isError) && (
           <p data-testid="pool-error">
             {invalid
-              ? 'A member needs a person or pool and a share of more than 0.00 and at most 100.00, with up to two decimals.'
+              ? 'A member needs a person or pool and a share of more than 0.00 and at most 100.00, with up to two decimals; dates are YYYY-MM-DD, the to-date not before the from-date.'
               : 'Could not add the member: are they already in the pool, or is that pool already in a pool, part of this one, or too deep a chain?'}
           </p>
         )}

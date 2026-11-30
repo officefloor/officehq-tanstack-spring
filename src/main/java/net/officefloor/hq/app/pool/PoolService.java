@@ -37,18 +37,19 @@ public class PoolService {
     /** A member as listed: the person (or, for a pool that is a member, null and the pool's name in
      *  memberPool), their share, whether they are retired (so count 0.00), and their cut ('' when
      *  none). held: a hold of the person is in force on the sheet's today, so they get no cut and their
-     *  share is spread over the members with a cut. */
+     *  share is spread over the members with a cut. dated: the membership's dates include the sheet's
+     *  today; a member outside them is left out entirely (no total, no balance, no cut). */
     public record Member(Long personId, String memberPool, String name, BigDecimal share, boolean retired,
-            BigDecimal cut, boolean held) {
+            BigDecimal cut, boolean held, boolean dated, LocalDate from, LocalDate to) {
 
         public Member(Long personId, String memberPool, String name, BigDecimal share, boolean retired,
                 BigDecimal cut) {
-            this(personId, memberPool, name, share, retired, cut, false);
+            this(personId, memberPool, name, share, retired, cut, false, true, null, null);
         }
 
-        /** Whether the member gets a cut: not retired and not held. */
+        /** Whether the member gets a cut: in the pool on the sheet's today, not retired and not held. */
         boolean hasCut() {
-            return !retired && !held;
+            return dated && !retired && !held;
         }
     }
 
@@ -101,17 +102,22 @@ public class PoolService {
                         continue;
                     }
                     parentOf.put(inner.getId(), pool.getId());
-                    listed.add(new Member(null, inner.getName(), inner.getName(), m.getShare(), false, null));
-                    total = total.add(m.getShare());
+                    boolean dated = m.isMemberOn(today);
+                    listed.add(new Member(null, inner.getName(), inner.getName(), m.getShare(), false, null,
+                            false, dated, m.getFromDate(), m.getToDate()));
+                    if (dated) {
+                        total = total.add(m.getShare());
+                    }
                     continue;
                 }
                 Person person = byId.get(m.getPersonId());
                 if (person == null) {
                     continue;
                 }
+                boolean dated = m.isMemberOn(today);
                 listed.add(new Member(person.getId(), null, person.getName(), m.getShare(), person.isRetired(),
-                        null, person.isHeldOn(today)));
-                if (!person.isRetired()) {
+                        null, person.isHeldOn(today), dated, m.getFromDate(), m.getToDate()));
+                if (dated && !person.isRetired()) {
                     total = total.add(m.getShare());
                 }
             }
@@ -188,7 +194,8 @@ public class PoolService {
         List<Member> out = new ArrayList<>();
         for (int i = 0; i < listed.size(); i++) {
             Member m = listed.get(i);
-            out.add(new Member(m.personId(), m.memberPool(), m.name(), m.share(), m.retired(), cuts[i], m.held()));
+            out.add(new Member(m.personId(), m.memberPool(), m.name(), m.share(), m.retired(),
+                    m.dated() ? cuts[i] : null, m.held(), m.dated(), m.from(), m.to()));
         }
         return out;
     }
@@ -222,7 +229,7 @@ public class PoolService {
      *  deep. */
     @Transactional
     public PoolMember addMember(String sheetId, String user, String poolName, Long personId, String memberPool,
-            String share) {
+            String share, String from, String to) {
         viewers.requireEditor(sheetId, user);
         sheets.today(sheetId);
         String n = poolName == null ? "" : poolName.trim();
@@ -249,6 +256,11 @@ public class PoolService {
         if (s.signum() <= 0 || s.compareTo(HUNDRED) > 0) {
             throw new InvalidPoolException("A share must be more than 0.00 and at most 100.00: " + s);
         }
+        LocalDate fromDate = date(from, "from");
+        LocalDate toDate = date(to, "to");
+        if (fromDate != null && toDate != null && toDate.isBefore(fromDate)) {
+            throw new InvalidPoolException("A membership's to-date cannot be before its from-date");
+        }
         String memberName = person != null ? person.getName() : inner.getName();
         if (person != null && members.existsByPoolIdAndPersonId(pool.getId(), personId)) {
             throw new InvalidPoolException(memberName + " is already in " + n);
@@ -256,16 +268,39 @@ public class PoolService {
         if (inner != null) {
             checkNesting(sheetId, pool, inner);
         }
-        PoolMember member;
+        PoolMember member = person != null ? new PoolMember(sheetId, pool.getId(), personId, s)
+                : PoolMember.ofPool(sheetId, pool.getId(), inner.getId(), s);
+        member.setDates(fromDate, toDate);
         try {
-            member = members.saveAndFlush(person != null ? new PoolMember(sheetId, pool.getId(), personId, s)
-                    : PoolMember.ofPool(sheetId, pool.getId(), inner.getId(), s));
+            member = members.saveAndFlush(member);
         } catch (DataIntegrityViolationException raced) {
             throw new InvalidPoolException(memberName + " is already in a pool");
         }
-        audit.change("POOL_MEMBER_ADDED", sheetId, user,
-                "pool=" + n, "name=" + memberName, "share=" + s.toPlainString());
+        List<String> fields = new ArrayList<>(List.of("pool=" + n, "name=" + memberName, "share=" + s.toPlainString()));
+        if (fromDate != null) {
+            fields.add("from=" + fromDate);
+        }
+        if (toDate != null) {
+            fields.add("to=" + toDate);
+        }
+        audit.change("POOL_MEMBER_ADDED", sheetId, user, fields.toArray(String[]::new));
         return member;
+    }
+
+    /** An optional YYYY-MM-DD date: null when blank; anything else is refused. */
+    private static LocalDate date(String value, String which) {
+        String v = value == null ? "" : value.trim();
+        if (v.isEmpty()) {
+            return null;
+        }
+        if (!v.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            throw new InvalidPoolException("Not a " + which + "-date YYYY-MM-DD: " + v);
+        }
+        try {
+            return LocalDate.parse(v);
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new InvalidPoolException("Not a " + which + "-date YYYY-MM-DD: " + v);
+        }
     }
 
     /** Refuse putting inner into outer when inner is outer, is already a member of a pool, contains
