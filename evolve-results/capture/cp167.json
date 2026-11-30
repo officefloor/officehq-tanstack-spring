@@ -1,0 +1,64 @@
+{
+  "checkpoint": 167,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp167_crew-lead-total",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The header shows the signed-in user's crew total when a person with the user's name leads a\ncrew: the due-totals of the crews they lead, added up; nothing otherwise.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe header shows the signed-in user's crew total when a person with the user's name leads a\ncrew: the due-totals of the crews they lead, added up; nothing otherwise.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "e598c10e1aaa26b860ac9cc6ba80c86eb10bec58",
+  "reset_sha": "",
+  "preagent_sha": "52a1912a592aec46cfb0ef8bcae66abee95bf25a",
+  "prev_sha": "52a1912a592aec46cfb0ef8bcae66abee95bf25a",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.3248768,
+    "input_tokens": 22,
+    "output_tokens": 2887,
+    "cache_read_tokens": 297764,
+    "cache_creation_tokens": 25937,
+    "num_turns": 11,
+    "duration_ms": 239306,
+    "duration_api_ms": 30974,
+    "model": "claude-opus-5-5",
+    "session_id": "434d5f6a-c8c5-4e6d-af11-9de153371f06",
+    "stop_reason": "success",
+    "result_text": "The header now shows the signed-in user's crew total, and all 4 acceptance tests pass in `bin/e2e`.\n\nThe only file changed is `src/main/frontend/features/header/header.slot.tsx`. No server or stored-data changes were needed, because the server already works out each crew's due-total.\n\n- **How it finds the user:** the header already looks up the person whose name or alias matches the user's name, ignoring case. The crew total uses that same person.\n- **What it adds up:** the due-totals of the crews that person leads. Crews where they are only a member don't count.\n- **What it shows:** the sum in the new `my-crew-due-total` field, shown as \"My crew due\" in the header. It's blank if no person on the sheet has the user's name, or that person leads no crew.\n\nThe figure doesn't update the moment a claim changes; it catches up when the crew list is next re-fetched, such as when the sheet is re-loaded. That's the same timing as the crew rows themselves.\n\nI also made the sum skip any crew total that comes back as \"n/a\" rather than crash. The current crew data documents that crew totals skip n/a amounts, so this shouldn't happen.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.3248768,
+        "num_turns": 11,
+        "duration_ms": 239306,
+        "duration_api_ms": 30974,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp167.agent.jsonl",
+  "agent_diff_file": "cp167.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
