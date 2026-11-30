@@ -1,0 +1,30 @@
+import { useQuery } from '@tanstack/react-query';
+import { getJson } from '../../api/http';
+import { useClaims } from '../claims/claims';
+import { usePeople } from '../people/people';
+import { useRates } from '../rates/rates';
+import { useSettings } from '../access/access';
+import { useSheetToday } from '../session/session';
+
+/** A sheet's consolidated figures: over it and all its descendants (the sheets naming it as their
+ *  parent, and theirs, on down), the number of people and each sheet's due-total and overdue-total
+ *  (as that sheet shows them) added up. */
+export type Consolidated = { people: number; dueTotal: string; overdueTotal: string };
+
+/** The sheet's consolidated figures. They are re-read whenever what the open sheet itself reads
+ *  (its claims, people, rates, settings or today) is re-read, so they never lag its own figures. */
+export function useConsolidated(sheet: string) {
+  const claims = useClaims(sheet);
+  const people = usePeople(sheet);
+  const rates = useRates(sheet);
+  const settings = useSettings(sheet);
+  const today = useSheetToday();
+  const version = [claims.dataUpdatedAt, people.dataUpdatedAt, rates.dataUpdatedAt, settings.dataUpdatedAt, today];
+  return useQuery({
+    queryKey: ['consolidated', sheet, ...version],
+    queryFn: () => getJson<Consolidated>(`/api/sheets/${encodeURIComponent(sheet)}/consolidated`),
+    enabled: today !== '',
+    // while re-read, keep showing this sheet's last figures (never another sheet's)
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === sheet ? prev : undefined),
+  });
+}
