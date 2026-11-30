@@ -1,0 +1,410 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 9f369dad..82416de5 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -20,6 +20,9 @@ export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'r
+ 
+ /** A claim: its amount with two decimals ("10.00"), its date (YYYY-MM-DD), its note and its status. */
+ export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;
++  /** The order the claim was added in across the store: a forward-only rate applies only to claims
++   *  marked above its `forwardAfter`. Absent: every rate applies to it. */
++  addedMark?: number | null;
+   /** The number given when opened ("12", or by period "P1-3" / "X-2"); null for a draft. */
+   number: string | null;
+   /** The due fixed when settled (two decimals); null while it is live (not settled, or no rate then). */
+@@ -457,7 +460,7 @@ export function claimDue(c: Claim, rates: Rate[] | undefined, grades: GradeSpan[
+     if (c.statedDue === null) return undefined;
+     base = hundredths(c.statedDue);
+   } else {
+-    const rate = rateOf(rates, gradeOn(grades, c.date), c.date);
++    const rate = rateOf(rates, gradeOn(grades, c.date), c.date, false, c.addedMark);
+     if (rate === undefined) return undefined;
+     base = dueOf(hundredths(c.amount), rate, roundsHalfUp(c, late));
+   }
+@@ -510,11 +513,11 @@ export function personDue(mine: Claim[], pct: string | undefined, rates: Rate[]
+     if (fixed) {
+       sum += claimDue(c, rates, grades, floor, late) ?? 0n;
+       any = true;
+-    } else if (!bound(c) && rateOf(rates, gradeOn(grades, c.date), late.today, true) !== undefined) {
++    } else if (!bound(c) && rateOf(rates, gradeOn(grades, c.date), late.today, true, c.addedMark) !== undefined) {
+       // a live claim counts when the grade it is claimed under has a rate on the sheet's today (or
+       // one that has since ended); one dated after its rate's end has no figure and is skipped
+       const d = claimDue(c, rates, grades, floor, late);
+-      if (d !== undefined || rateOf(rates, gradeOn(grades, c.date), late.today) !== undefined) any = true;
++      if (d !== undefined || rateOf(rates, gradeOn(grades, c.date), late.today, false, c.addedMark) !== undefined) any = true;
+       sum += d ?? 0n;
+     }
+   }
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index 0ade8077..809f43e4 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -10,7 +10,10 @@ export type Rate = { grade: string; pct: string; from: string | null; to: string
+    *  (1: the parent). Absent: 0. */
+   level?: number;
+   /** The rate's version count: the number of its newest version, the one shown and in force. */
+-  version: number };
++  version: number;
++  /** Set for a forward-only rate (saved with a from-date on or after the sheet's today): it applies
++   *  only to claims whose `addedMark` is above it. Null or absent: it applies to every claim. */
++  forwardAfter?: number | null };
+ /** A rate as entered: the from-date blank for one from the beginning of time, the to-date blank for
+  *  one with no end. */
+ export type RateFields = { grade: string; pct: string; from: string; to: string };
+@@ -47,11 +50,14 @@ export function useSetRate(sheet: string) {
+  *  then (see `level`). On each level, the one with the latest from-date on or before the date (a
+  *  rate with no from-date applies from the beginning of time), unless its to-date is before the date.
+  *  Undefined when no level has one in force; `ignoreEnd` then looks past to-dates, taking the nearest
+- *  level's latest rate that applies by the date. */
+-export function rateOf(rates: Rate[] | undefined, grade: string | undefined, date: string, ignoreEnd = false): string | undefined {
++ *  level's latest rate that applies by the date. For a claim (`addedMark` given), a forward-only rate
++ *  saved after the claim was added is left out; without one (the rate in force) every rate counts. */
++export function rateOf(rates: Rate[] | undefined, grade: string | undefined, date: string, ignoreEnd = false,
++  addedMark?: number | null): string | undefined {
+   const latest: (Rate | undefined)[] = [];
+   for (const r of rates ?? []) {
+     if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
++    if (!appliesToClaim(r, addedMark)) continue;
+     const level = r.level ?? 0;
+     const best = latest[level];
+     if (best === undefined || (best.from ?? '') < (r.from ?? '')) latest[level] = r;
+@@ -63,6 +69,12 @@ export function rateOf(rates: Rate[] | undefined, grade: string | undefined, dat
+   return latest.find((best) => best !== undefined)?.pct;
+ }
+ 
++/** Whether a rate applies to a claim with this added mark: every claim unless it is forward-only, else
++ *  only those added after it was saved. No mark (no claim in view): it applies. */
++export function appliesToClaim(r: Rate, addedMark?: number | null): boolean {
++  return r.forwardAfter == null || addedMark == null || addedMark > r.forwardAfter;
++}
++
+ /** A decimal of two places ("13.50", "-0.30") as an exact whole number of hundredths. */
+ export function hundredths(value: string): bigint {
+   const negative = value.trim().startsWith('-');
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 567ca251..a66d71ab 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -77,6 +77,11 @@ public class Claim {
+     @Column(name = "list_order", nullable = false)
+     private Long listOrder;
+ 
++    /** The order the claim was added in, across the store: null for its own id; a clone of a claim
++     *  keeps the mark of the claim it copies. */
++    @Column(name = "added_mark")
++    private Long addedMark;
++
+     /** The date the claim is due by: fixed when it is created (its date plus the terms of its person's
+      *  grade in force on that date); it does not follow later changes to the terms or the claim's date. */
+     @Column(name = "due_by", nullable = false)
+@@ -162,6 +167,17 @@ public class Claim {
+         return corrects;
+     }
+ 
++    /** The order the claim was added in, across the store (see {@code addedMark}): compared with a
++     *  forward-only rate's mark to tell whether the claim was added after the rate was saved. */
++    public Long getAddedMark() {
++        return addedMark != null ? addedMark : id;
++    }
++
++    /** Keep the mark of the claim this one copies (a clone of a sheet). */
++    public void setAddedMark(Long addedMark) {
++        this.addedMark = addedMark;
++    }
++
+     public Long getId() {
+         return id;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index a03fc983..0d5598ce 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -75,14 +75,16 @@ public class ClaimController {
+      *  its due fixed when settled (null when not fixed: the due is live), who opened it (null while a draft),
+      *  whether the person's last statement bound it and the figure bound then (null when not bound or n/a),
+      *  the number of the settled claim it corrects (null when not a correction), and the date its live
+-     *  figures round by (its own, or for a correction the date of the claim it corrects). */
++     *  figures round by (its own, or for a correction the date of the claim it corrects), and the order
++     *  it was added in across the store (`addedMark`: a forward-only rate applies only to claims marked
++     *  above the rate's `forwardAfter`). */
+     public record ClaimView(Long id, Long personId, String amount, String date, String note, String status,
+             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
+             String roundsBy, String dueBy, List<String> log, String floor, String latePct, boolean deferred,
+             String deferredUntil, int proofs, List<LateStep> lateSteps, String splitFrom, String lockedBy,
+             boolean lateEntry, String reminded, Integer grace, String ref,
+             List<String> tags, String voidReason, List<String> comments, String editedBy, Integer batch,
+-            List<String> lines, String rounding) {
++            List<String> lines, String rounding, Long addedMark) {
+ 
+         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
+         public record LateStep(String from, String pct) {
+@@ -136,7 +138,8 @@ public class ClaimController {
+                     claim.getRef(), claim.getTags(), claim.getVoidReason(), comments, claim.getEditedBy(),
+                     claim.getSettleBatch(), lines,
+                     dated == null ? null
+-                            : dated.rounding(claim.getSheetId(), RollupService.roundingDate(claim, others)));
++                            : dated.rounding(claim.getSheetId(), RollupService.roundingDate(claim, others)),
++                    claim.getAddedMark());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+index dac2144d..4dab8583 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+@@ -25,6 +25,11 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
+     /** The claim on the sheet carrying the reference key, if any. */
+     Optional<Claim> findFirstBySheetIdAndRefKey(String sheetId, String refKey);
+ 
++    /** The highest mark of any claim added so far, across the store (0 when none): see
++     *  {@link Claim#getAddedMark}. */
++    @Query(value = "SELECT COALESCE(MAX(COALESCE(added_mark, id)), 0) FROM claim", nativeQuery = true)
++    Long lastAddedMark();
++
+     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
+ 
+     /** The user's locks on a person's claims (an editor they hold open). */
+diff --git a/src/main/java/net/officefloor/hq/app/rate/Rate.java b/src/main/java/net/officefloor/hq/app/rate/Rate.java
+index 9afb9958..b0a63083 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/Rate.java
++++ b/src/main/java/net/officefloor/hq/app/rate/Rate.java
+@@ -40,6 +40,12 @@ public class Rate {
+     @Column(nullable = false)
+     private int version = 1;
+ 
++    /** Set for a forward-only rate (saved with a from-date on or after the sheet's today): the
++     *  highest claim mark there was when it was saved; it applies only to claims marked above it.
++     *  Null: it applies to every claim. */
++    @Column(name = "forward_after")
++    private Long forwardAfter;
++
+     protected Rate() {
+     }
+ 
+@@ -96,6 +102,20 @@ public class Rate {
+         this.pct = pct;
+     }
+ 
++    public Long getForwardAfter() {
++        return forwardAfter;
++    }
++
++    public void setForwardAfter(Long forwardAfter) {
++        this.forwardAfter = forwardAfter;
++    }
++
++    /** Whether the rate applies to the claim with this added mark: every claim unless forward-only,
++     *  else only those added after it was saved. A null mark (no claim in view) is always applied. */
++    public boolean appliesToClaim(Long addedMark) {
++        return forwardAfter == null || addedMark == null || addedMark > forwardAfter;
++    }
++
+     /** Whether the rate applies on the date (its from-date is none or on or before it). */
+     public boolean appliesOn(LocalDate date) {
+         return from == null || !from.isAfter(date);
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index a0cc306f..e11b6819 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -59,8 +59,11 @@ public class RateController {
+     /** A grade's rate, its percent with two decimals, from a date (YYYY-MM-DD; null from the beginning
+      *  of time) through a date (null: no end); `level` 0 for the sheet's own, else how many levels up
+      *  the ancestor sheet it falls back to is (1: the parent); `version` its version count (the
+-     *  number of its newest version, the one shown). */
+-    public record RateView(String grade, String pct, String from, String to, int level, int version) {
++     *  number of its newest version, the one shown); `forwardAfter` set for a forward-only rate (saved
++     *  with a from-date on or after the sheet's today): it applies only to claims whose added mark is
++     *  above it (null: to every claim). */
++    public record RateView(String grade, String pct, String from, String to, int level, int version,
++            Long forwardAfter) {
+         static RateView of(Rate rate) {
+             return of(rate, 0);
+         }
+@@ -68,7 +71,8 @@ public class RateController {
+         static RateView of(Rate rate, int level) {
+             return new RateView(rate.getGrade(), rate.getPct().setScale(2).toPlainString(),
+                     rate.getFrom() == null ? null : rate.getFrom().toString(),
+-                    rate.getTo() == null ? null : rate.getTo().toString(), level, rate.getVersion());
++                    rate.getTo() == null ? null : rate.getTo().toString(), level, rate.getVersion(),
++                    rate.getForwardAfter());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateLookup.java b/src/main/java/net/officefloor/hq/app/rate/RateLookup.java
+index f088ff14..df315fdc 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateLookup.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateLookup.java
+@@ -42,8 +42,14 @@ public class RateLookup {
+     /** The grade's rate in force on the date: the sheet's own, else the nearest ancestor's in force
+      *  then; none when no level has one in force. */
+     public Optional<Rate> findInForce(String sheetId, String grade, LocalDate date) {
++        return findInForce(sheetId, grade, date, null);
++    }
++
++    /** The grade's rate in force on the date for a claim with this added mark (null: any claim):
++     *  forward-only rates saved after the claim was added are left out on every level. */
++    public Optional<Rate> findInForce(String sheetId, String grade, LocalDate date, Long addedMark) {
+         for (String id : chain(sheetId)) {
+-            Optional<Rate> rate = rates.findInForce(id, grade, date);
++            Optional<Rate> rate = rates.findInForce(id, grade, date, addedMark);
+             if (rate.isPresent()) {
+                 return rate;
+             }
+@@ -55,12 +61,17 @@ public class RateLookup {
+      *  {@link #findInForce}), else the nearest level's latest one; none when the date is before every
+      *  rate the grade has on every level. */
+     public Optional<Rate> findLatest(String sheetId, String grade, LocalDate date) {
+-        Optional<Rate> inForce = findInForce(sheetId, grade, date);
++        return findLatest(sheetId, grade, date, null);
++    }
++
++    /** As {@link #findLatest(String, String, LocalDate)} for a claim with this added mark (null: any claim). */
++    public Optional<Rate> findLatest(String sheetId, String grade, LocalDate date, Long addedMark) {
++        Optional<Rate> inForce = findInForce(sheetId, grade, date, addedMark);
+         if (inForce.isPresent()) {
+             return inForce;
+         }
+         for (String id : chain(sheetId)) {
+-            Optional<Rate> rate = rates.findLatest(id, grade, date);
++            Optional<Rate> rate = rates.findLatest(id, grade, date, addedMark);
+             if (rate.isPresent()) {
+                 return rate;
+             }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateRepository.java b/src/main/java/net/officefloor/hq/app/rate/RateRepository.java
+index 24a69821..8362b0ec 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateRepository.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateRepository.java
+@@ -25,14 +25,26 @@ public interface RateRepository extends JpaRepository<Rate, Long> {
+     /** The grade's rate in force on the date: the latest from-date on or before it; none when the
+      *  date is before every rate the grade has, or after that rate's to-date. */
+     default Optional<Rate> findInForce(String sheetId, String grade, LocalDate date) {
+-        return findLatest(sheetId, grade, date).filter(r -> !r.endedBy(date));
++        return findInForce(sheetId, grade, date, null);
++    }
++
++    /** The grade's rate in force on the date for a claim with this added mark (null: any claim),
++     *  leaving out forward-only rates saved after the claim was added (see {@link Rate#appliesToClaim}). */
++    default Optional<Rate> findInForce(String sheetId, String grade, LocalDate date, Long addedMark) {
++        return findLatest(sheetId, grade, date, addedMark).filter(r -> !r.endedBy(date));
+     }
+ 
+     /** The grade's rate with the latest from-date on or before the date, whether or not it has ended
+      *  by then; none when the date is before every rate the grade has. */
+     default Optional<Rate> findLatest(String sheetId, String grade, LocalDate date) {
++        return findLatest(sheetId, grade, date, null);
++    }
++
++    /** As {@link #findLatest(String, String, LocalDate)} for a claim with this added mark (null: any claim). */
++    default Optional<Rate> findLatest(String sheetId, String grade, LocalDate date, Long addedMark) {
+         return findBySheetIdAndGrade(sheetId, grade).stream()
+                 .filter(r -> r.appliesOn(date))
++                .filter(r -> r.appliesToClaim(addedMark))
+                 .max(Comparator.comparing(Rate::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateService.java b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+index 1e92c55b..cfbc207b 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+@@ -84,7 +84,7 @@ public class RateService {
+     @Transactional
+     public Rate set(String sheetId, String user, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
+         viewers.requireEditor(sheetId, user);
+-        sheets.today(sheetId);
++        LocalDate today = sheets.today(sheetId);
+         if (from != null && to != null && to.isBefore(from)) {
+             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A to-date is not before the from-date");
+         }
+@@ -98,6 +98,8 @@ public class RateService {
+             rate.setPct(pct);
+             rate.setTo(to);
+         }
++        // a from-date on or after today makes it forward-only: it applies to claims added from now on
++        rate.setForwardAfter(from != null && !from.isBefore(today) ? claims.lastAddedMark() : null);
+         rate = rates.saveAndFlush(rate);
+         List<String> fields = new ArrayList<>(List.of("grade=" + grade, "rate=" + pct.toPlainString()));
+         if (from != null) {
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 518fa58e..0b9023f6 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -214,11 +214,12 @@ public class RollupService {
+                 sum = sum.add(fixed);
+                 any = true;
+             } else if (!claim.isBound()
+-                    && rates.findLatest(sheetId, person.gradeOn(claim.getDate()), today).isPresent()) {
++                    && rates.findLatest(sheetId, person.gradeOn(claim.getDate()), today, claim.getAddedMark()).isPresent()) {
+                 // a rate that has ended by today still lets its claims count; one dated after its
+                 // rate's end has no figure and is skipped
+                 BigDecimal live = liveDue(sheetId, person, claim);
+-                if (live != null || rates.findInForce(sheetId, person.gradeOn(claim.getDate()), today).isPresent()) {
++                if (live != null || rates.findInForce(sheetId, person.gradeOn(claim.getDate()), today,
++                        claim.getAddedMark()).isPresent()) {
+                     any = true;
+                 }
+                 if (live != null) {
+@@ -251,13 +252,15 @@ public class RollupService {
+         return !person.isHeldOn(claim.getDate()) && !person.isRetiredOn(today);
+     }
+ 
+-    /** The claim's live figure: its amount at the rate, in force on its date, of the person's grade in
++    /** The claim's live figure: its amount at the rate, in force on its date (leaving out any
++     *  forward-only rate saved after the claim was added), of the person's grade in
+      *  force on that date — the rate figure alone, before any late charge or floor; null (n/a) when
+      *  no rate is in force then. */
+     public BigDecimal liveDue(String sheetId, Person person, Claim claim) {
+         Sheet sheet = sheet(sheetId);
+         RoundingMode mode = rounding(sheet, claim);
+-        return rates.findInForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
++        // a forward-only rate saved after the claim was added does not apply to it
++        return rates.findInForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedMark())
+                 .map(rate -> claim.getAmount().multiply(rate.getPct()).movePointLeft(2).setScale(2, mode))
+                 .orElse(null);
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+index 84d1cb6d..d6f0486b 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+@@ -148,6 +148,7 @@ public class SheetCloneService {
+                 .sorted(Comparator.comparing(Rate::getId)).toList()) {
+             Rate copy = new Rate(to, r.getGrade(), r.getFrom(), r.getTo(), r.getPct());
+             copy.setVersion(r.getVersion());
++            copy.setForwardAfter(r.getForwardAfter());
+             copy = rates.save(copy);
+             for (RateVersion v : rateVersions.findByRateIdOrderByVersionAsc(r.getId())) {
+                 rateVersions.save(new RateVersion(to, copy.getId(), v.getVersion(), v.getPct(), v.getTo()));
+@@ -228,8 +229,11 @@ public class SheetCloneService {
+             renumbered.put(c.getNumber(), number);
+         }
+         for (Claim c : listed) {
+-            Claim copy = claims.saveAndFlush(c.transferTo(to, personOf.get(c.getPersonId()), claims.nextListOrder(),
+-                    numberOf.get(c.getId()), n -> n == null ? null : renumbered.getOrDefault(n, n)));
++            Claim made = c.transferTo(to, personOf.get(c.getPersonId()), claims.nextListOrder(),
++                    numberOf.get(c.getId()), n -> n == null ? null : renumbered.getOrDefault(n, n));
++            // a clone's claim was added when the claim it copies was (for forward-only rates)
++            made.setAddedMark(c.getAddedMark());
++            Claim copy = claims.saveAndFlush(made);
+             for (ClaimLogEntry e : logsOf.get(c.getId())) {
+                 logs.save(new ClaimLogEntry(to, copy.getId(), e.getStatus(), e.getBy(), e.getOn(), e.getDue()));
+             }
+diff --git a/src/main/resources/db/migration/V88__forward_only_rates.sql b/src/main/resources/db/migration/V88__forward_only_rates.sql
+new file mode 100644
+index 00000000..62a41166
+--- /dev/null
++++ b/src/main/resources/db/migration/V88__forward_only_rates.sql
+@@ -0,0 +1,15 @@
++-- A rate saved with a from-date on or after the sheet's today is forward-only: it applies only to
++-- claims added after it was saved. `forward_after` is the highest claim mark (see claim.added_mark)
++-- there was when it was saved; it applies to a claim only when the claim's mark is above it. Null:
++-- the rate applies to every claim.
++ALTER TABLE rate ADD COLUMN forward_after BIGINT;
++-- The order a claim was added in, across the store: null for its own id; a claim cloned to another
++-- sheet keeps the mark of the claim it copies (it was added then).
++ALTER TABLE claim ADD COLUMN added_mark BIGINT;
++-- Altering a table re-creates its history trigger against the table being rebuilt (see V71): make them again.
++DROP TRIGGER rate_history;
++CREATE TRIGGER rate_history AFTER INSERT, UPDATE, DELETE ON rate FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
++DROP TRIGGER claim_history;
++CREATE TRIGGER claim_history AFTER INSERT, UPDATE, DELETE ON claim FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
