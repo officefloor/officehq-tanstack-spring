@@ -3,6 +3,7 @@ import { GRADES } from '../people/people';
 import { useSheetToday } from '../session/session';
 import { NA, rateOf, useRates } from './rates';
 import { RateForm } from './RateForm';
+import { RatePreview } from './RatePreview';
 
 /** Per grade, the rate in force on the sheet's today; every rate set, with its from-date and to-date; and the
  *  form to set one. */
@@ -13,6 +14,7 @@ function Rates({ sheet }: { sheet: string }) {
     <section data-testid="rates">
       <h2>Rates</h2>
       <RateForm sheet={sheet} />
+      <RatePreview sheet={sheet} />
       {rates.isError && <p data-testid="rates-error">Could not load the rates.</p>}
       <table data-testid="rates-current">
         <tbody>

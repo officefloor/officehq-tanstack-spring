@@ -239,6 +239,17 @@ public class RollupService {
     }
 
     /**
+     * The due the claim would show were `pct` the rate of its grade on every date: its amount at that
+     * rate (rounded as its live figure is), plus its late charge, held to the floor — as {@link #due}
+     * shows a live figure.
+     */
+    public BigDecimal dueAtRate(String sheetId, Person person, Claim claim, BigDecimal pct) {
+        Sheet sheet = sheet(sheetId);
+        BigDecimal figure = claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, rounding(sheet, claim));
+        return charged(sheet, person, claim, figure);
+    }
+
+    /**
      * The due the claim would have today as an OPEN claim bound by no statement: the greater of the
      * floor in force on its date and its live figure (today's rates and grades) plus its late charge
      * as of the sheet's today; null (n/a) when its live figure is.

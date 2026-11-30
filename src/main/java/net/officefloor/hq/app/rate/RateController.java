@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -81,5 +82,21 @@ public class RateController {
             @Valid @RequestBody RateRequest request) {
         return RateView.of(service.set(sheetId.trim(), request.user(), grade, request.fromValue(), request.toValue(),
                 request.pctValue()));
+    }
+
+    /** A rate preview: how many claims would show a different due, and the sum of the differences
+     *  (two decimals, negative when lower). */
+    public record PreviewView(int count, String diff) {
+    }
+
+    /** Preview a candidate rate for a grade on every date; saves nothing. */
+    @GetMapping("/{grade:[ABC]}/preview")
+    public PreviewView preview(@PathVariable String sheetId, @PathVariable String grade, @RequestParam String pct) {
+        String value = pct.trim();
+        if (!value.matches("\\d{1,5}(\\.\\d{1,2})?")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a rate: " + pct);
+        }
+        RateService.Preview preview = service.preview(sheetId.trim(), grade, new BigDecimal(value).setScale(2));
+        return new PreviewView(preview.count(), preview.diff().toPlainString());
     }
 }

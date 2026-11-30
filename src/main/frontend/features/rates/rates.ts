@@ -90,3 +90,15 @@ export function flooredDueOf(amount: bigint, pct: string, floor: string | undefi
 export function due(amount: string, pct: string | undefined, floor: string | undefined): string {
   return pct === undefined ? NA : fromHundredths(flooredDueOf(hundredths(amount), pct, floor));
 }
+
+/** A rate preview: how many OPEN and PENDING claims would show a different due, and the sum of the
+ *  differences (two decimals, negative when lower). */
+export type RatePreviewResult = { count: number; diff: string };
+
+/** Preview a candidate rate for a grade on every date; saves nothing. */
+export function useRatePreview(sheet: string) {
+  return useSubmitMutation({
+    mutationFn: ({ grade, pct }: { grade: string; pct: string }) =>
+      getJson<RatePreviewResult>(`${ratesPath(sheet)}/${grade}/preview?pct=${encodeURIComponent(pct)}`),
+  });
+}

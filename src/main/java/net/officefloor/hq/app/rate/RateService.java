@@ -7,6 +7,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.person.Person;
+import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -23,8 +27,13 @@ public class RateService {
     private final RollupService rollup;
 
     private final ViewerGuard viewers;
+    private final PersonRepository people;
+    private final ClaimRepository claims;
 
-    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, ViewerGuard viewers) {
+    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, ViewerGuard viewers,
+            PersonRepository people, ClaimRepository claims) {
+        this.people = people;
+        this.claims = claims;
         this.viewers = viewers;
         this.rates = rates;
         this.rollup = rollup;
@@ -71,5 +80,41 @@ public class RateService {
         audit.change("RATE_SET", sheetId, user, fields.toArray(String[]::new));
         rollup.record(sheetId, user, before);
         return rate;
+    }
+
+    /** What a candidate rate would change: how many claims would show a different due, and the sum of
+     *  the differences (new due minus current due; an n/a due counts as 0.00). */
+    public record Preview(int count, BigDecimal diff) {
+    }
+
+    /**
+     * Preview `pct` as the grade's rate on every date: over the OPEN and PENDING claims, bound by no
+     * statement, whose person's grade in force on the claim's date is `grade`, how many would show a
+     * different due and the sum of the differences. Saves nothing and writes nothing to the audit.
+     */
+    @Transactional(readOnly = true)
+    public Preview preview(String sheetId, String grade, BigDecimal pct) {
+        sheets.today(sheetId); // refuses a sheet never loaded
+        java.util.Map<Long, Person> byId = new java.util.HashMap<>();
+        for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            byId.put(person.getId(), person);
+        }
+        int count = 0;
+        BigDecimal diff = BigDecimal.ZERO.setScale(2);
+        for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+            Person person = byId.get(claim.getPersonId());
+            if (person == null || !claim.getStatus().isOutstanding() || claim.isBound()
+                    || claim.getSettledDue() != null || !grade.equals(person.gradeOn(claim.getDate()))) {
+                continue;
+            }
+            BigDecimal current = rollup.due(sheetId, person, claim);
+            BigDecimal next = rollup.dueAtRate(sheetId, person, claim, pct);
+            if (current != null && current.compareTo(next) == 0) {
+                continue;
+            }
+            count++;
+            diff = diff.add(next.subtract(current == null ? BigDecimal.ZERO : current));
+        }
+        return new Preview(count, diff.setScale(2));
     }
 }
