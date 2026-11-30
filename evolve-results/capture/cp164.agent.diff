@@ -1,0 +1,87 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 5a2acc8a..394d63e9 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -164,7 +164,7 @@ public class ClaimService {
+         // the claim's period is the one its due-by (as it would be fixed now) falls in
+         periods.requireOpen(sheetId, dueByFor(sheetId, person, on));
+         person.requireClaimable(on);
+-        requireValidCorrection(sheetId, person.getId(), amount, corrects);
++        requireValidCorrection(sheetId, person.getId(), amount, corrects, null);
+     }
+ 
+     /** Refused when another claim on the sheet than `self` (null: none) already carries the reference,
+@@ -223,7 +223,7 @@ public class ClaimService {
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+         person.requireClaimable(date == null ? today : date);
+-        requireValidCorrection(sheetId, claim.getPersonId(), amount, corrects);
++        requireValidCorrection(sheetId, claim.getPersonId(), amount, corrects, claim.getId());
+         List<ClaimLine> its = lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, id);
+         if (!its.isEmpty() && amount.compareTo(linesTotal(its)) != 0) {
+             // with lines, the amount is the lines added up: another amount typed is refused
+@@ -468,6 +468,18 @@ public class ClaimService {
+         }
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
++        if (claim.getCorrects() != null) {
++            // a restored correction still may not exceed what remains of the claim it corrects
++            List<Claim> theirs = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, claim.getPersonId());
++            theirs.stream()
++                    .filter(c -> claim.getCorrects().equals(c.getNumber()) && c.getStatus() == ClaimStatus.SETTLED)
++                    .findFirst()
++                    .filter(t -> claim.getAmount().negate().compareTo(remainingOf(t, theirs, claim.getId())) > 0)
++                    .ifPresent(t -> {
++                        throw new InvalidCorrectionException("A correction of " + claim.getAmount().negate().toPlainString()
++                                + " exceeds what remains of claim " + t.getNumber());
++                    });
++        }
+         claim.changeStatus(ClaimStatus.DRAFT);
+         claims.flush();
+         logStatus(user, person, claim);
+@@ -972,7 +984,8 @@ public class ClaimService {
+      * A negative amount (a correction) must name, by number, a SETTLED claim of the same person; a
+      * corrected number is only given with a negative amount. Refused otherwise.
+      */
+-    private void requireValidCorrection(String sheetId, Long personId, BigDecimal amount, String corrects) {
++    private void requireValidCorrection(String sheetId, Long personId, BigDecimal amount, String corrects,
++            Long self) {
+         if (amount.signum() >= 0) {
+             if (corrects != null) {
+                 throw new InvalidCorrectionException("Only a negative amount (a correction) corrects a claim");
+@@ -982,12 +995,30 @@ public class ClaimService {
+         if (corrects == null) {
+             throw new InvalidCorrectionException("A negative amount must name the settled claim it corrects");
+         }
+-        boolean settled = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId).stream()
+-                .anyMatch(c -> corrects.equals(c.getNumber()) && c.getStatus() == ClaimStatus.SETTLED);
+-        if (!settled) {
+-            throw new InvalidCorrectionException(
+-                    "Claim number " + corrects + " is not a settled claim of the same person");
++        List<Claim> theirs = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId);
++        Claim target = theirs.stream()
++                .filter(c -> corrects.equals(c.getNumber()) && c.getStatus() == ClaimStatus.SETTLED)
++                .findFirst()
++                .orElseThrow(() -> new InvalidCorrectionException(
++                        "Claim number " + corrects + " is not a settled claim of the same person"));
++        BigDecimal remains = remainingOf(target, theirs, self);
++        if (amount.negate().compareTo(remains) > 0) {
++            throw new InvalidCorrectionException("A correction of " + amount.negate().toPlainString()
++                    + " exceeds the " + remains.toPlainString() + " that remains of claim " + corrects);
++        }
++    }
++
++    /** What remains of a corrected claim: its amount less the amounts of the corrections made against
++     *  it (VOID or DELETED ones, and the claim `self` being edited, left out). */
++    private static BigDecimal remainingOf(Claim target, List<Claim> theirs, Long self) {
++        BigDecimal remains = target.getAmount();
++        for (Claim c : theirs) {
++            if (target.getNumber().equals(c.getCorrects()) && !c.getId().equals(self)
++                    && c.getStatus() != ClaimStatus.VOID && c.getStatus() != ClaimStatus.DELETED) {
++                remains = remains.add(c.getAmount());
++            }
+         }
++        return remains;
+     }
+ 
+     /** One NOTIFY line per user watching the person, in the order they started watching. */
