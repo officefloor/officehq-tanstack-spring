@@ -10,6 +10,7 @@ import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, f
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
+import { useVoidReasons } from '../voidReasons/voidReasons';
 
 /** A claim's row: its fields, its due (fixed once settled, bound when stated, else live at the grade's rate in force on its date), its status and the buttons that change it. */
 function ClaimRow({
@@ -58,6 +59,9 @@ function ClaimRow({
   };
   const selected = useSelectedClaims(sheet).has(c.id);
   const [reason, setReason] = useState('');
+  // the void reason chosen from the sheet's list: while the list is not empty, a void needs one
+  const voidReasons = useVoidReasons(sheet);
+  const [voidReason, setVoidReason] = useState('');
   const reassign = useReassignClaim(sheet, c.id);
   const people = usePeople(sheet);
   const [moveTo, setMoveTo] = useState('');
@@ -144,8 +148,8 @@ function ClaimRow({
   };
   const act = (a: ClaimAction) => {
     clearErrors();
-    action.mutate(a === 'reject' ? { action: a, reason } : { action: a },
-      { onSuccess: () => { if (a === 'reject') setReason(''); } });
+    action.mutate(a === 'reject' ? { action: a, reason } : a === 'void' ? { action: a, reason: voidReason } : { action: a },
+      { onSuccess: () => { if (a === 'reject') setReason(''); if (a === 'void') setVoidReason(''); } });
   };
   return (
     <tr data-testid={`claim-row-${c.id}`}>
@@ -250,6 +254,17 @@ function ClaimRow({
         <button type="button" data-testid="claim-settle" disabled={action.isPending} onClick={() => act('settle')}>
           Settle
         </button>{' '}
+        <select
+          data-testid="claim-void-reason"
+          aria-label="Reason for voiding"
+          value={voidReason}
+          onChange={(e) => { setVoidReason(e.target.value); clearErrors(); }}
+        >
+          <option value="">Void reason…</option>
+          {(voidReasons.data ?? []).map((r) => (
+            <option key={r} value={r}>{r}</option>
+          ))}
+        </select>{' '}
         <button type="button" data-testid="claim-void" disabled={action.isPending} onClick={() => act('void')}>
           Void
         </button>
@@ -460,7 +475,9 @@ function ClaimRow({
                 ? 'The claim is due above the note threshold and needs a note before it can be opened.'
                 : 'The claim is due above the proof threshold and needs a proof first.'
               : action.error instanceof HttpError && action.error.status === 400
-              ? 'A rejection needs a reason.'
+              ? action.variables?.action === 'void'
+                ? 'Voiding needs a reason chosen from the list of void reasons.'
+                : 'A rejection needs a reason.'
               : action.error instanceof HttpError && action.error.status === 403
               ? action.variables?.action === 'resettle'
                 ? 'Only a steward can re-settle a claim.'

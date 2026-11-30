@@ -5,19 +5,22 @@ import { useSettings } from '../access/access';
 import { useSheetToday } from '../session/session';
 import { fromHundredths, useRates } from '../rates/rates';
 import { fixed, periodDue, usePeriods } from '../periods/periods';
+import { useVoidReasons } from '../voidReasons/voidReasons';
 
 /** Every status a claim can be in, as the summary lists them. */
 const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
 
 /** The sheet's summary, worked out from the same figures the lists show: per grade, the people on it
  *  today (retired people excluded), their due-totals added up (an n/a due-total adds nothing) and how many of them are active; per
- *  period, its due-total; per tag ever used on the sheet, its due-total; per status, how many claims are in it. */
+ *  period, its due-total; per tag ever used on the sheet, its due-total; per status, how many claims are in it; per void reason on the list,
+ *  how many VOID claims were voided with it. */
 function Summary({ sheet }: { sheet: string }) {
   const claims = useClaims(sheet);
   const people = usePeople(sheet);
   const rates = useRates(sheet);
   const periods = usePeriods(sheet);
   const tags = useTags(sheet);
+  const voidReasons = useVoidReasons(sheet);
   const settings = useSettings(sheet);
   const today = useSheetToday();
   const loaded = claims.data && people.data && rates.data && settings.data && today;
@@ -88,6 +91,20 @@ function Summary({ sheet }: { sheet: string }) {
               <td>
                 <span data-testid={`summary-status-${s}-count`}>
                   {claims.data ? claims.data.filter((c) => c.status === s).length : ''}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table data-testid="summary-void-reasons">
+        <tbody>
+          {(voidReasons.data ?? []).map((r) => (
+            <tr key={r}>
+              <td>Voided: {r}</td>
+              <td>
+                <span data-testid={`summary-void-${r}-count`}>
+                  {claims.data ? claims.data.filter((c) => c.status === 'VOID' && c.voidReason === r).length : ''}
                 </span>
               </td>
             </tr>

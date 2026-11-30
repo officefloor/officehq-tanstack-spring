@@ -112,6 +112,10 @@ public class Claim {
     @Column(name = "tags", length = 1000)
     private String tags;
 
+    /** The reason it was voided with, from the sheet's list; null when voided without one, or not void. */
+    @Column(name = "void_reason", length = 200)
+    private String voidReason;
+
     protected Claim() {
     }
 
@@ -360,6 +364,15 @@ public class Claim {
         }
         return java.util.Arrays.stream(tags.split(",")).map(t -> t.strip().toLowerCase(java.util.Locale.ROOT))
                 .filter(t -> !t.isEmpty()).distinct().sorted().toList();
+    }
+
+    /** The reason it was voided with; null when none. */
+    public String getVoidReason() {
+        return voidReason;
+    }
+
+    public void setVoidReason(String voidReason) {
+        this.voidReason = voidReason;
     }
 
     /** The claim's tags, sorted; empty when none. */

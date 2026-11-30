@@ -81,7 +81,7 @@ public class ClaimController {
             String roundsBy, String dueBy, List<String> log, String floor, String latePct, boolean deferred,
             String deferredUntil, int proofs, List<LateStep> lateSteps, String splitFrom, String lockedBy,
             boolean lateEntry, String reminded, Integer grace, String ref,
-            List<String> tags) {
+            List<String> tags, String voidReason) {
 
         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
         public record LateStep(String from, String pct) {
@@ -120,7 +120,7 @@ public class ClaimController {
                                     .toList(),
                     claim.getSplitFrom(), claim.getLockedBy(), claim.isLateEntry(),
                     claim.getReminded() == null ? null : claim.getReminded().toString(), grace,
-                    claim.getRef(), claim.getTags());
+                    claim.getRef(), claim.getTags(), claim.getVoidReason());
         }
     }
 
@@ -310,11 +310,15 @@ public class ClaimController {
         return view(service.reassign(sheetId.trim(), request.user(), id, request.personId()));
     }
 
-    /** Void a DRAFT, OPEN or PENDING claim. */
+    /** A void by the signed-in user, with the reason chosen from the sheet's list (blank or absent: none). */
+    public record VoidRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String reason) {
+    }
+
+    /** Void a DRAFT, OPEN or PENDING claim; while the sheet has void reasons, it needs one of them. */
     @PostMapping("/claims/{id}/void")
     public ClaimView voidClaim(@PathVariable String sheetId, @PathVariable Long id,
-            @Valid @RequestBody StatusRequest request) {
-        return view(service.changeStatus(sheetId.trim(), request.user(), id, ClaimStatus.VOID));
+            @Valid @RequestBody VoidRequest request) {
+        return view(service.changeStatus(sheetId.trim(), request.user(), id, ClaimStatus.VOID, request.reason()));
     }
 
     /** A split of an OPEN claim, made by the signed-in user: the amount to split off. */

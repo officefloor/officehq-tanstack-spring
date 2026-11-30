@@ -40,11 +40,14 @@ public class ClaimService {
     private final ViewerGuard viewers;
     private final HolidayService holidays;
     private final SheetTagRepository tags;
+    private final VoidReasonRepository voidReasons;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RollupService rollup,
             SheetService sheets, PeriodService periods, Audit audit, AccessService access,
             ClaimLogRepository log, ViewerGuard viewers, PersonWatchRepository watches,
-            HolidayService holidays, SheetTagRepository tags) {
+            HolidayService holidays, SheetTagRepository tags,
+            VoidReasonRepository voidReasons) {
+        this.voidReasons = voidReasons;
         this.tags = tags;
         this.holidays = holidays;
         this.watches = watches;
@@ -270,6 +273,13 @@ public class ClaimService {
      *  does not allow it. A clerk's settle of a claim due above the clerk limit makes it PENDING instead. */
     @Transactional
     public Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next) {
+        return changeStatus(sheetId, user, id, next, null);
+    }
+
+    /** As {@link #changeStatus(String, String, Long, ClaimStatus)}, a void with the reason chosen from the
+     *  sheet's list (null or blank: none): while the list is not empty a void needs one on it. */
+    @Transactional
+    public Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next, String voidReason) {
         viewers.requireEditor(sheetId, user);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
@@ -305,6 +315,14 @@ public class ClaimService {
             requireSettledVoidable(sheetId, user.trim(), claim);
             reversed = claim.getSettledDue();
         }
+        String reason = voidReason == null || voidReason.isBlank() ? null : voidReason.trim();
+        if (next == ClaimStatus.VOID) {
+            boolean listed = reason == null ? !voidReasons.existsBySheetId(sheetId)
+                    : voidReasons.existsBySheetIdAndReason(sheetId, reason);
+            if (!listed) {
+                throw new VoidReasonRequiredException(id);
+            }
+        }
         if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheetId))) {
             // a deferred claim cannot be settled until the sheet's today reaches its date
             throw new ClaimDeferredException(id, claim.getDeferredUntil());
@@ -328,6 +346,9 @@ public class ClaimService {
             to = ClaimStatus.PENDING;
         }
         claim.changeStatus(to);
+        if (to == ClaimStatus.VOID) {
+            claim.setVoidReason(reason);
+        }
         String number = claim.getNumber();
         if (to == ClaimStatus.OPEN) {
             number = sheets.nextClaimNumber(sheetId, claim.getPeriodDate());
@@ -352,12 +373,23 @@ public class ClaimService {
             notifyWatchers(user, person, number);
         } else if (voidsSettled) {
             // the settled due it reverses; n/a when it was settled with none
-            auditClaim(event, user, person, claim, number, "reversed=" + text(reversed));
+            auditClaim(event, user, person, claim, number, reasoned(reason, "reversed=" + text(reversed)));
+        } else if (to == ClaimStatus.VOID) {
+            auditClaim(event, user, person, claim, number, reasoned(reason));
         } else {
             auditClaim(event, user, person, claim, number);
         }
         rollup.record(sheetId, user, before);
         return claim;
+    }
+
+    /** The fields given, then reason=<reason> at the end when a void reason was given. */
+    private static String[] reasoned(String reason, String... fields) {
+        List<String> all = new ArrayList<>(List.of(fields));
+        if (reason != null) {
+            all.add("reason=" + reason);
+        }
+        return all.toArray(String[]::new);
     }
 
     /** The days after its settlement within which a steward may still void a SETTLED claim. */

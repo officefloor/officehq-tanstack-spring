@@ -65,7 +65,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
    *  sheet, compared without regard to case. */
   ref?: string | null;
   /** The claim's tags (trimmed, lower-cased, no repeats), sorted; empty or absent when none. */
-  tags?: string[] };
+  tags?: string[];
+  /** The reason it was voided with, from the sheet's list; null or absent when none. */
+  voidReason?: string | null };
 export type ClaimFields = { amount: string; date: string; note: string; corrects?: string; ref?: string; tags?: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */
