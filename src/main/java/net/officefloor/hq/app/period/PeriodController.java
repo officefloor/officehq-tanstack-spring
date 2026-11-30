@@ -7,6 +7,8 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,11 +37,16 @@ public class PeriodController {
     }
 
     /** A period: its name, its from and to dates (YYYY-MM-DD), whether it is closed and the
-     *  due-total fixed when it was closed (two decimals; null while open). */
-    public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal) {
+     *  due-total fixed when it was closed (two decimals; null while open), with each person's due-total
+     *  for it fixed then too (by person id; empty while open). */
+    public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal,
+            Map<Long, String> closedPersonTotals) {
         static PeriodView of(Period p) {
+            Map<Long, String> totals = new TreeMap<>();
+            p.getClosedPersonTotals().forEach((person, total) -> totals.put(person, total.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFrom().toString(), p.getTo().toString(),
-                    p.isClosed(), p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString());
+                    p.isClosed(), p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(),
+                    totals);
         }
     }
 

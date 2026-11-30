@@ -2,6 +2,7 @@ package net.officefloor.hq.app.period;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -46,7 +47,7 @@ public class PeriodService {
         sheets.today(sheetId); // refuses a sheet never loaded
         Period period = periods.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PeriodNotFoundException(sheetId, id));
-        period.close(dueTotal(sheetId, period));
+        period.close(personTotals(sheetId, period));
         periods.flush();
         audit.change("PERIOD_CLOSED", sheetId, user, "period=" + period.getName(),
                 "total=" + period.getClosedTotal().toPlainString());
@@ -79,12 +80,15 @@ public class PeriodService {
         }
     }
 
-    /** A period's due-total: the dues (each figure with its late charge) of the counting claims dated in it, added up; a claim
-     *  whose figure is n/a adds nothing. */
-    private BigDecimal dueTotal(String sheetId, Period period) {
+    /** Each person's due-total for a period (by person id, every person on the sheet): the dues (each figure with its late
+     *  charge) of their counting claims dated in it, added up; a claim whose figure is n/a adds nothing. */
+    private Map<Long, BigDecimal> personTotals(String sheetId, Period period) {
         Map<Long, Person> byId = people.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
-        BigDecimal sum = BigDecimal.ZERO.setScale(2);
+        Map<Long, BigDecimal> sums = new HashMap<>();
+        for (Long personId : byId.keySet()) {
+            sums.put(personId, BigDecimal.ZERO.setScale(2));
+        }
         for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
             if (!claim.getStatus().counts() || !period.contains(claim.getDate())) {
                 continue;
@@ -96,10 +100,10 @@ public class PeriodService {
             BigDecimal figure = claim.getSettledDue() != null ? claim.getSettledDue()
                     : person == null ? null : rollup.due(sheetId, person, claim);
             if (figure != null) {
-                sum = sum.add(figure);
+                sums.merge(claim.getPersonId(), figure, BigDecimal::add);
             }
         }
-        return sum;
+        return sums;
     }
 
     /** The sheet's periods, by from-date. */

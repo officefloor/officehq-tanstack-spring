@@ -1,6 +1,11 @@
 package net.officefloor.hq.app.period;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -8,7 +13,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 
 /** A sheet's period: a name unique on the sheet, from a date to a date, both inclusive. */
 @Entity
@@ -41,6 +48,13 @@ public class Period {
     /** The due-total fixed when the period was closed; null while open. */
     @Column(name = "closed_total")
     private BigDecimal closedTotal;
+
+    /** Each person's due-total for the period (by person id), fixed when it was closed; empty while open. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_person_total", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "person_id")
+    @Column(name = "total", nullable = false)
+    private Map<Long, BigDecimal> closedPersonTotals = new HashMap<>();
 
     protected Period() {
     }
@@ -86,13 +100,26 @@ public class Period {
         return closedTotal;
     }
 
-    /** Close the period, fixing its due-total; refused when already closed. */
-    public void close(BigDecimal total) {
+    /** Each person's due-total for the period (by person id), fixed when it was closed; empty while open. */
+    public Map<Long, BigDecimal> getClosedPersonTotals() {
+        return closedPersonTotals;
+    }
+
+    /** Close the period, fixing each person's due-total for it (by person id) and the period's
+     *  due-total, their sum; refused when already closed. */
+    public void close(Map<Long, BigDecimal> personTotals) {
         if (closed) {
             throw new PeriodClosedException("The period " + name + " is already closed");
         }
         closed = true;
-        closedTotal = total.setScale(2);
+        BigDecimal sum = BigDecimal.ZERO.setScale(2);
+        closedPersonTotals.clear();
+        for (Map.Entry<Long, BigDecimal> e : personTotals.entrySet()) {
+            BigDecimal total = e.getValue().setScale(2);
+            closedPersonTotals.put(e.getKey(), total);
+            sum = sum.add(total);
+        }
+        closedTotal = sum;
     }
 
     /** Reopen a closed period, making its due-total live again; refused when not closed. */
@@ -102,6 +129,7 @@ public class Period {
         }
         closed = false;
         closedTotal = null;
+        closedPersonTotals.clear();
     }
 
     /** Whether the period's dates share any day with from..to (inclusive). */

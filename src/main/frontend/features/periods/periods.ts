@@ -11,7 +11,9 @@ export type Period = { id: number; name: string; from: string; to: string;
   /** Whether the period is closed: no claim dated inside it can change. */
   closed: boolean;
   /** The due-total fixed when the period was closed (two decimals); null while open. */
-  closedTotal: string | null };
+  closedTotal: string | null;
+  /** Each person's due-total for the period (by person id, two decimals), fixed when it was closed; empty while open. */
+  closedPersonTotals: Record<string, string> };
 /** A period as entered: a blank from-date is the sheet's today. */
 export type PeriodFields = { name: string; from: string; to: string };
 
@@ -45,6 +47,11 @@ export function useClosePeriod(sheet: string, id: number) {
   });
 }
 
+/** A person's due-total for a closed period, fixed at the close: 0.00 for a person added after it. */
+export function closedPersonDue(period: Period, personId: number): string {
+  return period.closedPersonTotals?.[String(personId)] ?? '0.00';
+}
+
 /** Reopen a closed period, making its due-total live again; the server refuses anyone but a steward
  *  and a period not closed. */
 export function useReopenPeriod(sheet: string, id: number) {
@@ -61,12 +68,13 @@ export function periodOf(periods: Period[] | undefined, date: string): Period | 
   return periods?.find((p) => p.from <= date && date <= p.to);
 }
 
-/** A period's due-total: the dues (as their rows show them, late charges and all) of the counting claims whose date
+/** A period's due-total (or, given a person, that person's share of it): the dues (as their rows show them, late charges and all) of the counting claims whose date
  *  falls in it, added up; a claim whose figure is n/a adds nothing. */
 export function periodDue(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
-  late: Late): string {
+  late: Late, personId?: number): string {
   let sum = 0n;
   for (const c of live(claims, people)) {
+    if (personId !== undefined && c.personId !== personId) continue;
     if (!counts(c) || c.date < period.from || c.date > period.to) continue;
     const shown = figure(c, rates, people.find((p) => p.id === c.personId)?.grades, floor, late);
     if (shown !== NA) sum += hundredths(shown);
