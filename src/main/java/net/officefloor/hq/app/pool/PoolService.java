@@ -168,8 +168,9 @@ public class PoolService {
 
     /** The members with their cuts of the pot: the pot times their share divided by the shares of the
      *  members with a cut (neither retired nor held) added up, rounded half to even to two decimals (a
-     *  retired or held member's 0.00); the remainder (the pot minus the cuts) goes to the member with a
-     *  cut with the largest share, the earliest added on a tie, so the cuts total exactly the pot. When
+     *  retired or held member's 0.00); the remainder (the pot minus the cuts) goes to the member with the
+     *  smallest non-zero cut, the latest added on a tie (or, when no cut is non-zero, the last member
+     *  with a cut), so the cuts total exactly the pot. When
      *  no member has a cut, each shows 0.00 — unless every member in the pool on the sheet's today is
      *  retired, when the pool shows no cuts. */
     private static List<Member> withCuts(List<Member> listed, BigDecimal pot) {
@@ -185,18 +186,23 @@ public class PoolService {
                 counted = counted.add(m.share());
             }
         }
-        int largest = -1;
+        int smallest = -1;
+        int last = -1;
         for (int i = 0; i < listed.size(); i++) {
             Member m = listed.get(i);
             cuts[i] = !m.hasCut() || counted.signum() == 0 ? BigDecimal.ZERO.setScale(2)
                     : pot.multiply(m.share()).divide(counted, 2, RoundingMode.HALF_EVEN);
             sum = sum.add(cuts[i]);
-            if (m.hasCut() && (largest < 0 || m.share().compareTo(listed.get(largest).share()) > 0)) {
-                largest = i;
+            if (m.hasCut()) {
+                last = i;
+                if (cuts[i].signum() != 0 && (smallest < 0 || cuts[i].compareTo(cuts[smallest]) <= 0)) {
+                    smallest = i;
+                }
             }
         }
-        if (largest >= 0) {
-            cuts[largest] = cuts[largest].add(pot.subtract(sum));
+        int takes = smallest >= 0 ? smallest : last;
+        if (takes >= 0) {
+            cuts[takes] = cuts[takes].add(pot.subtract(sum));
         }
         List<Member> out = new ArrayList<>();
         for (int i = 0; i < listed.size(); i++) {

@@ -717,7 +717,8 @@ public class ClaimService {
     }
 
     /** {@link #reassign(String, String, Long, Long)}, where a bulk move (`toSame`) may also move a claim
-     *  to the person it already has: it then re-lists as their newest and loses any statement binding. */
+     *  to the person it already has: it then re-lists as their newest, takes the next number in its
+     *  sequence (when it has one) and loses any statement binding. */
     @Transactional
     public Claim reassign(String sheetId, String user, Long id, Long toPersonId, boolean toSame) {
         viewers.requireEditor(sheetId, user);
@@ -738,8 +739,8 @@ public class ClaimService {
         to.requireClaimable(claim.getDate());
         RollupService.Snapshot before = rollup.capture(sheetId);
         claim.reassign(to.getId(), claims.nextListOrder());
-        if (claim.getNumber() != null && !to.getId().equals(from.getId())) {
-            // moved to another person: it takes the next number in its sequence; the old one is never reused
+        if (claim.getNumber() != null) {
+            // moved (even to the same person, in bulk): it takes the next number in its sequence; the old one is never reused
             claim.setNumber(sheets.nextClaimNumber(sheetId, claim.getPeriodDate()));
         }
         claims.flush();
