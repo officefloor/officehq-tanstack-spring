@@ -67,6 +67,21 @@ public class ClaimController {
         }
     }
 
+    /** A settle, made by the signed-in user, as of a date (YYYY-MM-DD; blank or absent: the sheet's today). */
+    public record SettleRequest(@NotBlank @Size(max = 200) String user, @Size(max = 20) String on) {
+
+        LocalDate onValue() {
+            if (on == null || on.isBlank()) {
+                return null;
+            }
+            try {
+                return LocalDate.parse(on.trim());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + on);
+            }
+        }
+    }
+
     /** A status change, made by the signed-in user. */
     public record StatusRequest(@NotBlank @Size(max = 200) String user) {
     }
@@ -310,8 +325,8 @@ public class ClaimController {
      *  the clerk limit makes it PENDING, for a steward to approve or reject. */
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(@PathVariable String sheetId, @PathVariable Long id,
-            @Valid @RequestBody StatusRequest request) {
-        return view(service.changeStatus(sheetId.trim(), request.user(), id, ClaimStatus.SETTLED));
+            @Valid @RequestBody SettleRequest request) {
+        return view(service.settle(sheetId.trim(), request.user(), id, request.onValue()));
     }
 
     /** Re-settle a SETTLED claim at the figure it would have today as an open claim; only a steward may. */

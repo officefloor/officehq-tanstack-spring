@@ -72,6 +72,8 @@ function ClaimRow({
   const [noTarget, setNoTarget] = useState(false);
   const defer = useDeferClaim(sheet, c.id);
   const [deferDate, setDeferDate] = useState('');
+  // a settle as of a date (blank: the sheet's today)
+  const [settleDate, setSettleDate] = useState('');
   // a deferral with no date (or not a date) is refused on the row
   const [badDeferDate, setBadDeferDate] = useState(false);
   const proof = useAddProof(sheet, c.id);
@@ -214,8 +216,9 @@ function ClaimRow({
   };
   const act = (a: ClaimAction) => {
     clearErrors();
-    action.mutate(a === 'reject' ? { action: a, reason } : a === 'void' ? { action: a, reason: voidReason } : { action: a },
-      { onSuccess: () => { if (a === 'reject') setReason(''); if (a === 'void') setVoidReason(''); } });
+    action.mutate(a === 'reject' ? { action: a, reason } : a === 'void' ? { action: a, reason: voidReason }
+      : a === 'settle' ? { action: a, on: settleDate.trim() } : { action: a },
+      { onSuccess: () => { if (a === 'reject') setReason(''); if (a === 'void') setVoidReason(''); if (a === 'settle') setSettleDate(''); } });
   };
   return (
     <tr data-testid={`claim-row-${c.id}`}>
@@ -358,6 +361,15 @@ function ClaimRow({
         <button type="button" data-testid="claim-open" disabled={action.isPending} onClick={() => act('open')}>
           Open
         </button>{' '}
+        {/* settle as of a date on or before the sheet's today (blank: the sheet's today) */}
+        <input
+          data-testid="claim-settle-date"
+          aria-label="Settle as of"
+          placeholder="YYYY-MM-DD"
+          size={10}
+          value={settleDate}
+          onChange={(e) => { setSettleDate(e.target.value); clearErrors(); }}
+        />{' '}
         <button type="button" data-testid="claim-settle" disabled={action.isPending} onClick={() => act('settle')}>
           Settle
         </button>{' '}
@@ -743,7 +755,9 @@ function ClaimRow({
                 ? 'The claim is due above the note threshold and needs a note before it can be opened.'
                 : 'The claim is due above the proof threshold and needs a proof (one of each of the sheet\'s proof kinds) first.'
               : action.error instanceof HttpError && action.error.status === 400
-              ? action.variables?.action === 'void'
+              ? action.variables?.action === 'settle'
+                ? "A claim can be settled only as of a date on or before the sheet's today on which it already existed."
+                : action.variables?.action === 'void'
                 ? 'Voiding needs a reason chosen from the list of void reasons.'
                 : 'A rejection needs a reason.'
               : action.error instanceof HttpError && action.error.status === 403

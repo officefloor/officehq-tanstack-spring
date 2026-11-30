@@ -239,8 +239,9 @@ export function useClaimAction(sheet: string, id: number) {
   const [user] = useCurrentUser();
   const client = useQueryClient();
   return useSubmitMutation({
-    mutationFn: ({ action, reason }: { action: ClaimAction; reason?: string }) =>
-      postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/${action}`, reason === undefined ? { user } : { user, reason }),
+    mutationFn: ({ action, reason, on }: { action: ClaimAction; reason?: string; on?: string }) =>
+      postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/${action}`,
+        on !== undefined ? { user, on } : reason === undefined ? { user } : { user, reason }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
   });
 }

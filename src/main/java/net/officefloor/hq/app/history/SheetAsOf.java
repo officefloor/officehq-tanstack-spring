@@ -37,6 +37,12 @@ public class SheetAsOf {
                     .anyMatch(row -> personId.equals(((Number) row.get("ID")).longValue()));
         }
 
+        /** Whether the claim was on the sheet then. */
+        public boolean hadClaim(Long claimId) {
+            return tables.getOrDefault("CLAIM", Map.of()).values().stream()
+                    .anyMatch(row -> claimId.equals(((Number) row.get("ID")).longValue()));
+        }
+
         List<Map<String, Object>> rows(String table) {
             return new ArrayList<>(tables.getOrDefault(table, Map.of()).values());
         }
