@@ -1,0 +1,64 @@
+{
+  "checkpoint": 166,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp166_crews",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has crews: a name (unique, not blank) and a lead chosen from the people, from a form\n(CREW_ADDED name=<name> lead=<person>); members added from the crew's row (CREW_MEMBER_ADDED\ncrew=<crew> name=<person>; the lead, or a person already in the crew, is refused with an error on\nthe crew). Show for each crew its lead and its due-total: the lead's and the members' due-totals\nadded up, n/a skipped.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has crews: a name (unique, not blank) and a lead chosen from the people, from a form\n(CREW_ADDED name=<name> lead=<person>); members added from the crew's row (CREW_MEMBER_ADDED\ncrew=<crew> name=<person>; the lead, or a person already in the crew, is refused with an error on\nthe crew). Show for each crew its lead and its due-total: the lead's and the members' due-totals\nadded up, n/a skipped.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "cbe340632d35fc1d2b5d39cf7ba8fd1935724021",
+  "reset_sha": "",
+  "preagent_sha": "15465ec858c2d86bc30fc83cab62fcace44753aa",
+  "prev_sha": "15465ec858c2d86bc30fc83cab62fcace44753aa",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.0882053999999999,
+    "input_tokens": 48,
+    "output_tokens": 15527,
+    "cache_read_tokens": 1160207,
+    "cache_creation_tokens": 68179,
+    "num_turns": 24,
+    "duration_ms": 334960,
+    "duration_api_ms": 133309,
+    "model": "claude-opus-5-5",
+    "session_id": "dcabe09b-b7af-4bdc-a36d-98b347339b69",
+    "stop_reason": "success",
+    "result_text": "Crews are in. `bin/e2e` passes all 4 Playwright tests in the spec, including the audit-file checks.\n\n**What it does**\n- **Adding a crew:** a \"Crews\" section has a form with a name and a lead picked from the sheet's people. A blank name or one the sheet already has is refused with an error on the form. A successful add writes `CREW_ADDED \u2026 name=<name> lead=<person>` to the audit file.\n- **Adding members:** each crew's row has a person picker and an \"Add member\" button. Adding the lead, or someone already in the crew, is refused with an error on that crew. A successful add writes `CREW_MEMBER_ADDED \u2026 crew=<crew> name=<person>`.\n- **Each crew's row shows** its lead, its members and its due-total. The due-total adds up the lead's and members' due-totals, skipping any that are n/a. It uses the same per-person figures the app already shows and writes to the audit file.\n\n**Where the code is**\n- **Database:** new migration `V92__crews.sql` with `crew` and `crew_member` tables, and history triggers like the pool tables.\n- **Server:** a new `crew` package (entities, repositories, `CrewService`, `CrewController`) at `/api/sheets/{id}/crews`. Viewers can't add or change crews, the same as for pools.\n- **Front end:** `features/crews/crews.ts` and `crews.slot.tsx`.\n\n**Choices you may want to revisit**\n- **Leads and members aren't linked to people in the database.** Moving or merging a person deletes them from the sheet. A database link would make that step fail for anyone in a crew, so I left the link out. Someone who leaves the sheet this way is skipped in the crew's due-total and member list, and a lead who leaves shows as blank. (Merging doesn't move crew places to the person merged into, the way it does for pools.)\n- **A crew with no counted due-totals shows `0.00`.** If every person in it has n/a, the total is `0.00` rather than `n/a`, following \"n/a skipped\" literally. The spec doesn't test this case.\n- **A crew's total only updates on reload.** It is refreshed when the sheet is reloaded or a crew changes, not straight after an edit to claims or rates. The tests always reload before checking it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.0882053999999999,
+        "num_turns": 24,
+        "duration_ms": 334960,
+        "duration_api_ms": 133309,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp166.agent.jsonl",
+  "agent_diff_file": "cp166.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
