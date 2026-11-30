@@ -1,0 +1,85 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index a1ab7dfc..ae013313 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
+ import { useDelegations, useRoles, useSettings } from '../access/access';
+ import { HttpError } from '../../api/http';
+ import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
+-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, AMOUNT } from './claims';
++import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, AMOUNT } from './claims';
+ import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
+ import { periodOf, usePeriods } from '../periods/periods';
+ import { ClaimForm } from './ClaimForm';
+@@ -457,6 +457,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+   const due = personDue(counted, pct, rates.data, grades, floor, lateOn);
+   const late = overdueFigures(counted, lateOn, pct, rates.data, grades, floor);
+   const aged = agedFigures(counted, lateOn, pct, rates.data, grades, floor);
++  const split = settledOpenFigures(counted, lateOn, pct, rates.data, grades, floor);
+   return (
+     <>
+       <td>
+@@ -466,6 +467,10 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+         Due <span data-testid="person-due-total">{dueText(capped(due, lateOn.cap))}</span>{' '}
+         Excess <span data-testid="person-excess">{fromHundredths(excess(due, lateOn.cap))}</span>
+       </td>
++      <td>
++        Settled <span data-testid="person-settled-total">{fromHundredths(split.settled)}</span>{' '}
++        Open <span data-testid="person-open-total">{fromHundredths(split.open)}</span>
++      </td>
+       <td>
+         Overdue <span data-testid="person-overdue-count">{late.count}</span>{' '}
+         <span data-testid="person-overdue-total">{fromHundredths(late.total)}</span>
+@@ -523,6 +528,7 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
+   const lateOn: Late | undefined = settings.data
+     ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap } : undefined;
+   const late = loaded ? overdueTotals(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : undefined;
++  const split = loaded ? settledOpenTotals(claims.data!, people.data!, rates.data, settings.data!.floor, { ...lateOn!, today }) : undefined;
+   return (
+     <section data-testid="rollup">
+       Claimed total <strong data-testid="rollup-claimed-total">{claimed(live(claims.data ?? [], people.data, today))}</strong>{' '}
+@@ -531,7 +537,9 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
+         {loaded ? dueTotal(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : ''}
+       </strong>{' '}
+       Overdue <strong data-testid="rollup-overdue-count">{late ? late.count : ''}</strong>{' '}
+-      Overdue total <strong data-testid="rollup-overdue-total">{late ? fromHundredths(late.total) : ''}</strong>
++      Overdue total <strong data-testid="rollup-overdue-total">{late ? fromHundredths(late.total) : ''}</strong>{' '}
++      Settled total <strong data-testid="rollup-settled-total">{split ? fromHundredths(split.settled) : ''}</strong>{' '}
++      Open total <strong data-testid="rollup-open-total">{split ? fromHundredths(split.open) : ''}</strong>
+       {claims.isError && <p data-testid="claims-error">Could not load the claims.</p>}
+     </section>
+   );
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index e7b12fd0..eaa932ed 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -501,3 +501,29 @@ export function agedFigures(mine: Claim[], lateOn: Late, pct: string | undefined
+     personDue(open.filter((c) => inBucket(age(c))), pct, rates, grades, floor, lateOn) ?? 0n;
+   return { upTo30: sum((d) => d <= 30), upTo60: sum((d) => d >= 31 && d <= 60), over60: sum((d) => d >= 61) };
+ }
++
++/** A person's settled-total and open-total (in hundredths): the due of their counting SETTLED claims (at their frozen
++ *  figures, corrections included) and of their counting OPEN and PENDING claims, each added up as their due-total adds
++ *  it (not held to the cap; 0 when none). `mine` are the claims that may count live, so held, deferred and
++ *  retired-and-excluded claims are left out as they are from the due-total; the two add up to the uncapped due-total. */
++export function settledOpenFigures(mine: Claim[], lateOn: Late, pct: string | undefined, rates: Rate[] | undefined,
++  grades: GradeSpan[] | undefined, floor: string | undefined): { settled: bigint; open: bigint } {
++  const counting = mine.filter(counts);
++  const sum = (part: Claim[]) => personDue(part, pct, rates, grades, floor, lateOn) ?? 0n;
++  return { settled: sum(counting.filter((c) => c.status === 'SETTLED')), open: sum(counting.filter(outstanding)) };
++}
++
++/** The sheet's settled-total and open-total (in hundredths): everyone's figures simply added up (not trimmed). */
++export function settledOpenTotals(claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
++  lateOn: Late): { settled: bigint; open: bigint } {
++  const counted = live(claims, people, lateOn.today);
++  let settled = 0n;
++  let open = 0n;
++  for (const p of people) {
++    const f = settledOpenFigures(counted.filter((c) => c.personId === p.id), lateOn, rateOf(rates, p.grade, lateOn.today),
++      rates, p.grades, floor);
++    settled += f.settled;
++    open += f.open;
++  }
++  return { settled, open };
++}
