@@ -297,6 +297,13 @@ public class ClaimController {
         return view(service.resettle(sheetId.trim(), request.user(), id));
     }
 
+    /** Review a REVIEW claim (it is OPEN, numbered then); only a steward may. */
+    @PostMapping("/claims/{id}/review")
+    public ClaimView review(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody StatusRequest request) {
+        return view(service.review(sheetId.trim(), request.user(), id));
+    }
+
     /** A rejection of a PENDING claim, made by the signed-in user, with its reason. */
     public record RejectRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String reason) {
     }

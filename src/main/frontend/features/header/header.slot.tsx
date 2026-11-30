@@ -6,7 +6,7 @@ import { useCurrentUser, useSheetToday } from '../session/session';
 import { NA, fromHundredths, rateOf, useRates } from '../rates/rates';
 
 /** Every status a claim can be in, as the summary counts them. */
-const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
+const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'];
 
 /** The key a name is compared by: trimmed and lower-cased (as the server compares names). */
 const keyOf = (name: string) => name.trim().toLowerCase();

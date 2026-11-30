@@ -162,7 +162,8 @@ public class AccessService {
             Map<String, Integer> graceByGrade, Map<String, BigDecimal> proofThresholdByGrade,
             Map<String, LocalDate> from, Map<Action, String> perms, boolean setPot, BigDecimal pot,
             boolean setParent, String parent, Integer fiscalStartMonth, boolean setAlertThreshold,
-            BigDecimal alertThreshold, boolean setRounding, String rounding) {
+            BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
+            BigDecimal reviewThreshold) {
         viewers.requireEditor(sheetId, by);
         sheet(sheetId);
         if (setParent) {
@@ -211,6 +212,9 @@ public class AccessService {
         }
         if (setRounding) {
             setRounding(sheetId, by, rounding, from.get(DatedSettings.ROUNDING));
+        }
+        if (setReviewThreshold) {
+            setReviewThreshold(sheetId, by, reviewThreshold, from.get(DatedSettings.REVIEW_THRESHOLD));
         }
         if (setAlertThreshold) {
             setAlertThreshold(sheetId, by, alertThreshold);
@@ -436,6 +440,33 @@ public class AccessService {
     @Transactional(readOnly = true)
     public boolean needsNote(String sheetId, LocalDate date, BigDecimal due) {
         BigDecimal threshold = dated.noteThreshold(sheetId, date);
+        return threshold != null && due != null && due.compareTo(threshold) > 0;
+    }
+
+    /** The sheet's review threshold in force on its today; null for none. */
+    @Transactional(readOnly = true)
+    public BigDecimal reviewThreshold(String sheetId) {
+        return dated.reviewThreshold(sheetId, sheet(sheetId).getToday());
+    }
+
+    /** Record the sheet's review threshold (null: none) from a date (null: the sheet's today). A claim
+     *  whose due is above the threshold in force on its date goes to REVIEW when opened. */
+    @Transactional
+    public BigDecimal setReviewThreshold(String sheetId, String by, BigDecimal threshold, LocalDate from) {
+        viewers.requireEditor(sheetId, by);
+        Sheet sheet = sheet(sheetId);
+        dated.record(sheetId, DatedSettings.REVIEW_THRESHOLD, from == null ? sheet.getToday() : from,
+                threshold == null ? null : threshold.setScale(2).toPlainString());
+        audit.change("SETTING_CHANGED", sheetId, by, withFrom(from, "key=review-threshold",
+                "value=" + (threshold == null ? "" : threshold.setScale(2).toPlainString())));
+        return threshold;
+    }
+
+    /** Whether a claim dated `date` with this due goes to REVIEW when opened: its due is above the
+     *  review threshold in force on its date (a due of n/a, or no threshold, never does). */
+    @Transactional(readOnly = true)
+    public boolean needsReview(String sheetId, LocalDate date, BigDecimal due) {
+        BigDecimal threshold = dated.reviewThreshold(sheetId, date);
         return threshold != null && due != null && due.compareTo(threshold) > 0;
     }
 

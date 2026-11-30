@@ -332,6 +332,11 @@ function ClaimRow({
         <button type="button" data-testid="claim-resettle" disabled={action.isPending} onClick={() => act('resettle')}>
           Re-settle
         </button>
+        {/* offered on every row: only a steward may review a REVIEW claim (it is OPEN then) */}
+        {' '}
+        <button type="button" data-testid="claim-review" disabled={action.isPending} onClick={() => act('review')}>
+          Review
+        </button>
         {/* approve and reject are offered on every row too: only a PENDING claim takes them */}
         {' '}
         <button type="button" data-testid="claim-approve" disabled={action.isPending} onClick={() => act('approve')}>
@@ -594,6 +599,8 @@ function ClaimRow({
               : action.error instanceof HttpError && action.error.status === 409
               ? action.variables?.action === 'resettle'
                 ? `A ${c.status} claim cannot be re-settled; only a SETTLED one can.`
+                : action.variables?.action === 'review'
+                ? `A ${c.status} claim cannot be reviewed; only a REVIEW one can.`
                 : action.variables?.action === 'delete'
                 ? `A ${c.status} claim cannot be deleted; only a DRAFT can.`
                 : action.variables?.action === 'restore'
@@ -616,6 +623,8 @@ function ClaimRow({
               : action.error instanceof HttpError && action.error.status === 403
               ? action.variables?.action === 'resettle'
                 ? 'Only a steward can re-settle a claim.'
+                : action.variables?.action === 'review'
+                ? 'Only a steward can review a claim.'
                 : action.variables?.action === 'approve' || action.variables?.action === 'reject'
                 ? c.openedBy === user.trim()
                   ? 'Whoever opened a claim cannot approve it.'

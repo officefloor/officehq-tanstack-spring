@@ -19,6 +19,9 @@ export type Settings = { clerkLimit: string | null; floor: string;
   /** The note threshold with two decimals ('' when blank: none): a claim due above it is opened only
    *  with a note. */
   noteThreshold: string;
+  /** The review threshold with two decimals ('' when blank: none): a claim due above the one in force on
+   *  its date goes to REVIEW when opened, for a steward to review. */
+  reviewThreshold?: string;
   /** The rounding mode in force on the sheet's today ('half-up' or 'half-even'; '' when blank: none, the
    *  policy date decides). A claim with a mode in force on its date rounds its live figures by it. */
   rounding?: string;
@@ -63,7 +66,7 @@ export type Settings = { clerkLimit: string | null; floor: string;
   permissions: Record<string, string> };
 /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
  *  cleared (the grade then uses the sheet's terms). */
-export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; rounding?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; pot?: string; alertThreshold?: string; parent?: string; fiscalStartMonth?: string;
+export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string; rounding?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; pot?: string; alertThreshold?: string; parent?: string; fiscalStartMonth?: string;
   gradeTerms?: Record<string, string>;
   /** Grace days to save, by grade (blank: none). */
   gradeGrace?: Record<string, string>;
@@ -72,7 +75,7 @@ export type SettingsFields = { cap?: string; proofThreshold?: string; noteThresh
   /** Permission matrix entries to save, by action (blank: the standing rule). */
   permissions?: Record<string, string>;
   /** The from-date of each dated setting saved, by key (floor, late-pct, terms, terms-<grade>, grace-<grade>,
-   *  clerk-limit, cap, proof-threshold, proof-threshold-<grade>, note-threshold, rounding); a key not here is saved from the sheet's today. */
+   *  clerk-limit, cap, proof-threshold, proof-threshold-<grade>, note-threshold, rounding, review-threshold); a key not here is saved from the sheet's today. */
   from?: Record<string, string> };
 
 /** The actions the permission matrix governs, and the roles that take each by the standing rule. */

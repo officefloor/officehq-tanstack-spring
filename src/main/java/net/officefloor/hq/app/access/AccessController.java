@@ -84,14 +84,21 @@ public class AccessController {
             @Pattern(regexp = "\\s*(half-up|half-even)?\\s*") String rounding,
             Map<@Pattern(regexp = "[ABC]") String, @NotNull @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String> gradeGrace,
             Map<@Pattern(regexp = "[ABC]") String, @NotNull @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String> gradeProofThreshold,
-            Map<@Pattern(regexp = "floor|late-pct|terms|terms-[ABC]|grace-[ABC]|clerk-limit|cap|proof-threshold|proof-threshold-[ABC]|note-threshold|rounding") String,
+            Map<@Pattern(regexp = "floor|late-pct|terms|terms-[ABC]|grace-[ABC]|clerk-limit|cap|proof-threshold|proof-threshold-[ABC]|note-threshold|rounding|review-threshold") String,
                     @NotNull @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String> from,
             Map<@Pattern(regexp = "open|settle|void|reassign|close|reopen") String,
                     @NotNull @Size(max = 200) String> permissions,
             @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String pot,
             @Size(max = 255) String parent,
             @Pattern(regexp = "\\s*(0?[1-9]|1[0-2])\\s*") String fiscalStartMonth,
-            @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String alertThreshold) {
+            @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String alertThreshold,
+            @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String reviewThreshold) {
+
+        /** The review threshold entered; null when blank (none). */
+        BigDecimal reviewThresholdValue() {
+            return reviewThreshold == null || reviewThreshold.isBlank() ? null
+                    : new BigDecimal(reviewThreshold.trim()).setScale(2);
+        }
 
         /** The alert threshold entered; null when blank (off). */
         BigDecimal alertThresholdValue() {
@@ -253,13 +260,13 @@ public class AccessController {
             String periodNumberingFrom, Map<String, String> gradeTerms, String cap, String proofThreshold,
             String graceDays, Map<String, String> permissions, String noteThreshold, String entryDate,
             Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold, String pot, String parent,
-            String fiscalStartMonth, String alertThreshold, String rounding) {
+            String fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold) {
         static SettingsView of(BigDecimal clerkLimit, BigDecimal floor, int terms, BigDecimal latePct,
                 LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, BigDecimal cap,
                 BigDecimal proofThreshold, Integer graceDays, Map<Action, String> matrix,
                 BigDecimal noteThreshold, LocalDate entryDate, Map<String, Integer> gradeGrace,
                 Map<String, BigDecimal> gradeProofThreshold, BigDecimal pot, String parent,
-                int fiscalStartMonth, BigDecimal alertThreshold, String rounding) {
+                int fiscalStartMonth, BigDecimal alertThreshold, String rounding, BigDecimal reviewThreshold) {
             Map<String, String> perms = new LinkedHashMap<>();
             matrix.forEach((action, roles) -> perms.put(action.key(), roles));
             Map<String, String> byGrade = new LinkedHashMap<>();
@@ -280,7 +287,8 @@ public class AccessController {
                     pot == null ? "" : pot.setScale(2).toPlainString(), parent == null ? "" : parent,
                     Integer.toString(fiscalStartMonth),
                     alertThreshold == null ? "" : alertThreshold.setScale(2).toPlainString(),
-                    rounding == null ? "" : rounding);
+                    rounding == null ? "" : rounding,
+                    reviewThreshold == null ? "" : reviewThreshold.setScale(2).toPlainString());
         }
     }
 
@@ -320,7 +328,7 @@ public class AccessController {
                 service.graceDays(id), service.permissions(id), service.noteThreshold(id),
                 service.entryDate(id), service.gradeGrace(id), service.gradeProofThreshold(id), service.pot(id),
                 service.parent(id), service.fiscalStartMonth(id), service.alertThreshold(id),
-                service.rounding(id));
+                service.rounding(id), service.reviewThreshold(id));
     }
 
     @PutMapping("/settings")
@@ -339,7 +347,8 @@ public class AccessController {
                 request.permissionsValue(), request.pot() != null, request.potValue(),
                 request.parent() != null, request.parent(), request.fiscalStartMonthValue(),
                 request.alertThreshold() != null, request.alertThresholdValue(),
-                request.rounding() != null, request.roundingValue());
+                request.rounding() != null, request.roundingValue(),
+                request.reviewThreshold() != null, request.reviewThresholdValue());
         return settings(id);
     }
 }

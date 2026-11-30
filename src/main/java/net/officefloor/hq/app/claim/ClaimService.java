@@ -313,7 +313,7 @@ public class ClaimService {
             case OPEN -> Action.open;
             case SETTLED -> Action.settle;
             case VOID -> Action.void_;
-            case DRAFT, PENDING, DELETED -> null;
+            case DRAFT, PENDING, DELETED, REVIEW -> null;
         };
         if (action != null && !access.may(sheetId, user.trim(), action)) {
             throw new ActionRefusedException("Your role may not " + action.key() + " a claim");
@@ -329,7 +329,7 @@ public class ClaimService {
             case OPEN -> claim.getStatus() == ClaimStatus.DRAFT;
             case SETTLED -> claim.getStatus() == ClaimStatus.OPEN;
             case VOID -> claim.getStatus().canBecome(ClaimStatus.VOID);
-            case DRAFT, PENDING, DELETED -> false;
+            case DRAFT, PENDING, DELETED, REVIEW -> false;
         };
         if (!allowed) {
             throw new ClaimStatusConflictException(id, claim.getStatus(), next);
@@ -375,6 +375,10 @@ public class ClaimService {
             // above the clerk limit: it waits for a steward's approval
             to = ClaimStatus.PENDING;
         }
+        if (next == ClaimStatus.OPEN && access.needsReview(sheetId, claim.getDate(), dueNow)) {
+            // due above the review threshold in force on its date: it waits for a steward's review
+            to = ClaimStatus.REVIEW;
+        }
         claim.changeStatus(to);
         if (to == ClaimStatus.VOID) {
             claim.setVoidReason(reason);
@@ -383,6 +387,10 @@ public class ClaimService {
         if (to == ClaimStatus.OPEN) {
             number = sheets.nextClaimNumber(sheetId, claim.getPeriodDate());
             claim.setNumber(number);
+            claim.setOpenedBy(by);
+        }
+        if (to == ClaimStatus.REVIEW) {
+            // no number until a steward reviews it; who opened it is recorded now
             claim.setOpenedBy(by);
         }
         if (to == ClaimStatus.SETTLED) {
@@ -401,6 +409,7 @@ public class ClaimService {
             case PENDING -> "CLAIM_PENDING";
             case SETTLED -> "CLAIM_SETTLED";
             case VOID -> "CLAIM_VOIDED";
+            case REVIEW -> "CLAIM_REVIEW";
             case DRAFT, DELETED -> throw new IllegalStateException();
         };
         logStatus(user, person, claim);
@@ -653,6 +662,36 @@ public class ClaimService {
         logStatus(user, person, claim);
         auditClaim("CLAIM_APPROVED", user, person, claim, claim.getNumber(), "due=" + text(dueNow));
         notifyWatchers(user, person, claim.getNumber());
+        rollup.record(sheetId, user, before);
+        return claim;
+    }
+
+    /** A steward's review of a REVIEW claim: it becomes OPEN and takes its number then (CLAIM_REVIEWED,
+     *  then CLAIM_OPENED with the number). Refused for anyone but a steward, any other status, or a
+     *  claim dated in a closed period. Who opened it stays as it was. */
+    @Transactional
+    public Claim review(String sheetId, String user, Long id) {
+        viewers.requireEditor(sheetId, user);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        String by = user.trim();
+        if (access.roleOf(sheetId, by) != Role.steward) {
+            throw new ReviewRefusedException("Only a steward reviews a claim");
+        }
+        if (claim.getStatus() != ClaimStatus.REVIEW) {
+            throw new ClaimStatusConflictException(id, claim.getStatus(), ClaimStatus.OPEN);
+        }
+        periods.requireOpen(sheetId, claim.getPeriodDate());
+        RollupService.Snapshot before = rollup.capture(sheetId);
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        claim.changeStatus(ClaimStatus.OPEN);
+        String number = sheets.nextClaimNumber(sheetId, claim.getPeriodDate());
+        claim.setNumber(number);
+        claims.flush();
+        logStatus(user, person, claim);
+        auditClaim("CLAIM_REVIEWED", user, person, claim, null);
+        auditClaim("CLAIM_OPENED", user, person, claim, number);
         rollup.record(sheetId, user, before);
         return claim;
     }

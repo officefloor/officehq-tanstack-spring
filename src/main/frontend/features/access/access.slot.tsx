@@ -159,6 +159,7 @@ function Settings({ sheet }: { sheet: string }) {
   const [cap, setCap] = useState<string | null>(null);
   const [proofThreshold, setProofThreshold] = useState<string | null>(null);
   const [noteThreshold, setNoteThreshold] = useState<string | null>(null);
+  const [reviewThreshold, setReviewThreshold] = useState<string | null>(null);
   const [rounding, setRounding] = useState<string | null>(null);
   const [terms, setTerms] = useState<string | null>(null);
   const [latePct, setLatePct] = useState<string | null>(null);
@@ -290,6 +291,14 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.noteThreshold = value;
           }
+          if (reviewThreshold !== null) {
+            const value = reviewThreshold.trim();
+            if (!NOTE_THRESHOLD.test(value)) {
+              setInvalid('A review threshold is a number of 0.00 or more, with up to two decimals, or blank for none.');
+              return;
+            }
+            fields.reviewThreshold = value;
+          }
           if (rounding !== null) {
             const value = rounding.trim();
             if (!ROUNDING.test(value)) {
@@ -380,6 +389,7 @@ function Settings({ sheet }: { sheet: string }) {
             ...(fields.proofThreshold !== undefined ? ['proof-threshold'] : []),
             ...(fields.noteThreshold !== undefined ? ['note-threshold'] : []),
             ...(fields.rounding !== undefined ? ['rounding'] : []),
+            ...(fields.reviewThreshold !== undefined ? ['review-threshold'] : []),
             ...(fields.terms !== undefined ? ['terms'] : []),
             ...(fields.latePct !== undefined ? ['late-pct'] : []),
             ...Object.keys(gradeTerms).map((grade) => `terms-${grade}`),
@@ -434,6 +444,7 @@ function Settings({ sheet }: { sheet: string }) {
               setCap(saved(fields.cap));
               setProofThreshold(saved(fields.proofThreshold));
               setNoteThreshold(saved(fields.noteThreshold));
+              setReviewThreshold(saved(fields.reviewThreshold));
               setRounding(saved(fields.rounding));
               setTerms(saved(fields.terms));
               setLatePct(saved(fields.latePct));
@@ -563,6 +574,21 @@ function Settings({ sheet }: { sheet: string }) {
         </label>{' '}
         {fromField('note-threshold')}{' '}
         In force <span data-testid="setting-note-threshold-current">{settings.data?.noteThreshold ?? ''}</span>{' '}
+        <label>
+          Review threshold{' '}
+          <input
+            data-testid="setting-review-threshold"
+            placeholder="0.00 (blank: none)"
+            size={10}
+            value={reviewThreshold ?? settings.data?.reviewThreshold ?? ''}
+            onInput={typed(setReviewThreshold)}
+            onChange={typed(setReviewThreshold)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setReviewThreshold)}
+          />
+        </label>{' '}
+        {fromField('review-threshold')}{' '}
+        In force <span data-testid="setting-review-threshold-current">{settings.data?.reviewThreshold ?? ''}</span>{' '}
         <label>
           Rounding{' '}
           <input

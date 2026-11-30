@@ -8,7 +8,7 @@ import { fixed, periodDue, usePeriods } from '../periods/periods';
 import { useVoidReasons } from '../voidReasons/voidReasons';
 
 /** Every status a claim can be in, as the summary lists them. */
-const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
+const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'];
 
 /** The sheet's summary, worked out from the same figures the lists show: per grade, the people on it
  *  today (retired people excluded), their due-totals added up (an n/a due-total adds nothing) and how many of them are active; per

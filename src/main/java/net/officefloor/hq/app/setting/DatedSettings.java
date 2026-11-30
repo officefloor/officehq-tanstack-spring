@@ -23,6 +23,7 @@ public class DatedSettings {
     public static final String PROOF_THRESHOLD = "proof-threshold";
     public static final String NOTE_THRESHOLD = "note-threshold";
     public static final String ROUNDING = "rounding";
+    public static final String REVIEW_THRESHOLD = "review-threshold";
     public static final String HALF_UP = "half-up";
     public static final String HALF_EVEN = "half-even";
 
@@ -145,6 +146,11 @@ public class DatedSettings {
     /** The note threshold on the date; null for none. */
     public BigDecimal noteThreshold(String sheetId, LocalDate date) {
         return decimal(sheetId, NOTE_THRESHOLD, date).orElse(null);
+    }
+
+    /** The review threshold on the date; null for none. */
+    public BigDecimal reviewThreshold(String sheetId, LocalDate date) {
+        return decimal(sheetId, REVIEW_THRESHOLD, date).orElse(null);
     }
 
     /** The rounding mode (half-up or half-even) on the date; null for none (blank, or before any). */
