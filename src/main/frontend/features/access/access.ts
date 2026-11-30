@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, postJson, putJson } from '../../api/http';
 import { sheetData, useCurrentUser } from '../session/session';
+import { useAsOfParam } from '../session/AsOf';
 
 /** A user's role on a sheet: a clerk (the default for any name) settles a claim only when its due
  *  is within the clerk limit; a steward settles anything; a viewer sees everything and may change
@@ -167,7 +168,8 @@ export function useSetRole(sheet: string) {
   return useSubmitMutation({
     mutationFn: ({ name, role }: { name: string; role: string }) =>
       putJson<RoleAssignment>(`${sheetPath(sheet)}/roles`, { user, name, role }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['roles', sheet] }),
+    onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: ['roles', sheet] }),
+      client.invalidateQueries({ queryKey: ['role', sheet] })]),
   });
 }
 
@@ -216,5 +218,17 @@ export function useDelegate(sheet: string) {
       postJson<Delegation>(`${sheetPath(sheet)}/delegations`, { user, ...d }),
     // the delegate may now act as a steward: re-read everything kept under the sheet
     onSuccess: () => client.invalidateQueries({ predicate: (q) => sheetData(q.queryKey, sheet) }),
+  });
+}
+
+/** The signed-in user's role on the sheet (clerk unless assigned another; steward while a delegation
+ *  holds the sheet's today). Under an as-of date, the role the user had then (the server answers so). */
+export function useMyRole(sheet: string) {
+  const [user] = useCurrentUser();
+  const [asOf] = useAsOfParam();
+  return useQuery({
+    queryKey: ['role', sheet, user, asOf ?? ''],
+    queryFn: () => getJson<RoleAssignment>(`${sheetPath(sheet)}/role?user=${encodeURIComponent(user)}`),
+    enabled: user !== '',
   });
 }

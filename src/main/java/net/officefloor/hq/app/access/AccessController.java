@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -319,6 +320,13 @@ public class AccessController {
     @GetMapping("/roles")
     public List<RoleView> roles(@PathVariable String sheetId) {
         return service.roles(sheetId.trim()).stream().map(RoleView::of).toList();
+    }
+
+    /** The user's role on the sheet (clerk unless assigned another; steward while a delegation holds
+     *  the sheet's today) — under an as-of date, the role the user had then. */
+    @GetMapping("/role")
+    public RoleView role(@PathVariable String sheetId, @RequestParam String user) {
+        return new RoleView(user.trim(), service.roleOf(sheetId.trim(), user).name());
     }
 
     @PutMapping("/roles")
