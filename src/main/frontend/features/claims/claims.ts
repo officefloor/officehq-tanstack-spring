@@ -41,8 +41,11 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** Whether the claim is deferred on the sheet's today: an OPEN claim whose deferred-until date is after
    *  today. It counts in no total, is not overdue and cannot be settled until today reaches that date. */
   deferred?: boolean;
-  /** The date the claim is deferred until (YYYY-MM-DD); null while it is not deferred. */
-  deferredUntil?: string | null };
+  /** The date the claim was last deferred until (YYYY-MM-DD), kept once that date has passed; null when never deferred. */
+  deferredUntil?: string | null;
+  /** How many proofs the claim has. One due above the proof threshold in force on its date is settled or
+   *  approved only with at least one. */
+  proofs?: number };
 export type ClaimFields = { amount: string; date: string; note: string; corrects?: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */
@@ -99,6 +102,16 @@ export function useDeferClaim(sheet: string, id: number) {
   const client = useQueryClient();
   return useSubmitMutation({
     mutationFn: (until: string) => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/defer`, { user, until }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+}
+
+/** Raise a claim's proofs count by one; the server refuses a SETTLED or VOID claim, or one in a closed period. */
+export function useAddProof(sheet: string, id: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: () => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/proof`, { user }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
   });
 }

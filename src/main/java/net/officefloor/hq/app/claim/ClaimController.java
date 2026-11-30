@@ -77,7 +77,7 @@ public class ClaimController {
     public record ClaimView(Long id, Long personId, String amount, String date, String note, String status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             String roundsBy, String dueBy, List<String> log, String floor, String latePct, boolean deferred,
-            String deferredUntil) {
+            String deferredUntil, int proofs) {
         public static ClaimView of(Claim claim) {
             return of(claim, List.of(), List.of(), null, null);
         }
@@ -85,7 +85,7 @@ public class ClaimController {
         /** The claim's view, finding the claim a correction corrects among `others`, with its status log
          *  (one line per status it has had, oldest first), and the floor and late percent in force on its
          *  date (from `dated`; null when not given), and whether it is deferred on the sheet's `today` with
-         *  the date it is deferred until (null while not deferred). */
+         *  the date it was last deferred until (null when never deferred). */
         public static ClaimView of(Claim claim, List<Claim> others, List<String> log, DatedSettings dated,
                 LocalDate today) {
             boolean deferred = claim.isDeferredOn(today);
@@ -101,7 +101,8 @@ public class ClaimController {
                             : dated.floor(claim.getSheetId(), claim.getDate()).setScale(2).toPlainString(),
                     dated == null ? null
                             : dated.latePct(claim.getSheetId(), claim.getDate()).setScale(2).toPlainString(),
-                    deferred, deferred ? claim.getDeferredUntil().toString() : null);
+                    deferred, claim.getDeferredUntil() == null ? null : claim.getDeferredUntil().toString(),
+                    claim.getProofs());
         }
     }
 
@@ -222,6 +223,13 @@ public class ClaimController {
     public ClaimView defer(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody DeferRequest request) {
         return view(service.defer(sheetId.trim(), request.user(), id, request.untilValue()));
+    }
+
+    /** Raise a claim's proofs count by one; refused for a SETTLED or VOID claim or one in a closed period. */
+    @PostMapping("/claims/{id}/proof")
+    public ClaimView addProof(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody StatusRequest request) {
+        return view(service.addProof(sheetId.trim(), request.user(), id));
     }
 
     /** A move of a claim to another person on the sheet, made by the signed-in user. */

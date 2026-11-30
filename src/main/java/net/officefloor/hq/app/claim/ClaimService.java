@@ -151,6 +151,10 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
             throw new SelfSettleException(id, by);
         }
+        if (next == ClaimStatus.SETTLED) {
+            // before the clerk limit: without a proof it never goes to PENDING
+            requireProof(sheetId, claim, dueNow);
+        }
         ClaimStatus to = next;
         if (next == ClaimStatus.SETTLED && !access.maySettle(sheetId, by, dueNow)) {
             // above the clerk limit: it waits for a steward's approval
@@ -182,6 +186,31 @@ public class ClaimService {
             auditClaim(event, user, person, claim, number);
         }
         rollup.record(sheetId, user, before);
+        return claim;
+    }
+
+    /** Refused when the claim's due is above the proof threshold in force on its date and it has no proof. */
+    private void requireProof(String sheetId, Claim claim, BigDecimal due) {
+        if (claim.getProofs() == 0 && access.needsProof(sheetId, claim.getDate(), due)) {
+            throw new ProofRequiredException(claim.getId());
+        }
+    }
+
+    /** Raise a claim's proofs count by one. Refused (writing nothing) for a SETTLED or VOID claim, or a
+     *  claim dated in a closed period. */
+    @Transactional
+    public Claim addProof(String sheetId, String user, Long id) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID) {
+            throw new ProofRefusedException(id, claim.getStatus());
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        claim.addProof();
+        claims.flush();
+        auditClaim("CLAIM_PROOF_ADDED", user, person, claim, claim.getNumber(), "proofs=" + claim.getProofs());
         return claim;
     }
 
@@ -224,6 +253,7 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         BigDecimal dueNow = rollup.due(sheetId, person, claim);
+        requireProof(sheetId, claim, dueNow);
         claim.changeStatus(ClaimStatus.SETTLED);
         claim.setSettledDue(dueNow);
         claims.flush();

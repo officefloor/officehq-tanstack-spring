@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useReassignClaim } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useAddProof, useReassignClaim } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -55,7 +55,9 @@ function ClaimRow({
   const [deferDate, setDeferDate] = useState('');
   // a deferral with no date (or not a date) is refused on the row
   const [badDeferDate, setBadDeferDate] = useState(false);
+  const proof = useAddProof(sheet, c.id);
   const clearErrors = () => {
+    proof.reset();
     setEditRefused(false);
     setNoTarget(false);
     setBadDeferDate(false);
@@ -116,7 +118,10 @@ function ClaimRow({
       </td>
       <td>
         Deferred <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
-        until <span data-testid="claim-deferred-until">{c.deferred ? c.deferredUntil ?? '' : ''}</span>
+        until <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>
+      </td>
+      <td>
+        Proofs <span data-testid="claim-proofs">{c.proofs ?? 0}</span>
       </td>
       <td data-testid="claim-number">{c.number ?? ''}</td>
       <td>
@@ -208,6 +213,21 @@ function ClaimRow({
         <button type="button" data-testid="claim-defer" disabled={defer.isPending} onClick={deferClaim}>
           Defer
         </button>
+        {' '}
+        {/* offered on every row: a SETTLED or VOID claim, or one in a closed period, takes no proof */}
+        <button type="button" data-testid="claim-proof" disabled={proof.isPending}
+          onClick={() => { clearErrors(); proof.mutate(); }}>
+          Add proof
+        </button>
+        {proof.isError && (
+          <p data-testid="claim-error">
+            {proof.error instanceof HttpError && proof.error.status === 423
+              ? 'The claim is dated inside a closed period.'
+              : proof.error instanceof HttpError && proof.error.status === 409
+              ? `A ${c.status} claim takes no more proofs.`
+              : 'Could not add a proof.'}
+          </p>
+        )}
         {(badDeferDate || defer.isError) && (
           <p data-testid="claim-error">
             {badDeferDate
@@ -246,6 +266,8 @@ function ClaimRow({
                 : c.deferred && action.variables?.action === 'settle'
                 ? `The claim is deferred until ${c.deferredUntil ?? ''} and cannot be settled before then.`
                 : `A ${c.status} claim cannot be changed that way.`
+              : action.error instanceof HttpError && action.error.status === 422
+              ? 'The claim is due above the proof threshold and needs a proof first.'
               : action.error instanceof HttpError && action.error.status === 400
               ? 'A rejection needs a reason.'
               : action.error instanceof HttpError && action.error.status === 403

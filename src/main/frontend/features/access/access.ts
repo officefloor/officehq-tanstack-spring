@@ -12,6 +12,9 @@ export type RoleAssignment = { user: string; role: string };
 export type Settings = { clerkLimit: string | null; floor: string;
   /** The cap with two decimals ('' when blank: none): the most a person's due-total may be. */
   cap: string;
+  /** The proof threshold with two decimals ('' when blank: none): a claim due above it is settled or
+   *  approved only with a proof. */
+  proofThreshold: string;
   /** The terms: a claim is due by its date plus this many days. */
   terms: string;
   /** The late percent (two decimals): an overdue claim's due gains this percent of its figure for
@@ -27,10 +30,10 @@ export type Settings = { clerkLimit: string | null; floor: string;
   gradeTerms: Record<string, string> };
 /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
  *  cleared (the grade then uses the sheet's terms). */
-export type SettingsFields = { cap?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string;
+export type SettingsFields = { cap?: string; proofThreshold?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string;
   gradeTerms?: Record<string, string>;
   /** The from-date of each dated setting saved, by key (floor, late-pct, terms, terms-<grade>,
-   *  clerk-limit, cap); a key not here is saved from the sheet's today. */
+   *  clerk-limit, cap, proof-threshold); a key not here is saved from the sheet's today. */
   from?: Record<string, string> };
 
 /** A from-date as entered: a date (YYYY-MM-DD), or blank for the sheet's today. */
@@ -56,6 +59,9 @@ export const FLOOR = /^\d{1,15}(\.\d{1,2})?$/;
 
 /** A cap as entered: a number 0.00 or more with up to two decimals, or blank for none. */
 export const CAP = /^(\d{1,15}(\.\d{1,2})?)?$/;
+
+/** A proof threshold as entered: a number 0.00 or more with up to two decimals, or blank for none. */
+export const PROOF_THRESHOLD = /^(\d{1,15}(\.\d{1,2})?)?$/;
 
 /** A clerk limit as entered: a number 0.00 or more with up to two decimals, or blank for none. */
 export const LIMIT = /^(\d{1,15}(\.\d{1,2})?)?$/;

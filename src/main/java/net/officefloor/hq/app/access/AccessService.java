@@ -106,7 +106,8 @@ public class AccessService {
     public void saveSettings(String sheetId, String by, boolean setLimit, BigDecimal limit, BigDecimal floor,
             Integer terms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate,
             boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, Map<String, Integer> termsByGrade,
-            boolean setCap, BigDecimal cap, Map<String, LocalDate> from) {
+            boolean setCap, BigDecimal cap, boolean setProofThreshold, BigDecimal proofThreshold,
+            Map<String, LocalDate> from) {
         sheet(sheetId);
         if (setLimit) {
             setClerkLimit(sheetId, by, limit, from.get(DatedSettings.CLERK_LIMIT));
@@ -131,6 +132,35 @@ public class AccessService {
         if (setCap) {
             setCap(sheetId, by, cap, from.get(DatedSettings.CAP));
         }
+        if (setProofThreshold) {
+            setProofThreshold(sheetId, by, proofThreshold, from.get(DatedSettings.PROOF_THRESHOLD));
+        }
+    }
+
+    /** The sheet's proof threshold in force on its today; null for none. */
+    @Transactional(readOnly = true)
+    public BigDecimal proofThreshold(String sheetId) {
+        return dated.proofThreshold(sheetId, sheet(sheetId).getToday());
+    }
+
+    /** Record the sheet's proof threshold (null: none) from a date (null: the sheet's today). A claim
+     *  whose due is above the threshold in force on its date is settled or approved only with a proof. */
+    @Transactional
+    public BigDecimal setProofThreshold(String sheetId, String by, BigDecimal threshold, LocalDate from) {
+        Sheet sheet = sheet(sheetId);
+        dated.record(sheetId, DatedSettings.PROOF_THRESHOLD, from == null ? sheet.getToday() : from,
+                threshold == null ? null : threshold.setScale(2).toPlainString());
+        audit.change("SETTING_CHANGED", sheetId, by, withFrom(from, "key=proof-threshold",
+                "value=" + (threshold == null ? "" : threshold.toPlainString())));
+        return threshold;
+    }
+
+    /** Whether a claim dated `date` with this due needs a proof to be settled or approved: its due is
+     *  above the proof threshold in force on its date (a due of n/a, or no threshold, never does). */
+    @Transactional(readOnly = true)
+    public boolean needsProof(String sheetId, LocalDate date, BigDecimal due) {
+        BigDecimal threshold = dated.proofThreshold(sheetId, date);
+        return threshold != null && due != null && due.compareTo(threshold) > 0;
     }
 
     /** Each grade's own terms in force on the sheet's today, by grade; a grade not here uses the
