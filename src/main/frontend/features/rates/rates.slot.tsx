@@ -6,11 +6,15 @@ import { RateForm } from './RateForm';
 import { RatePreview } from './RatePreview';
 import { Fig } from '../locale/Fig';
 
-/** Per grade, the rate in force on the sheet's today; every rate set, with its from-date and to-date; and the
+/** Per grade, the rate in force on the sheet's today; per grade and month of today's calendar year,
+ *  the rate in force on the month's first day; every rate set, with its from-date and to-date; and the
  *  form to set one. */
 function Rates({ sheet }: { sheet: string }) {
   const rates = useRates(sheet);
   const today = useSheetToday();
+  // the rate calendar: each month (YYYY-MM) of the calendar year of the sheet's today
+  const year = today.slice(0, 4);
+  const months = year === '' ? [] : Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
   return (
     <section data-testid="rates">
       <h2>Rates</h2>
@@ -25,6 +29,28 @@ function Rates({ sheet }: { sheet: string }) {
               <td>
                 In force today <span data-testid={`rate-current-${g}`}><Fig>{rateOf(rates.data, g, today) ?? NA}</Fig></span>
               </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table data-testid="rates-calendar">
+        <thead>
+          <tr>
+            <th>Grade</th>
+            {months.map((m) => (
+              <th key={m}>{m}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {GRADES.map((g) => (
+            <tr key={g} data-testid={`rate-calendar-${g}`}>
+              <td>{g}</td>
+              {months.map((m) => (
+                <td key={m} data-testid={`rate-month-${g}-${m}`}>
+                  <Fig>{rateOf(rates.data, g, `${m}-01`) ?? NA}</Fig>
+                </td>
+              ))}
             </tr>
           ))}
         </tbody>
