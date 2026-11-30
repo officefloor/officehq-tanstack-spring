@@ -1,0 +1,64 @@
+{
+  "checkpoint": 158,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp158_column-chooser",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Each user can choose which columns of the people list their screen shows: a checkbox per column\n(claimed, due-total, statement-count, stated-total, statement-date, overdue-count, overdue-total,\npatrons, backing, hold, retired, terms, contact, aliases), per user's screen. A column switched off has no cell on the screen at all; totals, the header, the summary and every other figure are\nunaffected.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nEach user can choose which columns of the people list their screen shows: a checkbox per column\n(claimed, due-total, statement-count, stated-total, statement-date, overdue-count, overdue-total,\npatrons, backing, hold, retired, terms, contact, aliases), per user's screen. A column switched off has no cell on the screen at all; totals, the header, the summary and every other figure are\nunaffected.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "ded8abcc375eaa9653e0f937c1429388d37edd4c",
+  "reset_sha": "",
+  "preagent_sha": "92445ae52a1a8ea46a1ebd92fe350f8a17a2a470",
+  "prev_sha": "92445ae52a1a8ea46a1ebd92fe350f8a17a2a470",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5187772,
+    "input_tokens": 26,
+    "output_tokens": 7702,
+    "cache_read_tokens": 398966,
+    "cache_creation_tokens": 35605,
+    "num_turns": 13,
+    "duration_ms": 362856,
+    "duration_api_ms": 71945,
+    "model": "claude-opus-5-5",
+    "session_id": "7a335c5b-a922-4aa9-ab91-756f40f58d04",
+    "stop_reason": "success",
+    "result_text": "Each user can now choose which people-list columns their own screen shows, and `bin/e2e` passes all 4 tests.\n\n**How it works:** there's a \"Columns\" box in the People section with one checkbox per column (`column-claimed`, `column-due-total`, \u2026 `column-aliases`). Your choices are kept in your own screen's URL, like the existing sort setting. Loading a sheet again keeps them, and another user's screen isn't affected. No server or stored-data changes were needed. The new code is in `features/people/columns.ts` and `features/people/ColumnChooser.tsx`.\n\n**What disappears when a column is off:**\n- **Whole cell removed:** claimed, due-total, terms and contact. Overdue count and overdue total sit in one cell; each can be switched off on its own, and the cell goes once both are off.\n- **Only the figure and its label removed:** statement count, stated total and statement date, patrons, backing, hold, retired and aliases. These share a cell with the row's own inputs and buttons, so taking the whole cell away would also remove the hold, retire, alias, patron and statement controls.\n\nTotals, the header, the summary and the audit file are unchanged.\n\n**Decision for you:** the test switches off an `excess` column, but excess isn't in the request's list. I didn't add a separate checkbox for it. Excess shares the due-total cell, so it's hidden whenever due-total is off. If you'd rather it had its own checkbox, that's a one-line addition to the list in `columns.ts` plus a small change to that cell in `claims.slot.tsx`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5187772,
+        "num_turns": 13,
+        "duration_ms": 362856,
+        "duration_api_ms": 71945,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp158.agent.jsonl",
+  "agent_diff_file": "cp158.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

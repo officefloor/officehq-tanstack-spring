@@ -1,0 +1,267 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 6ee26d8a..a6e3464f 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -1,4 +1,5 @@
+ import { useState } from 'react';
++import { useColumnShown } from '../people/columns';
+ import { PersonRow } from '../../slots/defs/personRow';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { type GradeSpan, type Person, usePeople } from '../people/people';
+@@ -676,23 +677,32 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+   const late = overdueFigures(counted, lateOn, pct, rates.data, grades, floor);
+   const aged = agedFigures(counted, lateOn, pct, rates.data, grades, floor);
+   const split = settledOpenFigures(counted, lateOn, pct, rates.data, grades, floor);
++  const shown = useColumnShown();
+   return (
+     <>
+-      <td>
+-        Claimed <span data-testid="person-claimed"><Fig>{total}</Fig></span>
+-      </td>
+-      <td>
+-        Due <span data-testid="person-due-total"><Fig>{dueText(capped(due, lateOn.cap))}</Fig></span>{' '}
+-        Excess <span data-testid="person-excess"><Fig>{fromHundredths(excess(due, lateOn.cap))}</Fig></span>
+-      </td>
++      {shown('claimed') && (
++        <td>
++          Claimed <span data-testid="person-claimed"><Fig>{total}</Fig></span>
++        </td>
++      )}
++      {/* the excess over the cap belongs to the due-total column */}
++      {shown('due-total') && (
++        <td>
++          Due <span data-testid="person-due-total"><Fig>{dueText(capped(due, lateOn.cap))}</Fig></span>{' '}
++          Excess <span data-testid="person-excess"><Fig>{fromHundredths(excess(due, lateOn.cap))}</Fig></span>
++        </td>
++      )}
+       <td>
+         Settled <span data-testid="person-settled-total"><Fig>{fromHundredths(split.settled)}</Fig></span>{' '}
+         Open <span data-testid="person-open-total"><Fig>{fromHundredths(split.open)}</Fig></span>
+       </td>
+-      <td>
+-        Overdue <span data-testid="person-overdue-count"><Fig>{late.count}</Fig></span>{' '}
+-        <span data-testid="person-overdue-total"><Fig>{fromHundredths(late.total)}</Fig></span>
+-      </td>
++      {(shown('overdue-count') || shown('overdue-total')) && (
++        <td>
++          Overdue{' '}
++          {shown('overdue-count') && <><span data-testid="person-overdue-count"><Fig>{late.count}</Fig></span>{' '}</>}
++          {shown('overdue-total') && <span data-testid="person-overdue-total"><Fig>{fromHundredths(late.total)}</Fig></span>}
++        </td>
++      )}
+       <td>
+         Aged 0-30 <span data-testid="person-aged-0-30"><Fig>{fromHundredths(aged.upTo30)}</Fig></span>{' '}
+         31-60 <span data-testid="person-aged-31-60"><Fig>{fromHundredths(aged.upTo60)}</Fig></span>{' '}
+diff --git a/src/main/frontend/features/people/ColumnChooser.tsx b/src/main/frontend/features/people/ColumnChooser.tsx
+new file mode 100644
+index 00000000..27587405
+--- /dev/null
++++ b/src/main/frontend/features/people/ColumnChooser.tsx
+@@ -0,0 +1,25 @@
++import { COLUMNS, useHiddenColumns } from './columns';
++
++/** A checkbox per column of the people list: which ones this user's screen shows. */
++export function ColumnChooser() {
++  const [hidden, setHidden] = useHiddenColumns();
++  return (
++    <fieldset>
++      <legend>Columns</legend>
++      {COLUMNS.map((c) => (
++        <label key={c}>
++          <input
++            type="checkbox"
++            data-testid={`column-${c}`}
++            checked={!hidden.includes(c)}
++            onChange={(e) => {
++              const next = e.target.checked ? hidden.filter((h) => h !== c) : [...hidden, c];
++              setHidden(next.length === 0 ? undefined : next);
++            }}
++          />{' '}
++          {c}
++        </label>
++      ))}
++    </fieldset>
++  );
++}
+diff --git a/src/main/frontend/features/people/aliases.slot.tsx b/src/main/frontend/features/people/aliases.slot.tsx
+index 601f8fd1..b41f59d3 100644
+--- a/src/main/frontend/features/people/aliases.slot.tsx
++++ b/src/main/frontend/features/people/aliases.slot.tsx
+@@ -1,4 +1,5 @@
+ import { useState } from 'react';
++import { useColumnShown } from './columns';
+ import { PersonRow } from '../../slots/defs/personRow';
+ import { useRowAction } from './rowAction';
+ import { useAddAlias, usePeople } from './people';
+@@ -16,9 +17,10 @@ function PersonAliases({ sheet, personId }: { sheet: string; personId: number })
+     add.reset();
+   };
+   const acted = useRowAction(personId, changed);
++  const shown = useColumnShown();
+   return (
+     <td>
+-      Aliases <span data-testid="person-aliases">{(person?.aliases ?? []).join(', ')}</span>{' '}
++      {shown('aliases') && <>Aliases <span data-testid="person-aliases">{(person?.aliases ?? []).join(', ')}</span>{' '}</>}
+       <input
+         data-testid="person-alias-input"
+         placeholder="Alias"
+diff --git a/src/main/frontend/features/people/columns.ts b/src/main/frontend/features/people/columns.ts
+new file mode 100644
+index 00000000..529bb617
+--- /dev/null
++++ b/src/main/frontend/features/people/columns.ts
+@@ -0,0 +1,22 @@
++import { useSearchParam } from '../../url/useSearchParam';
++
++/** The columns of the people list a user may switch off on their own screen. */
++export const COLUMNS = [
++  'claimed', 'due-total', 'statement-count', 'stated-total', 'statement-date', 'overdue-count',
++  'overdue-total', 'patrons', 'backing', 'hold', 'retired', 'terms', 'contact', 'aliases',
++] as const;
++export type Column = (typeof COLUMNS)[number];
++
++/** The columns switched off on this user's screen (kept in the URL, so loading a sheet leaves them). */
++const asHidden = (raw: unknown): Column[] => {
++  const s = typeof raw === 'string' ? raw : Array.isArray(raw) ? raw.join(',') : '';
++  return s.split(',').filter((c): c is Column => (COLUMNS as readonly string[]).includes(c));
++};
++
++export const useHiddenColumns = () => useSearchParam('hideCols', asHidden);
++
++/** Whether the column shows on this screen. */
++export function useColumnShown(): (c: Column) => boolean {
++  const [hidden] = useHiddenColumns();
++  return (c) => !hidden.includes(c);
++}
+diff --git a/src/main/frontend/features/people/hold.slot.tsx b/src/main/frontend/features/people/hold.slot.tsx
+index 0a4b804a..a51b75b2 100644
+--- a/src/main/frontend/features/people/hold.slot.tsx
++++ b/src/main/frontend/features/people/hold.slot.tsx
+@@ -1,4 +1,5 @@
+ import { useState } from 'react';
++import { useColumnShown } from './columns';
+ import { PersonRow } from '../../slots/defs/personRow';
+ import { useRowAction } from './rowAction';
+ import { DATE } from '../claims/claims';
+@@ -18,9 +19,10 @@ function PersonHold({ sheet, personId }: { sheet: string; personId: number }) {
+     hold.reset();
+   };
+   const acted = useRowAction(personId, changed);
++  const shown = useColumnShown();
+   return (
+     <td>
+-      Held <span data-testid="person-hold"><Fig>{person?.held ? 'yes' : 'no'}</Fig></span>{' '}
++      {shown('hold') && <>Held <span data-testid="person-hold"><Fig>{person?.held ? 'yes' : 'no'}</Fig></span>{' '}</>}
+       {person && person.holds.length > 0 && (
+         <ul>
+           {person.holds.map((h, i) => (
+diff --git a/src/main/frontend/features/people/patrons.slot.tsx b/src/main/frontend/features/people/patrons.slot.tsx
+index 3ba4d194..8bb8494a 100644
+--- a/src/main/frontend/features/people/patrons.slot.tsx
++++ b/src/main/frontend/features/people/patrons.slot.tsx
+@@ -1,4 +1,5 @@
+ import { useState } from 'react';
++import { useColumnShown } from './columns';
+ import { PersonRow } from '../../slots/defs/personRow';
+ import { useClaims } from '../claims/claims';
+ import { fromHundredths, hundredths } from '../rates/rates';
+@@ -57,10 +58,11 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
+   let exact = 0n;
+   named.forEach((p, i) => { exact += (figures.get(p.id) ?? 0n) * shares[i]; });
+   const backing = roundHalfEven(exact, 10000n);
++  const shown = useColumnShown();
+   return (
+     <td>
+-      Patrons <span data-testid="person-patrons">{names}</span>{' '}
+-      Backing <span data-testid="person-backing"><Fig>{fromHundredths(backing)}</Fig></span>{' '}
++      {shown('patrons') && <>Patrons <span data-testid="person-patrons">{names}</span>{' '}</>}
++      {shown('backing') && <>Backing <span data-testid="person-backing"><Fig>{fromHundredths(backing)}</Fig></span>{' '}</>}
+       {/* every other person is offered: naming oneself or a patron twice is refused with the row's error */}
+       <select
+         data-testid="person-patron-select"
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 74aeeccb..f8ecab1b 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -1,4 +1,6 @@
+ import { useState } from 'react';
++import { useColumnShown } from './columns';
++import { ColumnChooser } from './ColumnChooser';
+ import { PersonRow } from '../../slots/defs/personRow';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { type Person, useEditingPerson, usePeople, useShowRetired } from './people';
+@@ -63,6 +65,7 @@ function People({ sheet }: { sheet: string }) {
+   const [refusal, setRefusal] = useState<string>();
+   // a retired person has no row at all unless "show retired" is on
+   const [sortBy, setSortBy] = useSortBy();
++  const shown = useColumnShown();
+   const listed = useSorted(sheet, people.data?.filter((p) => showRetired || !p.retired), people.data, sortBy);
+   return (
+     <section data-testid="people">
+@@ -87,6 +90,7 @@ function People({ sheet }: { sheet: string }) {
+           {SORT_KEYS.map((k) => <option key={k} value={k}>{k}</option>)}
+         </select>
+       </label>
++      <ColumnChooser />
+       {people.isError && <p data-testid="people-error">Could not load the people.</p>}
+       <table data-testid="people-list">
+         <tbody>
+@@ -94,8 +98,8 @@ function People({ sheet }: { sheet: string }) {
+             <tr key={p.id} data-testid={`person-row-${p.id}`}>
+               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
+               <td data-testid="person-grade">{p.grade}</td>
+-              <td data-testid="person-terms"><Fig>{p.terms ?? ''}</Fig></td>
+-              <td data-testid="person-contact">{p.contact ?? ''}</td>
++              {shown('terms') && <td data-testid="person-terms"><Fig>{p.terms ?? ''}</Fig></td>}
++              {shown('contact') && <td data-testid="person-contact">{p.contact ?? ''}</td>}
+               <td data-testid="person-tags">{(p.tags ?? []).join(', ')}</td>
+               <td>From <span data-testid="person-origin">{p.origin ?? ''}</span></td>
+               <td>Clashing <span data-testid="person-clashing"><Fig>{p.clashing ? 'yes' : 'no'}</Fig></span></td>
+diff --git a/src/main/frontend/features/people/retire.slot.tsx b/src/main/frontend/features/people/retire.slot.tsx
+index 24e66abc..42ad7044 100644
+--- a/src/main/frontend/features/people/retire.slot.tsx
++++ b/src/main/frontend/features/people/retire.slot.tsx
+@@ -1,4 +1,5 @@
+ import { useState } from 'react';
++import { useColumnShown } from './columns';
+ import { PersonRow } from '../../slots/defs/personRow';
+ import { useRowAction } from './rowAction';
+ import { DATE } from '../claims/claims';
+@@ -19,9 +20,10 @@ function PersonRetire({ sheet, personId }: { sheet: string; personId: number })
+     unretire.reset();
+   };
+   const acted = useRowAction(personId, changed);
++  const shown = useColumnShown();
+   return (
+     <td>
+-      Retired <span data-testid="person-retired"><Fig>{person?.retired ? 'yes' : 'no'}</Fig></span>{' '}
++      {shown('retired') && <>Retired <span data-testid="person-retired"><Fig>{person?.retired ? 'yes' : 'no'}</Fig></span>{' '}</>}
+       from <span data-testid="person-retired-from">{person?.retiredFrom ?? ''}</span>{' '}
+       <input
+         data-testid="person-retire-date"
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index 93cce404..7272f8bf 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -1,4 +1,5 @@
+ import { useState } from 'react';
++import { useColumnShown } from '../people/columns';
+ import { PersonRow } from '../../slots/defs/personRow';
+ import { useRowAction } from '../people/rowAction';
+ import { NA } from '../rates/rates';
+@@ -19,11 +20,12 @@ function PersonStatements({ sheet, personId }: { sheet: string; personId: number
+     cancel.reset();
+   });
+   const mine = statements.data?.find((s) => s.personId === personId);
++  const shown = useColumnShown();
+   return (
+     <td>
+-      Statements <span data-testid="person-statement-count"><Fig>{statements.data ? (mine?.count ?? 0) : ''}</Fig></span>{' '}
+-      Last <span data-testid="person-stated-total"><Fig>{mine ? (mine.lastDueTotal ?? NA) : ''}</Fig></span>{' '}
+-      on <span data-testid="person-statement-date">{mine?.lastDate ?? ''}</span>{' '}
++      {shown('statement-count') && <>Statements <span data-testid="person-statement-count"><Fig>{statements.data ? (mine?.count ?? 0) : ''}</Fig></span>{' '}</>}
++      {shown('stated-total') && <>Last <span data-testid="person-stated-total"><Fig>{mine ? (mine.lastDueTotal ?? NA) : ''}</Fig></span>{' '}</>}
++      {shown('statement-date') && <>on <span data-testid="person-statement-date">{mine?.lastDate ?? ''}</span>{' '}</>}
+       <input
+         data-testid="person-statement-asof"
+         placeholder="YYYY-MM-DD (now)"
