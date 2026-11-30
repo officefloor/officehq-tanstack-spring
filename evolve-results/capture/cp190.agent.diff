@@ -1,0 +1,151 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 51436c0f..bf566d70 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -7,7 +7,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
+ import { useDelegations, useRoles, useSettings } from '../access/access';
+ import { HttpError } from '../../api/http';
+ import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
+-import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useSplitClaim, useSettlePart, useRedateClaim, useWaiveClaim, useHoldClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
++import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useBulkVoid, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useSplitClaim, useSettlePart, useRedateClaim, useWaiveClaim, useHoldClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
+ import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
+ import { periodOf, usePeriods } from '../periods/periods';
+ import { ClaimForm } from './ClaimForm';
+@@ -1042,6 +1042,55 @@ function BulkRedate({ sheet }: { sheet: string }) {
+   );
+ }
+ 
++/** Void the selected claims together, with a reason when the sheet has void reasons: how many were
++ *  voided and how many were refused. */
++function BulkVoid({ sheet }: { sheet: string }) {
++  const selected = useSelectedClaims(sheet);
++  const reasons = useVoidReasons(sheet);
++  const voidAll = useBulkVoid(sheet);
++  const [reason, setReason] = useState('');
++  const listed = reasons.data ?? [];
++  return (
++    <section data-testid="bulk-void-claims">
++      {listed.length > 0 && (
++        <>
++          <select
++            data-testid="bulk-void-reason"
++            aria-label="Reason for voiding the selected claims"
++            value={reason}
++            onChange={(e) => { setReason(e.target.value); voidAll.reset(); }}
++          >
++            <option value="">Void reason…</option>
++            {listed.map((r) => (
++              <option key={r} value={r}>{r}</option>
++            ))}
++          </select>{' '}
++        </>
++      )}
++      <button
++        type="button"
++        data-testid="bulk-void"
++        disabled={voidAll.isPending}
++        onClick={() => {
++          voidAll.reset();
++          voidAll.mutate({ ids: [...selected], reason: listed.includes(reason) ? reason : '' }, {
++            onSuccess: () => { clearSelectedClaims(sheet); setReason(''); },
++          });
++        }}
++      >
++        Void selected ({selected.size})
++      </button>{' '}
++      {voidAll.isSuccess && (
++        <>
++          Voided <span data-testid="bulk-voided"><Fig>{voidAll.data.voided}</Fig></span>{' '}
++          Refused <span data-testid="bulk-void-refused"><Fig>{voidAll.data.refused}</Fig></span>
++        </>
++      )}
++      {voidAll.isError && <p data-testid="bulk-void-error">Could not void the selected claims.</p>}
++    </section>
++  );
++}
++
+ export const contributions = [
+   PersonRow.fill({ order: 10, Component: PersonClaims }),
+   SheetBody.fill({ order: 20, Component: ClaimedTotal }),
+@@ -1049,4 +1098,5 @@ export const contributions = [
+   SheetBody.fill({ order: 26, Component: BulkSettle }),
+   SheetBody.fill({ order: 27, Component: BulkReassign }),
+   SheetBody.fill({ order: 28, Component: BulkRedate }),
++  SheetBody.fill({ order: 29, Component: BulkVoid }),
+ ];
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index afebd3d1..5fc49a7f 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -661,6 +661,21 @@ export function useBulkRedate(sheet: string) {
+   });
+ }
+ 
++/** How many of the selected claims a bulk void voided and how many it refused. */
++export type BulkVoidResult = { voided: number; refused: number };
++
++/** Void the selected claims together, with a reason from the sheet's list ('' for none): the server
++ *  voids each that can be, in list order. */
++export function useBulkVoid(sheet: string) {
++  const [user] = useCurrentUser();
++  const client = useQueryClient();
++  return useSubmitMutation({
++    mutationFn: ({ ids, reason }: { ids: number[]; reason: string }) =>
++      postJson<BulkVoidResult>(`${sheetPath(sheet)}/claims/bulk-void`, { user, ids, reason }),
++    onSettled: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
++  });
++}
++
+ /** A person's overdue figures: how many of their counting claims are overdue, and those claims' due
+  *  added up (in hundredths) as their due-total adds it; `mine` are the claims that may count live. */
+ export function overdueFigures(mine: Claim[], lateOn: Late, pct: string | undefined,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java
+index 4a661b17..9af01f1c 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java
+@@ -124,6 +124,22 @@ public class ClaimBulkService {
+         return new BulkRedateResult(done[0], done[1]);
+     }
+ 
++    /** How many of the selected claims were voided and how many were refused. */
++    public record BulkVoidResult(int voided, int refused) {
++    }
++
++    /**
++     * Void the selected claims in list order, each by the rules of voiding one claim with the reason
++     * chosen from the sheet's list (null or blank: none), each with its own CLAIM_VOIDED and rollup
++     * lines; a claim that cannot be voided is left as it is and counted as refused, as is a selected id
++     * that is not one of the sheet's claims.
++     */
++    public BulkVoidResult voidAll(String sheetId, String user, Collection<Long> ids, String reason) {
++        int[] done = apply(sheetId, user, ids,
++                id -> claims.changeStatus(sheetId, user, id, ClaimStatus.VOID, reason));
++        return new BulkVoidResult(done[0], done[1]);
++    }
++
+     /** Change each selected claim's status in list order: how many went through and how many were refused. */
+     private int[] apply(String sheetId, String user, Collection<Long> ids, ClaimStatus next) {
+         return apply(sheetId, user, ids, id -> claims.changeStatus(sheetId, user, id, next));
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 3660a77b..c6938824 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -210,6 +210,18 @@ public class ClaimController {
+         return bulk.redate(sheetId.trim(), request.user(), request.ids(), request.dateValue());
+     }
+ 
++    /** A bulk void of the selected claims, with the reason chosen from the sheet's list (blank or absent: none). */
++    public record BulkVoidRequest(@NotBlank @Size(max = 200) String user, @NotNull List<@NotNull Long> ids,
++            @Size(max = 200) String reason) {
++    }
++
++    /** Void the selected claims in list order; reports how many were voided and how many refused. */
++    @PostMapping("/claims/bulk-void")
++    public ClaimBulkService.BulkVoidResult bulkVoid(@PathVariable String sheetId,
++            @Valid @RequestBody BulkVoidRequest request) {
++        return bulk.voidAll(sheetId.trim(), request.user(), request.ids(), request.reason());
++    }
++
+     /** A claim just changed, with its status log. */
+     private ClaimView view(Claim claim) {
+         return ClaimView.of(claim, List.of(), service.log(claim.getSheetId(), claim.getId()), dated,
