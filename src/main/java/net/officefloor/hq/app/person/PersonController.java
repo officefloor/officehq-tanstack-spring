@@ -137,12 +137,33 @@ public class PersonController {
         }
     }
 
+    /** A grade given to the selected people together, from a date (YYYY-MM-DD; blank takes the sheet's today). */
+    public record BulkGradeRequest(
+            @NotBlank @Size(max = 200) String user,
+            @NotNull List<@NotNull Long> ids,
+            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String from) {
+
+        LocalDate fromValue() {
+            return parseDate(from);
+        }
+    }
+
     private final PersonService service;
+    private final PersonBulkService bulk;
     private final SheetService sheets;
 
-    public PersonController(PersonService service, SheetService sheets) {
+    public PersonController(PersonService service, PersonBulkService bulk, SheetService sheets) {
         this.service = service;
+        this.bulk = bulk;
         this.sheets = sheets;
+    }
+
+    /** Give the selected people a grade from a date, in list order; reports how many were changed and how many refused. */
+    @PostMapping("/bulk-grade")
+    public PersonBulkService.BulkGradeResult bulkGrade(@PathVariable String sheetId,
+            @Valid @RequestBody BulkGradeRequest request) {
+        return bulk.grade(sheetId.trim(), request.user(), request.ids(), request.grade(), request.fromValue());
     }
 
     @GetMapping

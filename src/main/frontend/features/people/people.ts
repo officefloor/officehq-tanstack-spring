@@ -122,3 +122,23 @@ export function useToggleWatch(sheet: string, personId: number) {
     onSuccess: () => client.invalidateQueries({ queryKey: ['people', sheet] }),
   });
 }
+
+/** How many of the selected people a bulk grade changed and how many it refused. */
+export type BulkGradeResult = { changed: number; refused: number };
+
+/** Give the selected people a grade from a date ('' takes the sheet's today): the server changes each
+ *  that can be, in list order, as their own editor would. */
+export function useBulkGrade(sheet: string) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (f: { ids: number[]; grade: string; from: string }) =>
+      postJson<BulkGradeResult>(`${peoplePath(sheet)}/bulk-grade`, { user, ...f }),
+    // a grade moves the dues of the person's claims as well as the person
+    onSettled: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ['people', sheet] }),
+        client.invalidateQueries({ queryKey: ['claims', sheet] }),
+      ]),
+  });
+}

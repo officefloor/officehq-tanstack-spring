@@ -1,0 +1,59 @@
+package net.officefloor.hq.app.person;
+
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
+import java.util.Set;
+import net.officefloor.hq.app.access.ViewerGuard;
+import org.springframework.stereotype.Service;
+
+/**
+ * Actions on many selected people at once. Each person is changed in its own transaction (through
+ * {@link PersonService}), exactly as their own form would change them, so one that is refused
+ * writes nothing and leaves the others to go through.
+ */
+@Service
+public class PersonBulkService {
+
+    /** How many of the selected people were changed and how many were refused. */
+    public record BulkGradeResult(int changed, int refused) {
+    }
+
+    private final PersonService service;
+    private final PersonRepository people;
+    private final ViewerGuard viewers;
+
+    public PersonBulkService(PersonService service, PersonRepository people, ViewerGuard viewers) {
+        this.service = service;
+        this.people = people;
+        this.viewers = viewers;
+    }
+
+    /**
+     * Gives each selected person, in list order, the grade from a date (null: the sheet's today), as
+     * saving their editor with only the grade and its from-date changed would. A person who cannot
+     * be changed is left as they are and counted as refused, as is a selected id that is not one of
+     * the sheet's people. A viewer, or an archived sheet, refuses the whole action.
+     */
+    public BulkGradeResult grade(String sheetId, String user, Collection<Long> ids, String grade, LocalDate from) {
+        viewers.requireEditor(sheetId, user);
+        Set<Long> selected = Set.copyOf(ids);
+        List<Person> ordered = service.list(sheetId).stream().filter(p -> selected.contains(p.getId())).toList();
+        int changed = 0;
+        int refused = selected.size() - ordered.size();
+        for (Person person : ordered) {
+            try {
+                // as an editor opened now would: the person as stored, at their latest version
+                Person current = people.findByIdAndSheetId(person.getId(), sheetId).orElseThrow(
+                        () -> new PersonNotFoundException(sheetId, person.getId()));
+                service.update(sheetId, user, current.getId(), current.getVersion(), current.getName(), grade, from,
+                        current.getTerms());
+                changed++;
+            } catch (RuntimeException e) {
+                // refused: its transaction wrote nothing
+                refused++;
+            }
+        }
+        return new BulkGradeResult(changed, refused);
+    }
+}
