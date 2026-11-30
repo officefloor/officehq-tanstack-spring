@@ -34,6 +34,12 @@ function PoolRow({ sheet, pool, pools }: { sheet: string; pool: Pool; pools: Poo
             <span data-testid="pool-share"><Fig>{m.share}</Fig></span>%{m.retired ? ' (retired: share spread over the others)' : ''}
             {m.from || m.to ? ` (from ${m.from ?? 'the start'} to ${m.to ?? 'open'})` : ''}, cut{' '}
             <span data-testid="pool-cut"><Fig>{m.cut}</Fig></span>
+            {Object.entries(m.history ?? {}).map(([period, cut]) => (
+              <span key={period}>
+                ; at the end of {period}{' '}
+                <span data-testid={`pool-cut-${period}`}><Fig>{cut}</Fig></span>
+              </span>
+            ))}
           </li>
         ))}
       </ul>

@@ -19,7 +19,7 @@ import org.springframework.transaction.interceptor.TransactionAspectSupport;
 
 /**
  * A sheet as it stood at the end of a date: the rows its figures are worked from (the sheet, its
- * people with their grades and holds, claims, rates and dated settings) as every change made while
+ * people with their grades and holds, claims, rates, dated settings, pools and crews) as every change made while
  * the sheet's today was on or before that date left them — later changes not made — with that date as
  * the sheet's today. The work runs in a transaction of its own over those rows, which is then rolled
  * back: nothing it sees is ever kept. Every table kept under the sheet is rebuilt so; a person added
@@ -54,6 +54,8 @@ public class SheetAsOf {
         String bySheet = "sheet_id = ?";
         String byPerson = "person_id IN (SELECT id FROM person WHERE sheet_id = ?)";
         String byPeriod = "period_id IN (SELECT id FROM period WHERE sheet_id = ?)";
+        t.put("CREW_MEMBER", bySheet);
+        t.put("CREW", bySheet);
         t.put("PLAN_CLAIM", bySheet);
         t.put("PLAN", bySheet);
         t.put("POOL_MEMBER", bySheet);

@@ -21,7 +21,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * YYYY-MM-DD) reads the sheet as it stood at the end of that date (see {@link SheetAsOf}); every change
  * it asks for is refused (forbidden), writing nothing. Loading the sheet is not a change: the sheet
  * controller answers it as of the date itself, and so does the consolidated controller its figures
- * (every sheet of the tree, each as it stood at the end of the date).
+ * (every sheet of the tree, each as it stood at the end of the date), and the pool controller its pools
+ * (with each member's cut at the end of every period ended by then).
  */
 @Component
 public class AsOfFilter extends OncePerRequestFilter {
@@ -71,6 +72,10 @@ public class AsOfFilter extends OncePerRequestFilter {
         }
         if ("GET".equals(request.getMethod()) && "/consolidated".equals(rest)) {
             chain.doFilter(request, response); // answered as of the date over the whole tree by the consolidated controller
+            return;
+        }
+        if ("GET".equals(request.getMethod()) && "/pools".equals(rest)) {
+            chain.doFilter(request, response); // answered as of the date, with the cut history then, by the pool controller
             return;
         }
         if (!"GET".equals(request.getMethod())) {

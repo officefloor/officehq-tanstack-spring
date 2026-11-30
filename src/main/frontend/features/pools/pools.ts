@@ -11,7 +11,11 @@ export type PoolMember = { personId: number | null; memberPool: string | null; n
   cut: string;
   /** The membership's from- and to-date (inclusive), null when not set; outside them the member is
    *  left out of the total, the balance and the cuts. */
-  from: string | null; to: string | null };
+  from: string | null; to: string | null;
+  /** Their cut at the end of each period whose to-date is on or before the sheet's today (by period
+   *  name, in from-date order): the pool, its members, the pot and the holds as they were then; ''
+   *  when there was none. */
+  history: Record<string, string> };
 
 /** A pool: its name, its members in the order they joined, the total of its counted shares (two
  *  decimals), whether that total is exactly 100.00, and whether it is a crew (listed after the
