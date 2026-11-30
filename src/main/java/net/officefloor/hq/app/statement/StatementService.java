@@ -26,8 +26,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class StatementService {
 
-    /** A person's statements: how many were taken, and the last one (null when none). */
-    public record Summary(Long personId, int count, Statement last) {
+    /** A person's statements: how many were taken, the last one (null when none), and all of them by
+     *  statement date, oldest first (those of a date in the order they count among the person's). */
+    public record Summary(Long personId, int count, Statement last, List<Statement> byDate) {
     }
 
     private final StatementRepository statements;
@@ -66,9 +67,15 @@ public class StatementService {
         ordered.sort(java.util.Comparator.comparing(Statement::getListOrder).thenComparing(Statement::getId));
         for (Statement s : ordered) {
             Summary was = byPerson.get(s.getPersonId());
-            byPerson.put(s.getPersonId(), new Summary(s.getPersonId(), was == null ? 1 : was.count() + 1, s));
+            List<Statement> all = was == null ? new ArrayList<>() : new ArrayList<>(was.byDate());
+            all.add(s);
+            byPerson.put(s.getPersonId(), new Summary(s.getPersonId(), all.size(), s, all));
         }
-        return List.copyOf(byPerson.values());
+        return byPerson.values().stream().map(sm -> {
+            List<Statement> byDate = new ArrayList<>(sm.byDate());
+            byDate.sort(java.util.Comparator.comparing(Statement::getStatementDate)); // stable: keeps list order within a date
+            return new Summary(sm.personId(), sm.count(), sm.last(), List.copyOf(byDate));
+        }).toList();
     }
 
     /** What a statement takes: the person's due-total (null when n/a) and the figure (null when n/a) of each

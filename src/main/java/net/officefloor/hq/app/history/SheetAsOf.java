@@ -182,8 +182,10 @@ public class SheetAsOf {
         String id = parentOf(sheetId);
         while (id != null && seen.size() <= net.officefloor.hq.app.rate.RateLookup.LEVELS && !seen.contains(id)) {
             seen.add(id);
+            // read before emptying: emptying the rates writes their removal to the history too
+            List<Map<String, Object>> then = rows(id, date).rows("RATE");
             jdbc.update("DELETE FROM rate WHERE sheet_id = ?", id);
-            rows(id, date).rows("RATE").forEach(row -> insert("RATE", row));
+            then.forEach(row -> insert("RATE", row));
             id = parentOf(id);
         }
     }

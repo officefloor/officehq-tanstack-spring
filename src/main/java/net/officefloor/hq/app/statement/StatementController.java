@@ -22,12 +22,19 @@ public class StatementController {
     public record StatementRequest(@NotBlank @Size(max = 200) String user, LocalDate asOf) {
     }
 
-    /** A person's statements: how many, and the last one's due-total (two decimals, null when n/a) and date. */
-    public record StatementSummaryView(Long personId, int count, String lastDueTotal, String lastDate) {
+    /** A person's statements: how many, the last one's due-total (two decimals, null when n/a) and date, and
+     *  one line per statement, oldest first: its date and due-total (n/a when it was n/a). */
+    public record StatementSummaryView(Long personId, int count, String lastDueTotal, String lastDate,
+            List<String> lines) {
         static StatementSummaryView of(StatementService.Summary s) {
-            return new StatementSummaryView(s.personId(), s.count(),
-                    s.last().getDueTotal() == null ? null : s.last().getDueTotal().setScale(2).toPlainString(),
-                    s.last().getStatementDate().toString());
+            return new StatementSummaryView(s.personId(), s.count(), total(s.last()),
+                    s.last().getStatementDate().toString(),
+                    s.byDate().stream().map(st -> st.getStatementDate() + " "
+                            + (st.getDueTotal() == null ? "n/a" : total(st))).toList());
+        }
+
+        private static String total(Statement st) {
+            return st.getDueTotal() == null ? null : st.getDueTotal().setScale(2).toPlainString();
         }
     }
 

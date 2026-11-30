@@ -26,6 +26,15 @@ function PersonStatements({ sheet, personId }: { sheet: string; personId: number
       {shown('statement-count') && <>Statements <span data-testid="person-statement-count"><Fig>{statements.data ? (mine?.count ?? 0) : ''}</Fig></span>{' '}</>}
       {shown('stated-total') && <>Last <span data-testid="person-stated-total"><Fig>{mine ? (mine.lastDueTotal ?? NA) : ''}</Fig></span>{' '}</>}
       {shown('statement-date') && <>on <span data-testid="person-statement-date">{mine?.lastDate ?? ''}</span>{' '}</>}
+      {mine && mine.lines.length > 0 && (
+        <ol data-testid="person-statement-lines">
+          {mine.lines.map((line, i) => (
+            <li key={i} data-testid="person-statement-line-line">
+              {line.slice(0, line.indexOf(' '))} <Fig>{line.slice(line.indexOf(' ') + 1)}</Fig>
+            </li>
+          ))}
+        </ol>
+      )}
       <input
         data-testid="person-statement-asof"
         placeholder="YYYY-MM-DD (now)"

@@ -5,7 +5,14 @@ import { useCurrentUser } from '../session/session';
 
 /** A person's statements: how many were taken, and the last one's due-total (two decimals; null
  *  when it was n/a) and date (the date it was taken as of, else the sheet's today when it was taken). */
-export type StatementSummary = { personId: number; count: number; lastDueTotal: string | null; lastDate: string };
+export type StatementSummary = {
+  personId: number;
+  count: number;
+  lastDueTotal: string | null;
+  lastDate: string;
+  /** One line per statement still standing, oldest first: `<statement date> <due-total>`. */
+  lines: string[];
+};
 
 const sheetPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}`;
 
