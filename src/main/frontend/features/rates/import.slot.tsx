@@ -4,6 +4,7 @@ import { postJson } from '../../api/http';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { sheetData, useCurrentUser } from '../session/session';
+import { Fig } from '../locale/Fig';
 
 /** Import lines of grade,rate,from,to: every line set as the rate form would, all or none. */
 function useImportRates(sheet: string) {
@@ -49,7 +50,7 @@ function ImportRates({ sheet }: { sheet: string }) {
         <button type="submit" data-testid="import-rates-submit" disabled={imp.isPending}>
           Import rates
         </button>{' '}
-        Set: <span data-testid="import-rates-set">{imp.isSuccess ? String(imp.data.set) : ''}</span>
+        Set: <span data-testid="import-rates-set"><Fig>{imp.isSuccess ? String(imp.data.set) : ''}</Fig></span>
         {imp.isError && (
           <p data-testid="import-rates-error">
             Nothing was set: every line must be a rate the rate form would set (grade,rate,from,to — a grade A, B or C, a

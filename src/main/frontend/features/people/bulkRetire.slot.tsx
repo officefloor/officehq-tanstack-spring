@@ -3,6 +3,7 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { DATE } from '../claims/claims';
 import { useBulkRetire } from './people';
 import { clearSelectedPeople, useSelectedPeople } from './selection';
+import { Fig } from '../locale/Fig';
 
 /** Retire the selected people together, from a date (blank: the sheet's today): how many were retired. */
 function BulkRetire({ sheet }: { sheet: string }) {
@@ -47,7 +48,7 @@ function BulkRetire({ sheet }: { sheet: string }) {
       </button>{' '}
       {bulk.isSuccess && (
         <span>
-          Retired <span data-testid="bulk-retired">{bulk.data.retired}</span>
+          Retired <span data-testid="bulk-retired"><Fig>{bulk.data.retired}</Fig></span>
         </span>
       )}
       {(invalid || bulk.isError) && (

@@ -4,6 +4,7 @@ import { useClaims } from '../claims/claims';
 import { fromHundredths, hundredths } from '../rates/rates';
 import { useSheetToday } from '../session/session';
 import { useAddPatron, usePeople } from './people';
+import { Fig } from '../locale/Fig';
 
 /**
  * A person's patrons (each as "<name> <share>", sorted by name, comma and space separated), their
@@ -59,7 +60,7 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
   return (
     <td>
       Patrons <span data-testid="person-patrons">{names}</span>{' '}
-      Backing <span data-testid="person-backing">{fromHundredths(backing)}</span>{' '}
+      Backing <span data-testid="person-backing"><Fig>{fromHundredths(backing)}</Fig></span>{' '}
       {/* every other person is offered: naming oneself or a patron twice is refused with the row's error */}
       <select
         data-testid="person-patron-select"

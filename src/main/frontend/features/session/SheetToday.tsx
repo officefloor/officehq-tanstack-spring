@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useSettings } from '../access/access';
 import { type SheetView, useArchiveSheet, useCloneSheet, useSetSheetToday } from './session';
+import { Fig } from '../locale/Fig';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -58,7 +59,7 @@ export function SheetToday({ view }: { view: SheetView }) {
         Save
       </button>
       Parent: <strong data-testid="sheet-parent">{settings.data?.parent ?? ''}</strong>{' '}
-      Archived: <strong data-testid="sheet-archived">{view.archived ? 'yes' : 'no'}</strong>{' '}
+      Archived: <strong data-testid="sheet-archived"><Fig>{view.archived ? 'yes' : 'no'}</Fig></strong>{' '}
       <button
         type="button"
         data-testid="sheet-archive"

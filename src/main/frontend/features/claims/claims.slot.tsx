@@ -11,6 +11,7 @@ import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
 import { useVoidReasons } from '../voidReasons/voidReasons';
+import { Fig } from '../locale/Fig';
 
 /** A claim's row: its fields, its due (fixed once settled, bound when stated, else live at the grade's rate in force on its date), its status and the buttons that change it. */
 function ClaimRow({
@@ -195,26 +196,26 @@ function ClaimRow({
           onChange={(e) => selectClaim(sheet, c.id, e.target.checked)}
         />
       </td>
-      <td data-testid="claim-amount">{c.amount}</td>
+      <td data-testid="claim-amount"><Fig>{c.amount}</Fig></td>
       <td data-testid="claim-date">{c.date}</td>
       <td data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</td>
       <td>
-        Due <span data-testid="claim-due">{figure(c, rates, grades, floor, { terms, today, pct: latePct, policy })}</span>
+        Due <span data-testid="claim-due"><Fig>{figure(c, rates, grades, floor, { terms, today, pct: latePct, policy })}</Fig></span>
       </td>
       <td>
-        Stated <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>
+        Stated <span data-testid="claim-stated"><Fig>{c.stated ? 'yes' : 'no'}</Fig></span>
       </td>
       <td>
-        Period <span data-testid="claim-period">{periodOf(periods.data, c.dueBy ?? c.date)?.name ?? ''}</span>
+        Period <span data-testid="claim-period"><Fig>{periodOf(periods.data, c.dueBy ?? c.date)?.name ?? ''}</Fig></span>
       </td>
       <td>
         Due by <span data-testid="claim-due-by">{dueBy(c, terms)}</span>
       </td>
       <td>
-        Overdue <span data-testid="claim-overdue">{terms === undefined || today === '' ? '' : overdue(c, terms, today) ? 'yes' : 'no'}</span>
+        Overdue <span data-testid="claim-overdue"><Fig>{terms === undefined || today === '' ? '' : overdue(c, terms, today) ? 'yes' : 'no'}</Fig></span>
       </td>
       <td>
-        Deferred <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
+        Deferred <span data-testid="claim-deferred"><Fig>{c.deferred ? 'yes' : 'no'}</Fig></span>{' '}
         until <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>
       </td>
       <td>
@@ -232,16 +233,16 @@ function ClaimRow({
         Lines
         <ul>
           {(c.lines ?? []).map((line, i) => (
-            <li key={i} data-testid="claim-lines-line">{line}</li>
+            <li key={i} data-testid="claim-lines-line"><Fig>{line}</Fig></li>
           ))}
         </ul>
       </td>
       <td>
-        Proofs <span data-testid="claim-proofs">{c.proofs ?? 0}</span>
+        Proofs <span data-testid="claim-proofs"><Fig>{c.proofs ?? 0}</Fig></span>
       </td>
       <td data-testid="claim-number">{c.number ?? ''}</td>
       <td>
-        Batch <span data-testid="claim-batch">{c.batch ?? ''}</span>
+        Batch <span data-testid="claim-batch"><Fig>{c.batch ?? ''}</Fig></span>
       </td>
       <td>
         Ref <span data-testid="claim-ref">{c.ref ?? ''}</span>
@@ -256,7 +257,7 @@ function ClaimRow({
         Split from <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>
       </td>
       <td>
-        Late entry <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>
+        Late entry <span data-testid="claim-late-entry"><Fig>{c.lateEntry ? 'yes' : 'no'}</Fig></span>
       </td>
       <td data-testid="claim-status">{c.status}</td>
       <td>
@@ -266,7 +267,7 @@ function ClaimRow({
         Log
         <ol data-testid="claim-log">
           {(c.log ?? []).map((line, i) => (
-            <li key={i} data-testid="claim-log-line">{line}</li>
+            <li key={i} data-testid="claim-log-line"><Fig>{line}</Fig></li>
           ))}
         </ol>
       </td>
@@ -678,24 +679,24 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   return (
     <>
       <td>
-        Claimed <span data-testid="person-claimed">{total}</span>
+        Claimed <span data-testid="person-claimed"><Fig>{total}</Fig></span>
       </td>
       <td>
-        Due <span data-testid="person-due-total">{dueText(capped(due, lateOn.cap))}</span>{' '}
-        Excess <span data-testid="person-excess">{fromHundredths(excess(due, lateOn.cap))}</span>
+        Due <span data-testid="person-due-total"><Fig>{dueText(capped(due, lateOn.cap))}</Fig></span>{' '}
+        Excess <span data-testid="person-excess"><Fig>{fromHundredths(excess(due, lateOn.cap))}</Fig></span>
       </td>
       <td>
-        Settled <span data-testid="person-settled-total">{fromHundredths(split.settled)}</span>{' '}
-        Open <span data-testid="person-open-total">{fromHundredths(split.open)}</span>
+        Settled <span data-testid="person-settled-total"><Fig>{fromHundredths(split.settled)}</Fig></span>{' '}
+        Open <span data-testid="person-open-total"><Fig>{fromHundredths(split.open)}</Fig></span>
       </td>
       <td>
-        Overdue <span data-testid="person-overdue-count">{late.count}</span>{' '}
-        <span data-testid="person-overdue-total">{fromHundredths(late.total)}</span>
+        Overdue <span data-testid="person-overdue-count"><Fig>{late.count}</Fig></span>{' '}
+        <span data-testid="person-overdue-total"><Fig>{fromHundredths(late.total)}</Fig></span>
       </td>
       <td>
-        Aged 0-30 <span data-testid="person-aged-0-30">{fromHundredths(aged.upTo30)}</span>{' '}
-        31-60 <span data-testid="person-aged-31-60">{fromHundredths(aged.upTo60)}</span>{' '}
-        61+ <span data-testid="person-aged-61">{fromHundredths(aged.over60)}</span>
+        Aged 0-30 <span data-testid="person-aged-0-30"><Fig>{fromHundredths(aged.upTo30)}</Fig></span>{' '}
+        31-60 <span data-testid="person-aged-31-60"><Fig>{fromHundredths(aged.upTo60)}</Fig></span>{' '}
+        61+ <span data-testid="person-aged-61"><Fig>{fromHundredths(aged.over60)}</Fig></span>
       </td>
       <td>
         {/* keyed so opening an editor (or closing it) re-fills the form from that claim */}
@@ -748,15 +749,15 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
   const split = loaded ? settledOpenTotals(claims.data!, people.data!, rates.data, settings.data!.floor, { ...lateOn!, today }) : undefined;
   return (
     <section data-testid="rollup">
-      Claimed total <strong data-testid="rollup-claimed-total">{claimed(live(claims.data ?? [], people.data, today))}</strong>{' '}
+      Claimed total <strong data-testid="rollup-claimed-total"><Fig>{claimed(live(claims.data ?? [], people.data, today))}</Fig></strong>{' '}
       Due total{' '}
-      <strong data-testid="rollup-due-total">
+      <strong data-testid="rollup-due-total"><Fig>
         {loaded ? dueTotal(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : ''}
-      </strong>{' '}
-      Overdue <strong data-testid="rollup-overdue-count">{late ? late.count : ''}</strong>{' '}
-      Overdue total <strong data-testid="rollup-overdue-total">{late ? fromHundredths(late.total) : ''}</strong>{' '}
-      Settled total <strong data-testid="rollup-settled-total">{split ? fromHundredths(split.settled) : ''}</strong>{' '}
-      Open total <strong data-testid="rollup-open-total">{split ? fromHundredths(split.open) : ''}</strong>
+      </Fig></strong>{' '}
+      Overdue <strong data-testid="rollup-overdue-count"><Fig>{late ? late.count : ''}</Fig></strong>{' '}
+      Overdue total <strong data-testid="rollup-overdue-total"><Fig>{late ? fromHundredths(late.total) : ''}</Fig></strong>{' '}
+      Settled total <strong data-testid="rollup-settled-total"><Fig>{split ? fromHundredths(split.settled) : ''}</Fig></strong>{' '}
+      Open total <strong data-testid="rollup-open-total"><Fig>{split ? fromHundredths(split.open) : ''}</Fig></strong>
       {claims.isError && <p data-testid="claims-error">Could not load the claims.</p>}
     </section>
   );
@@ -781,8 +782,8 @@ function BulkOpen({ sheet }: { sheet: string }) {
       </button>{' '}
       {open.isSuccess && (
         <>
-          Opened <span data-testid="bulk-opened">{open.data.opened}</span>{' '}
-          Refused <span data-testid="bulk-refused">{open.data.refused}</span>
+          Opened <span data-testid="bulk-opened"><Fig>{open.data.opened}</Fig></span>{' '}
+          Refused <span data-testid="bulk-refused"><Fig>{open.data.refused}</Fig></span>
         </>
       )}
       {open.isError && <p data-testid="bulk-open-error">Could not open the selected claims.</p>}
@@ -808,11 +809,11 @@ function BulkSettle({ sheet }: { sheet: string }) {
       >
         Settle selected ({selected.size})
       </button>{' '}
-      Last batch <span data-testid="bulk-settle-batch">{lastBatch ?? ''}</span>{' '}
+      Last batch <span data-testid="bulk-settle-batch"><Fig>{lastBatch ?? ''}</Fig></span>{' '}
       {settle.isSuccess && (
         <>
-          Settled <span data-testid="bulk-settled">{settle.data.settled}</span>{' '}
-          Refused <span data-testid="bulk-settle-refused">{settle.data.refused}</span>
+          Settled <span data-testid="bulk-settled"><Fig>{settle.data.settled}</Fig></span>{' '}
+          Refused <span data-testid="bulk-settle-refused"><Fig>{settle.data.refused}</Fig></span>
         </>
       )}
       {settle.isError && <p data-testid="bulk-settle-error">Could not settle the selected claims.</p>}
@@ -858,8 +859,8 @@ function BulkReassign({ sheet }: { sheet: string }) {
       </button>{' '}
       {move.isSuccess && (
         <>
-          Moved <span data-testid="bulk-reassigned">{move.data.reassigned}</span>{' '}
-          Refused <span data-testid="bulk-reassign-refused">{move.data.refused}</span>
+          Moved <span data-testid="bulk-reassigned"><Fig>{move.data.reassigned}</Fig></span>{' '}
+          Refused <span data-testid="bulk-reassign-refused"><Fig>{move.data.refused}</Fig></span>
         </>
       )}
       {(noTarget || move.isError) && (
@@ -898,8 +899,8 @@ function BulkRedate({ sheet }: { sheet: string }) {
       </button>{' '}
       {redate.isSuccess && (
         <>
-          Re-dated <span data-testid="bulk-redated">{redate.data.redated}</span>{' '}
-          Refused <span data-testid="bulk-redate-refused">{redate.data.refused}</span>
+          Re-dated <span data-testid="bulk-redated"><Fig>{redate.data.redated}</Fig></span>{' '}
+          Refused <span data-testid="bulk-redate-refused"><Fig>{redate.data.refused}</Fig></span>
         </>
       )}
       {redate.isError && <p data-testid="bulk-redate-error">Could not re-date the selected claims.</p>}

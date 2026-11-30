@@ -3,6 +3,7 @@ import { PersonRow } from '../../slots/defs/personRow';
 import { useRowAction } from './rowAction';
 import { DATE } from '../claims/claims';
 import { usePeople, useRetirePerson, useUnretirePerson } from './people';
+import { Fig } from '../locale/Fig';
 
 /** A person's retirement: whether they are retired and from when, and the date and button that retire them. */
 function PersonRetire({ sheet, personId }: { sheet: string; personId: number }) {
@@ -20,7 +21,7 @@ function PersonRetire({ sheet, personId }: { sheet: string; personId: number }) 
   const acted = useRowAction(personId, changed);
   return (
     <td>
-      Retired <span data-testid="person-retired">{person?.retired ? 'yes' : 'no'}</span>{' '}
+      Retired <span data-testid="person-retired"><Fig>{person?.retired ? 'yes' : 'no'}</Fig></span>{' '}
       from <span data-testid="person-retired-from">{person?.retiredFrom ?? ''}</span>{' '}
       <input
         data-testid="person-retire-date"

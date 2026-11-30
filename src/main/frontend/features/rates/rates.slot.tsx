@@ -4,6 +4,7 @@ import { useSheetToday } from '../session/session';
 import { NA, rateOf, useRates } from './rates';
 import { RateForm } from './RateForm';
 import { RatePreview } from './RatePreview';
+import { Fig } from '../locale/Fig';
 
 /** Per grade, the rate in force on the sheet's today; every rate set, with its from-date and to-date; and the
  *  form to set one. */
@@ -22,7 +23,7 @@ function Rates({ sheet }: { sheet: string }) {
             <tr key={g} data-testid={`rate-grade-${g}`}>
               <td>{g}</td>
               <td>
-                In force today <span data-testid={`rate-current-${g}`}>{rateOf(rates.data, g, today) ?? NA}</span>
+                In force today <span data-testid={`rate-current-${g}`}><Fig>{rateOf(rates.data, g, today) ?? NA}</Fig></span>
               </td>
             </tr>
           ))}
@@ -35,9 +36,9 @@ function Rates({ sheet }: { sheet: string }) {
               <td>{r.grade}</td>
               <td data-testid="rate-from">{r.from ?? 'from the start'}</td>
               <td data-testid="rate-to">{r.to ?? ''}</td>
-              <td data-testid="rate-pct">{r.pct}</td>
+              <td data-testid="rate-pct"><Fig>{r.pct}</Fig></td>
               <td>
-                v<span data-testid="rate-version">{r.version}</span>
+                v<span data-testid="rate-version"><Fig>{r.version}</Fig></span>
               </td>
             </tr>
           ))}

@@ -3,6 +3,7 @@ import { PersonRow } from '../../slots/defs/personRow';
 import { useRowAction } from '../people/rowAction';
 import { AMOUNT, DATE } from '../claims/claims';
 import { useAddPlan, usePlans } from './plans';
+import { Fig } from '../locale/Fig';
 
 const EVERY = /^\d+$/;
 
@@ -40,18 +41,18 @@ function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
       <ul>
         {mine.map((p) => (
           <li key={p.id} data-testid={`plan-row-${p.id}`}>
-            <span data-testid="plan-amount-shown">{p.amount}</span>{' '}
+            <span data-testid="plan-amount-shown"><Fig>{p.amount}</Fig></span>{' '}
             {p.day != null ? (
               <>
-                monthly on day <span data-testid="plan-day">{p.day}</span> from{' '}
+                monthly on day <span data-testid="plan-day"><Fig>{p.day}</Fig></span> from{' '}
               </>
             ) : (
               <>
-                every <span data-testid="plan-every">{p.every}</span> days from{' '}
+                every <span data-testid="plan-every"><Fig>{p.every}</Fig></span> days from{' '}
               </>
             )}
             <span data-testid="plan-start">{p.start}</span> to <span data-testid="plan-end">{p.end}</span>, made{' '}
-            <span data-testid="plan-generated">{p.generated}</span>; next{' '}
+            <span data-testid="plan-generated"><Fig>{p.generated}</Fig></span>; next{' '}
             <span data-testid="plan-next-dates">{p.nextDates.join(', ')}</span>
           </li>
         ))}

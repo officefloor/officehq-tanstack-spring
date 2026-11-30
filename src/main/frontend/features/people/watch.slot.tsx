@@ -2,6 +2,7 @@ import { PersonRow } from '../../slots/defs/personRow';
 import { useRowAction } from './rowAction';
 import { usePeople, useToggleWatch } from './people';
 import { useCurrentUser } from '../session/session';
+import { Fig } from '../locale/Fig';
 
 /** Whether the signed-in user watches the person, and the button that toggles it. */
 function PersonWatch({ sheet, personId }: { sheet: string; personId: number }) {
@@ -13,7 +14,7 @@ function PersonWatch({ sheet, personId }: { sheet: string; personId: number }) {
   const acted = useRowAction(personId, () => watch.reset());
   return (
     <td>
-      Watched <span data-testid="person-watched">{watched ? 'yes' : 'no'}</span>{' '}
+      Watched <span data-testid="person-watched"><Fig>{watched ? 'yes' : 'no'}</Fig></span>{' '}
       <button
         type="button"
         data-testid="person-watch"

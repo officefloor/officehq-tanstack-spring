@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { AMOUNT } from '../claims/claims';
 import { useClaimTemplates, useSaveClaimTemplate } from './templates';
+import { Fig } from '../locale/Fig';
 
 /** The sheet's claim templates and the form to save one (saving a name again replaces it). */
 function ClaimTemplates({ sheet }: { sheet: string }) {
@@ -85,7 +86,7 @@ function ClaimTemplates({ sheet }: { sheet: string }) {
           {(templates.data ?? []).map((t) => (
             <tr key={t.name} data-testid={`template-row-${t.name}`}>
               <td data-testid="template-name">{t.name}</td>
-              <td data-testid="template-amount">{t.amount}</td>
+              <td data-testid="template-amount"><Fig>{t.amount}</Fig></td>
               <td data-testid="template-note">{t.note}</td>
             </tr>
           ))}

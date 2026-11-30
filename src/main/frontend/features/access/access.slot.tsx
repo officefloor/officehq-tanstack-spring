@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { GRADES } from '../people/people';
 import { ALERT_THRESHOLD, CAP, FISCAL_START_MONTH, FROM_DATE, FLOOR, GRACE_DAYS, GRADE_TERMS, LATE_PCT, NOTE_THRESHOLD, POT, ROUNDING, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, DELEGATE_DATE, useDelegate, useDelegations, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+import { Fig } from '../locale/Fig';
 
 /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
 function Roles({ sheet }: { sheet: string }) {
@@ -494,7 +495,7 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         {fromField('clerk-limit')}{' '}
-        In force <span data-testid="setting-clerk-limit-current">{settings.data?.clerkLimit ?? ''}</span>{' '}
+        In force <span data-testid="setting-clerk-limit-current"><Fig>{settings.data?.clerkLimit ?? ''}</Fig></span>{' '}
         <label>
           Floor{' '}
           <input
@@ -509,7 +510,7 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         {fromField('floor')}{' '}
-        In force <span data-testid="setting-floor-current">{settings.data?.floor ?? ''}</span>{' '}
+        In force <span data-testid="setting-floor-current"><Fig>{settings.data?.floor ?? ''}</Fig></span>{' '}
         <label>
           Cap{' '}
           <input
@@ -524,7 +525,7 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         {fromField('cap')}{' '}
-        In force <span data-testid="setting-cap-current">{settings.data?.cap ?? ''}</span>{' '}
+        In force <span data-testid="setting-cap-current"><Fig>{settings.data?.cap ?? ''}</Fig></span>{' '}
         <label>
           Proof threshold{' '}
           <input
@@ -539,7 +540,7 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         {fromField('proof-threshold')}{' '}
-        In force <span data-testid="setting-proof-threshold-current">{settings.data?.proofThreshold ?? ''}</span>{' '}
+        In force <span data-testid="setting-proof-threshold-current"><Fig>{settings.data?.proofThreshold ?? ''}</Fig></span>{' '}
         {GRADES.map((grade) => (
           <span key={`proof-threshold-${grade}`}>
             <label>
@@ -556,7 +557,7 @@ function Settings({ sheet }: { sheet: string }) {
               />
             </label>{' '}
             {fromField(`proof-threshold-${grade}`)}{' '}
-            In force <span data-testid={`setting-proof-threshold-${grade}-current`}>{settings.data?.gradeProofThreshold?.[grade] ?? ''}</span>{' '}
+            In force <span data-testid={`setting-proof-threshold-${grade}-current`}><Fig>{settings.data?.gradeProofThreshold?.[grade] ?? ''}</Fig></span>{' '}
           </span>
         ))}
         <label>
@@ -573,7 +574,7 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         {fromField('note-threshold')}{' '}
-        In force <span data-testid="setting-note-threshold-current">{settings.data?.noteThreshold ?? ''}</span>{' '}
+        In force <span data-testid="setting-note-threshold-current"><Fig>{settings.data?.noteThreshold ?? ''}</Fig></span>{' '}
         <label>
           Review threshold{' '}
           <input
@@ -588,7 +589,7 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         {fromField('review-threshold')}{' '}
-        In force <span data-testid="setting-review-threshold-current">{settings.data?.reviewThreshold ?? ''}</span>{' '}
+        In force <span data-testid="setting-review-threshold-current"><Fig>{settings.data?.reviewThreshold ?? ''}</Fig></span>{' '}
         <label>
           Rounding{' '}
           <input
@@ -603,7 +604,7 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         {fromField('rounding')}{' '}
-        In force <span data-testid="setting-rounding-current">{settings.data?.rounding ?? ''}</span>{' '}
+        In force <span data-testid="setting-rounding-current"><Fig>{settings.data?.rounding ?? ''}</Fig></span>{' '}
         <label>
           Terms (business days){' '}
           <input
@@ -618,7 +619,7 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         {fromField('terms')}{' '}
-        In force <span data-testid="setting-terms-current">{settings.data?.terms ?? ''}</span>{' '}
+        In force <span data-testid="setting-terms-current"><Fig>{settings.data?.terms ?? ''}</Fig></span>{' '}
         {GRADES.map((grade) => (
           <span key={grade}>
             <label>
@@ -635,7 +636,7 @@ function Settings({ sheet }: { sheet: string }) {
               />
             </label>{' '}
             {fromField(`terms-${grade}`)}{' '}
-            In force <span data-testid={`setting-terms-${grade}-current`}>{settings.data?.gradeTerms?.[grade] ?? ''}</span>{' '}
+            In force <span data-testid={`setting-terms-${grade}-current`}><Fig>{settings.data?.gradeTerms?.[grade] ?? ''}</Fig></span>{' '}
           </span>
         ))}
         {GRADES.map((grade) => (
@@ -654,7 +655,7 @@ function Settings({ sheet }: { sheet: string }) {
               />
             </label>{' '}
             {fromField(`grace-${grade}`)}{' '}
-            In force <span data-testid={`setting-grace-${grade}-current`}>{settings.data?.gradeGrace?.[grade] ?? ''}</span>{' '}
+            In force <span data-testid={`setting-grace-${grade}-current`}><Fig>{settings.data?.gradeGrace?.[grade] ?? ''}</Fig></span>{' '}
           </span>
         ))}
         <label>
@@ -671,7 +672,7 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         {fromField('late-pct')}{' '}
-        In force <span data-testid="setting-late-pct-current">{settings.data?.latePct ?? ''}</span>{' '}
+        In force <span data-testid="setting-late-pct-current"><Fig>{settings.data?.latePct ?? ''}</Fig></span>{' '}
         <label>
           Policy date{' '}
           <input
@@ -685,7 +686,7 @@ function Settings({ sheet }: { sheet: string }) {
             onFocus={entered(setPolicyDate)}
           />
         </label>{' '}
-        In force <span data-testid="setting-policy-date-current">{settings.data?.policyDate ?? ''}</span>{' '}
+        In force <span data-testid="setting-policy-date-current"><Fig>{settings.data?.policyDate ?? ''}</Fig></span>{' '}
         <label>
           Period numbering from{' '}
           <input
@@ -699,7 +700,7 @@ function Settings({ sheet }: { sheet: string }) {
             onFocus={entered(setNumberingFrom)}
           />
         </label>{' '}
-        In force <span data-testid="setting-period-numbering-from-current">{settings.data?.periodNumberingFrom ?? ''}</span>{' '}
+        In force <span data-testid="setting-period-numbering-from-current"><Fig>{settings.data?.periodNumberingFrom ?? ''}</Fig></span>{' '}
         <label>
           Entry date{' '}
           <input
@@ -713,7 +714,7 @@ function Settings({ sheet }: { sheet: string }) {
             onFocus={entered(setEntryDate)}
           />
         </label>{' '}
-        In force <span data-testid="setting-entry-date-current">{settings.data?.entryDate ?? ''}</span>{' '}
+        In force <span data-testid="setting-entry-date-current"><Fig>{settings.data?.entryDate ?? ''}</Fig></span>{' '}
         <label>
           Grace days{' '}
           <input
@@ -727,7 +728,7 @@ function Settings({ sheet }: { sheet: string }) {
             onFocus={entered(setGraceDays)}
           />
         </label>{' '}
-        In force <span data-testid="setting-grace-days-current">{settings.data?.graceDays ?? ''}</span>{' '}
+        In force <span data-testid="setting-grace-days-current"><Fig>{settings.data?.graceDays ?? ''}</Fig></span>{' '}
         <label>
           Pot{' '}
           <input
@@ -741,7 +742,7 @@ function Settings({ sheet }: { sheet: string }) {
             onFocus={entered(setPot)}
           />
         </label>{' '}
-        In force <span data-testid="setting-pot-current">{settings.data?.pot ?? ''}</span>{' '}
+        In force <span data-testid="setting-pot-current"><Fig>{settings.data?.pot ?? ''}</Fig></span>{' '}
         <label>
           Alert threshold{' '}
           <input
@@ -755,7 +756,7 @@ function Settings({ sheet }: { sheet: string }) {
             onFocus={entered(setAlertThreshold)}
           />
         </label>{' '}
-        In force <span data-testid="setting-alert-threshold-current">{settings.data?.alertThreshold ?? ''}</span>{' '}
+        In force <span data-testid="setting-alert-threshold-current"><Fig>{settings.data?.alertThreshold ?? ''}</Fig></span>{' '}
         <label>
           Parent sheet{' '}
           <input
@@ -783,7 +784,7 @@ function Settings({ sheet }: { sheet: string }) {
             onFocus={entered(setFiscalStart)}
           />
         </label>{' '}
-        In force <span data-testid="setting-fiscal-start-month-current">{settings.data?.fiscalStartMonth ?? ''}</span>{' '}
+        In force <span data-testid="setting-fiscal-start-month-current"><Fig>{settings.data?.fiscalStartMonth ?? ''}</Fig></span>{' '}
         <fieldset data-testid="permission-matrix">
           <legend>Who may do what (blank: the standing rule)</legend>
           {PERM_ACTIONS.map((action) => (
@@ -801,7 +802,7 @@ function Settings({ sheet }: { sheet: string }) {
                   onFocus={entered(setPerm(action))}
                 />
               </label>{' '}
-              In force <span data-testid={`setting-perm-${action}-current`}>{settings.data?.permissions?.[action] ?? ''}</span>{' '}
+              In force <span data-testid={`setting-perm-${action}-current`}><Fig>{settings.data?.permissions?.[action] ?? ''}</Fig></span>{' '}
             </span>
           ))}
         </fieldset>

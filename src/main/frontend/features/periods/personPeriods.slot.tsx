@@ -5,6 +5,7 @@ import { usePeople } from '../people/people';
 import { useRates } from '../rates/rates';
 import { useSheetToday } from '../session/session';
 import { closedPersonDue, fixed, periodDue, usePeriods } from './periods';
+import { Fig } from '../locale/Fig';
 
 /** A person's due-total for each period on the sheet: fixed at the close while the period is closed, live otherwise. */
 function PersonPeriods({ sheet, personId }: { sheet: string; personId: number }) {
@@ -20,7 +21,7 @@ function PersonPeriods({ sheet, personId }: { sheet: string; personId: number })
       {(periods.data ?? []).map((p) => (
         <span key={p.id}>
           {p.name}{' '}
-          <span data-testid={`person-period-${p.name}-due-total`}>
+          <span data-testid={`person-period-${p.name}-due-total`}><Fig>
             {fixed(p)
               ? closedPersonDue(p, personId)
               : loaded
@@ -28,7 +29,7 @@ function PersonPeriods({ sheet, personId }: { sheet: string; personId: number })
                   { terms: settings.data!.terms, today, pct: settings.data!.latePct, policy: settings.data!.policyDate },
                   personId)
                 : ''}
-          </span>{' '}
+          </Fig></span>{' '}
         </span>
       ))}
     </td>

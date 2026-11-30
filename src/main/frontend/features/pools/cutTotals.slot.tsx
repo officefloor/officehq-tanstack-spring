@@ -1,6 +1,7 @@
 import { PersonRow } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { type Pool, usePools } from './pools';
+import { Fig } from '../locale/Fig';
 
 /** A two-decimal amount as hundredths. */
 function hundredths(amount: string): bigint {
@@ -36,7 +37,7 @@ function PersonCutTotal({ sheet, personId }: { sheet: string; personId: number }
   return (
     <td>
       Cut total{' '}
-      <span data-testid="person-cut-total">{pools.data ? amount(cutTotals(pools.data).get(personId) ?? 0n) : ''}</span>
+      <span data-testid="person-cut-total"><Fig>{pools.data ? amount(cutTotals(pools.data).get(personId) ?? 0n) : ''}</Fig></span>
     </td>
   );
 }
@@ -48,7 +49,7 @@ function SheetCutTotal({ sheet }: { sheet: string }) {
   for (const n of cutTotals(pools.data ?? []).values()) total += n;
   return (
     <section data-testid="rollup-cuts">
-      Cut total <strong data-testid="rollup-cut-total">{pools.data ? amount(total) : ''}</strong>
+      Cut total <strong data-testid="rollup-cut-total"><Fig>{pools.data ? amount(total) : ''}</Fig></strong>
     </section>
   );
 }

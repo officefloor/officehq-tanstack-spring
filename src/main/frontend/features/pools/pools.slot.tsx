@@ -3,6 +3,7 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { usePeople } from '../people/people';
 import { DATE } from '../claims/claims';
 import { type Pool, useAddPool, useAddPoolMember, usePools, validShare } from './pools';
+import { Fig } from '../locale/Fig';
 
 /** One pool: its total share, whether it is balanced, its members and the entry to add one. */
 function PoolRow({ sheet, pool, pools }: { sheet: string; pool: Pool; pools: Pool[] }) {
@@ -21,8 +22,8 @@ function PoolRow({ sheet, pool, pools }: { sheet: string; pool: Pool; pools: Poo
   return (
     <li data-testid={`pool-row-${pool.name}`}>
       <strong data-testid="pool-name">{pool.name}</strong> — total{' '}
-      <span data-testid="pool-total-share">{pool.totalShare}</span>%, balanced{' '}
-      <span data-testid="pool-balanced">{pool.balanced ? 'yes' : 'no'}</span>
+      <span data-testid="pool-total-share"><Fig>{pool.totalShare}</Fig></span>%, balanced{' '}
+      <span data-testid="pool-balanced"><Fig>{pool.balanced ? 'yes' : 'no'}</Fig></span>
       <ul data-testid="pool-members">
         {pool.members.map((m) => (
           <li
@@ -30,9 +31,9 @@ function PoolRow({ sheet, pool, pools }: { sheet: string; pool: Pool; pools: Poo
             data-testid={`pool-member-${pool.name}-${m.memberPool !== null ? `pool-${m.memberPool}` : m.personId}`}
           >
             <span data-testid="pool-member-name">{m.memberPool !== null ? `pool:${m.name}` : m.name}</span>{' '}
-            <span data-testid="pool-share">{m.share}</span>%{m.retired ? ' (retired: share spread over the others)' : ''}
+            <span data-testid="pool-share"><Fig>{m.share}</Fig></span>%{m.retired ? ' (retired: share spread over the others)' : ''}
             {m.from || m.to ? ` (from ${m.from ?? 'the start'} to ${m.to ?? 'open'})` : ''}, cut{' '}
-            <span data-testid="pool-cut">{m.cut}</span>
+            <span data-testid="pool-cut"><Fig>{m.cut}</Fig></span>
           </li>
         ))}
       </ul>

@@ -10,6 +10,7 @@ import { useRates } from '../rates/rates';
 import { useSettings } from '../access/access';
 import { useSheetToday } from '../session/session';
 import { asString, useSearchParam } from '../../url/useSearchParam';
+import { Fig } from '../locale/Fig';
 
 /** The keys the people list can be sorted by on this user's screen; `added` is list order. */
 const SORT_KEYS = ['added', 'name', 'grade', 'due-total'] as const;
@@ -93,11 +94,11 @@ function People({ sheet }: { sheet: string }) {
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
-              <td data-testid="person-terms">{p.terms ?? ''}</td>
+              <td data-testid="person-terms"><Fig>{p.terms ?? ''}</Fig></td>
               <td data-testid="person-contact">{p.contact ?? ''}</td>
               <td data-testid="person-tags">{(p.tags ?? []).join(', ')}</td>
               <td>From <span data-testid="person-origin">{p.origin ?? ''}</span></td>
-              <td>Clashing <span data-testid="person-clashing">{p.clashing ? 'yes' : 'no'}</span></td>
+              <td>Clashing <span data-testid="person-clashing"><Fig>{p.clashing ? 'yes' : 'no'}</Fig></span></td>
               <PersonRow.Slot sheet={sheet} personId={p.id} />
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => {

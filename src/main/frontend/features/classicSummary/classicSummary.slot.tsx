@@ -5,6 +5,7 @@ import { useSettings } from '../access/access';
 import { useSheetToday } from '../session/session';
 import { fromHundredths, useRates } from '../rates/rates';
 import { fixed, periodDueNow, usePeriods } from '../periods/periods';
+import { Fig } from '../locale/Fig';
 
 /** The classic summary, shown beside the summary: per period, its due-total counting each claim by its status now
  *  (OPEN, PENDING and SETTLED count; a closed period shows the figure fixed when it closed), and the sheet's
@@ -32,17 +33,17 @@ function ClassicSummary({ sheet }: { sheet: string }) {
               <td>Period {p.name}</td>
               <td>
                 Due{' '}
-                <span data-testid={`classic-period-${p.name}-due-total`}>
+                <span data-testid={`classic-period-${p.name}-due-total`}><Fig>
                   {fixed(p) ? (p.closedTotal ?? '') : loaded ? periodDueNow(p, claims.data!, people.data!, rates.data,
                     settings.data!.floor, late!) : ''}
-                </span>
+                </Fig></span>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
       <p>
-        Due-total <span data-testid="classic-due-total">{total}</span>
+        Due-total <span data-testid="classic-due-total"><Fig>{total}</Fig></span>
       </p>
     </section>
   );

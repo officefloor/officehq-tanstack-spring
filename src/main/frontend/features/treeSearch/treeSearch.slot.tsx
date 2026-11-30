@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { useTreeSearch } from './treeSearch';
+import { Fig } from '../locale/Fig';
 
 /** The tree search: a text box and a button listing, over this sheet and every other sheet of its
  *  tree, each person whose name or an alias contains the text, as `<sheet> <name> <due-total>`. */
@@ -32,7 +33,7 @@ function TreeSearch({ sheet }: { sheet: string }) {
         <button type="submit" data-testid="search" disabled={search.isPending}>
           Search
         </button>{' '}
-        Found <strong data-testid="search-count">{search.data ? search.data.length : ''}</strong>
+        Found <strong data-testid="search-count"><Fig>{search.data ? search.data.length : ''}</Fig></strong>
         {search.isError && <p data-testid="search-error">Could not search.</p>}
       </form>
       <ol data-testid="search-lines">

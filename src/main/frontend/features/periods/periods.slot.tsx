@@ -7,6 +7,7 @@ import { useRates } from '../rates/rates';
 import { fiscalYearOf, fixed, type Period, periodDue, useClosePeriod, usePeriods, useReopenPeriod, useSoftClosePeriod } from './periods';
 import { PeriodForm } from './PeriodForm';
 import { GeneratePeriods } from './GeneratePeriods';
+import { Fig } from '../locale/Fig';
 
 /** A period's row: its dates, its due-total (fixed once closed or soft-closed), whether it is closed (or soft) and the buttons that close, soft-close and reopen it. */
 function PeriodRow({ sheet, period: p, due, fiscalStart }: { sheet: string; period: Period; due: string; fiscalStart: number | null }) {
@@ -24,15 +25,15 @@ function PeriodRow({ sheet, period: p, due, fiscalStart }: { sheet: string; peri
       <td data-testid="period-name">{p.name}</td>
       <td data-testid="period-from">{p.from}</td>
       <td data-testid="period-to">{p.to}</td>
-      <td data-testid="period-fy">{fiscalStart === null ? '' : fiscalYearOf(p.from, fiscalStart)}</td>
+      <td data-testid="period-fy"><Fig>{fiscalStart === null ? '' : fiscalYearOf(p.from, fiscalStart)}</Fig></td>
       <td>
-        Cap <span data-testid="period-cap">{p.cap == null ? '' : String(p.cap)}</span>
+        Cap <span data-testid="period-cap"><Fig>{p.cap == null ? '' : String(p.cap)}</Fig></span>
       </td>
       <td>
-        Due <span data-testid="period-due-total">{fixed(p) ? p.closedTotal : due}</span>
+        Due <span data-testid="period-due-total"><Fig>{fixed(p) ? p.closedTotal : due}</Fig></span>
       </td>
       <td>
-        Closed <span data-testid="period-closed">{p.closed ? 'yes' : p.softClosed ? 'soft' : 'no'}</span>
+        Closed <span data-testid="period-closed"><Fig>{p.closed ? 'yes' : p.softClosed ? 'soft' : 'no'}</Fig></span>
       </td>
       <td>
         <button

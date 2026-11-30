@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -126,28 +127,36 @@ public class PlanService {
      *  skipped (and tried again next time). How many were made. Each claim is made on its own, so a
      *  refused one rolls back alone. */
     public int generate(String sheetId, String user) {
-        viewers.requireEditor(sheetId, user);
         LocalDate today = sheets.today(sheetId);
         Set<String> done = new HashSet<>();
         for (PlanClaim c : made.findBySheetId(sheetId)) {
             done.add(c.getPlanId() + "@" + c.getOnDate());
         }
-        int count = 0;
+        List<Map.Entry<Plan, LocalDate>> due = new ArrayList<>();
         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
             for (LocalDate on : plan.datesUpTo(today)) {
-                if (done.contains(plan.getId() + "@" + on)) {
-                    continue;
+                if (!done.contains(plan.getId() + "@" + on)) {
+                    due.add(Map.entry(plan, on));
                 }
-                try {
-                    eachDate.executeWithoutResult(status -> {
-                        Claim claim = claims.add(sheetId, user, plan.getPersonId(), plan.getAmount(), on, "",
-                                null, null);
-                        made.saveAndFlush(new PlanClaim(sheetId, plan.getId(), on, claim.getId()));
-                    });
-                    count++;
-                } catch (RuntimeException refused) {
-                    // the claim form refuses this date for now: skipped, tried again next time
-                }
+            }
+        }
+        if (due.isEmpty()) {
+            return 0; // nothing to make: nothing changes, whoever pressed
+        }
+        viewers.requireEditor(sheetId, user);
+        int count = 0;
+        for (Map.Entry<Plan, LocalDate> next : due) {
+            Plan plan = next.getKey();
+            LocalDate on = next.getValue();
+            try {
+                eachDate.executeWithoutResult(status -> {
+                    Claim claim = claims.add(sheetId, user, plan.getPersonId(), plan.getAmount(), on, "",
+                            null, null);
+                    made.saveAndFlush(new PlanClaim(sheetId, plan.getId(), on, claim.getId()));
+                });
+                count++;
+            } catch (RuntimeException refused) {
+                // the claim form refuses this date for now: skipped, tried again next time
             }
         }
         return count;

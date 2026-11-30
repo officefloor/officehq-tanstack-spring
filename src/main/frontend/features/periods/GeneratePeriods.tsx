@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { DATE } from '../claims/claims';
 import { FISCAL_YEAR, useGenerateFiscalYear, useGeneratePeriods } from './periods';
+import { Fig } from '../locale/Fig';
 
 /** The form to generate monthly periods (named yyyy-mm) from a from-date's month to a to-date's month,
  *  or the twelve of a fiscal year, with how many the last generate made. */
@@ -68,7 +69,7 @@ export function GeneratePeriods({ sheet }: { sheet: string }) {
       >
         Generate fiscal year
       </button>{' '}
-      Made: <span data-testid="period-generated">{made}</span>
+      Made: <span data-testid="period-generated"><Fig>{made}</Fig></span>
       {(invalid || generate.isError || generateFy.isError) && (
         <p data-testid="period-generate-error">
           {invalid === 'range'

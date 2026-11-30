@@ -6,6 +6,7 @@ import { useSheetToday } from '../session/session';
 import { fromHundredths, hundredths, useRates } from '../rates/rates';
 import { fixed, periodDue, usePeriods } from '../periods/periods';
 import { useVoidReasons } from '../voidReasons/voidReasons';
+import { Fig } from '../locale/Fig';
 
 /** Every status a claim can be in, as the summary lists them. */
 const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'];
@@ -39,13 +40,13 @@ function Summary({ sheet }: { sheet: string }) {
             return (
               <tr key={g}>
                 <td>Grade {g}</td>
-                <td>People <span data-testid={`summary-grade-${g}-count`}>{people.data ? on.length : ''}</span></td>
-                <td>Due <span data-testid={`summary-grade-${g}-due-total`}>{due}</span></td>
+                <td>People <span data-testid={`summary-grade-${g}-count`}><Fig>{people.data ? on.length : ''}</Fig></span></td>
+                <td>Due <span data-testid={`summary-grade-${g}-due-total`}><Fig>{due}</Fig></span></td>
                 <td>
                   Active{' '}
-                  <span data-testid={`summary-grade-${g}-active`}>
+                  <span data-testid={`summary-grade-${g}-active`}><Fig>
                     {loaded ? on.filter((p) => isActive(p.id, claims.data!, people.data, today)).length : ''}
-                  </span>
+                  </Fig></span>
                 </td>
               </tr>
             );
@@ -72,10 +73,10 @@ function Summary({ sheet }: { sheet: string }) {
               <tr key={p.id}>
                 <td>Period {p.name}</td>
                 <td>
-                  Due <span data-testid={`summary-period-${p.name}-due-total`}>{dues.get(p.id)}</span>
+                  Due <span data-testid={`summary-period-${p.name}-due-total`}><Fig>{dues.get(p.id)}</Fig></span>
                 </td>
                 <td>
-                  Change <span data-testid={`summary-period-${p.name}-change`}>{change.get(p.id)}</span>
+                  Change <span data-testid={`summary-period-${p.name}-change`}><Fig>{change.get(p.id)}</Fig></span>
                 </td>
               </tr>
             ));
@@ -89,9 +90,9 @@ function Summary({ sheet }: { sheet: string }) {
               <td>Tag {t}</td>
               <td>
                 Due{' '}
-                <span data-testid={`tag-${t}-due-total`}>
+                <span data-testid={`tag-${t}-due-total`}><Fig>
                   {loaded ? tagDue(t, claims.data!, people.data!, rates.data, settings.data!.floor, late!) : ''}
-                </span>
+                </Fig></span>
               </td>
             </tr>
           ))}
@@ -104,9 +105,9 @@ function Summary({ sheet }: { sheet: string }) {
               <td>Month {m}</td>
               <td>
                 Due{' '}
-                <span data-testid={`month-${m}-due-total`}>
+                <span data-testid={`month-${m}-due-total`}><Fig>
                   {loaded ? monthDue(m, claims.data!, people.data!, rates.data, settings.data!.floor, late!) : ''}
-                </span>
+                </Fig></span>
               </td>
             </tr>
           ))}
@@ -118,9 +119,9 @@ function Summary({ sheet }: { sheet: string }) {
             <tr key={s}>
               <td>{s}</td>
               <td>
-                <span data-testid={`summary-status-${s}-count`}>
+                <span data-testid={`summary-status-${s}-count`}><Fig>
                   {claims.data ? claims.data.filter((c) => c.status === s).length : ''}
-                </span>
+                </Fig></span>
               </td>
             </tr>
           ))}
@@ -132,9 +133,9 @@ function Summary({ sheet }: { sheet: string }) {
             <tr key={r}>
               <td>Voided: {r}</td>
               <td>
-                <span data-testid={`summary-void-${r}-count`}>
+                <span data-testid={`summary-void-${r}-count`}><Fig>
                   {claims.data ? claims.data.filter((c) => c.status === 'VOID' && c.voidReason === r).length : ''}
-                </span>
+                </Fig></span>
               </td>
             </tr>
           ))}

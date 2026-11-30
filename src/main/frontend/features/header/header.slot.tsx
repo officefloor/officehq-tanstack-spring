@@ -4,6 +4,7 @@ import { type Person, usePeople } from '../people/people';
 import { useSettings } from '../access/access';
 import { useCurrentUser, useSheetToday } from '../session/session';
 import { NA, fromHundredths, rateOf, useRates } from '../rates/rates';
+import { Fig } from '../locale/Fig';
 
 /** Every status a claim can be in, as the summary counts them. */
 const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'];
@@ -41,19 +42,19 @@ function Header({ sheet }: { sheet: string }) {
   const late = loaded ? overdueTotals(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : undefined;
   return (
     <header data-testid="header">
-      People <strong data-testid="header-people-count">{people.data ? people.data.length : ''}</strong>
+      People <strong data-testid="header-people-count"><Fig>{people.data ? people.data.length : ''}</Fig></strong>
       {STATUSES.map((s) => (
         <span key={s}>
           {' '}{s}{' '}
-          <strong data-testid={`header-claims-${s}-count`}>
+          <strong data-testid={`header-claims-${s}-count`}><Fig>
             {claims.data ? claims.data.filter((c) => c.status === s).length : ''}
-          </strong>
+          </Fig></strong>
         </span>
       ))}{' '}
-      Due total <strong data-testid="header-due-total">{due}</strong>{' '}
-      Overdue total <strong data-testid="header-overdue-total">{late ? fromHundredths(late.total) : ''}</strong>{' '}
-      My due <strong data-testid="my-due-total">{me ? (myDue === undefined ? NA : fromHundredths(myDue)) : ''}</strong>{' '}
-      My overdue <strong data-testid="my-overdue-total">{myLate ? fromHundredths(myLate.total) : ''}</strong>
+      Due total <strong data-testid="header-due-total"><Fig>{due}</Fig></strong>{' '}
+      Overdue total <strong data-testid="header-overdue-total"><Fig>{late ? fromHundredths(late.total) : ''}</Fig></strong>{' '}
+      My due <strong data-testid="my-due-total"><Fig>{me ? (myDue === undefined ? NA : fromHundredths(myDue)) : ''}</Fig></strong>{' '}
+      My overdue <strong data-testid="my-overdue-total"><Fig>{myLate ? fromHundredths(myLate.total) : ''}</Fig></strong>
     </header>
   );
 }

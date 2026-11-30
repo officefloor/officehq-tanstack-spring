@@ -3,6 +3,7 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { DATE } from '../claims/claims';
 import { GRADES, useBulkGrade } from './people';
 import { clearSelectedPeople, useSelectedPeople } from './selection';
+import { Fig } from '../locale/Fig';
 
 /** Give the selected people a grade together, from a date (blank: the sheet's today): how many were changed. */
 function BulkGrade({ sheet }: { sheet: string }) {
@@ -68,7 +69,7 @@ function BulkGrade({ sheet }: { sheet: string }) {
       </button>{' '}
       {bulk.isSuccess && (
         <span>
-          Changed <span data-testid="bulk-graded">{bulk.data.changed}</span>
+          Changed <span data-testid="bulk-graded"><Fig>{bulk.data.changed}</Fig></span>
         </span>
       )}
       {(invalid || bulk.isError) && (

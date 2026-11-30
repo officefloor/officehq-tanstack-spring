@@ -4,6 +4,7 @@ import { postJson } from '../../api/http';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { sheetData, useCurrentUser } from '../session/session';
+import { Fig } from '../locale/Fig';
 
 /** Import lines of name,grade,terms,contact: a person added or updated per line, all or none. */
 function useImportPeople(sheet: string) {
@@ -50,8 +51,8 @@ function ImportPeople({ sheet }: { sheet: string }) {
         <button type="submit" data-testid="import-submit" disabled={imp.isPending}>
           Import people
         </button>{' '}
-        Added: <span data-testid="import-added">{imp.isSuccess ? String(imp.data.added) : ''}</span>{' '}
-        Updated: <span data-testid="import-updated">{imp.isSuccess ? String(imp.data.updated) : ''}</span>
+        Added: <span data-testid="import-added"><Fig>{imp.isSuccess ? String(imp.data.added) : ''}</Fig></span>{' '}
+        Updated: <span data-testid="import-updated"><Fig>{imp.isSuccess ? String(imp.data.updated) : ''}</Fig></span>
         {imp.isError && (
           <p data-testid="import-error">
             Nothing was imported: every line must be a person the person form would add, or an update the person editor would save

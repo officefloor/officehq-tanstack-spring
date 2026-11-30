@@ -3,6 +3,7 @@ import { PersonRow } from '../../slots/defs/personRow';
 import { useRowAction } from './rowAction';
 import { DATE } from '../claims/claims';
 import { useHoldPerson, usePeople } from './people';
+import { Fig } from '../locale/Fig';
 
 /** A person's holds: whether they have any, each hold's dates, and the from- and to-date and button that add one. */
 function PersonHold({ sheet, personId }: { sheet: string; personId: number }) {
@@ -19,7 +20,7 @@ function PersonHold({ sheet, personId }: { sheet: string; personId: number }) {
   const acted = useRowAction(personId, changed);
   return (
     <td>
-      Held <span data-testid="person-hold">{person?.held ? 'yes' : 'no'}</span>{' '}
+      Held <span data-testid="person-hold"><Fig>{person?.held ? 'yes' : 'no'}</Fig></span>{' '}
       {person && person.holds.length > 0 && (
         <ul>
           {person.holds.map((h, i) => (

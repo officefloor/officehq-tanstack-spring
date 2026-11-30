@@ -4,6 +4,7 @@ import { postJson } from '../../api/http';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { useCurrentUser } from '../session/session';
+import { Fig } from '../locale/Fig';
 
 /** Paste lines of name,amount,date,note: an OPEN claim per line (a matching DRAFT updated), all or none. */
 function usePasteClaims(sheet: string) {
@@ -52,7 +53,7 @@ function PasteClaims({ sheet }: { sheet: string }) {
         <button type="submit" data-testid="paste-submit" disabled={paste.isPending}>
           Add and open claims
         </button>{' '}
-        Added: <span data-testid="paste-added">{paste.isSuccess ? String(paste.data.added) : ''}</span>
+        Added: <span data-testid="paste-added"><Fig>{paste.isSuccess ? String(paste.data.added) : ''}</Fig></span>
         {paste.isError && (
           <p data-testid="paste-error">
             Nothing was added: every line must name a person on the sheet, be a claim the claim form

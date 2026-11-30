@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { GRADES } from '../people/people';
 import { PCT, useRatePreview } from './rates';
+import { Fig } from '../locale/Fig';
 
 /** Preview a candidate rate for a grade: how many OPEN and PENDING claims of people on that grade
  *  would show a different due, and the sum of the differences. Nothing is saved. */
@@ -63,8 +64,8 @@ export function RatePreview({ sheet }: { sheet: string }) {
       {preview.isSuccess && (
         <span>
           {' '}
-          Claims changed <span data-testid="rate-preview-count">{preview.data.count}</span>, difference{' '}
-          <span data-testid="rate-preview-diff">{preview.data.diff}</span>
+          Claims changed <span data-testid="rate-preview-count"><Fig>{preview.data.count}</Fig></span>, difference{' '}
+          <span data-testid="rate-preview-diff"><Fig>{preview.data.diff}</Fig></span>
         </span>
       )}
       {(invalid || preview.isError) && (

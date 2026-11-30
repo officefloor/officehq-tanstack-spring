@@ -4,6 +4,7 @@ import { useRowAction } from '../people/rowAction';
 import { NA } from '../rates/rates';
 import { DATE } from '../claims/claims';
 import { useCancelStatement, useStatements, useTakeStatement } from './statements';
+import { Fig } from '../locale/Fig';
 
 /** A person's statements: the date to take one as of (blank: now), the buttons that take one and cancel the last, how many were taken, and the last one's due-total and date. */
 function PersonStatements({ sheet, personId }: { sheet: string; personId: number }) {
@@ -20,8 +21,8 @@ function PersonStatements({ sheet, personId }: { sheet: string; personId: number
   const mine = statements.data?.find((s) => s.personId === personId);
   return (
     <td>
-      Statements <span data-testid="person-statement-count">{statements.data ? (mine?.count ?? 0) : ''}</span>{' '}
-      Last <span data-testid="person-stated-total">{mine ? (mine.lastDueTotal ?? NA) : ''}</span>{' '}
+      Statements <span data-testid="person-statement-count"><Fig>{statements.data ? (mine?.count ?? 0) : ''}</Fig></span>{' '}
+      Last <span data-testid="person-stated-total"><Fig>{mine ? (mine.lastDueTotal ?? NA) : ''}</Fig></span>{' '}
       on <span data-testid="person-statement-date">{mine?.lastDate ?? ''}</span>{' '}
       <input
         data-testid="person-statement-asof"
