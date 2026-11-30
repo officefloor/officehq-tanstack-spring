@@ -6,6 +6,7 @@ import { useSheetToday } from '../session/session';
 import { useRates } from '../rates/rates';
 import { type Period, periodDue, useClosePeriod, usePeriods, useReopenPeriod } from './periods';
 import { PeriodForm } from './PeriodForm';
+import { GeneratePeriods } from './GeneratePeriods';
 
 /** A period's row: its dates, its due-total (fixed once closed), whether it is closed and the buttons that close and reopen it. */
 function PeriodRow({ sheet, period: p, due }: { sheet: string; period: Period; due: string }) {
@@ -75,6 +76,7 @@ function Periods({ sheet }: { sheet: string }) {
     <section data-testid="periods">
       <h2>Periods</h2>
       <PeriodForm sheet={sheet} />
+      <GeneratePeriods sheet={sheet} />
       {periods.isError && <p data-testid="periods-error">Could not load the periods.</p>}
       <table data-testid="periods-list">
         <tbody>

@@ -84,3 +84,15 @@ export function periodDue(period: Period, claims: Claim[], people: Person[], rat
   }
   return fromHundredths(sum);
 }
+
+/** Generate one period per calendar month between two dates (a blank from-date is the sheet's today);
+ *  the server leaves out months already taken and refuses a to-date before the from-date. */
+export function useGeneratePeriods(sheet: string) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (f: { from: string; to: string }) =>
+      postJson<{ made: number }>(`${periodsPath(sheet)}/generate`, { user, ...f }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['periods', sheet] }),
+  });
+}

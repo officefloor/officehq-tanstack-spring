@@ -202,4 +202,38 @@ public class PeriodService {
                 "from=" + period.getFrom(), "to=" + period.getTo());
         return period;
     }
+
+    /** Generate one period per calendar month from the from-date's month to the to-date's month (a null
+     *  from-date is the sheet's today), each from the first to the last day of its month and named yyyy-mm;
+     *  a month whose name is taken or whose days overlap a period on the sheet is left out. Refused when the
+     *  to-date is before the from-date. Returns how many were made. */
+    @Transactional
+    public int generate(String sheetId, String user, LocalDate from, LocalDate to) {
+        viewers.requireEditor(sheetId, user);
+        LocalDate today = sheets.today(sheetId);
+        if (from == null) {
+            from = today;
+        }
+        if (to.isBefore(from)) {
+            throw new InvalidPeriodException("The to-date cannot be before the from-date");
+        }
+        int made = 0;
+        java.time.YearMonth last = java.time.YearMonth.from(to);
+        for (java.time.YearMonth month = java.time.YearMonth.from(from); !month.isAfter(last); month = month.plusMonths(1)) {
+            String name = String.format("%04d-%02d", month.getYear(), month.getMonthValue());
+            LocalDate start = month.atDay(1);
+            LocalDate end = month.atEndOfMonth();
+            if (periods.findBySheetIdAndNameKey(sheetId, Period.keyOf(name)).isPresent()) {
+                continue;
+            }
+            if (periods.findBySheetIdOrderByFromAsc(sheetId).stream().anyMatch(p -> p.overlaps(start, end))) {
+                continue;
+            }
+            Period period = periods.saveAndFlush(new Period(sheetId, name, start, end));
+            audit.change("PERIOD_ADDED", sheetId, user, "period=" + period.getName(),
+                    "from=" + period.getFrom(), "to=" + period.getTo());
+            made++;
+        }
+        return made;
+    }
 }
