@@ -573,6 +573,20 @@ export function useBulkReassign(sheet: string) {
   });
 }
 
+/** How many of the selected claims a bulk re-date re-dated and how many it refused. */
+export type BulkRedateResult = { redated: number; refused: number };
+
+/** Re-date the selected claims together: the server re-dates each that can be, in list order. */
+export function useBulkRedate(sheet: string) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: ({ ids, date }: { ids: number[]; date: string }) =>
+      postJson<BulkRedateResult>(`${sheetPath(sheet)}/claims/bulk-redate`, { user, ids, date }),
+    onSettled: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+}
+
 /** A person's overdue figures: how many of their counting claims are overdue, and those claims' due
  *  added up (in hundredths) as their due-total adds it; `mine` are the claims that may count live. */
 export function overdueFigures(mine: Claim[], lateOn: Late, pct: string | undefined,

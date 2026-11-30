@@ -179,6 +179,29 @@ public class ClaimController {
         return bulk.reassign(sheetId.trim(), request.user(), request.ids(), request.personId());
     }
 
+    /** A bulk re-date of the selected claims to one date (YYYY-MM-DD; blank is the sheet's today). */
+    public record BulkRedateRequest(@NotBlank @Size(max = 200) String user, @NotNull List<@NotNull Long> ids,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String date) {
+
+        LocalDate dateValue() {
+            if (date == null || date.isBlank()) {
+                return null;
+            }
+            try {
+                return LocalDate.parse(date.trim());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + date);
+            }
+        }
+    }
+
+    /** Re-date the selected claims in list order; reports how many were re-dated and how many refused. */
+    @PostMapping("/claims/bulk-redate")
+    public ClaimBulkService.BulkRedateResult bulkRedate(@PathVariable String sheetId,
+            @Valid @RequestBody BulkRedateRequest request) {
+        return bulk.redate(sheetId.trim(), request.user(), request.ids(), request.dateValue());
+    }
+
     /** A claim just changed, with its status log. */
     private ClaimView view(Claim claim) {
         return ClaimView.of(claim, List.of(), service.log(claim.getSheetId(), claim.getId()), dated,

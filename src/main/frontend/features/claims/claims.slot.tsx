@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, useInlineAmount, AMOUNT, SIGNED_AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, useInlineAmount, AMOUNT, SIGNED_AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -859,10 +859,47 @@ function BulkReassign({ sheet }: { sheet: string }) {
   );
 }
 
+/** Re-date the selected claims together to one date: how many were re-dated and how many were refused. */
+function BulkRedate({ sheet }: { sheet: string }) {
+  const selected = useSelectedClaims(sheet);
+  const redate = useBulkRedate(sheet);
+  const [date, setDate] = useState('');
+  return (
+    <section data-testid="bulk-redate-claims">
+      <input
+        type="date"
+        data-testid="bulk-redate-date"
+        aria-label="Re-date selected to"
+        value={date}
+        onChange={(e) => { setDate(e.target.value); redate.reset(); }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="bulk-redate"
+        disabled={redate.isPending}
+        onClick={() => {
+          redate.reset();
+          redate.mutate({ ids: [...selected], date }, { onSuccess: () => clearSelectedClaims(sheet) });
+        }}
+      >
+        Re-date selected ({selected.size})
+      </button>{' '}
+      {redate.isSuccess && (
+        <>
+          Re-dated <span data-testid="bulk-redated">{redate.data.redated}</span>{' '}
+          Refused <span data-testid="bulk-redate-refused">{redate.data.refused}</span>
+        </>
+      )}
+      {redate.isError && <p data-testid="bulk-redate-error">Could not re-date the selected claims.</p>}
+    </section>
+  );
+}
+
 export const contributions = [
   PersonRow.fill({ order: 10, Component: PersonClaims }),
   SheetBody.fill({ order: 20, Component: ClaimedTotal }),
   SheetBody.fill({ order: 25, Component: BulkOpen }),
   SheetBody.fill({ order: 26, Component: BulkSettle }),
   SheetBody.fill({ order: 27, Component: BulkReassign }),
+  SheetBody.fill({ order: 28, Component: BulkRedate }),
 ];

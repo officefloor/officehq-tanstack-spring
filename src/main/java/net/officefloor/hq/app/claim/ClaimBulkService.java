@@ -108,6 +108,22 @@ public class ClaimBulkService {
         return new BulkReassignResult(done[0], done[1]);
     }
 
+    /** How many of the selected claims were re-dated and how many were refused. */
+    public record BulkRedateResult(int redated, int refused) {
+    }
+
+    /**
+     * Re-date the selected claims to the date in list order, each by the rules of re-dating one claim
+     * (each with its own CLAIM_REDATED and rollup lines); a claim that cannot be re-dated is left as it
+     * is and counted as refused, as is a selected id that is not one of the sheet's claims. A date left
+     * out is the sheet's today.
+     */
+    public BulkRedateResult redate(String sheetId, String user, Collection<Long> ids, java.time.LocalDate date) {
+        java.time.LocalDate to = date != null ? date : claims.today(sheetId);
+        int[] done = apply(sheetId, user, ids, id -> claims.redate(sheetId, user, id, to));
+        return new BulkRedateResult(done[0], done[1]);
+    }
+
     /** Change each selected claim's status in list order: how many went through and how many were refused. */
     private int[] apply(String sheetId, String user, Collection<Long> ids, ClaimStatus next) {
         return apply(sheetId, user, ids, id -> claims.changeStatus(sheetId, user, id, next));
