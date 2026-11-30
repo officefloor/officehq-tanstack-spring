@@ -1,0 +1,64 @@
+{
+  "checkpoint": 106,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp106_pool-cuts",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has a pot (two decimals, settings, blank means none, not dated; SETTING_CHANGED key=pot\nvalue=<pot>). Each member of a balanced pool shows a cut: the pot times their share divided by\n100, rounded half to even to two decimals; a retired member cuts 0.00. The remainder, the pot minus\nthe cuts added up, goes to the member with the largest share, the earliest added on a tie, so the\ncuts total exactly the pot. An unbalanced pool, or no pot, shows no cut (an empty cell).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has a pot (two decimals, settings, blank means none, not dated; SETTING_CHANGED key=pot\nvalue=<pot>). Each member of a balanced pool shows a cut: the pot times their share divided by\n100, rounded half to even to two decimals; a retired member cuts 0.00. The remainder, the pot minus\nthe cuts added up, goes to the member with the largest share, the earliest added on a tie, so the\ncuts total exactly the pot. An unbalanced pool, or no pot, shows no cut (an empty cell).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "f4cf9ad63243dee9c63aeb07dd4c1c711a474931",
+  "reset_sha": "",
+  "preagent_sha": "32bacc23a9c642f217024bd2a663c4e8d3bbc553",
+  "prev_sha": "32bacc23a9c642f217024bd2a663c4e8d3bbc553",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.1127554,
+    "input_tokens": 54,
+    "output_tokens": 11174,
+    "cache_read_tokens": 1605097,
+    "cache_creation_tokens": 71005,
+    "num_turns": 30,
+    "duration_ms": 558281,
+    "duration_api_ms": 106602,
+    "model": "claude-opus-5-5",
+    "session_id": "4be960e6-7ecf-4c45-b432-97134603172a",
+    "stop_reason": "success",
+    "result_text": "The sheet now has a pot, and each member of a balanced pool shows their cut of it. All 4 Playwright tests pass with `bin/e2e`.\n\n**What changed**\n- **Stored data:** a new migration, `V66__sheet_pot.sql`, adds a `pot` column (two decimals) to the sheet table. Blank means no pot, and it isn't dated, like grace days and the entry date.\n- **Settings:** the server accepts and returns `pot`. Saving it writes `SETTING_CHANGED sheet=<id> by=<user> key=pot value=<pot>` to the audit file. The settings form has a `setting-pot` field and shows the value in force in `setting-pot-current`.\n- **Cuts:** `PoolService` works out the cuts, but only for a balanced pool when a pot is set:\n  - Each member gets the pot \u00d7 their share \u00f7 100, rounded half to even to two decimals. A retired member gets 0.00.\n  - Whatever is left over goes to the member with the largest share, the earliest added on a tie, so the cuts always add up to the pot.\n  - A retired member never takes the leftover.\n- **Screen:** each pool member's line has a `pool-cut` cell. It is empty when the pool is unbalanced or there is no pot.\n\n**A bug I hit along the way:** my first version broke the pools list on any sheet without a pot. The server answered \"sheet not found\" instead of an empty list, so adding a pool appeared to do nothing. The cause was reading the pot through Java's `Optional`, which treats a blank pot as a missing sheet. I fixed it in `SheetService.pot`.\n\nI didn't change the test, `bin/*`, `e2e/support/` or the instruction files.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.1127554,
+        "num_turns": 30,
+        "duration_ms": 558281,
+        "duration_api_ms": 106602,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp106.agent.jsonl",
+  "agent_diff_file": "cp106.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
