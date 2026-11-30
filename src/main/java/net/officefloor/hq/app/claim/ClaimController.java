@@ -237,6 +237,26 @@ public class ClaimController {
         return view(service.defer(sheetId.trim(), request.user(), id, request.untilValue()));
     }
 
+    /** A re-date of an OPEN or PENDING claim, made by the signed-in user, to a new date (YYYY-MM-DD). */
+    public record RedateRequest(@NotBlank @Size(max = 200) String user,
+            @NotBlank @Pattern(regexp = "\\s*\\d{4}-\\d{2}-\\d{2}\\s*") String date) {
+
+        LocalDate dateValue() {
+            try {
+                return LocalDate.parse(date.trim());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + date);
+            }
+        }
+    }
+
+    /** Re-date an OPEN or PENDING claim; only a steward may. */
+    @PostMapping("/claims/{id}/redate")
+    public ClaimView redate(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody RedateRequest request) {
+        return view(service.redate(sheetId.trim(), request.user(), id, request.dateValue()));
+    }
+
     /** Raise a claim's proofs count by one; refused for a SETTLED or VOID claim or one in a closed period. */
     @PostMapping("/claims/{id}/proof")
     public ClaimView addProof(@PathVariable String sheetId, @PathVariable Long id,

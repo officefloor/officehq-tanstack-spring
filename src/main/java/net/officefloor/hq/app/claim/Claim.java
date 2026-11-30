@@ -107,6 +107,11 @@ public class Claim {
         this.corrects = corrects;
     }
 
+    /** Move the claim to a new date: its due-by, number and any bound figure stay as they are. */
+    public void redate(LocalDate date) {
+        this.date = date;
+    }
+
     /** Whether this claim is a correction: its amount is negative. Its due has no floor and no late charge. */
     public boolean isCorrection() {
         return amount.signum() < 0;

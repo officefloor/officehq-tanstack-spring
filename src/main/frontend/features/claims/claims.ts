@@ -112,6 +112,17 @@ export function useDeferClaim(sheet: string, id: number) {
   });
 }
 
+/** Re-date an OPEN or PENDING claim (a steward only); the server refuses a date after the person's retirement
+ *  or a claim, or new date, inside a closed period. */
+export function useRedateClaim(sheet: string, id: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (date: string) => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/redate`, { user, date }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+}
+
 /** Raise a claim's proofs count by one; the server refuses a SETTLED or VOID claim, or one in a closed period. */
 export function useAddProof(sheet: string, id: number) {
   const [user] = useCurrentUser();

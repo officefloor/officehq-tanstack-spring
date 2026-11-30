@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useAddProof, useReassignClaim, useSplitClaim, AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -60,7 +60,13 @@ function ClaimRow({
   const [splitAmount, setSplitAmount] = useState('');
   // a split with no amount (or not an amount) is refused on the row
   const [badSplitAmount, setBadSplitAmount] = useState(false);
+  const redate = useRedateClaim(sheet, c.id);
+  const [newDate, setNewDate] = useState('');
+  // a re-date with no date (or not a date) is refused on the row
+  const [badNewDate, setBadNewDate] = useState(false);
   const clearErrors = () => {
+    redate.reset();
+    setBadNewDate(false);
     split.reset();
     setBadSplitAmount(false);
     proof.reset();
@@ -79,6 +85,15 @@ function ClaimRow({
       return;
     }
     defer.mutate(until, { onSuccess: () => setDeferDate('') });
+  };
+  const redateClaim = () => {
+    clearErrors();
+    const date = newDate.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      setBadNewDate(true);
+      return;
+    }
+    redate.mutate(date, { onSuccess: () => setNewDate('') });
   };
   const splitClaim = () => {
     clearErrors();
@@ -249,6 +264,33 @@ function ClaimRow({
         <button type="button" data-testid="claim-split" disabled={split.isPending} onClick={splitClaim}>
           Split
         </button>
+        {' '}
+        {/* offered on every row: only a steward may re-date an OPEN or PENDING claim */}
+        <input
+          data-testid="claim-date-new"
+          aria-label="New date"
+          placeholder="YYYY-MM-DD"
+          value={newDate}
+          onChange={(e) => { setNewDate(e.target.value); clearErrors(); }}
+        />{' '}
+        <button type="button" data-testid="claim-redate" disabled={redate.isPending} onClick={redateClaim}>
+          Re-date
+        </button>
+        {(badNewDate || redate.isError) && (
+          <p data-testid="claim-error">
+            {badNewDate
+              ? 'Enter the new date for the claim (YYYY-MM-DD).'
+              : redate.error instanceof HttpError && redate.error.status === 423
+              ? 'The claim, or its new date, is inside a closed period.'
+              : redate.error instanceof HttpError && redate.error.status === 403
+              ? 'Only a steward can re-date a claim.'
+              : redate.error instanceof HttpError && redate.error.status === 422
+              ? "The new date is after the person's retirement."
+              : redate.error instanceof HttpError && redate.error.status === 409
+              ? `A ${c.status} claim cannot be re-dated; only an OPEN or PENDING one can.`
+              : 'Could not re-date the claim.'}
+          </p>
+        )}
         {(badSplitAmount || split.isError) && (
           <p data-testid="claim-error">
             {badSplitAmount

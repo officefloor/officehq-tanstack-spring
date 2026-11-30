@@ -82,6 +82,13 @@ public class SheetService {
         return number;
     }
 
+    /** Whether the sheet numbers claims by period now (its numbering from-date is on or before its today). */
+    @Transactional(readOnly = true)
+    public boolean numbersByPeriod(String id) {
+        return sheets.findById(id).map(Sheet::numbersByPeriod)
+                .orElseThrow(() -> new SheetNotFoundException(id));
+    }
+
     /** The sheet's period numbering from-date; null when blank (off). */
     @Transactional(readOnly = true)
     public LocalDate periodNumberingFrom(String id) {
