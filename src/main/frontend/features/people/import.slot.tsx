@@ -5,20 +5,21 @@ import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { sheetData, useCurrentUser } from '../session/session';
 
-/** Import lines of name,grade,terms,contact: a person per line, all or none. */
+/** Import lines of name,grade,terms,contact: a person added or updated per line, all or none. */
 function useImportPeople(sheet: string) {
   const [user] = useCurrentUser();
   const client = useQueryClient();
   return useSubmitMutation({
     mutationFn: (text: string) =>
-      postJson<{ added: number }>(`/api/sheets/${encodeURIComponent(sheet)}/people/import`, { user, text }),
-    // new people change the people list and the sheet's figures
+      postJson<{ added: number; updated: number }>(`/api/sheets/${encodeURIComponent(sheet)}/people/import`, { user, text }),
+    // new and updated people change the people list and the sheet's figures
     onSuccess: () => client.invalidateQueries({ predicate: (q) => sheetData(q.queryKey, sheet) }),
   });
 }
 
 /** The import box: one person per line as name,grade,terms,contact (terms and contact may be absent
- *  or blank), with how many the last import added. */
+ *  or blank) — a line naming a person on the sheet (by name or alias) updates them — with how many the
+ *  last import added and updated. */
 function ImportPeople({ sheet }: { sheet: string }) {
   const imp = useImportPeople(sheet);
   const [text, setText] = useState('');
@@ -49,10 +50,11 @@ function ImportPeople({ sheet }: { sheet: string }) {
         <button type="submit" data-testid="import-submit" disabled={imp.isPending}>
           Import people
         </button>{' '}
-        Added: <span data-testid="import-added">{imp.isSuccess ? String(imp.data.added) : ''}</span>
+        Added: <span data-testid="import-added">{imp.isSuccess ? String(imp.data.added) : ''}</span>{' '}
+        Updated: <span data-testid="import-updated">{imp.isSuccess ? String(imp.data.updated) : ''}</span>
         {imp.isError && (
           <p data-testid="import-error">
-            Nothing was imported: every line must be a person the person form would add
+            Nothing was imported: every line must be a person the person form would add, or an update the person editor would save
             (name,grade,terms,contact), with no name or contact given twice.
           </p>
         )}

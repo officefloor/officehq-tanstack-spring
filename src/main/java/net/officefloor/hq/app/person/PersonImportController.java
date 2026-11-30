@@ -19,8 +19,8 @@ public class PersonImportController {
     public record ImportRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200_000) String text) {
     }
 
-    /** How many people the import added. */
-    public record ImportResult(int added) {
+    /** How many people the import added, and how many it updated. */
+    public record ImportResult(int added, int updated) {
     }
 
     private final PersonImportService service;
@@ -32,6 +32,7 @@ public class PersonImportController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ImportResult importPeople(@PathVariable String sheetId, @Valid @RequestBody ImportRequest request) {
-        return new ImportResult(service.importPeople(sheetId.trim(), request.user(), request.text()));
+        PersonImportService.Result result = service.importPeople(sheetId.trim(), request.user(), request.text());
+        return new ImportResult(result.added(), result.updated());
     }
 }

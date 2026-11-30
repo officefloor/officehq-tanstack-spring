@@ -11,9 +11,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The import box: lines of name,grade,terms,contact (terms and contact may be absent or blank), each a
- * person added as the person form adds them. Every line is checked first by the form's rules, and a
- * name or contact repeated within the import is refused; when any line fails nothing is added,
- * otherwise every person is added, in order.
+ * person added as the person form adds them — or, when the name matches a person on the sheet (by name
+ * or alias, as names are compared), that person updated as the person editor saves them: the grade
+ * recorded from the sheet's today, and the terms and contact set when the line gives them. Every line
+ * is checked first by the form's rules, and a name, person or contact repeated within the import is
+ * refused; when any line fails nothing is imported, otherwise every line is applied, in order.
  */
 @Service
 public class PersonImportService {
@@ -25,17 +27,23 @@ public class PersonImportService {
     private record Line(String name, String grade, Integer terms, String contact) {
     }
 
+    /** How many people an import added, and how many it updated. */
+    public record Result(int added, int updated) {
+    }
+
     private final PersonService people;
+    private final PersonRepository repository;
     private final ViewerGuard viewers;
 
-    public PersonImportService(PersonService people, ViewerGuard viewers) {
+    public PersonImportService(PersonService people, PersonRepository repository, ViewerGuard viewers) {
         this.people = people;
+        this.repository = repository;
         this.viewers = viewers;
     }
 
-    /** Add a person per imported line, all or none: how many were added. */
+    /** Add or update a person per imported line, all or none: how many were added and updated. */
     @Transactional
-    public int importPeople(String sheetId, String user, String text) {
+    public Result importPeople(String sheetId, String user, String text) {
         viewers.requireEditor(sheetId, user);
         List<Line> lines = new ArrayList<>();
         Set<String> names = new HashSet<>();
@@ -59,10 +67,27 @@ public class PersonImportService {
         }
         // each add checks the name, aliases and contact against the sheet (and its tree); a refusal
         // rolls the whole import back, and the audit lines are written only once it commits
+        // a line naming a person on the sheet (by name or alias) updates them as their editor would
+        Set<Long> matched = new HashSet<>();
+        int added = 0;
+        int updated = 0;
         for (Line line : lines) {
-            people.add(sheetId, user, line.name(), line.grade(), line.terms(), line.contact());
+            Person existing = repository.findBySheetIdAndNameOrAlias(sheetId, line.name()).orElse(null);
+            if (existing == null) {
+                people.add(sheetId, user, line.name(), line.grade(), line.terms(), line.contact());
+                added++;
+                continue;
+            }
+            if (!matched.add(existing.getId())) {
+                throw new InvalidImportException("The person " + existing.getName() + " is given twice");
+            }
+            Integer terms = line.terms() != null ? line.terms() : existing.getTerms();
+            String contact = Person.contactOf(line.contact()) != null ? line.contact() : existing.getContact();
+            people.update(sheetId, user, existing.getId(), existing.getVersion(), existing.getName(),
+                    line.grade(), null, terms, contact);
+            updated++;
         }
-        return lines.size();
+        return new Result(added, updated);
     }
 
     private Line parse(String raw) {
