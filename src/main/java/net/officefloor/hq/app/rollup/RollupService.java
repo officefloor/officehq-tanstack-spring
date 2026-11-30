@@ -262,8 +262,8 @@ public class RollupService {
 
     /**
      * The late charge on a claim's figure (bound or live): for every full 30 days the claim is overdue on the sheet's
-     * today, the late percent in force on that boundary date (its due-by plus its grace, plus 30, 60, 90 ... days) of the figure,
-     * each rounded to two decimals by `mode`, added up (a boundary whose percent is 0.00 adds nothing).
+     * today, the late percent in force on that boundary date (its due-by plus its grace, plus 30, 60, 90 ... days) of the figure
+     * plus the charges of the boundaries before it (compounding), each rounded to two decimals by `mode`, added up (a boundary whose percent is 0.00 adds nothing).
      * Never bound by a statement; 0.00 when the claim is not overdue (only an OPEN or PENDING claim past its
      * due-by is), is a correction, or its figure is n/a.
      */
@@ -287,7 +287,7 @@ public class RollupService {
         for (LocalDate boundary = dueBy.plusDays(30); !boundary.isAfter(today); boundary = boundary.plusDays(30)) {
             BigDecimal latePct = dated.latePct(sheet.getId(), boundary);
             if (latePct.signum() != 0) {
-                sum = sum.add(figure.multiply(latePct).movePointLeft(2).setScale(2, mode));
+                sum = sum.add(figure.add(sum).multiply(latePct).movePointLeft(2).setScale(2, mode));
             }
         }
         return sum;
