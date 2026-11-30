@@ -764,6 +764,21 @@ export function settledOpenTotals(claims: Claim[], people: Person[], rates: Rate
   return { settled, open };
 }
 
+/** The sheet's age buckets (in hundredths): everyone's aged figures simply added up (not trimmed). */
+export function agedTotals(claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
+  lateOn: Late): { upTo30: bigint; upTo60: bigint; over60: bigint } {
+  const counted = live(claims, people, lateOn.today);
+  const total = { upTo30: 0n, upTo60: 0n, over60: 0n };
+  for (const p of people) {
+    const f = agedFigures(counted.filter((c) => c.personId === p.id), lateOn, rateOf(rates, p.grade, lateOn.today),
+      rates, p.grades, floor);
+    total.upTo30 += f.upTo30;
+    total.upTo60 += f.upTo60;
+    total.over60 += f.over60;
+  }
+  return total;
+}
+
 /**
  * Read the claim's timeline from the audit file, newest first, exactly as the file holds the lines: those
  * carrying its number, or, for a claim with no number, those naming its person, amount and date together.

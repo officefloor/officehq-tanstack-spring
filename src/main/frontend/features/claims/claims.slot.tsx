@@ -7,7 +7,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useBulkVoid, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useSplitClaim, useSettlePart, useRedateClaim, useWaiveClaim, useHoldClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, agedTotals, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useBulkVoid, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useSplitClaim, useSettlePart, useRedateClaim, useWaiveClaim, useHoldClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -881,6 +881,7 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
     ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap } : undefined;
   const late = loaded ? overdueTotals(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : undefined;
   const split = loaded ? settledOpenTotals(claims.data!, people.data!, rates.data, settings.data!.floor, { ...lateOn!, today }) : undefined;
+  const aged = loaded ? agedTotals(claims.data!, people.data!, rates.data, settings.data!.floor, { ...lateOn!, today }) : undefined;
   return (
     <section data-testid="rollup">
       Claimed total <strong data-testid="rollup-claimed-total"><Fig>{claimed(claimable(claims.data ?? [], people.data, today))}</Fig></strong>{' '}
@@ -891,7 +892,10 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
       Overdue <strong data-testid="rollup-overdue-count"><Fig>{late ? late.count : ''}</Fig></strong>{' '}
       Overdue total <strong data-testid="rollup-overdue-total"><Fig>{late ? fromHundredths(late.total) : ''}</Fig></strong>{' '}
       Settled total <strong data-testid="rollup-settled-total"><Fig>{split ? fromHundredths(split.settled) : ''}</Fig></strong>{' '}
-      Open total <strong data-testid="rollup-open-total"><Fig>{split ? fromHundredths(split.open) : ''}</Fig></strong>
+      Open total <strong data-testid="rollup-open-total"><Fig>{split ? fromHundredths(split.open) : ''}</Fig></strong>{' '}
+      Aged 0-30 <strong data-testid="rollup-aged-0-30"><Fig>{aged ? fromHundredths(aged.upTo30) : ''}</Fig></strong>{' '}
+      31-60 <strong data-testid="rollup-aged-31-60"><Fig>{aged ? fromHundredths(aged.upTo60) : ''}</Fig></strong>{' '}
+      61+ <strong data-testid="rollup-aged-61"><Fig>{aged ? fromHundredths(aged.over60) : ''}</Fig></strong>
       {claims.isError && <p data-testid="claims-error">Could not load the claims.</p>}
     </section>
   );
