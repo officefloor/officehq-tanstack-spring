@@ -512,6 +512,20 @@ export function useBulkSettle(sheet: string) {
   });
 }
 
+/** How many of the selected claims a bulk move moved and how many it refused. */
+export type BulkReassignResult = { reassigned: number; refused: number };
+
+/** Move the selected claims together to one person: the server moves each that can be, in list order. */
+export function useBulkReassign(sheet: string) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: ({ ids, personId }: { ids: number[]; personId: number }) =>
+      postJson<BulkReassignResult>(`${sheetPath(sheet)}/claims/bulk-reassign`, { user, ids, personId }),
+    onSettled: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+}
+
 /** A person's overdue figures: how many of their counting claims are overdue, and those claims' due
  *  added up (in hundredths) as their due-total adds it; `mine` are the claims that may count live. */
 export function overdueFigures(mine: Claim[], lateOn: Late, pct: string | undefined,

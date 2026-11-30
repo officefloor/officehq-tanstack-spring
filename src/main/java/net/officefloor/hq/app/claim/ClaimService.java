@@ -629,9 +629,17 @@ public class ClaimService {
 
     /** A steward's move of a DRAFT, OPEN or PENDING claim to another person on the sheet: it keeps its
      *  number and date, loses any figure a statement bound it to, and lists as its new person's newest
-     *  claim. Refused for a clerk, a SETTLED or VOID claim, or a move to the person it already has. */
+     *  claim. Refused for a clerk, a SETTLED or VOID claim, a claim dated after the new person's
+     *  retirement, or a move to the person it already has. */
     @Transactional
     public Claim reassign(String sheetId, String user, Long id, Long toPersonId) {
+        return reassign(sheetId, user, id, toPersonId, false);
+    }
+
+    /** {@link #reassign(String, String, Long, Long)}, where a bulk move (`toSame`) may also move a claim
+     *  to the person it already has: it then re-lists as their newest and loses any statement binding. */
+    @Transactional
+    public Claim reassign(String sheetId, String user, Long id, Long toPersonId, boolean toSame) {
         viewers.requireEditor(sheetId, user);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
@@ -643,10 +651,11 @@ public class ClaimService {
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         Person to = people.findByIdAndSheetId(toPersonId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, toPersonId));
-        if (to.getId().equals(from.getId())) {
+        if (!toSame && to.getId().equals(from.getId())) {
             throw new ClaimNotMovableException("Claim " + id + " already belongs to " + to.getName());
         }
         periods.requireOpen(sheetId, claim.getPeriodDate());
+        to.requireClaimable(claim.getDate());
         RollupService.Snapshot before = rollup.capture(sheetId);
         claim.reassign(to.getId(), claims.nextListOrder());
         claims.flush();

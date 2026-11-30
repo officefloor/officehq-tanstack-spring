@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import org.springframework.stereotype.Service;
@@ -55,8 +56,27 @@ public class ClaimBulkService {
         return new BulkSettleResult(done[0], done[1]);
     }
 
+    /** How many of the selected claims were moved to another person and how many were refused. */
+    public record BulkReassignResult(int reassigned, int refused) {
+    }
+
+    /**
+     * Move the selected claims to the person in list order, each by the rules of moving one claim
+     * (each with its own CLAIM_REASSIGNED and rollup lines); a claim that cannot be moved is left as it
+     * is and counted as refused, as is a selected id that is not one of the sheet's claims.
+     */
+    public BulkReassignResult reassign(String sheetId, String user, Collection<Long> ids, Long toPersonId) {
+        int[] done = apply(sheetId, user, ids, id -> claims.reassign(sheetId, user, id, toPersonId, true));
+        return new BulkReassignResult(done[0], done[1]);
+    }
+
     /** Change each selected claim's status in list order: how many went through and how many were refused. */
     private int[] apply(String sheetId, String user, Collection<Long> ids, ClaimStatus next) {
+        return apply(sheetId, user, ids, id -> claims.changeStatus(sheetId, user, id, next));
+    }
+
+    /** Apply the change to each selected claim in list order: how many went through and how many were refused. */
+    private int[] apply(String sheetId, String user, Collection<Long> ids, Consumer<Long> change) {
         Set<Long> selected = Set.copyOf(ids);
         Map<Long, Integer> personOrder = new HashMap<>();
         List<Person> listed = people.findBySheetIdOrderByIdAsc(sheetId);
@@ -65,14 +85,15 @@ public class ClaimBulkService {
         }
         List<Claim> ordered = new ArrayList<>(claims.list(sheetId).stream()
                 .filter(c -> selected.contains(c.getId())).toList());
+        // a stable sort by person keeps each person's claims in their list order (newest listed first,
+        // so a claim moved to them comes before the claims they already had)
         ordered.sort(Comparator
-                .comparing((Claim c) -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE))
-                .thenComparing(Claim::getId, Comparator.reverseOrder()));
+                .comparing((Claim c) -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE)));
         int passed = 0;
         int refused = selected.size() - ordered.size();
         for (Claim claim : ordered) {
             try {
-                claims.changeStatus(sheetId, user, claim.getId(), next);
+                change.accept(claim.getId());
                 passed++;
             } catch (RuntimeException e) {
                 // refused (wrong status, dated in a closed period, self-settle, ...): its transaction wrote nothing

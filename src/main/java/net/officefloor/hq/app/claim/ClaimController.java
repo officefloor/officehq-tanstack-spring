@@ -157,6 +157,19 @@ public class ClaimController {
         return bulk.settle(sheetId.trim(), request.user(), request.ids());
     }
 
+    /** A bulk move of the selected claims to one person, made by the signed-in user. */
+    public record BulkReassignRequest(@NotBlank @Size(max = 200) String user, @NotNull List<@NotNull Long> ids,
+            @NotNull Long personId) {
+    }
+
+    /** Move the selected claims to the person in list order; reports how many were moved and how many
+     *  refused. */
+    @PostMapping("/claims/bulk-reassign")
+    public ClaimBulkService.BulkReassignResult bulkReassign(@PathVariable String sheetId,
+            @Valid @RequestBody BulkReassignRequest request) {
+        return bulk.reassign(sheetId.trim(), request.user(), request.ids(), request.personId());
+    }
+
     /** A claim just changed, with its status log. */
     private ClaimView view(Claim claim) {
         return ClaimView.of(claim, List.of(), service.log(claim.getSheetId(), claim.getId()), dated,

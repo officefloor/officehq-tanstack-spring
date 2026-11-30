@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, useInlineAmount, AMOUNT, SIGNED_AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, useInlineAmount, AMOUNT, SIGNED_AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -484,6 +484,8 @@ function ClaimRow({
               ? 'Your role may not move a claim to another person.'
               : reassign.error instanceof HttpError && reassign.error.status === 409
               ? `A ${c.status} claim cannot move to another person.`
+              : reassign.error instanceof HttpError && reassign.error.status === 422
+              ? 'The claim is dated after that person retired.'
               : reassign.error instanceof HttpError && reassign.error.status === 423
               ? "The claim's due-by is inside a closed period."
               : 'Could not move the claim.'}
@@ -718,9 +720,61 @@ function BulkSettle({ sheet }: { sheet: string }) {
   );
 }
 
+/** Move the selected claims together to one person: how many were moved and how many were refused. */
+function BulkReassign({ sheet }: { sheet: string }) {
+  const selected = useSelectedClaims(sheet);
+  const people = usePeople(sheet);
+  const move = useBulkReassign(sheet);
+  const [to, setTo] = useState('');
+  const [noTarget, setNoTarget] = useState(false);
+  return (
+    <section data-testid="bulk-reassign-claims">
+      <select
+        data-testid="bulk-reassign-to"
+        aria-label="Move selected to person"
+        value={to}
+        onChange={(e) => { setTo(e.target.value); setNoTarget(false); }}
+      >
+        <option value="">Move to…</option>
+        {(people.data ?? []).map((p) => (
+          <option key={p.id} value={String(p.id)}>{p.name}</option>
+        ))}
+      </select>{' '}
+      <button
+        type="button"
+        data-testid="bulk-reassign"
+        disabled={move.isPending}
+        onClick={() => {
+          move.reset();
+          if (to === '') {
+            setNoTarget(true);
+            return;
+          }
+          setNoTarget(false);
+          move.mutate({ ids: [...selected], personId: Number(to) }, { onSuccess: () => clearSelectedClaims(sheet) });
+        }}
+      >
+        Move selected ({selected.size})
+      </button>{' '}
+      {move.isSuccess && (
+        <>
+          Moved <span data-testid="bulk-reassigned">{move.data.reassigned}</span>{' '}
+          Refused <span data-testid="bulk-reassign-refused">{move.data.refused}</span>
+        </>
+      )}
+      {(noTarget || move.isError) && (
+        <p data-testid="bulk-reassign-error">
+          {noTarget ? 'Choose the person to move the selected claims to.' : 'Could not move the selected claims.'}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export const contributions = [
   PersonRow.fill({ order: 10, Component: PersonClaims }),
   SheetBody.fill({ order: 20, Component: ClaimedTotal }),
   SheetBody.fill({ order: 25, Component: BulkOpen }),
   SheetBody.fill({ order: 26, Component: BulkSettle }),
+  SheetBody.fill({ order: 27, Component: BulkReassign }),
 ];
