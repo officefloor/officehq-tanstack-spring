@@ -26,6 +26,10 @@ export function PersonForm({ sheet, editing, refusal, onRefused }: { sheet: stri
   const [gradeFrom, setGradeFrom] = useState('');
   // the person's own terms in days: blank for none
   const [terms, setTerms] = useState(editing?.terms == null ? '' : String(editing.terms));
+  // the terms the editor loaded (in force on the sheet's today): saved unchanged with no from-date, they are kept as they are
+  const [loadedTerms, setLoadedTerms] = useState(editing?.terms == null ? '' : String(editing.terms));
+  // the date the terms are recorded from: blank records them from the beginning of time
+  const [termsFrom, setTermsFrom] = useState('');
   // the person's contact: blank for none
   const [contact, setContact] = useState(editing?.contact ?? '');
   // the person's tags, comma separated: blank for none
@@ -41,14 +45,16 @@ export function PersonForm({ sheet, editing, refusal, onRefused }: { sheet: stri
   const invalidWhy = () =>
     name.trim() === '' ? 'A name is required.'
       : !TERMS.test(terms) ? 'Terms must be a whole number of days, or blank for none.'
-      : 'The from-date must be YYYY-MM-DD, or blank for the sheet\'s today.';
+      : !DATE.test(gradeFrom.trim()) ? 'The from-date must be YYYY-MM-DD, or blank for the sheet\'s today.'
+      : 'The terms from-date must be YYYY-MM-DD, or blank for the beginning of time.';
   return (
     <form
       data-testid="person-form"
       onSubmit={(e) => {
         e.preventDefault();
         changed();
-        if (name.trim() === '' || !DATE.test(gradeFrom.trim()) || !TERMS.test(terms)) {
+        if (name.trim() === '' || !DATE.test(gradeFrom.trim()) || !TERMS.test(terms)
+            || !DATE.test(termsFrom.trim())) {
           if (editing) {
             onRefused(invalidWhy());
             setEditing(undefined);
@@ -58,7 +64,10 @@ export function PersonForm({ sheet, editing, refusal, onRefused }: { sheet: stri
           return;
         }
         save.mutate(
-          { id: editing?.id, version, name, grade, gradeFrom: gradeFrom.trim(), terms: terms.trim(), contact: contact.trim(), tags: tags.trim() },
+          { id: editing?.id, version, name, grade, gradeFrom: gradeFrom.trim(),
+            // an editor's save leaving the terms as loaded, with no from-date, keeps the person's terms
+            terms: editing && termsFrom.trim() === '' && terms.trim() === loadedTerms.trim() ? undefined : terms.trim(),
+            termsFrom: termsFrom.trim(), contact: contact.trim(), tags: tags.trim() },
           {
             onError: async (error) => {
               if (!editing || !(error instanceof HttpError) || error.status !== CHANGED_MEANWHILE) return;
@@ -68,6 +77,8 @@ export function PersonForm({ sheet, editing, refusal, onRefused }: { sheet: stri
                 setName(current.name);
                 setGrade(current.grade);
                 setTerms(current.terms == null ? '' : String(current.terms));
+                setLoadedTerms(current.terms == null ? '' : String(current.terms));
+                setTermsFrom('');
                 setContact(current.contact ?? '');
                 setTags((current.tags ?? []).join(', '));
               }
@@ -80,6 +91,7 @@ export function PersonForm({ sheet, editing, refusal, onRefused }: { sheet: stri
                 setGrade('A');
                 setGradeFrom('');
                 setTerms('');
+                setTermsFrom('');
                 setContact('');
                 setTags('');
               }
@@ -136,6 +148,18 @@ export function PersonForm({ sheet, editing, refusal, onRefused }: { sheet: stri
           value={terms}
           onChange={(e) => {
             setTerms(e.target.value);
+            changed();
+          }}
+        />
+      </label>{' '}
+      <label>
+        Terms from{' '}
+        <input
+          data-testid="person-form-terms-from"
+          placeholder="YYYY-MM-DD"
+          value={termsFrom}
+          onChange={(e) => {
+            setTermsFrom(e.target.value);
             changed();
           }}
         />

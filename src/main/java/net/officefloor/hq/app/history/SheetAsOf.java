@@ -61,6 +61,7 @@ public class SheetAsOf {
         t.put("CLAIM", bySheet);
         t.put("STATEMENT", bySheet);
         t.put("PERSON_GRADE", byPerson);
+        t.put("PERSON_TERMS", byPerson);
         t.put("PERSON_HOLD", byPerson);
         t.put("PERSON_RETIREMENT", byPerson);
         t.put("PERSON_ALIAS", byPerson);

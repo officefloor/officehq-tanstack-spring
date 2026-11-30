@@ -47,6 +47,11 @@ public class Person {
     @Column(name = "terms")
     private Integer terms;
 
+    /** The person's own terms held from a date, each replacing the earlier ones from then on. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_terms", joinColumns = @JoinColumn(name = "person_id"))
+    private List<PersonTerms> datedTerms = new ArrayList<>();
+
     /** The person's contact: trimmed and lower-cased; null when they have none. */
     @Column(name = "contact")
     private String contact;
@@ -150,6 +155,34 @@ public class Person {
 
     public void setTerms(Integer terms) {
         this.terms = terms;
+    }
+
+    /** The person's own terms in force on the date: those with the latest from-date on or before it,
+     *  else those from the beginning of time; null when none (their grade's, else the sheet's, apply). */
+    public Integer termsOn(LocalDate date) {
+        PersonTerms best = null;
+        for (PersonTerms t : datedTerms) {
+            if (!t.getFrom().isAfter(date) && (best == null || t.getFrom().isAfter(best.getFrom()))) {
+                best = t;
+            }
+        }
+        return best == null ? terms : best.getTerms();
+    }
+
+    /** The person's own terms held from a date, by from-date. */
+    public List<PersonTerms> getDatedTerms() {
+        return datedTerms.stream().sorted(Comparator.comparing(PersonTerms::getFrom)).toList();
+    }
+
+    /** Records terms (null: none) from a date, replacing any held from that same date; whether anything changed. */
+    public boolean setTermsFrom(LocalDate from, Integer days) {
+        boolean same = datedTerms.stream().anyMatch(t -> t.getFrom().equals(from) && Objects.equals(t.getTerms(), days));
+        if (same) {
+            return false;
+        }
+        datedTerms.removeIf(t -> t.getFrom().equals(from));
+        datedTerms.add(new PersonTerms(from, days));
+        return true;
     }
 
     public String getContact() {
@@ -297,6 +330,9 @@ public class Person {
             p.grades.add(new PersonGrade(g.getFrom(), g.getGrade()));
         }
         p.terms = terms;
+        for (PersonTerms t : datedTerms) {
+            p.datedTerms.add(new PersonTerms(t.getFrom(), t.getTerms()));
+        }
         p.contact = contact;
         p.tags = tags;
         for (PersonAlias a : aliases) {
@@ -316,6 +352,9 @@ public class Person {
             p.grades.add(new PersonGrade(g.getFrom(), g.getGrade()));
         }
         p.terms = terms;
+        for (PersonTerms t : datedTerms) {
+            p.datedTerms.add(new PersonTerms(t.getFrom(), t.getTerms()));
+        }
         p.contact = contact;
         p.tags = tags;
         p.listPosition = listPosition;

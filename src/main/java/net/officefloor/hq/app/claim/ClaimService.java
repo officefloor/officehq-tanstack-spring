@@ -191,7 +191,8 @@ public class ClaimService {
 
     /** The terms a claim dated `on` for the person is fixed with: the person's own, else their grade's then. */
     private int termsFor(String sheetId, Person person, LocalDate on) {
-        return person.getTerms() != null ? person.getTerms()
+        Integer own = person.termsOn(on);
+        return own != null ? own
                 : access.termsFor(sheetId, person.gradeOn(on), on);
     }
 

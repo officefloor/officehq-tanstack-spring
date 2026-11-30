@@ -11,7 +11,7 @@ export const GRADES = ['A', 'B', 'C'] as const;
 export type Person = { id: number; name: string;
   /** The grade in force on the sheet's today. */
   grade: string;
-  /** The person's own terms in days; null when they have none. */
+  /** The person's own terms in days in force on the sheet's today; null when they have none then. */
   terms: number | null;
   /** The person's contact (trimmed, lower-cased); null when they have none. */
   contact: string | null;
@@ -44,8 +44,10 @@ export type Person = { id: number; name: string;
 export type PersonFields = { name: string; grade: string;
   /** The date an editor's grade is recorded from (YYYY-MM-DD); blank takes the sheet's today. */
   gradeFrom?: string;
-  /** The person's own terms in days; blank for none. */
+  /** The person's own terms in days; blank for none. Left out of an editor's save, the person's terms are kept. */
   terms?: string;
+  /** The date the terms are recorded from (YYYY-MM-DD); blank records them from the beginning of time. */
+  termsFrom?: string;
   /** The person's contact; blank for none. */
   contact?: string;
   /** The person's tags, comma separated; blank for none. */

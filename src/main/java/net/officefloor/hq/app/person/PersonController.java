@@ -33,11 +33,17 @@ public class PersonController {
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String terms,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String termsFrom,
             @Size(max = 200) String contact,
             @Size(max = 1000) String tags) {
 
         Integer termsValue() {
             return parseTerms(terms);
+        }
+
+        /** The date the terms are recorded from; null (blank) from the beginning of time. */
+        LocalDate termsFromValue() {
+            return parseDate(termsFrom);
         }
     }
 
@@ -48,9 +54,15 @@ public class PersonController {
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String gradeFrom,
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String terms,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String termsFrom,
             @Size(max = 200) String contact,
             @NotNull Long version,
             @Size(max = 1000) String tags) {
+
+        /** The date the terms are recorded from; null (blank) from the beginning of time. */
+        LocalDate termsFromValue() {
+            return parseDate(termsFrom);
+        }
 
         /** The person's own terms in days; null (blank) for none. */
         Integer termsValue() {
@@ -171,7 +183,7 @@ public class PersonController {
             List<String> tags, List<String> snapshots) {
         static PersonView of(Person person, LocalDate today, List<Long> patrons, List<String> watchers, boolean clashing,
                 List<String> snapshots) {
-            return new PersonView(person.getId(), person.getName(), person.gradeOn(today), person.getTerms(), person.getContact(),
+            return new PersonView(person.getId(), person.getName(), person.gradeOn(today), person.termsOn(today), person.getContact(),
                     person.getGrades().stream().map(GradeView::of).toList(), person.getVersion(),
                     person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
                     person.isHeld(), person.getHolds().stream().map(HoldView::of).toList(), patrons, watchers,
@@ -250,14 +262,15 @@ public class PersonController {
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request) {
         return view(sheetId, service.add(sheetId.trim(), request.user(), request.name(), request.grade(),
-                request.termsValue(), request.contact(), request.tags()));
+                request.termsValue(), request.termsFromValue(), request.contact(), request.tags()));
     }
 
     @PutMapping("/{id}")
     public PersonView update(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody PersonUpdateRequest request) {
         return view(sheetId, service.update(sheetId.trim(), request.user(), id, request.version(),
-                request.name(), request.grade(), request.gradeFromValue(), request.termsValue(), request.contact(), request.tags()));
+                request.name(), request.grade(), request.gradeFromValue(),
+                request.terms() != null, request.termsValue(), request.termsFromValue(), request.contact(), request.tags()));
     }
 
     /** Save the grade chosen on the person's row, from the sheet's today, as their editor's save would. */
