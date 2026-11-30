@@ -39,6 +39,9 @@ export type Settings = { clerkLimit: string | null; floor: string;
   /** The pot with two decimals ('' when blank: none): shared out among each balanced pool's members
    *  by their shares. Not dated. */
   pot: string;
+  /** The alert threshold with two decimals ('' when blank: off): a person whose due-total a change
+   *  takes above it is alerted. Not dated. */
+  alertThreshold?: string;
   /** The parent sheet's id ('' when blank: none): a grade with no rate in force on a date on this
    *  sheet takes its parent's rate (then the parent's parent, up to three levels up). Not dated. */
   parent?: string;
@@ -57,7 +60,7 @@ export type Settings = { clerkLimit: string | null; floor: string;
   permissions: Record<string, string> };
 /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
  *  cleared (the grade then uses the sheet's terms). */
-export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; pot?: string; parent?: string; fiscalStartMonth?: string;
+export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; pot?: string; alertThreshold?: string; parent?: string; fiscalStartMonth?: string;
   gradeTerms?: Record<string, string>;
   /** Grace days to save, by grade (blank: none). */
   gradeGrace?: Record<string, string>;
@@ -120,6 +123,8 @@ export const NOTE_THRESHOLD = /^(\d{1,15}(\.\d{1,2})?)?$/;
 
 /** A pot as entered: a number of 0.00 or more with up to two decimals, or blank for none. */
 export const POT = /^(\d{1,15}(\.\d{1,2})?)?$/;
+/** An alert threshold as entered: a number of 0.00 or more with up to two decimals, or blank for off. */
+export const ALERT_THRESHOLD = /^(\d{1,15}(\.\d{1,2})?)?$/;
 
 /** A clerk limit as entered: a number 0.00 or more with up to two decimals, or blank for none. */
 export const LIMIT = /^(\d{1,15}(\.\d{1,2})?)?$/;

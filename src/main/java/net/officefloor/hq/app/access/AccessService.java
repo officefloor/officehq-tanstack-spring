@@ -161,7 +161,8 @@ public class AccessService {
             boolean setGraceDays, Integer graceDays, boolean setNoteThreshold, BigDecimal noteThreshold,
             Map<String, Integer> graceByGrade, Map<String, BigDecimal> proofThresholdByGrade,
             Map<String, LocalDate> from, Map<Action, String> perms, boolean setPot, BigDecimal pot,
-            boolean setParent, String parent, Integer fiscalStartMonth) {
+            boolean setParent, String parent, Integer fiscalStartMonth, boolean setAlertThreshold,
+            BigDecimal alertThreshold) {
         viewers.requireEditor(sheetId, by);
         sheet(sheetId);
         if (setParent) {
@@ -207,6 +208,9 @@ public class AccessService {
                 setGradeGrace(sheetId, by, grade, days, from.get(DatedSettings.gradeGrace(grade))));
         if (setNoteThreshold) {
             setNoteThreshold(sheetId, by, noteThreshold, from.get(DatedSettings.NOTE_THRESHOLD));
+        }
+        if (setAlertThreshold) {
+            setAlertThreshold(sheetId, by, alertThreshold);
         }
         if (setPot) {
             setPot(sheetId, by, pot);
@@ -532,6 +536,26 @@ public class AccessService {
         sheets.flush();
         audit.change("SETTING_CHANGED", sheetId, by, "key=grace-days", "value=" + (days == null ? "" : days));
         return days;
+    }
+
+    /** The sheet's alert threshold; null when blank (off). */
+    @Transactional(readOnly = true)
+    public BigDecimal alertThreshold(String sheetId) {
+        return sheet(sheetId).getAlertThreshold();
+    }
+
+    /** Change the sheet's alert threshold (null: blank, off). Not dated. A person is alerted only
+     *  when a later change takes their due-total above it. */
+    @Transactional
+    public BigDecimal setAlertThreshold(String sheetId, String by, BigDecimal threshold) {
+        viewers.requireEditor(sheetId, by);
+        Sheet sheet = sheet(sheetId);
+        BigDecimal value = threshold == null ? null : threshold.setScale(2);
+        sheet.setAlertThreshold(value);
+        sheets.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=alert-threshold",
+                "value=" + (value == null ? "" : value.toPlainString()));
+        return value;
     }
 
     /** The sheet's period numbering from-date; null when blank (off). */

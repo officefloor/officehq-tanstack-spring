@@ -127,6 +127,28 @@ public class RollupService {
             audit.change("TOTALS", sheetId, user, "claimed-total=" + text(after.claimedTotal()),
                     "due-total=" + text(after.dueTotal()), "overdue-total=" + text(after.overdueTotal()));
         }
+        alert(sheetId, user, before, after);
+    }
+
+    /**
+     * An ALERT line, in list order, for each person whose due-total went from at or below the
+     * sheet's alert threshold (or none: n/a, or new since `before`) to above it. Nothing while the
+     * threshold is blank (off).
+     */
+    private void alert(String sheetId, String user, Snapshot before, Snapshot after) {
+        BigDecimal threshold = sheet(sheetId).getAlertThreshold();
+        if (threshold == null) {
+            return;
+        }
+        for (Map.Entry<Long, Figures> entry : after.people().entrySet()) {
+            Figures now = entry.getValue();
+            Figures was = before.people().get(entry.getKey());
+            boolean wasAbove = was != null && was.dueTotal() != null && was.dueTotal().compareTo(threshold) > 0;
+            boolean isAbove = now.dueTotal() != null && now.dueTotal().compareTo(threshold) > 0;
+            if (isAbove && !wasAbove) {
+                audit.change("ALERT", sheetId, user, "name=" + now.name(), "due-total=" + text(now.dueTotal()));
+            }
+        }
     }
 
     /** Record every person's figures (a ROLLUP line each, in list order) and the sheet's totals (a
@@ -140,6 +162,7 @@ public class RollupService {
         }
         audit.change("TOTALS", sheetId, user, "claimed-total=" + text(now.claimedTotal()),
                 "due-total=" + text(now.dueTotal()), "overdue-total=" + text(now.overdueTotal()));
+        alert(sheetId, user, new Snapshot(Map.of()), now);
     }
 
     /**

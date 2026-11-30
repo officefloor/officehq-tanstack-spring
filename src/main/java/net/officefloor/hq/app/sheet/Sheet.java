@@ -68,6 +68,10 @@ public class Sheet {
     @Column(name = "pot", precision = 17, scale = 2)
     private java.math.BigDecimal pot;
 
+    /** The alert threshold: a person whose due-total rises above it is alerted; null (blank): off. */
+    @Column(name = "alert_threshold", precision = 17, scale = 2)
+    private java.math.BigDecimal alertThreshold;
+
     /** The parent sheet's id: its rates stand in for a grade with none in force on a date here;
      *  null (blank): none. Not dated. */
     @Column(name = "parent_id")
@@ -138,6 +142,14 @@ public class Sheet {
 
     public java.math.BigDecimal getPot() {
         return pot;
+    }
+
+    public java.math.BigDecimal getAlertThreshold() {
+        return alertThreshold;
+    }
+
+    public void setAlertThreshold(java.math.BigDecimal alertThreshold) {
+        this.alertThreshold = alertThreshold;
     }
 
     public void setPot(java.math.BigDecimal pot) {
@@ -213,7 +225,7 @@ public class Sheet {
     }
 
     /** A copy of this sheet's own settings for a clone with id `toId`, made by `user`: its today,
-     *  policy date, period numbering from-date, entry date, grace days, fiscal start month, pot and parent. Not archived,
+     *  policy date, period numbering from-date, entry date, grace days, fiscal start month, pot, alert threshold and parent. Not archived,
      *  and its claim numbers and settle batches start afresh. */
     public Sheet cloneTo(String toId, String user) {
         Sheet s = new Sheet(toId, user);
@@ -224,6 +236,7 @@ public class Sheet {
         s.graceDays = graceDays;
         s.fiscalStartMonth = fiscalStartMonth;
         s.pot = pot;
+        s.alertThreshold = alertThreshold;
         s.parentId = parentId;
         return s;
     }

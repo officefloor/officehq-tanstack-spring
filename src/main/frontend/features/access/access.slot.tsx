@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { GRADES } from '../people/people';
-import { CAP, FISCAL_START_MONTH, FROM_DATE, FLOOR, GRACE_DAYS, GRADE_TERMS, LATE_PCT, NOTE_THRESHOLD, POT, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, DELEGATE_DATE, useDelegate, useDelegations, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+import { ALERT_THRESHOLD, CAP, FISCAL_START_MONTH, FROM_DATE, FLOOR, GRACE_DAYS, GRADE_TERMS, LATE_PCT, NOTE_THRESHOLD, POT, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, DELEGATE_DATE, useDelegate, useDelegations, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
 
 /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
 function Roles({ sheet }: { sheet: string }) {
@@ -166,6 +166,7 @@ function Settings({ sheet }: { sheet: string }) {
   const [entryDate, setEntryDate] = useState<string | null>(null);
   const [graceDays, setGraceDays] = useState<string | null>(null);
   const [pot, setPot] = useState<string | null>(null);
+  const [alertThreshold, setAlertThreshold] = useState<string | null>(null);
   const [parent, setParent] = useState<string | null>(null);
   const [fiscalStart, setFiscalStart] = useState<string | null>(null);
   // each grade's own terms as typed (a grade not here: not typed into since the last save)
@@ -344,6 +345,14 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.pot = value;
           }
+          if (alertThreshold !== null) {
+            const value = alertThreshold.trim();
+            if (!ALERT_THRESHOLD.test(value)) {
+              setInvalid('An alert threshold is a number of 0.00 or more, with up to two decimals, or blank for off.');
+              return;
+            }
+            fields.alertThreshold = value;
+          }
           if (parent !== null) {
             fields.parent = parent.trim();
           }
@@ -422,6 +431,7 @@ function Settings({ sheet }: { sheet: string }) {
               setEntryDate(saved(fields.entryDate));
               setGraceDays(saved(fields.graceDays));
               setPot(saved(fields.pot));
+              setAlertThreshold(saved(fields.alertThreshold));
               setParent(saved(fields.parent));
               setFiscalStart(saved(fields.fiscalStartMonth));
               setFroms((all) => {
@@ -680,6 +690,20 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         In force <span data-testid="setting-pot-current">{settings.data?.pot ?? ''}</span>{' '}
+        <label>
+          Alert threshold{' '}
+          <input
+            data-testid="setting-alert-threshold"
+            placeholder="0.00 (blank: off)"
+            size={10}
+            value={alertThreshold ?? settings.data?.alertThreshold ?? ''}
+            onInput={typed(setAlertThreshold)}
+            onChange={typed(setAlertThreshold)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setAlertThreshold)}
+          />
+        </label>{' '}
+        In force <span data-testid="setting-alert-threshold-current">{settings.data?.alertThreshold ?? ''}</span>{' '}
         <label>
           Parent sheet{' '}
           <input
