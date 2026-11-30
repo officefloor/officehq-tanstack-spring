@@ -1,0 +1,83 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index bf666f13..b81d247a 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -192,6 +192,16 @@ export function live(claims: Claim[], people: { id: number; holds: HoldSpan[] }[
+   return claims.filter((c) => !c.deferred && !(outstanding(c) && !bound(c) && heldOn(holds.get(c.personId), c.date)));
+ }
+ 
++/** Whether a person is active on the sheet's `today` (YYYY-MM-DD): they have an OPEN or PENDING claim that
++ *  counts in a live total (see `live`) dated within the 30 days up to and including today. */
++export function isActive(personId: number, claims: Claim[], people: { id: number; holds: HoldSpan[] }[] | undefined,
++    today: string): boolean {
++  if (!today) return false;
++  const from = plusDays(today, -29);
++  return live(claims.filter((c) => c.personId === personId), people)
++    .some((c) => outstanding(c) && c.date >= from && c.date <= today);
++}
++
+ /** The sum of the counting (OPEN, PENDING and SETTLED) claims' amounts (a correction's is negative), with two decimals. */
+ export function claimed(claims: Claim[]): string {
+   return fromHundredths(claims.filter(counts).reduce((sum, c) => sum + hundredths(c.amount), 0n));
+diff --git a/src/main/frontend/features/people/active.slot.tsx b/src/main/frontend/features/people/active.slot.tsx
+new file mode 100644
+index 00000000..a568768c
+--- /dev/null
++++ b/src/main/frontend/features/people/active.slot.tsx
+@@ -0,0 +1,23 @@
++import { PersonRow } from '../../slots/defs/personRow';
++import { isActive, useClaims } from '../claims/claims';
++import { useSheetToday } from '../session/session';
++import { usePeople } from './people';
++
++/** Whether the person is active: they have an OPEN or PENDING claim that counts, dated within the 30 days up
++ *  to and including the sheet's today. */
++function PersonActive({ sheet, personId }: { sheet: string; personId: number }) {
++  const claims = useClaims(sheet);
++  const people = usePeople(sheet);
++  const today = useSheetToday();
++  const loaded = claims.data && people.data && today;
++  return (
++    <td>
++      Active{' '}
++      <span data-testid="person-active">
++        {loaded ? (isActive(personId, claims.data!, people.data, today) ? 'yes' : 'no') : ''}
++      </span>
++    </td>
++  );
++}
++
++export const contribution = PersonRow.fill({ order: 12, Component: PersonActive });
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 86482c91..a9d7ee74 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -1,5 +1,5 @@
+ import { SheetBody } from '../../slots/defs/sheetBody';
+-import { type ClaimStatus, personDueOf, useClaims } from '../claims/claims';
++import { type ClaimStatus, isActive, personDueOf, useClaims } from '../claims/claims';
+ import { GRADES, usePeople } from '../people/people';
+ import { useSettings } from '../access/access';
+ import { useSheetToday } from '../session/session';
+@@ -10,7 +10,7 @@ import { periodDue, usePeriods } from '../periods/periods';
+ const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
+ 
+ /** The sheet's summary, worked out from the same figures the lists show: per grade, the people on it
+- *  today (retired people excluded) and their due-totals added up (an n/a due-total adds nothing); per
++ *  today (retired people excluded), their due-totals added up (an n/a due-total adds nothing) and how many of them are active; per
+  *  period, its due-total; per status, how many claims are in it. */
+ function Summary({ sheet }: { sheet: string }) {
+   const claims = useClaims(sheet);
+@@ -37,6 +37,12 @@ function Summary({ sheet }: { sheet: string }) {
+                 <td>Grade {g}</td>
+                 <td>People <span data-testid={`summary-grade-${g}-count`}>{people.data ? on.length : ''}</span></td>
+                 <td>Due <span data-testid={`summary-grade-${g}-due-total`}>{due}</span></td>
++                <td>
++                  Active{' '}
++                  <span data-testid={`summary-grade-${g}-active`}>
++                    {loaded ? on.filter((p) => isActive(p.id, claims.data!, people.data, today)).length : ''}
++                  </span>
++                </td>
+               </tr>
+             );
+           })}
