@@ -1,0 +1,64 @@
+{
+  "checkpoint": 123,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp123_bulk-retire",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Selected people can be retired together from a date: a date entry and a button beside the bulk\nbuttons. Each selected person is retired in list order exactly as the row's retire does (with its\nPERSON_RETIRED and rollup lines); show how many were retired.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nSelected people can be retired together from a date: a date entry and a button beside the bulk\nbuttons. Each selected person is retired in list order exactly as the row's retire does (with its\nPERSON_RETIRED and rollup lines); show how many were retired.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "43d7d859465f11dc7e7c44efc2d9cbe5232999cc",
+  "reset_sha": "",
+  "preagent_sha": "5a0479ee1ea76818921fe0ef21076847aea38e70",
+  "prev_sha": "5a0479ee1ea76818921fe0ef21076847aea38e70",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.603902,
+    "input_tokens": 38,
+    "output_tokens": 6440,
+    "cache_read_tokens": 653230,
+    "cache_creation_tokens": 43038,
+    "num_turns": 19,
+    "duration_ms": 288588,
+    "duration_api_ms": 63952,
+    "model": "claude-opus-5-5",
+    "session_id": "6c27a934-e214-467a-b4c0-2897f2ddb9f3",
+    "stop_reason": "success",
+    "result_text": "You can now retire selected people together from a date, and all 4 tests in `bin/e2e` pass on the first run.\n\n**Server**\n- `PersonBulkService.retire` goes through the selected people in list order. For each one it calls the same `PersonService.retire` that the row's Retire button uses, so it writes the same `PERSON_RETIRED` and rollup audit lines. Each person is retired in their own transaction.\n- If a person can't be retired, they're counted as refused and nothing is written for them. This is how bulk-grade already handles it: a viewer gets a count of 0, not an error.\n- `PersonController` has a new `POST /bulk-retire` endpoint. A blank date means the sheet's today.\n\n**Front end**\n- `useBulkRetire` in `people.ts` sends the request, then refreshes the people, pools and claims lists. The row's retire only refreshes people and pools; I added claims because retiring can change the claim totals.\n- `bulkRetire.slot.tsx` puts the date entry (`bulk-retire-date`) and the button (`bulk-retire`) next to the bulk-grade controls. After a run it shows how many were retired (`bulk-retired`) and clears the selection. A badly formed date or a failed request shows `person-error`. The count disappears as soon as the date is changed or the button is pressed again.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.603902,
+        "num_turns": 19,
+        "duration_ms": 288588,
+        "duration_api_ms": 63952,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp123.agent.jsonl",
+  "agent_diff_file": "cp123.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
