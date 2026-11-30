@@ -174,6 +174,16 @@ public class Sheet {
         return entryDate != null ? entryDate : today;
     }
 
+    /** The last sheet-wide claim number given out on this sheet (0 before any). */
+    public long getLastClaimNumber() {
+        return lastClaimNumber;
+    }
+
+    /** Record the sheet-wide claim number just given out on this sheet. */
+    public void setLastClaimNumber(long lastClaimNumber) {
+        this.lastClaimNumber = lastClaimNumber;
+    }
+
     /** Give out the sheet's next claim number. */
     public long nextClaimNumber() {
         return ++lastClaimNumber;

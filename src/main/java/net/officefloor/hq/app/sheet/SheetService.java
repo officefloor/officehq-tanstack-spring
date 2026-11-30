@@ -103,6 +103,14 @@ public class SheetService {
      *  ("X-<n>" when in none). The sheet is locked so two at once never share one. */
     @Transactional
     public String nextClaimNumber(String id, LocalDate claimDate) {
+        boolean byPeriod = sheets.findById(id).map(Sheet::numbersByPeriod)
+                .orElseThrow(() -> new SheetNotFoundException(id));
+        if (!byPeriod) {
+            // lock the tree's sheets in one (id) order, so two sheets of a tree opening at once never deadlock
+            for (String member : treeOf(id)) {
+                sheets.findForUpdate(member);
+            }
+        }
         Sheet sheet = sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
         String number;
         if (sheet.numbersByPeriod()) {
@@ -114,10 +122,41 @@ public class SheetService {
             number = (period == null ? "X" : period.getName()) + "-" + sequence.next();
             sequences.flush();
         } else {
-            number = Long.toString(sheet.nextClaimNumber());
+            // one sheet-wide sequence across the sheet's whole tree: the next after the last given anywhere in it
+            long last = sheet.getLastClaimNumber();
+            for (String other : treeOf(id)) {
+                if (!other.equals(id)) {
+                    last = Math.max(last, sheets.findForUpdate(other).map(Sheet::getLastClaimNumber).orElse(0L));
+                }
+            }
+            sheet.setLastClaimNumber(last + 1);
+            number = Long.toString(last + 1);
         }
         sheets.flush();
         return number;
+    }
+
+    /** Every sheet of the sheet's tree that exists, by id: its topmost ancestor and every sheet below
+     *  that (a loop of parents is not followed round). */
+    private java.util.SortedSet<String> treeOf(String id) {
+        java.util.Set<String> up = new java.util.HashSet<>(java.util.List.of(id));
+        String root = id;
+        for (String p = sheets.findById(id).map(Sheet::getParentId).orElse(null);
+                p != null && sheets.existsById(p) && up.add(p);
+                p = sheets.findById(p).map(Sheet::getParentId).orElse(null)) {
+            root = p;
+        }
+        java.util.SortedSet<String> tree = new java.util.TreeSet<>(java.util.List.of(root));
+        java.util.Deque<String> pending = new java.util.ArrayDeque<>(java.util.List.of(root));
+        while (!pending.isEmpty()) {
+            for (Sheet child : sheets.findByParentIdOrderByIdAsc(pending.pop())) {
+                if (tree.add(child.getId())) {
+                    pending.add(child.getId());
+                }
+            }
+        }
+        tree.add(id);
+        return tree;
     }
 
     /** Whether the sheet numbers claims by period now (its numbering from-date is on or before its today). */
