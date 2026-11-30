@@ -4,10 +4,11 @@ import { useClaims } from '../claims/claims';
 import { usePeople } from '../people/people';
 import { useRates } from '../rates/rates';
 import { useSheetToday } from '../session/session';
-import { closedPersonDue, fixed, periodDue, usePeriods } from './periods';
+import { carriedDue, closedPersonDue, fixed, periodDue, usePeriods } from './periods';
 import { Fig } from '../locale/Fig';
 
-/** A person's due-total for each period on the sheet: fixed at the close while the period is closed, live otherwise. */
+/** A person's due-total for each period on the sheet (fixed at the close while the period is closed, live otherwise),
+ *  with the figure carried into it from earlier periods. */
 function PersonPeriods({ sheet, personId }: { sheet: string; personId: number }) {
   const periods = usePeriods(sheet);
   const claims = useClaims(sheet);
@@ -29,6 +30,14 @@ function PersonPeriods({ sheet, personId }: { sheet: string; personId: number })
                   { terms: settings.data!.terms, today, pct: settings.data!.latePct, policy: settings.data!.policyDate },
                   personId)
                 : ''}
+          </Fig></span>{' '}
+          carried{' '}
+          <span data-testid={`person-period-${p.name}-carried`}><Fig>
+            {loaded
+              ? carriedDue(p, periods.data!, claims.data!, people.data!, rates.data, settings.data!.floor,
+                { terms: settings.data!.terms, today, pct: settings.data!.latePct, policy: settings.data!.policyDate },
+                personId)
+              : ''}
           </Fig></span>{' '}
         </span>
       ))}

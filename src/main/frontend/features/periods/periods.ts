@@ -105,6 +105,25 @@ export function periodDue(period: Period, claims: Claim[], people: Person[], rat
   return fromHundredths(sum);
 }
 
+/** A person's carried figure for a period: the dues (as their rows show them now) of their claims that belong to a period
+ *  of the sheet ending before this one starts and were still OPEN or PENDING at the end of this period's last day, by the
+ *  status their log records then, added up; 0.00 when nothing is carried. */
+export function carriedDue(period: Period, periods: Period[], claims: Claim[], people: Person[], rates: Rate[] | undefined,
+  floor: string, late: Late, personId: number): string {
+  const earlier = periods.filter((p) => p.to < period.from);
+  let sum = 0n;
+  for (const c of live(claims, people, late.today)) {
+    if (c.personId !== personId) continue;
+    const on = c.dueBy ?? c.date;
+    if (!earlier.some((p) => p.from <= on && on <= p.to)) continue;
+    const then = statusAt(c, period.to);
+    if (then !== 'OPEN' && then !== 'PENDING') continue;
+    const shown = figure(c, rates, people.find((p) => p.id === c.personId)?.grades, floor, late);
+    if (shown !== NA) sum += hundredths(shown);
+  }
+  return fromHundredths(sum);
+}
+
 /** A period's classic due-total (or, given a person, that person's share of it): like `periodDue`, but each claim counts by
  *  its status now (OPEN, PENDING or SETTLED) rather than by its status at the end of the period. */
 export function periodDueNow(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
