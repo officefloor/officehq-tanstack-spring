@@ -91,10 +91,22 @@ public class ClaimController {
         }
     }
 
-    private final ClaimService service;
+    /** A bulk action on the selected claims, made by the signed-in user. */
+    public record BulkRequest(@NotBlank @Size(max = 200) String user, @NotNull List<@NotNull Long> ids) {
+    }
 
-    public ClaimController(ClaimService service) {
+    private final ClaimService service;
+    private final ClaimBulkService bulk;
+
+    public ClaimController(ClaimService service, ClaimBulkService bulk) {
         this.service = service;
+        this.bulk = bulk;
+    }
+
+    /** Open the selected claims in list order; reports how many were opened and how many refused. */
+    @PostMapping("/claims/bulk-open")
+    public ClaimBulkService.BulkResult bulkOpen(@PathVariable String sheetId, @Valid @RequestBody BulkRequest request) {
+        return bulk.open(sheetId.trim(), request.user(), request.ids());
     }
 
     /** The sheet's claims, newest first. */

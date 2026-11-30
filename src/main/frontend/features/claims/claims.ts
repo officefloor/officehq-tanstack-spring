@@ -184,3 +184,16 @@ export function personDueOf(p: Person, claims: Claim[], people: Person[], rates:
   return personDue(live(claims, people).filter((c) => c.personId === p.id), rateOf(rates, p.grade, late.today), rates,
     p.grades, floor, late);
 }
+
+/** How many of the selected claims a bulk open opened and how many it refused. */
+export type BulkOpenResult = { opened: number; refused: number };
+
+/** Open the selected claims together: the server opens each that can be, in list order. */
+export function useBulkOpen(sheet: string) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (ids: number[]) => postJson<BulkOpenResult>(`${sheetPath(sheet)}/claims/bulk-open`, { user, ids }),
+    onSettled: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+}

@@ -6,7 +6,8 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, dueBy, figure, type Late, live, overdue, personDue, personDueOf, useClaimAction, useClaims } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, dueBy, figure, type Late, live, overdue, personDue, personDueOf, useBulkOpen, useClaimAction, useClaims } from './claims';
+import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
 
@@ -43,6 +44,7 @@ function ClaimRow({
   const [user] = useCurrentUser();
   // an Edit of a claim that is no longer a DRAFT is refused on the row: only a draft can be edited
   const [editRefused, setEditRefused] = useState(false);
+  const selected = useSelectedClaims(sheet).has(c.id);
   const act = (a: ClaimAction) => {
     setEditRefused(false);
     action.reset();
@@ -50,6 +52,15 @@ function ClaimRow({
   };
   return (
     <tr data-testid={`claim-row-${c.id}`}>
+      <td>
+        <input
+          type="checkbox"
+          data-testid="claim-select"
+          aria-label="Select claim"
+          checked={selected}
+          onChange={(e) => selectClaim(sheet, c.id, e.target.checked)}
+        />
+      </td>
       <td data-testid="claim-amount">{c.amount}</td>
       <td data-testid="claim-date">{c.date}</td>
       <td data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</td>
@@ -258,7 +269,36 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
   );
 }
 
+/** Open the selected claims together: how many were opened and how many were refused. */
+function BulkOpen({ sheet }: { sheet: string }) {
+  const selected = useSelectedClaims(sheet);
+  const open = useBulkOpen(sheet);
+  return (
+    <section data-testid="bulk-claims">
+      <button
+        type="button"
+        data-testid="bulk-open"
+        disabled={open.isPending}
+        onClick={() => {
+          open.reset();
+          open.mutate([...selected], { onSuccess: () => clearSelectedClaims(sheet) });
+        }}
+      >
+        Open selected ({selected.size})
+      </button>{' '}
+      {open.isSuccess && (
+        <>
+          Opened <span data-testid="bulk-opened">{open.data.opened}</span>{' '}
+          Refused <span data-testid="bulk-refused">{open.data.refused}</span>
+        </>
+      )}
+      {open.isError && <p data-testid="bulk-open-error">Could not open the selected claims.</p>}
+    </section>
+  );
+}
+
 export const contributions = [
   PersonRow.fill({ order: 10, Component: PersonClaims }),
   SheetBody.fill({ order: 20, Component: ClaimedTotal }),
+  SheetBody.fill({ order: 25, Component: BulkOpen }),
 ];
