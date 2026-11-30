@@ -73,8 +73,8 @@ public class Person {
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
 
-    /** The person's holds over time: their OPEN claims dated within one, and not bound by a statement,
-     *  count in no live total. */
+    /** The person's holds over time: while one is in force on the sheet's today the person gets no cut
+     *  of a pool (their share is spread over the others); their claims still count in every total. */
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "person_hold", joinColumns = @JoinColumn(name = "person_id"))
     private List<PersonHold> holds = new ArrayList<>();

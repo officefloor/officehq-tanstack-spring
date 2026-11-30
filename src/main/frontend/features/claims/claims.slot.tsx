@@ -798,9 +798,9 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const latePct = settings?.latePct;
   const policy = settings?.policyDate;
   const mine = claims.data?.filter((c) => c.personId === personId) ?? [];
-  // what counts toward the person's figures: OPEN claims dated within one of their holds (unbound) do not
+  // what counts toward the person's figures: a hold takes nothing out (it only takes their cut out of the pools)
   const today = useSheetToday();
-  // nor do their OPEN and PENDING claims (unbound) once the sheet's today reaches their retirement date
+  // but their OPEN and PENDING claims (unbound) do not once the sheet's today reaches their retirement date
   const counted = live(mine, people.data, today);
   const total = claimed(claimable(mine, people.data, today));
   const person = people.data?.find((p) => p.id === personId);

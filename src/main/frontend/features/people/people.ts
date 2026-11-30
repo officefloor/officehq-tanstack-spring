@@ -27,8 +27,8 @@ export type Person = { id: number; name: string;
   snapshots: string[];
   /** Whether the person has any hold at all. */
   held: boolean;
-  /** The person's holds, by from-date: their OPEN claims dated within one (and not bound by a statement)
-   *  count in no live total. */
+  /** The person's holds, by from-date: while one is in force on the sheet's today the person
+   *  gets no cut of a pool; their claims still count in every total. */
   holds: HoldSpan[];
   /** The ids of the people this person has named as patrons. */
   patrons: number[];

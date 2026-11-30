@@ -115,7 +115,7 @@ public class Claim {
     @Column(nullable = false)
     private boolean waived;
 
-    /** Whether the claim is held: while OPEN or PENDING and bound by no statement, it counts in no live total. */
+    /** Whether the claim is held: it still counts in every total. */
     @Column(nullable = false)
     private boolean held;
 

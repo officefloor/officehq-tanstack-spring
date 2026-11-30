@@ -228,8 +228,8 @@ public class PersonService {
     }
 
     /**
-     * Puts the person on hold from a date (missing: the sheet's today) to an optional to-date. Their OPEN
-     * and PENDING claims dated within the hold, and not bound by a statement, count in no live total.
+     * Puts the person on hold from a date (missing: the sheet's today) to an optional to-date. While it is
+     * in force on the sheet's today they get no cut of a pool; their claims still count in every total.
      * Refused when the to-date is before the from-date.
      */
     @Transactional

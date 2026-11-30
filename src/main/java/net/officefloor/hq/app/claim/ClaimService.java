@@ -969,7 +969,7 @@ public class ClaimService {
     }
 
     /** Hold an OPEN or PENDING claim, or release it when held (CLAIM_HELD or CLAIM_RELEASED naming the
-     *  claim): while held and bound by no statement, it counts in no live total. Refused for any other status. */
+     *  claim): a held claim still counts in every total. Refused for any other status. */
     @Transactional
     public Claim toggleHold(String sheetId, String user, Long id) {
         viewers.requireEditor(sheetId, user);

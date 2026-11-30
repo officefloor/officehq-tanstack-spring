@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, postJson, putJson } from '../../api/http';
 import { type SheetView, useCurrentUser } from '../session/session';
-import { type GradeSpan, gradeOn, heldOn, type HoldSpan, type Person } from '../people/people';
+import { type GradeSpan, gradeOn, type HoldSpan, type Person } from '../people/people';
 import { dueOf, fromHundredths, hundredths, NA, type Rate, rateOf } from '../rates/rates';
 
 /** A claim's status: DRAFT -> OPEN -> SETTLED, and DRAFT, OPEN or PENDING -> VOID (a SETTLED one too, by a
@@ -81,7 +81,7 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   reviewDay?: string | null;
   /** Whether a steward has waived the claim's late charge: it bears none from then on. */
   waived?: boolean;
-  /** Whether the claim is held: while OPEN or PENDING and not bound by a statement, it counts in no due figure (it still counts toward claimed). */
+  /** Whether the claim is held: while OPEN or PENDING and not bound by a statement, it still counts in every total. */
   held?: boolean;
   /** The grace days in force on the claim's date for its person's grade in force on that date; null or absent when
    *  none. The claim is overdue only once its due-by plus these days is before the sheet's today. */
@@ -401,23 +401,20 @@ export function bound(claim: Claim): boolean {
 export type LivePerson = { id: number; holds: HoldSpan[]; retiredFrom?: string | null };
 
 /** The claims that may count in a live total (a person's, the sheet's or a period's): all but the deferred
- *  claims and the OPEN and PENDING claims, not bound by a statement, that are held or dated within a hold of their person or
- *  of a person whose retirement date the sheet's `today` (YYYY-MM-DD) has reached. Whether each counts at all is
+ *  claims and the OPEN and PENDING claims, not bound by a statement, of a person whose retirement date the sheet's `today` (YYYY-MM-DD) has reached. A hold (the claim's or its person's) takes
+ *  no claim out of any total; it only takes a held person's cut out of the pools. Whether each counts at all is
  *  still up to `counts`. */
 export function live(claims: Claim[], people: LivePerson[] | undefined, today: string): Claim[] {
   const byId = new Map((people ?? []).map((p) => [p.id, p]));
   return claims.filter((c) => {
     if (c.deferred) return false;
     if (!outstanding(c) || bound(c)) return true;
-    if (c.held) return false;
     const p = byId.get(c.personId);
-    if (heldOn(p?.holds, c.date)) return false;
     return !(p?.retiredFrom && today && p.retiredFrom <= today);
   });
 }
 
-/** The claims that may count toward claimed (a person's and the sheet's claimed-total): as `live`, except that a
- *  hold (the claim's or its person's) does not take a claim out. */
+/** The claims that may count toward claimed (a person's and the sheet's claimed-total): as `live`. */
 export function claimable(claims: Claim[], people: LivePerson[] | undefined, today: string): Claim[] {
   const byId = new Map((people ?? []).map((p) => [p.id, p]));
   return claims.filter((c) => {

@@ -18,7 +18,7 @@ public enum ClaimStatus {
     }
 
     /** Whether a claim in this status is still open to be paid: OPEN or PENDING. Such a claim goes
-     *  overdue, bears the late charge and is taken out of the totals by a hold. */
+     *  overdue, and bears the late charge. */
     public boolean isOutstanding() {
         return this == OPEN || this == PENDING;
     }
