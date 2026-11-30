@@ -78,14 +78,14 @@ public class ClaimController {
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             String roundsBy, String dueBy, List<String> log, String floor, String latePct, boolean deferred,
             String deferredUntil, int proofs, List<LateStep> lateSteps, String splitFrom, String lockedBy,
-            boolean lateEntry, String reminded) {
+            boolean lateEntry, String reminded, Integer grace) {
 
         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
         public record LateStep(String from, String pct) {
         }
 
         public static ClaimView of(Claim claim) {
-            return of(claim, List.of(), List.of(), null, null);
+            return of(claim, List.of(), List.of(), null, null, null);
         }
 
         /** The claim's view, finding the claim a correction corrects among `others`, with its status log
@@ -93,7 +93,7 @@ public class ClaimController {
          *  date (from `dated`; null when not given), and whether it is deferred on the sheet's `today` with
          *  the date it was last deferred until (null when never deferred). */
         public static ClaimView of(Claim claim, List<Claim> others, List<String> log, DatedSettings dated,
-                LocalDate today) {
+                LocalDate today, Integer grace) {
             boolean deferred = claim.isDeferredOn(today);
             return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
                     claim.getDate().toString(), claim.getNote(), claim.getStatus().name(),
@@ -116,7 +116,7 @@ public class ClaimController {
                                                     : new java.math.BigDecimal(st.value()).setScale(2).toPlainString()))
                                     .toList(),
                     claim.getSplitFrom(), claim.getLockedBy(), claim.isLateEntry(),
-                    claim.getReminded() == null ? null : claim.getReminded().toString());
+                    claim.getReminded() == null ? null : claim.getReminded().toString(), grace);
         }
     }
 
@@ -151,7 +151,7 @@ public class ClaimController {
     /** A claim just changed, with its status log. */
     private ClaimView view(Claim claim) {
         return ClaimView.of(claim, List.of(), service.log(claim.getSheetId(), claim.getId()), dated,
-                service.today(claim.getSheetId()));
+                service.today(claim.getSheetId()), service.graces(claim.getSheetId(), List.of(claim)).get(claim.getId()));
     }
 
     /** The sheet's claims, newest first. */
@@ -160,8 +160,10 @@ public class ClaimController {
         List<Claim> all = service.list(sheetId.trim());
         Map<Long, List<String>> logs = service.logs(sheetId.trim());
         LocalDate today = service.today(sheetId.trim());
+        Map<Long, Integer> graces = service.graces(sheetId.trim(), all);
         return all.stream()
-                .map(c -> ClaimView.of(c, all, logs.getOrDefault(c.getId(), List.of()), dated, today)).toList();
+                .map(c -> ClaimView.of(c, all, logs.getOrDefault(c.getId(), List.of()), dated, today,
+                        graces.get(c.getId()))).toList();
     }
 
     @PostMapping("/people/{personId}/claims")

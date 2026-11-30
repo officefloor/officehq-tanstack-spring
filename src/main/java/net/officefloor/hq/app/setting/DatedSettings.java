@@ -32,6 +32,11 @@ public class DatedSettings {
         return TERMS + "-" + grade;
     }
 
+    /** The key of a grade's grace days. */
+    public static String gradeGrace(String grade) {
+        return "grace-" + grade;
+    }
+
     /** A value found in force: its text, null when blank. */
     public record Value(String text) {
     }
@@ -93,6 +98,14 @@ public class DatedSettings {
     public int termsFor(String sheetId, String grade, LocalDate date) {
         Integer own = grade == null ? null : gradeTerms(sheetId, grade, date);
         return own != null ? own : terms(sheetId, date);
+    }
+
+    /** A grade's grace days on the date; null when it has none then (blank, or before any). */
+    public Integer gradeGrace(String sheetId, String grade, LocalDate date) {
+        if (grade == null) {
+            return null;
+        }
+        return on(sheetId, gradeGrace(grade), date).map(Value::text).map(Integer::valueOf).orElse(null);
     }
 
     /** The clerk limit on the date; null for no limit. */

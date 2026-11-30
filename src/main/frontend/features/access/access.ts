@@ -38,6 +38,8 @@ export type Settings = { clerkLimit: string | null; floor: string;
   graceDays: string;
   /** Each grade's own terms in days, by grade; a grade not here uses the sheet's terms. */
   gradeTerms: Record<string, string>;
+  /** Each grade's grace days in force on the sheet's today, by grade; a grade not here has none. */
+  gradeGrace?: Record<string, string>;
   /** The permission matrix: for each action, the roles (comma separated) that may take it; '' when
    *  blank (the standing rule). */
   permissions: Record<string, string> };
@@ -45,9 +47,11 @@ export type Settings = { clerkLimit: string | null; floor: string;
  *  cleared (the grade then uses the sheet's terms). */
 export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string;
   gradeTerms?: Record<string, string>;
+  /** Grace days to save, by grade (blank: none). */
+  gradeGrace?: Record<string, string>;
   /** Permission matrix entries to save, by action (blank: the standing rule). */
   permissions?: Record<string, string>;
-  /** The from-date of each dated setting saved, by key (floor, late-pct, terms, terms-<grade>,
+  /** The from-date of each dated setting saved, by key (floor, late-pct, terms, terms-<grade>, grace-<grade>,
    *  clerk-limit, cap, proof-threshold, note-threshold); a key not here is saved from the sheet's today. */
   from?: Record<string, string> };
 

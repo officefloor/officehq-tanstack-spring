@@ -95,7 +95,7 @@ public class RollupService {
             BigDecimal claimed = mine.stream().filter(c -> c.getStatus().counts()).map(Claim::getAmount)
                     .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
             List<Claim> late = mine.stream().filter(c -> c.getStatus().counts())
-                    .filter(c -> overdue(c, today)).toList();
+                    .filter(c -> overdue(sheetId, person, c, today)).toList();
             BigDecimal overdueTotal = uncappedDueTotal(sheetId, person, today, late);
             figures.put(person.getId(), new Figures(person.getName(), claimed,
                     dueTotal(sheetId, person, today, mine),
@@ -140,10 +140,23 @@ public class RollupService {
         return sum == null ? null : capped(sheet(sheetId), sum);
     }
 
-    /** Whether a claim is overdue on `today`: it is OPEN or PENDING, not deferred, and its due-by is before today. */
-    public static boolean overdue(Claim claim, LocalDate today) {
+    /** Whether a claim is overdue on `today`: it is OPEN or PENDING, not deferred, and its due-by plus
+     *  its grace (see {@link #overdueFrom}) is before today. */
+    public boolean overdue(String sheetId, Person person, Claim claim, LocalDate today) {
         return claim.getStatus().isOutstanding() && !claim.isDeferredOn(today) && claim.getDueBy() != null
-                && claim.getDueBy().isBefore(today);
+                && overdueFrom(sheetId, person, claim).isBefore(today);
+    }
+
+    /** The grace days of the claim: those in force on its date for its person's grade in force on that
+     *  date; null when none. */
+    public Integer grace(String sheetId, Person person, Claim claim) {
+        return person == null ? null : dated.gradeGrace(sheetId, person.gradeOn(claim.getDate()), claim.getDate());
+    }
+
+    /** The date the claim's overdue time counts from: its due-by plus its grace days (when any). */
+    public LocalDate overdueFrom(String sheetId, Person person, Claim claim) {
+        Integer grace = grace(sheetId, person, claim);
+        return grace == null ? claim.getDueBy() : claim.getDueBy().plusDays(grace);
     }
 
     /** A person's due-total over `mine` before the sheet's cap (see {@link #dueTotal}); null when n/a. */
@@ -158,7 +171,7 @@ public class RollupService {
             }
             BigDecimal fixed = claim.getSettledDue() != null ? claim.getSettledDue()
                     : claim.isBound() && claim.getStatedDue() != null
-                            ? charged(sheet, claim, claim.getStatedDue())
+                            ? charged(sheet, person, claim, claim.getStatedDue())
                             : null;
             if (fixed != null) {
                 sum = sum.add(fixed);
@@ -172,7 +185,7 @@ public class RollupService {
                     any = true;
                 }
                 if (live != null) {
-                    sum = sum.add(charged(sheet, claim, live));
+                    sum = sum.add(charged(sheet, person, claim, live));
                 }
             }
         }
@@ -222,7 +235,7 @@ public class RollupService {
             return claim.getSettledDue();
         }
         BigDecimal figure = claim.isBound() ? claim.getStatedDue() : liveDue(sheetId, person, claim);
-        return figure == null ? null : charged(sheet(sheetId), claim, figure);
+        return figure == null ? null : charged(sheet(sheetId), person, claim, figure);
     }
 
     /**
@@ -234,12 +247,12 @@ public class RollupService {
         BigDecimal live = liveDue(sheetId, person, claim);
         Sheet sheet = sheet(sheetId);
         return live == null ? null
-                : floored(sheet, claim, live.add(lateChargeIfOutstanding(sheet, claim, live, rounding(sheet, claim))));
+                : floored(sheet, claim, live.add(lateChargeIfOutstanding(sheet, person, claim, live, rounding(sheet, claim))));
     }
 
     /** A figure (bound or live) with its late charge on top, then held to the floor (see {@link #floored}). */
-    private BigDecimal charged(Sheet sheet, Claim claim, BigDecimal figure) {
-        return floored(sheet, claim, figure.add(lateCharge(sheet, claim, figure, rounding(sheet, claim))));
+    private BigDecimal charged(Sheet sheet, Person person, Claim claim, BigDecimal figure) {
+        return floored(sheet, claim, figure.add(lateCharge(sheet, person, claim, figure, rounding(sheet, claim))));
     }
 
     /** At least the floor in force on the claim's date, applied last; a correction has no floor. */
@@ -249,25 +262,26 @@ public class RollupService {
 
     /**
      * The late charge on a claim's figure (bound or live): for every full 30 days the claim is overdue on the sheet's
-     * today, the late percent in force on that boundary date (its due-by plus 30, 60, 90 ... days) of the figure,
+     * today, the late percent in force on that boundary date (its due-by plus its grace, plus 30, 60, 90 ... days) of the figure,
      * each rounded to two decimals by `mode`, added up (a boundary whose percent is 0.00 adds nothing).
      * Never bound by a statement; 0.00 when the claim is not overdue (only an OPEN or PENDING claim past its
      * due-by is), is a correction, or its figure is n/a.
      */
-    public BigDecimal lateCharge(Sheet sheet, Claim claim, BigDecimal figure, RoundingMode mode) {
+    public BigDecimal lateCharge(Sheet sheet, Person person, Claim claim, BigDecimal figure, RoundingMode mode) {
         if (!claim.getStatus().isOutstanding() || claim.isDeferredOn(sheet.getToday())) {
             return BigDecimal.ZERO.setScale(2);
         }
-        return lateChargeIfOutstanding(sheet, claim, figure, mode);
+        return lateChargeIfOutstanding(sheet, person, claim, figure, mode);
     }
 
     /** The late charge {@link #lateCharge} would put on the claim's figure were it OPEN, whatever its status. */
-    private BigDecimal lateChargeIfOutstanding(Sheet sheet, Claim claim, BigDecimal figure, RoundingMode mode) {
+    private BigDecimal lateChargeIfOutstanding(Sheet sheet, Person person, Claim claim, BigDecimal figure,
+            RoundingMode mode) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
         if (figure == null || claim.isCorrection()) {
             return zero;
         }
-        LocalDate dueBy = claim.getDueBy();
+        LocalDate dueBy = overdueFrom(sheet.getId(), person, claim);
         LocalDate today = sheet.getToday();
         BigDecimal sum = zero;
         for (LocalDate boundary = dueBy.plusDays(30); !boundary.isAfter(today); boundary = boundary.plusDays(30)) {

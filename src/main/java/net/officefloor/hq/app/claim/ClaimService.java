@@ -63,6 +63,24 @@ public class ClaimService {
         return sheets.today(sheetId);
     }
 
+    /** The grace days of each of the claims, by claim id: those in force on its date for its person's
+     *  grade in force on that date; a claim not here has none. */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, Integer> graces(String sheetId, List<Claim> of) {
+        java.util.Map<Long, Person> byId = new java.util.HashMap<>();
+        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            byId.put(p.getId(), p);
+        }
+        java.util.Map<Long, Integer> graces = new java.util.HashMap<>();
+        for (Claim c : of) {
+            Integer grace = rollup.grace(sheetId, byId.get(c.getPersonId()), c);
+            if (grace != null) {
+                graces.put(c.getId(), grace);
+            }
+        }
+        return graces;
+    }
+
     /** The sheet's claims, newest first. */
     @Transactional(readOnly = true)
     public List<Claim> list(String sheetId) {

@@ -159,7 +159,7 @@ public class AccessService {
             LocalDate entryDate, Map<String, Integer> termsByGrade,
             boolean setCap, BigDecimal cap, boolean setProofThreshold, BigDecimal proofThreshold,
             boolean setGraceDays, Integer graceDays, boolean setNoteThreshold, BigDecimal noteThreshold,
-            Map<String, LocalDate> from, Map<Action, String> perms) {
+            Map<String, Integer> graceByGrade, Map<String, LocalDate> from, Map<Action, String> perms) {
         viewers.requireEditor(sheetId, by);
         sheet(sheetId);
         Map<Action, String> matrix = new java.util.EnumMap<>(Action.class);
@@ -196,6 +196,8 @@ public class AccessService {
         if (setGraceDays) {
             setGraceDays(sheetId, by, graceDays);
         }
+        graceByGrade.forEach((grade, days) ->
+                setGradeGrace(sheetId, by, grade, days, from.get(DatedSettings.gradeGrace(grade))));
         if (setNoteThreshold) {
             setNoteThreshold(sheetId, by, noteThreshold, from.get(DatedSettings.NOTE_THRESHOLD));
         }
@@ -356,6 +358,35 @@ public class AccessService {
     @Transactional(readOnly = true)
     public int termsFor(String sheetId, String grade, LocalDate date) {
         return dated.termsFor(sheetId, grade, date);
+    }
+
+    /** Each grade's grace days in force on the sheet's today, by grade; a grade not here has none. */
+    @Transactional(readOnly = true)
+    public Map<String, Integer> gradeGrace(String sheetId) {
+        LocalDate today = sheet(sheetId).getToday();
+        Map<String, Integer> byGrade = new LinkedHashMap<>();
+        for (String grade : GRADES) {
+            Integer days = dated.gradeGrace(sheetId, grade, today);
+            if (days != null) {
+                byGrade.put(grade, days);
+            }
+        }
+        return byGrade;
+    }
+
+    /** Record a grade's grace days (null: blank, none) from a date (null: the sheet's today). A claim
+     *  whose person's grade in force on its date has grace in force on that date is overdue only once
+     *  its due-by plus the grace is before the sheet's today, and its late charge counts from there. */
+    @Transactional
+    public void setGradeGrace(String sheetId, String by, String grade, Integer days, LocalDate from) {
+        viewers.requireEditor(sheetId, by);
+        Sheet sheet = sheet(sheetId);
+        RollupService.Snapshot before = rollup.capture(sheetId);
+        dated.record(sheetId, DatedSettings.gradeGrace(grade), from == null ? sheet.getToday() : from,
+                days == null ? null : days.toString());
+        audit.change("SETTING_CHANGED", sheetId, by, withFrom(from, "key=grace-" + grade,
+                "value=" + (days == null ? "" : days)));
+        rollup.record(sheetId, by, before);
     }
 
     /** The sheet's grace days; null when blank (off). */

@@ -57,7 +57,10 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** Whether the claim was added while its period was soft-closed. */
   lateEntry?: boolean;
   /** The last day (the sheet's today then, YYYY-MM-DD) a reminder was written for the claim; null when never. */
-  reminded?: string | null };
+  reminded?: string | null;
+  /** The grace days in force on the claim's date for its person's grade in force on that date; null or absent when
+   *  none. The claim is overdue only once its due-by plus these days is before the sheet's today. */
+  grace?: number | null };
 export type ClaimFields = { amount: string; date: string; note: string; corrects?: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */
@@ -316,12 +319,12 @@ function plusDays(date: string, days: number): string {
 }
 
 /** The late charge (in hundredths) on a claim's figure (in hundredths): for every full 30 days the claim is overdue
- *  on the sheet's today, the late percent in force on that boundary date (its due-by plus 30, 60, 90 ... days) of
+ *  on the sheet's today, the late percent in force on that boundary date (its due-by plus its grace, plus 30, 60, 90 ... days) of
  *  the figure, rounded like its due, added up (a boundary at 0.00 adds nothing). Never bound by a
  *  statement: it follows the sheet's today. 0 when the claim is not overdue or is a correction. */
 export function lateCharge(c: Claim, figure: bigint, late: Late): bigint {
   if (late.pct === undefined || isCorrection(c) || !overdue(c, late.terms, late.today)) return 0n;
-  const due = dueBy(c, late.terms);
+  const due = overdueFrom(c, late.terms);
   const days = Math.round((Date.parse(late.today) - Date.parse(due)) / 86_400_000);
   const periods = Math.floor(days / 30);
   let sum = 0n;
@@ -368,9 +371,17 @@ export function dueBy(c: Claim, terms: string | undefined): string {
   return terms === undefined ? '' : c.dueBy ?? '';
 }
 
-/** Whether a claim is overdue: it is OPEN or PENDING, not deferred, and its due-by is before the sheet's today. */
+/** The date a claim's overdue time counts from (YYYY-MM-DD): its due-by plus its grace days, when any; '' while the
+ *  terms are not known. */
+export function overdueFrom(c: Claim, terms: string | undefined): string {
+  const due = dueBy(c, terms);
+  return due !== '' && c.grace ? plusDays(due, c.grace) : due;
+}
+
+/** Whether a claim is overdue: it is OPEN or PENDING, not deferred, and its due-by plus its grace is before the sheet's
+ *  today. */
 export function overdue(c: Claim, terms: string | undefined, today: string): boolean {
-  return outstanding(c) && !c.deferred && terms !== undefined && today !== '' && dueBy(c, terms) < today;
+  return outstanding(c) && !c.deferred && terms !== undefined && today !== '' && overdueFrom(c, terms) < today;
 }
 
 /** A person's due-total, in hundredths: the sum of the dues of their counting claims as their rows

@@ -175,6 +175,16 @@ function Settings({ sheet }: { sheet: string }) {
       else copy[grade] = next;
       return copy;
     });
+  // each grade's grace days as typed (a grade not here: not typed into since the last save)
+  const [gradeGrace, setGradeGrace] = useState<Record<string, string>>({});
+  const setGrace = (grade: string) => (f: string | ((v: string | null) => string | null)) =>
+    setGradeGrace((all) => {
+      const next = typeof f === 'function' ? f(all[grade] ?? null) : f;
+      const copy = { ...all };
+      if (next === null) delete copy[grade];
+      else copy[grade] = next;
+      return copy;
+    });
   // each permission matrix entry as typed, by action (not here: not typed into since the last save)
   const [perms, setPerms] = useState<Record<string, string>>({});
   const setPerm = (action: string) => (f: string | ((v: string | null) => string | null)) =>
@@ -322,6 +332,7 @@ function Settings({ sheet }: { sheet: string }) {
             ...(fields.terms !== undefined ? ['terms'] : []),
             ...(fields.latePct !== undefined ? ['late-pct'] : []),
             ...Object.keys(gradeTerms).map((grade) => `terms-${grade}`),
+            ...Object.keys(gradeGrace).map((grade) => `grace-${grade}`),
           ];
           for (const key of datedKeys) {
             const value = (froms[key] ?? '').trim();
@@ -338,6 +349,14 @@ function Settings({ sheet }: { sheet: string }) {
               return;
             }
             fields.gradeTerms = { ...fields.gradeTerms, [grade]: value };
+          }
+          for (const [grade, typedGrace] of Object.entries(gradeGrace)) {
+            const value = typedGrace.trim();
+            if (!GRADE_TERMS.test(value)) {
+              setInvalid(`Grace days for grade ${grade} are a whole number of days, 0 or more, or blank for none.`);
+              return;
+            }
+            fields.gradeGrace = { ...fields.gradeGrace, [grade]: value };
           }
           for (const [action, typedRoles] of Object.entries(perms)) {
             if (!validRoles(typedRoles)) {
@@ -373,6 +392,9 @@ function Settings({ sheet }: { sheet: string }) {
               }
               for (const grade of Object.keys(fields.gradeTerms ?? {})) {
                 setGrade(grade)(saved(fields.gradeTerms![grade]));
+              }
+              for (const grade of Object.keys(fields.gradeGrace ?? {})) {
+                setGrace(grade)(saved(fields.gradeGrace![grade]));
               }
             },
           });
@@ -486,6 +508,25 @@ function Settings({ sheet }: { sheet: string }) {
             </label>{' '}
             {fromField(`terms-${grade}`)}{' '}
             In force <span data-testid={`setting-terms-${grade}-current`}>{settings.data?.gradeTerms?.[grade] ?? ''}</span>{' '}
+          </span>
+        ))}
+        {GRADES.map((grade) => (
+          <span key={`grace-${grade}`}>
+            <label>
+              Grace for grade {grade} (days){' '}
+              <input
+                data-testid={`setting-grace-${grade}`}
+                placeholder="blank: none"
+                size={5}
+                value={gradeGrace[grade] ?? settings.data?.gradeGrace?.[grade] ?? ''}
+                onInput={typed(setGrace(grade))}
+                onChange={typed(setGrace(grade))}
+                // entered once focused: filling it with the value it already shows (even blank) still sets it
+                onFocus={entered(setGrace(grade))}
+              />
+            </label>{' '}
+            {fromField(`grace-${grade}`)}{' '}
+            In force <span data-testid={`setting-grace-${grade}-current`}>{settings.data?.gradeGrace?.[grade] ?? ''}</span>{' '}
           </span>
         ))}
         <label>
