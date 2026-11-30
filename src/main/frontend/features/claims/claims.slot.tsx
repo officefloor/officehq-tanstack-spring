@@ -79,9 +79,10 @@ function ClaimRow({
 }
 
 /** A person's due-total, in hundredths: the sum of the figures of their counting claims — a settled
- *  claim's frozen figure, else the live figure at the grade's rate in force on the sheet's today
- *  (rounded per claim). Undefined (n/a) when there is no rate today and no settled claim keeps a figure. */
-function personDue(mine: Claim[], pct: string | undefined): bigint | undefined {
+ *  claim's frozen figure, else its live figure at the grade's rate in force on the claim's date, as
+ *  its row shows it (rounded per claim). Undefined (n/a) when the grade has no rate on the sheet's
+ *  today (`pct`) and no settled claim keeps a figure. */
+function personDue(mine: Claim[], pct: string | undefined, rates: Rate[] | undefined, grade: string | undefined): bigint | undefined {
   let sum = 0n;
   let any = pct !== undefined;
   for (const c of mine.filter(counts)) {
@@ -89,7 +90,7 @@ function personDue(mine: Claim[], pct: string | undefined): bigint | undefined {
       sum += hundredths(c.settledDue);
       any = true;
     } else if (pct !== undefined) {
-      sum += dueOf(hundredths(c.amount), pct);
+      sum += dueOf(hundredths(c.amount), rateOf(rates, grade, c.date) ?? '0');
     }
   }
   return any ? sum : undefined;
@@ -105,7 +106,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const total = claimed(mine);
   const today = useSheetToday();
   const grade = people.data?.find((p) => p.id === personId)?.grade;
-  // what a person is due on their claims is at their grade's rate in force on the sheet's today
+  // whether the person's due-total shows at all depends on a rate for their grade on the sheet's today
   const pct = rateOf(rates.data, grade, today);
   const editing = mine.find((c) => c.id === editingId);
   return (
@@ -114,7 +115,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         Claimed <span data-testid="person-claimed">{total}</span>
       </td>
       <td>
-        Due <span data-testid="person-due-total">{dueText(personDue(mine, pct))}</span>
+        Due <span data-testid="person-due-total">{dueText(personDue(mine, pct, rates.data, grade))}</span>
       </td>
       <td>
         {/* keyed so opening an editor (or closing it) re-fills the form from that claim */}
@@ -155,7 +156,7 @@ function dueText(n: bigint | undefined): string {
 function dueTotal(claims: Claim[], people: Person[], rates: Rate[] | undefined, today: string): string {
   let sum = 0n;
   for (const p of people) {
-    sum += personDue(claims.filter((c) => c.personId === p.id), rateOf(rates, p.grade, today)) ?? 0n;
+    sum += personDue(claims.filter((c) => c.personId === p.id), rateOf(rates, p.grade, today), rates, p.grade) ?? 0n;
   }
   return fromHundredths(sum);
 }

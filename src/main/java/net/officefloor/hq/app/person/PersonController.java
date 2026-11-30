@@ -7,6 +7,8 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,9 +29,17 @@ public class PersonController {
             @NotNull @Pattern(regexp = "[ABC]") String grade) {
     }
 
-    public record PersonView(Long id, String name, String grade) {
+    /** An editor's save: the person as entered, and the version of the person the editor loaded. */
+    public record PersonUpdateRequest(
+            @NotBlank @Size(max = 200) String user,
+            @NotBlank @Size(max = 200) String name,
+            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @NotNull Long version) {
+    }
+
+    public record PersonView(Long id, String name, String grade, long version) {
         static PersonView of(Person person) {
-            return new PersonView(person.getId(), person.getName(), person.getGrade());
+            return new PersonView(person.getId(), person.getName(), person.getGrade(), person.getVersion());
         }
     }
 
@@ -52,7 +62,14 @@ public class PersonController {
 
     @PutMapping("/{id}")
     public PersonView update(@PathVariable String sheetId, @PathVariable Long id,
-            @Valid @RequestBody PersonRequest request) {
-        return PersonView.of(service.update(sheetId.trim(), request.user(), id, request.name(), request.grade()));
+            @Valid @RequestBody PersonUpdateRequest request) {
+        return PersonView.of(service.update(sheetId.trim(), request.user(), id, request.version(),
+                request.name(), request.grade()));
+    }
+
+    /** Two saves of the same person raced, and this one lost: as if it had seen the newer version. */
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    @ResponseStatus(HttpStatus.PRECONDITION_FAILED)
+    public void changedMeanwhile() {
     }
 }

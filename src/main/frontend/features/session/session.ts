@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { postJson } from '../../api/http';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 
@@ -36,7 +37,7 @@ export function useSetSheetToday() {
   const [user] = useCurrentUser();
   const [sheet] = useSheetParam();
   const client = useQueryClient();
-  return useMutation({
+  return useSubmitMutation({
     mutationFn: (today: string) =>
       postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}/today`, { user, today }),
     onSuccess: async (view) => {

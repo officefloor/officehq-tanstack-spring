@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, putJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 
@@ -28,7 +29,7 @@ export function useRates(sheet: string) {
 export function useSetRate(sheet: string) {
   const [user] = useCurrentUser();
   const client = useQueryClient();
-  return useMutation({
+  return useSubmitMutation({
     mutationFn: ({ grade, pct, from }: RateFields) =>
       putJson<Rate>(`${ratesPath(sheet)}/${grade}`, { user, pct, from }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['rates', sheet] }),

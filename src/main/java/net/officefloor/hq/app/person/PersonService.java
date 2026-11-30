@@ -36,10 +36,17 @@ public class PersonService {
         return person;
     }
 
+    /**
+     * Saves a person's editor. `version` is the version of the person the editor loaded: when
+     * someone else has saved the person since, the save is refused and nothing is stored.
+     */
     @Transactional
-    public Person update(String sheetId, String user, Long id, String name, String grade) {
+    public Person update(String sheetId, String user, Long id, long version, String name, String grade) {
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+        if (person.getVersion() != version) {
+            throw new PersonChangedException(sheetId, id);
+        }
         requireNameFree(sheetId, name, id);
         person.setName(name);
         person.setGrade(grade);

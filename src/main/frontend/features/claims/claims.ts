@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, postJson, putJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 
@@ -36,7 +37,7 @@ export function useClaims(sheet: string) {
 export function useSaveClaim(sheet: string, personId: number) {
   const [user] = useCurrentUser();
   const client = useQueryClient();
-  return useMutation({
+  return useSubmitMutation({
     mutationFn: ({ id, ...f }: ClaimFields & { id?: number }) =>
       id === undefined
         ? postJson<Claim>(`${sheetPath(sheet)}/people/${personId}/claims`, { user, ...f })
@@ -49,7 +50,7 @@ export function useSaveClaim(sheet: string, personId: number) {
 export function useClaimAction(sheet: string, id: number) {
   const [user] = useCurrentUser();
   const client = useQueryClient();
-  return useMutation({
+  return useSubmitMutation({
     mutationFn: (action: ClaimAction) => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/${action}`, { user }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
   });

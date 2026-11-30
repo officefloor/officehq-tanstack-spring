@@ -1,13 +1,19 @@
 import { useState } from 'react';
 import { HttpError } from '../../api/http';
-import { GRADES, type Person, useEditingPerson, useSavePerson } from './people';
+import { GRADES, type Person, useEditingPerson, usePeople, useSavePerson } from './people';
+
+/** The status the server refuses an editor's save with when someone else saved the person since. */
+const CHANGED_MEANWHILE = 412;
 
 /** The person form: adds a person, or, when `editing` is given, saves that person's editor. */
 export function PersonForm({ sheet, editing }: { sheet: string; editing?: Person }) {
   const [, setEditing] = useEditingPerson();
   const save = useSavePerson(sheet);
+  const people = usePeople(sheet);
   const [name, setName] = useState(editing?.name ?? '');
   const [grade, setGrade] = useState(editing?.grade ?? 'A');
+  // The version of the person this editor loaded; kept until the editor is opened again.
+  const [version] = useState(editing?.version);
   const [invalid, setInvalid] = useState(false);
   const changed = () => {
     setInvalid(false);
@@ -24,8 +30,17 @@ export function PersonForm({ sheet, editing }: { sheet: string; editing?: Person
           return;
         }
         save.mutate(
-          { id: editing?.id, name, grade },
+          { id: editing?.id, version, name, grade },
           {
+            onError: async (error) => {
+              if (!editing || !(error instanceof HttpError) || error.status !== CHANGED_MEANWHILE) return;
+              // Someone else saved this person: show what is stored now.
+              const current = (await people.refetch()).data?.find((p) => p.id === editing.id);
+              if (current) {
+                setName(current.name);
+                setGrade(current.grade);
+              }
+            },
             onSuccess: () => {
               if (editing) {
                 setEditing(undefined);
@@ -80,7 +95,9 @@ export function PersonForm({ sheet, editing }: { sheet: string; editing?: Person
             ? 'A name is required.'
             : save.error instanceof HttpError && save.error.status === 409
               ? 'That name is already in use on this sheet.'
-              : 'Could not save the person.'}
+              : save.error instanceof HttpError && save.error.status === CHANGED_MEANWHILE
+                ? 'Someone else has saved this person since you opened the editor; it now shows their values. Open the editor again to change them.'
+                : 'Could not save the person.'}
         </p>
       )}
     </form>
