@@ -509,8 +509,8 @@ export function lateCharge(c: Claim, figure: bigint, late: Late): bigint {
 }
 
 /** A claim's due in hundredths: fixed once settled (its late charge frozen in), else the due its person's last
- *  statement bound when stated (as shown then, late charge and floor included), else the greater of the floor in
- *  force on its date and its live figure plus its late charge — live at the grade's rate in force on its date (the
+ *  statement bound when stated (as shown then, late charge and floor included), else its live figure held to the
+ *  floor in force on its date, plus the late charge worked out on that floored figure — live at the grade's rate in force on its date (the
  *  person's grade in force on that date), the rate figure alone. A correction has no floor (nor late charge). Undefined (n/a) when that figure is n/a. */
 export function claimDue(c: Claim, rates: Rate[] | undefined, grades: GradeSpan[] | undefined, floor: string | undefined,
   late: Late): bigint | undefined {
@@ -520,11 +520,12 @@ export function claimDue(c: Claim, rates: Rate[] | undefined, grades: GradeSpan[
   const rate = rateOf(rates, gradeOn(grades, c.date), c.date, false, c.addedMark);
   if (rate === undefined) return undefined;
   const base = dueOf(hundredths(c.amount), rate, roundsHalfUp(c, late));
-  const due = base + lateCharge(c, base, late);
-  if (isCorrection(c)) return due;
+  if (isCorrection(c)) return base + lateCharge(c, base, late);
+  // the floor is applied first; the late charge is worked out on the floored figure
   const f = c.floor ?? floor;
   const min = f === undefined || f === null ? 0n : hundredths(f);
-  return due < min ? min : due;
+  const held = base < min ? min : base;
+  return held + lateCharge(c, held, late);
 }
 
 /** The due a claim shows (see `claimDue`), with two decimals; n/a when its figure is. */

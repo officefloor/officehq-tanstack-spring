@@ -290,8 +290,8 @@ public class RollupService {
     /**
      * The claim's due as the sheet shows it: fixed once settled (the late charge frozen in), else the
      * figure a statement bound it to (its due as shown then, late charge and floor included: it no
-     * longer follows the sheet's today), else the greater of the floor in force on its date and its
-     * live figure plus its late charge; null (n/a) when that figure is.
+     * longer follows the sheet's today), else its live figure held to the floor in force on its date,
+     * plus the late charge on that floored figure; null (n/a) when that figure is.
      */
     public BigDecimal due(String sheetId, Person person, Claim claim) {
         if (claim.getSettledDue() != null) {
@@ -306,7 +306,7 @@ public class RollupService {
 
     /**
      * The due the claim would show were `pct` the rate of its grade on every date: its amount at that
-     * rate (rounded as its live figure is), plus its late charge, held to the floor — as {@link #due}
+     * rate (rounded as its live figure is), held to the floor, plus its late charge on that — as {@link #due}
      * shows a live figure.
      */
     public BigDecimal dueAtRate(String sheetId, Person person, Claim claim, BigDecimal pct) {
@@ -316,23 +316,27 @@ public class RollupService {
     }
 
     /**
-     * The due the claim would have today as an OPEN claim bound by no statement: the greater of the
-     * floor in force on its date and its live figure (today's rates and grades) plus its late charge
+     * The due the claim would have today as an OPEN claim bound by no statement: its live figure (today's
+     * rates and grades) held to the floor in force on its date, plus the late charge on that
      * as of the sheet's today; null (n/a) when its live figure is.
      */
     public BigDecimal openDue(String sheetId, Person person, Claim claim) {
         BigDecimal live = liveDue(sheetId, person, claim);
         Sheet sheet = sheet(sheetId);
-        return live == null ? null
-                : floored(sheet, claim, live.add(lateChargeIfOutstanding(sheet, person, claim, live, rounding(sheet, claim))));
+        if (live == null) {
+            return null;
+        }
+        BigDecimal held = floored(sheet, claim, live);
+        return held.add(lateChargeIfOutstanding(sheet, person, claim, held, rounding(sheet, claim))).setScale(2);
     }
 
-    /** A live figure with its late charge on top, then held to the floor (see {@link #floored}). */
+    /** A live figure held to the floor (see {@link #floored}), then its late charge worked out on that floored figure on top. */
     private BigDecimal charged(Sheet sheet, Person person, Claim claim, BigDecimal figure) {
-        return floored(sheet, claim, figure.add(lateCharge(sheet, person, claim, figure, rounding(sheet, claim))));
+        BigDecimal held = floored(sheet, claim, figure);
+        return held.add(lateCharge(sheet, person, claim, held, rounding(sheet, claim))).setScale(2);
     }
 
-    /** At least the floor in force on the claim's date, applied last; a correction has no floor. */
+    /** At least the floor in force on the claim's date, applied before the late charge; a correction has no floor. */
     private BigDecimal floored(Sheet sheet, Claim claim, BigDecimal due) {
         return (claim.isCorrection() ? due : due.max(dated.floor(sheet.getId(), claim.getDate()))).setScale(2);
     }
