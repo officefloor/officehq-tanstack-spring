@@ -74,6 +74,9 @@ export type Settings = { clerkLimit: string | null; floor: string;
   /** Each grade's own proof threshold (two decimals) in force on the sheet's today, by grade; a grade
    *  not here uses the sheet's proof threshold. */
   gradeProofThreshold?: Record<string, string>;
+  /** Each grade's own clerk limit (two decimals) in force on the sheet's today, by grade; a grade
+   *  not here uses the sheet's clerk limit. */
+  gradeClerkLimit?: Record<string, string>;
   /** The permission matrix: for each action, the roles (comma separated) that may take it; '' when
    *  blank (the standing rule). */
   permissions: Record<string, string> };
@@ -85,10 +88,12 @@ export type SettingsFields = { cap?: string; proofThreshold?: string; noteThresh
   gradeGrace?: Record<string, string>;
   /** Proof thresholds to save, by grade (blank: none, the sheet's is used). */
   gradeProofThreshold?: Record<string, string>;
+  /** Clerk limits to save, by grade (blank: none, the sheet's is used). */
+  gradeClerkLimit?: Record<string, string>;
   /** Permission matrix entries to save, by action (blank: the standing rule). */
   permissions?: Record<string, string>;
   /** The from-date of each dated setting saved, by key (floor, late-pct, terms, terms-<grade>, grace-<grade>,
-   *  clerk-limit, cap, proof-threshold, proof-threshold-<grade>, note-threshold, rounding, review-threshold); a key not here is saved from the sheet's today. */
+   *  clerk-limit, clerk-limit-<grade>, cap, proof-threshold, proof-threshold-<grade>, note-threshold, rounding, review-threshold); a key not here is saved from the sheet's today. */
   from?: Record<string, string> };
 
 /** The actions the permission matrix governs, and the roles that take each by the standing rule. */

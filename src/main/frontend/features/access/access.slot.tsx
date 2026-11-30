@@ -206,6 +206,16 @@ function Settings({ sheet }: { sheet: string }) {
       else copy[grade] = next;
       return copy;
     });
+  // each grade's own clerk limit as typed (a grade not here: not typed into since the last save)
+  const [gradeLimit, setGradeLimit] = useState<Record<string, string>>({});
+  const setLimitFor = (grade: string) => (f: string | ((v: string | null) => string | null)) =>
+    setGradeLimit((all) => {
+      const next = typeof f === 'function' ? f(all[grade] ?? null) : f;
+      const copy = { ...all };
+      if (next === null) delete copy[grade];
+      else copy[grade] = next;
+      return copy;
+    });
   // each permission matrix entry as typed, by action (not here: not typed into since the last save)
   const [perms, setPerms] = useState<Record<string, string>>({});
   const setPerm = (action: string) => (f: string | ((v: string | null) => string | null)) =>
@@ -421,6 +431,7 @@ function Settings({ sheet }: { sheet: string }) {
           }
           const datedKeys = [
             ...(fields.clerkLimit !== undefined ? ['clerk-limit'] : []),
+            ...Object.keys(gradeLimit).map((grade) => `clerk-limit-${grade}`),
             ...(fields.floor !== undefined ? ['floor'] : []),
             ...(fields.cap !== undefined ? ['cap'] : []),
             ...(fields.proofThreshold !== undefined ? ['proof-threshold'] : []),
@@ -456,6 +467,14 @@ function Settings({ sheet }: { sheet: string }) {
               return;
             }
             fields.gradeGrace = { ...fields.gradeGrace, [grade]: value };
+          }
+          for (const [grade, typedLimit] of Object.entries(gradeLimit)) {
+            const value = typedLimit.trim();
+            if (!LIMIT.test(value)) {
+              setInvalid(`A clerk limit for grade ${grade} is a number of 0.00 or more, with up to two decimals, or blank for the sheet's.`);
+              return;
+            }
+            fields.gradeClerkLimit = { ...fields.gradeClerkLimit, [grade]: value };
           }
           for (const [grade, typedProof] of Object.entries(gradeProof)) {
             const value = typedProof.trim();
@@ -513,6 +532,9 @@ function Settings({ sheet }: { sheet: string }) {
               for (const grade of Object.keys(fields.gradeGrace ?? {})) {
                 setGrace(grade)(saved(fields.gradeGrace![grade]));
               }
+              for (const grade of Object.keys(fields.gradeClerkLimit ?? {})) {
+                setLimitFor(grade)(saved(fields.gradeClerkLimit![grade]));
+              }
               for (const grade of Object.keys(fields.gradeProofThreshold ?? {})) {
                 setProof(grade)(saved(fields.gradeProofThreshold![grade]));
               }
@@ -536,6 +558,25 @@ function Settings({ sheet }: { sheet: string }) {
         </label>{' '}
         {fromField('clerk-limit')}{' '}
         In force <span data-testid="setting-clerk-limit-current"><Fig>{settings.data?.clerkLimit ?? ''}</Fig></span>{' '}
+        {GRADES.map((grade) => (
+          <span key={`clerk-limit-${grade}`}>
+            <label>
+              Clerk limit for grade {grade}{' '}
+              <input
+                data-testid={`setting-clerk-limit-${grade}`}
+                placeholder="0.00 (blank: sheet's)"
+                size={10}
+                value={gradeLimit[grade] ?? settings.data?.gradeClerkLimit?.[grade] ?? ''}
+                onInput={typed(setLimitFor(grade))}
+                onChange={typed(setLimitFor(grade))}
+                // entered once focused: filling it with the value it already shows (even blank) still sets it
+                onFocus={entered(setLimitFor(grade))}
+              />
+            </label>{' '}
+            {fromField(`clerk-limit-${grade}`)}{' '}
+            In force <span data-testid={`setting-clerk-limit-${grade}-current`}><Fig>{settings.data?.gradeClerkLimit?.[grade] ?? ''}</Fig></span>{' '}
+          </span>
+        ))}
         <label>
           Floor{' '}
           <input

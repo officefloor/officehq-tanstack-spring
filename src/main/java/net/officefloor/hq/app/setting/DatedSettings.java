@@ -117,6 +117,22 @@ public class DatedSettings {
         return decimal(sheetId, CLERK_LIMIT, date).orElse(null);
     }
 
+    /** The key of a grade's own clerk limit. */
+    public static String gradeClerkLimit(String grade) {
+        return CLERK_LIMIT + "-" + grade;
+    }
+
+    /** A grade's own clerk limit on the date; null when it has none then (blank, or before any). */
+    public BigDecimal gradeClerkLimit(String sheetId, String grade, LocalDate date) {
+        return grade == null ? null : decimal(sheetId, gradeClerkLimit(grade), date).orElse(null);
+    }
+
+    /** The clerk limit in force on the date for a grade: its own when set then, else the sheet's. */
+    public BigDecimal clerkLimitFor(String sheetId, String grade, LocalDate date) {
+        BigDecimal own = gradeClerkLimit(sheetId, grade, date);
+        return own != null ? own : clerkLimit(sheetId, date);
+    }
+
     /** The cap on the date; null for none. */
     public BigDecimal cap(String sheetId, LocalDate date) {
         return decimal(sheetId, CAP, date).orElse(null);

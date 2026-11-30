@@ -137,6 +137,33 @@ public class AccessService {
         return limit;
     }
 
+    /** Each grade's own clerk limit in force on the sheet's today, by grade; a grade not here has none. */
+    @Transactional(readOnly = true)
+    public Map<String, BigDecimal> gradeClerkLimit(String sheetId) {
+        LocalDate today = sheet(sheetId).getToday();
+        Map<String, BigDecimal> byGrade = new LinkedHashMap<>();
+        for (String grade : GRADES) {
+            BigDecimal limit = dated.gradeClerkLimit(sheetId, grade, today);
+            if (limit != null) {
+                byGrade.put(grade, limit);
+            }
+        }
+        return byGrade;
+    }
+
+    /** Record a grade's own clerk limit (null: blank, none) from a date (null: the sheet's today). A
+     *  claim whose person's grade has a limit in force on the sheet's today uses it in place of the
+     *  sheet's. */
+    @Transactional
+    public void setGradeClerkLimit(String sheetId, String by, String grade, BigDecimal limit, LocalDate from) {
+        viewers.requireEditor(sheetId, by);
+        Sheet sheet = sheet(sheetId);
+        dated.record(sheetId, DatedSettings.gradeClerkLimit(grade), from == null ? sheet.getToday() : from,
+                limit == null ? null : limit.setScale(2).toPlainString());
+        audit.change("SETTING_CHANGED", sheetId, by, withFrom(from, "key=clerk-limit-" + grade,
+                "value=" + (limit == null ? "" : limit.setScale(2).toPlainString())));
+    }
+
     /** The fields of a SETTING_CHANGED line, with from=<date> at the end when a from-date was given. */
     private static String[] withFrom(LocalDate from, String... fields) {
         if (from == null) {
@@ -166,7 +193,7 @@ public class AccessService {
             BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
             BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter,
             boolean setReviewSla, Integer reviewSla, boolean setProofKinds, String proofKinds,
-            boolean setDefaultGrade, String defaultGrade) {
+            boolean setDefaultGrade, String defaultGrade, Map<String, BigDecimal> clerkLimitByGrade) {
         viewers.requireEditor(sheetId, by);
         sheet(sheetId);
         if (setParent) {
@@ -180,6 +207,8 @@ public class AccessService {
         if (setLimit) {
             setClerkLimit(sheetId, by, limit, from.get(DatedSettings.CLERK_LIMIT));
         }
+        clerkLimitByGrade.forEach((grade, gradeLimit) -> setGradeClerkLimit(sheetId, by, grade, gradeLimit,
+                from.get(DatedSettings.gradeClerkLimit(grade))));
         if (floor != null) {
             setFloor(sheetId, by, floor, from.get(DatedSettings.FLOOR));
         }
@@ -872,11 +901,13 @@ public class AccessService {
         return floor;
     }
 
-    /** Whether the user may settle a claim of this due outright: a due of n/a (null) is within any
-     *  limit, and a steward settles anything; a clerk's settle above the limit waits for approval. */
+    /** Whether the user may settle a claim of this due, whose person has `grade` (null: none), outright:
+     *  a due of n/a (null) is within any limit, and a steward settles anything; a clerk's settle above
+     *  the limit in force (the grade's own on the sheet's today when set, else the sheet's) waits for
+     *  approval. */
     @Transactional(readOnly = true)
-    public boolean maySettle(String sheetId, String user, BigDecimal due) {
-        BigDecimal limit = clerkLimit(sheetId);
+    public boolean maySettle(String sheetId, String user, String grade, BigDecimal due) {
+        BigDecimal limit = dated.clerkLimitFor(sheetId, grade, sheet(sheetId).getToday());
         if (limit == null || due == null || due.compareTo(limit) <= 0) {
             return true;
         }
