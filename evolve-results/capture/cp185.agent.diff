@@ -1,0 +1,203 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 6c2e19ab..51436c0f 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -7,7 +7,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
+ import { useDelegations, useRoles, useSettings } from '../access/access';
+ import { HttpError } from '../../api/http';
+ import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
+-import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useSplitClaim, useRedateClaim, useWaiveClaim, useHoldClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
++import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useSplitClaim, useSettlePart, useRedateClaim, useWaiveClaim, useHoldClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
+ import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
+ import { periodOf, usePeriods } from '../periods/periods';
+ import { ClaimForm } from './ClaimForm';
+@@ -94,6 +94,10 @@ function ClaimRow({
+   const [splitAmount, setSplitAmount] = useState('');
+   // a split with no amount (or not an amount) is refused on the row
+   const [badSplitAmount, setBadSplitAmount] = useState(false);
++  const settlePart = useSettlePart(sheet, c.id);
++  const [partAmount, setPartAmount] = useState('');
++  // a part-settle with no amount (or not an amount) is refused on the row
++  const [badPartAmount, setBadPartAmount] = useState(false);
+   const redate = useRedateClaim(sheet, c.id);
+   const waive = useWaiveClaim(sheet, c.id);
+   const holdClaim = useHoldClaim(sheet, c.id);
+@@ -113,6 +117,8 @@ function ClaimRow({
+     setBadNewDate(false);
+     split.reset();
+     setBadSplitAmount(false);
++    settlePart.reset();
++    setBadPartAmount(false);
+     proof.reset();
+     remind.reset();
+     comment.reset();
+@@ -189,6 +195,15 @@ function ClaimRow({
+     }
+     split.mutate(amount, { onSuccess: () => setSplitAmount('') });
+   };
++  const settleClaimPart = () => {
++    clearErrors();
++    const amount = partAmount.trim();
++    if (!AMOUNT.test(amount)) {
++      setBadPartAmount(true);
++      return;
++    }
++    settlePart.mutate(amount, { onSuccess: () => setPartAmount('') });
++  };
+   const move = () => {
+     clearErrors();
+     if (moveTo === '') {
+@@ -491,6 +506,18 @@ function ClaimRow({
+           Split
+         </button>
+         {' '}
++        {/* offered on every row: an OPEN claim's part is split off and settled at once */}
++        <input
++          data-testid="claim-settle-part-amount"
++          aria-label="Amount to settle"
++          placeholder="0.00"
++          value={partAmount}
++          onChange={(e) => { setPartAmount(e.target.value); clearErrors(); }}
++        />{' '}
++        <button type="button" data-testid="claim-settle-part" disabled={settlePart.isPending} onClick={settleClaimPart}>
++          Settle part
++        </button>
++        {' '}
+         {/* offered on every row: only a steward may re-date an OPEN or PENDING claim */}
+         <input
+           data-testid="claim-date-new"
+@@ -585,6 +612,26 @@ function ClaimRow({
+               : 'Could not split the claim.'}
+           </p>
+         )}
++        {(badPartAmount || settlePart.isError) && (
++          <p data-testid="claim-error">
++            {badPartAmount
++              ? 'Enter the amount to settle (a number with up to two decimals).'
++              : settlePart.error instanceof HttpError && settlePart.error.status === 423
++              ? "The claim's due-by is inside a closed period."
++              : settlePart.error instanceof HttpError && settlePart.error.status === 403
++              ? archived ? 'The sheet is archived; nothing on it can be changed.'
++                : 'You may not settle part of this claim: your role may not open or settle a claim, or you opened or last edited it.'
++              : settlePart.error instanceof HttpError && settlePart.error.status === 422
++              ? 'The claim needs its proofs before any of it can be settled.'
++              : settlePart.error instanceof HttpError && settlePart.error.status === 409
++              ? c.status !== 'OPEN'
++                ? `A ${c.status} claim cannot be part-settled; only an OPEN one can.`
++                : c.deferred
++                ? 'A deferred claim cannot be part-settled.'
++                : "The amount settled must be more than 0.00 and less than the claim's amount."
++              : 'Could not settle part of the claim.'}
++          </p>
++        )}
+         {proof.isError && (
+           <p data-testid="claim-error">
+             {proof.error instanceof HttpError && proof.error.status === 423
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 53181584..afebd3d1 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -345,6 +345,16 @@ export function useSplitClaim(sheet: string, id: number) {
+   });
+ }
+ 
++/** Part-settle an OPEN claim: the amount is split off and the new claim settled at once (or PENDING). */
++export function useSettlePart(sheet: string, id: number) {
++  const [user] = useCurrentUser();
++  const client = useQueryClient();
++  return useSubmitMutation({
++    mutationFn: (amount: string) => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/settle-part`, { user, amount }),
++    onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
++  });
++}
++
+ /** Move a claim to another person on the sheet (a steward only; a SETTLED or VOID claim cannot move). */
+ export function useReassignClaim(sheet: string, id: number) {
+   const [user] = useCurrentUser();
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index ce09b45b..3660a77b 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -479,4 +479,12 @@ public class ClaimController {
+             @Valid @RequestBody SplitRequest request) {
+         return view(service.split(sheetId.trim(), request.user(), id, request.amountValue()).added());
+     }
++
++    /** Part-settle an OPEN claim: the amount is split off and the new claim settled at once. */
++    @PostMapping("/claims/{id}/settle-part")
++    @ResponseStatus(HttpStatus.CREATED)
++    public ClaimView settlePart(@PathVariable String sheetId, @PathVariable Long id,
++            @Valid @RequestBody SplitRequest request) {
++        return view(service.partSettle(sheetId.trim(), request.user(), id, request.amountValue()).added());
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index e0ee5c26..8a5461c1 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -310,6 +310,13 @@ public class ClaimService {
+     @Transactional
+     public Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next, String voidReason,
+             Integer batch) {
++        return changeStatus(sheetId, user, id, next, voidReason, batch, false);
++    }
++
++    /** As {@link #changeStatus(String, String, Long, ClaimStatus, String, Integer)}; `judgedElsewhere`: a
++     *  settle whose four-eyes and proof rules were already judged on the claim it was split off. */
++    private Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next, String voidReason,
++            Integer batch, boolean judgedElsewhere) {
+         viewers.requireEditor(sheetId, user);
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+@@ -367,7 +374,7 @@ public class ClaimService {
+             throw new ClaimDeferredException(id, claim.getDeferredUntil());
+         }
+         String by = user.trim();
+-        if (next == ClaimStatus.SETTLED && claim.isOpenedOrEditedBy(by)) {
++        if (next == ClaimStatus.SETTLED && !judgedElsewhere && claim.isOpenedOrEditedBy(by)) {
+             throw new SelfSettleException(id, by);
+         }
+         if (next == ClaimStatus.OPEN && (claim.getNote() == null || claim.getNote().isBlank())
+@@ -375,7 +382,7 @@ public class ClaimService {
+             // due above the note threshold in force on its date: it needs a note to open
+             throw new NoteRequiredException(id);
+         }
+-        if (next == ClaimStatus.SETTLED) {
++        if (next == ClaimStatus.SETTLED && !judgedElsewhere) {
+             // before the clerk limit: without a proof it never goes to PENDING
+             requireProof(sheetId, person, claim, dueNow);
+         }
+@@ -682,6 +689,33 @@ public class ClaimService {
+         return new Split(claim, added);
+     }
+ 
++    /** Part-settle an OPEN claim: the amount is split off exactly as {@link #split} does, and the new
++     *  claim settled at once by the user exactly as a settle does (PENDING when the clerk limit says so).
++     *  The four-eyes and proof rules are judged on the original claim (as it was before the split); the
++     *  new claim's opener (the user) may still settle it. A refused split or settle refuses the whole
++     *  action, writing nothing. */
++    @Transactional
++    public Split partSettle(String sheetId, String user, Long id, BigDecimal amount) {
++        viewers.requireEditor(sheetId, user);
++        Claim claim = claims.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
++        String by = user.trim();
++        if (!access.may(sheetId, by, Action.settle)) {
++            throw new ActionRefusedException("Your role may not settle a claim");
++        }
++        if (claim.getStatus() == ClaimStatus.OPEN && !claim.isDeferredOn(sheets.today(sheetId))) {
++            if (claim.isOpenedOrEditedBy(by)) {
++                throw new SelfSettleException(id, by);
++            }
++            Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                    .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
++            requireProof(sheetId, person, claim, rollup.due(sheetId, person, claim));
++        }
++        Split split = split(sheetId, user, id, amount);
++        Claim settled = changeStatus(sheetId, user, split.added().getId(), ClaimStatus.SETTLED, null, null, true);
++        return new Split(split.original(), settled);
++    }
++
+     /** A steward's approval of a PENDING claim: it becomes SETTLED, its due frozen as it is now (its
+      *  bound figure, or else its live one, with its late charge). Refused for a clerk and for whoever opened the claim. */
+     @Transactional
