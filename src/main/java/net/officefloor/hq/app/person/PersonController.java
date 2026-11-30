@@ -122,6 +122,15 @@ public class PersonController {
         }
     }
 
+    /** A flag: a reason (blank is refused) and the date it is in force until (YYYY-MM-DD, inclusive). */
+    public record FlagRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String reason,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String until) {
+
+        LocalDate untilValue() {
+            return parseDate(until);
+        }
+    }
+
     /** A hold from a date (null: from the beginning of time) to a to-date (null: open-ended). */
     public record HoldView(String from, String to) {
         static HoldView of(PersonHold h) {
@@ -184,7 +193,7 @@ public class PersonController {
     public record PersonView(Long id, String name, String grade, Integer terms, String contact, List<GradeView> grades, long version, boolean retired,
             String retiredFrom, boolean held, List<HoldView> holds, List<Long> patrons, List<String> watchers,
             List<String> aliases, boolean clashing, String origin, List<RetirementView> retirements,
-            List<String> tags, List<String> snapshots) {
+            List<String> tags, List<String> snapshots, String flag) {
         static PersonView of(Person person, LocalDate today, List<Long> patrons, List<String> watchers, boolean clashing,
                 List<String> snapshots) {
             return new PersonView(person.getId(), person.getName(), person.gradeOn(today), person.termsOn(today), person.getContact(),
@@ -192,7 +201,8 @@ public class PersonController {
                     person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
                     person.isHeld(), person.getHolds().stream().map(HoldView::of).toList(), patrons, watchers,
                     person.getAliases(), clashing, person.getOriginSheet(),
-                    person.getPastRetirements().stream().map(RetirementView::of).toList(), person.getTags(), snapshots);
+                    person.getPastRetirements().stream().map(RetirementView::of).toList(), person.getTags(), snapshots,
+                    person.flagOn(today));
         }
     }
 
@@ -301,6 +311,13 @@ public class PersonController {
     public PersonView hold(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody HoldRequest request) {
         return view(sheetId, service.hold(sheetId.trim(), request.user(), id, request.fromValue(), request.toValue()));
+    }
+
+    /** Flag the person with a reason until a date: a steward only. */
+    @PostMapping("/{id}/flag")
+    public PersonView flag(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody FlagRequest request) {
+        return view(sheetId, service.flag(sheetId.trim(), request.user(), id, request.reason(), request.untilValue()));
     }
 
     @PostMapping("/{id}/patrons")

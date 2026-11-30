@@ -97,7 +97,34 @@ public class Person {
     @Column(name = "arrived_on")
     private java.time.LocalDate arrivedOn;
 
+    /** The reason a steward flagged the person; null when never flagged. */
+    @Column(name = "flag_reason", length = 200)
+    private String flagReason;
+
+    /** The last day (inclusive) the flag is in force; null when never flagged. */
+    @Column(name = "flag_until")
+    private LocalDate flagUntil;
+
     protected Person() {
+    }
+
+    /** Flag the person with a reason until a date (inclusive), replacing any earlier flag. */
+    public void flag(String reason, LocalDate until) {
+        this.flagReason = reason;
+        this.flagUntil = until;
+    }
+
+    /** The flag's reason when it is in force on the date (on or before its until-date); else null. */
+    public String flagOn(LocalDate date) {
+        if (flagReason == null || flagUntil == null || date == null || date.isAfter(flagUntil)) {
+            return null;
+        }
+        return flagReason;
+    }
+
+    /** Whether a flag is in force on the date. */
+    public boolean isFlaggedOn(LocalDate date) {
+        return flagOn(date) != null;
     }
 
     public String getOriginSheet() {

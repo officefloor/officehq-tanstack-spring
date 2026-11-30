@@ -1,6 +1,9 @@
 package net.officefloor.hq.app.person;
 
 import net.officefloor.hq.app.access.ViewerGuard;
+import net.officefloor.hq.app.access.AccessService;
+import net.officefloor.hq.app.access.ActionRefusedException;
+import net.officefloor.hq.app.access.Role;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -29,10 +32,12 @@ public class PersonService {
     private final SheetService sheetService;
 
     private final ViewerGuard viewers;
+    private final AccessService access;
     private final SheetTagRepository sheetTags;
 
     public PersonService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches, PersonSnapshotRepository snapshots, SheetRepository sheets, Audit audit, RollupService rollup,
-            SheetService sheetService, ViewerGuard viewers, SheetTagRepository sheetTags) {
+            SheetService sheetService, ViewerGuard viewers, SheetTagRepository sheetTags, AccessService access) {
+        this.access = access;
         this.sheetTags = sheetTags;
         this.viewers = viewers;
         this.people = people;
@@ -242,6 +247,33 @@ public class PersonService {
         people.flush();
         audit.change("PERSON_HELD", sheetId, user, "name=" + person.getName(), "from=" + start);
         rollup.record(sheetId, user, before);
+        return person;
+    }
+
+    /**
+     * A steward flags the person with a reason until a date (inclusive): while the sheet's today is on or
+     * before it, only a steward may open a claim of theirs. Refused for anyone but a steward and for a
+     * blank reason.
+     */
+    @Transactional
+    public Person flag(String sheetId, String user, Long id, String reason, LocalDate until) {
+        viewers.requireEditor(sheetId, user);
+        String by = user.trim();
+        if (access.roleOf(sheetId, by) != Role.steward) {
+            throw new ActionRefusedException("Only a steward may flag a person");
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new InvalidFlagException("A flag needs a reason.");
+        }
+        if (until == null) {
+            throw new InvalidFlagException("A flag needs an until date.");
+        }
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+        String why = reason.trim();
+        person.flag(why, until);
+        people.flush();
+        audit.change("PERSON_FLAGGED", sheetId, by, "name=" + person.getName(), "reason=" + why, "until=" + until);
         return person;
     }
 

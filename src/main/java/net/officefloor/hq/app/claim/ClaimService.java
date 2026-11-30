@@ -335,6 +335,11 @@ public class ClaimService {
         if (!allowed) {
             throw new ClaimStatusConflictException(id, claim.getStatus(), next);
         }
+        if (next == ClaimStatus.OPEN && person.isFlaggedOn(sheets.today(sheetId))
+                && access.roleOf(sheetId, user.trim()) != Role.steward) {
+            // a person flagged on the sheet's today: only a steward may open their claims
+            throw new FlaggedPersonException(person.getName(), person.flagOn(sheets.today(sheetId)));
+        }
         if (next == ClaimStatus.OPEN) {
             // its period may cap how many OPEN or PENDING claims its person has in it
             periods.requireUnderCap(sheetId, claim);

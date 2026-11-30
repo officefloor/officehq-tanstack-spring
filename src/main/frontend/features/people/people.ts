@@ -40,7 +40,9 @@ export type Person = { id: number; name: string;
    *  sheet's tree (its ancestors, its descendants and theirs). */
   clashing: boolean;
   /** The sheet the person was transferred from; null when they were not transferred in. */
-  origin: string | null };
+  origin: string | null;
+  /** The reason of the steward's flag in force on the sheet's today; null when none is. */
+  flag: string | null };
 export type PersonFields = { name: string; grade: string;
   /** The date an editor's grade is recorded from (YYYY-MM-DD); blank takes the sheet's today. */
   gradeFrom?: string;
@@ -161,6 +163,17 @@ export function useHoldPerson(sheet: string, personId: number) {
   return useSubmitMutation({
     mutationFn: (f: { from: string; to: string }) =>
       postJson<Person>(`${peoplePath(sheet)}/${personId}/hold`, { user, ...f }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['people', sheet] }),
+  });
+}
+
+/** Flag the person (a steward only) with a reason until a date (YYYY-MM-DD, inclusive). */
+export function useFlagPerson(sheet: string, personId: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (f: { reason: string; until: string }) =>
+      postJson<Person>(`${peoplePath(sheet)}/${personId}/flag`, { user, ...f }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['people', sheet] }),
   });
 }
