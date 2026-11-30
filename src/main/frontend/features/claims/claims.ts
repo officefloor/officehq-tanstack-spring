@@ -21,11 +21,22 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** Whether the person's last statement bound this claim: it shows and totals the figure it had then. */
   stated: boolean;
   /** The figure the last statement bound (two decimals); null when not stated or when it was n/a. */
-  statedDue: string | null };
-export type ClaimFields = { amount: string; date: string; note: string };
+  statedDue: string | null;
+  /** The number of the SETTLED claim of the same person this correction corrects; null when not a correction. */
+  corrects: number | null };
+export type ClaimFields = { amount: string; date: string; note: string; corrects?: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */
 export const AMOUNT = /^\d+(\.\d{1,2})?$/;
+/** A claim form's amount: as `AMOUNT`, or negative for a correction. */
+export const SIGNED_AMOUNT = /^-?\d+(\.\d{1,2})?$/;
+/** A corrected claim's number as entered: digits, or blank when not a correction. */
+export const CLAIM_NUMBER = /^(\d+)?$/;
+
+/** Whether a claim is a correction: its amount is negative. */
+export function isCorrection(c: Claim): boolean {
+  return c.amount.trim().startsWith('-');
+}
 /** A date as entered: YYYY-MM-DD, or blank for the sheet's today. */
 export const DATE = /^(\d{4}-\d{2}-\d{2})?$/;
 
@@ -74,16 +85,9 @@ export function live(claims: Claim[], people: { id: number; held: boolean }[] | 
   return claims.filter((c) => !(c.status === 'OPEN' && held.has(c.personId)));
 }
 
-/** An amount of two decimals ("13.50") as whole cents, so sums are exact. */
-function cents(amount: string): number {
-  const [whole, frac = ''] = amount.split('.');
-  return Number(whole) * 100 + Number((frac + '00').slice(0, 2));
-}
-
-/** The sum of the counting (OPEN and SETTLED) claims' amounts, with two decimals. */
+/** The sum of the counting (OPEN and SETTLED) claims' amounts (a correction's is negative), with two decimals. */
 export function claimed(claims: Claim[]): string {
-  const total = claims.filter(counts).reduce((sum, c) => sum + cents(c.amount), 0);
-  return `${Math.floor(total / 100)}.${String(total % 100).padStart(2, '0')}`;
+  return fromHundredths(claims.filter(counts).reduce((sum, c) => sum + hundredths(c.amount), 0n));
 }
 
 /** What a late charge needs: the sheet's terms, its today and its late percent (each undefined or
@@ -92,9 +96,9 @@ export type Late = { terms: string | undefined; today: string; pct: string | und
 
 /** The late charge (in hundredths) on a claim's figure (in hundredths): the late percent of it for
  *  every full 30 days the claim is overdue on the sheet's today, rounded like a due. Never bound by a
- *  statement: it follows the sheet's today. 0 when the claim is not overdue. */
+ *  statement: it follows the sheet's today. 0 when the claim is not overdue or is a correction. */
 export function lateCharge(c: Claim, figure: bigint, late: Late): bigint {
-  if (late.pct === undefined || !overdue(c, late.terms, late.today)) return 0n;
+  if (late.pct === undefined || isCorrection(c) || !overdue(c, late.terms, late.today)) return 0n;
   const days = Math.round((Date.parse(late.today) - Date.parse(dueBy(c, late.terms))) / 86_400_000);
   const periods = BigInt(Math.floor(days / 30));
   return periods === 0n ? 0n : dueOf(figure * periods, late.pct);

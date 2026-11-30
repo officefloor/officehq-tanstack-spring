@@ -144,13 +144,17 @@ public class RollupService {
     }
 
     /** The claim's live figure: its amount at the rate, in force on its date, of the person's grade in
-     *  force on that date, but at least the sheet's floor; null (n/a) when no rate is in force then. */
+     *  force on that date, but at least the sheet's floor (a correction has no floor); null (n/a) when
+     *  no rate is in force then. */
     public BigDecimal liveDue(String sheetId, Person person, Claim claim) {
         BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor)
                 .orElseThrow(() -> new SheetNotFoundException(sheetId));
         return rates.findInForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
-                .map(rate -> claim.getAmount().multiply(rate.getPct()).movePointLeft(2)
-                        .setScale(2, RoundingMode.HALF_EVEN).max(floor).setScale(2))
+                .map(rate -> {
+                    BigDecimal due = claim.getAmount().multiply(rate.getPct()).movePointLeft(2)
+                            .setScale(2, RoundingMode.HALF_EVEN);
+                    return (claim.isCorrection() ? due : due.max(floor)).setScale(2);
+                })
                 .orElse(null);
     }
 
@@ -170,11 +174,12 @@ public class RollupService {
      * The late charge on a claim's figure (bound or live): the sheet's late percent of it for every
      * full 30 days the claim is overdue on the sheet's today, rounded half to even to two decimals.
      * Never bound by a statement; 0.00 when the claim is not overdue (only an OPEN claim past its
-     * due-by is) or its figure is n/a.
+     * due-by is), is a correction, or its figure is n/a.
      */
     public static BigDecimal lateCharge(Sheet sheet, Claim claim, BigDecimal figure) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
-        if (figure == null || claim.getStatus() != ClaimStatus.OPEN || sheet.getLatePct().signum() == 0) {
+        if (figure == null || claim.getStatus() != ClaimStatus.OPEN || claim.isCorrection()
+                || sheet.getLatePct().signum() == 0) {
             return zero;
         }
         LocalDate dueBy = claim.getDate().plusDays(sheet.getTerms());

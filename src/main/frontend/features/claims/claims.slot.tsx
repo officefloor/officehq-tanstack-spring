@@ -67,6 +67,9 @@ function ClaimRow({
         Overdue <span data-testid="claim-overdue">{terms === undefined || today === '' ? '' : overdue(c, terms, today) ? 'yes' : 'no'}</span>
       </td>
       <td data-testid="claim-number">{c.number ?? ''}</td>
+      <td>
+        Corrects <span data-testid="claim-corrects">{c.corrects ?? ''}</span>
+      </td>
       <td data-testid="claim-status">{c.status}</td>
       <td>
         Opened by <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>

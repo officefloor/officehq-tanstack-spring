@@ -48,20 +48,26 @@ export function rateOf(rates: Rate[] | undefined, grade: string | undefined, dat
   return best?.pct;
 }
 
-/** A decimal of two places ("13.50") as an exact whole number of hundredths. */
+/** A decimal of two places ("13.50", "-0.30") as an exact whole number of hundredths. */
 export function hundredths(value: string): bigint {
-  const [whole, frac = ''] = value.split('.');
-  return BigInt(whole) * 100n + BigInt((frac + '00').slice(0, 2));
+  const negative = value.trim().startsWith('-');
+  const [whole, frac = ''] = value.trim().replace(/^[-+]/, '').split('.');
+  const n = BigInt(whole || '0') * 100n + BigInt((frac + '00').slice(0, 2));
+  return negative ? -n : n;
 }
 
-/** Hundredths as a decimal of two places. */
+/** Hundredths as a decimal of two places ("-0.30" for -30). */
 export function fromHundredths(n: bigint): string {
-  return `${n / 100n}.${String(n % 100n).padStart(2, '0')}`;
+  const sign = n < 0n ? '-' : '';
+  const a = n < 0n ? -n : n;
+  return `${sign}${a / 100n}.${String(a % 100n).padStart(2, '0')}`;
 }
 
 /** An amount (in hundredths) times a percent rate, divided by 100, rounded half to even to two
- *  decimals; in hundredths. Both are 0 or more. */
+ *  decimals; in hundredths. The rate is 0 or more; a negative amount (a correction) rounds the same
+ *  way as its positive counterpart, then takes its sign. */
 export function dueOf(amount: bigint, pct: string): bigint {
+  if (amount < 0n) return -dueOf(-amount, pct);
   const exact = amount * hundredths(pct);
   const q = exact / 10000n;
   const r = exact % 10000n;
@@ -69,9 +75,10 @@ export function dueOf(amount: bigint, pct: string): bigint {
 }
 
 /** The live due on an amount (in hundredths) at a rate, but at least the sheet's floor (two
- *  decimals; none while not known); in hundredths. */
+ *  decimals; none while not known); in hundredths. A negative amount (a correction) has no floor. */
 export function flooredDueOf(amount: bigint, pct: string, floor: string | undefined): bigint {
   const d = dueOf(amount, pct);
+  if (amount < 0n) return d;
   const f = floor === undefined ? 0n : hundredths(floor);
   return d < f ? f : d;
 }

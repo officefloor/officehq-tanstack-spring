@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { HttpError } from '../../api/http';
-import { AMOUNT, type Claim, DATE, useSaveClaim } from './claims';
+import { CLAIM_NUMBER, type Claim, DATE, SIGNED_AMOUNT, useSaveClaim } from './claims';
 
 /** A person's claim form: adds a claim, or, when `editing` is given, saves that claim's editor. */
 export function ClaimForm({
@@ -18,6 +18,7 @@ export function ClaimForm({
   const [amount, setAmount] = useState(editing?.amount ?? '');
   const [date, setDate] = useState(editing?.date ?? '');
   const [note, setNote] = useState(editing?.note ?? '');
+  const [corrects, setCorrects] = useState(editing?.corrects == null ? '' : String(editing.corrects));
   const [invalid, setInvalid] = useState(false);
   const changed = () => {
     setInvalid(false);
@@ -29,8 +30,8 @@ export function ClaimForm({
       onSubmit={(e) => {
         e.preventDefault();
         changed();
-        const f = { amount: amount.trim(), date: date.trim(), note };
-        if (!AMOUNT.test(f.amount) || !DATE.test(f.date)) {
+        const f = { amount: amount.trim(), date: date.trim(), note, corrects: corrects.trim() };
+        if (!SIGNED_AMOUNT.test(f.amount) || !DATE.test(f.date) || !CLAIM_NUMBER.test(f.corrects)) {
           setInvalid(true);
           return;
         }
@@ -44,6 +45,7 @@ export function ClaimForm({
                 setAmount('');
                 setDate('');
                 setNote('');
+                setCorrects('');
               }
             },
           },
@@ -79,13 +81,25 @@ export function ClaimForm({
           changed();
         }}
       />{' '}
+      <input
+        data-testid="claim-form-corrects"
+        placeholder="Corrects no."
+        size={6}
+        value={corrects}
+        onChange={(e) => {
+          setCorrects(e.target.value);
+          changed();
+        }}
+      />{' '}
       <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
         {editing ? 'Save claim' : 'Add claim'}
       </button>
       {(invalid || save.isError) && (
         <p data-testid="claim-form-error">
           {invalid
-            ? 'An amount of 0.00 or more, with up to two decimals, is required; a date is YYYY-MM-DD.'
+            ? 'An amount with up to two decimals is required; a date is YYYY-MM-DD; a corrected claim is given by its number.'
+              : save.error instanceof HttpError && save.error.status === 400
+                ? 'A negative amount is a correction: it must name, by number, a SETTLED claim of the same person (and only a correction names one).'
             : save.error instanceof HttpError && save.error.status === 423
               ? 'A claim dated inside a closed period cannot be added or changed.'
               : save.error instanceof HttpError && save.error.status === 422

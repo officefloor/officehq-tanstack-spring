@@ -44,17 +44,27 @@ public class ClaimService {
         return claims.findBySheetIdOrderByIdDesc(sheetId);
     }
 
-    /** Add a claim for the person; a missing date takes the sheet's today. */
+    /** Add an ordinary claim (not a correction) for the person; a missing date takes the sheet's today. */
     @Transactional
     public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date,
             String note) {
+        return add(sheetId, user, personId, amount, date, note, null);
+    }
+
+    /** Add a claim for the person; a missing date takes the sheet's today. A negative amount is a
+     *  correction and must name, by number, a SETTLED claim of the same person. */
+    @Transactional
+    public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date,
+            String note, Long corrects) {
         LocalDate today = sheets.today(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
         periods.requireOpen(sheetId, date == null ? today : date);
         person.requireClaimable(date == null ? today : date);
+        requireValidCorrection(sheetId, personId, amount, corrects);
         RollupService.Snapshot before = rollup.capture(sheetId);
-        Claim claim = claims.saveAndFlush(new Claim(sheetId, personId, amount, date == null ? today : date, note));
+        Claim claim = claims.saveAndFlush(
+                new Claim(sheetId, personId, amount, date == null ? today : date, note, corrects));
         auditClaim("CLAIM_ADDED", user, person, claim);
         rollup.record(sheetId, user, before);
         return claim;
@@ -63,7 +73,7 @@ public class ClaimService {
     /** Save a DRAFT claim's editor; a missing date takes the sheet's today. Refused for any other status. */
     @Transactional
     public Claim update(String sheetId, String user, Long id, BigDecimal amount, LocalDate date,
-            String note) {
+            String note, Long corrects) {
         LocalDate today = sheets.today(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
@@ -76,8 +86,9 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         person.requireClaimable(date == null ? today : date);
+        requireValidCorrection(sheetId, claim.getPersonId(), amount, corrects);
         RollupService.Snapshot before = rollup.capture(sheetId);
-        claim.update(amount, date == null ? today : date, note);
+        claim.update(amount, date == null ? today : date, note, corrects);
         claims.flush();
         auditClaim("CLAIM_EDITED", user, person, claim);
         rollup.record(sheetId, user, before);
@@ -129,6 +140,28 @@ public class ClaimService {
         }
         rollup.record(sheetId, user, before);
         return claim;
+    }
+
+    /**
+     * A negative amount (a correction) must name, by number, a SETTLED claim of the same person; a
+     * corrected number is only given with a negative amount. Refused otherwise.
+     */
+    private void requireValidCorrection(String sheetId, Long personId, BigDecimal amount, Long corrects) {
+        if (amount.signum() >= 0) {
+            if (corrects != null) {
+                throw new InvalidCorrectionException("Only a negative amount (a correction) corrects a claim");
+            }
+            return;
+        }
+        if (corrects == null) {
+            throw new InvalidCorrectionException("A negative amount must name the settled claim it corrects");
+        }
+        boolean settled = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId).stream()
+                .anyMatch(c -> corrects.equals(c.getNumber()) && c.getStatus() == ClaimStatus.SETTLED);
+        if (!settled) {
+            throw new InvalidCorrectionException(
+                    "Claim number " + corrects + " is not a settled claim of the same person");
+        }
     }
 
     private void auditClaim(String event, String user, Person person, Claim claim) {

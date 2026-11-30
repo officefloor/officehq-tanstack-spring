@@ -25,14 +25,21 @@ import org.springframework.web.server.ResponseStatusException;
 public class ClaimController {
 
     /**
-     * A claim as entered on the form: an amount (a number 0.00 or more, with up to two decimals),
-     * a date (YYYY-MM-DD; blank takes the sheet's today) and a note (may be empty).
+     * A claim as entered on the form: an amount (a number with up to two decimals; negative for a
+     * correction), a date (YYYY-MM-DD; blank takes the sheet's today), a note (may be empty) and the
+     * number of the settled claim a correction corrects (blank when not a correction).
      */
     public record ClaimRequest(
             @NotBlank @Size(max = 200) String user,
-            @NotNull @Pattern(regexp = "\\s*\\d{1,15}(\\.\\d{1,2})?\\s*") String amount,
+            @NotNull @Pattern(regexp = "\\s*-?\\d{1,15}(\\.\\d{1,2})?\\s*") String amount,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String date,
-            @Size(max = 1000) String note) {
+            @Size(max = 1000) String note,
+            @Pattern(regexp = "\\s*(\\d{1,15})?\\s*") String corrects) {
+
+        /** The corrected claim's number, or null when blank. */
+        Long correctsValue() {
+            return corrects == null || corrects.isBlank() ? null : Long.valueOf(corrects.trim());
+        }
 
         BigDecimal amountValue() {
             return new BigDecimal(amount.trim()).setScale(2);
@@ -61,16 +68,18 @@ public class ClaimController {
 
     /** A claim, its amount with two decimals, its date as YYYY-MM-DD, its status, its number (null when none)
      *  its due fixed when settled (null when not fixed: the due is live), who opened it (null while a draft),
-     *  whether the person's last statement bound it and the figure bound then (null when not bound or n/a). */
+     *  whether the person's last statement bound it and the figure bound then (null when not bound or n/a),
+     *  and the number of the settled claim it corrects (null when not a correction). */
     public record ClaimView(Long id, Long personId, String amount, String date, String note, String status,
-            Long number, String settledDue, String openedBy, boolean stated, String statedDue) {
+            Long number, String settledDue, String openedBy, boolean stated, String statedDue, Long corrects) {
         public static ClaimView of(Claim claim) {
             return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
                     claim.getDate().toString(), claim.getNote(), claim.getStatus().name(),
                     claim.getNumber(),
                     claim.getSettledDue() == null ? null : claim.getSettledDue().setScale(2).toPlainString(),
                     claim.getOpenedBy(), claim.isStated(),
-                    claim.getStatedDue() == null ? null : claim.getStatedDue().setScale(2).toPlainString());
+                    claim.getStatedDue() == null ? null : claim.getStatedDue().setScale(2).toPlainString(),
+                    claim.getCorrects());
         }
     }
 
@@ -91,14 +100,14 @@ public class ClaimController {
     public ClaimView add(@PathVariable String sheetId, @PathVariable Long personId,
             @Valid @RequestBody ClaimRequest request) {
         return ClaimView.of(service.add(sheetId.trim(), request.user(), personId, request.amountValue(),
-                request.dateValue(), request.noteValue()));
+                request.dateValue(), request.noteValue(), request.correctsValue()));
     }
 
     @PutMapping("/claims/{id}")
     public ClaimView update(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody ClaimRequest request) {
         return ClaimView.of(service.update(sheetId.trim(), request.user(), id, request.amountValue(),
-                request.dateValue(), request.noteValue()));
+                request.dateValue(), request.noteValue(), request.correctsValue()));
     }
 
     /** Open a DRAFT claim. */
