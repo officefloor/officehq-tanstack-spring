@@ -21,16 +21,17 @@ public class PoolController {
     public record PoolRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String name) {
     }
 
-    /** A person to add to the named pool with a share percent, by the signed-in user. */
+    /** A member to add to the named pool with a share percent, by the signed-in user: a person
+     *  (personId) or another pool (memberPool, its name). */
     public record MemberRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String pool,
-            Long personId, @Size(max = 40) String share) {
+            Long personId, @Size(max = 200) String memberPool, @Size(max = 40) String share) {
     }
 
-    /** A member: the person, their name, their share with two decimals, whether they are retired, and
+    /** A member: the person (null for a pool that is a member, named in memberPool), their name, their share with two decimals, whether they are retired, and
      *  their cut of the pot with two decimals ('' when the pool is unbalanced or there is no pot). */
-    public record MemberView(Long personId, String name, String share, boolean retired, String cut) {
+    public record MemberView(Long personId, String memberPool, String name, String share, boolean retired, String cut) {
         static MemberView of(PoolService.Member m) {
-            return new MemberView(m.personId(), m.name(), m.share().setScale(2).toPlainString(), m.retired(),
+            return new MemberView(m.personId(), m.memberPool(), m.name(), m.share().setScale(2).toPlainString(), m.retired(),
                     m.cut() == null ? "" : m.cut().setScale(2).toPlainString());
         }
     }
@@ -67,6 +68,7 @@ public class PoolController {
     @PostMapping("/members")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void addMember(@PathVariable String sheetId, @Valid @RequestBody MemberRequest request) {
-        service.addMember(sheetId.trim(), request.user().trim(), request.pool(), request.personId(), request.share());
+        service.addMember(sheetId.trim(), request.user().trim(), request.pool(), request.personId(),
+                request.memberPool(), request.share());
     }
 }

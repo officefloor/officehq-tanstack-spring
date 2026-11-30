@@ -3,10 +3,11 @@ import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, postJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 
-/** A pool member: the person, their name, their share percent with two decimals, and whether they are
+/** A pool member: the person (null for another pool that is a member, named in memberPool), their name, their share percent with two decimals, and whether they are
  *  retired (a retired member's share counts 0.00 toward the pool's total). */
-export type PoolMember = { personId: number; name: string; share: string; retired: boolean;
-  /** Their cut of the sheet's pot (two decimals); '' when the pool is unbalanced or there is no pot. */
+export type PoolMember = { personId: number | null; memberPool: string | null; name: string; share: string; retired: boolean;
+  /** Their cut of the pool's pot (two decimals): the sheet's pot for a pool that is a member of none,
+   *  else its cut in the pool above; '' when the pool is unbalanced or has no pot. */
   cut: string };
 
 /** A pool: its name, its members in the order they joined, the total of its counted shares (two
@@ -42,12 +43,13 @@ export function useAddPool(sheet: string) {
   });
 }
 
-/** Add a person to the pool with a share; a person already in it, or a bad share, is refused. */
+/** Add a member to the pool with a share: a person (personId) or another pool (memberPool). A person
+ *  already in it, a bad share, or a pool that cannot nest there is refused. */
 export function useAddPoolMember(sheet: string, pool: string) {
   const [user] = useCurrentUser();
   const client = useQueryClient();
   return useSubmitMutation({
-    mutationFn: (m: { personId: number; share: string }) =>
+    mutationFn: (m: { personId?: number; memberPool?: string; share: string }) =>
       postJson<void>(`${poolsPath(sheet)}/members`, { user, pool, ...m }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['pools', sheet] }),
   });

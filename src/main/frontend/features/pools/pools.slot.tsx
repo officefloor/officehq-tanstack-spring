@@ -4,10 +4,11 @@ import { usePeople } from '../people/people';
 import { type Pool, useAddPool, useAddPoolMember, usePools, validShare } from './pools';
 
 /** One pool: its total share, whether it is balanced, its members and the entry to add one. */
-function PoolRow({ sheet, pool }: { sheet: string; pool: Pool }) {
+function PoolRow({ sheet, pool, pools }: { sheet: string; pool: Pool; pools: Pool[] }) {
   const people = usePeople(sheet);
   const add = useAddPoolMember(sheet, pool.name);
-  const [personId, setPersonId] = useState('');
+  /** The chosen member: 'person:<id>' or 'pool:<name>'. */
+  const [member, setMember] = useState('');
   const [share, setShare] = useState('');
   const [invalid, setInvalid] = useState(false);
   const changed = () => {
@@ -21,8 +22,11 @@ function PoolRow({ sheet, pool }: { sheet: string; pool: Pool }) {
       <span data-testid="pool-balanced">{pool.balanced ? 'yes' : 'no'}</span>
       <ul data-testid="pool-members">
         {pool.members.map((m) => (
-          <li key={m.personId} data-testid={`pool-member-${pool.name}-${m.personId}`}>
-            <span data-testid="pool-member-name">{m.name}</span>{' '}
+          <li
+            key={m.memberPool !== null ? `pool:${m.memberPool}` : m.personId}
+            data-testid={`pool-member-${pool.name}-${m.memberPool !== null ? `pool-${m.memberPool}` : m.personId}`}
+          >
+            <span data-testid="pool-member-name">{m.memberPool !== null ? `pool:${m.name}` : m.name}</span>{' '}
             <span data-testid="pool-share">{m.share}</span>%{m.retired ? ' (retired: counts 0.00)' : ''}, cut{' '}
             <span data-testid="pool-cut">{m.cut}</span>
           </li>
@@ -33,15 +37,18 @@ function PoolRow({ sheet, pool }: { sheet: string; pool: Pool }) {
           e.preventDefault();
           changed();
           const s = share.trim();
-          if (personId === '' || !validShare(s)) {
+          if (member === '' || !validShare(s)) {
             setInvalid(true);
             return;
           }
+          const chosen = member.startsWith('pool:')
+            ? { memberPool: member.slice('pool:'.length) }
+            : { personId: Number(member.slice('person:'.length)) };
           add.mutate(
-            { personId: Number(personId), share: s },
+            { ...chosen, share: s },
             {
               onSuccess: () => {
-                setPersonId('');
+                setMember('');
                 setShare('');
               },
             },
@@ -50,16 +57,21 @@ function PoolRow({ sheet, pool }: { sheet: string; pool: Pool }) {
       >
         <select
           data-testid="pool-member-select"
-          value={personId}
+          value={member}
           onChange={(e) => {
-            setPersonId(e.target.value);
+            setMember(e.target.value);
             changed();
           }}
         >
-          <option value="">Choose a person…</option>
+          <option value="">Choose a person or pool…</option>
           {(people.data ?? []).map((p) => (
-            <option key={p.id} value={String(p.id)}>
+            <option key={p.id} value={`person:${p.id}`}>
               {p.name}
+            </option>
+          ))}
+          {pools.map((p) => (
+            <option key={`pool:${p.name}`} value={`pool:${p.name}`}>
+              {`pool:${p.name}`}
             </option>
           ))}
         </select>{' '}
@@ -79,8 +91,8 @@ function PoolRow({ sheet, pool }: { sheet: string; pool: Pool }) {
         {(invalid || add.isError) && (
           <p data-testid="pool-error">
             {invalid
-              ? 'A member needs a person and a share of more than 0.00 and at most 100.00, with up to two decimals.'
-              : 'Could not add the member: are they already in the pool?'}
+              ? 'A member needs a person or pool and a share of more than 0.00 and at most 100.00, with up to two decimals.'
+              : 'Could not add the member: are they already in the pool, or is that pool already in a pool, part of this one, or too deep a chain?'}
           </p>
         )}
       </form>
@@ -137,7 +149,7 @@ function Pools({ sheet }: { sheet: string }) {
       {pools.isError && <p data-testid="pools-error">Could not load the pools.</p>}
       <ul data-testid="pools-list">
         {(pools.data ?? []).map((p) => (
-          <PoolRow key={p.name} sheet={sheet} pool={p} />
+          <PoolRow key={p.name} sheet={sheet} pool={p} pools={pools.data ?? []} />
         ))}
       </ul>
     </section>
