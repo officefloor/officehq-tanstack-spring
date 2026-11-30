@@ -65,9 +65,7 @@ public class ClaimService {
         LocalDate today = sheets.today(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
-        periods.requireOpen(sheetId, date == null ? today : date);
-        person.requireClaimable(date == null ? today : date);
-        requireValidCorrection(sheetId, personId, amount, corrects);
+        requireAddable(sheetId, person, amount, date, corrects);
         LocalDate on = date == null ? today : date;
         // due-by is fixed now: the terms of the person's grade in force on the claim's date
         LocalDate dueBy = on.plusDays(access.termsFor(sheetId, person.gradeOn(on), on));
@@ -78,6 +76,18 @@ public class ClaimService {
         logStatus(user, person, claim);
         rollup.record(sheetId, user, before);
         return claim;
+    }
+
+    /** Checks, writing nothing, that a claim could be added for the person by the claim form's rules:
+     *  its date (or the sheet's today) in no closed period and not after the person's retirement, and
+     *  a negative amount only as a correction of a settled claim. Refused (thrown) otherwise. */
+    @Transactional(readOnly = true)
+    public void requireAddable(String sheetId, Person person, BigDecimal amount, LocalDate date,
+            String corrects) {
+        LocalDate on = date == null ? sheets.today(sheetId) : date;
+        periods.requireOpen(sheetId, on);
+        person.requireClaimable(on);
+        requireValidCorrection(sheetId, person.getId(), amount, corrects);
     }
 
     /** Save a DRAFT claim's editor; a missing date takes the sheet's today. Refused for any other status. */
