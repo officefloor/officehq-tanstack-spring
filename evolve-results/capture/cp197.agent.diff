@@ -1,0 +1,111 @@
+diff --git a/src/main/frontend/features/activity/activity.slot.tsx b/src/main/frontend/features/activity/activity.slot.tsx
+new file mode 100644
+index 00000000..e6e3447a
+--- /dev/null
++++ b/src/main/frontend/features/activity/activity.slot.tsx
+@@ -0,0 +1,33 @@
++import { SheetBody } from '../../slots/defs/sheetBody';
++import { useActivity } from './activity';
++
++/** The sheet's activity: per user and event, how many audit lines it has, sorted by user then event. */
++function Activity({ sheet }: { sheet: string }) {
++  const view = useActivity(sheet);
++  return (
++    <section data-testid="activity">
++      <h2>Activity</h2>
++      <button
++        type="button"
++        data-testid="activity-show"
++        disabled={view.isPending}
++        onClick={() => {
++          view.reset();
++          view.mutate();
++        }}
++      >
++        Show
++      </button>
++      {view.isError && <p data-testid="activity-error">Could not read the activity.</p>}
++      <ol data-testid="activity-lines">
++        {(view.data ?? []).map((line) => (
++          <li key={line} data-testid="activity-line">
++            {line}
++          </li>
++        ))}
++      </ol>
++    </section>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: 41, Component: Activity });
+diff --git a/src/main/frontend/features/activity/activity.ts b/src/main/frontend/features/activity/activity.ts
+new file mode 100644
+index 00000000..688c155b
+--- /dev/null
++++ b/src/main/frontend/features/activity/activity.ts
+@@ -0,0 +1,12 @@
++import { useMutation } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++
++/**
++ * Read the sheet's activity from the audit file: one line "<user> <EVENT> <count>" per user and
++ * event, sorted by user then event. Run on demand, so every press re-reads the file.
++ */
++export function useActivity(sheet: string) {
++  return useMutation({
++    mutationFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheet)}/activity`),
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/audit/ActivityController.java b/src/main/java/net/officefloor/hq/app/audit/ActivityController.java
+new file mode 100644
+index 00000000..92d9db5b
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/audit/ActivityController.java
+@@ -0,0 +1,48 @@
++package net.officefloor.hq.app.audit;
++
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Map;
++import java.util.TreeMap;
++import net.officefloor.hq.app.Audit;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++/**
++ * The sheet's activity: for every user and every event in the sheet's audit lines, one line
++ * "&lt;user&gt; &lt;EVENT&gt; &lt;count&gt;", sorted by user then event. Read from the audit file on each request.
++ */
++@RestController
++@RequestMapping("/api/sheets/{sheetId}/activity")
++public class ActivityController {
++
++    private final Audit audit;
++
++    public ActivityController(Audit audit) {
++        this.audit = audit;
++    }
++
++    @GetMapping
++    public List<String> activity(@PathVariable String sheetId) {
++        Map<String, Map<String, Integer>> counts = new TreeMap<>();
++        for (String line : audit.linesOf(sheetId.trim())) {
++            String[] parts = line.split(" ");
++            String user = null;
++            for (int i = 2; i < parts.length; i++) {
++                if (parts[i].startsWith("by=")) {
++                    user = parts[i].substring(3);
++                    break;
++                }
++            }
++            if (user == null || user.isEmpty()) {
++                continue;
++            }
++            counts.computeIfAbsent(user, u -> new TreeMap<>()).merge(parts[0], 1, Integer::sum);
++        }
++        List<String> out = new ArrayList<>();
++        counts.forEach((user, events) -> events.forEach((event, n) -> out.add(user + " " + event + " " + n)));
++        return out;
++    }
++}
