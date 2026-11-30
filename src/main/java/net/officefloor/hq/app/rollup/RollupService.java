@@ -316,7 +316,7 @@ public class RollupService {
      * today, the late percent in force on that boundary date (its due-by plus its grace, plus 30, 60, 90 ... days) of the figure
      * plus the charges of the boundaries before it (compounding), each rounded to two decimals by `mode`, added up (a boundary whose percent is 0.00 adds nothing).
      * Never bound by a statement; 0.00 when the claim is not overdue (only an OPEN or PENDING claim past its
-     * due-by is), is a correction, or its figure is n/a.
+     * due-by is), is a correction, has its late charge waived, or its figure is n/a.
      */
     public BigDecimal lateCharge(Sheet sheet, Person person, Claim claim, BigDecimal figure, RoundingMode mode) {
         if (!claim.getStatus().isOutstanding() || claim.isDeferredOn(sheet.getToday())) {
@@ -329,7 +329,7 @@ public class RollupService {
     private BigDecimal lateChargeIfOutstanding(Sheet sheet, Person person, Claim claim, BigDecimal figure,
             RoundingMode mode) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
-        if (figure == null || claim.isCorrection()) {
+        if (figure == null || claim.isCorrection() || claim.isWaived()) {
             return zero;
         }
         LocalDate dueBy = overdueFrom(sheet.getId(), person, claim);

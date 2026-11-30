@@ -84,7 +84,7 @@ public class ClaimController {
             String deferredUntil, int proofs, List<LateStep> lateSteps, String splitFrom, String lockedBy,
             boolean lateEntry, String reminded, Integer grace, String ref,
             List<String> tags, String voidReason, List<String> comments, String editedBy, Integer batch,
-            List<String> lines, String rounding, Long addedMark, String reviewDay) {
+            List<String> lines, String rounding, Long addedMark, String reviewDay, boolean waived) {
 
         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
         public record LateStep(String from, String pct) {
@@ -140,7 +140,7 @@ public class ClaimController {
                     dated == null ? null
                             : dated.rounding(claim.getSheetId(), RollupService.roundingDate(claim, others)),
                     claim.getAddedMark(),
-                    claim.getReviewDay() == null ? null : claim.getReviewDay().toString());
+                    claim.getReviewDay() == null ? null : claim.getReviewDay().toString(), claim.isWaived());
         }
     }
 
@@ -377,6 +377,13 @@ public class ClaimController {
     public ClaimView redate(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody RedateRequest request) {
         return view(service.redate(sheetId.trim(), request.user(), id, request.dateValue()));
+    }
+
+    /** Waive an OPEN or PENDING claim's late charge; only a steward may, and only once. */
+    @PostMapping("/claims/{id}/waive")
+    public ClaimView waive(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody StatusRequest request) {
+        return view(service.waive(sheetId.trim(), request.user(), id));
     }
 
     /** Raise a claim's proofs count by one; refused for a SETTLED or VOID claim or one in a closed period. */

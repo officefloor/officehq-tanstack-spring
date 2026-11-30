@@ -110,6 +110,10 @@ public class Claim {
     @Column(nullable = false)
     private boolean escalated;
 
+    /** Whether a steward has waived the claim's late charge: it bears none from then on. */
+    @Column(nullable = false)
+    private boolean waived;
+
     /** How many proofs the claim has: raised by one at a time. */
     @Column(nullable = false)
     private int proofs;
@@ -380,6 +384,16 @@ public class Claim {
         return gap != null && !escalated && reminded != null && !reminded.plusDays(gap).isAfter(today);
     }
 
+    /** Whether the claim's late charge has been waived. */
+    public boolean isWaived() {
+        return waived;
+    }
+
+    /** Waive the claim's late charge: it bears none from now on. */
+    public void waive() {
+        this.waived = true;
+    }
+
     /** Record that the claim was escalated. */
     public void escalate() {
         this.escalated = true;
@@ -507,6 +521,7 @@ public class Claim {
         c.deferredUntil = deferredUntil;
         c.reminded = reminded;
         c.escalated = escalated;
+        c.waived = waived;
         c.proofs = proofs;
         c.splitFrom = renumber.apply(splitFrom);
         c.lateEntry = lateEntry;

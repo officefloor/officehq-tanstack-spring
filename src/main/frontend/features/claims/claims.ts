@@ -75,6 +75,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   reminded?: string | null;
   /** The sheet's today (YYYY-MM-DD) when the claim last went to REVIEW; null when never. */
   reviewDay?: string | null;
+  /** Whether a steward has waived the claim's late charge: it bears none from then on. */
+  waived?: boolean;
   /** The grace days in force on the claim's date for its person's grade in force on that date; null or absent when
    *  none. The claim is overdue only once its due-by plus these days is before the sheet's today. */
   grace?: number | null;
@@ -291,6 +293,16 @@ export function useRedateClaim(sheet: string, id: number) {
   });
 }
 
+/** Waive an OPEN or PENDING claim's late charge (a steward only, once); the server refuses any other. */
+export function useWaiveClaim(sheet: string, id: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: () => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/waive`, { user }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+}
+
 /** Raise a claim's proofs count by one; the server refuses a SETTLED or VOID claim, or one in a closed period. */
 export function useAddProof(sheet: string, id: number) {
   const [user] = useCurrentUser();
@@ -435,9 +447,9 @@ function plusDays(date: string, days: number): string {
 /** The late charge (in hundredths) on a claim's figure (in hundredths): for every full 30 days the claim is overdue
  *  on the sheet's today, the late percent in force on that boundary date (its due-by plus its grace, plus 30, 60, 90 ... days) of
  *  the figure plus the charges of the boundaries before it (compounding), rounded like its due, added up (a boundary at 0.00 adds nothing). Never bound by a
- *  statement: it follows the sheet's today. 0 when the claim is not overdue or is a correction. */
+ *  statement: it follows the sheet's today. 0 when the claim is not overdue, is a correction or has its late charge waived. */
 export function lateCharge(c: Claim, figure: bigint, late: Late): bigint {
-  if (late.pct === undefined || isCorrection(c) || !overdue(c, late.terms, late.today)) return 0n;
+  if (late.pct === undefined || isCorrection(c) || c.waived || !overdue(c, late.terms, late.today)) return 0n;
   const due = overdueFrom(c, late.terms);
   const days = Math.round((Date.parse(late.today) - Date.parse(due)) / 86_400_000);
   const periods = Math.floor(days / 30);

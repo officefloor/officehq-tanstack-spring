@@ -7,7 +7,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useWaiveClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -93,6 +93,7 @@ function ClaimRow({
   // a split with no amount (or not an amount) is refused on the row
   const [badSplitAmount, setBadSplitAmount] = useState(false);
   const redate = useRedateClaim(sheet, c.id);
+  const waive = useWaiveClaim(sheet, c.id);
   const inline = useInlineAmount(sheet, c);
   const [inlineAmount, setInlineAmount] = useState('');
   // an inline amount that is not a number with up to two decimals is refused on the row
@@ -104,6 +105,7 @@ function ClaimRow({
     inline.reset();
     setBadInlineAmount(false);
     redate.reset();
+    waive.reset();
     setBadNewDate(false);
     split.reset();
     setBadSplitAmount(false);
@@ -166,6 +168,10 @@ function ClaimRow({
     }
     redate.mutate(date, { onSuccess: () => setNewDate('') });
   };
+  const waiveClaim = () => {
+    clearErrors();
+    waive.mutate();
+  };
   const splitClaim = () => {
     clearErrors();
     const amount = splitAmount.trim();
@@ -216,6 +222,9 @@ function ClaimRow({
       </td>
       <td>
         Overdue <span data-testid="claim-overdue"><Fig>{terms === undefined || today === '' ? '' : overdue(c, terms, today) ? 'yes' : 'no'}</Fig></span>
+      </td>
+      <td>
+        Waived <span data-testid="claim-waived"><Fig>{c.waived ? 'yes' : 'no'}</Fig></span>
       </td>
       <td>
         Review late <span data-testid="claim-review-late"><Fig>{settings.data && today !== '' ? (reviewLate(c, settings.data.reviewSla, today) ? 'yes' : 'no') : ''}</Fig></span>
@@ -471,6 +480,11 @@ function ClaimRow({
         <button type="button" data-testid="claim-redate" disabled={redate.isPending} onClick={redateClaim}>
           Re-date
         </button>
+        {' '}
+        {/* offered on every row: only a steward may waive an OPEN or PENDING claim's late charge, once */}
+        <button type="button" data-testid="claim-waive" disabled={waive.isPending} onClick={waiveClaim}>
+          Waive late charge
+        </button>
         {(badInlineAmount || inline.isError) && (
           <p data-testid="claim-error">
             {badInlineAmount
@@ -505,6 +519,17 @@ function ClaimRow({
               : redate.error instanceof HttpError && redate.error.status === 409
               ? `A ${c.status} claim cannot be re-dated; only an OPEN or PENDING one can.`
               : 'Could not re-date the claim.'}
+          </p>
+        )}
+        {waive.isError && (
+          <p data-testid="claim-error">
+            {waive.error instanceof HttpError && waive.error.status === 403
+              ? archived ? 'The sheet is archived; nothing on it can be changed.' : 'Only a steward can waive a claim\'s late charge.'
+              : waive.error instanceof HttpError && waive.error.status === 409
+              ? c.waived
+                ? "The claim's late charge is already waived."
+                : `A ${c.status} claim's late charge cannot be waived; only an OPEN or PENDING one's can.`
+              : "Could not waive the claim's late charge."}
           </p>
         )}
         {(badSplitAmount || split.isError) && (

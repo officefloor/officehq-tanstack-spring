@@ -845,6 +845,35 @@ public class ClaimService {
         return claim;
     }
 
+    /** A steward's waiver of an OPEN or PENDING claim's late charge: it bears none from then on, whatever
+     *  its overdue state (CLAIM_WAIVED naming the claim). Refused for anyone but a steward, any other
+     *  status, or a claim already waived. */
+    @Transactional
+    public Claim waive(String sheetId, String user, Long id) {
+        viewers.requireEditor(sheetId, user);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        String by = user.trim();
+        if (access.roleOf(sheetId, by) != Role.steward) {
+            throw new WaiveRefusedException("Only a steward waives a claim's late charge");
+        }
+        if (claim.getStatus() != ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.PENDING) {
+            throw new InvalidWaiverException("Only an OPEN or PENDING claim's late charge can be waived; claim "
+                    + id + " is " + claim.getStatus());
+        }
+        if (claim.isWaived()) {
+            throw new InvalidWaiverException("Claim " + id + "'s late charge is already waived");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        RollupService.Snapshot before = rollup.capture(sheetId);
+        claim.waive();
+        claims.flush();
+        auditClaim("CLAIM_WAIVED", user, person, claim, claim.getNumber());
+        rollup.record(sheetId, user, before);
+        return claim;
+    }
+
     /** Comment a claim: the comment is kept with the user and the sheet's today, and COMMENT_ADDED is
      *  written. Refused (writing nothing) for an empty comment, a viewer or an archived sheet. */
     @Transactional
