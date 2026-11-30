@@ -39,6 +39,9 @@ export type Settings = { clerkLimit: string | null; floor: string;
   /** The pot with two decimals ('' when blank: none): shared out among each balanced pool's members
    *  by their shares. Not dated. */
   pot: string;
+  /** The parent sheet's id ('' when blank: none): a grade with no rate in force on a date on this
+   *  sheet takes its parent's rate (then the parent's parent, up to three levels up). Not dated. */
+  parent?: string;
   /** Each grade's own terms in days, by grade; a grade not here uses the sheet's terms. */
   gradeTerms: Record<string, string>;
   /** Each grade's grace days in force on the sheet's today, by grade; a grade not here has none. */
@@ -51,7 +54,7 @@ export type Settings = { clerkLimit: string | null; floor: string;
   permissions: Record<string, string> };
 /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
  *  cleared (the grade then uses the sheet's terms). */
-export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; pot?: string;
+export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; pot?: string; parent?: string;
   gradeTerms?: Record<string, string>;
   /** Grace days to save, by grade (blank: none). */
   gradeGrace?: Record<string, string>;

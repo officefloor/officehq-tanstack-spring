@@ -160,9 +160,13 @@ public class AccessService {
             boolean setCap, BigDecimal cap, boolean setProofThreshold, BigDecimal proofThreshold,
             boolean setGraceDays, Integer graceDays, boolean setNoteThreshold, BigDecimal noteThreshold,
             Map<String, Integer> graceByGrade, Map<String, BigDecimal> proofThresholdByGrade,
-            Map<String, LocalDate> from, Map<Action, String> perms, boolean setPot, BigDecimal pot) {
+            Map<String, LocalDate> from, Map<Action, String> perms, boolean setPot, BigDecimal pot,
+            boolean setParent, String parent) {
         viewers.requireEditor(sheetId, by);
         sheet(sheetId);
+        if (setParent) {
+            checkedParent(sheetId, parent); // refused before any other setting is saved
+        }
         Map<Action, String> matrix = new java.util.EnumMap<>(Action.class);
         perms.forEach((action, roles) -> matrix.put(action, normalRoles(roles)));
         if (setLimit) {
@@ -207,7 +211,53 @@ public class AccessService {
         if (setPot) {
             setPot(sheetId, by, pot);
         }
+        if (setParent) {
+            setParent(sheetId, by, parent);
+        }
         matrix.forEach((action, roles) -> setPermission(sheetId, by, action, roles));
+    }
+
+    /** The sheet's parent sheet id; null when blank (none). */
+    @Transactional(readOnly = true)
+    public String parent(String sheetId) {
+        return sheet(sheetId).getParentId();
+    }
+
+    /** Change the sheet's parent sheet (null: blank, none): a grade with no rate in force on a date
+     *  here takes its ancestors' rate for that date. Refused for the sheet itself, a sheet with this
+     *  one as an ancestor, and a sheet never loaded. Not dated. */
+    @Transactional
+    public String setParent(String sheetId, String by, String parent) {
+        viewers.requireEditor(sheetId, by);
+        Sheet sheet = sheet(sheetId);
+        String value = checkedParent(sheetId, parent);
+        RollupService.Snapshot before = rollup.capture(sheetId);
+        sheet.setParentId(value);
+        sheets.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=parent", "value=" + (value == null ? "" : value));
+        rollup.record(sheetId, by, before);
+        return value;
+    }
+
+    /** The parent entered, trimmed (null when blank), refused (see {@link #setParent}) unless it may be the sheet's parent. */
+    private String checkedParent(String sheetId, String parent) {
+        String value = parent == null || parent.isBlank() ? null : parent.trim();
+        if (value != null) {
+            if (value.equals(sheetId)) {
+                throw new InvalidParentException("A sheet cannot be its own parent");
+            }
+            if (sheets.findById(value).isEmpty()) {
+                throw new InvalidParentException("No sheet " + value + " has been loaded");
+            }
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (String id = value; id != null && seen.add(id);
+                    id = sheets.findById(id).map(Sheet::getParentId).orElse(null)) {
+                if (id.equals(sheetId)) {
+                    throw new InvalidParentException("Sheet " + value + " has this sheet as an ancestor");
+                }
+            }
+        }
+        return value;
     }
 
     /** The sheet's pot; null when blank (none). */

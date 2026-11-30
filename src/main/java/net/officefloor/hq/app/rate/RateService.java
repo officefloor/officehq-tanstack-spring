@@ -29,9 +29,11 @@ public class RateService {
     private final ViewerGuard viewers;
     private final PersonRepository people;
     private final ClaimRepository claims;
+    private final RateLookup lookup;
 
     public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, ViewerGuard viewers,
-            PersonRepository people, ClaimRepository claims) {
+            PersonRepository people, ClaimRepository claims, RateLookup lookup) {
+        this.lookup = lookup;
         this.people = people;
         this.claims = claims;
         this.viewers = viewers;
@@ -49,6 +51,27 @@ public class RateService {
                 .sorted(Comparator.comparing(Rate::getGrade)
                         .thenComparing(Rate::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())))
                 .toList();
+    }
+
+    /** A rate of an ancestor sheet, `level` levels up (1: the parent). */
+    public record Inherited(int level, Rate rate) {
+    }
+
+    /** The rates of the sheet's ancestors its own fall back to (see {@link RateLookup}), nearest
+     *  first, each by grade, then from-date. */
+    @Transactional(readOnly = true)
+    public List<Inherited> inherited(String sheetId) {
+        sheets.today(sheetId); // refuses a sheet never loaded
+        List<String> chain = lookup.chain(sheetId);
+        List<Inherited> all = new ArrayList<>();
+        for (int level = 1; level < chain.size(); level++) {
+            int at = level;
+            rates.findBySheetIdOrderByGradeAsc(chain.get(level)).stream()
+                    .sorted(Comparator.comparing(Rate::getGrade)
+                            .thenComparing(Rate::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())))
+                    .forEach(rate -> all.add(new Inherited(at, rate)));
+        }
+        return all;
     }
 
     /** Set the grade's rate from a date (null: from the beginning of time) through a date (null: no

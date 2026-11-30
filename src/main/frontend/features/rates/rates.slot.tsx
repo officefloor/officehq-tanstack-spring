@@ -30,7 +30,7 @@ function Rates({ sheet }: { sheet: string }) {
       </table>
       <table data-testid="rates-list">
         <tbody>
-          {(rates.data ?? []).map((r) => (
+          {(rates.data ?? []).filter((r) => (r.level ?? 0) === 0).map((r) => (
             <tr key={`${r.grade}-${r.from ?? 'start'}`} data-testid={`rate-row-${r.grade}-${r.from ?? 'start'}`}>
               <td>{r.grade}</td>
               <td data-testid="rate-from">{r.from ?? 'from the start'}</td>

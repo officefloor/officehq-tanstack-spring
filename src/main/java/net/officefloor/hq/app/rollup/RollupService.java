@@ -13,7 +13,7 @@ import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
-import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.rate.RateLookup;
 import net.officefloor.hq.app.setting.DatedSettings;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetNotFoundException;
@@ -68,12 +68,12 @@ public class RollupService {
 
     private final PersonRepository people;
     private final ClaimRepository claims;
-    private final RateRepository rates;
+    private final RateLookup rates;
     private final SheetRepository sheets;
     private final Audit audit;
     private final DatedSettings dated;
 
-    public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
+    public RollupService(PersonRepository people, ClaimRepository claims, RateLookup rates,
             SheetRepository sheets, Audit audit, DatedSettings dated) {
         this.dated = dated;
         this.people = people;

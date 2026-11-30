@@ -139,6 +139,25 @@ public class SheetAsOf {
         for (String table : fill) {
             then.rows(table).forEach(row -> insert(table, row));
         }
+        restoreAncestorRates(sheetId, date);
+    }
+
+    /** The rates of the sheet's ancestors (those its rates fall back to, up to three levels up), each
+     *  as it stood at the end of the date too. */
+    private void restoreAncestorRates(String sheetId, LocalDate date) {
+        List<String> seen = new ArrayList<>(List.of(sheetId));
+        String id = parentOf(sheetId);
+        while (id != null && seen.size() <= net.officefloor.hq.app.rate.RateLookup.LEVELS && !seen.contains(id)) {
+            seen.add(id);
+            jdbc.update("DELETE FROM rate WHERE sheet_id = ?", id);
+            rows(id, date).rows("RATE").forEach(row -> insert("RATE", row));
+            id = parentOf(id);
+        }
+    }
+
+    private String parentOf(String sheetId) {
+        List<String> parent = jdbc.queryForList("SELECT parent_id FROM sheet WHERE id = ?", String.class, sheetId);
+        return parent.isEmpty() ? null : parent.get(0);
     }
 
     private void update(String table, Map<String, Object> row) {

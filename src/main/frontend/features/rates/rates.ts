@@ -5,7 +5,10 @@ import { useCurrentUser } from '../session/session';
 
 /** A grade's rate: a percent with two decimals ("12.50"), from a date (YYYY-MM-DD; null when it
  *  applies from the beginning of time) through a date (null when it has no end). */
-export type Rate = { grade: string; pct: string; from: string | null; to: string | null };
+export type Rate = { grade: string; pct: string; from: string | null; to: string | null;
+  /** 0 for the sheet's own rate; else how many levels up the ancestor sheet it falls back to is
+   *  (1: the parent). Absent: 0. */
+  level?: number };
 /** A rate as entered: the from-date blank for one from the beginning of time, the to-date blank for
  *  one with no end. */
 export type RateFields = { grade: string; pct: string; from: string; to: string };
@@ -37,18 +40,25 @@ export function useSetRate(sheet: string) {
   });
 }
 
-/** The rate (percent, two decimals) for a grade in force on a date (YYYY-MM-DD): the one with the
- *  latest from-date on or before it (a rate with no from-date applies from the beginning of time).
- *  Undefined when the grade has none that applies by then, or that one's to-date is before the date
- *  (unless `ignoreEnd`, which looks past to-dates). */
+/** The rate (percent, two decimals) for a grade in force on a date (YYYY-MM-DD): the sheet's own,
+ *  else (when the grade has none in force on the sheet then) the nearest ancestor sheet's in force
+ *  then (see `level`). On each level, the one with the latest from-date on or before the date (a
+ *  rate with no from-date applies from the beginning of time), unless its to-date is before the date.
+ *  Undefined when no level has one in force; `ignoreEnd` then looks past to-dates, taking the nearest
+ *  level's latest rate that applies by the date. */
 export function rateOf(rates: Rate[] | undefined, grade: string | undefined, date: string, ignoreEnd = false): string | undefined {
-  let best: Rate | undefined;
+  const latest: (Rate | undefined)[] = [];
   for (const r of rates ?? []) {
     if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
-    if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
+    const level = r.level ?? 0;
+    const best = latest[level];
+    if (best === undefined || (best.from ?? '') < (r.from ?? '')) latest[level] = r;
   }
-  if (!ignoreEnd && best?.to != null && best.to < date) return undefined;
-  return best?.pct;
+  for (const best of latest) {
+    if (best !== undefined && (best.to == null || best.to >= date)) return best.pct;
+  }
+  if (!ignoreEnd) return undefined;
+  return latest.find((best) => best !== undefined)?.pct;
 }
 
 /** A decimal of two places ("13.50", "-0.30") as an exact whole number of hundredths. */

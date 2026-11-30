@@ -57,12 +57,17 @@ public class RateController {
     }
 
     /** A grade's rate, its percent with two decimals, from a date (YYYY-MM-DD; null from the beginning
-     *  of time) through a date (null: no end). */
-    public record RateView(String grade, String pct, String from, String to) {
+     *  of time) through a date (null: no end); `level` 0 for the sheet's own, else how many levels up
+     *  the ancestor sheet it falls back to is (1: the parent). */
+    public record RateView(String grade, String pct, String from, String to, int level) {
         static RateView of(Rate rate) {
+            return of(rate, 0);
+        }
+
+        static RateView of(Rate rate, int level) {
             return new RateView(rate.getGrade(), rate.getPct().setScale(2).toPlainString(),
                     rate.getFrom() == null ? null : rate.getFrom().toString(),
-                    rate.getTo() == null ? null : rate.getTo().toString());
+                    rate.getTo() == null ? null : rate.getTo().toString(), level);
         }
     }
 
@@ -74,7 +79,10 @@ public class RateController {
 
     @GetMapping
     public List<RateView> list(@PathVariable String sheetId) {
-        return service.list(sheetId.trim()).stream().map(RateView::of).toList();
+        String id = sheetId.trim();
+        List<RateView> all = new java.util.ArrayList<>(service.list(id).stream().map(RateView::of).toList());
+        service.inherited(id).forEach(i -> all.add(RateView.of(i.rate(), i.level())));
+        return all;
     }
 
     @PutMapping("/{grade:[ABC]}")

@@ -63,6 +63,11 @@ public class Sheet {
     @Column(name = "pot", precision = 17, scale = 2)
     private java.math.BigDecimal pot;
 
+    /** The parent sheet's id: its rates stand in for a grade with none in force on a date here;
+     *  null (blank): none. Not dated. */
+    @Column(name = "parent_id")
+    private String parentId;
+
     /** Whether the sheet is archived: everything on it stays visible, every change is refused. */
     @Column(name = "archived", nullable = false)
     private boolean archived;
@@ -124,6 +129,14 @@ public class Sheet {
 
     public void setPot(java.math.BigDecimal pot) {
         this.pot = pot;
+    }
+
+    public String getParentId() {
+        return parentId;
+    }
+
+    public void setParentId(String parentId) {
+        this.parentId = parentId;
     }
 
     public boolean isArchived() {

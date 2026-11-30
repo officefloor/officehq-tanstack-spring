@@ -166,6 +166,7 @@ function Settings({ sheet }: { sheet: string }) {
   const [entryDate, setEntryDate] = useState<string | null>(null);
   const [graceDays, setGraceDays] = useState<string | null>(null);
   const [pot, setPot] = useState<string | null>(null);
+  const [parent, setParent] = useState<string | null>(null);
   // each grade's own terms as typed (a grade not here: not typed into since the last save)
   const [gradeTerms, setGradeTerms] = useState<Record<string, string>>({});
   const setGrade = (grade: string) => (f: string | ((v: string | null) => string | null)) =>
@@ -342,6 +343,9 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.pot = value;
           }
+          if (parent !== null) {
+            fields.parent = parent.trim();
+          }
           const datedKeys = [
             ...(fields.clerkLimit !== undefined ? ['clerk-limit'] : []),
             ...(fields.floor !== undefined ? ['floor'] : []),
@@ -409,6 +413,7 @@ function Settings({ sheet }: { sheet: string }) {
               setEntryDate(saved(fields.entryDate));
               setGraceDays(saved(fields.graceDays));
               setPot(saved(fields.pot));
+              setParent(saved(fields.parent));
               setFroms((all) => {
                 const copy = { ...all };
                 for (const [key, date] of Object.entries(fields.from ?? {})) {
@@ -665,6 +670,20 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         In force <span data-testid="setting-pot-current">{settings.data?.pot ?? ''}</span>{' '}
+        <label>
+          Parent sheet{' '}
+          <input
+            data-testid="setting-parent"
+            placeholder="sheet id (blank: none)"
+            size={16}
+            value={parent ?? settings.data?.parent ?? ''}
+            onInput={typed(setParent)}
+            onChange={typed(setParent)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setParent)}
+          />
+        </label>{' '}
+        In force <span data-testid="setting-parent-current">{settings.data?.parent ?? ''}</span>{' '}
         <fieldset data-testid="permission-matrix">
           <legend>Who may do what (blank: the standing rule)</legend>
           {PERM_ACTIONS.map((action) => (

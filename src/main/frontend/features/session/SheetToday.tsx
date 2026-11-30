@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSettings } from '../access/access';
 import { type SheetView, useArchiveSheet, useSetSheetToday } from './session';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -7,6 +8,7 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
  *  to archive it. The two share the sheet's one error element. */
 export function SheetToday({ view }: { view: SheetView }) {
   const save = useSetSheetToday();
+  const settings = useSettings(view.id);
   const archive = useArchiveSheet();
   const [input, setInput] = useState('');
   const [invalid, setInvalid] = useState(false);
@@ -44,6 +46,7 @@ export function SheetToday({ view }: { view: SheetView }) {
       <button type="submit" data-testid="sheet-today-save" disabled={save.isPending}>
         Save
       </button>
+      Parent: <strong data-testid="sheet-parent">{settings.data?.parent ?? ''}</strong>{' '}
       Archived: <strong data-testid="sheet-archived">{view.archived ? 'yes' : 'no'}</strong>{' '}
       <button
         type="button"
