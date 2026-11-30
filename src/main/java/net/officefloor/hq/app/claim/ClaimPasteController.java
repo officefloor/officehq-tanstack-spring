@@ -19,7 +19,7 @@ public class ClaimPasteController {
     public record PasteRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200_000) String text) {
     }
 
-    /** How many DRAFT claims the paste added. */
+    /** How many pasted lines went through (each claim added or updated, and opened). */
     public record PasteResult(int added) {
     }
 
