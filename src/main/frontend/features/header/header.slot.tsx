@@ -1,16 +1,28 @@
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { type ClaimStatus, type Late, dueTotal, overdueTotals, useClaims } from '../claims/claims';
-import { usePeople } from '../people/people';
+import { type ClaimStatus, type Late, dueTotal, live, overdueFigures, overdueTotals, personDueOf, useClaims } from '../claims/claims';
+import { type Person, usePeople } from '../people/people';
 import { useSettings } from '../access/access';
-import { useSheetToday } from '../session/session';
-import { fromHundredths, useRates } from '../rates/rates';
+import { useCurrentUser, useSheetToday } from '../session/session';
+import { NA, fromHundredths, rateOf, useRates } from '../rates/rates';
 
 /** Every status a claim can be in, as the summary counts them. */
 const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
 
+/** The key a name is compared by: trimmed and lower-cased (as the server compares names). */
+const keyOf = (name: string) => name.trim().toLowerCase();
+
+/** The person on the sheet who has the user's name, by name or alias, as names are compared; undefined when none. */
+function personNamed(people: Person[], user: string): Person | undefined {
+  const key = keyOf(user);
+  if (key === '') return undefined;
+  return people.find((p) => keyOf(p.name) === key || p.aliases.some((a) => keyOf(a) === key));
+}
+
 /** The sheet's header counters, always shown at the top of the sheet: how many people are on it
  *  (retired people included), how many claims are in each status (as the summary counts them), and
- *  the sheet's due-total and overdue-total (as the sheet's totals work them out). */
+ *  the sheet's due-total and overdue-total (as the sheet's totals work them out). Alongside, the
+ *  signed-in user's own figures: the due-total and overdue-total of the person on the sheet with
+ *  the user's name (by name or alias), as their row shows them; blank when there is no such person. */
 function Header({ sheet }: { sheet: string }) {
   const claims = useClaims(sheet);
   const people = usePeople(sheet);
@@ -21,6 +33,11 @@ function Header({ sheet }: { sheet: string }) {
   const lateOn: Late | undefined = settings.data
     ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap } : undefined;
   const due = loaded ? dueTotal(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : '';
+  const [user] = useCurrentUser();
+  const me = loaded ? personNamed(people.data!, user) : undefined;
+  const myDue = me ? personDueOf(me, claims.data!, people.data!, rates.data, settings.data!.floor, lateOn!) : undefined;
+  const myLate = me ? overdueFigures(live(claims.data!, people.data!, today).filter((c) => c.personId === me.id), lateOn!,
+    rateOf(rates.data, me.grade, today), rates.data, me.grades, settings.data!.floor) : undefined;
   const late = loaded ? overdueTotals(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : undefined;
   return (
     <header data-testid="header">
@@ -34,7 +51,9 @@ function Header({ sheet }: { sheet: string }) {
         </span>
       ))}{' '}
       Due total <strong data-testid="header-due-total">{due}</strong>{' '}
-      Overdue total <strong data-testid="header-overdue-total">{late ? fromHundredths(late.total) : ''}</strong>
+      Overdue total <strong data-testid="header-overdue-total">{late ? fromHundredths(late.total) : ''}</strong>{' '}
+      My due <strong data-testid="my-due-total">{me ? (myDue === undefined ? NA : fromHundredths(myDue)) : ''}</strong>{' '}
+      My overdue <strong data-testid="my-overdue-total">{myLate ? fromHundredths(myLate.total) : ''}</strong>
     </header>
   );
 }
