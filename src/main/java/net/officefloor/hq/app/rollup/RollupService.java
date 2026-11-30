@@ -14,6 +14,7 @@ import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.setting.DatedSettings;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetNotFoundException;
 import net.officefloor.hq.app.sheet.SheetRepository;
@@ -59,9 +60,11 @@ public class RollupService {
     private final RateRepository rates;
     private final SheetRepository sheets;
     private final Audit audit;
+    private final DatedSettings dated;
 
     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
-            SheetRepository sheets, Audit audit) {
+            SheetRepository sheets, Audit audit, DatedSettings dated) {
+        this.dated = dated;
         this.people = people;
         this.claims = claims;
         this.rates = rates;
@@ -166,8 +169,8 @@ public class RollupService {
     }
 
     /** A due-total held to the sheet's cap: at most the cap when one is set. */
-    private static BigDecimal capped(Sheet sheet, BigDecimal dueTotal) {
-        BigDecimal cap = sheet.getCap();
+    private BigDecimal capped(Sheet sheet, BigDecimal dueTotal) {
+        BigDecimal cap = dated.cap(sheet.getId(), sheet.getToday());
         return cap != null && dueTotal.compareTo(cap) > 0 ? cap.setScale(2) : dueTotal;
     }
 
@@ -181,11 +184,11 @@ public class RollupService {
     }
 
     /** The claim's live figure: its amount at the rate, in force on its date, of the person's grade in
-     *  force on that date, but at least the sheet's floor (a correction has no floor); null (n/a) when
+     *  force on that date, but at least the floor in force on its date (a correction has no floor); null (n/a) when
      *  no rate is in force then. */
     public BigDecimal liveDue(String sheetId, Person person, Claim claim) {
         Sheet sheet = sheet(sheetId);
-        BigDecimal floor = sheet.getFloor();
+        BigDecimal floor = dated.floor(sheetId, claim.getDate());
         RoundingMode mode = rounding(sheet, claim);
         return rates.findInForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
                 .map(rate -> {
@@ -223,12 +226,12 @@ public class RollupService {
     }
 
     /**
-     * The late charge on a claim's figure (bound or live): the sheet's late percent of it for every
+     * The late charge on a claim's figure (bound or live): the late percent in force on the claim's date of it for every
      * full 30 days the claim is overdue on the sheet's today, rounded to two decimals by `mode`.
      * Never bound by a statement; 0.00 when the claim is not overdue (only an OPEN or PENDING claim past its
      * due-by is), is a correction, or its figure is n/a.
      */
-    public static BigDecimal lateCharge(Sheet sheet, Claim claim, BigDecimal figure, RoundingMode mode) {
+    public BigDecimal lateCharge(Sheet sheet, Claim claim, BigDecimal figure, RoundingMode mode) {
         if (!claim.getStatus().isOutstanding()) {
             return BigDecimal.ZERO.setScale(2);
         }
@@ -236,9 +239,11 @@ public class RollupService {
     }
 
     /** The late charge {@link #lateCharge} would put on the claim's figure were it OPEN, whatever its status. */
-    private static BigDecimal lateChargeIfOutstanding(Sheet sheet, Claim claim, BigDecimal figure, RoundingMode mode) {
+    private BigDecimal lateChargeIfOutstanding(Sheet sheet, Claim claim, BigDecimal figure, RoundingMode mode) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
-        if (figure == null || claim.isCorrection() || sheet.getLatePct().signum() == 0) {
+        BigDecimal latePct = figure == null || claim.isCorrection() ? null
+                : dated.latePct(sheet.getId(), claim.getDate());
+        if (latePct == null || latePct.signum() == 0) {
             return zero;
         }
         LocalDate dueBy = claim.getDueBy();
@@ -246,7 +251,7 @@ public class RollupService {
             return zero;
         }
         long periods = ChronoUnit.DAYS.between(dueBy, sheet.getToday()) / 30;
-        return figure.multiply(sheet.getLatePct()).multiply(BigDecimal.valueOf(periods)).movePointLeft(2)
+        return figure.multiply(latePct).multiply(BigDecimal.valueOf(periods)).movePointLeft(2)
                 .setScale(2, mode);
     }
 

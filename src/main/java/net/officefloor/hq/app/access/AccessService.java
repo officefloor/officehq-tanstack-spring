@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
+import net.officefloor.hq.app.setting.DatedSettings;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetNotFoundException;
 import net.officefloor.hq.app.sheet.SheetRepository;
@@ -21,11 +22,13 @@ public class AccessService {
     private final SheetRepository sheets;
     private final Audit audit;
     private final RollupService rollup;
-    private final GradeTermsRepository gradeTerms;
+    private final DatedSettings dated;
+
+    private static final List<String> GRADES = List.of("A", "B", "C");
 
     public AccessService(RoleRepository roles, SheetRepository sheets, Audit audit, RollupService rollup,
-            GradeTermsRepository gradeTerms) {
-        this.gradeTerms = gradeTerms;
+            DatedSettings dated) {
+        this.dated = dated;
         this.rollup = rollup;
         this.roles = roles;
         this.sheets = sheets;
@@ -66,45 +69,56 @@ public class AccessService {
         return assignment;
     }
 
-    /** The sheet's clerk limit; null for no limit. */
+    /** The sheet's clerk limit: the one in force on the sheet's today; null for no limit. */
     @Transactional(readOnly = true)
     public BigDecimal clerkLimit(String sheetId) {
-        return sheet(sheetId).getClerkLimit();
+        return dated.clerkLimit(sheetId, sheet(sheetId).getToday());
     }
 
-    /** Change the sheet's clerk limit (null: no limit). */
+    /** Record the sheet's clerk limit (null: no limit) from a date (null: the sheet's today). */
     @Transactional
-    public BigDecimal setClerkLimit(String sheetId, String by, BigDecimal limit) {
+    public BigDecimal setClerkLimit(String sheetId, String by, BigDecimal limit, LocalDate from) {
         Sheet sheet = sheet(sheetId);
-        sheet.setClerkLimit(limit);
-        sheets.flush();
-        audit.change("SETTING_CHANGED", sheetId, by, "key=clerk-limit",
-                "value=" + (limit == null ? "" : limit.toPlainString()));
+        dated.record(sheetId, DatedSettings.CLERK_LIMIT, from == null ? sheet.getToday() : from,
+                limit == null ? null : limit.setScale(2).toPlainString());
+        audit.change("SETTING_CHANGED", sheetId, by, withFrom(from, "key=clerk-limit",
+                "value=" + (limit == null ? "" : limit.toPlainString())));
         return limit;
+    }
+
+    /** The fields of a SETTING_CHANGED line, with from=<date> at the end when a from-date was given. */
+    private static String[] withFrom(LocalDate from, String... fields) {
+        if (from == null) {
+            return fields;
+        }
+        String[] all = java.util.Arrays.copyOf(fields, fields.length + 1);
+        all[fields.length] = "from=" + from;
+        return all;
     }
 
     /** Save the settings given: the clerk limit when `setLimit` (null: no limit), then the floor when
      *  not null, then the terms when not null, then the late percent when not null, then the policy
      *  date when `setPolicyDate` (null: blank), then the period numbering from-date when
      *  `setPeriodNumberingFrom` (null: blank), then each grade's own terms given, by grade (null:
-     *  cleared, the grade then uses the sheet's terms), then the cap when `setCap` (null: none). Each is recorded as saved. */
+     *  cleared, the grade then uses the sheet's terms), then the cap when `setCap` (null: none). Each
+     *  dated one is recorded from its from-date in `from` (by key; absent: the sheet's today). */
     @Transactional
     public void saveSettings(String sheetId, String by, boolean setLimit, BigDecimal limit, BigDecimal floor,
             Integer terms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate,
             boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, Map<String, Integer> termsByGrade,
-            boolean setCap, BigDecimal cap) {
+            boolean setCap, BigDecimal cap, Map<String, LocalDate> from) {
         sheet(sheetId);
         if (setLimit) {
-            setClerkLimit(sheetId, by, limit);
+            setClerkLimit(sheetId, by, limit, from.get(DatedSettings.CLERK_LIMIT));
         }
         if (floor != null) {
-            setFloor(sheetId, by, floor);
+            setFloor(sheetId, by, floor, from.get(DatedSettings.FLOOR));
         }
         if (terms != null) {
-            setTerms(sheetId, by, terms);
+            setTerms(sheetId, by, terms, from.get(DatedSettings.TERMS));
         }
         if (latePct != null) {
-            setLatePct(sheetId, by, latePct);
+            setLatePct(sheetId, by, latePct, from.get(DatedSettings.LATE_PCT));
         }
         if (setPolicyDate) {
             setPolicyDate(sheetId, by, policyDate);
@@ -112,49 +126,45 @@ public class AccessService {
         if (setPeriodNumberingFrom) {
             setPeriodNumberingFrom(sheetId, by, periodNumberingFrom);
         }
-        termsByGrade.forEach((grade, days) -> setGradeTerms(sheetId, by, grade, days));
+        termsByGrade.forEach((grade, days) ->
+                setGradeTerms(sheetId, by, grade, days, from.get(DatedSettings.gradeTerms(grade))));
         if (setCap) {
-            setCap(sheetId, by, cap);
+            setCap(sheetId, by, cap, from.get(DatedSettings.CAP));
         }
     }
 
-    /** Each grade's own terms on the sheet, by grade; a grade not here uses the sheet's terms. */
+    /** Each grade's own terms in force on the sheet's today, by grade; a grade not here uses the
+     *  sheet's terms. */
     @Transactional(readOnly = true)
     public Map<String, Integer> gradeTerms(String sheetId) {
+        LocalDate today = sheet(sheetId).getToday();
         Map<String, Integer> byGrade = new LinkedHashMap<>();
-        for (GradeTerms t : gradeTerms.findBySheetIdOrderByGradeAsc(sheetId)) {
-            byGrade.put(t.getGrade(), t.getTerms());
+        for (String grade : GRADES) {
+            Integer days = dated.gradeTerms(sheetId, grade, today);
+            if (days != null) {
+                byGrade.put(grade, days);
+            }
         }
         return byGrade;
     }
 
-    /** Set a grade's own terms (null: clear them, the grade then uses the sheet's terms). Only claims
-     *  created from now on follow them: a claim's due-by is fixed when it is created. */
+    /** Record a grade's own terms (null: cleared, the grade then uses the sheet's terms) from a date
+     *  (null: the sheet's today). A claim's due-by is fixed when it is created, by the terms in force
+     *  on its date. */
     @Transactional
-    public void setGradeTerms(String sheetId, String by, String grade, Integer days) {
-        sheet(sheetId);
-        GradeTerms.Key key = new GradeTerms.Key(sheetId, grade);
-        if (days == null) {
-            gradeTerms.findById(key).ifPresent(gradeTerms::delete);
-        } else {
-            GradeTerms t = gradeTerms.findById(key).orElseGet(() -> new GradeTerms(sheetId, grade, days));
-            t.setTerms(days);
-            gradeTerms.save(t);
-        }
-        gradeTerms.flush();
-        audit.change("SETTING_CHANGED", sheetId, by, "key=terms-" + grade, "value=" + (days == null ? "" : days));
+    public void setGradeTerms(String sheetId, String by, String grade, Integer days, LocalDate from) {
+        Sheet sheet = sheet(sheetId);
+        dated.record(sheetId, DatedSettings.gradeTerms(grade), from == null ? sheet.getToday() : from,
+                days == null ? null : days.toString());
+        audit.change("SETTING_CHANGED", sheetId, by, withFrom(from, "key=terms-" + grade,
+                "value=" + (days == null ? "" : days)));
     }
 
-    /** The terms in force for a grade: its own when set, else the sheet's; the sheet's for no grade. */
+    /** The terms in force on the date for a grade: its own when set then, else the sheet's; the
+     *  sheet's for no grade. */
     @Transactional(readOnly = true)
-    public int termsFor(String sheetId, String grade) {
-        if (grade != null) {
-            var own = gradeTerms.findById(new GradeTerms.Key(sheetId, grade));
-            if (own.isPresent()) {
-                return own.get().getTerms();
-            }
-        }
-        return terms(sheetId);
+    public int termsFor(String sheetId, String grade, LocalDate date) {
+        return dated.termsFor(sheetId, grade, date);
     }
 
     /** The sheet's period numbering from-date; null when blank (off). */
@@ -194,74 +204,78 @@ public class AccessService {
         return policyDate;
     }
 
-    /** The sheet's cap: the most a person's due-total may be; null for none. */
+    /** The sheet's cap in force on its today: the most a person's due-total may be; null for none. */
     @Transactional(readOnly = true)
     public BigDecimal cap(String sheetId) {
-        return sheet(sheetId).getCap();
+        return dated.cap(sheetId, sheet(sheetId).getToday());
     }
 
-    /** Change the sheet's cap (null: none); every due-total (and so every total of them) follows it. */
+    /** Record the sheet's cap (null: none) from a date (null: the sheet's today); every due-total
+     *  (and so every total of them) follows the cap in force on the sheet's today. */
     @Transactional
-    public BigDecimal setCap(String sheetId, String by, BigDecimal cap) {
+    public BigDecimal setCap(String sheetId, String by, BigDecimal cap, LocalDate from) {
         Sheet sheet = sheet(sheetId);
         RollupService.Snapshot before = rollup.capture(sheetId);
-        sheet.setCap(cap);
-        sheets.flush();
-        audit.change("SETTING_CHANGED", sheetId, by, "key=cap", "value=" + (cap == null ? "" : cap.toPlainString()));
+        dated.record(sheetId, DatedSettings.CAP, from == null ? sheet.getToday() : from,
+                cap == null ? null : cap.setScale(2).toPlainString());
+        audit.change("SETTING_CHANGED", sheetId, by,
+                withFrom(from, "key=cap", "value=" + (cap == null ? "" : cap.toPlainString())));
         rollup.record(sheetId, by, before);
         return cap;
     }
 
-    /** The sheet's late percent: what an overdue claim's due gains per full 30 days overdue. */
+    /** The sheet's late percent in force on its today. */
     @Transactional(readOnly = true)
     public BigDecimal latePct(String sheetId) {
-        return sheet(sheetId).getLatePct();
+        return dated.latePct(sheetId, sheet(sheetId).getToday());
     }
 
-    /** Change the sheet's late percent; every live late charge (and so every live total) follows it. */
+    /** Record the sheet's late percent from a date (null: the sheet's today); a claim's late charge
+     *  follows the late percent in force on its date. */
     @Transactional
-    public BigDecimal setLatePct(String sheetId, String by, BigDecimal latePct) {
+    public BigDecimal setLatePct(String sheetId, String by, BigDecimal latePct, LocalDate from) {
         Sheet sheet = sheet(sheetId);
         RollupService.Snapshot before = rollup.capture(sheetId);
-        sheet.setLatePct(latePct);
-        sheets.flush();
-        audit.change("SETTING_CHANGED", sheetId, by, "key=late-pct",
-                "value=" + latePct.setScale(2).toPlainString());
+        dated.record(sheetId, DatedSettings.LATE_PCT, from == null ? sheet.getToday() : from,
+                latePct.setScale(2).toPlainString());
+        audit.change("SETTING_CHANGED", sheetId, by,
+                withFrom(from, "key=late-pct", "value=" + latePct.setScale(2).toPlainString()));
         rollup.record(sheetId, by, before);
         return latePct;
     }
 
-    /** The sheet's terms: the days after its date a claim is due by. */
+    /** The sheet's terms in force on its today. */
     @Transactional(readOnly = true)
     public int terms(String sheetId) {
-        return sheet(sheetId).getTerms();
+        return dated.terms(sheetId, sheet(sheetId).getToday());
     }
 
-    /** Change the sheet's terms; only claims created from now on (of a grade without its own terms)
-     *  follow them: a claim's due-by is fixed when it is created. */
+    /** Record the sheet's terms from a date (null: the sheet's today); a claim's due-by is fixed when
+     *  it is created, by the terms in force on its date. */
     @Transactional
-    public int setTerms(String sheetId, String by, int terms) {
+    public int setTerms(String sheetId, String by, int terms, LocalDate from) {
         Sheet sheet = sheet(sheetId);
-        sheet.setTerms(terms);
-        sheets.flush();
-        audit.change("SETTING_CHANGED", sheetId, by, "key=terms", "value=" + terms);
+        dated.record(sheetId, DatedSettings.TERMS, from == null ? sheet.getToday() : from, Integer.toString(terms));
+        audit.change("SETTING_CHANGED", sheetId, by, withFrom(from, "key=terms", "value=" + terms));
         return terms;
     }
 
-    /** The sheet's floor: the least a claim's live due may be. */
+    /** The sheet's floor in force on its today. */
     @Transactional(readOnly = true)
     public BigDecimal floor(String sheetId) {
-        return sheet(sheetId).getFloor();
+        return dated.floor(sheetId, sheet(sheetId).getToday());
     }
 
-    /** Change the sheet's floor; every live due (and so every live total) follows it. */
+    /** Record the sheet's floor from a date (null: the sheet's today); a claim's live due follows the
+     *  floor in force on its date. */
     @Transactional
-    public BigDecimal setFloor(String sheetId, String by, BigDecimal floor) {
+    public BigDecimal setFloor(String sheetId, String by, BigDecimal floor, LocalDate from) {
         Sheet sheet = sheet(sheetId);
         RollupService.Snapshot before = rollup.capture(sheetId);
-        sheet.setFloor(floor);
-        sheets.flush();
-        audit.change("SETTING_CHANGED", sheetId, by, "key=floor", "value=" + floor.setScale(2).toPlainString());
+        dated.record(sheetId, DatedSettings.FLOOR, from == null ? sheet.getToday() : from,
+                floor.setScale(2).toPlainString());
+        audit.change("SETTING_CHANGED", sheetId, by,
+                withFrom(from, "key=floor", "value=" + floor.setScale(2).toPlainString()));
         rollup.record(sheetId, by, before);
         return floor;
     }

@@ -33,7 +33,11 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   dueBy: string;
   /** The claim's status log, oldest first: one line per status it has had, as
    *  "<STATUS> by <user> on <date> due=<due>" (the sheet's today then, and its due as computed then). */
-  log: string[] };
+  log: string[];
+  /** The floor in force on the claim's date (two decimals); null when not given (the sheet's then). */
+  floor?: string | null;
+  /** The late percent in force on the claim's date (two decimals); null when not given (the sheet's then). */
+  latePct?: string | null };
 export type ClaimFields = { amount: string; date: string; note: string; corrects?: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */
@@ -154,14 +158,15 @@ export function roundsHalfUp(c: Claim, late: Late): boolean {
   return policy !== '' && (c.roundsBy ?? c.date) < policy;
 }
 
-/** The late charge (in hundredths) on a claim's figure (in hundredths): the late percent of it for
+/** The late charge (in hundredths) on a claim's figure (in hundredths): the late percent in force on
+ *  its date of it for
  *  every full 30 days the claim is overdue on the sheet's today, rounded like its due. Never bound by a
  *  statement: it follows the sheet's today. 0 when the claim is not overdue or is a correction. */
 export function lateCharge(c: Claim, figure: bigint, late: Late): bigint {
   if (late.pct === undefined || isCorrection(c) || !overdue(c, late.terms, late.today)) return 0n;
   const days = Math.round((Date.parse(late.today) - Date.parse(dueBy(c, late.terms))) / 86_400_000);
   const periods = BigInt(Math.floor(days / 30));
-  return periods === 0n ? 0n : dueOf(figure * periods, late.pct, roundsHalfUp(c, late));
+  return periods === 0n ? 0n : dueOf(figure * periods, c.latePct ?? late.pct, roundsHalfUp(c, late));
 }
 
 /** A claim's due in hundredths: fixed once settled (its late charge frozen in), else the figure
@@ -178,7 +183,7 @@ export function claimDue(c: Claim, rates: Rate[] | undefined, grades: GradeSpan[
   } else {
     const rate = rateOf(rates, gradeOn(grades, c.date), c.date);
     if (rate === undefined) return undefined;
-    base = flooredDueOf(hundredths(c.amount), rate, floor, roundsHalfUp(c, late));
+    base = flooredDueOf(hundredths(c.amount), rate, c.floor ?? floor, roundsHalfUp(c, late));
   }
   return base + lateCharge(c, base, late);
 }

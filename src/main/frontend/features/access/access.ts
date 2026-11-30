@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, putJson } from '../../api/http';
-import { useCurrentUser } from '../session/session';
+import { sheetData, useCurrentUser } from '../session/session';
 
 /** A user's role on a sheet: a clerk (the default for any name) settles a claim only when its due
  *  is within the clerk limit; a steward settles anything. */
@@ -28,7 +28,13 @@ export type Settings = { clerkLimit: string | null; floor: string;
 /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
  *  cleared (the grade then uses the sheet's terms). */
 export type SettingsFields = { cap?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string;
-  gradeTerms?: Record<string, string> };
+  gradeTerms?: Record<string, string>;
+  /** The from-date of each dated setting saved, by key (floor, late-pct, terms, terms-<grade>,
+   *  clerk-limit, cap); a key not here is saved from the sheet's today. */
+  from?: Record<string, string> };
+
+/** A from-date as entered: a date (YYYY-MM-DD), or blank for the sheet's today. */
+export const FROM_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
 
 /** A grade's own terms as entered: a whole number of days, 0 or more, or blank for the sheet's terms. */
 export const GRADE_TERMS = /^(\d{1,5})?$/;
@@ -91,7 +97,8 @@ export function useSaveSettings(sheet: string) {
     mutationFn: (s: SettingsFields) => putJson<Settings>(`${sheetPath(sheet)}/settings`, { user, ...s }),
     onSuccess: (saved) => {
       client.setQueryData(['settings', sheet], saved);
-      return client.invalidateQueries({ queryKey: ['settings', sheet] });
+      // a dated setting moves the figures of the claims dated on or after it: re-read the sheet's data
+      return client.invalidateQueries({ predicate: (q) => sheetData(q.queryKey, sheet) });
     },
   });
 }

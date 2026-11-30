@@ -45,7 +45,27 @@ public class AccessController {
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String policyDate,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String periodNumberingFrom,
             Map<@Pattern(regexp = "[ABC]") String, @NotNull @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String> gradeTerms,
-            @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String cap) {
+            @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String cap,
+            Map<@Pattern(regexp = "floor|late-pct|terms|terms-[ABC]|clerk-limit|cap") String,
+                    @NotNull @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String> from) {
+
+        /** The from-date entered for each dated setting, by key; a key left blank is not here (the
+         *  sheet's today). */
+        Map<String, LocalDate> fromValue() {
+            Map<String, LocalDate> byKey = new LinkedHashMap<>();
+            if (from != null) {
+                from.forEach((key, date) -> {
+                    if (!date.isBlank()) {
+                        try {
+                            byKey.put(key, LocalDate.parse(date.trim()));
+                        } catch (DateTimeParseException e) {
+                            throw new InvalidPolicyDateException(date);
+                        }
+                    }
+                });
+            }
+            return byKey;
+        }
 
         /** The cap entered; null when blank (none). */
         BigDecimal capValue() {
@@ -150,7 +170,7 @@ public class AccessController {
                 request.floorValue(), request.termsValue(), request.latePctValue(),
                 request.policyDate() != null, request.policyDateValue(),
                 request.periodNumberingFrom() != null, request.periodNumberingFromValue(),
-                request.gradeTermsValue(), request.cap() != null, request.capValue());
+                request.gradeTermsValue(), request.cap() != null, request.capValue(), request.fromValue());
         return settings(id);
     }
 }

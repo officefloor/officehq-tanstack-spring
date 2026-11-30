@@ -4,7 +4,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 
@@ -30,26 +29,10 @@ public class Sheet {
     @Column(name = "last_claim_number", nullable = false)
     private long lastClaimNumber;
 
-    /** The most a clerk may settle a claim's due for (two decimals); null: no limit. */
-    @Column(name = "clerk_limit", precision = 19, scale = 2)
-    private BigDecimal clerkLimit;
 
-    /** The least a claim's live due may be (two decimals). */
-    @Column(name = "due_floor", nullable = false, precision = 19, scale = 2)
-    private BigDecimal floor = new BigDecimal("1.00");
 
-    /** The most a person's due-total may be (two decimals); null: no cap. */
-    @Column(name = "due_cap", precision = 19, scale = 2)
-    private BigDecimal cap;
 
-    /** The sheet's terms: a claim is due by its date plus this many days. */
-    @Column(name = "terms_days", nullable = false)
-    private int terms = 14;
 
-    /** The sheet's late percent (two decimals): an overdue claim's due gains this percent of its
-     *  figure for every full 30 days it is overdue. */
-    @Column(name = "late_pct", nullable = false, precision = 19, scale = 2)
-    private BigDecimal latePct = new BigDecimal("0.00");
 
     /** The sheet's rounding policy date: a claim dated before it rounds half up, one dated on or
      *  after it half to even. Null (blank): the policy date is the sheet's today. */
@@ -89,46 +72,6 @@ public class Sheet {
 
     public void setToday(LocalDate today) {
         this.today = today;
-    }
-
-    public BigDecimal getClerkLimit() {
-        return clerkLimit;
-    }
-
-    public void setClerkLimit(BigDecimal clerkLimit) {
-        this.clerkLimit = clerkLimit;
-    }
-
-    public BigDecimal getFloor() {
-        return floor;
-    }
-
-    public void setFloor(BigDecimal floor) {
-        this.floor = floor;
-    }
-
-    public BigDecimal getCap() {
-        return cap;
-    }
-
-    public void setCap(BigDecimal cap) {
-        this.cap = cap;
-    }
-
-    public int getTerms() {
-        return terms;
-    }
-
-    public void setTerms(int terms) {
-        this.terms = terms;
-    }
-
-    public BigDecimal getLatePct() {
-        return latePct;
-    }
-
-    public void setLatePct(BigDecimal latePct) {
-        this.latePct = latePct;
     }
 
     public LocalDate getPolicyDate() {

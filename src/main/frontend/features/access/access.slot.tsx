@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { GRADES } from '../people/people';
-import { CAP, FLOOR, GRADE_TERMS, LATE_PCT, LIMIT, PERIOD_NUMBERING_FROM, POLICY_DATE, ROLES, TERMS, type SettingsFields, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+import { CAP, FROM_DATE, FLOOR, GRADE_TERMS, LATE_PCT, LIMIT, PERIOD_NUMBERING_FROM, POLICY_DATE, ROLES, TERMS, type SettingsFields, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
 
 /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
 function Roles({ sheet }: { sheet: string }) {
@@ -95,7 +95,26 @@ function Settings({ sheet }: { sheet: string }) {
       else copy[grade] = next;
       return copy;
     });
+  // each dated setting's from-date as typed, by key (blank or not here: from the sheet's today)
+  const [froms, setFroms] = useState<Record<string, string>>({});
   const [invalid, setInvalid] = useState<string | null>(null);
+  const fromField = (key: string) => (
+    <label>
+      from{' '}
+      <input
+        data-testid={`setting-${key}-from`}
+        placeholder="YYYY-MM-DD (blank: today)"
+        size={12}
+        value={froms[key] ?? ''}
+        onChange={(e) => {
+          const value = e.currentTarget.value;
+          setFroms((all) => ({ ...all, [key]: value }));
+          setInvalid(null);
+          save.reset();
+        }}
+      />
+    </label>
+  );
   const typed = (set: (v: string) => void) => (e: { currentTarget: HTMLInputElement }) => {
     set(e.currentTarget.value);
     setInvalid(null);
@@ -172,6 +191,22 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.periodNumberingFrom = value;
           }
+          const datedKeys = [
+            ...(fields.clerkLimit !== undefined ? ['clerk-limit'] : []),
+            ...(fields.floor !== undefined ? ['floor'] : []),
+            ...(fields.cap !== undefined ? ['cap'] : []),
+            ...(fields.terms !== undefined ? ['terms'] : []),
+            ...(fields.latePct !== undefined ? ['late-pct'] : []),
+            ...Object.keys(gradeTerms).map((grade) => `terms-${grade}`),
+          ];
+          for (const key of datedKeys) {
+            const value = (froms[key] ?? '').trim();
+            if (!FROM_DATE.test(value)) {
+              setInvalid('A from-date is a date (YYYY-MM-DD), or blank for the sheet\'s today.');
+              return;
+            }
+            if (value !== '') fields.from = { ...fields.from, [key]: value };
+          }
           for (const [grade, typedTerms] of Object.entries(gradeTerms)) {
             const value = typedTerms.trim();
             if (!GRADE_TERMS.test(value)) {
@@ -191,6 +226,13 @@ function Settings({ sheet }: { sheet: string }) {
               setLatePct(saved(fields.latePct));
               setPolicyDate(saved(fields.policyDate));
               setNumberingFrom(saved(fields.periodNumberingFrom));
+              setFroms((all) => {
+                const copy = { ...all };
+                for (const [key, date] of Object.entries(fields.from ?? {})) {
+                  if ((copy[key] ?? '').trim() === date) delete copy[key];
+                }
+                return copy;
+              });
               for (const grade of Object.keys(fields.gradeTerms ?? {})) {
                 setGrade(grade)(saved(fields.gradeTerms![grade]));
               }
@@ -212,6 +254,7 @@ function Settings({ sheet }: { sheet: string }) {
             onFocus={entered(setLimit)}
           />
         </label>{' '}
+        {fromField('clerk-limit')}{' '}
         In force <span data-testid="setting-clerk-limit-current">{settings.data?.clerkLimit ?? ''}</span>{' '}
         <label>
           Floor{' '}
@@ -226,6 +269,7 @@ function Settings({ sheet }: { sheet: string }) {
             onFocus={entered(setFloor)}
           />
         </label>{' '}
+        {fromField('floor')}{' '}
         In force <span data-testid="setting-floor-current">{settings.data?.floor ?? ''}</span>{' '}
         <label>
           Cap{' '}
@@ -240,6 +284,7 @@ function Settings({ sheet }: { sheet: string }) {
             onFocus={entered(setCap)}
           />
         </label>{' '}
+        {fromField('cap')}{' '}
         In force <span data-testid="setting-cap-current">{settings.data?.cap ?? ''}</span>{' '}
         <label>
           Terms (days){' '}
@@ -254,6 +299,7 @@ function Settings({ sheet }: { sheet: string }) {
             onFocus={entered(setTerms)}
           />
         </label>{' '}
+        {fromField('terms')}{' '}
         In force <span data-testid="setting-terms-current">{settings.data?.terms ?? ''}</span>{' '}
         {GRADES.map((grade) => (
           <span key={grade}>
@@ -270,6 +316,7 @@ function Settings({ sheet }: { sheet: string }) {
                 onFocus={entered(setGrade(grade))}
               />
             </label>{' '}
+            {fromField(`terms-${grade}`)}{' '}
             In force <span data-testid={`setting-terms-${grade}-current`}>{settings.data?.gradeTerms?.[grade] ?? ''}</span>{' '}
           </span>
         ))}
@@ -286,6 +333,7 @@ function Settings({ sheet }: { sheet: string }) {
             onFocus={entered(setLatePct)}
           />
         </label>{' '}
+        {fromField('late-pct')}{' '}
         In force <span data-testid="setting-late-pct-current">{settings.data?.latePct ?? ''}</span>{' '}
         <label>
           Policy date{' '}
