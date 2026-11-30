@@ -43,6 +43,10 @@ public class Person {
     @CollectionTable(name = "person_grade", joinColumns = @JoinColumn(name = "person_id"))
     private List<PersonGrade> grades = new ArrayList<>();
 
+    /** The person's own terms in days; null when they have none (their grade's, else the sheet's, apply). */
+    @Column(name = "terms")
+    private Integer terms;
+
     /** Raised on every save; an editor's save must name the version it loaded. */
     @Version
     @Column(nullable = false)
@@ -108,6 +112,14 @@ public class Person {
     public List<PersonGrade> getGrades() {
         return grades.stream().sorted(Comparator.comparing(PersonGrade::getFrom,
                 Comparator.nullsFirst(Comparator.naturalOrder()))).toList();
+    }
+
+    public Integer getTerms() {
+        return terms;
+    }
+
+    public void setTerms(Integer terms) {
+        this.terms = terms;
     }
 
     public long getVersion() {

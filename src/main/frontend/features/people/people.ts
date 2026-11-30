@@ -11,6 +11,8 @@ export const GRADES = ['A', 'B', 'C'] as const;
 export type Person = { id: number; name: string;
   /** The grade in force on the sheet's today. */
   grade: string;
+  /** The person's own terms in days; null when they have none. */
+  terms: number | null;
   /** Every grade the person holds, by from-date (null: from the beginning of time). */
   grades: GradeSpan[];
   version: number; retired: boolean; retiredFrom: string | null;
@@ -25,7 +27,9 @@ export type Person = { id: number; name: string;
   watchers: string[] };
 export type PersonFields = { name: string; grade: string;
   /** The date an editor's grade is recorded from (YYYY-MM-DD); blank takes the sheet's today. */
-  gradeFrom?: string };
+  gradeFrom?: string;
+  /** The person's own terms in days; blank for none. */
+  terms?: string };
 
 /** A hold from a date (YYYY-MM-DD; null from the beginning of time) to a to-date (null: open-ended), both inclusive. */
 export type HoldSpan = { from: string | null; to: string | null };

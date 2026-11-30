@@ -31,7 +31,12 @@ public class PersonController {
     public record PersonRequest(
             @NotBlank @Size(max = 200) String user,
             @NotBlank @Size(max = 200) String name,
-            @NotNull @Pattern(regexp = "[ABC]") String grade) {
+            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String terms) {
+
+        Integer termsValue() {
+            return parseTerms(terms);
+        }
     }
 
     /** An editor's save: the person as entered, and the version of the person the editor loaded. */
@@ -40,7 +45,13 @@ public class PersonController {
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String gradeFrom,
+            @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String terms,
             @NotNull Long version) {
+
+        /** The person's own terms in days; null (blank) for none. */
+        Integer termsValue() {
+            return parseTerms(terms);
+        }
 
         /** The date the grade is recorded from; null (blank) takes the sheet's today. */
         LocalDate gradeFromValue() {
@@ -56,6 +67,11 @@ public class PersonController {
         LocalDate dateValue() {
             return parseDate(date);
         }
+    }
+
+    /** Terms in days as entered; null when blank. */
+    static Integer parseTerms(String terms) {
+        return terms == null || terms.isBlank() ? null : Integer.valueOf(terms.trim());
     }
 
     /** A date as entered (YYYY-MM-DD); null when blank. */
@@ -111,10 +127,10 @@ public class PersonController {
      *  by from-date. `retiredFrom` (YYYY-MM-DD) is null when not retired, and set means retired.
      *  `patrons` are the ids of the people they have named as patrons; `watchers` the users watching
      *  them, in the order they started watching. */
-    public record PersonView(Long id, String name, String grade, List<GradeView> grades, long version, boolean retired,
+    public record PersonView(Long id, String name, String grade, Integer terms, List<GradeView> grades, long version, boolean retired,
             String retiredFrom, boolean held, List<HoldView> holds, List<Long> patrons, List<String> watchers) {
         static PersonView of(Person person, LocalDate today, List<Long> patrons, List<String> watchers) {
-            return new PersonView(person.getId(), person.getName(), person.gradeOn(today),
+            return new PersonView(person.getId(), person.getName(), person.gradeOn(today), person.getTerms(),
                     person.getGrades().stream().map(GradeView::of).toList(), person.getVersion(),
                     person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
                     person.isHeld(), person.getHolds().stream().map(HoldView::of).toList(), patrons, watchers);
@@ -143,14 +159,15 @@ public class PersonController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request) {
-        return view(sheetId, service.add(sheetId.trim(), request.user(), request.name(), request.grade()));
+        return view(sheetId, service.add(sheetId.trim(), request.user(), request.name(), request.grade(),
+                request.termsValue()));
     }
 
     @PutMapping("/{id}")
     public PersonView update(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody PersonUpdateRequest request) {
         return view(sheetId, service.update(sheetId.trim(), request.user(), id, request.version(),
-                request.name(), request.grade(), request.gradeFromValue()));
+                request.name(), request.grade(), request.gradeFromValue(), request.termsValue()));
     }
 
     @PostMapping("/{id}/retire")

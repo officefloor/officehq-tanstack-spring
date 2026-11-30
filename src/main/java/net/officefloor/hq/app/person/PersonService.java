@@ -47,13 +47,20 @@ public class PersonService {
     }
 
     @Transactional
-    public Person add(String sheetId, String user, String name, String grade) {
+    public Person add(String sheetId, String user, String name, String grade, Integer terms) {
         viewers.requireEditor(sheetId, user);
         requireSheet(sheetId);
         requireNameFree(sheetId, name, null);
         RollupService.Snapshot before = rollup.capture(sheetId);
-        Person person = people.saveAndFlush(new Person(sheetId, name, grade));
-        audit.change("PERSON_ADDED", sheetId, user, "name=" + person.getName(), "grade=" + grade);
+        Person fresh = new Person(sheetId, name, grade);
+        fresh.setTerms(terms);
+        Person person = people.saveAndFlush(fresh);
+        if (terms == null) {
+            audit.change("PERSON_ADDED", sheetId, user, "name=" + person.getName(), "grade=" + grade);
+        } else {
+            audit.change("PERSON_ADDED", sheetId, user, "name=" + person.getName(), "grade=" + grade,
+                    "terms=" + terms);
+        }
         rollup.record(sheetId, user, before);
         return person;
     }
@@ -66,7 +73,7 @@ public class PersonService {
      */
     @Transactional
     public Person update(String sheetId, String user, Long id, long version, String name, String grade,
-            LocalDate gradeFrom) {
+            LocalDate gradeFrom, Integer terms) {
         viewers.requireEditor(sheetId, user);
         LocalDate today = sheetService.today(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
@@ -80,8 +87,15 @@ public class PersonService {
         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
             person.setGradeFrom(gradeFrom == null ? today : gradeFrom, grade);
         }
+        boolean termsChanged = !java.util.Objects.equals(terms, person.getTerms());
+        person.setTerms(terms);
         people.flush();
-        audit.change("PERSON_EDITED", sheetId, user, "name=" + person.getName(), "grade=" + person.gradeOn(today));
+        if (termsChanged) {
+            audit.change("PERSON_EDITED", sheetId, user, "name=" + person.getName(), "grade=" + person.gradeOn(today),
+                    "terms=" + (terms == null ? "" : terms.toString()));
+        } else {
+            audit.change("PERSON_EDITED", sheetId, user, "name=" + person.getName(), "grade=" + person.gradeOn(today));
+        }
         rollup.record(sheetId, user, before);
         return person;
     }

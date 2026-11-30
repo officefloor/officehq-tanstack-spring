@@ -6,8 +6,14 @@ import { GRADES, type Person, useEditingPerson, usePeople, useSavePerson } from 
 /** The status the server refuses an editor's save with when someone else saved the person since. */
 const CHANGED_MEANWHILE = 412;
 
-/** The person form: adds a person, or, when `editing` is given, saves that person's editor. */
-export function PersonForm({ sheet, editing }: { sheet: string; editing?: Person }) {
+/** A person's own terms as entered: a whole number of days, or blank for none. */
+const TERMS = /^\s*(\d{1,5})?\s*$/;
+
+/** The person form: adds a person, or, when `editing` is given, saves that person's editor. An
+ *  editor's save refused for what was entered closes the editor back to adding, reporting why
+ *  through `onRefused`; the adding form shows that `refusal` until it is changed or submitted. */
+export function PersonForm({ sheet, editing, refusal, onRefused }: { sheet: string; editing?: Person;
+  refusal?: string; onRefused: (why: string | undefined) => void }) {
   const [, setEditing] = useEditingPerson();
   const save = useSavePerson(sheet);
   const people = usePeople(sheet);
@@ -15,25 +21,37 @@ export function PersonForm({ sheet, editing }: { sheet: string; editing?: Person
   const [grade, setGrade] = useState(editing?.grade ?? 'A');
   // the date the grade is recorded from: blank takes the sheet's today
   const [gradeFrom, setGradeFrom] = useState('');
+  // the person's own terms in days: blank for none
+  const [terms, setTerms] = useState(editing?.terms == null ? '' : String(editing.terms));
   // The version of the person this editor loaded; kept until the editor is opened again.
   const [version] = useState(editing?.version);
   const [invalid, setInvalid] = useState(false);
   const changed = () => {
     setInvalid(false);
     save.reset();
+    if (refusal !== undefined) onRefused(undefined);
   };
+  const invalidWhy = () =>
+    name.trim() === '' ? 'A name is required.'
+      : !TERMS.test(terms) ? 'Terms must be a whole number of days, or blank for none.'
+      : 'The from-date must be YYYY-MM-DD, or blank for the sheet\'s today.';
   return (
     <form
       data-testid="person-form"
       onSubmit={(e) => {
         e.preventDefault();
         changed();
-        if (name.trim() === '' || !DATE.test(gradeFrom.trim())) {
-          setInvalid(true);
+        if (name.trim() === '' || !DATE.test(gradeFrom.trim()) || !TERMS.test(terms)) {
+          if (editing) {
+            onRefused(invalidWhy());
+            setEditing(undefined);
+          } else {
+            setInvalid(true);
+          }
           return;
         }
         save.mutate(
-          { id: editing?.id, version, name, grade, gradeFrom: gradeFrom.trim() },
+          { id: editing?.id, version, name, grade, gradeFrom: gradeFrom.trim(), terms: terms.trim() },
           {
             onError: async (error) => {
               if (!editing || !(error instanceof HttpError) || error.status !== CHANGED_MEANWHILE) return;
@@ -42,6 +60,7 @@ export function PersonForm({ sheet, editing }: { sheet: string; editing?: Person
               if (current) {
                 setName(current.name);
                 setGrade(current.grade);
+                setTerms(current.terms == null ? '' : String(current.terms));
               }
             },
             onSuccess: () => {
@@ -51,6 +70,7 @@ export function PersonForm({ sheet, editing }: { sheet: string; editing?: Person
                 setName('');
                 setGrade('A');
                 setGradeFrom('');
+                setTerms('');
               }
             },
           },
@@ -97,6 +117,18 @@ export function PersonForm({ sheet, editing }: { sheet: string; editing?: Person
           }}
         />
       </label>{' '}
+      <label>
+        Terms{' '}
+        <input
+          data-testid="person-form-terms"
+          placeholder="days"
+          value={terms}
+          onChange={(e) => {
+            setTerms(e.target.value);
+            changed();
+          }}
+        />
+      </label>{' '}
       <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
         {editing ? 'Save' : 'Add person'}
       </button>
@@ -105,15 +137,17 @@ export function PersonForm({ sheet, editing }: { sheet: string; editing?: Person
           Cancel
         </button>
       )}
-      {(invalid || save.isError) && (
+      {(invalid || save.isError || refusal !== undefined) && (
         <p data-testid="person-form-error">
           {invalid
-            ? name.trim() === '' ? 'A name is required.' : 'The from-date must be YYYY-MM-DD, or blank for the sheet\'s today.'
-            : save.error instanceof HttpError && save.error.status === 409
-              ? 'That name is already in use on this sheet.'
-              : save.error instanceof HttpError && save.error.status === CHANGED_MEANWHILE
-                ? 'Someone else has saved this person since you opened the editor; it now shows their values. Open the editor again to change them.'
-                : 'Could not save the person.'}
+            ? invalidWhy()
+            : !save.isError
+              ? refusal
+              : save.error instanceof HttpError && save.error.status === 409
+                ? 'That name is already in use on this sheet.'
+                : save.error instanceof HttpError && save.error.status === CHANGED_MEANWHILE
+                  ? 'Someone else has saved this person since you opened the editor; it now shows their values. Open the editor again to change them.'
+                  : 'Could not save the person.'}
         </p>
       )}
     </form>

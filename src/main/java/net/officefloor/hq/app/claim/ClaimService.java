@@ -85,8 +85,9 @@ public class ClaimService {
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
         requireAddable(sheetId, person, amount, date, corrects);
         LocalDate on = date == null ? today : date;
-        // due-by is fixed now: the terms of the person's grade in force on the claim's date
-        LocalDate dueBy = on.plusDays(access.termsFor(sheetId, person.gradeOn(on), on));
+        // due-by is fixed now: the person's own terms, else those of their grade in force on the claim's date
+        LocalDate dueBy = on.plusDays(person.getTerms() != null ? person.getTerms()
+                : access.termsFor(sheetId, person.gradeOn(on), on));
         RollupService.Snapshot before = rollup.capture(sheetId);
         Claim claim = claims.saveAndFlush(
                 new Claim(sheetId, personId, amount, on, note, corrects, claims.nextListOrder(), dueBy));
@@ -298,7 +299,8 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         LocalDate on = claim.getDate();
-        LocalDate dueBy = on.plusDays(access.termsFor(sheetId, person.gradeOn(on), on));
+        LocalDate dueBy = on.plusDays(person.getTerms() != null ? person.getTerms()
+                : access.termsFor(sheetId, person.gradeOn(on), on));
         RollupService.Snapshot before = rollup.capture(sheetId);
         claim.splitOff(amount.setScale(2));
         String number = sheets.nextClaimNumber(sheetId, on);
