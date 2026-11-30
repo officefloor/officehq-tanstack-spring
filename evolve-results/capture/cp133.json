@@ -1,0 +1,64 @@
+{
+  "checkpoint": 133,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp133_person-tags",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A person may carry tags on the person form (comma separated, trimmed, lower-cased, repeats dropped;\nshown sorted, comma and space separated). The tag totals count a claim for a tag when the claim or\nits person carries it, once.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA person may carry tags on the person form (comma separated, trimmed, lower-cased, repeats dropped;\nshown sorted, comma and space separated). The tag totals count a claim for a tag when the claim or\nits person carries it, once.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "503f23f64620ffff5ea60ff1f48e9e01779cfa44",
+  "reset_sha": "",
+  "preagent_sha": "316dd35ceef2582c9a028da7f48c125845b508ba",
+  "prev_sha": "316dd35ceef2582c9a028da7f48c125845b508ba",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8932936000000001,
+    "input_tokens": 46,
+    "output_tokens": 9027,
+    "cache_read_tokens": 1079168,
+    "cache_creation_tokens": 62092,
+    "num_turns": 24,
+    "duration_ms": 362195,
+    "duration_api_ms": 92004,
+    "model": "claude-opus-5-5",
+    "session_id": "8d87e892-4790-41e4-af4b-50da49798f79",
+    "stop_reason": "success",
+    "result_text": "I added tags to people, and all 4 Playwright tests pass with `bin/e2e`.\n\n**How it behaves**\n- The person form has a new Tags field (`person-form-tags`). Tags are split on commas, trimmed, lower-cased and de-duplicated, so `\" X, y ,x\"` is shown on the row (`person-tags`) as `x, y`.\n- Saving the person editor with the field blank removes their tags.\n- A tag's due-total now counts a claim if the claim carries the tag or its person does. A claim is counted only once even when both carry it.\n- A tag used only on people also gets a row in the tag totals (the test expects `tag-x-due-total`).\n- Adding or editing a person writes the same audit records as before, with no tags in them, which is what the test expects.\n\n**Changes**\n- **Database:** new migration `V76__person_tags.sql` adds a `tags` column to `person`. It also re-creates the person history trigger so the new column is recorded for as-of views, as earlier migrations that altered this table did.\n- **Server:** `Person` stores and normalises tags using the same rule claims use. `PersonController` accepts tags when adding or editing and returns them. `PersonService` saves them and adds each one to the sheet's list of tags used.\n- **Front end:** the tags input on `PersonForm.tsx` and the `person-tags` cell in `people.slot.tsx`. `tagDue` in `claims.ts` now counts person tags too. Saving a person refreshes the sheet's tag list, so a new person tag appears in the totals straight away.\n\n**Beyond what the test covers:** I also carry a person's tags along when a sheet is cloned or a person is transferred to another sheet. Merging two people doesn't combine their tags, and the person import box doesn't take tags.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8932936000000001,
+        "num_turns": 24,
+        "duration_ms": 362195,
+        "duration_api_ms": 92004,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp133.agent.jsonl",
+  "agent_diff_file": "cp133.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
