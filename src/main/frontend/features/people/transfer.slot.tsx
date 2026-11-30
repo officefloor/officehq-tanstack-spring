@@ -4,8 +4,9 @@ import { useRowAction } from './rowAction';
 import { useTransferPerson } from './people';
 
 /** The entry of another sheet's id and the button that transfer this person there (a steward's
- *  action). A transfer by anyone but a steward, of a retired person, to this sheet itself, or
- *  clashing with a name, alias or contact on the other sheet, is refused with the row's error. */
+ *  action). A person already on the other sheet by one of their names or aliases is merged into.
+ *  A transfer by anyone but a steward, of a retired person, to this sheet itself, or clashing with
+ *  a contact on the other sheet, is refused with the row's error. */
 function PersonTransfer({ sheet, personId }: { sheet: string; personId: number }) {
   const transfer = useTransferPerson(sheet, personId);
   const [to, setTo] = useState('');
