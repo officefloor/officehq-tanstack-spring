@@ -1,9 +1,53 @@
 import { useState } from 'react';
 import { PersonRow } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { useEditingPerson, usePeople, useShowRetired } from './people';
+import { type Person, useEditingPerson, usePeople, useShowRetired } from './people';
 import { PersonForm } from './PersonForm';
 import { QuickAdd } from './QuickAdd';
+
+import { type Late, personDueOf, useClaims } from '../claims/claims';
+import { useRates } from '../rates/rates';
+import { useSettings } from '../access/access';
+import { useSheetToday } from '../session/session';
+import { asString, useSearchParam } from '../../url/useSearchParam';
+
+/** The keys the people list can be sorted by on this user's screen; `added` is list order. */
+const SORT_KEYS = ['added', 'name', 'grade', 'due-total'] as const;
+type SortKey = (typeof SORT_KEYS)[number];
+const asSortKey = (raw: unknown): SortKey => {
+  const s = asString(raw);
+  return (SORT_KEYS as readonly string[]).includes(s) ? (s as SortKey) : 'added';
+};
+
+/** How the people list is sorted on this screen: added (list order) when the screen is first
+ *  opened; loading a sheet leaves it as it is. Only what the screen shows changes. */
+const useSortBy = () => useSearchParam('sortBy', asSortKey);
+
+/** The key a name is compared by: trimmed and lower-cased (as the server compares names). */
+const nameKey = (name: string) => name.trim().toLowerCase();
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The people sorted by the key; equal keys keep list order (the sort is stable). Due-total puts
+ *  n/a last, as the rows show it. */
+function useSorted(sheet: string, listed: Person[] | undefined, all: Person[] | undefined, key: SortKey) {
+  const claims = useClaims(sheet);
+  const rates = useRates(sheet);
+  const settings = useSettings(sheet);
+  const today = useSheetToday();
+  if (!listed || key === 'added') return listed;
+  if (key === 'name') return [...listed].sort((a, b) => cmp(nameKey(a.name), nameKey(b.name)));
+  if (key === 'grade') return [...listed].sort((a, b) => cmp(a.grade, b.grade));
+  if (!claims.data || !settings.data || !all) return listed;
+  const s = settings.data;
+  const lateOn: Late = { terms: s.terms, today, pct: s.latePct, policy: s.policyDate, cap: s.cap };
+  const due = new Map(listed.map((p) => [p.id, personDueOf(p, claims.data!, all, rates.data, s.floor, lateOn)]));
+  return [...listed].sort((a, b) => {
+    const x = due.get(a.id);
+    const y = due.get(b.id);
+    if (x === undefined || y === undefined) return x === y ? 0 : x === undefined ? 1 : -1;
+    return x < y ? -1 : x > y ? 1 : 0;
+  });
+}
 
 /** The sheet's people, in list order, with the form to add or edit one. */
 function People({ sheet }: { sheet: string }) {
@@ -17,7 +61,8 @@ function People({ sheet }: { sheet: string }) {
   // why the last editor's save was refused: the editor closes back to adding, still showing it
   const [refusal, setRefusal] = useState<string>();
   // a retired person has no row at all unless "show retired" is on
-  const listed = people.data?.filter((p) => showRetired || !p.retired);
+  const [sortBy, setSortBy] = useSortBy();
+  const listed = useSorted(sheet, people.data?.filter((p) => showRetired || !p.retired), people.data, sortBy);
   return (
     <section data-testid="people">
       <h2>People</h2>
@@ -33,6 +78,13 @@ function People({ sheet }: { sheet: string }) {
           onChange={(e) => setShowRetired(e.target.checked ? true : undefined)}
         />{' '}
         Show retired
+      </label>{' '}
+      <label>
+        Sort by{' '}
+        <select data-testid="sort-by" value={sortBy}
+          onChange={(e) => setSortBy(e.target.value === 'added' ? undefined : (e.target.value as SortKey))}>
+          {SORT_KEYS.map((k) => <option key={k} value={k}>{k}</option>)}
+        </select>
       </label>
       {people.isError && <p data-testid="people-error">Could not load the people.</p>}
       <table data-testid="people-list">

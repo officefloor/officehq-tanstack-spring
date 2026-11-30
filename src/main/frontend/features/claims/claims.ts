@@ -48,7 +48,7 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The sheet's late percents (two decimals) by from-date (YYYY-MM-DD), earliest first; before the first, 0.00.
    *  Null when not given (the claim's `latePct`, or the sheet's then, applies at every boundary). */
   lateSteps?: { from: string; pct: string }[] | null;
-  /** Whether the claim is deferred on the sheet's today: an OPEN claim whose deferred-until date is after
+  /** Whether the claim is deferred on the sheet's today: an OPEN (or VOID) claim whose deferred-until date is after
    *  today. It counts in no total, is not overdue and cannot be settled until today reaches that date. */
   deferred?: boolean;
   /** The date the claim was last deferred until (YYYY-MM-DD), kept once that date has passed; null when never deferred. */

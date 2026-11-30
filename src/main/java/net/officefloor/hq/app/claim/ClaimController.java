@@ -102,7 +102,9 @@ public class ClaimController {
          *  the date it was last deferred until (null when never deferred). */
         public static ClaimView of(Claim claim, List<Claim> others, List<String> log, DatedSettings dated,
                 LocalDate today, Integer grace, List<String> comments) {
-            boolean deferred = claim.isDeferredOn(today);
+            // a voided claim keeps showing the deferral it was voided under (it counts in no total either way)
+            boolean deferred = claim.isDeferredOn(today) || (claim.getStatus() == ClaimStatus.VOID
+                    && claim.getDeferredUntil() != null && today != null && today.isBefore(claim.getDeferredUntil()));
             return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
                     claim.getDate().toString(), claim.getNote(), claim.getStatus().name(),
                     claim.getNumber(),
