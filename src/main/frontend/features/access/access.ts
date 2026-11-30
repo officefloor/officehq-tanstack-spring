@@ -30,6 +30,9 @@ export type Settings = { clerkLimit: string | null; floor: string;
   /** The period numbering from-date ('' when blank: off). While set and the sheet's today is on or
    *  after it, a claim opened is numbered within its period. */
   periodNumberingFrom: string;
+  /** The entry date ('' when blank: off). While set, it is the default date of a new claim in place
+   *  of the sheet's today. Not dated. */
+  entryDate: string;
   /** The grace days ('' when blank: off): when the sheet's today is changed, an open period whose
    *  to-date plus these days is before the new today is closed. Not dated. */
   graceDays: string;
@@ -40,7 +43,7 @@ export type Settings = { clerkLimit: string | null; floor: string;
   permissions: Record<string, string> };
 /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
  *  cleared (the grade then uses the sheet's terms). */
-export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; graceDays?: string;
+export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string;
   gradeTerms?: Record<string, string>;
   /** Permission matrix entries to save, by action (blank: the standing rule). */
   permissions?: Record<string, string>;

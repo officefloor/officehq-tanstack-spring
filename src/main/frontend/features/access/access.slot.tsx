@@ -163,6 +163,7 @@ function Settings({ sheet }: { sheet: string }) {
   const [latePct, setLatePct] = useState<string | null>(null);
   const [policyDate, setPolicyDate] = useState<string | null>(null);
   const [numberingFrom, setNumberingFrom] = useState<string | null>(null);
+  const [entryDate, setEntryDate] = useState<string | null>(null);
   const [graceDays, setGraceDays] = useState<string | null>(null);
   // each grade's own terms as typed (a grade not here: not typed into since the last save)
   const [gradeTerms, setGradeTerms] = useState<Record<string, string>>({});
@@ -296,6 +297,14 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.periodNumberingFrom = value;
           }
+          if (entryDate !== null) {
+            const value = entryDate.trim();
+            if (!PERIOD_NUMBERING_FROM.test(value)) {
+              setInvalid('An entry date is a date (YYYY-MM-DD), or blank for off.');
+              return;
+            }
+            fields.entryDate = value;
+          }
           if (graceDays !== null) {
             const value = graceDays.trim();
             if (!GRACE_DAYS.test(value)) {
@@ -350,6 +359,7 @@ function Settings({ sheet }: { sheet: string }) {
               setLatePct(saved(fields.latePct));
               setPolicyDate(saved(fields.policyDate));
               setNumberingFrom(saved(fields.periodNumberingFrom));
+              setEntryDate(saved(fields.entryDate));
               setGraceDays(saved(fields.graceDays));
               setFroms((all) => {
                 const copy = { ...all };
@@ -521,6 +531,20 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         In force <span data-testid="setting-period-numbering-from-current">{settings.data?.periodNumberingFrom ?? ''}</span>{' '}
+        <label>
+          Entry date{' '}
+          <input
+            data-testid="setting-entry-date"
+            placeholder="YYYY-MM-DD (blank: off)"
+            size={12}
+            value={entryDate ?? settings.data?.entryDate ?? ''}
+            onInput={typed(setEntryDate)}
+            onChange={typed(setEntryDate)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setEntryDate)}
+          />
+        </label>{' '}
+        In force <span data-testid="setting-entry-date-current">{settings.data?.entryDate ?? ''}</span>{' '}
         <label>
           Grace days{' '}
           <input

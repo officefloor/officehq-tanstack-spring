@@ -74,17 +74,17 @@ public class ClaimService {
         return add(sheetId, user, personId, amount, date, note, null);
     }
 
-    /** Add a claim for the person; a missing date takes the sheet's today. A negative amount is a
+    /** Add a claim for the person; a missing date takes the sheet's entry date while set, else its today. A negative amount is a
      *  correction and must name, by number, a SETTLED claim of the same person. */
     @Transactional
     public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date,
             String note, String corrects) {
         viewers.requireEditor(sheetId, user);
-        LocalDate today = sheets.today(sheetId);
+        LocalDate defaultDate = sheets.claimDefaultDate(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
         requireAddable(sheetId, person, amount, date, corrects);
-        LocalDate on = date == null ? today : date;
+        LocalDate on = date == null ? defaultDate : date;
         // due-by is fixed now: the person's own terms, else those of their grade in force on the claim's date
         LocalDate dueBy = on.plusDays(person.getTerms() != null ? person.getTerms()
                 : access.termsFor(sheetId, person.gradeOn(on), on));
@@ -110,7 +110,7 @@ public class ClaimService {
     @Transactional(readOnly = true)
     public void requireAddable(String sheetId, Person person, BigDecimal amount, LocalDate date,
             String corrects) {
-        LocalDate on = date == null ? sheets.today(sheetId) : date;
+        LocalDate on = date == null ? sheets.claimDefaultDate(sheetId) : date;
         periods.requireOpen(sheetId, on);
         person.requireClaimable(on);
         requireValidCorrection(sheetId, person.getId(), amount, corrects);

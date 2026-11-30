@@ -69,6 +69,13 @@ public class SheetService {
                 .orElseThrow(() -> new SheetNotFoundException(id));
     }
 
+    /** The default date of a new claim on the sheet: its entry date while set, else its today. */
+    @Transactional(readOnly = true)
+    public LocalDate claimDefaultDate(String id) {
+        return sheets.findById(id).map(Sheet::claimDefaultDate)
+                .orElseThrow(() -> new SheetNotFoundException(id));
+    }
+
     /** Give out the next number for a claim dated `claimDate` being opened: the sheet-wide number,
      *  or while the sheet numbers by period, "<period name>-<n>" in the period the date falls in
      *  ("X-<n>" when in none). The sheet is locked so two at once never share one. */

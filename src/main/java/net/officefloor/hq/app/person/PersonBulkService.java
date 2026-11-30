@@ -33,10 +33,11 @@ public class PersonBulkService {
      * Gives each selected person, in list order, the grade from a date (null: the sheet's today), as
      * saving their editor with only the grade and its from-date changed would. A person who cannot
      * be changed is left as they are and counted as refused, as is a selected id that is not one of
-     * the sheet's people. A viewer, or an archived sheet, refuses the whole action.
+     * the sheet's people. An archived sheet refuses the whole action; for a viewer every person is
+     * refused (none changed, nothing written).
      */
     public BulkGradeResult grade(String sheetId, String user, Collection<Long> ids, String grade, LocalDate from) {
-        viewers.requireEditor(sheetId, user);
+        viewers.requireNotArchived(sheetId);
         Set<Long> selected = Set.copyOf(ids);
         List<Person> ordered = service.list(sheetId).stream().filter(p -> selected.contains(p.getId())).toList();
         int changed = 0;

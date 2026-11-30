@@ -44,6 +44,11 @@ public class Sheet {
     @Column(name = "period_numbering_from")
     private LocalDate periodNumberingFrom;
 
+    /** The entry date: while set, the default date of a new claim in place of the sheet's today;
+     *  null (blank): off. */
+    @Column(name = "entry_date")
+    private LocalDate entryDate;
+
     /** Grace days: on a change of today, an open period whose to-date plus these days is before the
      *  new today is closed; null (blank): off. */
     @Column(name = "grace_days")
@@ -124,6 +129,19 @@ public class Sheet {
      *  sheet's today is on or after it. */
     public boolean numbersByPeriod() {
         return periodNumberingFrom != null && !today.isBefore(periodNumberingFrom);
+    }
+
+    public LocalDate getEntryDate() {
+        return entryDate;
+    }
+
+    public void setEntryDate(LocalDate entryDate) {
+        this.entryDate = entryDate;
+    }
+
+    /** The default date of a new claim: the entry date while set, else the sheet's today. */
+    public LocalDate claimDefaultDate() {
+        return entryDate != null ? entryDate : today;
     }
 
     /** Give out the sheet's next claim number. */

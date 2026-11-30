@@ -155,7 +155,8 @@ public class AccessService {
     @Transactional
     public void saveSettings(String sheetId, String by, boolean setLimit, BigDecimal limit, BigDecimal floor,
             Integer terms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate,
-            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, Map<String, Integer> termsByGrade,
+            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, boolean setEntryDate,
+            LocalDate entryDate, Map<String, Integer> termsByGrade,
             boolean setCap, BigDecimal cap, boolean setProofThreshold, BigDecimal proofThreshold,
             boolean setGraceDays, Integer graceDays, boolean setNoteThreshold, BigDecimal noteThreshold,
             Map<String, LocalDate> from, Map<Action, String> perms) {
@@ -180,6 +181,9 @@ public class AccessService {
         }
         if (setPeriodNumberingFrom) {
             setPeriodNumberingFrom(sheetId, by, periodNumberingFrom);
+        }
+        if (setEntryDate) {
+            setEntryDate(sheetId, by, entryDate);
         }
         termsByGrade.forEach((grade, days) ->
                 setGradeTerms(sheetId, by, grade, days, from.get(DatedSettings.gradeTerms(grade))));
@@ -389,6 +393,24 @@ public class AccessService {
         audit.change("SETTING_CHANGED", sheetId, by, "key=period-numbering-from",
                 "value=" + (from == null ? "" : from.toString()));
         return from;
+    }
+
+    /** The sheet's entry date; null when blank (off). */
+    @Transactional(readOnly = true)
+    public LocalDate entryDate(String sheetId) {
+        return sheet(sheetId).getEntryDate();
+    }
+
+    /** Change the sheet's entry date (null: blank, off): while set, the default date of a new claim. */
+    @Transactional
+    public LocalDate setEntryDate(String sheetId, String by, LocalDate date) {
+        viewers.requireEditor(sheetId, by);
+        Sheet sheet = sheet(sheetId);
+        sheet.setEntryDate(date);
+        sheets.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=entry-date",
+                "value=" + (date == null ? "" : date.toString()));
+        return date;
     }
 
     /** The sheet's policy date as set; null when blank (the sheet's today is then in force). */
