@@ -1,0 +1,123 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index a6e3464f..1e6564cc 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -7,7 +7,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
+ import { useDelegations, useRoles, useSettings } from '../access/access';
+ import { HttpError } from '../../api/http';
+ import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
+-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, useInlineAmount, AMOUNT, SIGNED_AMOUNT } from './claims';
++import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
+ import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
+ import { periodOf, usePeriods } from '../periods/periods';
+ import { ClaimForm } from './ClaimForm';
+@@ -75,6 +75,7 @@ function ClaimRow({
+   const [badDeferDate, setBadDeferDate] = useState(false);
+   const proof = useAddProof(sheet, c.id);
+   const remind = useRemindClaim(sheet, c.id);
++  const timeline = useClaimTimeline(sheet, c.id);
+   const comment = useCommentClaim(sheet, c.id);
+   const [commentText, setCommentText] = useState('');
+   // an empty comment is refused on the row
+@@ -272,6 +273,17 @@ function ClaimRow({
+           ))}
+         </ol>
+       </td>
++      <td>
++        <button type="button" data-testid="claim-timeline" disabled={timeline.isPending}
++          onClick={() => { timeline.reset(); timeline.mutate(); }}>
++          Timeline
++        </button>
++        <ol data-testid="claim-timeline-lines">
++          {(timeline.data ?? []).map((line, i) => (
++            <li key={i} data-testid="claim-timeline-line">{line}</li>
++          ))}
++        </ol>
++      </td>
+       <td>
+         {editing ? (
+           <button type="button" data-testid="claim-cancel" disabled={editor.isPending}
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 82416de5..13b9e17d 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -1,4 +1,4 @@
+-import { useQuery, useQueryClient } from '@tanstack/react-query';
++import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+ import { useSubmitMutation } from '../../api/useSubmitMutation';
+ import { getJson, postJson, putJson } from '../../api/http';
+ import { type SheetView, useCurrentUser } from '../session/session';
+@@ -686,3 +686,14 @@ export function settledOpenTotals(claims: Claim[], people: Person[], rates: Rate
+   }
+   return { settled, open };
+ }
++
++/**
++ * Read the claim's timeline from the audit file, newest first, exactly as the file holds the lines: those
++ * carrying its number, or, for a claim with no number, those naming its person, amount and date together.
++ * Run on demand, so every press re-reads the file.
++ */
++export function useClaimTimeline(sheet: string, id: number) {
++  return useMutation({
++    mutationFn: () => getJson<string[]>(`${sheetPath(sheet)}/claims/${id}/timeline`),
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 0d5598ce..8dc577b6 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -235,6 +235,12 @@ public class ClaimController {
+                         lines.getOrDefault(c.getId(), List.of()))).toList();
+     }
+ 
++    /** The claim's timeline: its audit lines, newest first, as the file holds them. */
++    @GetMapping("/claims/{id}/timeline")
++    public List<String> timeline(@PathVariable String sheetId, @PathVariable Long id) {
++        return service.timeline(sheetId.trim(), id);
++    }
++
+     @PostMapping("/people/{personId}/claims")
+     @ResponseStatus(HttpStatus.CREATED)
+     public ClaimView add(@PathVariable String sheetId, @PathVariable Long personId,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 19639ed4..5a2acc8a 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -1013,6 +1013,37 @@ public class ClaimService {
+         }
+     }
+ 
++    /**
++     * The claim's timeline: the sheet's audit lines about it, newest first, exactly as the file holds
++     * them. A numbered claim's lines are those carrying number=&lt;its number&gt;; an unnumbered claim's
++     * are those naming its person, amount and date together (and carrying no number).
++     */
++    @Transactional(readOnly = true)
++    public List<String> timeline(String sheetId, Long id) {
++        Claim claim = claims.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
++        List<String> lines = new ArrayList<>(audit.linesOf(sheetId));
++        java.util.Collections.reverse(lines);
++        String number = claim.getNumber();
++        if (number != null && !number.isBlank()) {
++            String field = "number=" + number;
++            return lines.stream().filter(l -> hasField(l, field)).toList();
++        }
++        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
++        String together = " person=" + person.getName()
++                + " amount=" + claim.getAmount().setScale(2).toPlainString()
++                + " date=" + claim.getDate();
++        return lines.stream()
++                .filter(l -> (l + " ").contains(together + " ") && !l.contains(" number="))
++                .toList();
++    }
++
++    /** Whether the line carries exactly this key=value field. */
++    private static boolean hasField(String line, String field) {
++        return (line + " ").contains(" " + field + " ");
++    }
++
+     private void auditClaim(String event, String user, Person person, Claim claim) {
+         auditClaim(event, user, person, claim, claim.getNumber());
+     }
