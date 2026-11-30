@@ -143,13 +143,13 @@ public class PersonController {
      *  them, in the order they started watching. */
     public record PersonView(Long id, String name, String grade, Integer terms, String contact, List<GradeView> grades, long version, boolean retired,
             String retiredFrom, boolean held, List<HoldView> holds, List<Long> patrons, List<String> watchers,
-            List<String> aliases) {
-        static PersonView of(Person person, LocalDate today, List<Long> patrons, List<String> watchers) {
+            List<String> aliases, boolean clashing) {
+        static PersonView of(Person person, LocalDate today, List<Long> patrons, List<String> watchers, boolean clashing) {
             return new PersonView(person.getId(), person.getName(), person.gradeOn(today), person.getTerms(), person.getContact(),
                     person.getGrades().stream().map(GradeView::of).toList(), person.getVersion(),
                     person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
                     person.isHeld(), person.getHolds().stream().map(HoldView::of).toList(), patrons, watchers,
-                    person.getAliases());
+                    person.getAliases(), clashing);
         }
     }
 
@@ -194,8 +194,9 @@ public class PersonController {
         Map<Long, List<Long>> patrons = service.patrons(sheet);
         Map<Long, List<String>> watchers = service.watchers(sheet);
         LocalDate today = sheets.today(sheet);
+        java.util.Set<Long> clashing = service.clashing(sheet);
         return people.stream().map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of()),
-                watchers.getOrDefault(p.getId(), List.of()))).toList();
+                watchers.getOrDefault(p.getId(), List.of()), clashing.contains(p.getId()))).toList();
     }
 
     @PostMapping
@@ -260,7 +261,7 @@ public class PersonController {
     private PersonView view(String sheetId, Person person) {
         String sheet = sheetId.trim();
         return PersonView.of(person, sheets.today(sheet), service.patrons(sheet).getOrDefault(person.getId(), List.of()),
-                service.watchersOf(person.getId()));
+                service.watchersOf(person.getId()), service.clashing(sheet).contains(person.getId()));
     }
 
     /** Two saves of the same person raced, and this one lost: as if it had seen the newer version. */

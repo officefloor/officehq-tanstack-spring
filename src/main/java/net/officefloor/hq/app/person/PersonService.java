@@ -91,6 +91,10 @@ public class PersonService {
             throw new PersonChangedException(sheetId, id);
         }
         requireNameFree(sheetId, name, id);
+        java.util.Set<String> elsewhere = keysElsewhereInTree(sheetId);
+        if (person.getAliasesAsAdded().stream().map(Person::keyOf).anyMatch(elsewhere::contains)) {
+            throw new DuplicatePersonNameException(sheetId, name.trim());
+        }
         requireContactFree(sheetId, contact, id);
         RollupService.Snapshot before = rollup.capture(sheetId);
         person.setName(name);
@@ -226,13 +230,63 @@ public class PersonService {
                 .ifPresent(other -> {
                     throw new DuplicatePersonNameException(sheetId, name.trim());
                 });
-        if (!people.findBySheetIdAndAliasKey(sheetId, Person.keyOf(name)).isEmpty()) {
+        if (!people.findBySheetIdAndAliasKey(sheetId, Person.keyOf(name)).isEmpty()
+                || keysElsewhereInTree(sheetId).contains(Person.keyOf(name))) {
             throw new DuplicatePersonNameException(sheetId, name.trim());
         }
     }
 
+    /** The other sheets of the sheet's tree, among the sheets that exist: its ancestors, and its
+     *  descendants and theirs. */
+    private java.util.Set<String> treeOthers(String sheetId) {
+        java.util.Set<String> tree = new java.util.LinkedHashSet<>();
+        tree.add(sheetId);
+        for (String id = sheets.findById(sheetId).map(net.officefloor.hq.app.sheet.Sheet::getParentId).orElse(null);
+                id != null && sheets.existsById(id) && tree.add(id);
+                id = sheets.findById(id).map(net.officefloor.hq.app.sheet.Sheet::getParentId).orElse(null)) {
+        }
+        java.util.Deque<String> pending = new java.util.ArrayDeque<>(List.of(sheetId));
+        java.util.Set<String> visited = new java.util.HashSet<>(List.of(sheetId));
+        while (!pending.isEmpty()) {
+            for (var child : sheets.findByParentIdOrderByIdAsc(pending.pop())) {
+                if (visited.add(child.getId())) {
+                    tree.add(child.getId());
+                    pending.add(child.getId());
+                }
+            }
+        }
+        tree.remove(sheetId);
+        return tree;
+    }
+
+    /** Every name and alias key used on the other sheets of the sheet's tree. */
+    private java.util.Set<String> keysElsewhereInTree(String sheetId) {
+        java.util.Set<String> others = treeOthers(sheetId);
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        if (!others.isEmpty()) {
+            people.findBySheetIdIn(others).forEach(p -> keys.addAll(p.keys()));
+        }
+        return keys;
+    }
+
+    /** The ids of the sheet's people whose name or an alias is used as a name or alias on another
+     *  sheet of its tree. */
+    @Transactional(readOnly = true)
+    public java.util.Set<Long> clashing(String sheetId) {
+        java.util.Set<String> elsewhere = keysElsewhereInTree(sheetId);
+        java.util.Set<Long> ids = new java.util.HashSet<>();
+        if (!elsewhere.isEmpty()) {
+            for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+                if (p.keys().stream().anyMatch(elsewhere::contains)) {
+                    ids.add(p.getId());
+                }
+            }
+        }
+        return ids;
+    }
+
     /** Adds an alias to the person; refused when blank, or equal (as names are compared) to any name or
-     *  alias on the sheet. */
+     *  alias on the sheet or on another sheet of its tree. */
     @Transactional
     public Person addAlias(String sheetId, String user, Long id, String alias) {
         viewers.requireEditor(sheetId, user);
@@ -243,7 +297,8 @@ public class PersonService {
         }
         String key = Person.keyOf(alias);
         if (people.findBySheetIdAndNameKey(sheetId, key).isPresent()
-                || !people.findBySheetIdAndAliasKey(sheetId, key).isEmpty()) {
+                || !people.findBySheetIdAndAliasKey(sheetId, key).isEmpty()
+                || keysElsewhereInTree(sheetId).contains(key)) {
             throw new InvalidAliasException("The name " + alias.trim() + " is already in use on the sheet.");
         }
         person.addAlias(alias);

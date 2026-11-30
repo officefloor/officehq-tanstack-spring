@@ -28,7 +28,10 @@ export type Person = { id: number; name: string;
   /** The users watching this person, in the order they started watching. */
   watchers: string[];
   /** Other names the person is known by, sorted as names are compared. */
-  aliases: string[] };
+  aliases: string[];
+  /** Whether the person's name or an alias is used as a name or alias on another sheet of the
+   *  sheet's tree (its ancestors, its descendants and theirs). */
+  clashing: boolean };
 export type PersonFields = { name: string; grade: string;
   /** The date an editor's grade is recorded from (YYYY-MM-DD); blank takes the sheet's today. */
   gradeFrom?: string;

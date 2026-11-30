@@ -200,6 +200,14 @@ public class Person {
         aliases.add(new PersonAlias(alias));
     }
 
+    /** The keys the person is known by: their name's and each alias's (compared as names are). */
+    public java.util.Set<String> keys() {
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        keys.add(nameKey);
+        aliases.forEach(a -> keys.add(a.getAliasKey()));
+        return keys;
+    }
+
     /** The aliases as entered, in the order they were added. */
     public List<String> getAliasesAsAdded() {
         return aliases.stream().map(PersonAlias::getAlias).toList();

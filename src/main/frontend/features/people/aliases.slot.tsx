@@ -46,7 +46,7 @@ function PersonAliases({ sheet, personId }: { sheet: string; personId: number })
       </button>
       {(invalid || add.isError) && (
         <p data-testid="person-error">
-          {invalid ? 'An alias may not be blank.' : 'That alias is already a name or alias on the sheet.'}
+          {invalid ? 'An alias may not be blank.' : 'That alias is already a name or alias on the sheet or its tree.'}
         </p>
       )}
     </td>

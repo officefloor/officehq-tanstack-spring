@@ -27,5 +27,8 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
                 .or(() -> findBySheetIdAndAliasKey(sheetId, key).stream().findFirst());
     }
 
+    /** The people on any of the sheets. */
+    List<Person> findBySheetIdIn(java.util.Collection<String> sheetIds);
+
     Optional<Person> findByIdAndSheetId(Long id, String sheetId);
 }
