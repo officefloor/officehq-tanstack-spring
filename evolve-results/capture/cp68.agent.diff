@@ -1,0 +1,48 @@
+diff --git a/src/main/frontend/features/people/patrons.slot.tsx b/src/main/frontend/features/people/patrons.slot.tsx
+index 04af72a7..82e387ca 100644
+--- a/src/main/frontend/features/people/patrons.slot.tsx
++++ b/src/main/frontend/features/people/patrons.slot.tsx
+@@ -1,20 +1,19 @@
+ import { useState } from 'react';
+ import { PersonRow } from '../../slots/defs/personRow';
+-import { useSettings } from '../access/access';
+-import { capped, type Late, live, personDue, useClaims } from '../claims/claims';
+-import { fromHundredths, rateOf, useRates } from '../rates/rates';
++import { useClaims } from '../claims/claims';
++import { fromHundredths, hundredths } from '../rates/rates';
+ import { useSheetToday } from '../session/session';
+ import { useAddPatron, usePeople } from './people';
+ 
+ /**
+  * A person's patrons (their names, sorted, comma and space separated), their backing — the
+- * patrons' due-totals added up, skipping any that is n/a — and the picker that names another patron.
++ * patrons' settled figures added up over their SETTLED claims dated within the 90 days up to and
++ * including the sheet's today (each at its frozen figure), 0.00 with none — and the picker that
++ * names another patron.
+  */
+ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number }) {
+   const people = usePeople(sheet);
+   const claims = useClaims(sheet);
+-  const rates = useRates(sheet);
+-  const settings = useSettings(sheet).data;
+   const today = useSheetToday();
+   const add = useAddPatron(sheet, personId);
+   const [chosen, setChosen] = useState('');
+@@ -22,12 +21,12 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
+   const person = all.find((p) => p.id === personId);
+   const patrons = all.filter((p) => person?.patrons.includes(p.id));
+   const names = patrons.map((p) => p.name).sort((a, b) => a.localeCompare(b)).join(', ');
+-  const lateOn: Late = { terms: settings?.terms, today, pct: settings?.latePct, policy: settings?.policyDate, cap: settings?.cap };
+-  const counted = live(claims.data ?? [], people.data);
++  const from = today ? new Date(Date.parse(today) - 89 * 86_400_000).toISOString().slice(0, 10) : '';
++  const patronIds = new Set(patrons.map((p) => p.id));
+   let backing = 0n;
+-  for (const p of patrons) {
+-    backing += capped(personDue(counted.filter((c) => c.personId === p.id), rateOf(rates.data, p.grade, today), rates.data,
+-      p.grades, settings?.floor, lateOn), lateOn.cap) ?? 0n;
++  for (const c of claims.data ?? []) {
++    if (patronIds.has(c.personId) && c.status === 'SETTLED' && c.settledDue !== null && today
++      && c.date >= from && c.date <= today) backing += hundredths(c.settledDue);
+   }
+   return (
+     <td>
