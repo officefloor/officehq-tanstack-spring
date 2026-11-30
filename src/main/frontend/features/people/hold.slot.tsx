@@ -1,26 +1,79 @@
+import { useState } from 'react';
 import { PersonRow } from '../../slots/defs/personRow';
+import { DATE } from '../claims/claims';
 import { useHoldPerson, usePeople } from './people';
 
-/** A person's hold: whether they are held, and the button that holds or releases them. */
+/** A person's holds: whether they have any, each hold's dates, and the from- and to-date and button that add one. */
 function PersonHold({ sheet, personId }: { sheet: string; personId: number }) {
   const people = usePeople(sheet);
   const hold = useHoldPerson(sheet, personId);
   const person = people.data?.find((p) => p.id === personId);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [invalid, setInvalid] = useState(false);
+  const changed = () => {
+    setInvalid(false);
+    hold.reset();
+  };
   return (
     <td>
       Held <span data-testid="person-hold">{person?.held ? 'yes' : 'no'}</span>{' '}
+      {person && person.holds.length > 0 && (
+        <ul>
+          {person.holds.map((h, i) => (
+            <li key={i} data-testid="person-hold-line">
+              from {h.from ?? 'the start'} to {h.to ?? 'open'}
+            </li>
+          ))}
+        </ul>
+      )}
+      <input
+        data-testid="person-hold-from"
+        placeholder="From YYYY-MM-DD (today)"
+        size={12}
+        value={from}
+        onChange={(e) => {
+          setFrom(e.target.value);
+          changed();
+        }}
+      />{' '}
+      <input
+        data-testid="person-hold-to"
+        placeholder="To YYYY-MM-DD (open)"
+        size={12}
+        value={to}
+        onChange={(e) => {
+          setTo(e.target.value);
+          changed();
+        }}
+      />{' '}
       <button
         type="button"
         data-testid="person-hold-toggle"
         disabled={hold.isPending || !person}
         onClick={() => {
-          hold.reset();
-          if (person) hold.mutate(!person.held);
+          changed();
+          const f = from.trim();
+          const t = to.trim();
+          if (!DATE.test(f) || !DATE.test(t) || (f !== '' && t !== '' && t < f)) {
+            setInvalid(true);
+            return;
+          }
+          hold.mutate({ from: f, to: t }, {
+            onSuccess: () => {
+              setFrom('');
+              setTo('');
+            },
+          });
         }}
       >
-        {person?.held ? 'Release' : 'Hold'}
+        Hold
       </button>
-      {hold.isError && <p data-testid="person-error">Could not change the hold.</p>}
+      {(invalid || hold.isError) && (
+        <p data-testid="person-error">
+          {invalid ? 'A hold is from YYYY-MM-DD to an optional later YYYY-MM-DD.' : 'Could not hold the person.'}
+        </p>
+      )}
     </td>
   );
 }

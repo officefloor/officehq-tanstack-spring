@@ -137,10 +137,11 @@ public class RollupService {
 
     /**
      * Whether the claim may count in a live total (the person's, the sheet's or a period's): any
-     * claim of a person not on hold; of a held person, all but their OPEN and PENDING claims.
+     * claim but an OPEN or PENDING one, not bound by a statement, dated within one of its person's holds.
      */
     public static boolean countsLive(Person person, Claim claim) {
-        return person == null || !person.isHeld() || !claim.getStatus().isOutstanding();
+        return person == null || !claim.getStatus().isOutstanding() || claim.isBound()
+                || !person.isHeldOn(claim.getDate());
     }
 
     /** The claim's live figure: its amount at the rate, in force on its date, of the person's grade in

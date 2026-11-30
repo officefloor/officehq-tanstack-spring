@@ -222,7 +222,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const latePct = settings?.latePct;
   const policy = settings?.policyDate;
   const mine = claims.data?.filter((c) => c.personId === personId) ?? [];
-  // what counts toward the person's figures: a held person's OPEN claims do not
+  // what counts toward the person's figures: OPEN claims dated within one of their holds (unbound) do not
   const counted = live(mine, people.data);
   const total = claimed(counted);
   const today = useSheetToday();

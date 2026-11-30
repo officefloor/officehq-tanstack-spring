@@ -92,20 +92,23 @@ public class PersonService {
     }
 
     /**
-     * Puts the person on hold (`held` true) or takes them off it. While held, their OPEN and PENDING claims
-     * count in no live total. Asking for the state they are already in changes nothing.
+     * Puts the person on hold from a date (missing: the sheet's today) to an optional to-date. Their OPEN
+     * and PENDING claims dated within the hold, and not bound by a statement, count in no live total.
+     * Refused when the to-date is before the from-date.
      */
     @Transactional
-    public Person hold(String sheetId, String user, Long id, boolean held) {
+    public Person hold(String sheetId, String user, Long id, LocalDate from, LocalDate to) {
+        LocalDate today = sheetService.today(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
-        if (person.isHeld() == held) {
-            return person;
+        LocalDate start = from == null ? today : from;
+        if (to != null && to.isBefore(start)) {
+            throw new InvalidHoldException("A hold's to-date may not be before its from-date.");
         }
         RollupService.Snapshot before = rollup.capture(sheetId);
-        person.setHeld(held);
+        person.addHold(start, to);
         people.flush();
-        audit.change(held ? "PERSON_HELD" : "PERSON_RELEASED", sheetId, user, "name=" + person.getName());
+        audit.change("PERSON_HELD", sheetId, user, "name=" + person.getName(), "from=" + start);
         rollup.record(sheetId, user, before);
         return person;
     }

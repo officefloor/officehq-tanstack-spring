@@ -14,13 +14,24 @@ export type Person = { id: number; name: string;
   /** Every grade the person holds, by from-date (null: from the beginning of time). */
   grades: GradeSpan[];
   version: number; retired: boolean; retiredFrom: string | null;
-  /** Whether the person is on hold: their OPEN claims count in no live total while held. */
+  /** Whether the person has any hold at all. */
   held: boolean;
+  /** The person's holds, by from-date: their OPEN claims dated within one (and not bound by a statement)
+   *  count in no live total. */
+  holds: HoldSpan[];
   /** The ids of the people this person has named as patrons. */
   patrons: number[] };
 export type PersonFields = { name: string; grade: string;
   /** The date an editor's grade is recorded from (YYYY-MM-DD); blank takes the sheet's today. */
   gradeFrom?: string };
+
+/** A hold from a date (YYYY-MM-DD; null from the beginning of time) to a to-date (null: open-ended), both inclusive. */
+export type HoldSpan = { from: string | null; to: string | null };
+
+/** Whether one of the holds covers the date (YYYY-MM-DD). */
+export function heldOn(holds: HoldSpan[] | undefined, date: string): boolean {
+  return (holds ?? []).some((h) => (h.from === null || h.from <= date) && (h.to === null || date <= h.to));
+}
 
 /** A grade a person holds from a date (YYYY-MM-DD; null from the beginning of time). */
 export type GradeSpan = { from: string | null; grade: string };
@@ -75,12 +86,13 @@ export function useRetirePerson(sheet: string, personId: number) {
   });
 }
 
-/** Put the person on hold (true) or take them off it (false). */
+/** Put the person on hold from a date ('' takes the sheet's today) to an optional to-date ('' open-ended). */
 export function useHoldPerson(sheet: string, personId: number) {
   const [user] = useCurrentUser();
   const client = useQueryClient();
   return useSubmitMutation({
-    mutationFn: (held: boolean) => postJson<Person>(`${peoplePath(sheet)}/${personId}/hold`, { user, held }),
+    mutationFn: (f: { from: string; to: string }) =>
+      postJson<Person>(`${peoplePath(sheet)}/${personId}/hold`, { user, ...f }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['people', sheet] }),
   });
 }

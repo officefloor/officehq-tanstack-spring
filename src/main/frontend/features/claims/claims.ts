@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, postJson, putJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
-import { type GradeSpan, gradeOn, type Person } from '../people/people';
+import { type GradeSpan, gradeOn, heldOn, type HoldSpan, type Person } from '../people/people';
 import { dueOf, flooredDueOf, fromHundredths, hundredths, NA, type Rate, rateOf } from '../rates/rates';
 
 /** A claim's status: DRAFT -> OPEN -> SETTLED, and DRAFT, OPEN or PENDING -> VOID. A clerk's settle of a
@@ -110,11 +110,12 @@ export function bound(claim: Claim): boolean {
   return claim.stated && claim.status !== 'PENDING';
 }
 
-/** The claims that may count in a live total (a person's, the sheet's or a period's): all but the
- *  OPEN and PENDING claims of a person on hold. Whether each counts at all is still up to `counts`. */
-export function live(claims: Claim[], people: { id: number; held: boolean }[] | undefined): Claim[] {
-  const held = new Set((people ?? []).filter((p) => p.held).map((p) => p.id));
-  return claims.filter((c) => !(outstanding(c) && held.has(c.personId)));
+/** The claims that may count in a live total (a person's, the sheet's or a period's): all but the OPEN and
+ *  PENDING claims, not bound by a statement, dated within a hold of their person. Whether each counts at all is
+ *  still up to `counts`. */
+export function live(claims: Claim[], people: { id: number; holds: HoldSpan[] }[] | undefined): Claim[] {
+  const holds = new Map((people ?? []).map((p) => [p.id, p.holds]));
+  return claims.filter((c) => !(outstanding(c) && !bound(c) && heldOn(holds.get(c.personId), c.date)));
 }
 
 /** The sum of the counting (OPEN, PENDING and SETTLED) claims' amounts (a correction's is negative), with two decimals. */

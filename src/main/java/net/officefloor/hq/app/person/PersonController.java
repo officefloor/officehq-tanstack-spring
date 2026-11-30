@@ -70,8 +70,26 @@ public class PersonController {
         }
     }
 
-    /** A hold: whether the person is to be held (true) or released (false). */
-    public record HoldRequest(@NotBlank @Size(max = 200) String user, @NotNull Boolean held) {
+    /** A hold from a date (YYYY-MM-DD; blank: the sheet's today) to an optional to-date (blank: open-ended). */
+    public record HoldRequest(@NotBlank @Size(max = 200) String user,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String from,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String to) {
+
+        LocalDate fromValue() {
+            return parseDate(from);
+        }
+
+        LocalDate toValue() {
+            return parseDate(to);
+        }
+    }
+
+    /** A hold from a date (null: from the beginning of time) to a to-date (null: open-ended). */
+    public record HoldView(String from, String to) {
+        static HoldView of(PersonHold h) {
+            return new HoldView(h.getFrom() == null ? null : h.getFrom().toString(),
+                    h.getTo() == null ? null : h.getTo().toString());
+        }
     }
 
     /** A patron to add: the id of another person on the sheet. */
@@ -89,12 +107,12 @@ public class PersonController {
      *  by from-date. `retiredFrom` (YYYY-MM-DD) is null when not retired, and set means retired.
      *  `patrons` are the ids of the people they have named as patrons. */
     public record PersonView(Long id, String name, String grade, List<GradeView> grades, long version, boolean retired,
-            String retiredFrom, boolean held, List<Long> patrons) {
+            String retiredFrom, boolean held, List<HoldView> holds, List<Long> patrons) {
         static PersonView of(Person person, LocalDate today, List<Long> patrons) {
             return new PersonView(person.getId(), person.getName(), person.gradeOn(today),
                     person.getGrades().stream().map(GradeView::of).toList(), person.getVersion(),
                     person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
-                    person.isHeld(), patrons);
+                    person.isHeld(), person.getHolds().stream().map(HoldView::of).toList(), patrons);
         }
     }
 
@@ -137,7 +155,7 @@ public class PersonController {
     @PostMapping("/{id}/hold")
     public PersonView hold(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody HoldRequest request) {
-        return view(sheetId, service.hold(sheetId.trim(), request.user(), id, request.held()));
+        return view(sheetId, service.hold(sheetId.trim(), request.user(), id, request.fromValue(), request.toValue()));
     }
 
     @PostMapping("/{id}/patrons")

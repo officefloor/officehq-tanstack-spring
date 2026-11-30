@@ -57,7 +57,7 @@ public class StatementService {
 
     /**
      * Take a statement for the person: record their due-total now, bind each of their counting claims
-     * (all but a held person's OPEN and PENDING ones) to the figure it shows now, and release the rest (live again).
+     * (all but the OPEN and PENDING ones dated within a hold of the person, and not already bound) to the figure it shows now, and release the rest (live again).
      */
     @Transactional
     public Statement take(String sheetId, String user, Long personId) {
@@ -67,7 +67,7 @@ public class StatementService {
         List<Claim> mine = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId);
 
         RollupService.Snapshot before = rollup.capture(sheetId);
-        // a held person's OPEN claims do not count, so the statement neither totals nor binds them
+        // OPEN claims dated within a hold (and not bound) do not count, so the statement neither totals nor binds them
         List<Claim> live = mine.stream().filter(c -> RollupService.countsLive(person, c)).toList();
         BigDecimal dueTotal = rollup.dueTotal(sheetId, person, today, live);
         int counted = 0;
