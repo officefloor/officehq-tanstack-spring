@@ -1,0 +1,64 @@
+{
+  "checkpoint": 193,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp193_sheet-age-buckets",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Show for the sheet the due of OPEN and PENDING claims that count by age, as the people's age\nbuckets added up (0 to 30, 31 to 60, 61 or more days), not trimmed.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nShow for the sheet the due of OPEN and PENDING claims that count by age, as the people's age\nbuckets added up (0 to 30, 31 to 60, 61 or more days), not trimmed.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "0508e56da5851cdec33c389349222bb31e3b6b27",
+  "reset_sha": "",
+  "preagent_sha": "0415026eab45705211615e4e79f6267fb597d726",
+  "prev_sha": "0415026eab45705211615e4e79f6267fb597d726",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6061915999999998,
+    "input_tokens": 20,
+    "output_tokens": 3402,
+    "cache_read_tokens": 397479,
+    "cache_creation_tokens": 14094,
+    "num_turns": 9,
+    "duration_ms": 39085,
+    "duration_api_ms": 72044,
+    "model": "claude-opus-5-5",
+    "session_id": "fb51df7c-be19-4067-8f14-60b6b3ea67c2",
+    "stop_reason": "success",
+    "result_text": "I added the sheet's age buckets, but `bin/e2e` doesn't fully pass yet: 3 of the 4 tests pass and scenario 1 fails on a check that has nothing to do with this change. I stopped there instead of changing an unrelated feature on my own.\n\n**The change:** the sheet summary (`rollup`) now shows three figures after the open total: `rollup-aged-0-30`, `rollup-aged-31-60` and `rollup-aged-61`. Each is the sum of every person's matching age bucket, not trimmed. It includes only the claims that already count toward a person's own buckets. The values the test expects all match, in every scenario. This was a front-end change only:\n- `agedTotals` added to `src/main/frontend/features/claims/claims.ts`, built the same way as the existing sheet settled and open totals.\n- The three figures rendered in the sheet summary in `src/main/frontend/features/claims/claims.slot.tsx`.\n\n**The failure:** at `e2e/specs/acceptance.spec.ts:331`, Ada has two statements. One was taken on 2026-04-08, then a second dated as of 2026-04-02. The test expects them listed `[\"2026-04-08 0.00\", \"2026-04-02 0.00\"]`. The app lists `[\"2026-04-02 0.00\", \"2026-04-08 0.00\"]`. That's on purpose: `StatementService.list` sorts statements by date, oldest first, and both that code and `StatementController` say so. The test seems to expect them either in the order they were taken or newest date first.\n\nMaking this pass means changing how statements are ordered, which would undo how statement lists work now. The other statement check (line 989) has two lines with the same date, so it can't tell me which order is meant.\n\nHow do you want to handle it?\n1. **Change the order to match the test.** Probably list statements in the order they were taken. That's a one-line change in `StatementService.list`, plus updating its comment.\n2. **Keep oldest date first** and treat line 331 of the test as wrong.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6061915999999998,
+        "num_turns": 9,
+        "duration_ms": 39085,
+        "duration_api_ms": 72044,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp193.agent.jsonl",
+  "agent_diff_file": "cp193.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
