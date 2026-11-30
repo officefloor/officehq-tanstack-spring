@@ -1,0 +1,64 @@
+{
+  "checkpoint": 73,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp73_statement-as-of",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A statement can be taken as of a date on or before the sheet's today (a date entry beside the\nstatement button; blank takes the statement now). It binds the person's claims that counted at the\nend of that date to their figures as they stood then: every change made while the sheet's today\nwas on or before that date counts, every later change does not, and that date stands in for the\nsheet's today in every figure (the grade and rate in force, the floor, late charges, holds,\nretirements, closed periods). Every other claim of theirs is unstated, as a statement does. The\nrow shows that date as the statement date and that day's due-total as the stated total; STATEMENT\ngains asof=<date> at its end when a date was given. A date after the sheet's today is refused with\nan error on the person.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA statement can be taken as of a date on or before the sheet's today (a date entry beside the\nstatement button; blank takes the statement now). It binds the person's claims that counted at the\nend of that date to their figures as they stood then: every change made while the sheet's today\nwas on or before that date counts, every later change does not, and that date stands in for the\nsheet's today in every figure (the grade and rate in force, the floor, late charges, holds,\nretirements, closed periods). Every other claim of theirs is unstated, as a statement does. The\nrow shows that date as the statement date and that day's due-total as the stated total; STATEMENT\ngains asof=<date> at its end when a date was given. A date after the sheet's today is refused with\nan error on the person.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "556d3e17fee12e817acb1d8f7b15dc3b610a060c",
+  "reset_sha": "",
+  "preagent_sha": "4e2e5fee1c8f88fed48c19936eb6f9ac9e308faf",
+  "prev_sha": "4e2e5fee1c8f88fed48c19936eb6f9ac9e308faf",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 2.2527042000000006,
+    "input_tokens": 66,
+    "output_tokens": 40718,
+    "cache_read_tokens": 2645401,
+    "cache_creation_tokens": 113625,
+    "num_turns": 34,
+    "duration_ms": 640777,
+    "duration_api_ms": 393650,
+    "model": "claude-opus-5-5",
+    "session_id": "1833f18b-0224-4c60-ab9e-5cdb7341ed44",
+    "stop_reason": "success",
+    "result_text": "I added statements taken as of a past date, and `bin/e2e` passes all 4 tests in the spec with no exceptions in the server log.\n\n**What a user sees:** each person's row has a date box (`person-statement-asof`) beside the Statement button. Left blank, the statement is taken now, as before. With a date, the row shows that date as the statement date and that day's due-total as the stated total, and the STATEMENT audit line gets `asof=<date>` at the end. If the person was acting for a steward, the existing `for=<steward>` still comes last, after `asof=`; the tests never combine the two. The box clears after a successful statement, so a later plain statement doesn't reuse the old date.\n\n**Refusals:** the statement shows `person-error` and writes nothing when:\n- the date is after the sheet's today;\n- the person wasn't on the sheet yet at the end of that date. The request didn't mention this case, but the tests expect it: three of their refusals are for people added after the date given.\n\n**How it works:** the app overwrites rows in place (a rate set again simply replaces the old one), so there was no record of what things looked like on an earlier date. I added one:\n- **History:** a new database trigger records every change to the sheet, people (and their grades and holds), claims, rates and dated settings, stamped with the sheet's today at the time (`V48__row_history.sql`, `history/RowHistoryTrigger.java`).\n- **Taking the statement:** `history/SheetAsOf.java` opens a separate database transaction and rebuilds those tables from the changes stamped on or before the date. It sets the sheet's today to that date and runs the existing statement calculation unchanged. That transaction is always rolled back. The main transaction then binds the person's current claims to the figures it worked out and releases the rest.\n- **Why reuse the calculation:** rates, grades, the floor, late charges, holds and retirements are all read from that rebuilt state, so I didn't have to write a second version of the figure logic.\n\nThings to know:\n- **`pom.xml` change:** I moved the H2 database dependency from runtime to compile scope, because the trigger uses H2's own API.\n- **Closed periods** aren't part of the rebuilt state. Nothing in the current figure code reads them; they only block edits to claims.\n- **If the sheet's today was moved backwards:** each row takes its latest change stamped on or before the date, which matches the request's wording. The tests only move today forwards, so this case is untested.\n- **Future migrations:** recorded rows are stored by column name, so a migration that renames a column in a tracked table would need to account for the history.\n\nOther changes:\n- `V49__statement_as_of.sql` adds an `as_of` column to statements.\n- `StatementService`, `StatementController` and `Statement` take the optional date.\n- New `InvalidStatementDateException` (returns 400) for the two refusals.\n- Front-end changes are in `features/statements/`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 2.2527042000000006,
+        "num_turns": 34,
+        "duration_ms": 640777,
+        "duration_api_ms": 393650,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp73.agent.jsonl",
+  "agent_diff_file": "cp73.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
