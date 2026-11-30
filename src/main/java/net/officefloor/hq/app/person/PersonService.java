@@ -171,6 +171,7 @@ public class PersonService {
     /** Toggles whether the user watches the person: starts watching when not, else stops. */
     @Transactional
     public Person toggleWatch(String sheetId, String user, Long id) {
+        viewers.requireNotArchived(sheetId);
         String by = user.trim();
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));

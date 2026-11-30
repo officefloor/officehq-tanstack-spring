@@ -10,7 +10,7 @@ export const useSheetParam = () => useSearchParam('sheet', asString);
 
 /** A loaded sheet. `today` (YYYY-MM-DD) is the sheet's date: every date decision and default
  *  date in the app uses it, never the real clock. */
-export type SheetView = { id: string; today: string };
+export type SheetView = { id: string; today: string; archived: boolean };
 
 /** The loaded sheet: loading an id never used before starts an empty sheet on the server. */
 export function useSheet({ refetchOnMount = true }: { refetchOnMount?: boolean } = {}) {
@@ -52,6 +52,19 @@ export function useSetSheetToday() {
       await client.invalidateQueries({
         predicate: (q) => sheetData(q.queryKey, view.id),
       });
+    },
+  });
+}
+
+/** Archive the open sheet (a steward only): from then on every change to it is refused. */
+export function useArchiveSheet() {
+  const [user] = useCurrentUser();
+  const [sheet] = useSheetParam();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: () => postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}/archive`, { user }),
+    onSuccess: (view) => {
+      client.setQueryData(['sheet', view.id], view);
     },
   });
 }

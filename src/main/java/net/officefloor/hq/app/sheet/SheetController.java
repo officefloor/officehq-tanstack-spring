@@ -21,9 +21,12 @@ public class SheetController {
     public record TodayRequest(@NotBlank @Size(max = 200) String user, @NotNull LocalDate today) {
     }
 
-    public record SheetView(String id, LocalDate today) {
+    public record ArchiveRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
+    public record SheetView(String id, LocalDate today, boolean archived) {
         static SheetView of(Sheet sheet) {
-            return new SheetView(sheet.getId(), sheet.getToday());
+            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived());
         }
     }
 
@@ -43,5 +46,11 @@ public class SheetController {
     @PostMapping("/{id}/today")
     public SheetView setToday(@PathVariable String id, @Valid @RequestBody TodayRequest request) {
         return SheetView.of(service.setToday(id.trim(), request.user().trim(), request.today()));
+    }
+
+    /** Archive the sheet (a steward only): every change to it is refused from then on. */
+    @PostMapping("/{id}/archive")
+    public SheetView archive(@PathVariable String id, @Valid @RequestBody ArchiveRequest request) {
+        return SheetView.of(service.archive(id.trim(), request.user().trim()));
     }
 }

@@ -1,5 +1,8 @@
 package net.officefloor.hq.app.sheet;
 
+import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.access.ActionRefusedException;
+import net.officefloor.hq.app.access.Delegations;
 import net.officefloor.hq.app.access.ViewerGuard;
 import java.time.LocalDate;
 import net.officefloor.hq.app.period.Period;
@@ -20,11 +23,16 @@ public class SheetService {
     private final ClaimSequenceRepository sequences;
 
     private final ViewerGuard viewers;
+    private final Delegations delegations;
+    private final Audit audit;
     /** Lazy: the period service itself uses this one. */
     private final PeriodService periodService;
 
     public SheetService(SheetRepository sheets, RollupService rollup, PeriodRepository periods,
-            ClaimSequenceRepository sequences, ViewerGuard viewers, @Lazy PeriodService periodService) {
+            ClaimSequenceRepository sequences, ViewerGuard viewers, Delegations delegations, Audit audit,
+            @Lazy PeriodService periodService) {
+        this.delegations = delegations;
+        this.audit = audit;
         this.periodService = periodService;
         this.viewers = viewers;
         this.sheets = sheets;
@@ -92,6 +100,22 @@ public class SheetService {
         sheets.flush();
         periodService.autoClose(id, user, sheet.getGraceDays());
         rollup.record(id, user, before);
+        return sheet;
+    }
+
+    /** Archive the sheet: a steward (or one acting as a steward by delegation) only, and only once; from then on every change is refused. */
+    @Transactional
+    public Sheet archive(String id, String user) {
+        Sheet sheet = sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
+        if (!delegations.isSteward(id, user) && delegations.actingFor(id, user) == null) {
+            throw new ActionRefusedException("Only a steward may archive the sheet");
+        }
+        if (sheet.isArchived()) {
+            throw new SheetArchivedException(id);
+        }
+        sheet.archive();
+        sheets.flush();
+        audit.change("SHEET_ARCHIVED", id, user);
         return sheet;
     }
 }

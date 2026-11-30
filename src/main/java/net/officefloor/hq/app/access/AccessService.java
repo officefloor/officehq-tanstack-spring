@@ -80,6 +80,7 @@ public class AccessService {
     @Transactional
     public Delegation delegate(String sheetId, String by, String user, LocalDate from, LocalDate to) {
         Sheet sheet = sheet(sheetId);
+        viewers.requireNotArchived(sheetId);
         if (!delegations.isSteward(sheetId, by)) {
             throw new ActionRefusedException("Only a steward may delegate the steward role");
         }
