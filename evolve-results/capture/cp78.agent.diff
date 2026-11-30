@@ -1,0 +1,54 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index e7ea7c7c..11a69b5a 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
+ import { useDelegations, useRoles, useSettings } from '../access/access';
+ import { HttpError } from '../../api/http';
+ import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
+-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, AMOUNT } from './claims';
++import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, AMOUNT } from './claims';
+ import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
+ import { periodOf, usePeriods } from '../periods/periods';
+ import { ClaimForm } from './ClaimForm';
+@@ -436,6 +436,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+   const lateOn: Late = { terms, today, pct: latePct, policy, cap: settings?.cap };
+   const due = personDue(counted, pct, rates.data, grades, floor, lateOn);
+   const late = overdueFigures(counted, lateOn, pct, rates.data, grades, floor);
++  const aged = agedFigures(counted, lateOn, pct, rates.data, grades, floor);
+   return (
+     <>
+       <td>
+@@ -449,6 +450,11 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+         Overdue <span data-testid="person-overdue-count">{late.count}</span>{' '}
+         <span data-testid="person-overdue-total">{fromHundredths(late.total)}</span>
+       </td>
++      <td>
++        Aged 0-30 <span data-testid="person-aged-0-30">{fromHundredths(aged.upTo30)}</span>{' '}
++        31-60 <span data-testid="person-aged-31-60">{fromHundredths(aged.upTo60)}</span>{' '}
++        61+ <span data-testid="person-aged-61">{fromHundredths(aged.over60)}</span>
++      </td>
+       <td>
+         {/* keyed so opening an editor (or closing it) re-fills the form from that claim */}
+         <ClaimForm
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 1cfd76fe..27eeb30f 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -476,3 +476,16 @@ export function overdueTotals(claims: Claim[], people: Person[], rates: Rate[] |
+   }
+   return { count, total: trimmedSum(totals) };
+ }
++
++/** A person's aged figures (in hundredths): the due of their counting OPEN and PENDING claims, added up as their
++ *  due-total adds it (not held to the cap), split by each claim's age on the sheet's today (the days from its
++ *  date): 0 to 30 days, 31 to 60 and 61 or more. A claim dated after today is 0 to 30. `mine` are the claims that
++ *  may count live. */
++export function agedFigures(mine: Claim[], lateOn: Late, pct: string | undefined, rates: Rate[] | undefined,
++  grades: GradeSpan[] | undefined, floor: string | undefined): { upTo30: bigint; upTo60: bigint; over60: bigint } {
++  const open = mine.filter(counts).filter(outstanding);
++  const age = (c: Claim) => (lateOn.today ? Math.round((Date.parse(lateOn.today) - Date.parse(c.date)) / 86_400_000) : 0);
++  const sum = (inBucket: (days: number) => boolean) =>
++    personDue(open.filter((c) => inBucket(age(c))), pct, rates, grades, floor, lateOn) ?? 0n;
++  return { upTo30: sum((d) => d <= 30), upTo60: sum((d) => d >= 31 && d <= 60), over60: sum((d) => d >= 61) };
++}
