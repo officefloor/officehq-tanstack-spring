@@ -1,0 +1,306 @@
+diff --git a/src/main/frontend/features/session/SheetToday.tsx b/src/main/frontend/features/session/SheetToday.tsx
+index 4fad6f76..3168925d 100644
+--- a/src/main/frontend/features/session/SheetToday.tsx
++++ b/src/main/frontend/features/session/SheetToday.tsx
+@@ -1,11 +1,13 @@
+ import { useState } from 'react';
+-import { type SheetView, useSetSheetToday } from './session';
++import { type SheetView, useArchiveSheet, useSetSheetToday } from './session';
+ 
+ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+ 
+-/** The open sheet's today, and the form to change it. */
++/** The open sheet's today and the form to change it, and whether it is archived with the button
++ *  to archive it. The two share the sheet's one error element. */
+ export function SheetToday({ view }: { view: SheetView }) {
+   const save = useSetSheetToday();
++  const archive = useArchiveSheet();
+   const [input, setInput] = useState('');
+   const [invalid, setInvalid] = useState(false);
+   return (
+@@ -14,6 +16,7 @@ export function SheetToday({ view }: { view: SheetView }) {
+       onSubmit={(e) => {
+         e.preventDefault();
+         save.reset();
++        archive.reset();
+         const date = input.trim();
+         if (!ISO_DATE.test(date)) {
+           setInvalid(true);
+@@ -34,13 +37,29 @@ export function SheetToday({ view }: { view: SheetView }) {
+             setInput(e.target.value);
+             setInvalid(false);
+             save.reset();
++            archive.reset();
+           }}
+         />
+       </label>{' '}
+       <button type="submit" data-testid="sheet-today-save" disabled={save.isPending}>
+         Save
+       </button>
++      Archived: <strong data-testid="sheet-archived">{view.archived ? 'yes' : 'no'}</strong>{' '}
++      <button
++        type="button"
++        data-testid="sheet-archive"
++        disabled={archive.isPending}
++        onClick={() => {
++          save.reset();
++          archive.reset();
++          setInvalid(false);
++          archive.mutate();
++        }}
++      >
++        Archive sheet
++      </button>
+       {(invalid || save.isError) && <p data-testid="sheet-error">Could not change the sheet's today.</p>}
++      {archive.isError && !invalid && !save.isError && <p data-testid="sheet-error">Could not archive the sheet.</p>}
+     </form>
+   );
+ }
+diff --git a/src/main/frontend/features/session/session.ts b/src/main/frontend/features/session/session.ts
+index ba8970e2..e16c4bb4 100644
+--- a/src/main/frontend/features/session/session.ts
++++ b/src/main/frontend/features/session/session.ts
+@@ -10,7 +10,7 @@ export const useSheetParam = () => useSearchParam('sheet', asString);
+ 
+ /** A loaded sheet. `today` (YYYY-MM-DD) is the sheet's date: every date decision and default
+  *  date in the app uses it, never the real clock. */
+-export type SheetView = { id: string; today: string };
++export type SheetView = { id: string; today: string; archived: boolean };
+ 
+ /** The loaded sheet: loading an id never used before starts an empty sheet on the server. */
+ export function useSheet({ refetchOnMount = true }: { refetchOnMount?: boolean } = {}) {
+@@ -56,6 +56,19 @@ export function useSetSheetToday() {
+   });
+ }
+ 
++/** Archive the open sheet (a steward only): from then on every change to it is refused. */
++export function useArchiveSheet() {
++  const [user] = useCurrentUser();
++  const [sheet] = useSheetParam();
++  const client = useQueryClient();
++  return useSubmitMutation({
++    mutationFn: () => postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}/archive`, { user }),
++    onSuccess: (view) => {
++      client.setQueryData(['sheet', view.id], view);
++    },
++  });
++}
++
+ /** Whether a query key is data kept under the sheet (anything but the sheet itself). */
+ export function sheetData(key: readonly unknown[], sheet: string): boolean {
+   return key[0] !== 'sheet' && key.includes(sheet);
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 67ffdf8e..f72dd555 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -80,6 +80,7 @@ public class AccessService {
+     @Transactional
+     public Delegation delegate(String sheetId, String by, String user, LocalDate from, LocalDate to) {
+         Sheet sheet = sheet(sheetId);
++        viewers.requireNotArchived(sheetId);
+         if (!delegations.isSteward(sheetId, by)) {
+             throw new ActionRefusedException("Only a steward may delegate the steward role");
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java b/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java
+index 5bcb6d6f..e9b5c5a5 100644
+--- a/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java
++++ b/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java
+@@ -1,16 +1,21 @@
+ package net.officefloor.hq.app.access;
+ 
++import net.officefloor.hq.app.sheet.SheetArchivedException;
++import net.officefloor.hq.app.sheet.SheetRepository;
+ import org.springframework.stereotype.Component;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+-/** Refuses every change by a viewer: a viewer sees the sheet and may change nothing on it. */
++/** Refuses every change by a viewer, and every change to an archived sheet: a viewer sees the
++ *  sheet and may change nothing on it; an archived sheet stays visible and takes no change. */
+ @Component
+ public class ViewerGuard {
+ 
+     private final RoleRepository roles;
+     private final Delegations delegations;
++    private final SheetRepository sheets;
+ 
+-    public ViewerGuard(RoleRepository roles, Delegations delegations) {
++    public ViewerGuard(RoleRepository roles, Delegations delegations, SheetRepository sheets) {
++        this.sheets = sheets;
+         this.roles = roles;
+         this.delegations = delegations;
+     }
+@@ -23,8 +28,22 @@ public class ViewerGuard {
+                 && delegations.actingFor(sheetId, user) == null;
+     }
+ 
+-    /** Refuse the change (writing nothing) when the user is a viewer on the sheet. */
++    /** Whether the sheet is archived. */
++    @Transactional(readOnly = true)
++    public boolean isArchived(String sheetId) {
++        return sheetId != null && sheets.findById(sheetId).map(s -> s.isArchived()).orElse(false);
++    }
++
++    /** Refuse the change (writing nothing) when the sheet is archived. */
++    public void requireNotArchived(String sheetId) {
++        if (isArchived(sheetId)) {
++            throw new SheetArchivedException(sheetId);
++        }
++    }
++
++    /** Refuse the change (writing nothing) when the sheet is archived or the user is a viewer on it. */
+     public void requireEditor(String sheetId, String user) {
++        requireNotArchived(sheetId);
+         if (isViewer(sheetId, user)) {
+             throw new ActionRefusedException("A viewer may not change anything");
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 2bfa6598..b225a14e 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -171,6 +171,7 @@ public class PersonService {
+     /** Toggles whether the user watches the person: starts watching when not, else stops. */
+     @Transactional
+     public Person toggleWatch(String sheetId, String user, Long id) {
++        viewers.requireNotArchived(sheetId);
+         String by = user.trim();
+         Person person = people.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 596a4d97..65b9a656 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -49,6 +49,10 @@ public class Sheet {
+     @Column(name = "grace_days")
+     private Integer graceDays;
+ 
++    /** Whether the sheet is archived: everything on it stays visible, every change is refused. */
++    @Column(name = "archived", nullable = false)
++    private boolean archived;
++
+     protected Sheet() {
+     }
+ 
+@@ -100,6 +104,14 @@ public class Sheet {
+         this.graceDays = graceDays;
+     }
+ 
++    public boolean isArchived() {
++        return archived;
++    }
++
++    public void archive() {
++        this.archived = true;
++    }
++
+     public LocalDate getPeriodNumberingFrom() {
+         return periodNumberingFrom;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetArchivedException.java b/src/main/java/net/officefloor/hq/app/sheet/SheetArchivedException.java
+new file mode 100644
+index 00000000..2acf85ae
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetArchivedException.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.sheet;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** A change to an archived sheet: every change to it is refused. */
++@ResponseStatus(HttpStatus.FORBIDDEN)
++public class SheetArchivedException extends RuntimeException {
++
++    public SheetArchivedException(String id) {
++        super("Sheet " + id + " is archived");
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 93d4549e..2457609d 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -21,9 +21,12 @@ public class SheetController {
+     public record TodayRequest(@NotBlank @Size(max = 200) String user, @NotNull LocalDate today) {
+     }
+ 
+-    public record SheetView(String id, LocalDate today) {
++    public record ArchiveRequest(@NotBlank @Size(max = 200) String user) {
++    }
++
++    public record SheetView(String id, LocalDate today, boolean archived) {
+         static SheetView of(Sheet sheet) {
+-            return new SheetView(sheet.getId(), sheet.getToday());
++            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived());
+         }
+     }
+ 
+@@ -44,4 +47,10 @@ public class SheetController {
+     public SheetView setToday(@PathVariable String id, @Valid @RequestBody TodayRequest request) {
+         return SheetView.of(service.setToday(id.trim(), request.user().trim(), request.today()));
+     }
++
++    /** Archive the sheet (a steward only): every change to it is refused from then on. */
++    @PostMapping("/{id}/archive")
++    public SheetView archive(@PathVariable String id, @Valid @RequestBody ArchiveRequest request) {
++        return SheetView.of(service.archive(id.trim(), request.user().trim()));
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 970f9a91..d0766f0b 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -1,5 +1,8 @@
+ package net.officefloor.hq.app.sheet;
+ 
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.access.ActionRefusedException;
++import net.officefloor.hq.app.access.Delegations;
+ import net.officefloor.hq.app.access.ViewerGuard;
+ import java.time.LocalDate;
+ import net.officefloor.hq.app.period.Period;
+@@ -20,11 +23,16 @@ public class SheetService {
+     private final ClaimSequenceRepository sequences;
+ 
+     private final ViewerGuard viewers;
++    private final Delegations delegations;
++    private final Audit audit;
+     /** Lazy: the period service itself uses this one. */
+     private final PeriodService periodService;
+ 
+     public SheetService(SheetRepository sheets, RollupService rollup, PeriodRepository periods,
+-            ClaimSequenceRepository sequences, ViewerGuard viewers, @Lazy PeriodService periodService) {
++            ClaimSequenceRepository sequences, ViewerGuard viewers, Delegations delegations, Audit audit,
++            @Lazy PeriodService periodService) {
++        this.delegations = delegations;
++        this.audit = audit;
+         this.periodService = periodService;
+         this.viewers = viewers;
+         this.sheets = sheets;
+@@ -94,4 +102,20 @@ public class SheetService {
+         rollup.record(id, user, before);
+         return sheet;
+     }
++
++    /** Archive the sheet: a steward (or one acting as a steward by delegation) only, and only once; from then on every change is refused. */
++    @Transactional
++    public Sheet archive(String id, String user) {
++        Sheet sheet = sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
++        if (!delegations.isSteward(id, user) && delegations.actingFor(id, user) == null) {
++            throw new ActionRefusedException("Only a steward may archive the sheet");
++        }
++        if (sheet.isArchived()) {
++            throw new SheetArchivedException(id);
++        }
++        sheet.archive();
++        sheets.flush();
++        audit.change("SHEET_ARCHIVED", id, user);
++        return sheet;
++    }
+ }
+diff --git a/src/main/resources/db/migration/V44__sheet_archived.sql b/src/main/resources/db/migration/V44__sheet_archived.sql
+new file mode 100644
+index 00000000..5dd25386
+--- /dev/null
++++ b/src/main/resources/db/migration/V44__sheet_archived.sql
+@@ -0,0 +1,2 @@
++-- An archived sheet: everything on it stays visible and every change to it is refused.
++ALTER TABLE sheet ADD COLUMN archived BOOLEAN DEFAULT FALSE NOT NULL;
