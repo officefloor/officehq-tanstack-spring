@@ -67,7 +67,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The claim's tags (trimmed, lower-cased, no repeats), sorted; empty or absent when none. */
   tags?: string[];
   /** The reason it was voided with, from the sheet's list; null or absent when none. */
-  voidReason?: string | null };
+  voidReason?: string | null;
+  /** The claim's comments, oldest first, each as `<user> on <date>: <text>`; empty or absent when none. */
+  comments?: string[] };
 export type ClaimFields = { amount: string; date: string; note: string; corrects?: string; ref?: string; tags?: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */
@@ -202,6 +204,16 @@ export function useRemindClaim(sheet: string, id: number) {
   const client = useQueryClient();
   return useSubmitMutation({
     mutationFn: () => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/remind`, { user }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+}
+
+/** Comment a claim; the server refuses an empty comment. */
+export function useCommentClaim(sheet: string, id: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (text: string) => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/comment`, { user, text }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
   });
 }

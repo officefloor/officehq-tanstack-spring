@@ -41,12 +41,14 @@ public class ClaimService {
     private final HolidayService holidays;
     private final SheetTagRepository tags;
     private final VoidReasonRepository voidReasons;
+    private final ClaimCommentRepository comments;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RollupService rollup,
             SheetService sheets, PeriodService periods, Audit audit, AccessService access,
             ClaimLogRepository log, ViewerGuard viewers, PersonWatchRepository watches,
             HolidayService holidays, SheetTagRepository tags,
-            VoidReasonRepository voidReasons) {
+            VoidReasonRepository voidReasons, ClaimCommentRepository comments) {
+        this.comments = comments;
         this.voidReasons = voidReasons;
         this.tags = tags;
         this.holidays = holidays;
@@ -681,6 +683,40 @@ public class ClaimService {
         auditClaim("CLAIM_REDATED", user, person, claim, claim.getNumber(), "old=" + old, "new=" + date);
         rollup.record(sheetId, user, before);
         return claim;
+    }
+
+    /** Comment a claim: the comment is kept with the user and the sheet's today, and COMMENT_ADDED is
+     *  written. Refused (writing nothing) for an empty comment, a viewer or an archived sheet. */
+    @Transactional
+    public Claim comment(String sheetId, String user, Long id, String text) {
+        viewers.requireEditor(sheetId, user);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        String value = text == null ? "" : text.trim();
+        if (value.isEmpty()) {
+            throw new InvalidCommentException("A comment cannot be empty");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        comments.saveAndFlush(new ClaimComment(sheetId, id, user.trim(), sheets.today(sheetId), value));
+        auditClaim("COMMENT_ADDED", user, person, claim, claim.getNumber(), "text=" + value);
+        return claim;
+    }
+
+    /** The sheet's claim comments: each claim's lines, oldest first. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<String>> comments(String sheetId) {
+        Map<Long, List<String>> byClaim = new HashMap<>();
+        for (ClaimComment c : comments.findBySheetIdOrderByIdAsc(sheetId)) {
+            byClaim.computeIfAbsent(c.getClaimId(), k -> new ArrayList<>()).add(c.line());
+        }
+        return byClaim;
+    }
+
+    /** One claim's comment lines, oldest first. */
+    @Transactional(readOnly = true)
+    public List<String> comments(String sheetId, Long claimId) {
+        return comments.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId).stream().map(ClaimComment::line).toList();
     }
 
     /** The sheet's claim status logs: each claim's lines, oldest first. */

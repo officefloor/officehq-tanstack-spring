@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, useInlineAmount, AMOUNT, SIGNED_AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, useInlineAmount, AMOUNT, SIGNED_AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -73,6 +73,10 @@ function ClaimRow({
   const [badDeferDate, setBadDeferDate] = useState(false);
   const proof = useAddProof(sheet, c.id);
   const remind = useRemindClaim(sheet, c.id);
+  const comment = useCommentClaim(sheet, c.id);
+  const [commentText, setCommentText] = useState('');
+  // an empty comment is refused on the row
+  const [emptyComment, setEmptyComment] = useState(false);
   const split = useSplitClaim(sheet, c.id);
   const [splitAmount, setSplitAmount] = useState('');
   // a split with no amount (or not an amount) is refused on the row
@@ -94,6 +98,8 @@ function ClaimRow({
     setBadSplitAmount(false);
     proof.reset();
     remind.reset();
+    comment.reset();
+    setEmptyComment(false);
     editor.reset();
     setEditRefused(undefined);
     setNoTarget(false);
@@ -110,6 +116,15 @@ function ClaimRow({
       return;
     }
     inline.mutate(amount, { onSuccess: () => setInlineAmount('') });
+  };
+  const addComment = () => {
+    clearErrors();
+    const text = commentText.trim();
+    if (text === '') {
+      setEmptyComment(true);
+      return;
+    }
+    comment.mutate(text, { onSuccess: () => setCommentText('') });
   };
   const deferClaim = () => {
     clearErrors();
@@ -186,6 +201,14 @@ function ClaimRow({
       </td>
       <td>
         Reminded <span data-testid="claim-reminded">{c.reminded ?? ''}</span>
+      </td>
+      <td>
+        Comments
+        <ul>
+          {(c.comments ?? []).map((line, i) => (
+            <li key={i} data-testid="claim-comments-line">{line}</li>
+          ))}
+        </ul>
       </td>
       <td>
         Proofs <span data-testid="claim-proofs">{c.proofs ?? 0}</span>
@@ -321,6 +344,18 @@ function ClaimRow({
           Remind
         </button>
         {' '}
+        {/* offered on every row: any claim may be commented; an empty comment is refused */}
+        <input
+          data-testid="claim-comment-text"
+          aria-label="Comment"
+          placeholder="Comment"
+          value={commentText}
+          onChange={(e) => { setCommentText(e.target.value); clearErrors(); }}
+        />{' '}
+        <button type="button" data-testid="claim-comment-add" disabled={comment.isPending} onClick={addComment}>
+          Comment
+        </button>
+        {' '}
         {/* offered on every row: a SETTLED or VOID claim, or one in a closed period, takes no proof */}
         <button type="button" data-testid="claim-proof" disabled={proof.isPending}
           onClick={() => { clearErrors(); proof.mutate(); }}>
@@ -408,6 +443,15 @@ function ClaimRow({
               : proof.error instanceof HttpError && proof.error.status === 409
               ? `A ${c.status} claim takes no more proofs.`
               : 'Could not add a proof.'}
+          </p>
+        )}
+        {(emptyComment || comment.isError) && (
+          <p data-testid="claim-error">
+            {emptyComment || (comment.error instanceof HttpError && comment.error.status === 400)
+              ? 'A comment cannot be empty.'
+              : comment.error instanceof HttpError && comment.error.status === 403
+              ? archived ? 'The sheet is archived; nothing on it can be changed.' : 'Your role may not comment a claim.'
+              : 'Could not comment the claim.'}
           </p>
         )}
         {remind.isError && (

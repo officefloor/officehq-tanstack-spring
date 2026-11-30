@@ -81,14 +81,19 @@ public class ClaimController {
             String roundsBy, String dueBy, List<String> log, String floor, String latePct, boolean deferred,
             String deferredUntil, int proofs, List<LateStep> lateSteps, String splitFrom, String lockedBy,
             boolean lateEntry, String reminded, Integer grace, String ref,
-            List<String> tags, String voidReason) {
+            List<String> tags, String voidReason, List<String> comments) {
 
         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
         public record LateStep(String from, String pct) {
         }
 
         public static ClaimView of(Claim claim) {
-            return of(claim, List.of(), List.of(), null, null, null);
+            return of(claim, List.of(), List.of(), null, null, null, List.of());
+        }
+
+        public static ClaimView of(Claim claim, List<Claim> others, List<String> log, DatedSettings dated,
+                LocalDate today, Integer grace) {
+            return of(claim, others, log, dated, today, grace, List.of());
         }
 
         /** The claim's view, finding the claim a correction corrects among `others`, with its status log
@@ -96,7 +101,7 @@ public class ClaimController {
          *  date (from `dated`; null when not given), and whether it is deferred on the sheet's `today` with
          *  the date it was last deferred until (null when never deferred). */
         public static ClaimView of(Claim claim, List<Claim> others, List<String> log, DatedSettings dated,
-                LocalDate today, Integer grace) {
+                LocalDate today, Integer grace, List<String> comments) {
             boolean deferred = claim.isDeferredOn(today);
             return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
                     claim.getDate().toString(), claim.getNote(), claim.getStatus().name(),
@@ -120,7 +125,7 @@ public class ClaimController {
                                     .toList(),
                     claim.getSplitFrom(), claim.getLockedBy(), claim.isLateEntry(),
                     claim.getReminded() == null ? null : claim.getReminded().toString(), grace,
-                    claim.getRef(), claim.getTags(), claim.getVoidReason());
+                    claim.getRef(), claim.getTags(), claim.getVoidReason(), comments);
         }
     }
 
@@ -155,7 +160,8 @@ public class ClaimController {
     /** A claim just changed, with its status log. */
     private ClaimView view(Claim claim) {
         return ClaimView.of(claim, List.of(), service.log(claim.getSheetId(), claim.getId()), dated,
-                service.today(claim.getSheetId()), service.graces(claim.getSheetId(), List.of(claim)).get(claim.getId()));
+                service.today(claim.getSheetId()), service.graces(claim.getSheetId(), List.of(claim)).get(claim.getId()),
+                service.comments(claim.getSheetId(), claim.getId()));
     }
 
     /** Every tag ever used on the sheet, sorted. */
@@ -171,9 +177,10 @@ public class ClaimController {
         Map<Long, List<String>> logs = service.logs(sheetId.trim());
         LocalDate today = service.today(sheetId.trim());
         Map<Long, Integer> graces = service.graces(sheetId.trim(), all);
+        Map<Long, List<String>> comments = service.comments(sheetId.trim());
         return all.stream()
                 .map(c -> ClaimView.of(c, all, logs.getOrDefault(c.getId(), List.of()), dated, today,
-                        graces.get(c.getId()))).toList();
+                        graces.get(c.getId()), comments.getOrDefault(c.getId(), List.of()))).toList();
     }
 
     @PostMapping("/people/{personId}/claims")
@@ -297,6 +304,17 @@ public class ClaimController {
     public ClaimView addProof(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody StatusRequest request) {
         return view(service.addProof(sheetId.trim(), request.user(), id));
+    }
+
+    /** A comment on a claim, written by the signed-in user. */
+    public record CommentRequest(@NotBlank @Size(max = 200) String user, @Size(max = 1000) String text) {
+    }
+
+    /** Comment a claim; an empty comment is refused. */
+    @PostMapping("/claims/{id}/comment")
+    public ClaimView comment(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody CommentRequest request) {
+        return view(service.comment(sheetId.trim(), request.user(), id, request.text()));
     }
 
     /** A move of a claim to another person on the sheet, made by the signed-in user. */
