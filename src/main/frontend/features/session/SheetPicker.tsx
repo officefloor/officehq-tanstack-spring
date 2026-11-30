@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { useSheet, useSheetDataReady, useSheetParam } from './session';
 import { SheetToday } from './SheetToday';
+import { AsOf, useAsOfRequests } from './AsOf';
 import { SheetBody } from '../../slots/defs/sheetBody';
 
 /** Choose a sheet by typing its id and loading it; the active sheet id shows once loaded. */
 export function SheetPicker() {
   const [sheet, setSheet] = useSheetParam();
   const [input, setInput] = useState(sheet);
+  useAsOfRequests(); // before the sheet is loaded: every request carries the screen's as-of date
   const loaded = useSheet();
   // the sheet shows as loaded only once its screens have read what they show
   const ready = useSheetDataReady(sheet);
@@ -34,6 +36,7 @@ export function SheetPicker() {
             Sheet: {ready && <strong data-testid="sheet-current-id">{loaded.data.id}</strong>}
           </p>
           <SheetToday key={loaded.data.id} view={loaded.data} />
+          <AsOf />
           <SheetBody.Slot sheet={loaded.data.id} />
         </>
       )}

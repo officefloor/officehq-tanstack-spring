@@ -56,6 +56,12 @@ public class SheetService {
         });
     }
 
+    /** The sheet as the transaction sees it. */
+    @Transactional(readOnly = true)
+    public Sheet find(String id) {
+        return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id));
+    }
+
     /** The sheet's today: the date every date decision and default date on this sheet uses. */
     @Transactional(readOnly = true)
     public LocalDate today(String id) {

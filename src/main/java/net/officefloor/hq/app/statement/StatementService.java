@@ -93,12 +93,19 @@ public class StatementService {
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
         // worked out before this transaction writes anything (the sheet as of the date is rebuilt in a
         // transaction of its own, then thrown away)
-        Taken taken = asOf == null ? taken(sheetId, personId) : sheetAsOf.atEndOf(sheetId, asOf, then -> {
-            if (!then.hadPerson(personId)) {
-                throw new InvalidStatementDateException(person.getName() + " was not on the sheet on " + asOf);
+        Taken taken;
+        if (asOf == null) {
+            taken = taken(sheetId, personId);
+        } else {
+            synchronized (SheetAsOf.lockFor(sheetId)) {
+                taken = sheetAsOf.atEndOf(sheetId, asOf, then -> {
+                    if (!then.hadPerson(personId)) {
+                        throw new InvalidStatementDateException(person.getName() + " was not on the sheet on " + asOf);
+                    }
+                    return taken(sheetId, personId);
+                });
             }
-            return taken(sheetId, personId);
-        });
+        }
 
         RollupService.Snapshot before = rollup.capture(sheetId);
         int counted = 0;

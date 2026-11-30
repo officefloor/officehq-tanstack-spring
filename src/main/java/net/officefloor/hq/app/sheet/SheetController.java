@@ -8,6 +8,9 @@ import jakarta.validation.constraints.Size;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import net.officefloor.hq.app.history.AsOfFilter;
+import net.officefloor.hq.app.history.SheetAsOf;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -31,15 +34,27 @@ public class SheetController {
     }
 
     private final SheetService service;
+    private final SheetAsOf sheetAsOf;
 
-    public SheetController(SheetService service) {
+    public SheetController(SheetService service, SheetAsOf sheetAsOf) {
         this.service = service;
+        this.sheetAsOf = sheetAsOf;
     }
 
-    /** Load (and, the first time, start) the sheet with this id. */
+    /** Load (and, the first time, start) the sheet with this id; given an as-of date (the screen's
+     *  as-of view), the sheet as it stood at the end of that date, with that date as its today. */
     @PostMapping("/{id}/load")
-    public SheetView load(@PathVariable String id, @Valid @RequestBody LoadRequest request) {
-        return SheetView.of(service.load(id.trim(), request.user().trim()));
+    public SheetView load(@PathVariable String id, @Valid @RequestBody LoadRequest request,
+            @RequestHeader(name = AsOfFilter.HEADER, required = false) String asOfHeader) {
+        String sheetId = id.trim();
+        SheetView now = SheetView.of(service.load(sheetId, request.user().trim()));
+        LocalDate asOf = AsOfFilter.asOf(asOfHeader);
+        if (asOf == null) {
+            return now;
+        }
+        synchronized (SheetAsOf.lockFor(sheetId)) {
+            return sheetAsOf.atEndOf(sheetId, asOf, then -> SheetView.of(service.find(sheetId)));
+        }
     }
 
     /** Change the sheet's today. */

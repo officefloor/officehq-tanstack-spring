@@ -22,7 +22,8 @@ import org.springframework.transaction.interceptor.TransactionAspectSupport;
  * people with their grades and holds, claims, rates and dated settings) as every change made while
  * the sheet's today was on or before that date left them — later changes not made — with that date as
  * the sheet's today. The work runs in a transaction of its own over those rows, which is then rolled
- * back: nothing it sees is ever kept.
+ * back: nothing it sees is ever kept. Every table kept under the sheet is rebuilt so; a person added
+ * since is not on it.
  */
 @Service
 public class SheetAsOf {
@@ -41,9 +42,44 @@ public class SheetAsOf {
         }
     }
 
-    /** Tables wholly replaced by their rows then (none is referred to by another table). */
-    private static final List<String> BY_SHEET = List.of("CLAIM", "RATE", "DATED_SETTING");
-    private static final List<String> BY_PERSON = List.of("PERSON_GRADE", "PERSON_HOLD");
+    /**
+     * Every table kept under a sheet, each wholly replaced by its rows then, with how its rows are
+     * found by sheet; in the order they are emptied (a table before any it refers to). They are filled
+     * again in the reverse order.
+     */
+    private static final Map<String, String> TABLES = tables();
+
+    private static Map<String, String> tables() {
+        Map<String, String> t = new LinkedHashMap<>();
+        String bySheet = "sheet_id = ?";
+        String byPerson = "person_id IN (SELECT id FROM person WHERE sheet_id = ?)";
+        String byPeriod = "period_id IN (SELECT id FROM period WHERE sheet_id = ?)";
+        t.put("CLAIM", bySheet);
+        t.put("STATEMENT", bySheet);
+        t.put("PERSON_GRADE", byPerson);
+        t.put("PERSON_HOLD", byPerson);
+        t.put("PERSON_PATRON", bySheet);
+        t.put("PERSON_WATCH", bySheet);
+        t.put("PERIOD_PERSON_TOTAL", byPeriod);
+        t.put("CLAIM_SEQUENCE", bySheet);
+        t.put("CLAIM_LOG", bySheet);
+        t.put("RATE", bySheet);
+        t.put("DATED_SETTING", bySheet);
+        t.put("SHEET_ROLE", bySheet);
+        t.put("SHEET_PERMISSION", bySheet);
+        t.put("STEWARD_DELEGATION", bySheet);
+        t.put("PERIOD", bySheet);
+        t.put("PERSON", bySheet);
+        return t;
+    }
+
+    /** One as-of rebuild of a sheet at a time: two at once would wait on each other's rows. */
+    private static final Map<String, Object> LOCKS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The lock to hold (outside the transaction) while rebuilding the sheet as of a date. */
+    public static Object lockFor(String sheetId) {
+        return LOCKS.computeIfAbsent(sheetId, id -> new Object());
+    }
 
     private final JdbcTemplate jdbc;
 
@@ -79,25 +115,22 @@ public class SheetAsOf {
     }
 
     private void restore(String sheetId, LocalDate date, Rows then) {
-        for (String table : BY_PERSON) {
-            jdbc.update("DELETE FROM " + table + " WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)",
-                    sheetId);
+        for (Map.Entry<String, String> table : TABLES.entrySet()) {
+            jdbc.update("DELETE FROM " + table.getKey() + " WHERE " + table.getValue(), sheetId);
         }
-        for (String table : BY_SHEET) {
-            jdbc.update("DELETE FROM " + table + " WHERE sheet_id = ?", sheetId);
+        List<Map<String, Object>> sheet = then.rows("SHEET");
+        if (sheet.isEmpty()) {
+            // the sheet had not been started by then: it stands as a new one
+            jdbc.update("UPDATE sheet SET last_claim_number = 0, policy_date = NULL, period_numbering_from = NULL,"
+                    + " grace_days = NULL, archived = FALSE WHERE id = ?", sheetId);
         }
-        for (Map<String, Object> row : then.rows("SHEET")) {
+        for (Map<String, Object> row : sheet) {
             update("SHEET", row);
         }
         jdbc.update("UPDATE sheet SET today_date = ? WHERE id = ?", date, sheetId);
-        // people are never removed: one added since keeps their row (and is not worked on)
-        for (Map<String, Object> row : then.rows("PERSON")) {
-            update("PERSON", row);
-        }
-        for (String table : BY_PERSON) {
-            then.rows(table).forEach(row -> insert(table, row));
-        }
-        for (String table : BY_SHEET) {
+        List<String> fill = new ArrayList<>(TABLES.keySet());
+        java.util.Collections.reverse(fill);
+        for (String table : fill) {
             then.rows(table).forEach(row -> insert(table, row));
         }
     }

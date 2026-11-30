@@ -45,7 +45,8 @@ function PersonStatements({ sheet, personId }: { sheet: string; personId: number
             setInvalid(true);
             return;
           }
-          take.mutate(d === '' ? null : d, { onSuccess: () => setAsOf('') });
+          // the date is for this one take: refused or not, it never carries into the next
+          take.mutate(d === '' ? null : d, { onSettled: () => setAsOf('') });
         }}
       >
         Statement
