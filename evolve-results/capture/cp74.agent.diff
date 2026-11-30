@@ -1,0 +1,449 @@
+diff --git a/src/main/frontend/api/http.ts b/src/main/frontend/api/http.ts
+index d7fa8dc9..8356deb1 100644
+--- a/src/main/frontend/api/http.ts
++++ b/src/main/frontend/api/http.ts
+@@ -10,8 +10,19 @@ export class HttpError extends Error {
+   }
+ }
+ 
++/** The screen's as-of date (YYYY-MM-DD), '' when none: sent with every request, so the server answers
++ *  what it reads as the sheet stood at the end of that date and refuses every change. Kept in step
++ *  with the `asof` search param by the as-of control (features/session/AsOf.tsx). */
++let asOf = '';
++
++export function setRequestAsOf(date: string): void {
++  asOf = date;
++}
++
+ async function send<T>(path: string, init?: RequestInit): Promise<T> {
+-  const res = await fetch(path, init);
++  const headers = new Headers(init?.headers);
++  if (asOf !== '') headers.set('X-As-Of', asOf);
++  const res = await fetch(path, { ...init, headers });
+   if (!res.ok) {
+     throw new HttpError(`${init?.method ?? 'GET'} ${path} -> ${res.status}`, res.status);
+   }
+diff --git a/src/main/frontend/features/session/AsOf.tsx b/src/main/frontend/features/session/AsOf.tsx
+new file mode 100644
+index 00000000..c07ad3ad
+--- /dev/null
++++ b/src/main/frontend/features/session/AsOf.tsx
+@@ -0,0 +1,59 @@
++import { useState } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { setRequestAsOf } from '../../api/http';
++import { asString, useSearchParam } from '../../url/useSearchParam';
++import { useSheetParam } from './session';
++
++const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
++
++/** The screen's as-of date: '' when none. It belongs to this screen (the URL), not the sheet. */
++export const useAsOfParam = () => useSearchParam('asof', asString);
++
++/** Start every request off with the as-of date the screen opened with (its URL); from then on the
++ *  as-of control keeps them in step as it sets and clears it. Call before any request is made. */
++export function useAsOfRequests(): void {
++  const [asOf] = useAsOfParam();
++  useState(() => setRequestAsOf(asOf));
++}
++
++/** Set or clear the as-of date: while one is set, everything on the screen is shown as the sheet
++ *  stood at the end of that date (the server answers so), and every change is refused. */
++export function AsOf() {
++  const [asOf, setAsOf] = useAsOfParam();
++  const [sheet] = useSheetParam();
++  const [input, setInput] = useState('');
++  const client = useQueryClient();
++  const apply = (date: string) => {
++    setRequestAsOf(date);
++    setAsOf(date === '' ? undefined : date);
++    // re-load the sheet, which re-reads everything kept under it
++    void client.resetQueries({ queryKey: ['sheet', sheet], exact: true });
++  };
++  return (
++    <form
++      data-testid="asof-form"
++      onSubmit={(e) => {
++        e.preventDefault();
++        const date = input.trim();
++        if (ISO_DATE.test(date)) apply(date);
++      }}
++    >
++      As of: <strong data-testid="sheet-asof">{asOf}</strong>{' '}
++      <label>
++        View as of{' '}
++        <input
++          data-testid="asof-date"
++          placeholder="YYYY-MM-DD"
++          value={input}
++          onChange={(e) => setInput(e.target.value)}
++        />
++      </label>{' '}
++      <button type="submit" data-testid="asof-set">
++        Set
++      </button>{' '}
++      <button type="button" data-testid="asof-clear" onClick={() => apply('')}>
++        Clear
++      </button>
++    </form>
++  );
++}
+diff --git a/src/main/frontend/features/session/SheetPicker.tsx b/src/main/frontend/features/session/SheetPicker.tsx
+index ed5a1ce7..ae4c6188 100644
+--- a/src/main/frontend/features/session/SheetPicker.tsx
++++ b/src/main/frontend/features/session/SheetPicker.tsx
+@@ -1,12 +1,14 @@
+ import { useState } from 'react';
+ import { useSheet, useSheetDataReady, useSheetParam } from './session';
+ import { SheetToday } from './SheetToday';
++import { AsOf, useAsOfRequests } from './AsOf';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ 
+ /** Choose a sheet by typing its id and loading it; the active sheet id shows once loaded. */
+ export function SheetPicker() {
+   const [sheet, setSheet] = useSheetParam();
+   const [input, setInput] = useState(sheet);
++  useAsOfRequests(); // before the sheet is loaded: every request carries the screen's as-of date
+   const loaded = useSheet();
+   // the sheet shows as loaded only once its screens have read what they show
+   const ready = useSheetDataReady(sheet);
+@@ -34,6 +36,7 @@ export function SheetPicker() {
+             Sheet: {ready && <strong data-testid="sheet-current-id">{loaded.data.id}</strong>}
+           </p>
+           <SheetToday key={loaded.data.id} view={loaded.data} />
++          <AsOf />
+           <SheetBody.Slot sheet={loaded.data.id} />
+         </>
+       )}
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index 01a3fde3..8ad00559 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -45,7 +45,8 @@ function PersonStatements({ sheet, personId }: { sheet: string; personId: number
+             setInvalid(true);
+             return;
+           }
+-          take.mutate(d === '' ? null : d, { onSuccess: () => setAsOf('') });
++          // the date is for this one take: refused or not, it never carries into the next
++          take.mutate(d === '' ? null : d, { onSettled: () => setAsOf('') });
+         }}
+       >
+         Statement
+diff --git a/src/main/java/net/officefloor/hq/app/history/AsOfFilter.java b/src/main/java/net/officefloor/hq/app/history/AsOfFilter.java
+new file mode 100644
+index 00000000..8292f1fc
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/history/AsOfFilter.java
+@@ -0,0 +1,92 @@
++package net.officefloor.hq.app.history;
++
++import jakarta.servlet.FilterChain;
++import jakarta.servlet.ServletException;
++import jakarta.servlet.http.HttpServletRequest;
++import jakarta.servlet.http.HttpServletResponse;
++import java.io.IOException;
++import java.io.UncheckedIOException;
++import java.net.URLDecoder;
++import java.nio.charset.StandardCharsets;
++import java.time.LocalDate;
++import java.time.format.DateTimeParseException;
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Component;
++import org.springframework.web.filter.OncePerRequestFilter;
++
++/**
++ * The as-of view of a signed-in user's screen. A request carrying an as-of date ({@value #HEADER},
++ * YYYY-MM-DD) reads the sheet as it stood at the end of that date (see {@link SheetAsOf}); every change
++ * it asks for is refused (forbidden), writing nothing. Loading the sheet is not a change: the sheet
++ * controller answers it as of the date itself.
++ */
++@Component
++public class AsOfFilter extends OncePerRequestFilter {
++
++    /** The request header carrying the as-of date. */
++    public static final String HEADER = "X-As-Of";
++
++    private static final Pattern SHEET_PATH = Pattern.compile("^/api/sheets/([^/]+)(/.*)?$");
++
++    private final SheetAsOf sheetAsOf;
++
++    public AsOfFilter(SheetAsOf sheetAsOf) {
++        this.sheetAsOf = sheetAsOf;
++    }
++
++    /** The as-of date a request carries; null when none (or not a date). */
++    public static LocalDate asOf(String header) {
++        if (header == null || header.isBlank()) {
++            return null;
++        }
++        try {
++            return LocalDate.parse(header.trim());
++        } catch (DateTimeParseException e) {
++            return null;
++        }
++    }
++
++    @Override
++    protected boolean shouldNotFilter(HttpServletRequest request) {
++        return !request.getRequestURI().startsWith(request.getContextPath() + "/api/sheets/");
++    }
++
++    @Override
++    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
++            throws ServletException, IOException {
++        LocalDate asOf = asOf(request.getHeader(HEADER));
++        Matcher path = SHEET_PATH.matcher(request.getRequestURI().substring(request.getContextPath().length()));
++        if (asOf == null || !path.matches()) {
++            chain.doFilter(request, response);
++            return;
++        }
++        String sheetId = URLDecoder.decode(path.group(1), StandardCharsets.UTF_8).trim();
++        String rest = path.group(2) == null ? "" : path.group(2);
++        if ("POST".equals(request.getMethod()) && "/load".equals(rest)) {
++            chain.doFilter(request, response); // answered as of the date by the sheet controller
++            return;
++        }
++        if (!"GET".equals(request.getMethod())) {
++            response.sendError(HttpStatus.FORBIDDEN.value(), "Nothing may be changed while viewing as of " + asOf);
++            return;
++        }
++        try {
++            synchronized (SheetAsOf.lockFor(sheetId)) {
++                sheetAsOf.atEndOf(sheetId, asOf, then -> {
++                    try {
++                        chain.doFilter(request, response);
++                    } catch (IOException e) {
++                        throw new UncheckedIOException(e);
++                    } catch (ServletException e) {
++                        throw new IllegalStateException(e);
++                    }
++                    return null;
++                });
++            }
++        } catch (UncheckedIOException e) {
++            throw e.getCause();
++        }
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java b/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
+index b29789f2..04c2d1e4 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
+@@ -22,7 +22,8 @@ import org.springframework.transaction.interceptor.TransactionAspectSupport;
+  * people with their grades and holds, claims, rates and dated settings) as every change made while
+  * the sheet's today was on or before that date left them — later changes not made — with that date as
+  * the sheet's today. The work runs in a transaction of its own over those rows, which is then rolled
+- * back: nothing it sees is ever kept.
++ * back: nothing it sees is ever kept. Every table kept under the sheet is rebuilt so; a person added
++ * since is not on it.
+  */
+ @Service
+ public class SheetAsOf {
+@@ -41,9 +42,44 @@ public class SheetAsOf {
+         }
+     }
+ 
+-    /** Tables wholly replaced by their rows then (none is referred to by another table). */
+-    private static final List<String> BY_SHEET = List.of("CLAIM", "RATE", "DATED_SETTING");
+-    private static final List<String> BY_PERSON = List.of("PERSON_GRADE", "PERSON_HOLD");
++    /**
++     * Every table kept under a sheet, each wholly replaced by its rows then, with how its rows are
++     * found by sheet; in the order they are emptied (a table before any it refers to). They are filled
++     * again in the reverse order.
++     */
++    private static final Map<String, String> TABLES = tables();
++
++    private static Map<String, String> tables() {
++        Map<String, String> t = new LinkedHashMap<>();
++        String bySheet = "sheet_id = ?";
++        String byPerson = "person_id IN (SELECT id FROM person WHERE sheet_id = ?)";
++        String byPeriod = "period_id IN (SELECT id FROM period WHERE sheet_id = ?)";
++        t.put("CLAIM", bySheet);
++        t.put("STATEMENT", bySheet);
++        t.put("PERSON_GRADE", byPerson);
++        t.put("PERSON_HOLD", byPerson);
++        t.put("PERSON_PATRON", bySheet);
++        t.put("PERSON_WATCH", bySheet);
++        t.put("PERIOD_PERSON_TOTAL", byPeriod);
++        t.put("CLAIM_SEQUENCE", bySheet);
++        t.put("CLAIM_LOG", bySheet);
++        t.put("RATE", bySheet);
++        t.put("DATED_SETTING", bySheet);
++        t.put("SHEET_ROLE", bySheet);
++        t.put("SHEET_PERMISSION", bySheet);
++        t.put("STEWARD_DELEGATION", bySheet);
++        t.put("PERIOD", bySheet);
++        t.put("PERSON", bySheet);
++        return t;
++    }
++
++    /** One as-of rebuild of a sheet at a time: two at once would wait on each other's rows. */
++    private static final Map<String, Object> LOCKS = new java.util.concurrent.ConcurrentHashMap<>();
++
++    /** The lock to hold (outside the transaction) while rebuilding the sheet as of a date. */
++    public static Object lockFor(String sheetId) {
++        return LOCKS.computeIfAbsent(sheetId, id -> new Object());
++    }
+ 
+     private final JdbcTemplate jdbc;
+ 
+@@ -79,25 +115,22 @@ public class SheetAsOf {
+     }
+ 
+     private void restore(String sheetId, LocalDate date, Rows then) {
+-        for (String table : BY_PERSON) {
+-            jdbc.update("DELETE FROM " + table + " WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)",
+-                    sheetId);
++        for (Map.Entry<String, String> table : TABLES.entrySet()) {
++            jdbc.update("DELETE FROM " + table.getKey() + " WHERE " + table.getValue(), sheetId);
+         }
+-        for (String table : BY_SHEET) {
+-            jdbc.update("DELETE FROM " + table + " WHERE sheet_id = ?", sheetId);
++        List<Map<String, Object>> sheet = then.rows("SHEET");
++        if (sheet.isEmpty()) {
++            // the sheet had not been started by then: it stands as a new one
++            jdbc.update("UPDATE sheet SET last_claim_number = 0, policy_date = NULL, period_numbering_from = NULL,"
++                    + " grace_days = NULL, archived = FALSE WHERE id = ?", sheetId);
+         }
+-        for (Map<String, Object> row : then.rows("SHEET")) {
++        for (Map<String, Object> row : sheet) {
+             update("SHEET", row);
+         }
+         jdbc.update("UPDATE sheet SET today_date = ? WHERE id = ?", date, sheetId);
+-        // people are never removed: one added since keeps their row (and is not worked on)
+-        for (Map<String, Object> row : then.rows("PERSON")) {
+-            update("PERSON", row);
+-        }
+-        for (String table : BY_PERSON) {
+-            then.rows(table).forEach(row -> insert(table, row));
+-        }
+-        for (String table : BY_SHEET) {
++        List<String> fill = new ArrayList<>(TABLES.keySet());
++        java.util.Collections.reverse(fill);
++        for (String table : fill) {
+             then.rows(table).forEach(row -> insert(table, row));
+         }
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 2457609d..a232969f 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -8,6 +8,9 @@ import jakarta.validation.constraints.Size;
+ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.PostMapping;
+ import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestHeader;
++import net.officefloor.hq.app.history.AsOfFilter;
++import net.officefloor.hq.app.history.SheetAsOf;
+ import org.springframework.web.bind.annotation.RequestMapping;
+ import org.springframework.web.bind.annotation.RestController;
+ 
+@@ -31,15 +34,27 @@ public class SheetController {
+     }
+ 
+     private final SheetService service;
++    private final SheetAsOf sheetAsOf;
+ 
+-    public SheetController(SheetService service) {
++    public SheetController(SheetService service, SheetAsOf sheetAsOf) {
+         this.service = service;
++        this.sheetAsOf = sheetAsOf;
+     }
+ 
+-    /** Load (and, the first time, start) the sheet with this id. */
++    /** Load (and, the first time, start) the sheet with this id; given an as-of date (the screen's
++     *  as-of view), the sheet as it stood at the end of that date, with that date as its today. */
+     @PostMapping("/{id}/load")
+-    public SheetView load(@PathVariable String id, @Valid @RequestBody LoadRequest request) {
+-        return SheetView.of(service.load(id.trim(), request.user().trim()));
++    public SheetView load(@PathVariable String id, @Valid @RequestBody LoadRequest request,
++            @RequestHeader(name = AsOfFilter.HEADER, required = false) String asOfHeader) {
++        String sheetId = id.trim();
++        SheetView now = SheetView.of(service.load(sheetId, request.user().trim()));
++        LocalDate asOf = AsOfFilter.asOf(asOfHeader);
++        if (asOf == null) {
++            return now;
++        }
++        synchronized (SheetAsOf.lockFor(sheetId)) {
++            return sheetAsOf.atEndOf(sheetId, asOf, then -> SheetView.of(service.find(sheetId)));
++        }
+     }
+ 
+     /** Change the sheet's today. */
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index ac6c2867..d35afae5 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -56,6 +56,12 @@ public class SheetService {
+         });
+     }
+ 
++    /** The sheet as the transaction sees it. */
++    @Transactional(readOnly = true)
++    public Sheet find(String id) {
++        return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id));
++    }
++
+     /** The sheet's today: the date every date decision and default date on this sheet uses. */
+     @Transactional(readOnly = true)
+     public LocalDate today(String id) {
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index e0ec6a88..dcd24de0 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -93,12 +93,19 @@ public class StatementService {
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
+         // worked out before this transaction writes anything (the sheet as of the date is rebuilt in a
+         // transaction of its own, then thrown away)
+-        Taken taken = asOf == null ? taken(sheetId, personId) : sheetAsOf.atEndOf(sheetId, asOf, then -> {
+-            if (!then.hadPerson(personId)) {
+-                throw new InvalidStatementDateException(person.getName() + " was not on the sheet on " + asOf);
++        Taken taken;
++        if (asOf == null) {
++            taken = taken(sheetId, personId);
++        } else {
++            synchronized (SheetAsOf.lockFor(sheetId)) {
++                taken = sheetAsOf.atEndOf(sheetId, asOf, then -> {
++                    if (!then.hadPerson(personId)) {
++                        throw new InvalidStatementDateException(person.getName() + " was not on the sheet on " + asOf);
++                    }
++                    return taken(sheetId, personId);
++                });
+             }
+-            return taken(sheetId, personId);
+-        });
++        }
+ 
+         RollupService.Snapshot before = rollup.capture(sheetId);
+         int counted = 0;
+diff --git a/src/main/resources/db/migration/V50__row_history_all.sql b/src/main/resources/db/migration/V50__row_history_all.sql
+new file mode 100644
+index 00000000..dc18f926
+--- /dev/null
++++ b/src/main/resources/db/migration/V50__row_history_all.sql
+@@ -0,0 +1,23 @@
++-- An as-of view shows every table kept under a sheet as it stood at the end of a date, so every one of
++-- them now writes its history too (see V48): statements, periods (and their per-person totals and
++-- claim numbering), the claim log, patrons, watches, roles, permissions and delegations.
++CREATE TRIGGER statement_history AFTER INSERT, UPDATE, DELETE ON statement FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
++CREATE TRIGGER period_history AFTER INSERT, UPDATE, DELETE ON period FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
++CREATE TRIGGER period_person_total_history AFTER INSERT, UPDATE, DELETE ON period_person_total FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
++CREATE TRIGGER claim_sequence_history AFTER INSERT, UPDATE, DELETE ON claim_sequence FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
++CREATE TRIGGER claim_log_history AFTER INSERT, UPDATE, DELETE ON claim_log FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
++CREATE TRIGGER person_patron_history AFTER INSERT, UPDATE, DELETE ON person_patron FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
++CREATE TRIGGER person_watch_history AFTER INSERT, UPDATE, DELETE ON person_watch FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
++CREATE TRIGGER sheet_role_history AFTER INSERT, UPDATE, DELETE ON sheet_role FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
++CREATE TRIGGER sheet_permission_history AFTER INSERT, UPDATE, DELETE ON sheet_permission FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
++CREATE TRIGGER steward_delegation_history AFTER INSERT, UPDATE, DELETE ON steward_delegation FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
