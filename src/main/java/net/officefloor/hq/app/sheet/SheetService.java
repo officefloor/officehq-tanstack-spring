@@ -4,6 +4,8 @@ import net.officefloor.hq.app.access.ViewerGuard;
 import java.time.LocalDate;
 import net.officefloor.hq.app.period.Period;
 import net.officefloor.hq.app.period.PeriodRepository;
+import net.officefloor.hq.app.period.PeriodService;
+import org.springframework.context.annotation.Lazy;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -18,9 +20,12 @@ public class SheetService {
     private final ClaimSequenceRepository sequences;
 
     private final ViewerGuard viewers;
+    /** Lazy: the period service itself uses this one. */
+    private final PeriodService periodService;
 
     public SheetService(SheetRepository sheets, RollupService rollup, PeriodRepository periods,
-            ClaimSequenceRepository sequences, ViewerGuard viewers) {
+            ClaimSequenceRepository sequences, ViewerGuard viewers, @Lazy PeriodService periodService) {
+        this.periodService = periodService;
         this.viewers = viewers;
         this.sheets = sheets;
         this.periods = periods;
@@ -76,7 +81,8 @@ public class SheetService {
                 .orElseThrow(() -> new SheetNotFoundException(id));
     }
 
-    /** Change the sheet's today; it has no audit line of its own, only the figures it moves. */
+    /** Change the sheet's today; it has no audit line of its own, only the periods its grace days
+     *  close and then the figures it moves. */
     @Transactional
     public Sheet setToday(String id, String user, LocalDate today) {
         viewers.requireEditor(id, user);
@@ -84,6 +90,7 @@ public class SheetService {
         RollupService.Snapshot before = rollup.capture(id);
         sheet.setToday(today);
         sheets.flush();
+        periodService.autoClose(id, user, sheet.getGraceDays());
         rollup.record(id, user, before);
         return sheet;
     }

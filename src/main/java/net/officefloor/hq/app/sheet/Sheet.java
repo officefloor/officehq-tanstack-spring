@@ -44,6 +44,11 @@ public class Sheet {
     @Column(name = "period_numbering_from")
     private LocalDate periodNumberingFrom;
 
+    /** Grace days: on a change of today, an open period whose to-date plus these days is before the
+     *  new today is closed; null (blank): off. */
+    @Column(name = "grace_days")
+    private Integer graceDays;
+
     protected Sheet() {
     }
 
@@ -85,6 +90,14 @@ public class Sheet {
     /** The policy date in force: the one set, else the sheet's today. */
     public LocalDate policyDateInForce() {
         return policyDate != null ? policyDate : today;
+    }
+
+    public Integer getGraceDays() {
+        return graceDays;
+    }
+
+    public void setGraceDays(Integer graceDays) {
+        this.graceDays = graceDays;
     }
 
     public LocalDate getPeriodNumberingFrom() {

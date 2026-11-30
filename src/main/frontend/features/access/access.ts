@@ -27,6 +27,9 @@ export type Settings = { clerkLimit: string | null; floor: string;
   /** The period numbering from-date ('' when blank: off). While set and the sheet's today is on or
    *  after it, a claim opened is numbered within its period. */
   periodNumberingFrom: string;
+  /** The grace days ('' when blank: off): when the sheet's today is changed, an open period whose
+   *  to-date plus these days is before the new today is closed. Not dated. */
+  graceDays: string;
   /** Each grade's own terms in days, by grade; a grade not here uses the sheet's terms. */
   gradeTerms: Record<string, string>;
   /** The permission matrix: for each action, the roles (comma separated) that may take it; '' when
@@ -34,7 +37,7 @@ export type Settings = { clerkLimit: string | null; floor: string;
   permissions: Record<string, string> };
 /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
  *  cleared (the grade then uses the sheet's terms). */
-export type SettingsFields = { cap?: string; proofThreshold?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string;
+export type SettingsFields = { cap?: string; proofThreshold?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; graceDays?: string;
   gradeTerms?: Record<string, string>;
   /** Permission matrix entries to save, by action (blank: the standing rule). */
   permissions?: Record<string, string>;
@@ -60,6 +63,9 @@ export const FROM_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
 
 /** A grade's own terms as entered: a whole number of days, 0 or more, or blank for the sheet's terms. */
 export const GRADE_TERMS = /^(\d{1,5})?$/;
+
+/** Grace days as entered: a whole number of days, 0 or more, or blank for off. */
+export const GRACE_DAYS = /^(\d{1,5})?$/;
 
 /** A period numbering from-date as entered: a date (YYYY-MM-DD), or blank for off. */
 export const PERIOD_NUMBERING_FROM = /^(\d{4}-\d{2}-\d{2})?$/;

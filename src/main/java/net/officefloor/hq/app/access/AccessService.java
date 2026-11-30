@@ -114,6 +114,7 @@ public class AccessService {
             Integer terms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate,
             boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, Map<String, Integer> termsByGrade,
             boolean setCap, BigDecimal cap, boolean setProofThreshold, BigDecimal proofThreshold,
+            boolean setGraceDays, Integer graceDays,
             Map<String, LocalDate> from, Map<Action, String> perms) {
         viewers.requireEditor(sheetId, by);
         sheet(sheetId);
@@ -144,6 +145,9 @@ public class AccessService {
         }
         if (setProofThreshold) {
             setProofThreshold(sheetId, by, proofThreshold, from.get(DatedSettings.PROOF_THRESHOLD));
+        }
+        if (setGraceDays) {
+            setGraceDays(sheetId, by, graceDays);
         }
         matrix.forEach((action, roles) -> setPermission(sheetId, by, action, roles));
     }
@@ -275,6 +279,24 @@ public class AccessService {
     @Transactional(readOnly = true)
     public int termsFor(String sheetId, String grade, LocalDate date) {
         return dated.termsFor(sheetId, grade, date);
+    }
+
+    /** The sheet's grace days; null when blank (off). */
+    @Transactional(readOnly = true)
+    public Integer graceDays(String sheetId) {
+        return sheet(sheetId).getGraceDays();
+    }
+
+    /** Change the sheet's grace days (null: blank, off). Not dated: periods are closed by it only
+     *  when the sheet's today is next changed. */
+    @Transactional
+    public Integer setGraceDays(String sheetId, String by, Integer days) {
+        viewers.requireEditor(sheetId, by);
+        Sheet sheet = sheet(sheetId);
+        sheet.setGraceDays(days);
+        sheets.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=grace-days", "value=" + (days == null ? "" : days));
+        return days;
     }
 
     /** The sheet's period numbering from-date; null when blank (off). */

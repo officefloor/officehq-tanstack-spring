@@ -71,6 +71,27 @@ public class PeriodService {
         return period;
     }
 
+    /** Close, in order of their to-dates, every open period whose to-date plus the sheet's grace days
+     *  is before the sheet's today, each exactly as a close by hand would (with auto=yes on its audit
+     *  line). Nothing when the grace days are blank. Called once the sheet's today has been changed. */
+    @Transactional
+    public void autoClose(String sheetId, String user, Integer graceDays) {
+        if (graceDays == null) {
+            return;
+        }
+        LocalDate today = sheets.today(sheetId);
+        List<Period> due = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .filter(p -> !p.isClosed() && p.getTo().plusDays(graceDays).isBefore(today))
+                .sorted(java.util.Comparator.comparing(Period::getTo))
+                .toList();
+        for (Period period : due) {
+            period.close(personTotals(sheetId, period));
+            periods.flush();
+            audit.change("PERIOD_CLOSED", sheetId, user, "period=" + period.getName(),
+                    "total=" + period.getClosedTotal().toPlainString(), "auto=yes");
+        }
+    }
+
     /** Reopen a closed period, making its due-total live again; refused for anyone but a steward
      *  and for a period not closed. */
     @Transactional
