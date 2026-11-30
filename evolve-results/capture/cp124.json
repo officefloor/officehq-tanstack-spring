@@ -1,0 +1,83 @@
+{
+  "checkpoint": 124,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp124_retired-share-reallocates",
+  "phase": "mid",
+  "type": "mutative",
+  "mutates": [
+    105,
+    106,
+    113,
+    116,
+    119,
+    120,
+    121,
+    122
+  ],
+  "replaced_tests": [
+    "cp105_pools.spec.ts::pools",
+    "cp106_pool-cuts.spec.ts::pool cuts",
+    "cp106_pool-cuts.spec.ts::pool cuts scenario 2",
+    "cp113_import-people.spec.ts::import people scenario 2",
+    "cp116_import-upserts.spec.ts::import upserts scenario 1",
+    "cp119_cut-totals.spec.ts::cut totals scenario 2",
+    "cp120_hold-pauses-cuts.spec.ts::hold pauses cuts scenario 3",
+    "cp121_history-follows.spec.ts::history follows scenario 2",
+    "cp122_pool-membership-dated.spec.ts::pool membership dated scenario 1"
+  ],
+  "request": {
+    "spec": "A retired member of a pool is now left out of the cuts and their share is spread over the other\nmembers in proportion to those members' shares (as a held member's is), instead of counting as 0.00:\nthe pool's total share and balance count the retired member's share as given. A pool whose every\nmember is retired shows no cuts; a pool whose members are all held, or held and retired, shows a cut\nof 0.00 for each.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA retired member of a pool is now left out of the cuts and their share is spread over the other\nmembers in proportion to those members' shares (as a held member's is), instead of counting as 0.00:\nthe pool's total share and balance count the retired member's share as given. A pool whose every\nmember is retired shows no cuts; a pool whose members are all held, or held and retired, shows a cut\nof 0.00 for each.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "ef5244171efeb73a0be9635c4eff8ac394e9f547",
+  "reset_sha": "",
+  "preagent_sha": "b617d597620abae374058a0ab16fdc031cb3cdf4",
+  "prev_sha": "b617d597620abae374058a0ab16fdc031cb3cdf4",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.2944018,
+    "input_tokens": 16,
+    "output_tokens": 2466,
+    "cache_read_tokens": 200329,
+    "cache_creation_tokens": 25619,
+    "num_turns": 8,
+    "duration_ms": 250018,
+    "duration_api_ms": 28864,
+    "model": "claude-opus-5-5",
+    "session_id": "ff6ca1c7-45bb-46dd-a28e-a874063e1719",
+    "stop_reason": "success",
+    "result_text": "I've made the change and `bin/e2e` passes: all 4 tests in the spec, including the 3 scenarios.\n\n**What changed**, in `src/main/java/net/officefloor/hq/app/pool/PoolService.java`:\n- **Total and balance:** a retired member's share now counts toward the pool's total share and balance as given, instead of as 0.00.\n- **Cuts:** a retired member gets no cut. Their share is spread over the members who do get one, in proportion to their shares, the same way a held member's already was. A retired member in a pool that still has a cut shows 0.00.\n- **All retired:** if every member in the pool on the sheet's today is retired, the pool shows no cuts (blank). If the members are all held, or held and retired, each still shows 0.00.\n\n**Front end:** in `pools.slot.tsx` I changed the label next to a retired member from \"(retired: counts 0.00)\" to \"(retired: share spread over the others)\". I also updated the matching comment in `pools.ts`.\n\nNothing else needed changing: no stored data or schema change, no new audit records, and the person and sheet cut totals still add up the pool cuts as before.\n\nThe \"all retired\" check only looks at members in the pool on the sheet's today. A pool that has another pool as a member never counts as all retired, so it still gets cuts.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.2944018,
+        "num_turns": 8,
+        "duration_ms": 250018,
+        "duration_api_ms": 28864,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp124.agent.jsonl",
+  "agent_diff_file": "cp124.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
