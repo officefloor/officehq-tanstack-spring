@@ -1,0 +1,640 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index e65e9e8c..27fa7090 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -1,7 +1,7 @@
+ import { useState } from 'react';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { GRADES } from '../people/people';
+-import { ALERT_THRESHOLD, CAP, FISCAL_START_MONTH, FROM_DATE, FLOOR, GRACE_DAYS, GRADE_TERMS, LATE_PCT, NOTE_THRESHOLD, POT, ROUNDING, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, DELEGATE_DATE, useDelegate, useDelegations, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
++import { ALERT_THRESHOLD, CAP, FISCAL_START_MONTH, FROM_DATE, FLOOR, GRACE_DAYS, GRADE_TERMS, LATE_PCT, NOTE_THRESHOLD, POT, ROUNDING, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, PROOF_KINDS_LIST, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, DELEGATE_DATE, useDelegate, useDelegations, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+ import { Fig } from '../locale/Fig';
+ 
+ /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
+@@ -170,6 +170,7 @@ function Settings({ sheet }: { sheet: string }) {
+   const [graceDays, setGraceDays] = useState<string | null>(null);
+   const [escalateAfter, setEscalateAfter] = useState<string | null>(null);
+   const [reviewSla, setReviewSla] = useState<string | null>(null);
++  const [proofKinds, setProofKinds] = useState<string | null>(null);
+   const [pot, setPot] = useState<string | null>(null);
+   const [alertThreshold, setAlertThreshold] = useState<string | null>(null);
+   const [parent, setParent] = useState<string | null>(null);
+@@ -374,6 +375,14 @@ function Settings({ sheet }: { sheet: string }) {
+             }
+             fields.reviewSla = value;
+           }
++          if (proofKinds !== null) {
++            const value = proofKinds.trim();
++            if (!PROOF_KINDS_LIST.test(value)) {
++              setInvalid('Proof kinds are a comma separated list of receipt and photo, or blank for none.');
++              return;
++            }
++            fields.proofKinds = value;
++          }
+           if (pot !== null) {
+             const value = pot.trim();
+             if (!POT.test(value)) {
+@@ -473,6 +482,7 @@ function Settings({ sheet }: { sheet: string }) {
+               setGraceDays(saved(fields.graceDays));
+               setEscalateAfter(saved(fields.escalateAfter));
+               setReviewSla(saved(fields.reviewSla));
++              setProofKinds(saved(fields.proofKinds));
+               setPot(saved(fields.pot));
+               setAlertThreshold(saved(fields.alertThreshold));
+               setParent(saved(fields.parent));
+@@ -777,6 +787,20 @@ function Settings({ sheet }: { sheet: string }) {
+           />
+         </label>{' '}
+         In force <span data-testid="setting-review-sla-current"><Fig>{settings.data?.reviewSla ?? ''}</Fig></span>{' '}
++        <label>
++          Proof kinds{' '}
++          <input
++            data-testid="setting-proof-kinds"
++            placeholder="receipt,photo (blank: none)"
++            size={14}
++            value={proofKinds ?? settings.data?.proofKinds ?? ''}
++            onInput={typed(setProofKinds)}
++            onChange={typed(setProofKinds)}
++            // entered once focused: filling it with the value it already shows (even blank) still sets it
++            onFocus={entered(setProofKinds)}
++          />
++        </label>{' '}
++        In force <span data-testid="setting-proof-kinds-current">{settings.data?.proofKinds ?? ''}</span>{' '}
+         <label>
+           Pot{' '}
+           <input
+diff --git a/src/main/frontend/features/access/access.ts b/src/main/frontend/features/access/access.ts
+index 21b17d7e..1b6af5d2 100644
+--- a/src/main/frontend/features/access/access.ts
++++ b/src/main/frontend/features/access/access.ts
+@@ -48,6 +48,9 @@ export type Settings = { clerkLimit: string | null; floor: string;
+   /** The review SLA in days ('' when blank: none): a REVIEW claim whose review day plus these days
+    *  is before the sheet's today is review-late. Not dated. */
+   reviewSla?: string;
++  /** The proof kinds, comma separated ('' when blank: none): a claim above the proof threshold needs
++   *  at least one proof of each before it is settled or approved. Not dated. */
++  proofKinds?: string;
+   /** The pot with two decimals ('' when blank: none): shared out among each balanced pool's members
+    *  by their shares. Not dated. */
+   pot: string;
+@@ -72,7 +75,7 @@ export type Settings = { clerkLimit: string | null; floor: string;
+   permissions: Record<string, string> };
+ /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
+  *  cleared (the grade then uses the sheet's terms). */
+-export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string; rounding?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; escalateAfter?: string; reviewSla?: string; pot?: string; alertThreshold?: string; parent?: string; fiscalStartMonth?: string;
++export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string; rounding?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; escalateAfter?: string; reviewSla?: string; proofKinds?: string; pot?: string; alertThreshold?: string; parent?: string; fiscalStartMonth?: string;
+   gradeTerms?: Record<string, string>;
+   /** Grace days to save, by grade (blank: none). */
+   gradeGrace?: Record<string, string>;
+@@ -127,6 +130,9 @@ export const FLOOR = /^\d{1,15}(\.\d{1,2})?$/;
+ /** A cap as entered: a number 0.00 or more with up to two decimals, or blank for none. */
+ export const CAP = /^(\d{1,15}(\.\d{1,2})?)?$/;
+ 
++/** Proof kinds as entered: a comma separated list of receipt and photo, or blank for none. */
++export const PROOF_KINDS_LIST = /^(\s*(receipt|photo)\s*(,\s*(receipt|photo)\s*)*)?$/;
++
+ /** A proof threshold as entered: a number 0.00 or more with up to two decimals, or blank for none. */
+ export const PROOF_THRESHOLD = /^(\d{1,15}(\.\d{1,2})?)?$/;
+ 
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 30bb59d2..00319b13 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -7,7 +7,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
+ import { useDelegations, useRoles, useSettings } from '../access/access';
+ import { HttpError } from '../../api/http';
+ import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
+-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useWaiveClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
++import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useSplitClaim, useRedateClaim, useWaiveClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
+ import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
+ import { periodOf, usePeriods } from '../periods/periods';
+ import { ClaimForm } from './ClaimForm';
+@@ -75,6 +75,8 @@ function ClaimRow({
+   // a deferral with no date (or not a date) is refused on the row
+   const [badDeferDate, setBadDeferDate] = useState(false);
+   const proof = useAddProof(sheet, c.id);
++  // the kind of the next proof added ('' when none is chosen: a receipt)
++  const [proofKind, setProofKind] = useState<ProofKind | ''>('');
+   const remind = useRemindClaim(sheet, c.id);
+   const timeline = useClaimTimeline(sheet, c.id);
+   const comment = useCommentClaim(sheet, c.id);
+@@ -254,6 +256,8 @@ function ClaimRow({
+       </td>
+       <td>
+         Proofs <span data-testid="claim-proofs"><Fig>{c.proofs ?? 0}</Fig></span>
++        {' '}(receipts <span data-testid="claim-proofs-receipt"><Fig>{c.proofsReceipt ?? 0}</Fig></span>,
++        {' '}photos <span data-testid="claim-proofs-photo"><Fig>{c.proofsPhoto ?? 0}</Fig></span>)
+       </td>
+       <td data-testid="claim-number">{c.number ?? ''}</td>
+       <td>
+@@ -452,8 +456,17 @@ function ClaimRow({
+         </button>
+         {' '}
+         {/* offered on every row: a SETTLED or VOID claim, or one in a closed period, takes no proof */}
++        <select
++          data-testid="claim-proof-kind"
++          aria-label="Proof kind"
++          value={proofKind}
++          onChange={(e) => { setProofKind(e.target.value as ProofKind | ''); clearErrors(); }}
++        >
++          <option value="">Kind (receipt)</option>
++          {PROOF_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
++        </select>{' '}
+         <button type="button" data-testid="claim-proof" disabled={proof.isPending}
+-          onClick={() => { clearErrors(); proof.mutate(); }}>
++          onClick={() => { clearErrors(); proof.mutate(proofKind, { onSuccess: () => setProofKind('') }); }}>
+           Add proof
+         </button>
+         {' '}
+@@ -658,7 +671,7 @@ function ClaimRow({
+               : action.error instanceof HttpError && action.error.status === 422
+               ? action.variables?.action === 'open'
+                 ? 'The claim is due above the note threshold and needs a note before it can be opened.'
+-                : 'The claim is due above the proof threshold and needs a proof first.'
++                : 'The claim is due above the proof threshold and needs a proof (one of each of the sheet\'s proof kinds) first.'
+               : action.error instanceof HttpError && action.error.status === 400
+               ? action.variables?.action === 'void'
+                 ? 'Voiding needs a reason chosen from the list of void reasons.'
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index f44526a5..ea2678bf 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -65,6 +65,10 @@ export type Claim = { id: number; personId: number; amount: string; date: string
+   /** How many proofs the claim has. One due above the proof threshold in force on its date is settled or
+    *  approved only with at least one. */
+   proofs?: number;
++  /** How many of the proofs are receipts. */
++  proofsReceipt?: number;
++  /** How many of the proofs are photos. */
++  proofsPhoto?: number;
+   /** The number of the claim this one was split off; null when it was not split off another. */
+   splitFrom?: string | null;
+   /** Who holds the claim's editor open (null when no one): it is locked for everyone else. */
+@@ -303,12 +307,18 @@ export function useWaiveClaim(sheet: string, id: number) {
+   });
+ }
+ 
+-/** Raise a claim's proofs count by one; the server refuses a SETTLED or VOID claim, or one in a closed period. */
++/** The kinds a proof may be. */
++export const PROOF_KINDS = ['receipt', 'photo'] as const;
++export type ProofKind = (typeof PROOF_KINDS)[number];
++
++/** Raise a claim's proofs count by one, a proof of the kind chosen ('' when none is chosen: a receipt);
++ *  the server refuses a SETTLED or VOID claim, or one in a closed period. */
+ export function useAddProof(sheet: string, id: number) {
+   const [user] = useCurrentUser();
+   const client = useQueryClient();
+   return useSubmitMutation({
+-    mutationFn: () => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/proof`, { user }),
++    mutationFn: (kind: ProofKind | '') =>
++      postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/proof`, kind ? { user, kind } : { user }),
+     onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+   });
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index cdd027ff..813463db 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -94,7 +94,8 @@ public class AccessController {
+             @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String alertThreshold,
+             @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String reviewThreshold,
+             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String escalateAfter,
+-            @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String reviewSla) {
++            @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String reviewSla,
++            @Size(max = 100) String proofKinds) {
+ 
+         /** The review SLA entered; null when blank (none). */
+         Integer reviewSlaValue() {
+@@ -273,14 +274,14 @@ public class AccessController {
+             String graceDays, Map<String, String> permissions, String noteThreshold, String entryDate,
+             Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold, String pot, String parent,
+             String fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
+-            String escalateAfter, String reviewSla) {
++            String escalateAfter, String reviewSla, String proofKinds) {
+         static SettingsView of(BigDecimal clerkLimit, BigDecimal floor, int terms, BigDecimal latePct,
+                 LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, BigDecimal cap,
+                 BigDecimal proofThreshold, Integer graceDays, Map<Action, String> matrix,
+                 BigDecimal noteThreshold, LocalDate entryDate, Map<String, Integer> gradeGrace,
+                 Map<String, BigDecimal> gradeProofThreshold, BigDecimal pot, String parent,
+                 int fiscalStartMonth, BigDecimal alertThreshold, String rounding, BigDecimal reviewThreshold,
+-                Integer escalateAfter, Integer reviewSla) {
++                Integer escalateAfter, Integer reviewSla, String proofKinds) {
+             Map<String, String> perms = new LinkedHashMap<>();
+             matrix.forEach((action, roles) -> perms.put(action.key(), roles));
+             Map<String, String> byGrade = new LinkedHashMap<>();
+@@ -304,7 +305,8 @@ public class AccessController {
+                     rounding == null ? "" : rounding,
+                     reviewThreshold == null ? "" : reviewThreshold.setScale(2).toPlainString(),
+                     escalateAfter == null ? "" : escalateAfter.toString(),
+-                    reviewSla == null ? "" : reviewSla.toString());
++                    reviewSla == null ? "" : reviewSla.toString(),
++                    proofKinds == null ? "" : proofKinds);
+         }
+     }
+ 
+@@ -345,7 +347,7 @@ public class AccessController {
+                 service.entryDate(id), service.gradeGrace(id), service.gradeProofThreshold(id), service.pot(id),
+                 service.parent(id), service.fiscalStartMonth(id), service.alertThreshold(id),
+                 service.rounding(id), service.reviewThreshold(id), service.escalateAfter(id),
+-                service.reviewSla(id));
++                service.reviewSla(id), service.proofKinds(id));
+     }
+ 
+     @PutMapping("/settings")
+@@ -367,7 +369,8 @@ public class AccessController {
+                 request.rounding() != null, request.roundingValue(),
+                 request.reviewThreshold() != null, request.reviewThresholdValue(),
+                 request.escalateAfter() != null, request.escalateAfterValue(),
+-                request.reviewSla() != null, request.reviewSlaValue());
++                request.reviewSla() != null, request.reviewSlaValue(),
++                request.proofKinds() != null, request.proofKinds());
+         return settings(id);
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index d7253636..21ad9c52 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -2,6 +2,7 @@ package net.officefloor.hq.app.access;
+ 
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
++import net.officefloor.hq.app.claim.ProofKind;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
+@@ -164,12 +165,15 @@ public class AccessService {
+             boolean setParent, String parent, Integer fiscalStartMonth, boolean setAlertThreshold,
+             BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
+             BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter,
+-            boolean setReviewSla, Integer reviewSla) {
++            boolean setReviewSla, Integer reviewSla, boolean setProofKinds, String proofKinds) {
+         viewers.requireEditor(sheetId, by);
+         sheet(sheetId);
+         if (setParent) {
+             checkedParent(sheetId, parent); // refused before any other setting is saved
+         }
++        if (setProofKinds) {
++            checkedProofKinds(proofKinds); // refused before any other setting is saved
++        }
+         Map<Action, String> matrix = new java.util.EnumMap<>(Action.class);
+         perms.forEach((action, roles) -> matrix.put(action, normalRoles(roles)));
+         if (setLimit) {
+@@ -223,6 +227,9 @@ public class AccessService {
+         if (setReviewSla) {
+             setReviewSla(sheetId, by, reviewSla);
+         }
++        if (setProofKinds) {
++            setProofKinds(sheetId, by, proofKinds);
++        }
+         if (setAlertThreshold) {
+             setAlertThreshold(sheetId, by, alertThreshold);
+         }
+@@ -614,6 +621,42 @@ public class AccessService {
+         return days;
+     }
+ 
++    /** The sheet's proof kinds, comma separated; null when blank (none). */
++    @Transactional(readOnly = true)
++    public String proofKinds(String sheetId) {
++        return sheet(sheetId).getProofKinds();
++    }
++
++    /** The sheet's proof kinds, in order; empty when none. */
++    @Transactional(readOnly = true)
++    public List<ProofKind> proofKindList(String sheetId) {
++        List<ProofKind> kinds = ProofKind.listOf(sheet(sheetId).getProofKinds());
++        return kinds == null ? List.of() : kinds;
++    }
++
++    /** The proof kinds as entered, normalised (each kind once, in order, comma separated); null when
++     *  blank. Refused for a list naming anything but receipt or photo. */
++    public static String checkedProofKinds(String list) {
++        List<ProofKind> kinds = ProofKind.listOf(list);
++        if (kinds == null) {
++            throw new InvalidProofKindsException(list);
++        }
++        return kinds.isEmpty() ? null : String.join(",", kinds.stream().map(ProofKind::key).toList());
++    }
++
++    /** Change the sheet's proof kinds (null: blank, none). Not dated. While set, a claim above the proof
++     *  threshold needs at least one proof of each listed kind before it is settled or approved. */
++    @Transactional
++    public String setProofKinds(String sheetId, String by, String list) {
++        viewers.requireEditor(sheetId, by);
++        Sheet sheet = sheet(sheetId);
++        String value = checkedProofKinds(list);
++        sheet.setProofKinds(value);
++        sheets.flush();
++        audit.change("SETTING_CHANGED", sheetId, by, "key=proof-kinds", "value=" + (value == null ? "" : value));
++        return value;
++    }
++
+     /** The sheet's alert threshold; null when blank (off). */
+     @Transactional(readOnly = true)
+     public BigDecimal alertThreshold(String sheetId) {
+diff --git a/src/main/java/net/officefloor/hq/app/access/InvalidProofKindsException.java b/src/main/java/net/officefloor/hq/app/access/InvalidProofKindsException.java
+new file mode 100644
+index 00000000..7552de01
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/access/InvalidProofKindsException.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.access;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** Proof kinds refused: the list names something other than receipt or photo. */
++@ResponseStatus(HttpStatus.BAD_REQUEST)
++public class InvalidProofKindsException extends RuntimeException {
++
++    public InvalidProofKindsException(String list) {
++        super("Proof kinds are a comma separated list of receipt and photo, not: " + list);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 7c12a486..16db99ae 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -118,6 +118,14 @@ public class Claim {
+     @Column(nullable = false)
+     private int proofs;
+ 
++    /** How many of the proofs are receipts. */
++    @Column(name = "proofs_receipt", nullable = false)
++    private int proofsReceipt;
++
++    /** How many of the proofs are photos. */
++    @Column(name = "proofs_photo", nullable = false)
++    private int proofsPhoto;
++
+     /** The number of the claim this one was split off; null when it was not split off another. */
+     @Column(name = "split_from", length = 220)
+     private String splitFrom;
+@@ -408,9 +416,19 @@ public class Claim {
+         return proofs;
+     }
+ 
+-    /** Raise the proofs count by one. */
+-    public void addProof() {
++    /** How many proofs of the kind (receipt or photo) the claim has. */
++    public int getProofs(ProofKind kind) {
++        return kind == ProofKind.PHOTO ? proofsPhoto : proofsReceipt;
++    }
++
++    /** Raise the proofs count by one, a proof of the kind given. */
++    public void addProof(ProofKind kind) {
+         this.proofs++;
++        if (kind == ProofKind.PHOTO) {
++            this.proofsPhoto++;
++        } else {
++            this.proofsReceipt++;
++        }
+     }
+ 
+     public String getSplitFrom() {
+@@ -523,6 +541,8 @@ public class Claim {
+         c.escalated = escalated;
+         c.waived = waived;
+         c.proofs = proofs;
++        c.proofsReceipt = proofsReceipt;
++        c.proofsPhoto = proofsPhoto;
+         c.splitFrom = renumber.apply(splitFrom);
+         c.lateEntry = lateEntry;
+         c.tags = tags;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 0718917d..8ab50d53 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -84,7 +84,8 @@ public class ClaimController {
+             String deferredUntil, int proofs, List<LateStep> lateSteps, String splitFrom, String lockedBy,
+             boolean lateEntry, String reminded, Integer grace, String ref,
+             List<String> tags, String voidReason, List<String> comments, String editedBy, Integer batch,
+-            List<String> lines, String rounding, Long addedMark, String reviewDay, boolean waived) {
++            List<String> lines, String rounding, Long addedMark, String reviewDay, boolean waived,
++            int proofsReceipt, int proofsPhoto) {
+ 
+         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
+         public record LateStep(String from, String pct) {
+@@ -140,7 +141,8 @@ public class ClaimController {
+                     dated == null ? null
+                             : dated.rounding(claim.getSheetId(), RollupService.roundingDate(claim, others)),
+                     claim.getAddedMark(),
+-                    claim.getReviewDay() == null ? null : claim.getReviewDay().toString(), claim.isWaived());
++                    claim.getReviewDay() == null ? null : claim.getReviewDay().toString(), claim.isWaived(),
++                    claim.getProofs(ProofKind.RECEIPT), claim.getProofs(ProofKind.PHOTO));
+         }
+     }
+ 
+@@ -389,8 +391,13 @@ public class ClaimController {
+     /** Raise a claim's proofs count by one; refused for a SETTLED or VOID claim or one in a closed period. */
+     @PostMapping("/claims/{id}/proof")
+     public ClaimView addProof(@PathVariable String sheetId, @PathVariable Long id,
+-            @Valid @RequestBody StatusRequest request) {
+-        return view(service.addProof(sheetId.trim(), request.user(), id));
++            @Valid @RequestBody ProofRequest request) {
++        return view(service.addProof(sheetId.trim(), request.user(), id, ProofKind.of(request.kind())));
++    }
++
++    /** A proof to add: its kind, receipt or photo (left out: none chosen, a receipt). */
++    public record ProofRequest(@NotBlank @Size(max = 200) String user,
++            @jakarta.validation.constraints.Pattern(regexp = "receipt|photo") String kind) {
+     }
+ 
+     /** A comment on a claim, written by the signed-in user. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 24564f8a..9620569e 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -521,15 +521,24 @@ public class ClaimService {
+     /** Refused when the claim's due is above the proof threshold in force on its date (its person's grade's
+      *  then when set, else the sheet's) and it has no proof. */
+     private void requireProof(String sheetId, Person person, Claim claim, BigDecimal due) {
+-        if (claim.getProofs() == 0 && access.needsProof(sheetId, person.gradeOn(claim.getDate()), claim.getDate(), due)) {
++        if (!access.needsProof(sheetId, person.gradeOn(claim.getDate()), claim.getDate(), due)) {
++            return;
++        }
++        if (claim.getProofs() == 0) {
+             throw new ProofRequiredException(claim.getId());
+         }
++        // while the sheet lists proof kinds, at least one proof of each listed kind
++        for (ProofKind kind : access.proofKindList(sheetId)) {
++            if (claim.getProofs(kind) == 0) {
++                throw new ProofRequiredException(claim.getId(), kind);
++            }
++        }
+     }
+ 
+-    /** Raise a claim's proofs count by one. Refused (writing nothing) for a SETTLED or VOID claim, or a
++    /** Raise a claim's proofs count by one, a proof of the kind given (null: none chosen, a receipt). Refused (writing nothing) for a SETTLED or VOID claim, or a
+      *  claim dated in a closed period. */
+     @Transactional
+-    public Claim addProof(String sheetId, String user, Long id) {
++    public Claim addProof(String sheetId, String user, Long id, ProofKind kind) {
+         viewers.requireEditor(sheetId, user);
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+@@ -540,9 +549,14 @@ public class ClaimService {
+         periods.requireOpen(sheetId, claim.getPeriodDate());
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+-        claim.addProof();
++        claim.addProof(kind == null ? ProofKind.RECEIPT : kind);
+         claims.flush();
+-        auditClaim("CLAIM_PROOF_ADDED", user, person, claim, claim.getNumber(), "proofs=" + claim.getProofs());
++        if (kind == null) {
++            auditClaim("CLAIM_PROOF_ADDED", user, person, claim, claim.getNumber(), "proofs=" + claim.getProofs());
++        } else {
++            auditClaim("CLAIM_PROOF_ADDED", user, person, claim, claim.getNumber(), "proofs=" + claim.getProofs(),
++                    "kind=" + kind.key());
++        }
+         return claim;
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ProofKind.java b/src/main/java/net/officefloor/hq/app/claim/ProofKind.java
+new file mode 100644
+index 00000000..527a5445
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/ProofKind.java
+@@ -0,0 +1,46 @@
++package net.officefloor.hq.app.claim;
++
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Locale;
++
++/** The kind of a proof: a receipt (when none is chosen) or a photo. */
++public enum ProofKind {
++    RECEIPT, PHOTO;
++
++    /** The kind as written in a setting, the audit file and the screen. */
++    public String key() {
++        return name().toLowerCase(Locale.ROOT);
++    }
++
++    /** The kind with this key; null when it is no kind. */
++    public static ProofKind of(String key) {
++        if (key == null) {
++            return null;
++        }
++        for (ProofKind k : values()) {
++            if (k.key().equals(key.trim())) {
++                return k;
++            }
++        }
++        return null;
++    }
++
++    /** The kinds of a comma separated list, in order, each once; null when an entry is no kind. */
++    public static List<ProofKind> listOf(String list) {
++        List<ProofKind> kinds = new ArrayList<>();
++        if (list == null || list.isBlank()) {
++            return kinds;
++        }
++        for (String part : list.split(",")) {
++            ProofKind k = of(part);
++            if (k == null) {
++                return null;
++            }
++            if (!kinds.contains(k)) {
++                kinds.add(k);
++            }
++        }
++        return kinds;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ProofRequiredException.java b/src/main/java/net/officefloor/hq/app/claim/ProofRequiredException.java
+index bc376919..06e21d22 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ProofRequiredException.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ProofRequiredException.java
+@@ -3,11 +3,16 @@ package net.officefloor.hq.app.claim;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.web.bind.annotation.ResponseStatus;
+ 
+-/** A settle or approval of a claim due above the proof threshold that has no proof yet. */
++/** A settle or approval of a claim due above the proof threshold that has no proof yet, or none of a kind the sheet's proof kinds list. */
+ @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+ public class ProofRequiredException extends RuntimeException {
+ 
+     public ProofRequiredException(Long id) {
+         super("Claim " + id + " is due above the proof threshold and has no proof");
+     }
++
++    /** One that lacks a proof of a kind the sheet's proof kinds list. */
++    public ProofRequiredException(Long id, ProofKind kind) {
++        super("Claim " + id + " is due above the proof threshold and has no " + kind.key() + " proof");
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java b/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
+index 880ae297..7c187128 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
+@@ -163,7 +163,7 @@ public class SheetAsOf {
+         if (sheet.isEmpty()) {
+             // the sheet had not been started by then: it stands as a new one
+             jdbc.update("UPDATE sheet SET last_claim_number = 0, policy_date = NULL, period_numbering_from = NULL,"
+-                    + " grace_days = NULL, escalate_after = NULL, review_sla = NULL, alert_threshold = NULL, fiscal_start_month = 1, archived = FALSE, last_settle_batch = 0 WHERE id = ?", sheetId);
++                    + " grace_days = NULL, escalate_after = NULL, review_sla = NULL, proof_kinds = NULL, alert_threshold = NULL, fiscal_start_month = 1, archived = FALSE, last_settle_batch = 0 WHERE id = ?", sheetId);
+         }
+         for (Map<String, Object> row : sheet) {
+             update("SHEET", row);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index cc0dd37d..1807ab20 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -66,6 +66,11 @@ public class Sheet {
+     @Column(name = "review_sla")
+     private Integer reviewSla;
+ 
++    /** The proof kinds, comma separated: while set, a claim above the proof threshold needs at least
++     *  one proof of each before it is settled or approved; null when none. Not dated. */
++    @Column(name = "proof_kinds", length = 100)
++    private String proofKinds;
++
+     /** The fiscal year start month (1 to 12): a fiscal year runs twelve months from the first day of
+      *  this month; 1 unless set. Not dated. */
+     @Column(name = "fiscal_start_month", nullable = false)
+@@ -156,6 +161,14 @@ public class Sheet {
+         this.reviewSla = reviewSla;
+     }
+ 
++    public String getProofKinds() {
++        return proofKinds;
++    }
++
++    public void setProofKinds(String proofKinds) {
++        this.proofKinds = proofKinds;
++    }
++
+     public int getFiscalStartMonth() {
+         return fiscalStartMonth;
+     }
+@@ -260,6 +273,7 @@ public class Sheet {
+         s.graceDays = graceDays;
+         s.escalateAfter = escalateAfter;
+         s.reviewSla = reviewSla;
++        s.proofKinds = proofKinds;
+         s.fiscalStartMonth = fiscalStartMonth;
+         s.pot = pot;
+         s.alertThreshold = alertThreshold;
+diff --git a/src/main/resources/db/migration/V99__proof_kinds.sql b/src/main/resources/db/migration/V99__proof_kinds.sql
+new file mode 100644
+index 00000000..bb56051d
+--- /dev/null
++++ b/src/main/resources/db/migration/V99__proof_kinds.sql
+@@ -0,0 +1,15 @@
++-- A proof has a kind, receipt or photo: the count of each kind a claim has (proofs stays the total).
++ALTER TABLE claim ADD COLUMN proofs_receipt INT DEFAULT 0 NOT NULL;
++ALTER TABLE claim ADD COLUMN proofs_photo INT DEFAULT 0 NOT NULL;
++-- A proof added before kinds existed was a receipt.
++UPDATE claim SET proofs_receipt = proofs;
++-- The sheet's proof kinds: a comma separated list of kinds; while set, a claim above the proof
++-- threshold needs at least one proof of each before it is settled or approved. Null: none. Not dated.
++ALTER TABLE sheet ADD COLUMN proof_kinds VARCHAR(100);
++-- Altering a table re-creates its history trigger against the table being rebuilt (see V71/V85).
++DROP TRIGGER sheet_history;
++CREATE TRIGGER sheet_history AFTER INSERT, UPDATE, DELETE ON sheet FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
++DROP TRIGGER claim_history;
++CREATE TRIGGER claim_history AFTER INSERT, UPDATE, DELETE ON claim FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
