@@ -1,0 +1,100 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 08c593fb..6c2e19ab 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -7,7 +7,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
+ import { useDelegations, useRoles, useSettings } from '../access/access';
+ import { HttpError } from '../../api/http';
+ import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
+-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useSplitClaim, useRedateClaim, useWaiveClaim, useHoldClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
++import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useSplitClaim, useRedateClaim, useWaiveClaim, useHoldClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
+ import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
+ import { periodOf, usePeriods } from '../periods/periods';
+ import { ClaimForm } from './ClaimForm';
+@@ -741,7 +741,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+   const today = useSheetToday();
+   // nor do their OPEN and PENDING claims (unbound) once the sheet's today reaches their retirement date
+   const counted = live(mine, people.data, today);
+-  const total = claimed(counted);
++  const total = claimed(claimable(mine, people.data, today));
+   const person = people.data?.find((p) => p.id === personId);
+   const grade = person?.grade;
+   const grades = person?.grades;
+@@ -836,7 +836,7 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
+   const split = loaded ? settledOpenTotals(claims.data!, people.data!, rates.data, settings.data!.floor, { ...lateOn!, today }) : undefined;
+   return (
+     <section data-testid="rollup">
+-      Claimed total <strong data-testid="rollup-claimed-total"><Fig>{claimed(live(claims.data ?? [], people.data, today))}</Fig></strong>{' '}
++      Claimed total <strong data-testid="rollup-claimed-total"><Fig>{claimed(claimable(claims.data ?? [], people.data, today))}</Fig></strong>{' '}
+       Due total{' '}
+       <strong data-testid="rollup-due-total"><Fig>
+         {loaded ? dueTotal(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : ''}
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 1c42b510..53181584 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -81,7 +81,7 @@ export type Claim = { id: number; personId: number; amount: string; date: string
+   reviewDay?: string | null;
+   /** Whether a steward has waived the claim's late charge: it bears none from then on. */
+   waived?: boolean;
+-  /** Whether the claim is held: while OPEN or PENDING and not bound by a statement, it counts in no live total. */
++  /** Whether the claim is held: while OPEN or PENDING and not bound by a statement, it counts in no due figure (it still counts toward claimed). */
+   held?: boolean;
+   /** The grace days in force on the claim's date for its person's grade in force on that date; null or absent when
+    *  none. The claim is overdue only once its due-by plus these days is before the sheet's today. */
+@@ -405,6 +405,18 @@ export function live(claims: Claim[], people: LivePerson[] | undefined, today: s
+   });
+ }
+ 
++/** The claims that may count toward claimed (a person's and the sheet's claimed-total): as `live`, except that a
++ *  hold (the claim's or its person's) does not take a claim out. */
++export function claimable(claims: Claim[], people: LivePerson[] | undefined, today: string): Claim[] {
++  const byId = new Map((people ?? []).map((p) => [p.id, p]));
++  return claims.filter((c) => {
++    if (c.deferred) return false;
++    if (!outstanding(c) || bound(c)) return true;
++    const p = byId.get(c.personId);
++    return !(p?.retiredFrom && today && p.retiredFrom <= today);
++  });
++}
++
+ /** Whether a person is active on the sheet's `today` (YYYY-MM-DD): they have an OPEN or PENDING claim that
+  *  counts in a live total (see `live`) dated within the 30 days up to and including today. */
+ export function isActive(personId: number, claims: Claim[], people: LivePerson[] | undefined,
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index d8837651..bd0093a5 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -92,7 +92,9 @@ public class RollupService {
+         for (Person person : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
+             List<Claim> mine = all.stream().filter(c -> c.getPersonId().equals(person.getId()))
+                     .filter(c -> countsLive(person, c, today)).toList();
+-            BigDecimal claimed = mine.stream().filter(c -> c.getStatus().counts())
++            // a hold takes a claim out of the due figures only: it still counts toward claimed
++            BigDecimal claimed = all.stream().filter(c -> c.getPersonId().equals(person.getId()))
++                    .filter(c -> countsClaimed(person, c, today)).filter(c -> c.getStatus().counts())
+                     .filter(c -> !c.isCorrection()).map(Claim::getAmount)
+                     .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
+             List<Claim> late = mine.stream().filter(c -> c.getStatus().counts())
+@@ -257,6 +259,21 @@ public class RollupService {
+         return !person.isHeldOn(claim.getDate()) && !person.isRetiredOn(today);
+     }
+ 
++    /**
++     * Whether the claim may count toward claimed (the person's and the sheet's claimed-total) on
++     * `today`: as {@link #countsLive}, except that a hold (the claim's or its person's) does not take
++     * it out.
++     */
++    public static boolean countsClaimed(Person person, Claim claim, LocalDate today) {
++        if (claim.isDeferredOn(today)) {
++            return false;
++        }
++        if (!claim.getStatus().isOutstanding() || claim.isBound() || person == null) {
++            return true;
++        }
++        return !person.isRetiredOn(today);
++    }
++
+     /** The claim's live figure: its amount at the rate, in force on its date (leaving out any
+      *  forward-only rate saved after the claim was added), of the person's grade in
+      *  force on that date — the rate figure alone, before any late charge or floor; null (n/a) when
