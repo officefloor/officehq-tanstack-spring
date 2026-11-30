@@ -1,0 +1,118 @@
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+index 0d78d458..5295dbe2 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -2,6 +2,7 @@ package net.officefloor.hq.app.pool;
+ 
+ import java.math.BigDecimal;
+ import java.math.RoundingMode;
++import java.time.LocalDate;
+ import java.util.ArrayList;
+ import java.util.HashMap;
+ import java.util.HashSet;
+@@ -35,9 +36,20 @@ public class PoolService {
+ 
+     /** A member as listed: the person (or, for a pool that is a member, null and the pool's name in
+      *  memberPool), their share, whether they are retired (so count 0.00), and their cut ('' when
+-     *  none). */
++     *  none). held: a hold of the person is in force on the sheet's today, so they get no cut and their
++     *  share is spread over the members with a cut. */
+     public record Member(Long personId, String memberPool, String name, BigDecimal share, boolean retired,
+-            BigDecimal cut) {
++            BigDecimal cut, boolean held) {
++
++        public Member(Long personId, String memberPool, String name, BigDecimal share, boolean retired,
++                BigDecimal cut) {
++            this(personId, memberPool, name, share, retired, cut, false);
++        }
++
++        /** Whether the member gets a cut: not retired and not held. */
++        boolean hasCut() {
++            return !retired && !held;
++        }
+     }
+ 
+     /** A pool as listed: its members in the order they joined, the total of their counted shares,
+@@ -68,7 +80,7 @@ public class PoolService {
+      *  (so none when the pool above has no cuts). */
+     @Transactional(readOnly = true)
+     public List<Listed> list(String sheetId) {
+-        sheets.today(sheetId); // refuses a sheet never loaded
++        LocalDate today = sheets.today(sheetId); // refuses a sheet never loaded
+         BigDecimal pot = sheets.pot(sheetId);
+         Map<Long, Person> byId = people.findBySheetIdOrderByListPositionAscIdAsc(sheetId).stream()
+                 .collect(Collectors.toMap(Person::getId, Function.identity()));
+@@ -98,7 +110,7 @@ public class PoolService {
+                     continue;
+                 }
+                 listed.add(new Member(person.getId(), null, person.getName(), m.getShare(), person.isRetired(),
+-                        null));
++                        null, person.isHeldOn(today)));
+                 if (!person.isRetired()) {
+                     total = total.add(m.getShare());
+                 }
+@@ -146,20 +158,27 @@ public class PoolService {
+         return result;
+     }
+ 
+-    /** The members with their cuts of the pot: the pot times their share divided by 100, rounded half
+-     *  to even to two decimals (a retired member's 0.00); the remainder (the pot minus the cuts) goes
+-     *  to the counted member with the largest share, the earliest added on a tie, so the cuts total
+-     *  exactly the pot. */
++    /** The members with their cuts of the pot: the pot times their share divided by the shares of the
++     *  members with a cut (neither retired nor held) added up, rounded half to even to two decimals (a
++     *  retired or held member's 0.00); the remainder (the pot minus the cuts) goes to the member with a
++     *  cut with the largest share, the earliest added on a tie, so the cuts total exactly the pot. When
++     *  no member has a cut, each shows 0.00. */
+     private static List<Member> withCuts(List<Member> listed, BigDecimal pot) {
+         BigDecimal[] cuts = new BigDecimal[listed.size()];
+         BigDecimal sum = BigDecimal.ZERO.setScale(2);
++        BigDecimal counted = BigDecimal.ZERO;
++        for (Member m : listed) {
++            if (m.hasCut()) {
++                counted = counted.add(m.share());
++            }
++        }
+         int largest = -1;
+         for (int i = 0; i < listed.size(); i++) {
+             Member m = listed.get(i);
+-            cuts[i] = m.retired() ? BigDecimal.ZERO.setScale(2)
+-                    : pot.multiply(m.share()).divide(HUNDRED).setScale(2, RoundingMode.HALF_EVEN);
++            cuts[i] = !m.hasCut() || counted.signum() == 0 ? BigDecimal.ZERO.setScale(2)
++                    : pot.multiply(m.share()).divide(counted, 2, RoundingMode.HALF_EVEN);
+             sum = sum.add(cuts[i]);
+-            if (!m.retired() && (largest < 0 || m.share().compareTo(listed.get(largest).share()) > 0)) {
++            if (m.hasCut() && (largest < 0 || m.share().compareTo(listed.get(largest).share()) > 0)) {
+                 largest = i;
+             }
+         }
+@@ -169,7 +188,7 @@ public class PoolService {
+         List<Member> out = new ArrayList<>();
+         for (int i = 0; i < listed.size(); i++) {
+             Member m = listed.get(i);
+-            out.add(new Member(m.personId(), m.memberPool(), m.name(), m.share(), m.retired(), cuts[i]));
++            out.add(new Member(m.personId(), m.memberPool(), m.name(), m.share(), m.retired(), cuts[i], m.held()));
+         }
+         return out;
+     }
+diff --git a/src/main/resources/db/migration/V71__history_triggers_again.sql b/src/main/resources/db/migration/V71__history_triggers_again.sql
+new file mode 100644
+index 00000000..fc2cb707
+--- /dev/null
++++ b/src/main/resources/db/migration/V71__history_triggers_again.sql
+@@ -0,0 +1,15 @@
++-- Altering a table re-creates its history trigger against the table as it was being rebuilt (see
++-- V52, V62): V66 and V67 altered sheet, V68 claim, V69 pool_member and V70 person without making their
++-- history triggers again, so changes to those rows went unrecorded. Make them now.
++DROP TRIGGER sheet_history;
++CREATE TRIGGER sheet_history AFTER INSERT, UPDATE, DELETE ON sheet FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
++DROP TRIGGER claim_history;
++CREATE TRIGGER claim_history AFTER INSERT, UPDATE, DELETE ON claim FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
++DROP TRIGGER pool_member_history;
++CREATE TRIGGER pool_member_history AFTER INSERT, UPDATE, DELETE ON pool_member FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
++DROP TRIGGER person_history;
++CREATE TRIGGER person_history AFTER INSERT, UPDATE, DELETE ON person FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
