@@ -159,7 +159,8 @@ public class AccessService {
             LocalDate entryDate, Map<String, Integer> termsByGrade,
             boolean setCap, BigDecimal cap, boolean setProofThreshold, BigDecimal proofThreshold,
             boolean setGraceDays, Integer graceDays, boolean setNoteThreshold, BigDecimal noteThreshold,
-            Map<String, Integer> graceByGrade, Map<String, LocalDate> from, Map<Action, String> perms) {
+            Map<String, Integer> graceByGrade, Map<String, BigDecimal> proofThresholdByGrade,
+            Map<String, LocalDate> from, Map<Action, String> perms) {
         viewers.requireEditor(sheetId, by);
         sheet(sheetId);
         Map<Action, String> matrix = new java.util.EnumMap<>(Action.class);
@@ -193,6 +194,8 @@ public class AccessService {
         if (setProofThreshold) {
             setProofThreshold(sheetId, by, proofThreshold, from.get(DatedSettings.PROOF_THRESHOLD));
         }
+        proofThresholdByGrade.forEach((grade, threshold) -> setGradeProofThreshold(sheetId, by, grade, threshold,
+                from.get(DatedSettings.gradeProofThreshold(grade))));
         if (setGraceDays) {
             setGraceDays(sheetId, by, graceDays);
         }
@@ -290,11 +293,40 @@ public class AccessService {
         return threshold;
     }
 
-    /** Whether a claim dated `date` with this due needs a proof to be settled or approved: its due is
-     *  above the proof threshold in force on its date (a due of n/a, or no threshold, never does). */
+    /** Each grade's own proof threshold in force on the sheet's today, by grade; a grade not here has none. */
     @Transactional(readOnly = true)
-    public boolean needsProof(String sheetId, LocalDate date, BigDecimal due) {
-        BigDecimal threshold = dated.proofThreshold(sheetId, date);
+    public Map<String, BigDecimal> gradeProofThreshold(String sheetId) {
+        LocalDate today = sheet(sheetId).getToday();
+        Map<String, BigDecimal> byGrade = new LinkedHashMap<>();
+        for (String grade : GRADES) {
+            BigDecimal threshold = dated.gradeProofThreshold(sheetId, grade, today);
+            if (threshold != null) {
+                byGrade.put(grade, threshold);
+            }
+        }
+        return byGrade;
+    }
+
+    /** Record a grade's own proof threshold (null: blank, none) from a date (null: the sheet's today). A
+     *  claim whose person's grade in force on its date has a threshold in force on that date uses it in
+     *  place of the sheet's. */
+    @Transactional
+    public void setGradeProofThreshold(String sheetId, String by, String grade, BigDecimal threshold,
+            LocalDate from) {
+        viewers.requireEditor(sheetId, by);
+        Sheet sheet = sheet(sheetId);
+        dated.record(sheetId, DatedSettings.gradeProofThreshold(grade), from == null ? sheet.getToday() : from,
+                threshold == null ? null : threshold.setScale(2).toPlainString());
+        audit.change("SETTING_CHANGED", sheetId, by, withFrom(from, "key=proof-threshold-" + grade,
+                "value=" + (threshold == null ? "" : threshold.setScale(2).toPlainString())));
+    }
+
+    /** Whether a claim dated `date` with this due, whose person has `grade` on that date (null: none),
+     *  needs a proof to be settled or approved: its due is above the proof threshold in force on its
+     *  date for the grade (a due of n/a, or no threshold, never does). */
+    @Transactional(readOnly = true)
+    public boolean needsProof(String sheetId, String grade, LocalDate date, BigDecimal due) {
+        BigDecimal threshold = dated.proofThresholdFor(sheetId, grade, date);
         return threshold != null && due != null && due.compareTo(threshold) > 0;
     }
 

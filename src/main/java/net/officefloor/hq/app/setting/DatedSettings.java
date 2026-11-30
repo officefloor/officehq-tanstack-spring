@@ -123,6 +123,22 @@ public class DatedSettings {
         return decimal(sheetId, PROOF_THRESHOLD, date).orElse(null);
     }
 
+    /** The key of a grade's own proof threshold. */
+    public static String gradeProofThreshold(String grade) {
+        return PROOF_THRESHOLD + "-" + grade;
+    }
+
+    /** A grade's own proof threshold on the date; null when it has none then (blank, or before any). */
+    public BigDecimal gradeProofThreshold(String sheetId, String grade, LocalDate date) {
+        return grade == null ? null : decimal(sheetId, gradeProofThreshold(grade), date).orElse(null);
+    }
+
+    /** The proof threshold in force on the date for a grade: its own when set then, else the sheet's. */
+    public BigDecimal proofThresholdFor(String sheetId, String grade, LocalDate date) {
+        BigDecimal own = gradeProofThreshold(sheetId, grade, date);
+        return own != null ? own : proofThreshold(sheetId, date);
+    }
+
     /** The note threshold on the date; null for none. */
     public BigDecimal noteThreshold(String sheetId, LocalDate date) {
         return decimal(sheetId, NOTE_THRESHOLD, date).orElse(null);

@@ -185,6 +185,16 @@ function Settings({ sheet }: { sheet: string }) {
       else copy[grade] = next;
       return copy;
     });
+  // each grade's own proof threshold as typed (a grade not here: not typed into since the last save)
+  const [gradeProof, setGradeProof] = useState<Record<string, string>>({});
+  const setProof = (grade: string) => (f: string | ((v: string | null) => string | null)) =>
+    setGradeProof((all) => {
+      const next = typeof f === 'function' ? f(all[grade] ?? null) : f;
+      const copy = { ...all };
+      if (next === null) delete copy[grade];
+      else copy[grade] = next;
+      return copy;
+    });
   // each permission matrix entry as typed, by action (not here: not typed into since the last save)
   const [perms, setPerms] = useState<Record<string, string>>({});
   const setPerm = (action: string) => (f: string | ((v: string | null) => string | null)) =>
@@ -333,6 +343,7 @@ function Settings({ sheet }: { sheet: string }) {
             ...(fields.latePct !== undefined ? ['late-pct'] : []),
             ...Object.keys(gradeTerms).map((grade) => `terms-${grade}`),
             ...Object.keys(gradeGrace).map((grade) => `grace-${grade}`),
+            ...Object.keys(gradeProof).map((grade) => `proof-threshold-${grade}`),
           ];
           for (const key of datedKeys) {
             const value = (froms[key] ?? '').trim();
@@ -357,6 +368,14 @@ function Settings({ sheet }: { sheet: string }) {
               return;
             }
             fields.gradeGrace = { ...fields.gradeGrace, [grade]: value };
+          }
+          for (const [grade, typedProof] of Object.entries(gradeProof)) {
+            const value = typedProof.trim();
+            if (!PROOF_THRESHOLD.test(value)) {
+              setInvalid(`A proof threshold for grade ${grade} is a number of 0.00 or more, with up to two decimals, or blank for the sheet's.`);
+              return;
+            }
+            fields.gradeProofThreshold = { ...fields.gradeProofThreshold, [grade]: value };
           }
           for (const [action, typedRoles] of Object.entries(perms)) {
             if (!validRoles(typedRoles)) {
@@ -395,6 +414,9 @@ function Settings({ sheet }: { sheet: string }) {
               }
               for (const grade of Object.keys(fields.gradeGrace ?? {})) {
                 setGrace(grade)(saved(fields.gradeGrace![grade]));
+              }
+              for (const grade of Object.keys(fields.gradeProofThreshold ?? {})) {
+                setProof(grade)(saved(fields.gradeProofThreshold![grade]));
               }
             },
           });
@@ -461,6 +483,25 @@ function Settings({ sheet }: { sheet: string }) {
         </label>{' '}
         {fromField('proof-threshold')}{' '}
         In force <span data-testid="setting-proof-threshold-current">{settings.data?.proofThreshold ?? ''}</span>{' '}
+        {GRADES.map((grade) => (
+          <span key={`proof-threshold-${grade}`}>
+            <label>
+              Proof threshold for grade {grade}{' '}
+              <input
+                data-testid={`setting-proof-threshold-${grade}`}
+                placeholder="0.00 (blank: sheet's)"
+                size={10}
+                value={gradeProof[grade] ?? settings.data?.gradeProofThreshold?.[grade] ?? ''}
+                onInput={typed(setProof(grade))}
+                onChange={typed(setProof(grade))}
+                // entered once focused: filling it with the value it already shows (even blank) still sets it
+                onFocus={entered(setProof(grade))}
+              />
+            </label>{' '}
+            {fromField(`proof-threshold-${grade}`)}{' '}
+            In force <span data-testid={`setting-proof-threshold-${grade}-current`}>{settings.data?.gradeProofThreshold?.[grade] ?? ''}</span>{' '}
+          </span>
+        ))}
         <label>
           Note threshold{' '}
           <input

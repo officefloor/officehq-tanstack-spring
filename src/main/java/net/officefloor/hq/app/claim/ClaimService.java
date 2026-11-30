@@ -341,7 +341,7 @@ public class ClaimService {
         }
         if (next == ClaimStatus.SETTLED) {
             // before the clerk limit: without a proof it never goes to PENDING
-            requireProof(sheetId, claim, dueNow);
+            requireProof(sheetId, person, claim, dueNow);
         }
         ClaimStatus to = next;
         if (next == ClaimStatus.SETTLED && !access.maySettle(sheetId, by, dueNow)) {
@@ -415,9 +415,10 @@ public class ClaimService {
         }
     }
 
-    /** Refused when the claim's due is above the proof threshold in force on its date and it has no proof. */
-    private void requireProof(String sheetId, Claim claim, BigDecimal due) {
-        if (claim.getProofs() == 0 && access.needsProof(sheetId, claim.getDate(), due)) {
+    /** Refused when the claim's due is above the proof threshold in force on its date (its person's grade's
+     *  then when set, else the sheet's) and it has no proof. */
+    private void requireProof(String sheetId, Person person, Claim claim, BigDecimal due) {
+        if (claim.getProofs() == 0 && access.needsProof(sheetId, person.gradeOn(claim.getDate()), claim.getDate(), due)) {
             throw new ProofRequiredException(claim.getId());
         }
     }
@@ -563,7 +564,7 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         BigDecimal dueNow = rollup.due(sheetId, person, claim);
-        requireProof(sheetId, claim, dueNow);
+        requireProof(sheetId, person, claim, dueNow);
         claim.changeStatus(ClaimStatus.SETTLED);
         claim.setSettledDue(dueNow);
         claims.flush();
