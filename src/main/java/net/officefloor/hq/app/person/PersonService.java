@@ -19,6 +19,7 @@ public class PersonService {
 
     private final PersonRepository people;
     private final PersonPatronRepository patrons;
+    private final PersonWatchRepository watches;
     private final SheetRepository sheets;
     private final Audit audit;
     private final RollupService rollup;
@@ -26,11 +27,12 @@ public class PersonService {
 
     private final ViewerGuard viewers;
 
-    public PersonService(PersonRepository people, PersonPatronRepository patrons, SheetRepository sheets, Audit audit, RollupService rollup,
+    public PersonService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches, SheetRepository sheets, Audit audit, RollupService rollup,
             SheetService sheetService, ViewerGuard viewers) {
         this.viewers = viewers;
         this.people = people;
         this.patrons = patrons;
+        this.watches = watches;
         this.sheetService = sheetService;
         this.rollup = rollup;
         this.sheets = sheets;
@@ -147,6 +149,40 @@ public class PersonService {
         }
         patrons.saveAndFlush(new PersonPatron(sheetId, person.getId(), patron.getId()));
         audit.change("PATRON_ADDED", sheetId, user, "name=" + person.getName(), "patron=" + patron.getName());
+        return person;
+    }
+
+    /** Each person's watchers on the sheet (person id to user names, in the order they started watching). */
+    @Transactional(readOnly = true)
+    public Map<Long, List<String>> watchers(String sheetId) {
+        Map<Long, List<String>> byPerson = new HashMap<>();
+        for (PersonWatch w : watches.findBySheetIdOrderByIdAsc(sheetId)) {
+            byPerson.computeIfAbsent(w.getPersonId(), k -> new ArrayList<>()).add(w.getUser());
+        }
+        return byPerson;
+    }
+
+    /** The users watching the person, in the order they started watching. */
+    @Transactional(readOnly = true)
+    public List<String> watchersOf(Long personId) {
+        return watches.findByPersonIdOrderByIdAsc(personId).stream().map(PersonWatch::getUser).toList();
+    }
+
+    /** Toggles whether the user watches the person: starts watching when not, else stops. */
+    @Transactional
+    public Person toggleWatch(String sheetId, String user, Long id) {
+        String by = user.trim();
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+        var existing = watches.findByPersonIdAndUser(person.getId(), by);
+        if (existing.isPresent()) {
+            watches.delete(existing.get());
+            watches.flush();
+            audit.change("PERSON_UNWATCHED", sheetId, by, "name=" + person.getName());
+        } else {
+            watches.saveAndFlush(new PersonWatch(sheetId, person.getId(), by));
+            audit.change("PERSON_WATCHED", sheetId, by, "name=" + person.getName());
+        }
         return person;
     }
 

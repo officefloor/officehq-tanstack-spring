@@ -20,7 +20,9 @@ export type Person = { id: number; name: string;
    *  count in no live total. */
   holds: HoldSpan[];
   /** The ids of the people this person has named as patrons. */
-  patrons: number[] };
+  patrons: number[];
+  /** The users watching this person, in the order they started watching. */
+  watchers: string[] };
 export type PersonFields = { name: string; grade: string;
   /** The date an editor's grade is recorded from (YYYY-MM-DD); blank takes the sheet's today. */
   gradeFrom?: string };
@@ -103,6 +105,16 @@ export function useAddPatron(sheet: string, personId: number) {
   const client = useQueryClient();
   return useSubmitMutation({
     mutationFn: (patronId: number) => postJson<Person>(`${peoplePath(sheet)}/${personId}/patrons`, { user, patronId }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['people', sheet] }),
+  });
+}
+
+/** Start or stop watching the person as the signed-in user (a toggle). */
+export function useToggleWatch(sheet: string, personId: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: () => postJson<Person>(`${peoplePath(sheet)}/${personId}/watch`, { user }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['people', sheet] }),
   });
 }

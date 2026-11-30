@@ -16,6 +16,8 @@ import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.person.PersonWatchRepository;
+import net.officefloor.hq.app.person.PersonWatch;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
@@ -32,12 +34,14 @@ public class ClaimService {
     private final Audit audit;
     private final AccessService access;
     private final ClaimLogRepository log;
+    private final PersonWatchRepository watches;
 
     private final ViewerGuard viewers;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RollupService rollup,
             SheetService sheets, PeriodService periods, Audit audit, AccessService access,
-            ClaimLogRepository log, ViewerGuard viewers) {
+            ClaimLogRepository log, ViewerGuard viewers, PersonWatchRepository watches) {
+        this.watches = watches;
         this.viewers = viewers;
         this.log = log;
         this.access = access;
@@ -201,6 +205,7 @@ public class ClaimService {
         logStatus(user, person, claim);
         if (to == ClaimStatus.SETTLED) {
             auditClaim(event, user, person, claim, number, "due=" + text(claim.getSettledDue()));
+            notifyWatchers(user, person, number);
         } else {
             auditClaim(event, user, person, claim, number);
         }
@@ -332,6 +337,7 @@ public class ClaimService {
         claims.flush();
         logStatus(user, person, claim);
         auditClaim("CLAIM_APPROVED", user, person, claim, claim.getNumber(), "due=" + text(dueNow));
+        notifyWatchers(user, person, claim.getNumber());
         rollup.record(sheetId, user, before);
         return claim;
     }
@@ -362,6 +368,7 @@ public class ClaimService {
         logStatus(user, person, claim);
         auditClaim("CLAIM_RESETTLED", user, person, claim, claim.getNumber(), "old=" + text(old),
                 "new=" + text(now));
+        notifyWatchers(user, person, claim.getNumber());
         rollup.record(sheetId, user, before);
         return claim;
     }
@@ -481,6 +488,14 @@ public class ClaimService {
         if (!settled) {
             throw new InvalidCorrectionException(
                     "Claim number " + corrects + " is not a settled claim of the same person");
+        }
+    }
+
+    /** One NOTIFY line per user watching the person, in the order they started watching. */
+    private void notifyWatchers(String user, Person person, String number) {
+        for (PersonWatch w : watches.findByPersonIdOrderByIdAsc(person.getId())) {
+            audit.change("NOTIFY", person.getSheetId(), user, "user=" + w.getUser(), "person=" + person.getName(),
+                    "number=" + number);
         }
     }
 

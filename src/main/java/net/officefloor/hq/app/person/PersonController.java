@@ -92,6 +92,10 @@ public class PersonController {
         }
     }
 
+    /** A watch toggle: the signed-in user starts or stops watching the person. */
+    public record WatchRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
     /** A patron to add: the id of another person on the sheet. */
     public record PatronRequest(@NotBlank @Size(max = 200) String user, @NotNull Long patronId) {
     }
@@ -105,14 +109,15 @@ public class PersonController {
 
     /** A person; `grade` is the one in force on the sheet's today, `grades` every grade they hold
      *  by from-date. `retiredFrom` (YYYY-MM-DD) is null when not retired, and set means retired.
-     *  `patrons` are the ids of the people they have named as patrons. */
+     *  `patrons` are the ids of the people they have named as patrons; `watchers` the users watching
+     *  them, in the order they started watching. */
     public record PersonView(Long id, String name, String grade, List<GradeView> grades, long version, boolean retired,
-            String retiredFrom, boolean held, List<HoldView> holds, List<Long> patrons) {
-        static PersonView of(Person person, LocalDate today, List<Long> patrons) {
+            String retiredFrom, boolean held, List<HoldView> holds, List<Long> patrons, List<String> watchers) {
+        static PersonView of(Person person, LocalDate today, List<Long> patrons, List<String> watchers) {
             return new PersonView(person.getId(), person.getName(), person.gradeOn(today),
                     person.getGrades().stream().map(GradeView::of).toList(), person.getVersion(),
                     person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
-                    person.isHeld(), person.getHolds().stream().map(HoldView::of).toList(), patrons);
+                    person.isHeld(), person.getHolds().stream().map(HoldView::of).toList(), patrons, watchers);
         }
     }
 
@@ -129,8 +134,10 @@ public class PersonController {
         String sheet = sheetId.trim();
         List<Person> people = service.list(sheet);
         Map<Long, List<Long>> patrons = service.patrons(sheet);
+        Map<Long, List<String>> watchers = service.watchers(sheet);
         LocalDate today = sheets.today(sheet);
-        return people.stream().map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of()))).toList();
+        return people.stream().map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of()),
+                watchers.getOrDefault(p.getId(), List.of()))).toList();
     }
 
     @PostMapping
@@ -164,9 +171,16 @@ public class PersonController {
         return view(sheetId, service.addPatron(sheetId.trim(), request.user(), id, request.patronId()));
     }
 
+    @PostMapping("/{id}/watch")
+    public PersonView watch(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody WatchRequest request) {
+        return view(sheetId, service.toggleWatch(sheetId.trim(), request.user(), id));
+    }
+
     private PersonView view(String sheetId, Person person) {
         String sheet = sheetId.trim();
-        return PersonView.of(person, sheets.today(sheet), service.patrons(sheet).getOrDefault(person.getId(), List.of()));
+        return PersonView.of(person, sheets.today(sheet), service.patrons(sheet).getOrDefault(person.getId(), List.of()),
+                service.watchersOf(person.getId()));
     }
 
     /** Two saves of the same person raced, and this one lost: as if it had seen the newer version. */
