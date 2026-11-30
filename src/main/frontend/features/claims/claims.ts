@@ -476,3 +476,16 @@ export function overdueTotals(claims: Claim[], people: Person[], rates: Rate[] |
   }
   return { count, total: trimmedSum(totals) };
 }
+
+/** A person's aged figures (in hundredths): the due of their counting OPEN and PENDING claims, added up as their
+ *  due-total adds it (not held to the cap), split by each claim's age on the sheet's today (the days from its
+ *  date): 0 to 30 days, 31 to 60 and 61 or more. A claim dated after today is 0 to 30. `mine` are the claims that
+ *  may count live. */
+export function agedFigures(mine: Claim[], lateOn: Late, pct: string | undefined, rates: Rate[] | undefined,
+  grades: GradeSpan[] | undefined, floor: string | undefined): { upTo30: bigint; upTo60: bigint; over60: bigint } {
+  const open = mine.filter(counts).filter(outstanding);
+  const age = (c: Claim) => (lateOn.today ? Math.round((Date.parse(lateOn.today) - Date.parse(c.date)) / 86_400_000) : 0);
+  const sum = (inBucket: (days: number) => boolean) =>
+    personDue(open.filter((c) => inBucket(age(c))), pct, rates, grades, floor, lateOn) ?? 0n;
+  return { upTo30: sum((d) => d <= 30), upTo60: sum((d) => d >= 31 && d <= 60), over60: sum((d) => d >= 61) };
+}

@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -436,6 +436,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const lateOn: Late = { terms, today, pct: latePct, policy, cap: settings?.cap };
   const due = personDue(counted, pct, rates.data, grades, floor, lateOn);
   const late = overdueFigures(counted, lateOn, pct, rates.data, grades, floor);
+  const aged = agedFigures(counted, lateOn, pct, rates.data, grades, floor);
   return (
     <>
       <td>
@@ -448,6 +449,11 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
       <td>
         Overdue <span data-testid="person-overdue-count">{late.count}</span>{' '}
         <span data-testid="person-overdue-total">{fromHundredths(late.total)}</span>
+      </td>
+      <td>
+        Aged 0-30 <span data-testid="person-aged-0-30">{fromHundredths(aged.upTo30)}</span>{' '}
+        31-60 <span data-testid="person-aged-31-60">{fromHundredths(aged.upTo60)}</span>{' '}
+        61+ <span data-testid="person-aged-61">{fromHundredths(aged.over60)}</span>
       </td>
       <td>
         {/* keyed so opening an editor (or closing it) re-fills the form from that claim */}
