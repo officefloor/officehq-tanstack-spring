@@ -6,11 +6,29 @@ import { useSheetToday } from '../session/session';
 import { useAddPatron, usePeople } from './people';
 
 /**
- * A person's patrons (their names, sorted, comma and space separated), their backing — the
- * patrons' settled figures added up over their SETTLED claims dated within the 90 days up to and
- * including the sheet's today (each at its frozen figure), 0.00 with none — and the picker that
- * names another patron.
+ * A person's patrons (each as "<name> <share>", sorted by name, comma and space separated), their
+ * backing — each patron's figure (their settled figures over their SETTLED claims dated within the
+ * 90 days up to and including the sheet's today, each at its frozen figure) times their share / 100,
+ * added up and rounded half to even, 0.00 with none — and the picker that names another patron.
  */
+/** n / d rounded half to even. */
+function roundHalfEven(n: bigint, d: bigint): bigint {
+  if (n < 0n) return -roundHalfEven(-n, d);
+  const q = n / d;
+  const r = (n % d) * 2n;
+  return r > d || (r === d && q % 2n === 1n) ? q + 1n : q;
+}
+
+/** 100.00 split equally among `n` patrons (in hundredths), each rounded half to even, the
+ *  remainder going to the first. */
+export function sharesOf(n: number): bigint[] {
+  if (n === 0) return [];
+  const each = roundHalfEven(10000n, BigInt(n));
+  const shares = Array.from({ length: n }, () => each);
+  shares[0] += 10000n - each * BigInt(n);
+  return shares;
+}
+
 function PersonPatrons({ sheet, personId }: { sheet: string; personId: number }) {
   const people = usePeople(sheet);
   const claims = useClaims(sheet);
@@ -19,15 +37,25 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
   const [chosen, setChosen] = useState('');
   const all = people.data ?? [];
   const person = all.find((p) => p.id === personId);
-  const patrons = all.filter((p) => person?.patrons.includes(p.id));
-  const names = patrons.map((p) => p.name).sort((a, b) => a.localeCompare(b)).join(', ');
+  // patrons in the order they were named, each with their share of 100.00 (in hundredths)
+  const named = (person?.patrons ?? []).map((id) => all.find((p) => p.id === id)).filter((p) => p !== undefined);
+  const shares = sharesOf(named.length);
+  const names = named
+    .map((p, i) => ({ name: p.name, share: shares[i] }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((p) => `${p.name} ${fromHundredths(p.share)}`)
+    .join(', ');
   const from = today ? new Date(Date.parse(today) - 89 * 86_400_000).toISOString().slice(0, 10) : '';
-  const patronIds = new Set(patrons.map((p) => p.id));
-  let backing = 0n;
+  const figures = new Map<number, bigint>(named.map((p) => [p.id, 0n]));
   for (const c of claims.data ?? []) {
-    if (patronIds.has(c.personId) && c.status === 'SETTLED' && c.settledDue !== null && today
-      && c.date >= from && c.date <= today) backing += hundredths(c.settledDue);
+    const f = figures.get(c.personId);
+    if (f !== undefined && c.status === 'SETTLED' && c.settledDue !== null && today
+      && c.date >= from && c.date <= today) figures.set(c.personId, f + hundredths(c.settledDue));
   }
+  // each figure times its share / 100, added up exactly (in ten-thousandths of a hundredth), then rounded
+  let exact = 0n;
+  named.forEach((p, i) => { exact += (figures.get(p.id) ?? 0n) * shares[i]; });
+  const backing = roundHalfEven(exact, 10000n);
   return (
     <td>
       Patrons <span data-testid="person-patrons">{names}</span>{' '}

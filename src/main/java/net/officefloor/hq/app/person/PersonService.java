@@ -159,7 +159,7 @@ public class PersonService {
     @Transactional(readOnly = true)
     public Map<Long, List<Long>> patrons(String sheetId) {
         Map<Long, List<Long>> byPerson = new HashMap<>();
-        for (PersonPatron link : patrons.findBySheetId(sheetId)) {
+        for (PersonPatron link : patrons.findBySheetIdOrderByIdAsc(sheetId)) {
             byPerson.computeIfAbsent(link.getPersonId(), k -> new ArrayList<>()).add(link.getPatronId());
         }
         return byPerson;
