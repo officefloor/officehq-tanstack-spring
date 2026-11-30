@@ -64,7 +64,7 @@ public class ClaimController {
      *  whether the person's last statement bound it and the figure bound then (null when not bound or n/a). */
     public record ClaimView(Long id, Long personId, String amount, String date, String note, String status,
             Long number, String settledDue, String openedBy, boolean stated, String statedDue) {
-        static ClaimView of(Claim claim) {
+        public static ClaimView of(Claim claim) {
             return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
                     claim.getDate().toString(), claim.getNote(), claim.getStatus().name(),
                     claim.getNumber(),
