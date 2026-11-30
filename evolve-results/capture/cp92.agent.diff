@@ -1,0 +1,150 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 454f36a4..46468242 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -528,11 +528,15 @@ function ClaimRow({
+                 : action.variables?.action === 'approve' || action.variables?.action === 'reject'
+                 ? c.openedBy === user.trim()
+                   ? 'Whoever opened a claim cannot approve it.'
++                  : c.editedBy === user.trim()
++                  ? 'Whoever last edited a claim cannot approve it.'
+                   : 'Only a steward can approve or reject a pending claim.'
+                 : action.variables?.action === 'void' && c.status === 'SETTLED'
+                 ? 'Only a steward can void a settled claim.'
+                 : action.variables?.action === 'settle' && c.openedBy === user.trim()
+                 ? 'Whoever opened a claim cannot settle it.'
++                : action.variables?.action === 'settle' && c.editedBy === user.trim()
++                ? 'Whoever last edited a claim cannot settle it.'
+                 : `Your role may not ${action.variables?.action ?? 'change'} a claim.`
+               : 'Could not change the claim.'}
+           </p>
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index e5873d88..06cbb2f4 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -21,6 +21,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
+   settledDue: string | null;
+   /** Who opened the claim; null while a draft. Whoever opened it cannot settle it. */
+   openedBy: string | null;
++  /** Who last edited the claim; null when never edited. Like its opener, they cannot settle or approve it. */
++  editedBy?: string | null;
+   /** Whether the person's last statement bound this claim: it shows and totals the figure it had then. */
+   stated: boolean;
+   /** The figure the last statement bound (two decimals); null when not stated or when it was n/a. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 3ad7fcfb..e56cab27 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -53,6 +53,10 @@ public class Claim {
+     @Column(name = "opened_by", length = 200)
+     private String openedBy;
+ 
++    /** Who last edited the claim; null when never edited. */
++    @Column(name = "edited_by", length = 200)
++    private String editedBy;
++
+     /** Whether the person's last statement bound this claim to the figure it had then. */
+     @Column(nullable = false)
+     private boolean stated;
+@@ -211,6 +215,19 @@ public class Claim {
+         this.openedBy = openedBy;
+     }
+ 
++    public String getEditedBy() {
++        return editedBy;
++    }
++
++    public void setEditedBy(String editedBy) {
++        this.editedBy = editedBy;
++    }
++
++    /** Whether the user opened or last edited the claim: they may not settle or approve it. */
++    public boolean isOpenedOrEditedBy(String user) {
++        return user.equals(openedBy) || user.equals(editedBy);
++    }
++
+     public boolean isStated() {
+         return stated;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index bac5baac..8ac453b3 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -81,7 +81,7 @@ public class ClaimController {
+             String roundsBy, String dueBy, List<String> log, String floor, String latePct, boolean deferred,
+             String deferredUntil, int proofs, List<LateStep> lateSteps, String splitFrom, String lockedBy,
+             boolean lateEntry, String reminded, Integer grace, String ref,
+-            List<String> tags, String voidReason, List<String> comments) {
++            List<String> tags, String voidReason, List<String> comments, String editedBy) {
+ 
+         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
+         public record LateStep(String from, String pct) {
+@@ -125,7 +125,7 @@ public class ClaimController {
+                                     .toList(),
+                     claim.getSplitFrom(), claim.getLockedBy(), claim.isLateEntry(),
+                     claim.getReminded() == null ? null : claim.getReminded().toString(), grace,
+-                    claim.getRef(), claim.getTags(), claim.getVoidReason(), comments);
++                    claim.getRef(), claim.getTags(), claim.getVoidReason(), comments, claim.getEditedBy());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 13609754..f1e67366 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -227,6 +227,7 @@ public class ClaimService {
+             claim.setTags(tagText);
+             noteTags(sheetId, claim);
+         }
++        claim.setEditedBy(user.trim());
+         claim.unlock();
+         claims.flush();
+         auditClaim("CLAIM_EDITED", user, person, claim);
+@@ -330,7 +331,7 @@ public class ClaimService {
+             throw new ClaimDeferredException(id, claim.getDeferredUntil());
+         }
+         String by = user.trim();
+-        if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
++        if (next == ClaimStatus.SETTLED && claim.isOpenedOrEditedBy(by)) {
+             throw new SelfSettleException(id, by);
+         }
+         if (next == ClaimStatus.OPEN && (claim.getNote() == null || claim.getNote().isBlank())
+@@ -554,8 +555,9 @@ public class ClaimService {
+         Claim claim = pending(sheetId, id);
+         String by = user.trim();
+         requireSteward(sheetId, by);
+-        if (by.equals(claim.getOpenedBy())) {
+-            throw new ApprovalRefusedException("Claim " + id + " was opened by " + by + ", who cannot approve it");
++        if (claim.isOpenedOrEditedBy(by)) {
++            throw new ApprovalRefusedException("Claim " + id + " was opened or last edited by " + by
++                    + ", who cannot approve it");
+         }
+         RollupService.Snapshot before = rollup.capture(sheetId);
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+diff --git a/src/main/java/net/officefloor/hq/app/claim/SelfSettleException.java b/src/main/java/net/officefloor/hq/app/claim/SelfSettleException.java
+index e665ffa1..47cc5504 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/SelfSettleException.java
++++ b/src/main/java/net/officefloor/hq/app/claim/SelfSettleException.java
+@@ -3,11 +3,11 @@ package net.officefloor.hq.app.claim;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.web.bind.annotation.ResponseStatus;
+ 
+-/** The user who opened a claim tried to settle it: a second person must settle it (four eyes). */
++/** The user who opened or last edited a claim tried to settle it: a second person must settle it (four eyes). */
+ @ResponseStatus(HttpStatus.FORBIDDEN)
+ public class SelfSettleException extends RuntimeException {
+ 
+     public SelfSettleException(Long id, String user) {
+-        super("Claim " + id + " was opened by " + user + ", who cannot also settle it");
++        super("Claim " + id + " was opened or last edited by " + user + ", who cannot also settle it");
+     }
+ }
+diff --git a/src/main/resources/db/migration/V59__claim_edited_by.sql b/src/main/resources/db/migration/V59__claim_edited_by.sql
+new file mode 100644
+index 00000000..dd66e013
+--- /dev/null
++++ b/src/main/resources/db/migration/V59__claim_edited_by.sql
+@@ -0,0 +1,3 @@
++-- Who last edited a claim (the claim form or the row's amount entry); null when never edited.
++-- Like its opener, the last editor may not settle or approve it.
++ALTER TABLE claim ADD COLUMN edited_by VARCHAR(200);
