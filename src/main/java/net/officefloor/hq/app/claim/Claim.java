@@ -300,9 +300,9 @@ public class Claim {
     }
 
     /** Whether the claim shows and totals the figure its last statement bound: a stated claim does,
-     *  except while PENDING (it then shows its live figure; rejected, it is bound again). */
+     *  PENDING included, like any other claim that counts. */
     public boolean isBound() {
-        return stated && status != ClaimStatus.PENDING;
+        return stated;
     }
 
     /** Bind the claim to a figure (null: n/a) taken by a statement. */

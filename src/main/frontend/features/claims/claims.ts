@@ -346,10 +346,10 @@ export function outstanding(claim: Claim): boolean {
   return claim.status === 'OPEN' || claim.status === 'PENDING';
 }
 
-/** Whether a claim shows and totals the figure its person's last statement bound: a stated claim does, except
- *  while PENDING (it then shows its live figure). */
+/** Whether a claim shows and totals the figure its person's last statement bound: a stated claim does, PENDING
+ *  included, like any other claim that counts. */
 export function bound(claim: Claim): boolean {
-  return claim.stated && claim.status !== 'PENDING';
+  return claim.stated;
 }
 
 /** The people fields `live` reads: each person's holds and retirement date. */
@@ -452,7 +452,7 @@ export function lateCharge(c: Claim, figure: bigint, late: Late): bigint {
 
 /** A claim's due in hundredths: fixed once settled (its late charge frozen in), else the greater of the floor in
  *  force on its date and the figure under it plus its late charge — the figure bound when stated by its person's last
- *  statement (unless PENDING), else live at the grade's rate in force on its date (the person's grade in force on that
+ *  statement, else live at the grade's rate in force on its date (the person's grade in force on that
  *  date), the rate figure alone. A correction has no floor (nor late charge). Undefined (n/a) when that figure is n/a. */
 export function claimDue(c: Claim, rates: Rate[] | undefined, grades: GradeSpan[] | undefined, floor: string | undefined,
   late: Late): bigint | undefined {

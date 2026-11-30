@@ -168,7 +168,7 @@ public class RollupService {
 
     /**
      * A person's due-total as the sheet shows it, held to the sheet's cap (an n/a one is not): the sum of their counting claims' figures — a
-     * fixed (settled, or stated and not PENDING) figure always, a live one only when the grade it is claimed under (the
+     * fixed (settled, or stated) figure always, a live one only when the grade it is claimed under (the
      * person's grade in force on its date) has a rate on the sheet's today — each with its late charge
      * on top. Null (n/a) when no such rate counts (nor one for the grade in force today) and no fixed figure counts.
      */
@@ -267,8 +267,8 @@ public class RollupService {
 
     /**
      * The claim's due as the sheet shows it: fixed once settled (the late charge frozen in), else the
-     * greater of the floor in force on its date and the figure under it (bound by a statement unless
-     * PENDING, or live) plus its late charge; null (n/a) when that figure is.
+     * greater of the floor in force on its date and the figure under it (bound by a statement, or
+     * live) plus its late charge; null (n/a) when that figure is.
      */
     public BigDecimal due(String sheetId, Person person, Claim claim) {
         if (claim.getSettledDue() != null) {

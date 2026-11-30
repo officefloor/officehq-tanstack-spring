@@ -661,7 +661,7 @@ public class ClaimService {
     }
 
     /** A steward's approval of a PENDING claim: it becomes SETTLED, its due frozen as it is now (its
-     *  live figure with its late charge). Refused for a clerk and for whoever opened the claim. */
+     *  bound figure, or else its live one, with its late charge). Refused for a clerk and for whoever opened the claim. */
     @Transactional
     public Claim approve(String sheetId, String user, Long id) {
         viewers.requireEditor(sheetId, user);
@@ -748,7 +748,7 @@ public class ClaimService {
         return claim;
     }
 
-    /** A steward's rejection of a PENDING claim, with a reason: it is OPEN again, bound again by its
+    /** A steward's rejection of a PENDING claim, with a reason: it is OPEN again, still bound by its
      *  person's last statement if that statement bound it. Refused for a clerk or a blank reason. */
     @Transactional
     public Claim reject(String sheetId, String user, Long id, String reason) {
@@ -1107,7 +1107,7 @@ public class ClaimService {
         return rollup.liveDue(sheetId, person, claim);
     }
 
-    /** The figure the claim shows: fixed when settled, bound when stated (and not PENDING), else live; null for n/a. */
+    /** The figure the claim shows: fixed when settled, bound when stated, else live; null for n/a. */
     public BigDecimal figure(String sheetId, Person person, Claim claim) {
         if (claim.getSettledDue() != null) {
             return claim.getSettledDue();
