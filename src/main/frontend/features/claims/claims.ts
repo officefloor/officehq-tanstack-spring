@@ -226,21 +226,31 @@ export function bound(claim: Claim): boolean {
   return claim.stated && claim.status !== 'PENDING';
 }
 
+/** The people fields `live` reads: each person's holds and retirement date. */
+export type LivePerson = { id: number; holds: HoldSpan[]; retiredFrom?: string | null };
+
 /** The claims that may count in a live total (a person's, the sheet's or a period's): all but the deferred
- *  claims and the OPEN and PENDING claims, not bound by a statement, dated within a hold of their person. Whether each counts at all is
+ *  claims and the OPEN and PENDING claims, not bound by a statement, dated within a hold of their person or
+ *  of a person whose retirement date the sheet's `today` (YYYY-MM-DD) has reached. Whether each counts at all is
  *  still up to `counts`. */
-export function live(claims: Claim[], people: { id: number; holds: HoldSpan[] }[] | undefined): Claim[] {
-  const holds = new Map((people ?? []).map((p) => [p.id, p.holds]));
-  return claims.filter((c) => !c.deferred && !(outstanding(c) && !bound(c) && heldOn(holds.get(c.personId), c.date)));
+export function live(claims: Claim[], people: LivePerson[] | undefined, today: string): Claim[] {
+  const byId = new Map((people ?? []).map((p) => [p.id, p]));
+  return claims.filter((c) => {
+    if (c.deferred) return false;
+    if (!outstanding(c) || bound(c)) return true;
+    const p = byId.get(c.personId);
+    if (heldOn(p?.holds, c.date)) return false;
+    return !(p?.retiredFrom && today && p.retiredFrom <= today);
+  });
 }
 
 /** Whether a person is active on the sheet's `today` (YYYY-MM-DD): they have an OPEN or PENDING claim that
  *  counts in a live total (see `live`) dated within the 30 days up to and including today. */
-export function isActive(personId: number, claims: Claim[], people: { id: number; holds: HoldSpan[] }[] | undefined,
+export function isActive(personId: number, claims: Claim[], people: LivePerson[] | undefined,
     today: string): boolean {
   if (!today) return false;
   const from = plusDays(today, -29);
-  return live(claims.filter((c) => c.personId === personId), people)
+  return live(claims.filter((c) => c.personId === personId), people, today)
     .some((c) => outstanding(c) && c.date >= from && c.date <= today);
 }
 
@@ -388,7 +398,7 @@ export function personDueOf(p: Person, claims: Claim[], people: Person[], rates:
 /** A person's due-total before the sheet's cap (in hundredths; undefined is n/a), from all the sheet's claims. */
 export function uncappedDueOf(p: Person, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string | undefined,
   late: Late): bigint | undefined {
-  return personDue(live(claims, people).filter((c) => c.personId === p.id), rateOf(rates, p.grade, late.today), rates,
+  return personDue(live(claims, people, late.today).filter((c) => c.personId === p.id), rateOf(rates, p.grade, late.today), rates,
     p.grades, floor, late);
 }
 
@@ -457,7 +467,7 @@ export function overdueTotals(claims: Claim[], people: Person[], rates: Rate[] |
   lateOn: Late): { count: number; total: bigint } {
   let count = 0;
   const totals: bigint[] = [];
-  const counted = live(claims, people);
+  const counted = live(claims, people, today);
   for (const p of people) {
     const late = overdueFigures(counted.filter((c) => c.personId === p.id), lateOn, rateOf(rates, p.grade, today),
       rates, p.grades, floor);

@@ -420,9 +420,10 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const policy = settings?.policyDate;
   const mine = claims.data?.filter((c) => c.personId === personId) ?? [];
   // what counts toward the person's figures: OPEN claims dated within one of their holds (unbound) do not
-  const counted = live(mine, people.data);
-  const total = claimed(counted);
   const today = useSheetToday();
+  // nor do their OPEN and PENDING claims (unbound) once the sheet's today reaches their retirement date
+  const counted = live(mine, people.data, today);
+  const total = claimed(counted);
   const person = people.data?.find((p) => p.id === personId);
   const grade = person?.grade;
   const grades = person?.grades;
@@ -496,7 +497,7 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
   const late = loaded ? overdueTotals(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : undefined;
   return (
     <section data-testid="rollup">
-      Claimed total <strong data-testid="rollup-claimed-total">{claimed(live(claims.data ?? [], people.data))}</strong>{' '}
+      Claimed total <strong data-testid="rollup-claimed-total">{claimed(live(claims.data ?? [], people.data, today))}</strong>{' '}
       Due total{' '}
       <strong data-testid="rollup-due-total">
         {loaded ? dueTotal(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : ''}

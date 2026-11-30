@@ -186,18 +186,19 @@ public class RollupService {
     }
 
     /**
-     * Whether the claim may count in a live total (the person's, the sheet's or a period's): any
-     * claim but an OPEN or PENDING one, not bound by a statement, dated within one of its person's holds.
+     * Whether the claim may count in a live total (the person's, the sheet's or a period's) on
+     * `today`: it is not deferred on `today` (a deferred claim counts in no total), and it is not an
+     * OPEN or PENDING one, bound by no statement, dated within one of its person's holds or of a
+     * person whose retirement date `today` has reached.
      */
-    public static boolean countsLive(Person person, Claim claim) {
-        return person == null || !claim.getStatus().isOutstanding() || claim.isBound()
-                || !person.isHeldOn(claim.getDate());
-    }
-
-    /** As {@link #countsLive(Person, Claim)}, and the claim is not deferred on `today` (a deferred
-     *  claim counts in no total). */
     public static boolean countsLive(Person person, Claim claim, LocalDate today) {
-        return !claim.isDeferredOn(today) && countsLive(person, claim);
+        if (claim.isDeferredOn(today)) {
+            return false;
+        }
+        if (person == null || !claim.getStatus().isOutstanding() || claim.isBound()) {
+            return true;
+        }
+        return !person.isHeldOn(claim.getDate()) && !person.isRetiredOn(today);
     }
 
     /** The claim's live figure: its amount at the rate, in force on its date, of the person's grade in

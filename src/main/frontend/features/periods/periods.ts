@@ -90,7 +90,7 @@ export function periodOf(periods: Period[] | undefined, date: string): Period | 
 export function periodDue(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
   late: Late, personId?: number): string {
   let sum = 0n;
-  for (const c of live(claims, people)) {
+  for (const c of live(claims, people, late.today)) {
     if (personId !== undefined && c.personId !== personId) continue;
     if (c.date < period.from || c.date > period.to) continue;
     const then = statusAt(c, period.to);

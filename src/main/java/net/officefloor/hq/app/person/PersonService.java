@@ -100,17 +100,21 @@ public class PersonService {
         return person;
     }
 
-    /** Retires the person from a date; a missing date takes the sheet's today. */
+    /** Retires the person from a date; a missing date takes the sheet's today. Once the sheet's today
+     *  reaches it, their OPEN and PENDING claims not bound by a statement count in no live total. */
     @Transactional
     public Person retire(String sheetId, String user, Long id, LocalDate from) {
         viewers.requireEditor(sheetId, user);
         LocalDate today = sheetService.today(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+        RollupService.Snapshot before = rollup.capture(sheetId);
         person.retire(from == null ? today : from);
         people.flush();
         audit.change("PERSON_RETIRED", sheetId, user, "name=" + person.getName(),
                 "from=" + person.getRetiredFrom());
+        // from the day their retirement date is reached, their OPEN and PENDING claims (unbound) leave the live totals
+        rollup.record(sheetId, user, before);
         return person;
     }
 
