@@ -61,7 +61,7 @@ public class StatementService {
 
     /**
      * Take a statement for the person: record their due-total now, bind each of their counting claims
-     * (all but the OPEN and PENDING ones dated within a hold of the person, and not already bound) to the figure it shows now, and release the rest (live again).
+     * (all but the OPEN and PENDING ones dated within a hold of the person, and not already bound) to its figure now (the rate figure, before late charge and floor; a settled one its frozen due), and release the rest (live again).
      */
     @Transactional
     public Statement take(String sheetId, String user, Long personId) {

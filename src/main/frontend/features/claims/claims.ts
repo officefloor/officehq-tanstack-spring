@@ -3,7 +3,7 @@ import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, postJson, putJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 import { type GradeSpan, gradeOn, heldOn, type HoldSpan, type Person } from '../people/people';
-import { dueOf, flooredDueOf, fromHundredths, hundredths, NA, type Rate, rateOf } from '../rates/rates';
+import { dueOf, fromHundredths, hundredths, NA, type Rate, rateOf } from '../rates/rates';
 
 /** A claim's status: DRAFT -> OPEN -> SETTLED, and DRAFT, OPEN or PENDING -> VOID. A clerk's settle of a
  *  claim due above the clerk limit makes it PENDING; a steward approves it (SETTLED) or rejects it (OPEN). */
@@ -247,10 +247,10 @@ export function lateCharge(c: Claim, figure: bigint, late: Late): bigint {
   return sum;
 }
 
-/** A claim's due in hundredths: fixed once settled (its late charge frozen in), else the figure
- *  under it — bound when stated by its person's last statement (unless PENDING), else live at the grade's rate in
- *  force on its date (the person's grade in force on that date), but at least the sheet's floor — plus its late charge. Undefined (n/a) when
- *  that figure is n/a. */
+/** A claim's due in hundredths: fixed once settled (its late charge frozen in), else the greater of the floor in
+ *  force on its date and the figure under it plus its late charge — the figure bound when stated by its person's last
+ *  statement (unless PENDING), else live at the grade's rate in force on its date (the person's grade in force on that
+ *  date), the rate figure alone. A correction has no floor (nor late charge). Undefined (n/a) when that figure is n/a. */
 export function claimDue(c: Claim, rates: Rate[] | undefined, grades: GradeSpan[] | undefined, floor: string | undefined,
   late: Late): bigint | undefined {
   if (c.settledDue !== null) return hundredths(c.settledDue);
@@ -261,9 +261,13 @@ export function claimDue(c: Claim, rates: Rate[] | undefined, grades: GradeSpan[
   } else {
     const rate = rateOf(rates, gradeOn(grades, c.date), c.date);
     if (rate === undefined) return undefined;
-    base = flooredDueOf(hundredths(c.amount), rate, c.floor ?? floor, roundsHalfUp(c, late));
+    base = dueOf(hundredths(c.amount), rate, roundsHalfUp(c, late));
   }
-  return base + lateCharge(c, base, late);
+  const due = base + lateCharge(c, base, late);
+  if (isCorrection(c)) return due;
+  const f = c.floor ?? floor;
+  const min = f === undefined || f === null ? 0n : hundredths(f);
+  return due < min ? min : due;
 }
 
 /** The due a claim shows (see `claimDue`), with two decimals; n/a when its figure is. */
@@ -285,8 +289,8 @@ export function overdue(c: Claim, terms: string | undefined, today: string): boo
 
 /** A person's due-total, in hundredths: the sum of the dues of their counting claims as their rows
  *  show them (rounded per claim) — a settled claim's frozen due, else the claim's figure (a stated
- *  claim's bound one, else its live one at the grade's rate in force on its date, at least the
- *  sheet's floor) plus its late charge; a live claim with no rate on its date adds nothing, nor does
+ *  claim's bound one, else its live one at the grade's rate in force on its date) plus its late
+ *  charge, held to at least the floor in force on its date; a live claim with no rate on its date adds nothing, nor does
  *  one whose grade (the person's grade in force on its date) has no rate on the sheet's today (a rate
  *  that has ended by today still lets its claims count).
  *  Undefined (n/a) when the grade in force today has no rate on the sheet's today (`pct`), no live
