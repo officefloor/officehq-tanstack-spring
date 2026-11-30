@@ -51,7 +51,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
    *  approved only with at least one. */
   proofs?: number;
   /** The number of the claim this one was split off; null when it was not split off another. */
-  splitFrom?: string | null };
+  splitFrom?: string | null;
+  /** Who holds the claim's editor open (null when no one): it is locked for everyone else. */
+  lockedBy?: string | null };
 export type ClaimFields = { amount: string; date: string; note: string; corrects?: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */
@@ -87,8 +89,46 @@ export function useSaveClaim(sheet: string, personId: number) {
       id === undefined
         ? postJson<Claim>(`${sheetPath(sheet)}/people/${personId}/claims`, { user, ...f })
         : putJson<Claim>(`${sheetPath(sheet)}/claims/${id}`, { user, ...f }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+    onSuccess: (_saved, { id }) => {
+      // a saved editor releases the claim's lock: close it now, then re-read
+      if (id !== undefined) releaseCachedLock(client, sheet, id);
+      return client.invalidateQueries({ queryKey: ['claims', sheet] });
+    },
   });
+}
+
+/** Open (lock) or cancel (unlock) a claim's editor: an open editor locks the claim for every other
+ *  user until it is saved or cancelled, or the sheet's today changes. The editor shows for the claim
+ *  this user holds the lock on, so `run` marks the cached claim at once (the editor opens or closes on
+ *  the press) and the server's answer, re-read after, settles it: a refused lock closes it again. */
+export function useClaimEditor(sheet: string, id: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  const mutation = useSubmitMutation({
+    mutationFn: (step: 'lock' | 'unlock') => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/${step}`, { user }),
+    onSettled: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+  const { mutate } = mutation;
+  const run = (step: 'lock' | 'unlock') => {
+    if (mutation.isPending) return;
+    const me = user.trim();
+    void client.cancelQueries({ queryKey: ['claims', sheet] });
+    client.setQueryData<Claim[]>(['claims', sheet], (all) => {
+      const target = all?.find((c) => c.id === id);
+      if (!all || !target) return all;
+      return all.map((c) =>
+        c.id === id ? { ...c, lockedBy: step === 'lock' ? me : null }
+          // the person has one claim form: opening this editor closes this user's other one
+          : step === 'lock' && c.personId === target.personId && c.lockedBy === me ? { ...c, lockedBy: null } : c);
+    });
+    mutate(step);
+  };
+  return { ...mutation, run };
+}
+
+/** Mark a saved editor's claim as no longer locked, so the editor closes as the save answers. */
+export function releaseCachedLock(client: ReturnType<typeof useQueryClient>, sheet: string, id: number) {
+  client.setQueryData<Claim[]>(['claims', sheet], (all) => all?.map((c) => (c.id === id ? { ...c, lockedBy: null } : c)));
 }
 
 /** Change a claim's status; the server refuses a change its current status does not allow. */

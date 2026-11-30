@@ -121,6 +121,9 @@ public class ClaimService {
             // only a draft can be edited: to change an open claim, void it and add a new one
             throw new ClaimNotEditableException(id, claim.getStatus());
         }
+        if (claim.isLockedFor(user.trim())) {
+            throw new ClaimLockedException(id, claim.getLockedBy());
+        }
         periods.requireOpen(sheetId, claim.getDate());
         periods.requireOpen(sheetId, date == null ? today : date);
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
@@ -129,9 +132,47 @@ public class ClaimService {
         requireValidCorrection(sheetId, claim.getPersonId(), amount, corrects);
         RollupService.Snapshot before = rollup.capture(sheetId);
         claim.update(amount, date == null ? today : date, note, corrects);
+        claim.unlock();
         claims.flush();
         auditClaim("CLAIM_EDITED", user, person, claim);
         rollup.record(sheetId, user, before);
+        return claim;
+    }
+
+    /** Open a claim's editor: the claim is locked for every other user until the editor is saved or
+     *  cancelled, or the sheet's today changes. Refused (writing nothing, taking no lock) for a viewer,
+     *  a claim that is not a DRAFT, one dated in a closed period, or one another user holds open. Any
+     *  other editor the user holds open on the same person's claims is closed (the person has one form). */
+    @Transactional
+    public Claim lock(String sheetId, String user, Long id) {
+        viewers.requireEditor(sheetId, user);
+        String by = user.trim();
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ClaimNotEditableException(id, claim.getStatus());
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        if (claim.isLockedFor(by)) {
+            throw new ClaimLockedException(id, claim.getLockedBy());
+        }
+        for (Claim other : claims.findBySheetIdAndPersonIdAndLockedBy(sheetId, claim.getPersonId(), by)) {
+            other.unlock();
+        }
+        claim.lock(by);
+        claims.flush();
+        return claim;
+    }
+
+    /** Cancel a claim's editor: the user's lock on it is released. Nothing changes when they hold none. */
+    @Transactional
+    public Claim unlock(String sheetId, String user, Long id) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        if (user.trim().equals(claim.getLockedBy())) {
+            claim.unlock();
+            claims.flush();
+        }
         return claim;
     }
 

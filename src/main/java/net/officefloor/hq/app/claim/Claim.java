@@ -88,6 +88,10 @@ public class Claim {
     @Column(name = "split_from", length = 220)
     private String splitFrom;
 
+    /** Who holds the claim's editor open (null when no one): the claim is locked for everyone else. */
+    @Column(name = "locked_by", length = 200)
+    private String lockedBy;
+
     protected Claim() {
     }
 
@@ -209,6 +213,10 @@ public class Claim {
             throw new ClaimStatusConflictException(id, status, next);
         }
         this.status = next;
+        // only a draft has an editor: a claim that leaves DRAFT drops any lock on it
+        if (next != ClaimStatus.DRAFT) {
+            this.lockedBy = null;
+        }
     }
 
     /** Move the claim to another person, listed as their newest: it keeps its number and date and is
@@ -257,5 +265,22 @@ public class Claim {
     public void splitOff(java.math.BigDecimal part) {
         this.amount = amount.subtract(part);
         unbind();
+    }
+
+    public String getLockedBy() {
+        return lockedBy;
+    }
+
+    /** Whether another user than `user` holds the claim's editor open. */
+    public boolean isLockedFor(String user) {
+        return lockedBy != null && !lockedBy.equals(user);
+    }
+
+    public void lock(String user) {
+        this.lockedBy = user;
+    }
+
+    public void unlock() {
+        this.lockedBy = null;
     }
 }

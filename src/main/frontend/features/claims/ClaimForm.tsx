@@ -2,17 +2,16 @@ import { useState } from 'react';
 import { HttpError } from '../../api/http';
 import { CLAIM_NUMBER, type Claim, DATE, SIGNED_AMOUNT, useSaveClaim } from './claims';
 
-/** A person's claim form: adds a claim, or, when `editing` is given, saves that claim's editor. */
+/** A person's claim form: adds a claim, or, when `editing` is given, saves that claim's editor. A saved
+ *  editor releases the claim's lock, so the claims re-read after the save closes it. */
 export function ClaimForm({
   sheet,
   personId,
   editing,
-  onDone,
 }: {
   sheet: string;
   personId: number;
   editing?: Claim;
-  onDone: () => void;
 }) {
   const save = useSaveClaim(sheet, personId);
   const [amount, setAmount] = useState(editing?.amount ?? '');
@@ -39,9 +38,7 @@ export function ClaimForm({
           { id: editing?.id, ...f },
           {
             onSuccess: () => {
-              if (editing) {
-                onDone();
-              } else {
+              if (!editing) {
                 setAmount('');
                 setDate('');
                 setNote('');

@@ -3,10 +3,10 @@ import { PersonRow } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { type GradeSpan, type Person, usePeople } from '../people/people';
 import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../rates/rates';
-import { useSettings } from '../access/access';
+import { useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
-import { useCurrentUser, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, AMOUNT } from './claims';
+import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
+import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -23,8 +23,6 @@ function ClaimRow({
   latePct,
   policy,
   editing,
-  onEdit,
-  onCancel,
 }: {
   sheet: string;
   claim: Claim;
@@ -36,14 +34,28 @@ function ClaimRow({
   latePct: string | undefined;
   policy: string | undefined;
   editing: boolean;
-  onEdit: () => void;
-  onCancel: () => void;
 }) {
   const action = useClaimAction(sheet, c.id);
   const periods = usePeriods(sheet);
   const [user] = useCurrentUser();
-  // an Edit of a claim that is no longer a DRAFT is refused on the row: only a draft can be edited
-  const [editRefused, setEditRefused] = useState(false);
+  // the edit button opens the editor by locking the claim on the server, which refuses a viewer, a
+  // claim that is not a DRAFT, one in a closed period and one another user holds open; cancel unlocks it
+  const editor = useClaimEditor(sheet, c.id);
+  // a refusal the screen already knows of is shown at once, so the editor never opens for it
+  const [editRefused, setEditRefused] = useState<'viewer' | 'status' | 'closed' | 'locked' | undefined>();
+  const roles = useRoles(sheet);
+  const delegations = useDelegations(sheet);
+  const archived = useSheet({ refetchOnMount: false }).data?.archived ?? false;
+  const editRefusal = () => {
+    const me = user.trim();
+    const viewer = roles.data?.some((r) => r.user === me && r.role === 'viewer')
+      && !delegations.data?.some((d) => d.user === me && d.from <= today && today <= d.to);
+    if (archived || viewer) return 'viewer';
+    if (c.status !== 'DRAFT') return 'status';
+    if (periodOf(periods.data, c.date)?.closed) return 'closed';
+    if (c.lockedBy != null && c.lockedBy !== me) return 'locked';
+    return undefined;
+  };
   const selected = useSelectedClaims(sheet).has(c.id);
   const [reason, setReason] = useState('');
   const reassign = useReassignClaim(sheet, c.id);
@@ -70,7 +82,8 @@ function ClaimRow({
     split.reset();
     setBadSplitAmount(false);
     proof.reset();
-    setEditRefused(false);
+    editor.reset();
+    setEditRefused(undefined);
     setNoTarget(false);
     setBadDeferDate(false);
     action.reset();
@@ -174,19 +187,18 @@ function ClaimRow({
       </td>
       <td>
         {editing ? (
-          <button type="button" data-testid="claim-cancel" onClick={() => { clearErrors(); onCancel(); }}>
+          <button type="button" data-testid="claim-cancel" disabled={editor.isPending}
+            onClick={() => { clearErrors(); editor.run('unlock'); }}>
             Cancel
           </button>
         ) : (
-          <button type="button" data-testid="claim-edit" onClick={() => {
-            clearErrors();
-            if (c.status !== 'DRAFT') {
-              setEditRefused(true);
-              return;
-            }
-            setEditRefused(false);
-            onEdit();
-          }}>
+          <button type="button" data-testid="claim-edit" disabled={editor.isPending}
+            onClick={() => {
+              clearErrors();
+              const refused = editRefusal();
+              if (refused) setEditRefused(refused);
+              else editor.run('lock');
+            }}>
             Edit
           </button>
         )}{' '}
@@ -343,11 +355,22 @@ function ClaimRow({
               : 'Could not move the claim.'}
           </p>
         )}
-        {(editRefused || action.isError) && (
+        {(editRefused || editor.isError) && (
           <p data-testid="claim-error">
-            {editRefused
+            {editRefused === 'viewer' || (editor.error instanceof HttpError && editor.error.status === 403)
+              ? archived ? 'The sheet is archived; nothing on it can be edited.' : 'A viewer may not edit a claim.'
+              : editRefused === 'closed' || (editor.error instanceof HttpError && editor.error.status === 423)
+              ? 'The claim is dated inside a closed period and cannot be edited.'
+              : editRefused === 'status' || (editor.error instanceof HttpError && editor.error.status === 409 && c.status !== 'DRAFT')
               ? `A ${c.status} claim cannot be edited; only a DRAFT can. To change it, void it and add a new one.`
-              : action.error instanceof HttpError && action.error.status === 423
+              : editRefused === 'locked' || (editor.error instanceof HttpError && editor.error.status === 409)
+              ? `${c.lockedBy ?? 'Another user'} is editing this claim; it is locked until they save or cancel it.`
+              : editor.variables === 'unlock' ? 'Could not cancel the editor.' : 'Could not edit the claim.'}
+          </p>
+        )}
+        {action.isError && (
+          <p data-testid="claim-error">
+            {action.error instanceof HttpError && action.error.status === 423
               ? 'The claim is dated inside a closed period.'
               : action.error instanceof HttpError && action.error.status === 409
               ? action.variables?.action === 'resettle'
@@ -384,7 +407,7 @@ function ClaimRow({
 /** A person's claims: what they have claimed, their claims newest first, and the claim form. */
 function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) {
   const claims = useClaims(sheet);
-  const [editingId, setEditing] = useState<number | undefined>();
+  const [user] = useCurrentUser();
   const people = usePeople(sheet);
   const rates = useRates(sheet);
   const settings = useSettings(sheet).data;
@@ -402,7 +425,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const grades = person?.grades;
   // whether the person's due-total shows at all depends on a rate for their grade on the sheet's today
   const pct = rateOf(rates.data, grade, today);
-  const editing = mine.find((c) => c.id === editingId);
+  // the claim whose editor this user holds open (its lock), so the editor survives a re-load
+  const editing = mine.find((c) => c.status === 'DRAFT' && c.lockedBy != null && c.lockedBy === user.trim());
   const lateOn: Late = { terms, today, pct: latePct, policy, cap: settings?.cap };
   const due = personDue(counted, pct, rates.data, grades, floor, lateOn);
   const late = overdueFigures(counted, lateOn, pct, rates.data, grades, floor);
@@ -426,7 +450,6 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
           sheet={sheet}
           personId={personId}
           editing={editing}
-          onDone={() => setEditing(undefined)}
         />
         <table data-testid="claims-list">
           <tbody>
@@ -443,8 +466,6 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                 latePct={latePct}
                 policy={policy}
                 editing={editing?.id === c.id}
-                onEdit={() => setEditing(c.id)}
-                onCancel={() => setEditing(undefined)}
               />
             ))}
           </tbody>

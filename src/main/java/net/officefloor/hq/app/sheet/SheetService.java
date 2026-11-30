@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.sheet;
 
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.access.ActionRefusedException;
 import net.officefloor.hq.app.access.Delegations;
 import net.officefloor.hq.app.access.ViewerGuard;
@@ -25,12 +26,14 @@ public class SheetService {
     private final ViewerGuard viewers;
     private final Delegations delegations;
     private final Audit audit;
+    private final ClaimRepository claims;
     /** Lazy: the period service itself uses this one. */
     private final PeriodService periodService;
 
     public SheetService(SheetRepository sheets, RollupService rollup, PeriodRepository periods,
             ClaimSequenceRepository sequences, ViewerGuard viewers, Delegations delegations, Audit audit,
-            @Lazy PeriodService periodService) {
+            @Lazy PeriodService periodService, ClaimRepository claims) {
+        this.claims = claims;
         this.delegations = delegations;
         this.audit = audit;
         this.periodService = periodService;
@@ -103,8 +106,13 @@ public class SheetService {
         viewers.requireEditor(id, user);
         Sheet sheet = sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id));
         RollupService.Snapshot before = rollup.capture(id);
+        boolean changed = !today.equals(sheet.getToday());
         sheet.setToday(today);
         sheets.flush();
+        if (changed) {
+            // a new today closes every claim editor held open on the sheet
+            claims.releaseLocks(id);
+        }
         periodService.autoClose(id, user, sheet.getGraceDays());
         rollup.record(id, user, before);
         return sheet;

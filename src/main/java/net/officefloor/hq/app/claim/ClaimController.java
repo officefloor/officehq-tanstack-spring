@@ -77,7 +77,7 @@ public class ClaimController {
     public record ClaimView(Long id, Long personId, String amount, String date, String note, String status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             String roundsBy, String dueBy, List<String> log, String floor, String latePct, boolean deferred,
-            String deferredUntil, int proofs, List<LateStep> lateSteps, String splitFrom) {
+            String deferredUntil, int proofs, List<LateStep> lateSteps, String splitFrom, String lockedBy) {
 
         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
         public record LateStep(String from, String pct) {
@@ -114,7 +114,7 @@ public class ClaimController {
                                             st.value() == null ? "0.00"
                                                     : new java.math.BigDecimal(st.value()).setScale(2).toPlainString()))
                                     .toList(),
-                    claim.getSplitFrom());
+                    claim.getSplitFrom(), claim.getLockedBy());
         }
     }
 
@@ -175,6 +175,20 @@ public class ClaimController {
             @Valid @RequestBody ClaimRequest request) {
         return view(service.update(sheetId.trim(), request.user(), id, request.amountValue(),
                 request.dateValue(), request.noteValue(), request.correctsValue()));
+    }
+
+    /** Open a DRAFT claim's editor, locking it for every other user. */
+    @PostMapping("/claims/{id}/lock")
+    public ClaimView lock(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody StatusRequest request) {
+        return view(service.lock(sheetId.trim(), request.user(), id));
+    }
+
+    /** Cancel a claim's editor, releasing the user's lock on it. */
+    @PostMapping("/claims/{id}/unlock")
+    public ClaimView unlock(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody StatusRequest request) {
+        return view(service.unlock(sheetId.trim(), request.user(), id));
     }
 
     /** Open a DRAFT claim. */
