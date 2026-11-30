@@ -1,0 +1,93 @@
+{
+  "checkpoint": 56,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp56_late-per-boundary",
+  "phase": "early",
+  "type": "mutative",
+  "mutates": [
+    26,
+    27,
+    32,
+    40,
+    43,
+    46,
+    48,
+    50,
+    51,
+    52,
+    53,
+    55
+  ],
+  "replaced_tests": [
+    "cp26_late-charge.spec.ts::late charge",
+    "cp27_patrons-and-backing.spec.ts::patrons and backing scenario 1",
+    "cp27_patrons-and-backing.spec.ts::patrons and backing scenario 2",
+    "cp32_rounding-policy-date.spec.ts::rounding policy date scenario 1",
+    "cp40_hold-interval.spec.ts::hold interval scenario 3",
+    "cp43_cap.spec.ts::cap scenario 2",
+    "cp46_re-settle.spec.ts::re settle",
+    "cp48_dated-settings.spec.ts::dated settings",
+    "cp50_deferred-claims.spec.ts::deferred claims scenario 3",
+    "cp51_proofs.spec.ts::proofs scenario 2",
+    "cp52_period-status-as-of-end.spec.ts::period status as of end scenario 2",
+    "cp52_period-status-as-of-end.spec.ts::period status as of end scenario 3",
+    "cp53_permission-matrix.spec.ts::permission matrix scenario 2",
+    "cp53_permission-matrix.spec.ts::permission matrix scenario 3",
+    "cp55_auto-close.spec.ts::auto close scenario 1"
+  ],
+  "request": {
+    "spec": "The late charge is now worked out per 30-day boundary: for each full 30 days a claim is overdue,\nthe late percent in force on that boundary date (the due-by plus 30, 60, 90 ... days) of the\nclaim's figure, rounded like the claim, and the charges added up; a boundary whose percent is 0.00\nadds nothing. A claim settled with its charge keeps the frozen figure.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe late charge is now worked out per 30-day boundary: for each full 30 days a claim is overdue,\nthe late percent in force on that boundary date (the due-by plus 30, 60, 90 ... days) of the\nclaim's figure, rounded like the claim, and the charges added up; a boundary whose percent is 0.00\nadds nothing. A claim settled with its charge keeps the frozen figure.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "ac53730f63e1f1043de057937bf96efd1c9cd759",
+  "reset_sha": "",
+  "preagent_sha": "a8aac88518ade858ba313ffd1fac4e14624c7bdc",
+  "prev_sha": "a8aac88518ade858ba313ffd1fac4e14624c7bdc",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6476878,
+    "input_tokens": 30,
+    "output_tokens": 9198,
+    "cache_read_tokens": 567199,
+    "cache_creation_tokens": 43771,
+    "num_turns": 16,
+    "duration_ms": 278885,
+    "duration_api_ms": 87628,
+    "model": "claude-opus-5-5",
+    "session_id": "34ca1c1b-eef7-4921-b5f0-47a09379833d",
+    "stop_reason": "success",
+    "result_text": "The late charge is now worked out per 30-day boundary, and `bin/e2e` passes all 4 tests in the spec.\n\n**How it works now:** for each full 30 days a claim is overdue, the app looks up the late percent in force on that boundary date (the due-by plus 30, 60, 90 \u2026 days). It applies that percent to the claim's figure, rounds it the same way as the claim, and adds the charges up. A boundary whose percent is 0.00 adds nothing. Before this, the app used the late percent in force on the claim's own date for every period.\n\n**Settled claims:** nothing needed changing here. Settling already saves the due at that moment, late charge included, so the frozen figure stays as it was.\n\n**What changed:**\n- **Server:** `RollupService.lateChargeIfOutstanding` now loops over the boundary dates. I added `DatedSettings.history(...)`, which returns a setting's recorded values oldest first.\n- **Claim data sent to the screen:** each claim now carries a new `lateSteps` list, the sheet's late percents by from-date. The existing `latePct` field is still there.\n- **Front end:** `lateCharge` in `features/claims/claims.ts` repeats the same per-boundary sum, using the screen's own \"today\". If a claim arrives without `lateSteps`, it falls back to the old single percent.\n\n**A detail in the test data:** the boundaries come out at 02-14, 03-16 and so on, not 5 days after each claim. That's because the terms of 5 days were set from the sheet's today, so the default 14-day terms were still in force on the claims' dates. The expected values in the spec only add up that way, and the app already worked like this; I didn't change it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6476878,
+        "num_turns": 16,
+        "duration_ms": 278885,
+        "duration_api_ms": 87628,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp56.agent.jsonl",
+  "agent_diff_file": "cp56.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

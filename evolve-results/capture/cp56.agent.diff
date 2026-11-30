@@ -1,0 +1,159 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 397a2607..f4b3f59c 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -38,6 +38,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
+   floor?: string | null;
+   /** The late percent in force on the claim's date (two decimals); null when not given (the sheet's then). */
+   latePct?: string | null;
++  /** The sheet's late percents (two decimals) by from-date (YYYY-MM-DD), earliest first; before the first, 0.00.
++   *  Null when not given (the claim's `latePct`, or the sheet's then, applies at every boundary). */
++  lateSteps?: { from: string; pct: string }[] | null;
+   /** Whether the claim is deferred on the sheet's today: an OPEN claim whose deferred-until date is after
+    *  today. It counts in no total, is not overdue and cannot be settled until today reaches that date. */
+   deferred?: boolean;
+@@ -200,15 +203,36 @@ export function roundsHalfUp(c: Claim, late: Late): boolean {
+   return policy !== '' && (c.roundsBy ?? c.date) < policy;
+ }
+ 
+-/** The late charge (in hundredths) on a claim's figure (in hundredths): the late percent in force on
+- *  its date of it for
+- *  every full 30 days the claim is overdue on the sheet's today, rounded like its due. Never bound by a
++/** The late percent in force on a date from the claim's late steps; the claim's `latePct` (or the sheet's) when it has
++ *  no steps. */
++function latePctOn(c: Claim, date: string, late: Late): string | undefined {
++  if (!c.lateSteps) return c.latePct ?? late.pct;
++  let pct = '0.00';
++  for (const s of c.lateSteps) if (s.from <= date) pct = s.pct;
++  return pct;
++}
++
++/** The date `days` after a YYYY-MM-DD date, as YYYY-MM-DD. */
++function plusDays(date: string, days: number): string {
++  return new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
++}
++
++/** The late charge (in hundredths) on a claim's figure (in hundredths): for every full 30 days the claim is overdue
++ *  on the sheet's today, the late percent in force on that boundary date (its due-by plus 30, 60, 90 ... days) of
++ *  the figure, rounded like its due, added up (a boundary at 0.00 adds nothing). Never bound by a
+  *  statement: it follows the sheet's today. 0 when the claim is not overdue or is a correction. */
+ export function lateCharge(c: Claim, figure: bigint, late: Late): bigint {
+   if (late.pct === undefined || isCorrection(c) || !overdue(c, late.terms, late.today)) return 0n;
+-  const days = Math.round((Date.parse(late.today) - Date.parse(dueBy(c, late.terms))) / 86_400_000);
+-  const periods = BigInt(Math.floor(days / 30));
+-  return periods === 0n ? 0n : dueOf(figure * periods, c.latePct ?? late.pct, roundsHalfUp(c, late));
++  const due = dueBy(c, late.terms);
++  const days = Math.round((Date.parse(late.today) - Date.parse(due)) / 86_400_000);
++  const periods = Math.floor(days / 30);
++  let sum = 0n;
++  for (let i = 1; i <= periods; i++) {
++    const pct = latePctOn(c, plusDays(due, 30 * i), late);
++    if (pct === undefined || hundredths(pct) === 0n) continue;
++    sum += dueOf(figure, pct, roundsHalfUp(c, late));
++  }
++  return sum;
+ }
+ 
+ /** A claim's due in hundredths: fixed once settled (its late charge frozen in), else the figure
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 52d3b0aa..036acf2e 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -77,7 +77,12 @@ public class ClaimController {
+     public record ClaimView(Long id, Long personId, String amount, String date, String note, String status,
+             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
+             String roundsBy, String dueBy, List<String> log, String floor, String latePct, boolean deferred,
+-            String deferredUntil, int proofs) {
++            String deferredUntil, int proofs, List<LateStep> lateSteps) {
++
++        /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
++        public record LateStep(String from, String pct) {
++        }
++
+         public static ClaimView of(Claim claim) {
+             return of(claim, List.of(), List.of(), null, null);
+         }
+@@ -102,7 +107,13 @@ public class ClaimController {
+                     dated == null ? null
+                             : dated.latePct(claim.getSheetId(), claim.getDate()).setScale(2).toPlainString(),
+                     deferred, claim.getDeferredUntil() == null ? null : claim.getDeferredUntil().toString(),
+-                    claim.getProofs());
++                    claim.getProofs(),
++                    dated == null ? null
++                            : dated.history(claim.getSheetId(), DatedSettings.LATE_PCT).stream()
++                                    .map(st -> new LateStep(st.from().toString(),
++                                            st.value() == null ? "0.00"
++                                                    : new java.math.BigDecimal(st.value()).setScale(2).toPlainString()))
++                                    .toList());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 4b59dac9..a8861851 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -233,8 +233,9 @@ public class RollupService {
+     }
+ 
+     /**
+-     * The late charge on a claim's figure (bound or live): the late percent in force on the claim's date of it for every
+-     * full 30 days the claim is overdue on the sheet's today, rounded to two decimals by `mode`.
++     * The late charge on a claim's figure (bound or live): for every full 30 days the claim is overdue on the sheet's
++     * today, the late percent in force on that boundary date (its due-by plus 30, 60, 90 ... days) of the figure,
++     * each rounded to two decimals by `mode`, added up (a boundary whose percent is 0.00 adds nothing).
+      * Never bound by a statement; 0.00 when the claim is not overdue (only an OPEN or PENDING claim past its
+      * due-by is), is a correction, or its figure is n/a.
+      */
+@@ -248,18 +249,19 @@ public class RollupService {
+     /** The late charge {@link #lateCharge} would put on the claim's figure were it OPEN, whatever its status. */
+     private BigDecimal lateChargeIfOutstanding(Sheet sheet, Claim claim, BigDecimal figure, RoundingMode mode) {
+         BigDecimal zero = BigDecimal.ZERO.setScale(2);
+-        BigDecimal latePct = figure == null || claim.isCorrection() ? null
+-                : dated.latePct(sheet.getId(), claim.getDate());
+-        if (latePct == null || latePct.signum() == 0) {
++        if (figure == null || claim.isCorrection()) {
+             return zero;
+         }
+         LocalDate dueBy = claim.getDueBy();
+-        if (!dueBy.isBefore(sheet.getToday())) {
+-            return zero;
++        LocalDate today = sheet.getToday();
++        BigDecimal sum = zero;
++        for (LocalDate boundary = dueBy.plusDays(30); !boundary.isAfter(today); boundary = boundary.plusDays(30)) {
++            BigDecimal latePct = dated.latePct(sheet.getId(), boundary);
++            if (latePct.signum() != 0) {
++                sum = sum.add(figure.multiply(latePct).movePointLeft(2).setScale(2, mode));
++            }
+         }
+-        long periods = ChronoUnit.DAYS.between(dueBy, sheet.getToday()) / 30;
+-        return figure.multiply(latePct).multiply(BigDecimal.valueOf(periods)).movePointLeft(2)
+-                .setScale(2, mode);
++        return sum;
+     }
+ 
+     /**
+diff --git a/src/main/java/net/officefloor/hq/app/setting/DatedSettings.java b/src/main/java/net/officefloor/hq/app/setting/DatedSettings.java
+index 84d2385e..8608972c 100644
+--- a/src/main/java/net/officefloor/hq/app/setting/DatedSettings.java
++++ b/src/main/java/net/officefloor/hq/app/setting/DatedSettings.java
+@@ -61,6 +61,20 @@ public class DatedSettings {
+         return decimal(sheetId, FLOOR, date).orElse(START_FLOOR);
+     }
+ 
++    /** A setting's value from a date (text, null when blank). */
++    public record Step(LocalDate from, String value) {
++    }
++
++    /** The setting's recorded values on the sheet, earliest from-date first. */
++    @Transactional(readOnly = true)
++    public java.util.List<Step> history(String sheetId, String key) {
++        java.util.List<Step> steps = new java.util.ArrayList<>(repository
++                .findBySheetIdAndKeyOrderByFromDesc(sheetId, key).stream()
++                .map(s -> new Step(s.getFrom(), s.getValue())).toList());
++        java.util.Collections.reverse(steps);
++        return steps;
++    }
++
+     public BigDecimal latePct(String sheetId, LocalDate date) {
+         return decimal(sheetId, LATE_PCT, date).orElse(START_LATE_PCT);
+     }
