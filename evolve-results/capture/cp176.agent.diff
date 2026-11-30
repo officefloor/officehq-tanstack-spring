@@ -1,0 +1,125 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index ad837501..f44526a5 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -35,7 +35,7 @@ export type Claim = { id: number; personId: number; amount: string; date: string
+   batch?: number | null;
+   /** Whether the person's last statement bound this claim: it shows and totals the figure it had then. */
+   stated: boolean;
+-  /** The figure the last statement bound (two decimals); null when not stated or when it was n/a. */
++  /** The due the last statement bound, late charge and floor included (two decimals); null when not stated or when it was n/a. */
+   statedDue: string | null;
+   /** The number of the SETTLED claim of the same person this correction corrects; null when not a correction. */
+   corrects: string | null;
+@@ -462,22 +462,18 @@ export function lateCharge(c: Claim, figure: bigint, late: Late): bigint {
+   return sum;
+ }
+ 
+-/** A claim's due in hundredths: fixed once settled (its late charge frozen in), else the greater of the floor in
+- *  force on its date and the figure under it plus its late charge — the figure bound when stated by its person's last
+- *  statement, else live at the grade's rate in force on its date (the person's grade in force on that
+- *  date), the rate figure alone. A correction has no floor (nor late charge). Undefined (n/a) when that figure is n/a. */
++/** A claim's due in hundredths: fixed once settled (its late charge frozen in), else the due its person's last
++ *  statement bound when stated (as shown then, late charge and floor included), else the greater of the floor in
++ *  force on its date and its live figure plus its late charge — live at the grade's rate in force on its date (the
++ *  person's grade in force on that date), the rate figure alone. A correction has no floor (nor late charge). Undefined (n/a) when that figure is n/a. */
+ export function claimDue(c: Claim, rates: Rate[] | undefined, grades: GradeSpan[] | undefined, floor: string | undefined,
+   late: Late): bigint | undefined {
+   if (c.settledDue !== null) return hundredths(c.settledDue);
+-  let base: bigint;
+-  if (bound(c)) {
+-    if (c.statedDue === null) return undefined;
+-    base = hundredths(c.statedDue);
+-  } else {
+-    const rate = rateOf(rates, gradeOn(grades, c.date), c.date, false, c.addedMark);
+-    if (rate === undefined) return undefined;
+-    base = dueOf(hundredths(c.amount), rate, roundsHalfUp(c, late));
+-  }
++  // bound by a statement: the due as shown then, late charge and floor included
++  if (bound(c)) return c.statedDue === null ? undefined : hundredths(c.statedDue);
++  const rate = rateOf(rates, gradeOn(grades, c.date), c.date, false, c.addedMark);
++  if (rate === undefined) return undefined;
++  const base = dueOf(hundredths(c.amount), rate, roundsHalfUp(c, late));
+   const due = base + lateCharge(c, base, late);
+   if (isCorrection(c)) return due;
+   const f = c.floor ?? floor;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 429277cb..7c12a486 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -69,7 +69,7 @@ public class Claim {
+     @Column(nullable = false)
+     private boolean stated;
+ 
+-    /** The figure bound by the last statement; null when not stated or when that figure was n/a. */
++    /** The due (late charge and floor included) bound by the last statement; null when not stated or when that figure was n/a. */
+     @Column(name = "stated_due", precision = 19, scale = 2)
+     private BigDecimal statedDue;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index cd8858d6..3a997d0d 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -207,8 +207,7 @@ public class RollupService {
+                 continue;
+             }
+             BigDecimal fixed = claim.getSettledDue() != null ? claim.getSettledDue()
+-                    : claim.isBound() && claim.getStatedDue() != null
+-                            ? charged(sheet, person, claim, claim.getStatedDue())
++                    : claim.isBound() ? claim.getStatedDue() // bound as shown, late charge and floor included
+                             : null;
+             if (fixed != null) {
+                 sum = sum.add(fixed);
+@@ -267,14 +266,18 @@ public class RollupService {
+ 
+     /**
+      * The claim's due as the sheet shows it: fixed once settled (the late charge frozen in), else the
+-     * greater of the floor in force on its date and the figure under it (bound by a statement, or
+-     * live) plus its late charge; null (n/a) when that figure is.
++     * figure a statement bound it to (its due as shown then, late charge and floor included: it no
++     * longer follows the sheet's today), else the greater of the floor in force on its date and its
++     * live figure plus its late charge; null (n/a) when that figure is.
+      */
+     public BigDecimal due(String sheetId, Person person, Claim claim) {
+         if (claim.getSettledDue() != null) {
+             return claim.getSettledDue();
+         }
+-        BigDecimal figure = claim.isBound() ? claim.getStatedDue() : liveDue(sheetId, person, claim);
++        if (claim.isBound()) {
++            return claim.getStatedDue();
++        }
++        BigDecimal figure = liveDue(sheetId, person, claim);
+         return figure == null ? null : charged(sheet(sheetId), person, claim, figure);
+     }
+ 
+@@ -301,7 +304,7 @@ public class RollupService {
+                 : floored(sheet, claim, live.add(lateChargeIfOutstanding(sheet, person, claim, live, rounding(sheet, claim))));
+     }
+ 
+-    /** A figure (bound or live) with its late charge on top, then held to the floor (see {@link #floored}). */
++    /** A live figure with its late charge on top, then held to the floor (see {@link #floored}). */
+     private BigDecimal charged(Sheet sheet, Person person, Claim claim, BigDecimal figure) {
+         return floored(sheet, claim, figure.add(lateCharge(sheet, person, claim, figure, rounding(sheet, claim))));
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 07d50e15..8a2f975b 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -85,7 +85,7 @@ public class StatementService {
+ 
+     /**
+      * Take a statement for the person: record their due-total now, bind each of their counting claims
+-     * (all but the OPEN and PENDING ones dated within a hold of the person, and not already bound) to its figure now (the rate figure, before late charge and floor; a settled one its frozen due), and release the rest (live again).
++     * (all but the OPEN and PENDING ones dated within a hold of the person, and not already bound) to its due as shown now (late charge and floor included, so its late charge no longer follows the sheet's today; a claim already bound keeps its bound figure; a settled one its frozen due), and release the rest (live again).
+      * Given a date (on or before the sheet's today), the statement is taken as of the end of that date: the
+      * due-total, the claims that count and their figures are as every change made while the sheet's today
+      * was on or before it left them, with that date standing in for the sheet's today; refused when the date
+@@ -155,7 +155,7 @@ public class StatementService {
+         Map<Long, BigDecimal> figures = new HashMap<>();
+         for (Claim claim : live) {
+             if (claim.getStatus().counts()) {
+-                figures.put(claim.getId(), claimService.figure(sheetId, person, claim));
++                figures.put(claim.getId(), rollup.due(sheetId, person, claim));
+             }
+         }
+         return new Taken(dueTotal, figures);
