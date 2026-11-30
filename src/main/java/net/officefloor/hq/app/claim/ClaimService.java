@@ -128,7 +128,7 @@ public class ClaimService {
         LocalDate dueBy = dueByFor(sheetId, person, on);
         RollupService.Snapshot before = rollup.capture(sheetId);
         Claim fresh = new Claim(sheetId, personId, amount, on, note, corrects, claims.nextListOrder(), dueBy);
-        fresh.setTerms(termsFor(sheetId, person, on));
+        fresh.setTerms(termsFor(sheetId, person));
         // a late entry: the claim's period (by the due-by it is fixed with) is soft-closed
         boolean late = periods.inSoftClosed(sheetId, dueBy);
         if (late) {
@@ -182,18 +182,21 @@ public class ClaimService {
                 });
     }
 
-    /** The due-by a claim dated `on` for the person is fixed with: the terms-th business day after
-     *  its date (skipping Saturdays, Sundays and the sheet's holidays as they are now), by the
-     *  person's own terms, else those of their grade in force on the date. */
+    /** The due-by a claim dated `on` for the person, created now, is fixed with: the terms-th business
+     *  day after its date (skipping Saturdays, Sundays and the sheet's holidays as they are now), by the
+     *  terms in force on the day it is created (see {@link #termsFor}). */
     private LocalDate dueByFor(String sheetId, Person person, LocalDate on) {
-        return holidays.businessDaysAfter(sheetId, on, termsFor(sheetId, person, on));
+        return holidays.businessDaysAfter(sheetId, on, termsFor(sheetId, person));
     }
 
-    /** The terms a claim dated `on` for the person is fixed with: the person's own, else their grade's then. */
-    private int termsFor(String sheetId, Person person, LocalDate on) {
-        Integer own = person.termsOn(on);
+    /** The terms a claim for the person created now is fixed with: those in force on the day it is
+     *  created (the sheet's today), whatever the claim's date: the person's own on that day, else those
+     *  of the grade they had that day, else the sheet's on that day. */
+    private int termsFor(String sheetId, Person person) {
+        LocalDate created = sheets.today(sheetId);
+        Integer own = person.termsOn(created);
         return own != null ? own
-                : access.termsFor(sheetId, person.gradeOn(on), on);
+                : access.termsFor(sheetId, person.gradeOn(created), created);
     }
 
     /** Save a DRAFT claim's editor; a missing date takes the sheet's today. Refused for any other status.
@@ -661,7 +664,7 @@ public class ClaimService {
         String number = sheets.nextClaimNumber(sheetId, dueBy);
         Claim added = new Claim(sheetId, person.getId(), amount.setScale(2), on, claim.getNote(), null,
                 claims.nextListOrder(), dueBy);
-        added.setTerms(termsFor(sheetId, person, on));
+        added.setTerms(termsFor(sheetId, person));
         added.changeStatus(ClaimStatus.OPEN);
         added.setNumber(number);
         added.setOpenedBy(by);

@@ -86,8 +86,9 @@ public class Claim {
     @Column(name = "added_mark")
     private Long addedMark;
 
-    /** The date the claim is due by: fixed when it is created (its date plus the terms of its person's
-     *  grade in force on that date); it does not follow later changes to the terms or the claim's date. */
+    /** The date the claim is due by: fixed when it is created (its date plus the terms in force on the
+     *  day it was created, the sheet's today then: the person's own, else their grade's, else the
+     *  sheet's); it does not follow later changes to the terms or the claim's date. */
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
 
