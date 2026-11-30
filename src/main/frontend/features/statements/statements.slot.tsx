@@ -1,13 +1,17 @@
 import { PersonRow } from '../../slots/defs/personRow';
 import { useRowAction } from '../people/rowAction';
 import { NA } from '../rates/rates';
-import { useStatements, useTakeStatement } from './statements';
+import { useCancelStatement, useStatements, useTakeStatement } from './statements';
 
-/** A person's statements: the button that takes one, how many were taken, and the last one's due-total and date. */
+/** A person's statements: the buttons that take one and cancel the last, how many were taken, and the last one's due-total and date. */
 function PersonStatements({ sheet, personId }: { sheet: string; personId: number }) {
   const statements = useStatements(sheet);
   const take = useTakeStatement(sheet, personId);
-  const acted = useRowAction(personId, () => take.reset());
+  const cancel = useCancelStatement(sheet, personId);
+  const acted = useRowAction(personId, () => {
+    take.reset();
+    cancel.reset();
+  });
   const mine = statements.data?.find((s) => s.personId === personId);
   return (
     <td>
@@ -25,7 +29,22 @@ function PersonStatements({ sheet, personId }: { sheet: string; personId: number
       >
         Statement
       </button>
-      {take.isError && <p data-testid="person-error">Could not take the statement.</p>}
+      <button
+        type="button"
+        data-testid="person-unstate"
+        disabled={cancel.isPending}
+        onClick={() => {
+          acted();
+          cancel.mutate();
+        }}
+      >
+        Cancel statement
+      </button>
+      {(take.isError || cancel.isError) && (
+        <p data-testid="person-error">
+          {take.isError ? 'Could not take the statement.' : 'Could not cancel the statement.'}
+        </p>
+      )}
     </td>
   );
 }

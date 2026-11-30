@@ -49,4 +49,12 @@ public class StatementController {
             @Valid @RequestBody StatementRequest request) {
         service.take(sheetId.trim(), request.user(), personId);
     }
+
+    /** Cancel the person's last statement; nothing to answer (the summaries and claims are re-read). */
+    @PostMapping("/people/{personId}/statements/cancel")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancel(@PathVariable String sheetId, @PathVariable Long personId,
+            @Valid @RequestBody StatementRequest request) {
+        service.cancel(sheetId.trim(), request.user(), personId);
+    }
 }

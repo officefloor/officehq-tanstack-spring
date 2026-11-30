@@ -106,7 +106,7 @@ public class PeriodService {
         }
         LocalDate today = sheets.today(sheetId);
         List<Period> due = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
-                .filter(p -> !p.isClosed() && p.getTo().plusDays(graceDays).isBefore(today))
+                .filter(p -> !p.isClosed() && !p.isSoftClosed() && p.getTo().plusDays(graceDays).isBefore(today))
                 .sorted(java.util.Comparator.comparing(Period::getTo))
                 .toList();
         for (Period period : due) {

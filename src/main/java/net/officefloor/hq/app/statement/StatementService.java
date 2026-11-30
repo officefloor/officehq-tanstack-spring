@@ -1,5 +1,7 @@
 package net.officefloor.hq.app.statement;
 
+import net.officefloor.hq.app.access.ActionRefusedException;
+import net.officefloor.hq.app.access.Delegations;
 import net.officefloor.hq.app.access.ViewerGuard;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -34,10 +36,13 @@ public class StatementService {
     private final Audit audit;
 
     private final ViewerGuard viewers;
+    private final Delegations delegations;
 
     public StatementService(StatementRepository statements, ClaimRepository claims, ClaimService claimService,
-            PersonRepository people, RollupService rollup, SheetService sheets, Audit audit, ViewerGuard viewers) {
+            PersonRepository people, RollupService rollup, SheetService sheets, Audit audit, ViewerGuard viewers,
+            Delegations delegations) {
         this.viewers = viewers;
+        this.delegations = delegations;
         this.statements = statements;
         this.claims = claims;
         this.claimService = claimService;
@@ -91,5 +96,36 @@ public class StatementService {
                 "due-total=" + (dueTotal == null ? "n/a" : dueTotal.toPlainString()), "claims=" + counted);
         rollup.record(sheetId, user, before);
         return statement;
+    }
+
+    /**
+     * Cancel the person's last statement: refused for anyone but a steward (in their own right or by a
+     * delegation in force) and for a person with no statement. The claims it bound are live again (a figure
+     * bound by a statement before it is not restored); the statement before it becomes the last.
+     */
+    @Transactional
+    public void cancel(String sheetId, String user, Long personId) {
+        viewers.requireEditor(sheetId, user);
+        sheets.today(sheetId); // refuses a sheet never loaded
+        Person person = people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
+        if (!delegations.isSteward(sheetId, user) && delegations.actingFor(sheetId, user) == null) {
+            throw new ActionRefusedException("Only a steward may cancel a statement");
+        }
+        Statement last = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId)
+                .orElseThrow(() -> new NoStatementException(person.getName() + " has no statement to cancel"));
+
+        RollupService.Snapshot before = rollup.capture(sheetId);
+        for (Claim claim : claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId)) {
+            if (claim.isStated()) {
+                claim.unbind();
+            }
+        }
+        claims.flush();
+        statements.delete(last);
+        statements.flush();
+        audit.change("STATEMENT_CANCELLED", sheetId, user, "name=" + person.getName(),
+                "due-total=" + (last.getDueTotal() == null ? "n/a" : last.getDueTotal().toPlainString()));
+        rollup.record(sheetId, user, before);
     }
 }
