@@ -1,0 +1,148 @@
+diff --git a/src/main/frontend/features/people/inlineGrade.slot.tsx b/src/main/frontend/features/people/inlineGrade.slot.tsx
+new file mode 100644
+index 00000000..3230f452
+--- /dev/null
++++ b/src/main/frontend/features/people/inlineGrade.slot.tsx
+@@ -0,0 +1,43 @@
++import { useState } from 'react';
++import { PersonRow } from '../../slots/defs/personRow';
++import { useRowAction } from './rowAction';
++import { GRADES, useInlineGrade, usePeople } from './people';
++
++/** A grade select and save button on the person's row: saves the chosen grade from the sheet's
++ *  today, as the person form would. */
++function PersonInlineGrade({ sheet, personId }: { sheet: string; personId: number }) {
++  const people = usePeople(sheet);
++  const person = people.data?.find((p) => p.id === personId);
++  const save = useInlineGrade(sheet, personId);
++  const [chosen, setChosen] = useState<string>();
++  const acted = useRowAction(personId, () => save.reset());
++  const grade = chosen ?? person?.grade ?? GRADES[0];
++  return (
++    <td>
++      <select
++        data-testid="person-inline-grade"
++        value={grade}
++        onChange={(e) => {
++          setChosen(e.target.value);
++          save.reset();
++        }}
++      >
++        {GRADES.map((g) => <option key={g} value={g}>{g}</option>)}
++      </select>{' '}
++      <button
++        type="button"
++        data-testid="person-inline-grade-save"
++        disabled={save.isPending}
++        onClick={() => {
++          acted();
++          save.mutate(grade, { onSuccess: () => setChosen(undefined) });
++        }}
++      >
++        Save grade
++      </button>
++      {save.isError && <p data-testid="person-error">Could not save the grade.</p>}
++    </td>
++  );
++}
++
++export const contribution = PersonRow.fill({ order: 13, Component: PersonInlineGrade });
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 813f5060..0d3d5c42 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -106,6 +106,21 @@ export function useSavePerson(sheet: string) {
+   });
+ }
+ 
++/** Give the person a grade from the sheet's today, as their editor's save would. */
++export function useInlineGrade(sheet: string, personId: number) {
++  const [user] = useCurrentUser();
++  const client = useQueryClient();
++  return useSubmitMutation({
++    mutationFn: (grade: string) => postJson<Person>(`${peoplePath(sheet)}/${personId}/grade`, { user, grade }),
++    // a grade moves the dues of the person's claims as well as the person
++    onSuccess: () =>
++      Promise.all([
++        client.invalidateQueries({ queryKey: ['people', sheet] }),
++        client.invalidateQueries({ queryKey: ['claims', sheet] }),
++      ]),
++  });
++}
++
+ /** Retire the person from a date ('' takes the sheet's today). */
+ export function useRetirePerson(sheet: string, personId: number) {
+   const [user] = useCurrentUser();
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java b/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
+index 8b998c81..63a69cfd 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
+@@ -178,6 +178,16 @@ public class SheetAsOf {
+     }
+ 
+     private void insert(String table, Map<String, Object> row) {
++        // a row since moved to another sheet (a statement carried by a transfer) is still there under
++        // its id: it is taken back as it stood then (all of it thrown away with the rebuild)
++        if (row.get("ID") != null) {
++            Integer there = jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE id = ?", Integer.class,
++                    row.get("ID"));
++            if (there != null && there > 0) {
++                update(table, row);
++                return;
++            }
++        }
+         String columns = String.join(", ", row.keySet());
+         String marks = String.join(", ", row.keySet().stream().map(c -> "?").toList());
+         jdbc.update("INSERT INTO " + table + " (" + columns + ") VALUES (" + marks + ")", row.values().toArray());
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 300c9782..57c43554 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -63,6 +63,12 @@ public class PersonController {
+         }
+     }
+ 
++    /** A grade chosen on the person's row: recorded from the sheet's today, as the person form would. */
++    public record InlineGradeRequest(
++            @NotBlank @Size(max = 200) String user,
++            @NotNull @Pattern(regexp = "[ABC]") String grade) {
++    }
++
+     /** A retirement: the date retired from (YYYY-MM-DD; blank takes the sheet's today). */
+     public record RetireRequest(
+             @NotBlank @Size(max = 200) String user,
+@@ -251,6 +257,13 @@ public class PersonController {
+                 request.name(), request.grade(), request.gradeFromValue(), request.termsValue(), request.contact(), request.tags()));
+     }
+ 
++    /** Save the grade chosen on the person's row, from the sheet's today, as their editor's save would. */
++    @PostMapping("/{id}/grade")
++    public PersonView grade(@PathVariable String sheetId, @PathVariable Long id,
++            @Valid @RequestBody InlineGradeRequest request) {
++        return view(sheetId, service.regrade(sheetId.trim(), request.user(), id, request.grade()));
++    }
++
+     @PostMapping("/{id}/retire")
+     public PersonView retire(@PathVariable String sheetId, @PathVariable Long id,
+             @Valid @RequestBody RetireRequest request) {
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 6afd9357..1abcde5d 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -143,6 +143,16 @@ public class PersonService {
+         return person;
+     }
+ 
++    /** Gives the person a grade from the sheet's today, exactly as saving their editor (opened now,
++     *  with only the grade changed and a blank from-date) would. */
++    @Transactional
++    public Person regrade(String sheetId, String user, Long id, String grade) {
++        Person current = people.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
++        return update(sheetId, user, id, current.getVersion(), current.getName(), grade, null,
++                current.getTerms(), current.getContact(), null);
++    }
++
+     /** Retires the person from a date; a missing date takes the sheet's today. Once the sheet's today
+      *  reaches it, their OPEN and PENDING claims not bound by a statement count in no live total. */
+     @Transactional

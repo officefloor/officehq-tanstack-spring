@@ -1,0 +1,64 @@
+{
+  "checkpoint": 138,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp138_inline-grade",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Each person's row has a grade select and a save button that records the chosen grade from the\nsheet's today exactly as the person form would (PERSON_EDITED and the rollup lines).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nEach person's row has a grade select and a save button that records the chosen grade from the\nsheet's today exactly as the person form would (PERSON_EDITED and the rollup lines).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "b00dff8b3180a0179a0053f73a8a7dcf62c601bd",
+  "reset_sha": "",
+  "preagent_sha": "ba719b88f6bd90a4da8331436c30e9049b01a085",
+  "prev_sha": "ba719b88f6bd90a4da8331436c30e9049b01a085",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.1151860000000002,
+    "input_tokens": 68,
+    "output_tokens": 11090,
+    "cache_read_tokens": 1719490,
+    "cache_creation_tokens": 68652,
+    "num_turns": 34,
+    "duration_ms": 861217,
+    "duration_api_ms": 121224,
+    "model": "claude-opus-5-5",
+    "session_id": "a32695fa-8948-4430-8f65-0ab695dab51e",
+    "stop_reason": "success",
+    "result_text": "Each person's row now has a grade select and a save button. Saving records the chosen grade from the sheet's today, exactly as the person form does. All 4 acceptance tests pass with `bin/e2e`.\n\n**The change**\n- **Server:** a new endpoint, `POST /api/sheets/{sheetId}/people/{id}/grade`, takes `{user, grade}` and allows only A, B or C. It calls a new `PersonService.regrade`, which loads the person at their current version and runs the normal editor save. Only the grade changes; the from-date is left blank, so it takes the sheet's today. Because it goes through the same save, it writes the same `PERSON_EDITED` and rollup lines and refuses the same things, such as a viewer trying to change a grade.\n- **Front end:** the new `features/people/inlineGrade.slot.tsx` adds the select (`person-inline-grade`, options A/B/C) and the button (`person-inline-grade-save`). A refused save shows `person-error`. That error clears when you change the select or take another action on the row. A successful save reloads people and claims, since a new grade changes the person's dues.\n\n**A bug I fixed outside the request.** Scenario 1 kept failing before it reached any inline-grade step. Viewing a sheet \"as of\" an earlier date crashed the sheet load with a duplicate-key error when a person on that sheet had a statement and had since been transferred. A transfer moves the statement to the other sheet but keeps its id. Rebuilding the original sheet as of the earlier date then tried to insert that id again, while it still existed under the other sheet.\n\nI changed `SheetAsOf.insert` so that when a row's id already exists, it updates that row in place instead of inserting a new one. This is safe because the as-of rebuild runs in its own transaction and is always rolled back. It is still a change to existing as-of behaviour, so you may want to look at it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.1151860000000002,
+        "num_turns": 34,
+        "duration_ms": 861217,
+        "duration_api_ms": 121224,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp138.agent.jsonl",
+  "agent_diff_file": "cp138.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
