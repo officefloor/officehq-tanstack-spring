@@ -111,6 +111,24 @@ export function tagDue(tag: string, claims: Claim[], people: Person[], rates: Ra
   return fromHundredths(sum);
 }
 
+/** Every calendar month (yyyy-mm) any of the sheet's claims is dated in, earliest first. */
+export function claimMonths(claims: Claim[]): string[] {
+  return [...new Set(claims.map((c) => c.date.slice(0, 7)))].sort();
+}
+
+/** A calendar month's due-total (yyyy-mm): the due of the counting claims dated in it, added up per person as their
+ *  due-total adds it (not held to the cap) and then over everyone (not trimmed; an n/a figure adds nothing). */
+export function monthDue(month: string, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
+  late: Late): string {
+  const inMonth = live(claims, people, late.today).filter((c) => c.date.slice(0, 7) === month);
+  let sum = 0n;
+  for (const p of people) {
+    sum += personDue(inMonth.filter((c) => c.personId === p.id), rateOf(rates, p.grade, late.today), rates, p.grades,
+      floor, late) ?? 0n;
+  }
+  return fromHundredths(sum);
+}
+
 /** The sheet's claims, newest first. */
 export function useClaims(sheet: string) {
   return useQuery({

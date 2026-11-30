@@ -1,5 +1,5 @@
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { type ClaimStatus, isActive, personDueOf, tagDue, useClaims, useTags } from '../claims/claims';
+import { type ClaimStatus, claimMonths, isActive, monthDue, personDueOf, tagDue, useClaims, useTags } from '../claims/claims';
 import { GRADES, usePeople } from '../people/people';
 import { useSettings } from '../access/access';
 import { useSheetToday } from '../session/session';
@@ -13,7 +13,7 @@ const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
 /** The sheet's summary, worked out from the same figures the lists show: per grade, the people on it
  *  today (retired people excluded), their due-totals added up (an n/a due-total adds nothing) and how many of them are active; per
  *  period, its due-total; per tag ever used on the sheet, its due-total; per status, how many claims are in it; per void reason on the list,
- *  how many VOID claims were voided with it. */
+ *  how many VOID claims were voided with it; per calendar month any claim is dated in, its due-total. */
 function Summary({ sheet }: { sheet: string }) {
   const claims = useClaims(sheet);
   const people = usePeople(sheet);
@@ -77,6 +77,21 @@ function Summary({ sheet }: { sheet: string }) {
                 Due{' '}
                 <span data-testid={`tag-${t}-due-total`}>
                   {loaded ? tagDue(t, claims.data!, people.data!, rates.data, settings.data!.floor, late!) : ''}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table data-testid="summary-months">
+        <tbody>
+          {claimMonths(claims.data ?? []).map((m) => (
+            <tr key={m}>
+              <td>Month {m}</td>
+              <td>
+                Due{' '}
+                <span data-testid={`month-${m}-due-total`}>
+                  {loaded ? monthDue(m, claims.data!, people.data!, rates.data, settings.data!.floor, late!) : ''}
                 </span>
               </td>
             </tr>
