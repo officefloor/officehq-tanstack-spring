@@ -770,7 +770,7 @@ function ClaimRow({
                   ? 'Whoever opened a claim cannot approve it.'
                   : c.editedBy === user.trim()
                   ? 'Whoever last edited a claim cannot approve it.'
-                  : 'Only a steward can approve or reject a pending claim.'
+                  : 'Only a steward or the person\'s approver can approve or reject a pending claim.'
                 : action.variables?.action === 'void' && c.status === 'SETTLED'
                 ? 'Only a steward can void a settled claim.'
                 : action.variables?.action === 'settle' && c.openedBy === user.trim()

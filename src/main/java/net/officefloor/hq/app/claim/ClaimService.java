@@ -761,7 +761,7 @@ public class ClaimService {
         viewers.requireEditor(sheetId, user);
         Claim claim = pending(sheetId, id);
         String by = user.trim();
-        requireSteward(sheetId, by);
+        requireApprover(sheetId, by, claim);
         if (claim.isOpenedOrEditedBy(by)) {
             throw new ApprovalRefusedException("Claim " + id + " was opened or last edited by " + by
                     + ", who cannot approve it");
@@ -849,7 +849,7 @@ public class ClaimService {
         viewers.requireEditor(sheetId, user);
         Claim claim = pending(sheetId, id);
         String by = user.trim();
-        requireSteward(sheetId, by);
+        requireApprover(sheetId, by, claim);
         if (reason == null || reason.isBlank()) {
             throw new InvalidRejectionException("A rejection needs a reason");
         }
@@ -1121,6 +1121,15 @@ public class ClaimService {
         }
         periods.requireOpen(sheetId, claim.getPeriodDate());
         return claim;
+    }
+
+    /** Refused unless the user is a steward or the named approver of the claim's person. */
+    private void requireApprover(String sheetId, String user, Claim claim) {
+        boolean named = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .map(p -> p.isApprover(user)).orElse(false);
+        if (!named) {
+            requireSteward(sheetId, user);
+        }
     }
 
     private void requireSteward(String sheetId, String user) {

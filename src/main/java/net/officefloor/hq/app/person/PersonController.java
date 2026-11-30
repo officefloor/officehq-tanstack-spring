@@ -131,6 +131,10 @@ public class PersonController {
         }
     }
 
+    /** The person's approver: a user name (blank names none). */
+    public record ApproverRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String approver) {
+    }
+
     /** A hold from a date (null: from the beginning of time) to a to-date (null: open-ended). */
     public record HoldView(String from, String to) {
         static HoldView of(PersonHold h) {
@@ -193,7 +197,7 @@ public class PersonController {
     public record PersonView(Long id, String name, String grade, Integer terms, String contact, List<GradeView> grades, long version, boolean retired,
             String retiredFrom, boolean held, List<HoldView> holds, List<Long> patrons, List<String> watchers,
             List<String> aliases, boolean clashing, String origin, List<RetirementView> retirements,
-            List<String> tags, List<String> snapshots, String flag) {
+            List<String> tags, List<String> snapshots, String flag, String approver) {
         static PersonView of(Person person, LocalDate today, List<Long> patrons, List<String> watchers, boolean clashing,
                 List<String> snapshots) {
             return new PersonView(person.getId(), person.getName(), person.gradeOn(today), person.termsOn(today), person.getContact(),
@@ -202,7 +206,7 @@ public class PersonController {
                     person.isHeld(), person.getHolds().stream().map(HoldView::of).toList(), patrons, watchers,
                     person.getAliases(), clashing, person.getOriginSheet(),
                     person.getPastRetirements().stream().map(RetirementView::of).toList(), person.getTags(), snapshots,
-                    person.flagOn(today));
+                    person.flagOn(today), person.getApprover());
         }
     }
 
@@ -318,6 +322,13 @@ public class PersonController {
     public PersonView flag(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody FlagRequest request) {
         return view(sheetId, service.flag(sheetId.trim(), request.user(), id, request.reason(), request.untilValue()));
+    }
+
+    /** Name the person's approver: they may approve or reject the person's PENDING claims. */
+    @PostMapping("/{id}/approver")
+    public PersonView approver(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody ApproverRequest request) {
+        return view(sheetId, service.setApprover(sheetId.trim(), request.user(), id, request.approver()));
     }
 
     @PostMapping("/{id}/patrons")

@@ -278,6 +278,23 @@ public class PersonService {
     }
 
     /**
+     * Names the person's approver (blank names none): that user may approve or reject the person's
+     * PENDING claims as a steward may.
+     */
+    @Transactional
+    public Person setApprover(String sheetId, String user, Long id, String approver) {
+        viewers.requireEditor(sheetId, user);
+        String by = user.trim();
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+        person.setApprover(approver);
+        people.flush();
+        String named = person.getApprover() == null ? "" : person.getApprover();
+        audit.change("APPROVER_SET", sheetId, by, "name=" + person.getName(), "user=" + named);
+        return person;
+    }
+
+    /**
      * Swaps the person with the one above them in the list (`up`) or below (`down`); refused for the
      * top person up and the bottom person down. Positions are renumbered from 1 in list order first.
      */

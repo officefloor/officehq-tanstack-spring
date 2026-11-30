@@ -105,7 +105,26 @@ public class Person {
     @Column(name = "flag_until")
     private LocalDate flagUntil;
 
+    /** The user named as the person's approver; null when none is named. */
+    @Column(name = "approver", length = 200)
+    private String approver;
+
     protected Person() {
+    }
+
+    /** The user named as the person's approver; null when none is named. */
+    public String getApprover() {
+        return approver;
+    }
+
+    /** Name the person's approver; blank (or null) names none. */
+    public void setApprover(String user) {
+        this.approver = user == null || user.isBlank() ? null : user.trim();
+    }
+
+    /** Whether the user is the person's named approver. */
+    public boolean isApprover(String user) {
+        return approver != null && user != null && approver.equals(user.trim());
     }
 
     /** Flag the person with a reason until a date (inclusive), replacing any earlier flag. */

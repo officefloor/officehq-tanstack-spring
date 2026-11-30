@@ -42,7 +42,9 @@ export type Person = { id: number; name: string;
   /** The sheet the person was transferred from; null when they were not transferred in. */
   origin: string | null;
   /** The reason of the steward's flag in force on the sheet's today; null when none is. */
-  flag: string | null };
+  flag: string | null;
+  /** The user named as the person's approver; null when none is. */
+  approver: string | null };
 export type PersonFields = { name: string; grade: string;
   /** The date an editor's grade is recorded from (YYYY-MM-DD); blank takes the sheet's today. */
   gradeFrom?: string;
@@ -181,6 +183,17 @@ export function useFlagPerson(sheet: string, personId: number) {
   return useSubmitMutation({
     mutationFn: (f: { reason: string; until: string }) =>
       postJson<Person>(`${peoplePath(sheet)}/${personId}/flag`, { user, ...f }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['people', sheet] }),
+  });
+}
+
+/** Name the person's approver (blank names none): they may approve or reject the person's PENDING claims. */
+export function useSetApprover(sheet: string, personId: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (approver: string) =>
+      postJson<Person>(`${peoplePath(sheet)}/${personId}/approver`, { user, approver }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['people', sheet] }),
   });
 }
