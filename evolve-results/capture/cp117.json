@@ -1,0 +1,64 @@
+{
+  "checkpoint": 117,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp117_list-positions",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "People have a position in the list. Up and down buttons on the row swap the person with the one\nabove or below (PERSON_MOVED name=<name> position=<new position, counting from 1>); the top row\ncannot move up nor the bottom row down (refused with an error on the row). The list, the rollup lines\nand every action that works in list order follow the positions. New people go to the end.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nPeople have a position in the list. Up and down buttons on the row swap the person with the one\nabove or below (PERSON_MOVED name=<name> position=<new position, counting from 1>); the top row\ncannot move up nor the bottom row down (refused with an error on the row). The list, the rollup lines\nand every action that works in list order follow the positions. New people go to the end.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "235e54d0216dad5c4d47f5056fe6b1d8622e198c",
+  "reset_sha": "",
+  "preagent_sha": "454f7d7a05ba6b780c7da7249359ea977d25f7c5",
+  "prev_sha": "454f7d7a05ba6b780c7da7249359ea977d25f7c5",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.0931304000000002,
+    "input_tokens": 48,
+    "output_tokens": 10217,
+    "cache_read_tokens": 1344592,
+    "cache_creation_tokens": 77460,
+    "num_turns": 24,
+    "duration_ms": 612028,
+    "duration_api_ms": 105621,
+    "model": "claude-opus-5-5",
+    "session_id": "17fa06b6-88ce-4afe-8d72-04c15487fb55",
+    "stop_reason": "success",
+    "result_text": "I added list positions for people, and all 4 acceptance tests now pass under `bin/e2e`. Before my change, 2 of the 4 were failing.\n\n**How it works now**\n- **Stored data:** a new migration, `V70__person_position.sql`, adds a `list_position` column. People already on a sheet are numbered 1, 2, 3\u2026 in the order they were added, so existing lists don't change.\n- **New people go to the end.** This covers people added by the form, quick add and import, and people transferred in from another sheet.\n- **Moving:** the up and down buttons call a new `POST /api/sheets/{sheet}/people/{id}/move` endpoint. It swaps the person with their neighbour and writes `PERSON_MOVED name=<name> position=<n>`, counting from 1.\n- **Refusals:** moving the top person up or the bottom person down is refused with a conflict error. Nothing is stored or audited, and the row shows `person-error`. Viewers are refused like for any other edit.\n- **Everything else follows the new order.** The places that listed people by id now use the positions: the people list, the rollup lines, the bulk claim and grade actions, periods, rates and pools.\n- **Screen:** the buttons are in a new row slot, `features/people/move.slot.tsx` (`person-move-up` / `person-move-down`). After a move the whole sheet is re-read, so claim order and totals update too.\n\n**Choices you might want to revisit**\n- Each move renumbers the whole list 1\u2026n before swapping, so gaps from merges or transfers never break a swap.\n- If you view the sheet as of a date from before this change, people appear in the order they were added, because positions weren't recorded then.\n- A move writes only the `PERSON_MOVED` line, with no rollup or totals lines; that is what the test expects.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.0931304000000002,
+        "num_turns": 24,
+        "duration_ms": 612028,
+        "duration_api_ms": 105621,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp117.agent.jsonl",
+  "agent_diff_file": "cp117.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
