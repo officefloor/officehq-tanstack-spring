@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
@@ -23,9 +24,11 @@ public class ClaimService {
     private final SheetService sheets;
     private final PeriodService periods;
     private final Audit audit;
+    private final AccessService access;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RollupService rollup,
-            SheetService sheets, PeriodService periods, Audit audit) {
+            SheetService sheets, PeriodService periods, Audit audit, AccessService access) {
+        this.access = access;
         this.periods = periods;
         this.claims = claims;
         this.people = people;
@@ -103,8 +106,10 @@ public class ClaimService {
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         if (next == ClaimStatus.SETTLED) {
             // a claim bound by a statement keeps its bound figure; else its live figure now
-            claim.setSettledDue(claim.isStated() ? claim.getStatedDue()
-                    : liveDue(sheetId, person.getGrade(), claim));
+            BigDecimal due = claim.isStated() ? claim.getStatedDue()
+                    : liveDue(sheetId, person.getGrade(), claim);
+            access.requireMaySettle(sheetId, by, id, due);
+            claim.setSettledDue(due);
         }
         claims.flush();
         String event = switch (next) {

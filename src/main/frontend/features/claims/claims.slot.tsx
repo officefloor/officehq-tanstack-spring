@@ -4,7 +4,7 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { type Person, usePeople } from '../people/people';
 import { dueOf, fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../rates/rates';
 import { HttpError } from '../../api/http';
-import { useSheetToday } from '../session/session';
+import { useCurrentUser, useSheetToday } from '../session/session';
 import { type Claim, type ClaimAction, claimed, counts, figure, live, useClaimAction, useClaims } from './claims';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -29,6 +29,7 @@ function ClaimRow({
 }) {
   const action = useClaimAction(sheet, c.id);
   const periods = usePeriods(sheet);
+  const [user] = useCurrentUser();
   // an Edit of a claim that is no longer a DRAFT is refused on the row: only a draft can be edited
   const [editRefused, setEditRefused] = useState(false);
   const act = (a: ClaimAction) => {
@@ -92,7 +93,9 @@ function ClaimRow({
               : action.error instanceof HttpError && action.error.status === 409
               ? `A ${c.status} claim cannot be changed that way.`
               : action.error instanceof HttpError && action.error.status === 403
-              ? 'Whoever opened a claim cannot settle it.'
+              ? c.openedBy === user.trim()
+                ? 'Whoever opened a claim cannot settle it.'
+                : 'Its due is above the clerk limit: only a steward can settle it.'
               : 'Could not change the claim.'}
           </p>
         )}
