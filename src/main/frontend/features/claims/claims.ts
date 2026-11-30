@@ -35,7 +35,7 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   batch?: number | null;
   /** Whether the person's last statement bound this claim: it shows and totals the figure it had then. */
   stated: boolean;
-  /** The figure the last statement bound (two decimals); null when not stated or when it was n/a. */
+  /** The due the last statement bound, late charge and floor included (two decimals); null when not stated or when it was n/a. */
   statedDue: string | null;
   /** The number of the SETTLED claim of the same person this correction corrects; null when not a correction. */
   corrects: string | null;
@@ -462,22 +462,18 @@ export function lateCharge(c: Claim, figure: bigint, late: Late): bigint {
   return sum;
 }
 
-/** A claim's due in hundredths: fixed once settled (its late charge frozen in), else the greater of the floor in
- *  force on its date and the figure under it plus its late charge — the figure bound when stated by its person's last
- *  statement, else live at the grade's rate in force on its date (the person's grade in force on that
- *  date), the rate figure alone. A correction has no floor (nor late charge). Undefined (n/a) when that figure is n/a. */
+/** A claim's due in hundredths: fixed once settled (its late charge frozen in), else the due its person's last
+ *  statement bound when stated (as shown then, late charge and floor included), else the greater of the floor in
+ *  force on its date and its live figure plus its late charge — live at the grade's rate in force on its date (the
+ *  person's grade in force on that date), the rate figure alone. A correction has no floor (nor late charge). Undefined (n/a) when that figure is n/a. */
 export function claimDue(c: Claim, rates: Rate[] | undefined, grades: GradeSpan[] | undefined, floor: string | undefined,
   late: Late): bigint | undefined {
   if (c.settledDue !== null) return hundredths(c.settledDue);
-  let base: bigint;
-  if (bound(c)) {
-    if (c.statedDue === null) return undefined;
-    base = hundredths(c.statedDue);
-  } else {
-    const rate = rateOf(rates, gradeOn(grades, c.date), c.date, false, c.addedMark);
-    if (rate === undefined) return undefined;
-    base = dueOf(hundredths(c.amount), rate, roundsHalfUp(c, late));
-  }
+  // bound by a statement: the due as shown then, late charge and floor included
+  if (bound(c)) return c.statedDue === null ? undefined : hundredths(c.statedDue);
+  const rate = rateOf(rates, gradeOn(grades, c.date), c.date, false, c.addedMark);
+  if (rate === undefined) return undefined;
+  const base = dueOf(hundredths(c.amount), rate, roundsHalfUp(c, late));
   const due = base + lateCharge(c, base, late);
   if (isCorrection(c)) return due;
   const f = c.floor ?? floor;

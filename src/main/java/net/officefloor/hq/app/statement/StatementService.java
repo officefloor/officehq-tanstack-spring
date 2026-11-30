@@ -85,7 +85,7 @@ public class StatementService {
 
     /**
      * Take a statement for the person: record their due-total now, bind each of their counting claims
-     * (all but the OPEN and PENDING ones dated within a hold of the person, and not already bound) to its figure now (the rate figure, before late charge and floor; a settled one its frozen due), and release the rest (live again).
+     * (all but the OPEN and PENDING ones dated within a hold of the person, and not already bound) to its due as shown now (late charge and floor included, so its late charge no longer follows the sheet's today; a claim already bound keeps its bound figure; a settled one its frozen due), and release the rest (live again).
      * Given a date (on or before the sheet's today), the statement is taken as of the end of that date: the
      * due-total, the claims that count and their figures are as every change made while the sheet's today
      * was on or before it left them, with that date standing in for the sheet's today; refused when the date
@@ -155,7 +155,7 @@ public class StatementService {
         Map<Long, BigDecimal> figures = new HashMap<>();
         for (Claim claim : live) {
             if (claim.getStatus().counts()) {
-                figures.put(claim.getId(), claimService.figure(sheetId, person, claim));
+                figures.put(claim.getId(), rollup.due(sheetId, person, claim));
             }
         }
         return new Taken(dueTotal, figures);

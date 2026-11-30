@@ -69,7 +69,7 @@ public class Claim {
     @Column(nullable = false)
     private boolean stated;
 
-    /** The figure bound by the last statement; null when not stated or when that figure was n/a. */
+    /** The due (late charge and floor included) bound by the last statement; null when not stated or when that figure was n/a. */
     @Column(name = "stated_due", precision = 19, scale = 2)
     private BigDecimal statedDue;
 
