@@ -78,9 +78,10 @@ public class AccessService {
     }
 
     /** Save the settings given: the clerk limit when `setLimit` (null: no limit), then the floor when
-     *  not null. Each is recorded as saved. */
+     *  not null, then the terms when not null. Each is recorded as saved. */
     @Transactional
-    public void saveSettings(String sheetId, String by, boolean setLimit, BigDecimal limit, BigDecimal floor) {
+    public void saveSettings(String sheetId, String by, boolean setLimit, BigDecimal limit, BigDecimal floor,
+            Integer terms) {
         sheet(sheetId);
         if (setLimit) {
             setClerkLimit(sheetId, by, limit);
@@ -88,6 +89,25 @@ public class AccessService {
         if (floor != null) {
             setFloor(sheetId, by, floor);
         }
+        if (terms != null) {
+            setTerms(sheetId, by, terms);
+        }
+    }
+
+    /** The sheet's terms: the days after its date a claim is due by. */
+    @Transactional(readOnly = true)
+    public int terms(String sheetId) {
+        return sheet(sheetId).getTerms();
+    }
+
+    /** Change the sheet's terms; every claim's due-by (and so whether it is overdue) follows them. */
+    @Transactional
+    public int setTerms(String sheetId, String by, int terms) {
+        Sheet sheet = sheet(sheetId);
+        sheet.setTerms(terms);
+        sheets.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=terms", "value=" + terms);
+        return terms;
     }
 
     /** The sheet's floor: the least a claim's live due may be. */

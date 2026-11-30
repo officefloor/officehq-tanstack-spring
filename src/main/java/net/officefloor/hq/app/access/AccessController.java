@@ -33,10 +33,15 @@ public class AccessController {
      *  or more with up to two decimals. */
     public record SettingsRequest(@NotBlank @Size(max = 200) String user,
             @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String clerkLimit,
-            @Pattern(regexp = "\\s*\\d{1,15}(\\.\\d{1,2})?\\s*") String floor) {
+            @Pattern(regexp = "\\s*\\d{1,15}(\\.\\d{1,2})?\\s*") String floor,
+            @Pattern(regexp = "\\s*\\d{1,5}\\s*") String terms) {
 
         BigDecimal clerkLimitValue() {
             return clerkLimit == null || clerkLimit.isBlank() ? null : new BigDecimal(clerkLimit.trim()).setScale(2);
+        }
+
+        Integer termsValue() {
+            return terms == null ? null : Integer.valueOf(terms.trim());
         }
 
         BigDecimal floorValue() {
@@ -45,11 +50,11 @@ public class AccessController {
     }
 
     /** The sheet's settings: the clerk limit with two decimals (null for no limit) and the floor with
-     *  two decimals. */
-    public record SettingsView(String clerkLimit, String floor) {
-        static SettingsView of(BigDecimal clerkLimit, BigDecimal floor) {
+     *  two decimals, and the terms in days. */
+    public record SettingsView(String clerkLimit, String floor, String terms) {
+        static SettingsView of(BigDecimal clerkLimit, BigDecimal floor, int terms) {
             return new SettingsView(clerkLimit == null ? null : clerkLimit.setScale(2).toPlainString(),
-                    floor.setScale(2).toPlainString());
+                    floor.setScale(2).toPlainString(), Integer.toString(terms));
         }
     }
 
@@ -72,14 +77,14 @@ public class AccessController {
     @GetMapping("/settings")
     public SettingsView settings(@PathVariable String sheetId) {
         String id = sheetId.trim();
-        return SettingsView.of(service.clerkLimit(id), service.floor(id));
+        return SettingsView.of(service.clerkLimit(id), service.floor(id), service.terms(id));
     }
 
     @PutMapping("/settings")
     public SettingsView saveSettings(@PathVariable String sheetId, @Valid @RequestBody SettingsRequest request) {
         String id = sheetId.trim();
         service.saveSettings(id, request.user(), request.clerkLimit() != null, request.clerkLimitValue(),
-                request.floorValue());
+                request.floorValue(), request.termsValue());
         return settings(id);
     }
 }

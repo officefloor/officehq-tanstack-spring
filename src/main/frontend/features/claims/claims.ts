@@ -93,3 +93,15 @@ export function figure(c: Claim, rates: Rate[] | undefined, grade: string | unde
   if (c.stated) return c.statedDue ?? NA;
   return due(c.amount, rateOf(rates, grade, c.date), floor);
 }
+
+/** A claim's due-by (YYYY-MM-DD): its date plus the sheet's terms in days; '' while the terms are not known. */
+export function dueBy(c: Claim, terms: string | undefined): string {
+  if (terms === undefined) return '';
+  const [y, m, d] = c.date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + Number(terms))).toISOString().slice(0, 10);
+}
+
+/** Whether a claim is overdue: it is OPEN and its due-by is before the sheet's today. */
+export function overdue(c: Claim, terms: string | undefined, today: string): boolean {
+  return c.status === 'OPEN' && terms !== undefined && today !== '' && dueBy(c, terms) < today;
+}

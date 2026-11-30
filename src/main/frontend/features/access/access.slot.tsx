@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { FLOOR, LIMIT, ROLES, type SettingsFields, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+import { FLOOR, LIMIT, ROLES, TERMS, type SettingsFields, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
 
 /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
 function Roles({ sheet }: { sheet: string }) {
@@ -71,7 +71,7 @@ function Roles({ sheet }: { sheet: string }) {
   );
 }
 
-/** The sheet's settings: the clerk limit and the floor in force, and the form to change them. Each
+/** The sheet's settings: the clerk limit, the floor and the terms in force, and the form to change them. Each
  *  field shows the value in force until typed into; only the settings typed into (null: not) since
  *  the last save are saved, so saving one leaves the other as it is. */
 function Settings({ sheet }: { sheet: string }) {
@@ -79,6 +79,7 @@ function Settings({ sheet }: { sheet: string }) {
   const save = useSaveSettings(sheet);
   const [limit, setLimit] = useState<string | null>(null);
   const [floor, setFloor] = useState<string | null>(null);
+  const [terms, setTerms] = useState<string | null>(null);
   const [invalid, setInvalid] = useState<string | null>(null);
   const typed = (set: (v: string) => void) => (e: { currentTarget: HTMLInputElement }) => {
     set(e.currentTarget.value);
@@ -111,10 +112,19 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.floor = value;
           }
+          if (terms !== null) {
+            const value = terms.trim();
+            if (!TERMS.test(value)) {
+              setInvalid('Terms are a whole number of days, 0 or more.');
+              return;
+            }
+            fields.terms = value;
+          }
           save.mutate(fields, {
             onSuccess: () => {
               setLimit(null);
               setFloor(null);
+              setTerms(null);
             },
           });
         }}
@@ -144,6 +154,18 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         In force <span data-testid="setting-floor-current">{settings.data?.floor ?? ''}</span>{' '}
+        <label>
+          Terms (days){' '}
+          <input
+            data-testid="setting-terms"
+            placeholder="14"
+            size={5}
+            value={terms ?? settings.data?.terms ?? ''}
+            onInput={typed(setTerms)}
+            onChange={typed(setTerms)}
+          />
+        </label>{' '}
+        In force <span data-testid="setting-terms-current">{settings.data?.terms ?? ''}</span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>

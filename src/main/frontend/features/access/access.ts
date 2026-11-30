@@ -9,9 +9,14 @@ export const ROLES = ['clerk', 'steward'] as const;
 export type RoleAssignment = { user: string; role: string };
 /** The sheet's settings: the clerk limit with two decimals (null for no limit), and the floor with
  *  two decimals: the least a claim's live due may be. */
-export type Settings = { clerkLimit: string | null; floor: string };
+export type Settings = { clerkLimit: string | null; floor: string;
+  /** The terms: a claim is due by its date plus this many days. */
+  terms: string };
 /** The settings to save: a setting left out is left as it is. */
-export type SettingsFields = { clerkLimit?: string; floor?: string };
+export type SettingsFields = { clerkLimit?: string; floor?: string; terms?: string };
+
+/** Terms as entered: a whole number of days, 0 or more. */
+export const TERMS = /^\d{1,5}$/;
 
 /** A floor as entered: a number 0.00 or more with up to two decimals. */
 export const FLOOR = /^\d{1,15}(\.\d{1,2})?$/;
