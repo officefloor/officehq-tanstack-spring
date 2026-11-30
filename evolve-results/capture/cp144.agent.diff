@@ -1,0 +1,123 @@
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/ClaimSequence.java b/src/main/java/net/officefloor/hq/app/sheet/ClaimSequence.java
+index 28bfa8cd..2b1355f5 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/ClaimSequence.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/ClaimSequence.java
+@@ -7,8 +7,9 @@ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+ import jakarta.persistence.Table;
+ 
+-/** A per-period claim numbering sequence of a sheet: the last number given out in a period (a null
+- *  period: the sequence for claims in no period). */
++/** A claim numbering sequence of a sheet: the last number given out in a period (a null period: the
++ *  sequence for claims in no period), or, with a fiscal year (and no period), the last sheet-wide
++ *  number given out in that fiscal year. */
+ @Entity
+ @Table(name = "claim_sequence")
+ public class ClaimSequence {
+@@ -23,6 +24,10 @@ public class ClaimSequence {
+     @Column(name = "period_id")
+     private Long periodId;
+ 
++    /** The fiscal year of a sheet-wide sequence; null for a period sequence. */
++    @Column(name = "fiscal_year")
++    private Integer fiscalYear;
++
+     @Column(name = "last_number", nullable = false)
+     private long lastNumber;
+ 
+@@ -34,6 +39,23 @@ public class ClaimSequence {
+         this.periodId = periodId;
+     }
+ 
++    /** A sheet-wide sequence of the fiscal year. */
++    public static ClaimSequence fiscal(String sheetId, int fiscalYear) {
++        ClaimSequence s = new ClaimSequence(sheetId, null);
++        s.fiscalYear = fiscalYear;
++        return s;
++    }
++
++    /** The last number given out (0 before any). */
++    public long getLastNumber() {
++        return lastNumber;
++    }
++
++    /** Record the number just given out. */
++    public void setLastNumber(long lastNumber) {
++        this.lastNumber = lastNumber;
++    }
++
+     /** Give out the sequence's next number. */
+     public long next() {
+         return ++lastNumber;
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/ClaimSequenceRepository.java b/src/main/java/net/officefloor/hq/app/sheet/ClaimSequenceRepository.java
+index a93e210a..9dd92ad0 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/ClaimSequenceRepository.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/ClaimSequenceRepository.java
+@@ -6,5 +6,12 @@ import org.springframework.data.jpa.repository.JpaRepository;
+ public interface ClaimSequenceRepository extends JpaRepository<ClaimSequence, Long> {
+ 
+     /** The sheet's sequence for the period (null: for claims in no period). */
+-    Optional<ClaimSequence> findBySheetIdAndPeriodId(String sheetId, Long periodId);
++    default Optional<ClaimSequence> findBySheetIdAndPeriodId(String sheetId, Long periodId) {
++        return findBySheetIdAndPeriodIdAndFiscalYearIsNull(sheetId, periodId);
++    }
++
++    Optional<ClaimSequence> findBySheetIdAndPeriodIdAndFiscalYearIsNull(String sheetId, Long periodId);
++
++    /** The sheet's sheet-wide sequence of the fiscal year. */
++    Optional<ClaimSequence> findBySheetIdAndPeriodIdIsNullAndFiscalYear(String sheetId, Integer fiscalYear);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index e55bf362..a5b806bd 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -104,7 +104,8 @@ public class SheetService {
+     }
+ 
+     /** Give out the next number for a claim being opened, `claimDate` the date placing it in a period
+-     *  (its due-by): the sheet-wide number, or while the sheet numbers by period, "<period name>-<n>"
++     *  (its due-by): the sheet-wide number "FY<yyyy>-<n>", from 1 in the fiscal year the date falls in and
++     *  shared across the sheet's tree, or while the sheet numbers by period, "<period name>-<n>"
+      *  in the period the date falls in
+      *  ("X-<n>" when in none). The sheet is locked so two at once never share one. */
+     @Transactional
+@@ -128,15 +129,22 @@ public class SheetService {
+             number = (period == null ? "X" : period.getName()) + "-" + sequence.next();
+             sequences.flush();
+         } else {
+-            // one sheet-wide sequence across the sheet's whole tree: the next after the last given anywhere in it
+-            long last = sheet.getLastClaimNumber();
++            // one sheet-wide sequence per fiscal year (of the claim's date, by this sheet's fiscal start
++            // month) across the sheet's whole tree: the next after the last given anywhere in it
++            int fy = claimDate.getMonthValue() >= sheet.getFiscalStartMonth()
++                    ? claimDate.getYear() : claimDate.getYear() - 1;
++            ClaimSequence own = sequences.findBySheetIdAndPeriodIdIsNullAndFiscalYear(id, fy)
++                    .orElseGet(() -> sequences.save(ClaimSequence.fiscal(id, fy)));
++            long last = own.getLastNumber();
+             for (String other : treeOf(id)) {
+                 if (!other.equals(id)) {
+-                    last = Math.max(last, sheets.findForUpdate(other).map(Sheet::getLastClaimNumber).orElse(0L));
++                    last = Math.max(last, sequences.findBySheetIdAndPeriodIdIsNullAndFiscalYear(other, fy)
++                            .map(ClaimSequence::getLastNumber).orElse(0L));
+                 }
+             }
+-            sheet.setLastClaimNumber(last + 1);
+-            number = Long.toString(last + 1);
++            own.setLastNumber(last + 1);
++            sequences.flush();
++            number = "FY" + fy + "-" + (last + 1);
+         }
+         sheets.flush();
+         return number;
+diff --git a/src/main/resources/db/migration/V81__fiscal_year_numbering.sql b/src/main/resources/db/migration/V81__fiscal_year_numbering.sql
+new file mode 100644
+index 00000000..7603fbed
+--- /dev/null
++++ b/src/main/resources/db/migration/V81__fiscal_year_numbering.sql
+@@ -0,0 +1,6 @@
++-- Sheet-wide numbering restarts each fiscal year: a claim opened (outside period numbering) takes
++-- "FY<yyyy>-<n>", counting from 1 within the fiscal year of the date that places it in a period (its
++-- due-by), the count shared across the sheet's tree. A sheet's last number in each fiscal year is kept
++-- as a claim_sequence row with period_id null and fiscal_year set (fiscal_year null: a period sequence,
++-- as before). Numbers already given stay.
++ALTER TABLE claim_sequence ADD COLUMN fiscal_year INTEGER;
