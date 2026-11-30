@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { usePeople } from '../people/people';
+import { nameWithGrade, usePeople } from '../people/people';
 import { type Crew, useAddCrew, useAddCrewMember, useCrews } from './crews';
 import { Fig } from '../locale/Fig';
 
@@ -16,7 +16,9 @@ function CrewRow({ sheet, crew }: { sheet: string; crew: Crew }) {
   };
   return (
     <li data-testid={`crew-row-${crew.name}`}>
-      <strong data-testid="crew-name">{crew.name}</strong> — lead <span data-testid="crew-lead">{crew.lead}</span>,
+      <strong data-testid="crew-name">{crew.name}</strong> — lead <span data-testid="crew-lead">
+        {nameWithGrade(crew.lead, people.data?.find((p) => p.id === crew.leadId)?.grade)}
+      </span>,
       due-total <span data-testid="crew-due-total"><Fig>{crew.dueTotal}</Fig></span>
       <ul data-testid="crew-members">
         {crew.members.map((m) => (

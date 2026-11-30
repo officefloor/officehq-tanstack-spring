@@ -4,7 +4,7 @@ import { PersonRow } from '../../slots/defs/personRow';
 import { useClaims } from '../claims/claims';
 import { fromHundredths, hundredths } from '../rates/rates';
 import { useSheetToday } from '../session/session';
-import { useAddPatron, usePeople } from './people';
+import { nameWithGrade, useAddPatron, usePeople } from './people';
 import { Fig } from '../locale/Fig';
 
 /**
@@ -43,9 +43,9 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
   const named = (person?.patrons ?? []).map((id) => all.find((p) => p.id === id)).filter((p) => p !== undefined);
   const shares = sharesOf(named.length);
   const names = named
-    .map((p, i) => ({ name: p.name, share: shares[i] }))
+    .map((p, i) => ({ name: p.name, grade: p.grade, share: shares[i] }))
     .sort((a, b) => a.name.localeCompare(b.name))
-    .map((p) => `${p.name} ${fromHundredths(p.share)}`)
+    .map((p) => `${nameWithGrade(p.name, p.grade)} ${fromHundredths(p.share)}`)
     .join(', ');
   const from = today ? new Date(Date.parse(today) - 89 * 86_400_000).toISOString().slice(0, 10) : '';
   const figures = new Map<number, bigint>(named.map((p) => [p.id, 0n]));

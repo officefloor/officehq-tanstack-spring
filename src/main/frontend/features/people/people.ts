@@ -66,6 +66,13 @@ export function heldOn(holds: HoldSpan[] | undefined, date: string): boolean {
   return (holds ?? []).some((h) => (h.from === null || h.from <= date) && (h.to === null || date <= h.to));
 }
 
+/** A name as the screen shows it beside its grade in force today: `<name> (<grade>)`, or the
+ *  plain name when there is no grade. Exports, audit lines, import/paste boxes and selects of
+ *  names keep the plain name. */
+export function nameWithGrade(name: string, grade: string | null | undefined): string {
+  return grade ? `${name} (${grade})` : name;
+}
+
 /** A grade a person holds from a date (YYYY-MM-DD; null from the beginning of time). */
 export type GradeSpan = { from: string | null; grade: string };
 

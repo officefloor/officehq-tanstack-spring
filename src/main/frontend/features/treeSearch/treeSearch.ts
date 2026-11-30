@@ -1,8 +1,9 @@
 import { useMutation } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
-/** A person found over the sheet's tree: their sheet, name and due-total ('n/a' when none). */
-export type Found = { sheet: string; name: string; dueTotal: string };
+/** A person found over the sheet's tree: their sheet, name, grade in force on
+ *  their sheet's today (null: none) and due-total ('n/a' when none). */
+export type Found = { sheet: string; name: string; grade: string | null; dueTotal: string };
 
 /**
  * Search the sheet and every other sheet of its tree for people whose name or an alias contains

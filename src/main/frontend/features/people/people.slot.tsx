@@ -3,7 +3,7 @@ import { useColumnShown } from './columns';
 import { ColumnChooser } from './ColumnChooser';
 import { PersonRow } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { type Person, useEditingPerson, usePeople, useShowRetired } from './people';
+import { type Person, nameWithGrade, useEditingPerson, usePeople, useShowRetired } from './people';
 import { PersonForm } from './PersonForm';
 import { QuickAdd } from './QuickAdd';
 
@@ -96,7 +96,7 @@ function People({ sheet }: { sheet: string }) {
         <tbody>
           {listed?.map((p) => (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
-              <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
+              <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{nameWithGrade(p.name, p.grade)}</td>
               <td data-testid="person-grade">{p.grade}</td>
               {shown('terms') && <td data-testid="person-terms"><Fig>{p.terms ?? ''}</Fig></td>}
               {shown('contact') && <td data-testid="person-contact">{p.contact ?? ''}</td>}

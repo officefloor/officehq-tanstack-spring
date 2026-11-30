@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.rollup;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -26,8 +27,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class TreeSearchService {
 
-    /** A person found: their sheet, their name and their due-total (null: n/a). */
-    public record Found(String sheetId, String name, BigDecimal dueTotal) {
+    /** A person found: their sheet, their name, their grade in force on their sheet's today (null:
+     *  none) and their due-total (null: n/a). */
+    public record Found(String sheetId, String name, String grade, BigDecimal dueTotal) {
     }
 
     private final RollupService rollup;
@@ -51,10 +53,12 @@ public class TreeSearchService {
         List<Found> found = new ArrayList<>();
         for (String id : order) {
             Map<Long, RollupService.Figures> figures = rollup.capture(id).people();
+            LocalDate today = sheets.findById(id).map(Sheet::getToday).orElse(null);
             for (Person person : people.findBySheetIdOrderByListPositionAscIdAsc(id)) {
                 if (matches(person, needle)) {
                     RollupService.Figures f = figures.get(person.getId());
-                    found.add(new Found(id, person.getName(), f == null ? null : f.dueTotal()));
+                    found.add(new Found(id, person.getName(),
+                            today == null ? null : person.gradeOn(today), f == null ? null : f.dueTotal()));
                 }
             }
         }

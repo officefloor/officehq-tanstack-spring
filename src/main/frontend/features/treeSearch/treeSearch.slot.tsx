@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { useTreeSearch } from './treeSearch';
 import { Fig } from '../locale/Fig';
+import { nameWithGrade } from '../people/people';
 
 /** The tree search: a text box and a button listing, over this sheet and every other sheet of its
- *  tree, each person whose name or an alias contains the text, as `<sheet> <name> <due-total>`. */
+ *  tree, each person whose name or an alias contains the text, as `<sheet> <name> (<grade>) <due-total>`. */
 function TreeSearch({ sheet }: { sheet: string }) {
   const search = useTreeSearch(sheet);
   const [text, setText] = useState('');
@@ -39,7 +40,7 @@ function TreeSearch({ sheet }: { sheet: string }) {
       <ol data-testid="search-lines">
         {(search.data ?? []).map((f, i) => (
           <li key={i} data-testid="search-line">
-            {`${f.sheet} ${f.name} ${f.dueTotal}`}
+            {`${f.sheet} ${nameWithGrade(f.name, f.grade)} ${f.dueTotal}`}
           </li>
         ))}
       </ol>
