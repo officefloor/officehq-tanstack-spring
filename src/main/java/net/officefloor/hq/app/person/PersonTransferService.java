@@ -14,6 +14,8 @@ import net.officefloor.hq.app.access.ViewerGuard;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimComment;
 import net.officefloor.hq.app.claim.ClaimCommentRepository;
+import net.officefloor.hq.app.claim.ClaimLine;
+import net.officefloor.hq.app.claim.ClaimLineRepository;
 import net.officefloor.hq.app.claim.ClaimLogEntry;
 import net.officefloor.hq.app.claim.ClaimLogRepository;
 import net.officefloor.hq.app.claim.ClaimRepository;
@@ -45,6 +47,7 @@ public class PersonTransferService {
     private final ClaimRepository claims;
     private final ClaimLogRepository logs;
     private final ClaimCommentRepository comments;
+    private final ClaimLineRepository lines;
     private final SheetTagRepository sheetTags;
     private final StatementRepository statements;
     private final PoolMemberRepository poolMembers;
@@ -61,7 +64,8 @@ public class PersonTransferService {
             ClaimCommentRepository comments, SheetTagRepository sheetTags, StatementRepository statements,
             PoolMemberRepository poolMembers, SheetService sheets, AccessService access, ViewerGuard viewers,
             RollupService rollup, Audit audit, net.officefloor.hq.app.plan.PlanRepository plans,
-            net.officefloor.hq.app.plan.PlanClaimRepository planClaims) {
+            net.officefloor.hq.app.plan.PlanClaimRepository planClaims, ClaimLineRepository lines) {
+        this.lines = lines;
         this.plans = plans;
         this.planClaims = planClaims;
         this.people = people;
@@ -199,11 +203,17 @@ public class PersonTransferService {
             for (ClaimComment cc : said) {
                 comments.save(new ClaimComment(to, copy.getId(), cc.getBy(), cc.getOn(), cc.getText()));
             }
+            List<ClaimLine> itemised = lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId());
+            for (ClaimLine l : itemised) {
+                lines.save(new ClaimLine(to, copy.getId(), l.getLabel(), l.getQty(), l.getUnit()));
+            }
             logs.deleteAll(logsOf.get(c.getId()));
             comments.deleteAll(said);
+            lines.deleteAll(itemised);
         }
         logs.flush();
         comments.flush();
+        lines.flush();
 
         // the person leaves this sheet entirely, their plans (and what those made) with them
         List<net.officefloor.hq.app.plan.Plan> theirPlans = plans.findByPersonId(from.getId());

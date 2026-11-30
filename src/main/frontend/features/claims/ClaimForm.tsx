@@ -162,6 +162,8 @@ export function ClaimForm({
             ? 'Choose a template to add a claim from.'
             : invalid
             ? 'An amount with up to two decimals is required; a date is YYYY-MM-DD; a corrected claim is given by its number.'
+              : error instanceof HttpError && error.status === 400 && (editing?.lines ?? []).length > 0
+                ? 'The claim has lines: its amount is its lines added up and cannot be typed.'
               : error instanceof HttpError && error.status === 400
                 ? 'A negative amount is a correction: it must name, by number, a SETTLED claim of the same person (and only a correction names one).'
             : error instanceof HttpError && error.status === 423

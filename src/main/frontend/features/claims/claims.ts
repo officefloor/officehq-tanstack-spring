@@ -75,7 +75,10 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The reason it was voided with, from the sheet's list; null or absent when none. */
   voidReason?: string | null;
   /** The claim's comments, oldest first, each as `<user> on <date>: <text>`; empty or absent when none. */
-  comments?: string[] };
+  comments?: string[];
+  /** The claim's lines, oldest first, each as `<label> <qty> x <unit>`; empty or absent when none. While it
+   *  has lines, its amount is their quantities times unit amounts added up. */
+  lines?: string[] };
 export type ClaimFields = { amount: string; date: string; note: string; corrects?: string; ref?: string; tags?: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */
@@ -239,6 +242,19 @@ export function useCommentClaim(sheet: string, id: number) {
   const client = useQueryClient();
   return useSubmitMutation({
     mutationFn: (text: string) => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/comment`, { user, text }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+}
+
+/** A line added to a claim: a label, a quantity (a whole number, at least 1) and a unit amount. */
+export type ClaimLineFields = { label: string; qty: string; unit: string };
+
+/** Add a line to a DRAFT claim; the server refuses any other, one in a closed period or one another user holds open. */
+export function useAddClaimLine(sheet: string, id: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (line: ClaimLineFields) => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/lines`, { user, ...line }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
   });
 }

@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, useInlineAmount, AMOUNT, SIGNED_AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, useInlineAmount, AMOUNT, SIGNED_AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -77,6 +77,13 @@ function ClaimRow({
   const [commentText, setCommentText] = useState('');
   // an empty comment is refused on the row
   const [emptyComment, setEmptyComment] = useState(false);
+  const addLine = useAddClaimLine(sheet, c.id);
+  const [lineLabel, setLineLabel] = useState('');
+  const [lineQty, setLineQty] = useState('');
+  const [lineUnit, setLineUnit] = useState('');
+  // a line with no label, a quantity not a whole number of at least 1, or a unit amount not a number
+  // with up to two decimals is refused on the row
+  const [badLine, setBadLine] = useState(false);
   const split = useSplitClaim(sheet, c.id);
   const [splitAmount, setSplitAmount] = useState('');
   // a split with no amount (or not an amount) is refused on the row
@@ -100,6 +107,8 @@ function ClaimRow({
     remind.reset();
     comment.reset();
     setEmptyComment(false);
+    addLine.reset();
+    setBadLine(false);
     editor.reset();
     setEditRefused(undefined);
     setNoTarget(false);
@@ -125,6 +134,15 @@ function ClaimRow({
       return;
     }
     comment.mutate(text, { onSuccess: () => setCommentText('') });
+  };
+  const addClaimLine = () => {
+    clearErrors();
+    const line = { label: lineLabel.trim(), qty: lineQty.trim(), unit: lineUnit.trim() };
+    if (line.label === '' || !/^\d+$/.test(line.qty) || Number(line.qty) < 1 || !AMOUNT.test(line.unit)) {
+      setBadLine(true);
+      return;
+    }
+    addLine.mutate(line, { onSuccess: () => { setLineLabel(''); setLineQty(''); setLineUnit(''); } });
   };
   const deferClaim = () => {
     clearErrors();
@@ -207,6 +225,14 @@ function ClaimRow({
         <ul>
           {(c.comments ?? []).map((line, i) => (
             <li key={i} data-testid="claim-comments-line">{line}</li>
+          ))}
+        </ul>
+      </td>
+      <td>
+        Lines
+        <ul>
+          {(c.lines ?? []).map((line, i) => (
+            <li key={i} data-testid="claim-lines-line">{line}</li>
           ))}
         </ul>
       </td>
@@ -366,6 +392,33 @@ function ClaimRow({
           Comment
         </button>
         {' '}
+        {/* offered on every row: only a DRAFT claim, outside a closed period and not held open by another
+            user, takes a line */}
+        <input
+          data-testid="claim-line-label"
+          aria-label="Line label"
+          placeholder="Label"
+          value={lineLabel}
+          onChange={(e) => { setLineLabel(e.target.value); clearErrors(); }}
+        />{' '}
+        <input
+          data-testid="claim-line-qty"
+          aria-label="Line quantity"
+          placeholder="Qty"
+          value={lineQty}
+          onChange={(e) => { setLineQty(e.target.value); clearErrors(); }}
+        />{' '}
+        <input
+          data-testid="claim-line-unit"
+          aria-label="Line unit amount"
+          placeholder="0.00"
+          value={lineUnit}
+          onChange={(e) => { setLineUnit(e.target.value); clearErrors(); }}
+        />{' '}
+        <button type="button" data-testid="claim-line-add" disabled={addLine.isPending} onClick={addClaimLine}>
+          Add line
+        </button>
+        {' '}
         {/* offered on every row: a SETTLED or VOID claim, or one in a closed period, takes no proof */}
         <button type="button" data-testid="claim-proof" disabled={proof.isPending}
           onClick={() => { clearErrors(); proof.mutate(); }}>
@@ -399,6 +452,8 @@ function ClaimRow({
           <p data-testid="claim-error">
             {badInlineAmount
               ? 'Enter the amount (a number with up to two decimals).'
+              : inline.error instanceof HttpError && inline.error.status === 400 && (c.lines ?? []).length > 0
+              ? "The claim has lines: its amount is its lines added up and cannot be typed."
               : inline.error instanceof HttpError && inline.error.status === 400
               ? 'A negative amount is a correction: it must name, by number, a SETTLED claim of the same person.'
               : inline.error instanceof HttpError && inline.error.status === 403
@@ -453,6 +508,21 @@ function ClaimRow({
               : proof.error instanceof HttpError && proof.error.status === 409
               ? `A ${c.status} claim takes no more proofs.`
               : 'Could not add a proof.'}
+          </p>
+        )}
+        {(badLine || addLine.isError) && (
+          <p data-testid="claim-error">
+            {badLine || (addLine.error instanceof HttpError && addLine.error.status === 400)
+              ? 'A line needs a label, a quantity (a whole number, at least 1) and a unit amount (up to two decimals).'
+              : addLine.error instanceof HttpError && addLine.error.status === 403
+              ? archived ? 'The sheet is archived; nothing on it can be changed.' : 'A viewer may not edit a claim.'
+              : addLine.error instanceof HttpError && addLine.error.status === 423
+              ? "The claim's due-by is inside a closed period and cannot be edited."
+              : addLine.error instanceof HttpError && addLine.error.status === 409
+              ? c.status !== 'DRAFT'
+                ? `A ${c.status} claim takes no lines; only a DRAFT does.`
+                : `${c.lockedBy ?? 'Another user'} is editing this claim; it is locked until they save or cancel it.`
+              : 'Could not add the line.'}
           </p>
         )}
         {(emptyComment || comment.isError) && (

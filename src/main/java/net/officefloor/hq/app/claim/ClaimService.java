@@ -42,12 +42,15 @@ public class ClaimService {
     private final SheetTagRepository tags;
     private final VoidReasonRepository voidReasons;
     private final ClaimCommentRepository comments;
+    private final ClaimLineRepository lines;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RollupService rollup,
             SheetService sheets, PeriodService periods, Audit audit, AccessService access,
             ClaimLogRepository log, ViewerGuard viewers, PersonWatchRepository watches,
             HolidayService holidays, SheetTagRepository tags,
-            VoidReasonRepository voidReasons, ClaimCommentRepository comments) {
+            VoidReasonRepository voidReasons, ClaimCommentRepository comments,
+            ClaimLineRepository lines) {
+        this.lines = lines;
         this.comments = comments;
         this.voidReasons = voidReasons;
         this.tags = tags;
@@ -221,6 +224,11 @@ public class ClaimService {
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         person.requireClaimable(date == null ? today : date);
         requireValidCorrection(sheetId, claim.getPersonId(), amount, corrects);
+        List<ClaimLine> its = lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, id);
+        if (!its.isEmpty() && amount.compareTo(linesTotal(its)) != 0) {
+            // with lines, the amount is the lines added up: another amount typed is refused
+            throw new ClaimAmountFromLinesException(id);
+        }
         if (ref != null) {
             requireRefFree(sheetId, ref, claim.getId());
         }
@@ -788,6 +796,71 @@ public class ClaimService {
         comments.saveAndFlush(new ClaimComment(sheetId, id, user.trim(), sheets.today(sheetId), value));
         auditClaim("COMMENT_ADDED", user, person, claim, claim.getNumber(), "text=" + value);
         return claim;
+    }
+
+    /** Add a line to a DRAFT claim: its amount becomes its lines' quantities times unit amounts added up,
+     *  and CLAIM_LINE_ADDED is written. Adding a line counts as editing the claim. Refused (writing
+     *  nothing) for a viewer, no label, a quantity not at least 1, a unit amount below 0.00, a claim not
+     *  a DRAFT, one in a closed period, or one another user holds open. */
+    @Transactional
+    public Claim addLine(String sheetId, String user, Long id, String label, int qty, BigDecimal unit) {
+        viewers.requireEditor(sheetId, user);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        String value = label == null ? "" : label.trim();
+        if (value.isEmpty()) {
+            throw new InvalidClaimLineException("A line needs a label");
+        }
+        if (qty < 1) {
+            throw new InvalidClaimLineException("A line's quantity is a whole number, at least 1");
+        }
+        if (unit == null || unit.signum() < 0) {
+            throw new InvalidClaimLineException("A line's unit amount is a number with up to two decimals");
+        }
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ClaimNotEditableException(id, claim.getStatus());
+        }
+        if (claim.isLockedFor(user.trim())) {
+            throw new ClaimLockedException(id, claim.getLockedBy());
+        }
+        periods.requireOpen(sheetId, claim.getPeriodDate());
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        RollupService.Snapshot before = rollup.capture(sheetId);
+        ClaimLine line = lines.saveAndFlush(new ClaimLine(sheetId, id, value, qty, unit));
+        claim.update(linesTotal(lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, id)), claim.getDate(),
+                claim.getNote(), claim.getCorrects());
+        claim.setEditedBy(user.trim());
+        claims.flush();
+        auditClaim("CLAIM_LINE_ADDED", user, person, claim, claim.getNumber(), "label=" + value,
+                "qty=" + qty, "unit=" + line.getUnit().toPlainString());
+        rollup.record(sheetId, user, before);
+        return claim;
+    }
+
+    /** The lines' quantities times their unit amounts, added up. */
+    private static BigDecimal linesTotal(List<ClaimLine> of) {
+        BigDecimal total = BigDecimal.ZERO.setScale(2);
+        for (ClaimLine l : of) {
+            total = total.add(l.total());
+        }
+        return total;
+    }
+
+    /** The sheet's claim lines: each claim's, oldest first, as shown. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<String>> lines(String sheetId) {
+        Map<Long, List<String>> byClaim = new HashMap<>();
+        for (ClaimLine l : lines.findBySheetIdOrderByIdAsc(sheetId)) {
+            byClaim.computeIfAbsent(l.getClaimId(), k -> new ArrayList<>()).add(l.line());
+        }
+        return byClaim;
+    }
+
+    /** One claim's lines, oldest first, as shown. */
+    @Transactional(readOnly = true)
+    public List<String> lines(String sheetId, Long claimId) {
+        return lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId).stream().map(ClaimLine::line).toList();
     }
 
     /** The sheet's claim comments: each claim's lines, oldest first. */

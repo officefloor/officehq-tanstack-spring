@@ -81,19 +81,25 @@ public class ClaimController {
             String roundsBy, String dueBy, List<String> log, String floor, String latePct, boolean deferred,
             String deferredUntil, int proofs, List<LateStep> lateSteps, String splitFrom, String lockedBy,
             boolean lateEntry, String reminded, Integer grace, String ref,
-            List<String> tags, String voidReason, List<String> comments, String editedBy, Integer batch) {
+            List<String> tags, String voidReason, List<String> comments, String editedBy, Integer batch,
+            List<String> lines) {
 
         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
         public record LateStep(String from, String pct) {
         }
 
         public static ClaimView of(Claim claim) {
-            return of(claim, List.of(), List.of(), null, null, null, List.of());
+            return of(claim, List.of(), List.of(), null, null, null, List.of(), List.of());
         }
 
         public static ClaimView of(Claim claim, List<Claim> others, List<String> log, DatedSettings dated,
                 LocalDate today, Integer grace) {
-            return of(claim, others, log, dated, today, grace, List.of());
+            return of(claim, others, log, dated, today, grace, List.of(), List.of());
+        }
+
+        public static ClaimView of(Claim claim, List<Claim> others, List<String> log, DatedSettings dated,
+                LocalDate today, Integer grace, List<String> comments) {
+            return of(claim, others, log, dated, today, grace, comments, List.of());
         }
 
         /** The claim's view, finding the claim a correction corrects among `others`, with its status log
@@ -101,7 +107,7 @@ public class ClaimController {
          *  date (from `dated`; null when not given), and whether it is deferred on the sheet's `today` with
          *  the date it was last deferred until (null when never deferred). */
         public static ClaimView of(Claim claim, List<Claim> others, List<String> log, DatedSettings dated,
-                LocalDate today, Integer grace, List<String> comments) {
+                LocalDate today, Integer grace, List<String> comments, List<String> lines) {
             // a voided claim keeps showing the deferral it was voided under (it counts in no total either way)
             boolean deferred = claim.isDeferredOn(today) || (claim.getStatus() == ClaimStatus.VOID
                     && claim.getDeferredUntil() != null && today != null && today.isBefore(claim.getDeferredUntil()));
@@ -128,7 +134,7 @@ public class ClaimController {
                     claim.getSplitFrom(), claim.getLockedBy(), claim.isLateEntry(),
                     claim.getReminded() == null ? null : claim.getReminded().toString(), grace,
                     claim.getRef(), claim.getTags(), claim.getVoidReason(), comments, claim.getEditedBy(),
-                    claim.getSettleBatch());
+                    claim.getSettleBatch(), lines);
         }
     }
 
@@ -177,7 +183,7 @@ public class ClaimController {
     private ClaimView view(Claim claim) {
         return ClaimView.of(claim, List.of(), service.log(claim.getSheetId(), claim.getId()), dated,
                 service.today(claim.getSheetId()), service.graces(claim.getSheetId(), List.of(claim)).get(claim.getId()),
-                service.comments(claim.getSheetId(), claim.getId()));
+                service.comments(claim.getSheetId(), claim.getId()), service.lines(claim.getSheetId(), claim.getId()));
     }
 
     /** Every tag ever used on the sheet, sorted. */
@@ -194,9 +200,11 @@ public class ClaimController {
         LocalDate today = service.today(sheetId.trim());
         Map<Long, Integer> graces = service.graces(sheetId.trim(), all);
         Map<Long, List<String>> comments = service.comments(sheetId.trim());
+        Map<Long, List<String>> lines = service.lines(sheetId.trim());
         return all.stream()
                 .map(c -> ClaimView.of(c, all, logs.getOrDefault(c.getId(), List.of()), dated, today,
-                        graces.get(c.getId()), comments.getOrDefault(c.getId(), List.of()))).toList();
+                        graces.get(c.getId()), comments.getOrDefault(c.getId(), List.of()),
+                        lines.getOrDefault(c.getId(), List.of()))).toList();
     }
 
     @PostMapping("/people/{personId}/claims")
@@ -345,6 +353,29 @@ public class ClaimController {
     public ClaimView comment(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody CommentRequest request) {
         return view(service.comment(sheetId.trim(), request.user(), id, request.text()));
+    }
+
+    /** A line added to a claim by the signed-in user: a label, a quantity (a whole number, at least 1)
+     *  and a unit amount (a number with up to two decimals). */
+    public record LineRequest(@NotBlank @Size(max = 200) String user, @NotBlank @Size(max = 200) String label,
+            @NotNull @Pattern(regexp = "\\s*\\d{1,9}\\s*") String qty,
+            @NotNull @Pattern(regexp = "\\s*\\d{1,15}(\\.\\d{1,2})?\\s*") String unit) {
+
+        int qtyValue() {
+            return Integer.parseInt(qty.trim());
+        }
+
+        BigDecimal unitValue() {
+            return new BigDecimal(unit.trim()).setScale(2);
+        }
+    }
+
+    /** Add a line to a DRAFT claim; its amount becomes its lines added up. */
+    @PostMapping("/claims/{id}/lines")
+    public ClaimView addLine(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody LineRequest request) {
+        return view(service.addLine(sheetId.trim(), request.user(), id, request.label(), request.qtyValue(),
+                request.unitValue()));
     }
 
     /** A move of a claim to another person on the sheet, made by the signed-in user. */
