@@ -90,6 +90,11 @@ public class Sheet {
     @Column(name = "parent_id")
     private String parentId;
 
+    /** The id of the sheet this one was cloned from: its rates (and so on up its parents and
+     *  source) stand in for a grade with none in force here nor on the parents; null: not a clone. */
+    @Column(name = "cloned_from")
+    private String clonedFrom;
+
     /** Whether the sheet is archived: everything on it stays visible, every change is refused. */
     @Column(name = "archived", nullable = false)
     private boolean archived;
@@ -197,6 +202,10 @@ public class Sheet {
         return parentId;
     }
 
+    public String getClonedFrom() {
+        return clonedFrom;
+    }
+
     public void setParentId(String parentId) {
         this.parentId = parentId;
     }
@@ -262,7 +271,8 @@ public class Sheet {
     }
 
     /** A copy of this sheet's own settings for a clone with id `toId`, made by `user`: its today,
-     *  policy date, period numbering from-date, entry date, grace days, fiscal start month, pot, alert threshold and parent. Not archived,
+     *  policy date, period numbering from-date, entry date, grace days, fiscal start month, pot, alert threshold and parent; it
+     *  records this sheet as the one it was cloned from. Not archived,
      *  and its claim numbers and settle batches start afresh. */
     public Sheet cloneTo(String toId, String user) {
         Sheet s = new Sheet(toId, user);
@@ -278,6 +288,7 @@ public class Sheet {
         s.pot = pot;
         s.alertThreshold = alertThreshold;
         s.parentId = parentId;
+        s.clonedFrom = id;
         return s;
     }
 }

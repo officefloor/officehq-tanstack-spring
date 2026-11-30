@@ -179,24 +179,38 @@ public class SheetAsOf {
         restoreAncestorRates(sheetId, date);
     }
 
-    /** The rates of the sheet's ancestors (those its rates fall back to, up to three levels up), each
-     *  as it stood at the end of the date too. */
+    /** The rates of the sheets the sheet's rates fall back to (its parents, up to three levels up,
+     *  then the sheet it was cloned from with its parents and source, and so on: see
+     *  {@link net.officefloor.hq.app.rate.RateLookup#chain}), each as it stood at the end of the date too. */
     private void restoreAncestorRates(String sheetId, LocalDate date) {
-        List<String> seen = new ArrayList<>(List.of(sheetId));
-        String id = parentOf(sheetId);
-        while (id != null && seen.size() <= net.officefloor.hq.app.rate.RateLookup.LEVELS && !seen.contains(id)) {
-            seen.add(id);
-            // read before emptying: emptying the rates writes their removal to the history too
-            List<Map<String, Object>> then = rows(id, date).rows("RATE");
-            jdbc.update("DELETE FROM rate WHERE sheet_id = ?", id);
-            then.forEach(row -> insert("RATE", row));
-            id = parentOf(id);
+        List<String> seen = new ArrayList<>();
+        String source = sheetId;
+        while (source != null && !seen.contains(source)) {
+            String id = source;
+            int levels = 0;
+            while (id != null && levels <= net.officefloor.hq.app.rate.RateLookup.LEVELS && !seen.contains(id)) {
+                seen.add(id);
+                if (levels > 0 || !id.equals(sheetId)) {
+                    // read before emptying: emptying the rates writes their removal to the history too
+                    List<Map<String, Object>> then = rows(id, date).rows("RATE");
+                    jdbc.update("DELETE FROM rate WHERE sheet_id = ?", id);
+                    then.forEach(row -> insert("RATE", row));
+                }
+                levels++;
+                id = parentOf(id);
+            }
+            source = clonedFromOf(source);
         }
     }
 
     private String parentOf(String sheetId) {
         List<String> parent = jdbc.queryForList("SELECT parent_id FROM sheet WHERE id = ?", String.class, sheetId);
         return parent.isEmpty() ? null : parent.get(0);
+    }
+
+    private String clonedFromOf(String sheetId) {
+        List<String> from = jdbc.queryForList("SELECT cloned_from FROM sheet WHERE id = ?", String.class, sheetId);
+        return from.isEmpty() ? null : from.get(0);
     }
 
     private void update(String table, Map<String, Object> row) {

@@ -11,7 +11,8 @@ import org.springframework.stereotype.Service;
 /**
  * A grade's rate on a sheet, falling back through its parent sheets: when the grade has no rate in
  * force on a date on the sheet, its parent's rate for that grade and date is used, then the parent's
- * parent, up to {@value #LEVELS} levels up.
+ * parent, up to {@value #LEVELS} levels up; then, for a clone, the sheet it was cloned from (and
+ * so on up that sheet's parents and source).
  */
 @Service
 public class RateLookup {
@@ -27,14 +28,22 @@ public class RateLookup {
         this.sheets = sheets;
     }
 
-    /** The sheet and the ancestors its rates fall back to, nearest first: at most the sheet and
-     *  {@value #LEVELS} levels up, stopping at a sheet with no parent (or one not on the store). */
+    /** The sheet and the sheets its rates fall back to, nearest first: the sheet and its parents, at
+     *  most {@value #LEVELS} levels up, stopping at a sheet with no parent (or one not on the store);
+     *  then, for a clone, the sheet it was cloned from with its parents and source, and so on. Each
+     *  sheet is listed once (a loop is not followed round). */
     public List<String> chain(String sheetId) {
         List<String> chain = new ArrayList<>();
-        String id = sheetId;
-        while (id != null && chain.size() <= LEVELS && !chain.contains(id)) {
-            chain.add(id);
-            id = sheets.findById(id).map(Sheet::getParentId).orElse(null);
+        String source = sheetId;
+        while (source != null && !chain.contains(source)) {
+            String id = source;
+            int levels = 0;
+            while (id != null && levels <= LEVELS && !chain.contains(id)) {
+                chain.add(id);
+                levels++;
+                id = sheets.findById(id).map(Sheet::getParentId).orElse(null);
+            }
+            source = sheets.findById(source).map(Sheet::getClonedFrom).orElse(null);
         }
         return chain;
     }
