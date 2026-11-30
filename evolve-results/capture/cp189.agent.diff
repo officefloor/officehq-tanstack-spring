@@ -1,0 +1,507 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index 27fa7090..bc0ff109 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -171,6 +171,7 @@ function Settings({ sheet }: { sheet: string }) {
+   const [escalateAfter, setEscalateAfter] = useState<string | null>(null);
+   const [reviewSla, setReviewSla] = useState<string | null>(null);
+   const [proofKinds, setProofKinds] = useState<string | null>(null);
++  const [defaultGrade, setDefaultGrade] = useState<string | null>(null);
+   const [pot, setPot] = useState<string | null>(null);
+   const [alertThreshold, setAlertThreshold] = useState<string | null>(null);
+   const [parent, setParent] = useState<string | null>(null);
+@@ -383,6 +384,14 @@ function Settings({ sheet }: { sheet: string }) {
+             }
+             fields.proofKinds = value;
+           }
++          if (defaultGrade !== null) {
++            const value = defaultGrade.trim().toUpperCase();
++            if (!/^[ABC]?$/.test(value)) {
++              setInvalid('A default grade is A, B or C, or blank for A.');
++              return;
++            }
++            fields.defaultGrade = value;
++          }
+           if (pot !== null) {
+             const value = pot.trim();
+             if (!POT.test(value)) {
+@@ -483,6 +492,7 @@ function Settings({ sheet }: { sheet: string }) {
+               setEscalateAfter(saved(fields.escalateAfter));
+               setReviewSla(saved(fields.reviewSla));
+               setProofKinds(saved(fields.proofKinds));
++              setDefaultGrade(saved(fields.defaultGrade));
+               setPot(saved(fields.pot));
+               setAlertThreshold(saved(fields.alertThreshold));
+               setParent(saved(fields.parent));
+@@ -801,6 +811,20 @@ function Settings({ sheet }: { sheet: string }) {
+           />
+         </label>{' '}
+         In force <span data-testid="setting-proof-kinds-current">{settings.data?.proofKinds ?? ''}</span>{' '}
++        <label>
++          Default grade{' '}
++          <input
++            data-testid="setting-default-grade"
++            placeholder="A, B or C (blank: A)"
++            size={3}
++            value={defaultGrade ?? settings.data?.defaultGrade ?? ''}
++            onInput={typed(setDefaultGrade)}
++            onChange={typed(setDefaultGrade)}
++            // entered once focused: filling it with the value it already shows (even blank) still sets it
++            onFocus={entered(setDefaultGrade)}
++          />
++        </label>{' '}
++        In force <span data-testid="setting-default-grade-current">{settings.data?.defaultGrade ?? ''}</span>{' '}
+         <label>
+           Pot{' '}
+           <input
+diff --git a/src/main/frontend/features/access/access.ts b/src/main/frontend/features/access/access.ts
+index bfdedf58..30018829 100644
+--- a/src/main/frontend/features/access/access.ts
++++ b/src/main/frontend/features/access/access.ts
+@@ -52,6 +52,9 @@ export type Settings = { clerkLimit: string | null; floor: string;
+   /** The proof kinds, comma separated ('' when blank: none): a claim above the proof threshold needs
+    *  at least one proof of each before it is settled or approved. Not dated. */
+   proofKinds?: string;
++  /** The default grade ('' when blank: A): the grade a person added by the quick-add bar, or by an
++   *  import line with a blank grade, takes. Not dated. */
++  defaultGrade?: string;
+   /** The pot with two decimals ('' when blank: none): shared out among each balanced pool's members
+    *  by their shares. Not dated. */
+   pot: string;
+@@ -76,7 +79,7 @@ export type Settings = { clerkLimit: string | null; floor: string;
+   permissions: Record<string, string> };
+ /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
+  *  cleared (the grade then uses the sheet's terms). */
+-export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string; rounding?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; escalateAfter?: string; reviewSla?: string; proofKinds?: string; pot?: string; alertThreshold?: string; parent?: string; fiscalStartMonth?: string;
++export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string; rounding?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; escalateAfter?: string; reviewSla?: string; proofKinds?: string; defaultGrade?: string; pot?: string; alertThreshold?: string; parent?: string; fiscalStartMonth?: string;
+   gradeTerms?: Record<string, string>;
+   /** Grace days to save, by grade (blank: none). */
+   gradeGrace?: Record<string, string>;
+diff --git a/src/main/frontend/features/people/QuickAdd.tsx b/src/main/frontend/features/people/QuickAdd.tsx
+index bd1fd2e5..ff5f6a28 100644
+--- a/src/main/frontend/features/people/QuickAdd.tsx
++++ b/src/main/frontend/features/people/QuickAdd.tsx
+@@ -6,7 +6,7 @@ import { AMOUNT, type Claim } from '../claims/claims';
+ import { useCurrentUser } from '../session/session';
+ 
+ /** Quick-add a DRAFT claim of an amount, dated the sheet's today with an empty note, for the person
+- *  named; a name not on the sheet adds that person first, with grade A. */
++ *  named; a name not on the sheet adds that person first, with the sheet's default grade. */
+ function useQuickAdd(sheet: string) {
+   const [user] = useCurrentUser();
+   const client = useQueryClient();
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index 038b8d4e..ec98b882 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -96,7 +96,8 @@ public class AccessController {
+             @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String reviewThreshold,
+             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String escalateAfter,
+             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String reviewSla,
+-            @Size(max = 100) String proofKinds) {
++            @Size(max = 100) String proofKinds,
++            @Pattern(regexp = "\\s*([ABCabc])?\\s*") String defaultGrade) {
+ 
+         /** The review SLA entered; null when blank (none). */
+         Integer reviewSlaValue() {
+@@ -275,14 +276,14 @@ public class AccessController {
+             String graceDays, Map<String, String> permissions, String noteThreshold, String entryDate,
+             Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold, String pot, String parent,
+             String fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
+-            String escalateAfter, String reviewSla, String proofKinds) {
++            String escalateAfter, String reviewSla, String proofKinds, String defaultGrade) {
+         static SettingsView of(BigDecimal clerkLimit, BigDecimal floor, int terms, BigDecimal latePct,
+                 LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, BigDecimal cap,
+                 BigDecimal proofThreshold, Integer graceDays, Map<Action, String> matrix,
+                 BigDecimal noteThreshold, LocalDate entryDate, Map<String, Integer> gradeGrace,
+                 Map<String, BigDecimal> gradeProofThreshold, BigDecimal pot, String parent,
+                 int fiscalStartMonth, BigDecimal alertThreshold, String rounding, BigDecimal reviewThreshold,
+-                Integer escalateAfter, Integer reviewSla, String proofKinds) {
++                Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade) {
+             Map<String, String> perms = new LinkedHashMap<>();
+             matrix.forEach((action, roles) -> perms.put(action.key(), roles));
+             Map<String, String> byGrade = new LinkedHashMap<>();
+@@ -307,7 +308,8 @@ public class AccessController {
+                     reviewThreshold == null ? "" : reviewThreshold.setScale(2).toPlainString(),
+                     escalateAfter == null ? "" : escalateAfter.toString(),
+                     reviewSla == null ? "" : reviewSla.toString(),
+-                    proofKinds == null ? "" : proofKinds);
++                    proofKinds == null ? "" : proofKinds,
++                    defaultGrade == null ? "" : defaultGrade);
+         }
+     }
+ 
+@@ -355,7 +357,8 @@ public class AccessController {
+                 service.entryDate(id), service.gradeGrace(id), service.gradeProofThreshold(id), service.pot(id),
+                 service.parent(id), service.fiscalStartMonth(id), service.alertThreshold(id),
+                 service.rounding(id), service.reviewThreshold(id), service.escalateAfter(id),
+-                service.reviewSla(id), service.proofKinds(id));
++                service.reviewSla(id), service.proofKinds(id),
++                service.defaultGradeSetting(id));
+     }
+ 
+     @PutMapping("/settings")
+@@ -378,7 +381,8 @@ public class AccessController {
+                 request.reviewThreshold() != null, request.reviewThresholdValue(),
+                 request.escalateAfter() != null, request.escalateAfterValue(),
+                 request.reviewSla() != null, request.reviewSlaValue(),
+-                request.proofKinds() != null, request.proofKinds());
++                request.proofKinds() != null, request.proofKinds(),
++                request.defaultGrade() != null, request.defaultGrade());
+         return settings(id);
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 21ad9c52..207f63c8 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -165,7 +165,8 @@ public class AccessService {
+             boolean setParent, String parent, Integer fiscalStartMonth, boolean setAlertThreshold,
+             BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
+             BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter,
+-            boolean setReviewSla, Integer reviewSla, boolean setProofKinds, String proofKinds) {
++            boolean setReviewSla, Integer reviewSla, boolean setProofKinds, String proofKinds,
++            boolean setDefaultGrade, String defaultGrade) {
+         viewers.requireEditor(sheetId, by);
+         sheet(sheetId);
+         if (setParent) {
+@@ -230,6 +231,9 @@ public class AccessService {
+         if (setProofKinds) {
+             setProofKinds(sheetId, by, proofKinds);
+         }
++        if (setDefaultGrade) {
++            setDefaultGrade(sheetId, by, defaultGrade);
++        }
+         if (setAlertThreshold) {
+             setAlertThreshold(sheetId, by, alertThreshold);
+         }
+@@ -621,6 +625,39 @@ public class AccessService {
+         return days;
+     }
+ 
++    /** The sheet's default grade as set; null when blank (A). */
++    @Transactional(readOnly = true)
++    public String defaultGradeSetting(String sheetId) {
++        return sheet(sheetId).getDefaultGrade();
++    }
++
++    /** The grade a person added by the quick-add bar, or by an import line with a blank grade, takes:
++     *  the sheet's default grade, A when blank. */
++    @Transactional(readOnly = true)
++    public String defaultGrade(String sheetId) {
++        String grade = sheets.findById(sheetId).map(Sheet::getDefaultGrade).orElse(null);
++        return grade == null ? DEFAULT_GRADE : grade;
++    }
++
++    /** The grade taken while the sheet's default grade is blank. */
++    public static final String DEFAULT_GRADE = "A";
++
++    /** Change the sheet's default grade (null or blank: A); one of A, B or C. Not dated. Changes no
++     *  one's grade. */
++    @Transactional
++    public String setDefaultGrade(String sheetId, String by, String grade) {
++        viewers.requireEditor(sheetId, by);
++        Sheet sheet = sheet(sheetId);
++        String value = grade == null || grade.isBlank() ? null : grade.trim().toUpperCase();
++        if (value != null && !value.matches("[ABC]")) {
++            throw new IllegalArgumentException("Not a grade of A, B or C: " + grade);
++        }
++        sheet.setDefaultGrade(value);
++        sheets.flush();
++        audit.change("SETTING_CHANGED", sheetId, by, "key=default-grade", "value=" + (value == null ? "" : value));
++        return value;
++    }
++
+     /** The sheet's proof kinds, comma separated; null when blank (none). */
+     @Transactional(readOnly = true)
+     public String proofKinds(String sheetId) {
+diff --git a/src/main/java/net/officefloor/hq/app/crew/Crew.java b/src/main/java/net/officefloor/hq/app/crew/Crew.java
+index ee5d085b..d1b5100f 100644
+--- a/src/main/java/net/officefloor/hq/app/crew/Crew.java
++++ b/src/main/java/net/officefloor/hq/app/crew/Crew.java
+@@ -42,6 +42,11 @@ public class Crew {
+         return name;
+     }
+ 
++    /** Make person `personId` the crew's lead (a merge moves the merged person's lead place). */
++    public void moveLeadTo(Long personId) {
++        this.leadId = personId;
++    }
++
+     public Long getLeadId() {
+         return leadId;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/crew/CrewMember.java b/src/main/java/net/officefloor/hq/app/crew/CrewMember.java
+index d91281f3..b7e1ae21 100644
+--- a/src/main/java/net/officefloor/hq/app/crew/CrewMember.java
++++ b/src/main/java/net/officefloor/hq/app/crew/CrewMember.java
+@@ -38,6 +38,11 @@ public class CrewMember {
+         return crewId;
+     }
+ 
++    /** Move this place to person `personId` (a merge moves the merged person's crew places). */
++    public void moveTo(Long personId) {
++        this.personId = personId;
++    }
++
+     public Long getPersonId() {
+         return personId;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonImportService.java b/src/main/java/net/officefloor/hq/app/person/PersonImportService.java
+index 58e36720..950c9087 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonImportService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonImportService.java
+@@ -5,6 +5,7 @@ import java.util.HashSet;
+ import java.util.List;
+ import java.util.Set;
+ import java.util.regex.Pattern;
++import net.officefloor.hq.app.access.AccessService;
+ import net.officefloor.hq.app.access.ViewerGuard;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -14,13 +15,13 @@ import org.springframework.transaction.annotation.Transactional;
+  * person added as the person form adds them — or, when the name matches a person on the sheet (by name
+  * or alias, as names are compared), that person updated as the person editor saves them: the grade
+  * recorded from the sheet's today, and the terms and contact set when the line gives them. Every line
+- * is checked first by the form's rules, and a name, person or contact repeated within the import is
++ * is checked first (a blank grade is the sheet's default grade) by the form's rules, and a name, person or contact repeated within the import is
+  * refused; when any line fails nothing is imported, otherwise every line is applied, in order.
+  */
+ @Service
+ public class PersonImportService {
+ 
+-    private static final Pattern GRADE = Pattern.compile("\\s*[ABC]\\s*");
++    private static final Pattern GRADE = Pattern.compile("\\s*[ABC]?\\s*");
+     private static final Pattern TERMS = Pattern.compile("\\s*(\\d{1,5})?\\s*");
+     private static final int MAX = 200;
+ 
+@@ -34,8 +35,11 @@ public class PersonImportService {
+     private final PersonService people;
+     private final PersonRepository repository;
+     private final ViewerGuard viewers;
++    private final AccessService access;
+ 
+-    public PersonImportService(PersonService people, PersonRepository repository, ViewerGuard viewers) {
++    public PersonImportService(PersonService people, PersonRepository repository, ViewerGuard viewers,
++            AccessService access) {
++        this.access = access;
+         this.people = people;
+         this.repository = repository;
+         this.viewers = viewers;
+@@ -45,6 +49,7 @@ public class PersonImportService {
+     @Transactional
+     public Result importPeople(String sheetId, String user, String text) {
+         viewers.requireEditor(sheetId, user);
++        String defaultGrade = access.defaultGrade(sheetId);
+         List<Line> lines = new ArrayList<>();
+         Set<String> names = new HashSet<>();
+         Set<String> contacts = new HashSet<>();
+@@ -52,7 +57,7 @@ public class PersonImportService {
+             if (raw.isBlank()) {
+                 continue;
+             }
+-            Line line = parse(raw);
++            Line line = parse(raw, defaultGrade);
+             if (!names.add(Person.keyOf(line.name()))) {
+                 throw new InvalidImportException("The name " + line.name().trim() + " is given twice");
+             }
+@@ -90,7 +95,7 @@ public class PersonImportService {
+         return new Result(added, updated);
+     }
+ 
+-    private Line parse(String raw) {
++    private Line parse(String raw, String defaultGrade) {
+         String[] f = raw.split(",", -1);
+         if (f.length < 2 || f.length > 4 || f[0].isBlank()) {
+             throw new InvalidImportException("Not name,grade,terms,contact: " + raw);
+@@ -109,6 +114,6 @@ public class PersonImportService {
+         if (contact.length() > MAX) {
+             throw new InvalidImportException("A contact is at most " + MAX + " characters");
+         }
+-        return new Line(f[0], f[1].trim(), PersonController.parseTerms(terms), contact);
++        return new Line(f[0], f[1].isBlank() ? defaultGrade : f[1].trim(), PersonController.parseTerms(terms), contact);
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java b/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
+index 30accc3c..11368a72 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
+@@ -9,6 +9,10 @@ import net.officefloor.hq.app.access.Role;
+ import net.officefloor.hq.app.access.ViewerGuard;
+ import net.officefloor.hq.app.claim.Claim;
+ import net.officefloor.hq.app.claim.ClaimRepository;
++import net.officefloor.hq.app.crew.Crew;
++import net.officefloor.hq.app.crew.CrewMember;
++import net.officefloor.hq.app.crew.CrewMemberRepository;
++import net.officefloor.hq.app.crew.CrewRepository;
+ import net.officefloor.hq.app.pool.PoolMember;
+ import net.officefloor.hq.app.pool.PoolMemberRepository;
+ import net.officefloor.hq.app.rollup.RollupService;
+@@ -22,7 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
+  * were added, each keeping any figure a statement bound it to); their name and aliases become the other's aliases;
+  * their patrons are added to the other's (never the other themselves, never twice), anyone naming them
+  * as patron names the other instead (never twice, never themselves), and their pool places move to the
+- * other (shares added where the other is already a member). Their statements count among the other's
++ * other (shares added where the other is already a member), as do their crew places (lead or member;
++ * dropped where the other is already in that crew). Their statements count among the other's
+  * (the other's last statement stays theirs, or, having none, becomes the merged person's last); their
+  * holds, watchers and contact go with them, and they leave the sheet.
+  */
+@@ -41,12 +46,17 @@ public class PersonMergeService {
+     private final RollupService rollup;
+     private final Audit audit;
+     private final net.officefloor.hq.app.plan.PlanRepository plans;
++    private final CrewRepository crews;
++    private final CrewMemberRepository crewMembers;
+ 
+     public PersonMergeService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches, PersonSnapshotRepository snapshots,
+             ClaimRepository claims, StatementRepository statements, PoolMemberRepository poolMembers,
+             AccessService access, ViewerGuard viewers, RollupService rollup, Audit audit,
+-            net.officefloor.hq.app.plan.PlanRepository plans) {
++            net.officefloor.hq.app.plan.PlanRepository plans, CrewRepository crews,
++            CrewMemberRepository crewMembers) {
+         this.plans = plans;
++        this.crews = crews;
++        this.crewMembers = crewMembers;
+         this.people = people;
+         this.patrons = patrons;
+         this.watches = watches;
+@@ -120,6 +130,35 @@ public class PersonMergeService {
+             poolMembers.flush();
+         }
+ 
++        // crew places move to the other: a lead place makes them the lead (dropping their own member
++        // place there), a member place is dropped where the other is already in the crew
++        List<CrewMember> crewPlaces = crewMembers.findBySheetIdOrderByIdAsc(sheetId);
++        for (Crew crew : crews.findBySheetIdOrderByIdAsc(sheetId)) {
++            if (from.getId().equals(crew.getLeadId())) {
++                crew.moveLeadTo(into.getId());
++                for (CrewMember m : crewPlaces) {
++                    if (m.getCrewId().equals(crew.getId()) && into.getId().equals(m.getPersonId())) {
++                        crewMembers.delete(m);
++                    }
++                }
++            }
++        }
++        crews.flush();
++        crewMembers.flush();
++        for (CrewMember m : crewMembers.findBySheetIdOrderByIdAsc(sheetId)) {
++            if (!from.getId().equals(m.getPersonId())) {
++                continue;
++            }
++            Crew crew = crews.findById(m.getCrewId()).orElse(null);
++            if ((crew != null && into.getId().equals(crew.getLeadId()))
++                    || crewMembers.existsByCrewIdAndPersonId(m.getCrewId(), into.getId())) {
++                crewMembers.delete(m);
++            } else {
++                m.moveTo(into.getId());
++            }
++            crewMembers.flush();
++        }
++
+         // plans move to the other, with the claims they made
+         for (net.officefloor.hq.app.plan.Plan plan : plans.findByPersonId(from.getId())) {
+             plan.moveTo(into.getId());
+diff --git a/src/main/java/net/officefloor/hq/app/quick/QuickAddService.java b/src/main/java/net/officefloor/hq/app/quick/QuickAddService.java
+index a712dd92..511b7abe 100644
+--- a/src/main/java/net/officefloor/hq/app/quick/QuickAddService.java
++++ b/src/main/java/net/officefloor/hq/app/quick/QuickAddService.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.quick;
+ 
++import net.officefloor.hq.app.access.AccessService;
+ import net.officefloor.hq.app.access.ViewerGuard;
+ import java.math.BigDecimal;
+ import net.officefloor.hq.app.claim.Claim;
+@@ -12,24 +13,25 @@ import org.springframework.transaction.annotation.Transactional;
+ 
+ /**
+  * The people list's quick-add: a DRAFT claim of an amount, dated the sheet's today with an empty
+- * note, for the person named — created first, with grade A, when the name is not on the sheet.
++ * note, for the person named — created first, with the sheet's default grade, when the name is not on
++ * the sheet.
+  * The whole quick-add is one change: when the claim is refused, the new person is not kept and
+  * nothing is recorded.
+  */
+ @Service
+ public class QuickAddService {
+ 
+-    /** The grade a person created by a quick-add takes. */
+-    static final String NEW_PERSON_GRADE = "A";
+-
+     private final PersonRepository people;
+     private final PersonService personService;
+     private final ClaimService claimService;
+ 
+     private final ViewerGuard viewers;
++    private final AccessService access;
+ 
+-    public QuickAddService(PersonRepository people, PersonService personService, ClaimService claimService, ViewerGuard viewers) {
++    public QuickAddService(PersonRepository people, PersonService personService, ClaimService claimService,
++            ViewerGuard viewers, AccessService access) {
+         this.viewers = viewers;
++        this.access = access;
+         this.people = people;
+         this.personService = personService;
+         this.claimService = claimService;
+@@ -39,7 +41,7 @@ public class QuickAddService {
+     public Claim add(String sheetId, String user, String name, BigDecimal amount) {
+         viewers.requireEditor(sheetId, user);
+         Person person = people.findBySheetIdAndNameOrAlias(sheetId, name)
+-                .orElseGet(() -> personService.add(sheetId, user, name, NEW_PERSON_GRADE, null));
++                .orElseGet(() -> personService.add(sheetId, user, name, access.defaultGrade(sheetId), null));
+         return claimService.add(sheetId, user, person.getId(), amount, null, "");
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index c5670292..5f6544e6 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -71,6 +71,11 @@ public class Sheet {
+     @Column(name = "proof_kinds", length = 100)
+     private String proofKinds;
+ 
++    /** The default grade: the grade a person added by the quick-add bar, or by an import line with a
++     *  blank grade, takes; null (blank) means A. Not dated. */
++    @Column(name = "default_grade", length = 1)
++    private String defaultGrade;
++
+     /** The fiscal year start month (1 to 12): a fiscal year runs twelve months from the first day of
+      *  this month; 1 unless set. Not dated. */
+     @Column(name = "fiscal_start_month", nullable = false)
+@@ -174,6 +179,14 @@ public class Sheet {
+         this.proofKinds = proofKinds;
+     }
+ 
++    public String getDefaultGrade() {
++        return defaultGrade;
++    }
++
++    public void setDefaultGrade(String defaultGrade) {
++        this.defaultGrade = defaultGrade;
++    }
++
+     public int getFiscalStartMonth() {
+         return fiscalStartMonth;
+     }
+@@ -284,6 +297,7 @@ public class Sheet {
+         s.escalateAfter = escalateAfter;
+         s.reviewSla = reviewSla;
+         s.proofKinds = proofKinds;
++        s.defaultGrade = defaultGrade;
+         s.fiscalStartMonth = fiscalStartMonth;
+         s.pot = pot;
+         s.alertThreshold = alertThreshold;
+diff --git a/src/main/resources/db/migration/V105__default_grade.sql b/src/main/resources/db/migration/V105__default_grade.sql
+new file mode 100644
+index 00000000..1815b25f
+--- /dev/null
++++ b/src/main/resources/db/migration/V105__default_grade.sql
+@@ -0,0 +1,7 @@
++-- The sheet's default grade: the grade a person added by the quick-add bar, or by an import line with
++-- a blank grade, takes. Null (blank): A. Not dated.
++ALTER TABLE sheet ADD COLUMN default_grade VARCHAR(1);
++-- Altering a table re-creates its history trigger against the table being rebuilt (see V71/V85).
++DROP TRIGGER sheet_history;
++CREATE TRIGGER sheet_history AFTER INSERT, UPDATE, DELETE ON sheet FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
