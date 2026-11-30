@@ -7,6 +7,10 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.ViewerGuard;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimStatus;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -19,8 +23,13 @@ public class HolidayService {
     private final SheetService sheets;
     private final ViewerGuard viewers;
     private final Audit audit;
+    private final ClaimRepository claims;
+    private final RollupService rollup;
 
-    public HolidayService(HolidayRepository holidays, SheetService sheets, ViewerGuard viewers, Audit audit) {
+    public HolidayService(HolidayRepository holidays, SheetService sheets, ViewerGuard viewers, Audit audit,
+            ClaimRepository claims, RollupService rollup) {
+        this.claims = claims;
+        this.rollup = rollup;
         this.holidays = holidays;
         this.sheets = sheets;
         this.viewers = viewers;
@@ -34,7 +43,10 @@ public class HolidayService {
         return holidays.findBySheetIdOrderByDateAsc(sheetId);
     }
 
-    /** Add a holiday; a date already on the list is refused. */
+    /** Add a holiday; a date already on the list is refused. Every claim on the sheet that is not
+     *  SETTLED or VOID and is due by the holiday or later has its due-by worked out again from its date,
+     *  with the terms it was fixed with, over the holidays now on the sheet; HOLIDAY_ADDED is followed
+     *  by the rollup lines when any figure moved. */
     @Transactional
     public Holiday add(String sheetId, String user, LocalDate date) {
         viewers.requireEditor(sheetId, user);
@@ -42,14 +54,31 @@ public class HolidayService {
         if (holidays.existsBySheetIdAndDate(sheetId, date)) {
             throw new DuplicateHolidayException(sheetId, date);
         }
+        RollupService.Snapshot before = rollup.capture(sheetId);
         Holiday holiday;
         try {
             holiday = holidays.saveAndFlush(new Holiday(sheetId, date));
         } catch (DataIntegrityViolationException raced) {
             throw new DuplicateHolidayException(sheetId, date);
         }
+        refixDueBys(sheetId, date);
         audit.change("HOLIDAY_ADDED", sheetId, user, "date=" + date);
+        rollup.record(sheetId, user, before);
         return holiday;
+    }
+
+    /** Re-fix the due-by of every claim not SETTLED or VOID whose due-by is on or after `from`. */
+    private void refixDueBys(String sheetId, LocalDate from) {
+        Set<LocalDate> off = holidays.findBySheetIdOrderByDateAsc(sheetId).stream()
+                .map(Holiday::getDate).collect(Collectors.toSet());
+        for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+            if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID
+                    || claim.getTerms() == null || claim.getDueBy() == null || claim.getDueBy().isBefore(from)) {
+                continue;
+            }
+            claim.refixDueBy(businessDaysAfter(claim.getDate(), claim.getTerms(), off));
+        }
+        claims.flush();
     }
 
     /** The `days`-th business day after the date: counting forward from the day after it, skipping

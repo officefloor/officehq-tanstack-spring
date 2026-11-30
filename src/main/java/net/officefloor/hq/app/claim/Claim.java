@@ -78,6 +78,11 @@ public class Claim {
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
 
+    /** The terms (business days) the due-by was fixed with; kept so the due-by can be worked out again
+     *  from the claim's date when the sheet's holidays change. */
+    @Column(name = "terms")
+    private Integer terms;
+
     /** The date the claim is deferred until; null when never deferred. While the sheet's today is
      *  before it an OPEN claim counts in no total, is not overdue, cannot be settled and is left
      *  unbound by a statement; from that day on it is an OPEN claim like any other. */
@@ -175,6 +180,20 @@ public class Claim {
 
     public LocalDate getDueBy() {
         return dueBy;
+    }
+
+    /** The terms (business days) the due-by was fixed with; null when not known. */
+    public Integer getTerms() {
+        return terms;
+    }
+
+    public void setTerms(Integer terms) {
+        this.terms = terms;
+    }
+
+    /** Re-fix the due-by (with the terms it was fixed with) over the sheet's holidays as they are now. */
+    public void refixDueBy(LocalDate dueBy) {
+        this.dueBy = dueBy;
     }
 
     /** The date that places the claim in a period: its due-by as fixed at creation (its date for a
