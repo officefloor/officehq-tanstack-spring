@@ -91,6 +91,10 @@ public class ClaimService {
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
         periods.requireOpen(sheetId, claim.getDate());
         RollupService.Snapshot before = rollup.capture(sheetId);
+        Person owner = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        // its due while still OPEN: the bound figure (or else the live one) with its late charge
+        BigDecimal dueNow = rollup.due(sheetId, owner.getGrade(), claim);
         claim.changeStatus(next);
         String by = user.trim();
         if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
@@ -105,9 +109,8 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         if (next == ClaimStatus.SETTLED) {
-            // a claim bound by a statement keeps its bound figure; else its live figure now
-            BigDecimal due = claim.isStated() ? claim.getStatedDue()
-                    : liveDue(sheetId, person.getGrade(), claim);
+            // settling freezes the due it had, late charge and all
+            BigDecimal due = dueNow;
             access.requireMaySettle(sheetId, by, id, due);
             claim.setSettledDue(due);
         }

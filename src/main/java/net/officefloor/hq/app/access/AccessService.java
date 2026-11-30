@@ -78,10 +78,10 @@ public class AccessService {
     }
 
     /** Save the settings given: the clerk limit when `setLimit` (null: no limit), then the floor when
-     *  not null, then the terms when not null. Each is recorded as saved. */
+     *  not null, then the terms when not null, then the late percent when not null. Each is recorded as saved. */
     @Transactional
     public void saveSettings(String sheetId, String by, boolean setLimit, BigDecimal limit, BigDecimal floor,
-            Integer terms) {
+            Integer terms, BigDecimal latePct) {
         sheet(sheetId);
         if (setLimit) {
             setClerkLimit(sheetId, by, limit);
@@ -92,6 +92,28 @@ public class AccessService {
         if (terms != null) {
             setTerms(sheetId, by, terms);
         }
+        if (latePct != null) {
+            setLatePct(sheetId, by, latePct);
+        }
+    }
+
+    /** The sheet's late percent: what an overdue claim's due gains per full 30 days overdue. */
+    @Transactional(readOnly = true)
+    public BigDecimal latePct(String sheetId) {
+        return sheet(sheetId).getLatePct();
+    }
+
+    /** Change the sheet's late percent; every live late charge (and so every live total) follows it. */
+    @Transactional
+    public BigDecimal setLatePct(String sheetId, String by, BigDecimal latePct) {
+        Sheet sheet = sheet(sheetId);
+        RollupService.Snapshot before = rollup.capture(sheetId);
+        sheet.setLatePct(latePct);
+        sheets.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=late-pct",
+                "value=" + latePct.setScale(2).toPlainString());
+        rollup.record(sheetId, by, before);
+        return latePct;
     }
 
     /** The sheet's terms: the days after its date a claim is due by. */
@@ -104,9 +126,11 @@ public class AccessService {
     @Transactional
     public int setTerms(String sheetId, String by, int terms) {
         Sheet sheet = sheet(sheetId);
+        RollupService.Snapshot before = rollup.capture(sheetId);
         sheet.setTerms(terms);
         sheets.flush();
         audit.change("SETTING_CHANGED", sheetId, by, "key=terms", "value=" + terms);
+        rollup.record(sheetId, by, before);
         return terms;
     }
 

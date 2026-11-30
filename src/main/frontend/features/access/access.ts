@@ -11,9 +11,15 @@ export type RoleAssignment = { user: string; role: string };
  *  two decimals: the least a claim's live due may be. */
 export type Settings = { clerkLimit: string | null; floor: string;
   /** The terms: a claim is due by its date plus this many days. */
-  terms: string };
+  terms: string;
+  /** The late percent (two decimals): an overdue claim's due gains this percent of its figure for
+   *  every full 30 days it is overdue. */
+  latePct: string };
 /** The settings to save: a setting left out is left as it is. */
-export type SettingsFields = { clerkLimit?: string; floor?: string; terms?: string };
+export type SettingsFields = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string };
+
+/** A late percent as entered: a number 0.00 or more with up to two decimals. */
+export const LATE_PCT = /^\d{1,5}(\.\d{1,2})?$/;
 
 /** Terms as entered: a whole number of days, 0 or more. */
 export const TERMS = /^\d{1,5}$/;

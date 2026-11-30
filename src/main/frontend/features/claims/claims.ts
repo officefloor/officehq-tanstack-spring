@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, postJson, putJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
-import { due, NA, type Rate, rateOf } from '../rates/rates';
+import { dueOf, flooredDueOf, fromHundredths, hundredths, NA, type Rate, rateOf } from '../rates/rates';
 
 /** A claim's status: DRAFT -> OPEN -> SETTLED, and DRAFT or OPEN -> VOID. */
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
@@ -85,13 +85,44 @@ export function claimed(claims: Claim[]): string {
   return `${Math.floor(total / 100)}.${String(total % 100).padStart(2, '0')}`;
 }
 
-/** The figure a claim shows: fixed once settled, bound when stated by its person's last statement
- *  (n/a when it was n/a then), else live at the grade's rate in force on its date, but at least the
- *  sheet's floor. */
-export function figure(c: Claim, rates: Rate[] | undefined, grade: string | undefined, floor: string | undefined): string {
-  if (c.settledDue !== null) return c.settledDue;
-  if (c.stated) return c.statedDue ?? NA;
-  return due(c.amount, rateOf(rates, grade, c.date), floor);
+/** What a late charge needs: the sheet's terms, its today and its late percent (each undefined or
+ *  '' while not known: no charge). */
+export type Late = { terms: string | undefined; today: string; pct: string | undefined };
+
+/** The late charge (in hundredths) on a claim's figure (in hundredths): the late percent of it for
+ *  every full 30 days the claim is overdue on the sheet's today, rounded like a due. Never bound by a
+ *  statement: it follows the sheet's today. 0 when the claim is not overdue. */
+export function lateCharge(c: Claim, figure: bigint, late: Late): bigint {
+  if (late.pct === undefined || !overdue(c, late.terms, late.today)) return 0n;
+  const days = Math.round((Date.parse(late.today) - Date.parse(dueBy(c, late.terms))) / 86_400_000);
+  const periods = BigInt(Math.floor(days / 30));
+  return periods === 0n ? 0n : dueOf(figure * periods, late.pct);
+}
+
+/** A claim's due in hundredths: fixed once settled (its late charge frozen in), else the figure
+ *  under it — bound when stated by its person's last statement, else live at the grade's rate in
+ *  force on its date, but at least the sheet's floor — plus its late charge. Undefined (n/a) when
+ *  that figure is n/a. */
+export function claimDue(c: Claim, rates: Rate[] | undefined, grade: string | undefined, floor: string | undefined,
+  late: Late): bigint | undefined {
+  if (c.settledDue !== null) return hundredths(c.settledDue);
+  let base: bigint;
+  if (c.stated) {
+    if (c.statedDue === null) return undefined;
+    base = hundredths(c.statedDue);
+  } else {
+    const rate = rateOf(rates, grade, c.date);
+    if (rate === undefined) return undefined;
+    base = flooredDueOf(hundredths(c.amount), rate, floor);
+  }
+  return base + lateCharge(c, base, late);
+}
+
+/** The due a claim shows (see `claimDue`), with two decimals; n/a when its figure is. */
+export function figure(c: Claim, rates: Rate[] | undefined, grade: string | undefined, floor: string | undefined,
+  late: Late): string {
+  const d = claimDue(c, rates, grade, floor, late);
+  return d === undefined ? NA : fromHundredths(d);
 }
 
 /** A claim's due-by (YYYY-MM-DD): its date plus the sheet's terms in days; '' while the terms are not known. */

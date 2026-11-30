@@ -3,6 +3,7 @@ package net.officefloor.hq.app.rollup;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -103,9 +104,10 @@ public class RollupService {
     /**
      * A person's due-total as the sheet shows it: the sum of their counting claims' figures — a
      * fixed (settled or stated) figure always, a live one only when the grade has a rate on the
-     * sheet's today. Null (n/a) when the grade has no rate today and no fixed figure counts.
+     * sheet's today — each with its late charge on top. Null (n/a) when the grade has no rate today and no fixed figure counts.
      */
     public BigDecimal dueTotal(String sheetId, String grade, LocalDate today, List<Claim> mine) {
+        Sheet sheet = sheet(sheetId);
         boolean rated = rates.findInForce(sheetId, grade, today).isPresent();
         boolean any = rated;
         BigDecimal sum = BigDecimal.ZERO.setScale(2);
@@ -114,14 +116,16 @@ public class RollupService {
                 continue;
             }
             BigDecimal fixed = claim.getSettledDue() != null ? claim.getSettledDue()
-                    : claim.isStated() ? claim.getStatedDue() : null;
+                    : claim.isStated() && claim.getStatedDue() != null
+                            ? claim.getStatedDue().add(lateCharge(sheet, claim, claim.getStatedDue()))
+                            : null;
             if (fixed != null) {
                 sum = sum.add(fixed);
                 any = true;
             } else if (rated && !claim.isStated()) {
                 BigDecimal live = liveDue(sheetId, grade, claim);
                 if (live != null) {
-                    sum = sum.add(live);
+                    sum = sum.add(live).add(lateCharge(sheet, claim, live));
                 }
             }
         }
@@ -145,6 +149,42 @@ public class RollupService {
                 .map(rate -> claim.getAmount().multiply(rate.getPct()).movePointLeft(2)
                         .setScale(2, RoundingMode.HALF_EVEN).max(floor).setScale(2))
                 .orElse(null);
+    }
+
+    /**
+     * The claim's due as the sheet shows it: fixed once settled (the late charge frozen in), else the
+     * figure under it (bound by a statement, or live) plus its late charge; null (n/a) when that figure is.
+     */
+    public BigDecimal due(String sheetId, String grade, Claim claim) {
+        if (claim.getSettledDue() != null) {
+            return claim.getSettledDue();
+        }
+        BigDecimal figure = claim.isStated() ? claim.getStatedDue() : liveDue(sheetId, grade, claim);
+        return figure == null ? null : figure.add(lateCharge(sheet(sheetId), claim, figure)).setScale(2);
+    }
+
+    /**
+     * The late charge on a claim's figure (bound or live): the sheet's late percent of it for every
+     * full 30 days the claim is overdue on the sheet's today, rounded half to even to two decimals.
+     * Never bound by a statement; 0.00 when the claim is not overdue (only an OPEN claim past its
+     * due-by is) or its figure is n/a.
+     */
+    public static BigDecimal lateCharge(Sheet sheet, Claim claim, BigDecimal figure) {
+        BigDecimal zero = BigDecimal.ZERO.setScale(2);
+        if (figure == null || claim.getStatus() != ClaimStatus.OPEN || sheet.getLatePct().signum() == 0) {
+            return zero;
+        }
+        LocalDate dueBy = claim.getDate().plusDays(sheet.getTerms());
+        if (!dueBy.isBefore(sheet.getToday())) {
+            return zero;
+        }
+        long periods = ChronoUnit.DAYS.between(dueBy, sheet.getToday()) / 30;
+        return figure.multiply(sheet.getLatePct()).multiply(BigDecimal.valueOf(periods)).movePointLeft(2)
+                .setScale(2, RoundingMode.HALF_EVEN);
+    }
+
+    private Sheet sheet(String sheetId) {
+        return sheets.findById(sheetId).orElseThrow(() -> new SheetNotFoundException(sheetId));
     }
 
     private static boolean same(BigDecimal a, BigDecimal b) {

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { FLOOR, LIMIT, ROLES, TERMS, type SettingsFields, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+import { FLOOR, LATE_PCT, LIMIT, ROLES, TERMS, type SettingsFields, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
 
 /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
 function Roles({ sheet }: { sheet: string }) {
@@ -71,7 +71,7 @@ function Roles({ sheet }: { sheet: string }) {
   );
 }
 
-/** The sheet's settings: the clerk limit, the floor and the terms in force, and the form to change them. Each
+/** The sheet's settings: the clerk limit, the floor, the terms and the late percent in force, and the form to change them. Each
  *  field shows the value in force until typed into; only the settings typed into (null: not) since
  *  the last save are saved, so saving one leaves the other as it is. */
 function Settings({ sheet }: { sheet: string }) {
@@ -80,12 +80,18 @@ function Settings({ sheet }: { sheet: string }) {
   const [limit, setLimit] = useState<string | null>(null);
   const [floor, setFloor] = useState<string | null>(null);
   const [terms, setTerms] = useState<string | null>(null);
+  const [latePct, setLatePct] = useState<string | null>(null);
   const [invalid, setInvalid] = useState<string | null>(null);
   const typed = (set: (v: string) => void) => (e: { currentTarget: HTMLInputElement }) => {
     set(e.currentTarget.value);
     setInvalid(null);
     save.reset();
   };
+  const entered = (set: (f: (v: string | null) => string | null) => void) =>
+    (e: { currentTarget: HTMLInputElement }) => {
+      const value = e.currentTarget.value;
+      set((v) => v ?? value);
+    };
   return (
     <section data-testid="settings">
       <h2>Settings</h2>
@@ -120,11 +126,20 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.terms = value;
           }
+          if (latePct !== null) {
+            const value = latePct.trim();
+            if (!LATE_PCT.test(value)) {
+              setInvalid('A late percent is a number of 0.00 or more, with up to two decimals.');
+              return;
+            }
+            fields.latePct = value;
+          }
           save.mutate(fields, {
             onSuccess: () => {
               setLimit(null);
               setFloor(null);
               setTerms(null);
+              setLatePct(null);
             },
           });
         }}
@@ -139,6 +154,8 @@ function Settings({ sheet }: { sheet: string }) {
             // onInput as well: typing the value already shown still counts as setting it
             onInput={typed(setLimit)}
             onChange={typed(setLimit)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setLimit)}
           />
         </label>{' '}
         In force <span data-testid="setting-clerk-limit-current">{settings.data?.clerkLimit ?? ''}</span>{' '}
@@ -151,6 +168,8 @@ function Settings({ sheet }: { sheet: string }) {
             value={floor ?? settings.data?.floor ?? ''}
             onInput={typed(setFloor)}
             onChange={typed(setFloor)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setFloor)}
           />
         </label>{' '}
         In force <span data-testid="setting-floor-current">{settings.data?.floor ?? ''}</span>{' '}
@@ -163,9 +182,25 @@ function Settings({ sheet }: { sheet: string }) {
             value={terms ?? settings.data?.terms ?? ''}
             onInput={typed(setTerms)}
             onChange={typed(setTerms)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setTerms)}
           />
         </label>{' '}
         In force <span data-testid="setting-terms-current">{settings.data?.terms ?? ''}</span>{' '}
+        <label>
+          Late percent{' '}
+          <input
+            data-testid="setting-late-pct"
+            placeholder="0.00"
+            size={8}
+            value={latePct ?? settings.data?.latePct ?? ''}
+            onInput={typed(setLatePct)}
+            onChange={typed(setLatePct)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setLatePct)}
+          />
+        </label>{' '}
+        In force <span data-testid="setting-late-pct-current">{settings.data?.latePct ?? ''}</span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>

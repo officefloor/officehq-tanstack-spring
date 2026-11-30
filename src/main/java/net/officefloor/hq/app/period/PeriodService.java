@@ -59,7 +59,7 @@ public class PeriodService {
         }
     }
 
-    /** A period's due-total: the figures of the counting claims dated in it, added up; a claim
+    /** A period's due-total: the dues (each figure with its late charge) of the counting claims dated in it, added up; a claim
      *  whose figure is n/a adds nothing. */
     private BigDecimal dueTotal(String sheetId, Period period) {
         Map<Long, Person> byId = people.findBySheetIdOrderByIdAsc(sheetId).stream()
@@ -74,8 +74,7 @@ public class PeriodService {
                 continue;
             }
             BigDecimal figure = claim.getSettledDue() != null ? claim.getSettledDue()
-                    : claim.isStated() ? claim.getStatedDue()
-                    : person == null ? null : rollup.liveDue(sheetId, person.getGrade(), claim);
+                    : person == null ? null : rollup.due(sheetId, person.getGrade(), claim);
             if (figure != null) {
                 sum = sum.add(figure);
             }

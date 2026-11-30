@@ -34,7 +34,12 @@ public class AccessController {
     public record SettingsRequest(@NotBlank @Size(max = 200) String user,
             @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String clerkLimit,
             @Pattern(regexp = "\\s*\\d{1,15}(\\.\\d{1,2})?\\s*") String floor,
-            @Pattern(regexp = "\\s*\\d{1,5}\\s*") String terms) {
+            @Pattern(regexp = "\\s*\\d{1,5}\\s*") String terms,
+            @Pattern(regexp = "\\s*\\d{1,5}(\\.\\d{1,2})?\\s*") String latePct) {
+
+        BigDecimal latePctValue() {
+            return latePct == null ? null : new BigDecimal(latePct.trim()).setScale(2);
+        }
 
         BigDecimal clerkLimitValue() {
             return clerkLimit == null || clerkLimit.isBlank() ? null : new BigDecimal(clerkLimit.trim()).setScale(2);
@@ -50,11 +55,11 @@ public class AccessController {
     }
 
     /** The sheet's settings: the clerk limit with two decimals (null for no limit) and the floor with
-     *  two decimals, and the terms in days. */
-    public record SettingsView(String clerkLimit, String floor, String terms) {
-        static SettingsView of(BigDecimal clerkLimit, BigDecimal floor, int terms) {
+     *  two decimals, the terms in days and the late percent with two decimals. */
+    public record SettingsView(String clerkLimit, String floor, String terms, String latePct) {
+        static SettingsView of(BigDecimal clerkLimit, BigDecimal floor, int terms, BigDecimal latePct) {
             return new SettingsView(clerkLimit == null ? null : clerkLimit.setScale(2).toPlainString(),
-                    floor.setScale(2).toPlainString(), Integer.toString(terms));
+                    floor.setScale(2).toPlainString(), Integer.toString(terms), latePct.setScale(2).toPlainString());
         }
     }
 
@@ -77,14 +82,15 @@ public class AccessController {
     @GetMapping("/settings")
     public SettingsView settings(@PathVariable String sheetId) {
         String id = sheetId.trim();
-        return SettingsView.of(service.clerkLimit(id), service.floor(id), service.terms(id));
+        return SettingsView.of(service.clerkLimit(id), service.floor(id), service.terms(id),
+                service.latePct(id));
     }
 
     @PutMapping("/settings")
     public SettingsView saveSettings(@PathVariable String sheetId, @Valid @RequestBody SettingsRequest request) {
         String id = sheetId.trim();
         service.saveSettings(id, request.user(), request.clerkLimit() != null, request.clerkLimitValue(),
-                request.floorValue(), request.termsValue());
+                request.floorValue(), request.termsValue(), request.latePctValue());
         return settings(id);
     }
 }

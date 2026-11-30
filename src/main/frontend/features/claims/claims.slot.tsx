@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { PersonRow } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { type Person, usePeople } from '../people/people';
-import { flooredDueOf, fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../rates/rates';
+import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../rates/rates';
 import { useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, dueBy, figure, live, overdue, useClaimAction, useClaims } from './claims';
+import { type Claim, type ClaimAction, claimDue, claimed, counts, dueBy, figure, type Late, live, overdue, useClaimAction, useClaims } from './claims';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
 
@@ -19,6 +19,7 @@ function ClaimRow({
   floor,
   terms,
   today,
+  latePct,
   editing,
   onEdit,
   onCancel,
@@ -30,6 +31,7 @@ function ClaimRow({
   floor: string | undefined;
   terms: string | undefined;
   today: string;
+  latePct: string | undefined;
   editing: boolean;
   onEdit: () => void;
   onCancel: () => void;
@@ -50,7 +52,7 @@ function ClaimRow({
       <td data-testid="claim-date">{c.date}</td>
       <td data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</td>
       <td>
-        Due <span data-testid="claim-due">{figure(c, rates, grade, floor)}</span>
+        Due <span data-testid="claim-due">{figure(c, rates, grade, floor, { terms, today, pct: latePct })}</span>
       </td>
       <td>
         Stated <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>
@@ -117,22 +119,23 @@ function ClaimRow({
   );
 }
 
-/** A person's due-total, in hundredths: the sum of the figures of their counting claims — a settled
- *  claim's frozen figure, a stated claim's bound figure, else its live figure at the grade's rate in force on the claim's date
- *  (at least the sheet's floor), as its row shows it (rounded per claim); a live claim with no rate on its date adds nothing. Undefined (n/a) when the grade has no rate on the sheet's
- *  today (`pct`) and no settled or stated claim keeps a figure. */
+/** A person's due-total, in hundredths: the sum of the dues of their counting claims as their rows
+ *  show them (rounded per claim) — a settled claim's frozen due, else the claim's figure (a stated
+ *  claim's bound one, else its live one at the grade's rate in force on its date, at least the
+ *  sheet's floor) plus its late charge; a live claim with no rate on its date adds nothing.
+ *  Undefined (n/a) when the grade has no rate on the sheet's today (`pct`) and no settled or stated
+ *  claim keeps a figure. */
 function personDue(mine: Claim[], pct: string | undefined, rates: Rate[] | undefined, grade: string | undefined,
-  floor: string | undefined): bigint | undefined {
+  floor: string | undefined, late: Late): bigint | undefined {
   let sum = 0n;
   let any = pct !== undefined;
   for (const c of mine.filter(counts)) {
-    const fixed = c.settledDue ?? (c.stated ? c.statedDue : null);
-    if (fixed !== null) {
-      sum += hundredths(fixed);
+    const fixed = c.settledDue !== null || (c.stated && c.statedDue !== null);
+    if (fixed) {
+      sum += claimDue(c, rates, grade, floor, late) ?? 0n;
       any = true;
     } else if (pct !== undefined && !c.stated) {
-      const rate = rateOf(rates, grade, c.date);
-      if (rate !== undefined) sum += flooredDueOf(hundredths(c.amount), rate, floor);
+      sum += claimDue(c, rates, grade, floor, late) ?? 0n;
     }
   }
   return any ? sum : undefined;
@@ -147,6 +150,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const settings = useSettings(sheet).data;
   const floor = settings?.floor;
   const terms = settings?.terms;
+  const latePct = settings?.latePct;
   const mine = claims.data?.filter((c) => c.personId === personId) ?? [];
   // what counts toward the person's figures: a held person's OPEN claims do not
   const counted = live(mine, people.data);
@@ -156,14 +160,15 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   // whether the person's due-total shows at all depends on a rate for their grade on the sheet's today
   const pct = rateOf(rates.data, grade, today);
   const editing = mine.find((c) => c.id === editingId);
-  const late = overdueFigures(counted, terms, today, pct, rates.data, grade, floor);
+  const lateOn: Late = { terms, today, pct: latePct };
+  const late = overdueFigures(counted, lateOn, pct, rates.data, grade, floor);
   return (
     <>
       <td>
         Claimed <span data-testid="person-claimed">{total}</span>
       </td>
       <td>
-        Due <span data-testid="person-due-total">{dueText(personDue(counted, pct, rates.data, grade, floor))}</span>
+        Due <span data-testid="person-due-total">{dueText(personDue(counted, pct, rates.data, grade, floor, lateOn))}</span>
       </td>
       <td>
         Overdue <span data-testid="person-overdue-count">{late.count}</span>{' '}
@@ -190,6 +195,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                 floor={floor}
                 terms={terms}
                 today={today}
+                latePct={latePct}
                 editing={editing?.id === c.id}
                 onEdit={() => setEditing(c.id)}
                 onCancel={() => setEditing(undefined)}
@@ -204,10 +210,10 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
 
 /** A person's overdue figures: how many of their counting claims are overdue, and those claims' due
  *  added up (in hundredths) as their due-total adds it; `mine` are the claims that may count live. */
-function overdueFigures(mine: Claim[], terms: string | undefined, today: string, pct: string | undefined,
+function overdueFigures(mine: Claim[], lateOn: Late, pct: string | undefined,
   rates: Rate[] | undefined, grade: string | undefined, floor: string | undefined): { count: number; total: bigint } {
-  const late = mine.filter(counts).filter((c) => overdue(c, terms, today));
-  return { count: late.length, total: personDue(late, pct, rates, grade, floor) ?? 0n };
+  const late = mine.filter(counts).filter((c) => overdue(c, lateOn.terms, lateOn.today));
+  return { count: late.length, total: personDue(late, pct, rates, grade, floor, lateOn) ?? 0n };
 }
 
 /** A due-total in hundredths as shown: n/a when undefined. */
@@ -216,22 +222,24 @@ function dueText(n: bigint | undefined): string {
 }
 
 /** The sheet's due-total: each person's due-total added up, skipping anyone whose due-total is n/a. */
-function dueTotal(claims: Claim[], people: Person[], rates: Rate[] | undefined, today: string, floor: string): string {
+function dueTotal(claims: Claim[], people: Person[], rates: Rate[] | undefined, today: string, floor: string,
+  lateOn: Late): string {
   let sum = 0n;
   for (const p of people) {
-    sum += personDue(live(claims, people).filter((c) => c.personId === p.id), rateOf(rates, p.grade, today), rates, p.grade, floor) ?? 0n;
+    sum += personDue(live(claims, people).filter((c) => c.personId === p.id), rateOf(rates, p.grade, today), rates, p.grade,
+      floor, lateOn) ?? 0n;
   }
   return fromHundredths(sum);
 }
 
 /** The sheet's overdue figures: each person's overdue count and overdue-total added up. */
 function overdueTotals(claims: Claim[], people: Person[], rates: Rate[] | undefined, today: string, floor: string,
-  terms: string): { count: number; total: bigint } {
+  lateOn: Late): { count: number; total: bigint } {
   let count = 0;
   let total = 0n;
   const counted = live(claims, people);
   for (const p of people) {
-    const late = overdueFigures(counted.filter((c) => c.personId === p.id), terms, today, rateOf(rates, p.grade, today),
+    const late = overdueFigures(counted.filter((c) => c.personId === p.id), lateOn, rateOf(rates, p.grade, today),
       rates, p.grade, floor);
     count += late.count;
     total += late.total;
@@ -247,13 +255,15 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
   const today = useSheetToday();
   const settings = useSettings(sheet);
   const loaded = claims.data && people.data && rates.data && today && settings.data;
-  const late = loaded ? overdueTotals(claims.data!, people.data!, rates.data, today, settings.data!.floor, settings.data!.terms) : undefined;
+  const lateOn: Late | undefined = settings.data
+    ? { terms: settings.data.terms, today, pct: settings.data.latePct } : undefined;
+  const late = loaded ? overdueTotals(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : undefined;
   return (
     <section data-testid="rollup">
       Claimed total <strong data-testid="rollup-claimed-total">{claimed(live(claims.data ?? [], people.data))}</strong>{' '}
       Due total{' '}
       <strong data-testid="rollup-due-total">
-        {loaded ? dueTotal(claims.data!, people.data!, rates.data, today, settings.data!.floor) : ''}
+        {loaded ? dueTotal(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : ''}
       </strong>{' '}
       Overdue <strong data-testid="rollup-overdue-count">{late ? late.count : ''}</strong>{' '}
       Overdue total <strong data-testid="rollup-overdue-total">{late ? fromHundredths(late.total) : ''}</strong>
