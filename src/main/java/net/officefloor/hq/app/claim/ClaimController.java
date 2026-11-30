@@ -78,7 +78,7 @@ public class ClaimController {
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             String roundsBy, String dueBy, List<String> log, String floor, String latePct, boolean deferred,
             String deferredUntil, int proofs, List<LateStep> lateSteps, String splitFrom, String lockedBy,
-            boolean lateEntry) {
+            boolean lateEntry, String reminded) {
 
         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
         public record LateStep(String from, String pct) {
@@ -115,7 +115,8 @@ public class ClaimController {
                                             st.value() == null ? "0.00"
                                                     : new java.math.BigDecimal(st.value()).setScale(2).toPlainString()))
                                     .toList(),
-                    claim.getSplitFrom(), claim.getLockedBy(), claim.isLateEntry());
+                    claim.getSplitFrom(), claim.getLockedBy(), claim.isLateEntry(),
+                    claim.getReminded() == null ? null : claim.getReminded().toString());
         }
     }
 
@@ -230,6 +231,13 @@ public class ClaimController {
     public ClaimView reject(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody RejectRequest request) {
         return view(service.reject(sheetId.trim(), request.user(), id, request.reason()));
+    }
+
+    /** Remind an OPEN or PENDING claim, once per sheet-today. */
+    @PostMapping("/claims/{id}/remind")
+    public ClaimView remind(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody StatusRequest request) {
+        return view(service.remind(sheetId.trim(), request.user(), id));
     }
 
     /** A deferral of an OPEN claim, made by the signed-in user, until a date (YYYY-MM-DD) after the sheet's today. */

@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -68,6 +68,7 @@ function ClaimRow({
   // a deferral with no date (or not a date) is refused on the row
   const [badDeferDate, setBadDeferDate] = useState(false);
   const proof = useAddProof(sheet, c.id);
+  const remind = useRemindClaim(sheet, c.id);
   const split = useSplitClaim(sheet, c.id);
   const [splitAmount, setSplitAmount] = useState('');
   // a split with no amount (or not an amount) is refused on the row
@@ -82,6 +83,7 @@ function ClaimRow({
     split.reset();
     setBadSplitAmount(false);
     proof.reset();
+    remind.reset();
     editor.reset();
     setEditRefused(undefined);
     setNoTarget(false);
@@ -162,6 +164,9 @@ function ClaimRow({
       <td>
         Deferred <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
         until <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>
+      </td>
+      <td>
+        Reminded <span data-testid="claim-reminded">{c.reminded ?? ''}</span>
       </td>
       <td>
         Proofs <span data-testid="claim-proofs">{c.proofs ?? 0}</span>
@@ -262,6 +267,12 @@ function ClaimRow({
           Defer
         </button>
         {' '}
+        {/* offered on every row: only an OPEN or PENDING claim may be reminded, once per sheet-today */}
+        <button type="button" data-testid="claim-remind" disabled={remind.isPending}
+          onClick={() => { clearErrors(); remind.mutate(); }}>
+          Remind
+        </button>
+        {' '}
         {/* offered on every row: a SETTLED or VOID claim, or one in a closed period, takes no proof */}
         <button type="button" data-testid="claim-proof" disabled={proof.isPending}
           onClick={() => { clearErrors(); proof.mutate(); }}>
@@ -330,6 +341,15 @@ function ClaimRow({
               : proof.error instanceof HttpError && proof.error.status === 409
               ? `A ${c.status} claim takes no more proofs.`
               : 'Could not add a proof.'}
+          </p>
+        )}
+        {remind.isError && (
+          <p data-testid="claim-error">
+            {remind.error instanceof HttpError && remind.error.status === 409
+              ? c.status !== 'OPEN' && c.status !== 'PENDING'
+                ? `A ${c.status} claim cannot be reminded; only an OPEN or PENDING one can.`
+                : "The claim was already reminded on the sheet's today."
+              : 'Could not remind the claim.'}
           </p>
         )}
         {(badDeferDate || defer.isError) && (

@@ -328,6 +328,30 @@ public class ClaimService {
         return claim;
     }
 
+    /** Remind an OPEN or PENDING claim: REMIND is written and the claim shows the sheet's today as its
+     *  reminded date. Refused (writing nothing) for a claim in any other status or one already reminded
+     *  on the sheet's today. */
+    @Transactional
+    public Claim remind(String sheetId, String user, Long id) {
+        viewers.requireEditor(sheetId, user);
+        LocalDate today = sheets.today(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        if (claim.getStatus() != ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.PENDING) {
+            throw new InvalidReminderException("Only an OPEN or PENDING claim can be reminded; claim " + id
+                    + " is " + claim.getStatus());
+        }
+        if (today.equals(claim.getReminded())) {
+            throw new InvalidReminderException("Claim " + id + " was already reminded on " + today);
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        claim.remind(today);
+        claims.flush();
+        auditClaim("REMIND", user, person, claim);
+        return claim;
+    }
+
     /** Defer an OPEN claim until a date after the sheet's today. Refused (writing nothing) for a claim
      *  that is not OPEN, a date not after today, or a claim dated in a closed period. */
     @Transactional

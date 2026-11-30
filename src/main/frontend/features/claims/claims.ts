@@ -55,7 +55,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** Who holds the claim's editor open (null when no one): it is locked for everyone else. */
   lockedBy?: string | null;
   /** Whether the claim was added while its period was soft-closed. */
-  lateEntry?: boolean };
+  lateEntry?: boolean;
+  /** The last day (the sheet's today then, YYYY-MM-DD) a reminder was written for the claim; null when never. */
+  reminded?: string | null };
 export type ClaimFields = { amount: string; date: string; note: string; corrects?: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */
@@ -140,6 +142,16 @@ export function useClaimAction(sheet: string, id: number) {
   return useSubmitMutation({
     mutationFn: ({ action, reason }: { action: ClaimAction; reason?: string }) =>
       postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/${action}`, reason === undefined ? { user } : { user, reason }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+}
+
+/** Remind an OPEN or PENDING claim, once per sheet-today; the server refuses any other. */
+export function useRemindClaim(sheet: string, id: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: () => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/remind`, { user }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
   });
 }

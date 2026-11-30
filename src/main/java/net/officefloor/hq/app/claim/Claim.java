@@ -80,6 +80,10 @@ public class Claim {
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
 
+    /** The last day (the sheet's today then) a reminder was written for the claim; null when never reminded. */
+    @Column(name = "reminded")
+    private LocalDate reminded;
+
     /** How many proofs the claim has: raised by one at a time. */
     @Column(nullable = false)
     private int proofs;
@@ -252,6 +256,20 @@ public class Claim {
     /** Whether the claim is deferred on `today`: it is OPEN and its deferred-until date is after today. */
     public boolean isDeferredOn(LocalDate today) {
         return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
+    }
+
+    public LocalDate getReminded() {
+        return reminded;
+    }
+
+    /** Whether the claim may be reminded on `today`: it is OPEN or PENDING and not yet reminded that day. */
+    public boolean isRemindableOn(LocalDate today) {
+        return (status == ClaimStatus.OPEN || status == ClaimStatus.PENDING) && !today.equals(reminded);
+    }
+
+    /** Record a reminder written on `today`. */
+    public void remind(LocalDate today) {
+        this.reminded = today;
     }
 
     public int getProofs() {
