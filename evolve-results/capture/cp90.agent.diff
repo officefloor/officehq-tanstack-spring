@@ -1,0 +1,612 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 27273380..570883eb 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -10,6 +10,7 @@ import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, f
+ import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
+ import { periodOf, usePeriods } from '../periods/periods';
+ import { ClaimForm } from './ClaimForm';
++import { useVoidReasons } from '../voidReasons/voidReasons';
+ 
+ /** A claim's row: its fields, its due (fixed once settled, bound when stated, else live at the grade's rate in force on its date), its status and the buttons that change it. */
+ function ClaimRow({
+@@ -58,6 +59,9 @@ function ClaimRow({
+   };
+   const selected = useSelectedClaims(sheet).has(c.id);
+   const [reason, setReason] = useState('');
++  // the void reason chosen from the sheet's list: while the list is not empty, a void needs one
++  const voidReasons = useVoidReasons(sheet);
++  const [voidReason, setVoidReason] = useState('');
+   const reassign = useReassignClaim(sheet, c.id);
+   const people = usePeople(sheet);
+   const [moveTo, setMoveTo] = useState('');
+@@ -144,8 +148,8 @@ function ClaimRow({
+   };
+   const act = (a: ClaimAction) => {
+     clearErrors();
+-    action.mutate(a === 'reject' ? { action: a, reason } : { action: a },
+-      { onSuccess: () => { if (a === 'reject') setReason(''); } });
++    action.mutate(a === 'reject' ? { action: a, reason } : a === 'void' ? { action: a, reason: voidReason } : { action: a },
++      { onSuccess: () => { if (a === 'reject') setReason(''); if (a === 'void') setVoidReason(''); } });
+   };
+   return (
+     <tr data-testid={`claim-row-${c.id}`}>
+@@ -250,6 +254,17 @@ function ClaimRow({
+         <button type="button" data-testid="claim-settle" disabled={action.isPending} onClick={() => act('settle')}>
+           Settle
+         </button>{' '}
++        <select
++          data-testid="claim-void-reason"
++          aria-label="Reason for voiding"
++          value={voidReason}
++          onChange={(e) => { setVoidReason(e.target.value); clearErrors(); }}
++        >
++          <option value="">Void reason…</option>
++          {(voidReasons.data ?? []).map((r) => (
++            <option key={r} value={r}>{r}</option>
++          ))}
++        </select>{' '}
+         <button type="button" data-testid="claim-void" disabled={action.isPending} onClick={() => act('void')}>
+           Void
+         </button>
+@@ -460,7 +475,9 @@ function ClaimRow({
+                 ? 'The claim is due above the note threshold and needs a note before it can be opened.'
+                 : 'The claim is due above the proof threshold and needs a proof first.'
+               : action.error instanceof HttpError && action.error.status === 400
+-              ? 'A rejection needs a reason.'
++              ? action.variables?.action === 'void'
++                ? 'Voiding needs a reason chosen from the list of void reasons.'
++                : 'A rejection needs a reason.'
+               : action.error instanceof HttpError && action.error.status === 403
+               ? action.variables?.action === 'resettle'
+                 ? 'Only a steward can re-settle a claim.'
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index cc53c800..47827388 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -65,7 +65,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
+    *  sheet, compared without regard to case. */
+   ref?: string | null;
+   /** The claim's tags (trimmed, lower-cased, no repeats), sorted; empty or absent when none. */
+-  tags?: string[] };
++  tags?: string[];
++  /** The reason it was voided with, from the sheet's list; null or absent when none. */
++  voidReason?: string | null };
+ export type ClaimFields = { amount: string; date: string; note: string; corrects?: string; ref?: string; tags?: string };
+ 
+ /** An amount as entered: a number 0.00 or more, with up to two decimals. */
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index af82065e..6f6b72e8 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -5,19 +5,22 @@ import { useSettings } from '../access/access';
+ import { useSheetToday } from '../session/session';
+ import { fromHundredths, useRates } from '../rates/rates';
+ import { fixed, periodDue, usePeriods } from '../periods/periods';
++import { useVoidReasons } from '../voidReasons/voidReasons';
+ 
+ /** Every status a claim can be in, as the summary lists them. */
+ const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
+ 
+ /** The sheet's summary, worked out from the same figures the lists show: per grade, the people on it
+  *  today (retired people excluded), their due-totals added up (an n/a due-total adds nothing) and how many of them are active; per
+- *  period, its due-total; per tag ever used on the sheet, its due-total; per status, how many claims are in it. */
++ *  period, its due-total; per tag ever used on the sheet, its due-total; per status, how many claims are in it; per void reason on the list,
++ *  how many VOID claims were voided with it. */
+ function Summary({ sheet }: { sheet: string }) {
+   const claims = useClaims(sheet);
+   const people = usePeople(sheet);
+   const rates = useRates(sheet);
+   const periods = usePeriods(sheet);
+   const tags = useTags(sheet);
++  const voidReasons = useVoidReasons(sheet);
+   const settings = useSettings(sheet);
+   const today = useSheetToday();
+   const loaded = claims.data && people.data && rates.data && settings.data && today;
+@@ -94,6 +97,20 @@ function Summary({ sheet }: { sheet: string }) {
+           ))}
+         </tbody>
+       </table>
++      <table data-testid="summary-void-reasons">
++        <tbody>
++          {(voidReasons.data ?? []).map((r) => (
++            <tr key={r}>
++              <td>Voided: {r}</td>
++              <td>
++                <span data-testid={`summary-void-${r}-count`}>
++                  {claims.data ? claims.data.filter((c) => c.status === 'VOID' && c.voidReason === r).length : ''}
++                </span>
++              </td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
+     </section>
+   );
+ }
+diff --git a/src/main/frontend/features/voidReasons/voidReasons.slot.tsx b/src/main/frontend/features/voidReasons/voidReasons.slot.tsx
+new file mode 100644
+index 00000000..68d4c4c7
+--- /dev/null
++++ b/src/main/frontend/features/voidReasons/voidReasons.slot.tsx
+@@ -0,0 +1,64 @@
++import { useState } from 'react';
++import { SheetBody } from '../../slots/defs/sheetBody';
++import { useAddVoidReason, useVoidReasons } from './voidReasons';
++
++/** The sheet's void reasons (while there are any, voiding a claim needs one of them) and the entry to add one. */
++function VoidReasons({ sheet }: { sheet: string }) {
++  const reasons = useVoidReasons(sheet);
++  const add = useAddVoidReason(sheet);
++  const [text, setText] = useState('');
++  const [blank, setBlank] = useState(false);
++  const changed = () => {
++    setBlank(false);
++    add.reset();
++  };
++  return (
++    <section data-testid="void-reasons">
++      <h2>Void reasons</h2>
++      <form
++        data-testid="void-reason-form"
++        onSubmit={(e) => {
++          e.preventDefault();
++          changed();
++          const value = text.trim();
++          if (value === '') {
++            setBlank(true);
++            return;
++          }
++          add.mutate(value, { onSuccess: () => setText('') });
++        }}
++      >
++        <label>
++          Reason{' '}
++          <input
++            data-testid="void-reason-text"
++            size={20}
++            value={text}
++            onChange={(e) => {
++              setText(e.target.value);
++              changed();
++            }}
++          />
++        </label>{' '}
++        <button type="submit" data-testid="void-reason-add" disabled={add.isPending}>
++          Add reason
++        </button>
++        {(blank || add.isError) && (
++          <p data-testid="void-reason-error">
++            {blank ? 'A void reason cannot be blank.' : 'Could not add the reason: is it already on the list?'}
++          </p>
++        )}
++      </form>
++      {reasons.isError && <p data-testid="void-reasons-error">Could not load the void reasons.</p>}
++      <ul data-testid="void-reasons-list">
++        {(reasons.data ?? []).map((r) => (
++          <li key={r} data-testid={`void-reason-row-${r}`}>
++            {r}
++          </li>
++        ))}
++      </ul>
++    </section>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: 5.6, Component: VoidReasons });
+diff --git a/src/main/frontend/features/voidReasons/voidReasons.ts b/src/main/frontend/features/voidReasons/voidReasons.ts
+new file mode 100644
+index 00000000..bf7220a5
+--- /dev/null
++++ b/src/main/frontend/features/voidReasons/voidReasons.ts
+@@ -0,0 +1,24 @@
++import { useQuery, useQueryClient } from '@tanstack/react-query';
++import { useSubmitMutation } from '../../api/useSubmitMutation';
++import { getJson, postJson } from '../../api/http';
++import { useCurrentUser } from '../session/session';
++
++const voidReasonsPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}/void-reasons`;
++
++/** The sheet's void reasons, in the order they were added. While there are any, a void needs one. */
++export function useVoidReasons(sheet: string) {
++  return useQuery({
++    queryKey: ['void-reasons', sheet],
++    queryFn: () => getJson<string[]>(voidReasonsPath(sheet)),
++  });
++}
++
++/** Add a reason (trimmed) to the sheet's list; a blank one or one already on it is refused. */
++export function useAddVoidReason(sheet: string) {
++  const [user] = useCurrentUser();
++  const client = useQueryClient();
++  return useSubmitMutation({
++    mutationFn: (reason: string) => postJson<{ reason: string }>(voidReasonsPath(sheet), { user, reason }),
++    onSuccess: () => client.invalidateQueries({ queryKey: ['void-reasons', sheet] }),
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 46efe4b1..3ad7fcfb 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -112,6 +112,10 @@ public class Claim {
+     @Column(name = "tags", length = 1000)
+     private String tags;
+ 
++    /** The reason it was voided with, from the sheet's list; null when voided without one, or not void. */
++    @Column(name = "void_reason", length = 200)
++    private String voidReason;
++
+     protected Claim() {
+     }
+ 
+@@ -362,6 +366,15 @@ public class Claim {
+                 .filter(t -> !t.isEmpty()).distinct().sorted().toList();
+     }
+ 
++    /** The reason it was voided with; null when none. */
++    public String getVoidReason() {
++        return voidReason;
++    }
++
++    public void setVoidReason(String voidReason) {
++        this.voidReason = voidReason;
++    }
++
+     /** The claim's tags, sorted; empty when none. */
+     public java.util.List<String> getTags() {
+         return tagsOf(tags);
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 79577007..a46e82f4 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -81,7 +81,7 @@ public class ClaimController {
+             String roundsBy, String dueBy, List<String> log, String floor, String latePct, boolean deferred,
+             String deferredUntil, int proofs, List<LateStep> lateSteps, String splitFrom, String lockedBy,
+             boolean lateEntry, String reminded, Integer grace, String ref,
+-            List<String> tags) {
++            List<String> tags, String voidReason) {
+ 
+         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
+         public record LateStep(String from, String pct) {
+@@ -120,7 +120,7 @@ public class ClaimController {
+                                     .toList(),
+                     claim.getSplitFrom(), claim.getLockedBy(), claim.isLateEntry(),
+                     claim.getReminded() == null ? null : claim.getReminded().toString(), grace,
+-                    claim.getRef(), claim.getTags());
++                    claim.getRef(), claim.getTags(), claim.getVoidReason());
+         }
+     }
+ 
+@@ -310,11 +310,15 @@ public class ClaimController {
+         return view(service.reassign(sheetId.trim(), request.user(), id, request.personId()));
+     }
+ 
+-    /** Void a DRAFT, OPEN or PENDING claim. */
++    /** A void by the signed-in user, with the reason chosen from the sheet's list (blank or absent: none). */
++    public record VoidRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String reason) {
++    }
++
++    /** Void a DRAFT, OPEN or PENDING claim; while the sheet has void reasons, it needs one of them. */
+     @PostMapping("/claims/{id}/void")
+     public ClaimView voidClaim(@PathVariable String sheetId, @PathVariable Long id,
+-            @Valid @RequestBody StatusRequest request) {
+-        return view(service.changeStatus(sheetId.trim(), request.user(), id, ClaimStatus.VOID));
++            @Valid @RequestBody VoidRequest request) {
++        return view(service.changeStatus(sheetId.trim(), request.user(), id, ClaimStatus.VOID, request.reason()));
+     }
+ 
+     /** A split of an OPEN claim, made by the signed-in user: the amount to split off. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 0de3c6de..88ba6615 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -40,11 +40,14 @@ public class ClaimService {
+     private final ViewerGuard viewers;
+     private final HolidayService holidays;
+     private final SheetTagRepository tags;
++    private final VoidReasonRepository voidReasons;
+ 
+     public ClaimService(ClaimRepository claims, PersonRepository people, RollupService rollup,
+             SheetService sheets, PeriodService periods, Audit audit, AccessService access,
+             ClaimLogRepository log, ViewerGuard viewers, PersonWatchRepository watches,
+-            HolidayService holidays, SheetTagRepository tags) {
++            HolidayService holidays, SheetTagRepository tags,
++            VoidReasonRepository voidReasons) {
++        this.voidReasons = voidReasons;
+         this.tags = tags;
+         this.holidays = holidays;
+         this.watches = watches;
+@@ -270,6 +273,13 @@ public class ClaimService {
+      *  does not allow it. A clerk's settle of a claim due above the clerk limit makes it PENDING instead. */
+     @Transactional
+     public Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next) {
++        return changeStatus(sheetId, user, id, next, null);
++    }
++
++    /** As {@link #changeStatus(String, String, Long, ClaimStatus)}, a void with the reason chosen from the
++     *  sheet's list (null or blank: none): while the list is not empty a void needs one on it. */
++    @Transactional
++    public Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next, String voidReason) {
+         viewers.requireEditor(sheetId, user);
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+@@ -305,6 +315,14 @@ public class ClaimService {
+             requireSettledVoidable(sheetId, user.trim(), claim);
+             reversed = claim.getSettledDue();
+         }
++        String reason = voidReason == null || voidReason.isBlank() ? null : voidReason.trim();
++        if (next == ClaimStatus.VOID) {
++            boolean listed = reason == null ? !voidReasons.existsBySheetId(sheetId)
++                    : voidReasons.existsBySheetIdAndReason(sheetId, reason);
++            if (!listed) {
++                throw new VoidReasonRequiredException(id);
++            }
++        }
+         if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheetId))) {
+             // a deferred claim cannot be settled until the sheet's today reaches its date
+             throw new ClaimDeferredException(id, claim.getDeferredUntil());
+@@ -328,6 +346,9 @@ public class ClaimService {
+             to = ClaimStatus.PENDING;
+         }
+         claim.changeStatus(to);
++        if (to == ClaimStatus.VOID) {
++            claim.setVoidReason(reason);
++        }
+         String number = claim.getNumber();
+         if (to == ClaimStatus.OPEN) {
+             number = sheets.nextClaimNumber(sheetId, claim.getPeriodDate());
+@@ -352,7 +373,9 @@ public class ClaimService {
+             notifyWatchers(user, person, number);
+         } else if (voidsSettled) {
+             // the settled due it reverses; n/a when it was settled with none
+-            auditClaim(event, user, person, claim, number, "reversed=" + text(reversed));
++            auditClaim(event, user, person, claim, number, reasoned(reason, "reversed=" + text(reversed)));
++        } else if (to == ClaimStatus.VOID) {
++            auditClaim(event, user, person, claim, number, reasoned(reason));
+         } else {
+             auditClaim(event, user, person, claim, number);
+         }
+@@ -360,6 +383,15 @@ public class ClaimService {
+         return claim;
+     }
+ 
++    /** The fields given, then reason=<reason> at the end when a void reason was given. */
++    private static String[] reasoned(String reason, String... fields) {
++        List<String> all = new ArrayList<>(List.of(fields));
++        if (reason != null) {
++            all.add("reason=" + reason);
++        }
++        return all.toArray(String[]::new);
++    }
++
+     /** The days after its settlement within which a steward may still void a SETTLED claim. */
+     private static final int VOID_SETTLED_DAYS = 7;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/InvalidVoidReasonException.java b/src/main/java/net/officefloor/hq/app/claim/InvalidVoidReasonException.java
+new file mode 100644
+index 00000000..0ce61b39
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/InvalidVoidReasonException.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.claim;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** A void reason that cannot go on the sheet's list: blank, or already on it. */
++@ResponseStatus(HttpStatus.CONFLICT)
++public class InvalidVoidReasonException extends RuntimeException {
++
++    public InvalidVoidReasonException(String message) {
++        super(message);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/VoidReason.java b/src/main/java/net/officefloor/hq/app/claim/VoidReason.java
+new file mode 100644
+index 00000000..59a906c5
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/VoidReason.java
+@@ -0,0 +1,36 @@
++package net.officefloor.hq.app.claim;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++
++/** A reason on the sheet's list of void reasons: while the list is not empty, a void needs one. */
++@Entity
++@Table(name = "void_reason")
++public class VoidReason {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "reason", nullable = false, length = 200)
++    private String reason;
++
++    protected VoidReason() {
++    }
++
++    public VoidReason(String sheetId, String reason) {
++        this.sheetId = sheetId;
++        this.reason = reason;
++    }
++
++    public String getReason() {
++        return reason;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/VoidReasonController.java b/src/main/java/net/officefloor/hq/app/claim/VoidReasonController.java
+new file mode 100644
+index 00000000..cc81aaaf
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/VoidReasonController.java
+@@ -0,0 +1,41 @@
++package net.officefloor.hq.app.claim;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Size;
++import java.util.List;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheetId}/void-reasons")
++public class VoidReasonController {
++
++    /** A reason to add, by the signed-in user; blank is refused by the service (with the list's error). */
++    public record VoidReasonRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String reason) {
++    }
++
++    /** A reason on the list. */
++    public record VoidReasonView(String reason) {
++    }
++
++    private final VoidReasonService service;
++
++    public VoidReasonController(VoidReasonService service) {
++        this.service = service;
++    }
++
++    @GetMapping
++    public List<String> list(@PathVariable String sheetId) {
++        return service.list(sheetId.trim());
++    }
++
++    @PostMapping
++    public VoidReasonView add(@PathVariable String sheetId, @Valid @RequestBody VoidReasonRequest request) {
++        return new VoidReasonView(service.add(sheetId.trim(), request.user().trim(), request.reason()));
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/VoidReasonRepository.java b/src/main/java/net/officefloor/hq/app/claim/VoidReasonRepository.java
+new file mode 100644
+index 00000000..d088aef2
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/VoidReasonRepository.java
+@@ -0,0 +1,14 @@
++package net.officefloor.hq.app.claim;
++
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface VoidReasonRepository extends JpaRepository<VoidReason, Long> {
++
++    /** The sheet's void reasons, in the order they were added. */
++    List<VoidReason> findBySheetIdOrderByIdAsc(String sheetId);
++
++    boolean existsBySheetId(String sheetId);
++
++    boolean existsBySheetIdAndReason(String sheetId, String reason);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/VoidReasonRequiredException.java b/src/main/java/net/officefloor/hq/app/claim/VoidReasonRequiredException.java
+new file mode 100644
+index 00000000..ef7f57e4
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/VoidReasonRequiredException.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.claim;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** A void given without a reason from the sheet's list, while the list is not empty (or with one not on it). */
++@ResponseStatus(HttpStatus.BAD_REQUEST)
++public class VoidReasonRequiredException extends RuntimeException {
++
++    public VoidReasonRequiredException(Long claimId) {
++        super("Claim " + claimId + " needs a void reason from the sheet's list");
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/VoidReasonService.java b/src/main/java/net/officefloor/hq/app/claim/VoidReasonService.java
+new file mode 100644
+index 00000000..a2659dd2
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/VoidReasonService.java
+@@ -0,0 +1,53 @@
++package net.officefloor.hq.app.claim;
++
++import java.util.List;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.access.ViewerGuard;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.dao.DataIntegrityViolationException;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++@Service
++public class VoidReasonService {
++
++    private final VoidReasonRepository reasons;
++    private final SheetService sheets;
++    private final ViewerGuard viewers;
++    private final Audit audit;
++
++    public VoidReasonService(VoidReasonRepository reasons, SheetService sheets, ViewerGuard viewers, Audit audit) {
++        this.reasons = reasons;
++        this.sheets = sheets;
++        this.viewers = viewers;
++        this.audit = audit;
++    }
++
++    /** The sheet's void reasons, in the order they were added. */
++    @Transactional(readOnly = true)
++    public List<String> list(String sheetId) {
++        sheets.today(sheetId); // refuses a sheet never loaded
++        return reasons.findBySheetIdOrderByIdAsc(sheetId).stream().map(VoidReason::getReason).toList();
++    }
++
++    /** Add a reason (trimmed) to the list; a blank one or one already on the list is refused. */
++    @Transactional
++    public String add(String sheetId, String user, String reason) {
++        viewers.requireEditor(sheetId, user);
++        sheets.today(sheetId);
++        String r = reason == null ? "" : reason.trim();
++        if (r.isEmpty()) {
++            throw new InvalidVoidReasonException("A void reason cannot be blank");
++        }
++        if (reasons.existsBySheetIdAndReason(sheetId, r)) {
++            throw new InvalidVoidReasonException(r + " is already a void reason");
++        }
++        try {
++            reasons.saveAndFlush(new VoidReason(sheetId, r));
++        } catch (DataIntegrityViolationException raced) {
++            throw new InvalidVoidReasonException(r + " is already a void reason");
++        }
++        audit.change("VOID_REASON_ADDED", sheetId, user, "reason=" + r);
++        return r;
++    }
++}
+diff --git a/src/main/resources/db/migration/V57__void_reasons.sql b/src/main/resources/db/migration/V57__void_reasons.sql
+new file mode 100644
+index 00000000..70087121
+--- /dev/null
++++ b/src/main/resources/db/migration/V57__void_reasons.sql
+@@ -0,0 +1,16 @@
++-- The sheet's list of void reasons: trimmed, once each. While a sheet has any, a void needs one of them.
++CREATE TABLE void_reason (
++    id       BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id VARCHAR(200) NOT NULL REFERENCES sheet (id),
++    reason   VARCHAR(200) NOT NULL,
++    CONSTRAINT void_reason_once UNIQUE (sheet_id, reason)
++);
++CREATE TRIGGER void_reason_history AFTER INSERT, UPDATE, DELETE ON void_reason FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
++-- The reason a claim was voided with, from the sheet's list; null when voided without one (or not void).
++ALTER TABLE claim ADD COLUMN void_reason VARCHAR(200);
++-- Altering the table re-creates its history trigger against the table as it was being rebuilt; make it
++-- again over the table as it now stands, so every column keeps being written to its history.
++DROP TRIGGER claim_history;
++CREATE TRIGGER claim_history AFTER INSERT, UPDATE, DELETE ON claim FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
