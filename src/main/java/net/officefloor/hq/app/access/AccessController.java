@@ -93,7 +93,13 @@ public class AccessController {
             @Pattern(regexp = "\\s*(0?[1-9]|1[0-2])\\s*") String fiscalStartMonth,
             @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String alertThreshold,
             @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String reviewThreshold,
-            @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String escalateAfter) {
+            @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String escalateAfter,
+            @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String reviewSla) {
+
+        /** The review SLA entered; null when blank (none). */
+        Integer reviewSlaValue() {
+            return reviewSla == null || reviewSla.isBlank() ? null : Integer.valueOf(reviewSla.trim());
+        }
 
         /** The escalation gap entered; null when blank (off). */
         Integer escalateAfterValue() {
@@ -267,14 +273,14 @@ public class AccessController {
             String graceDays, Map<String, String> permissions, String noteThreshold, String entryDate,
             Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold, String pot, String parent,
             String fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
-            String escalateAfter) {
+            String escalateAfter, String reviewSla) {
         static SettingsView of(BigDecimal clerkLimit, BigDecimal floor, int terms, BigDecimal latePct,
                 LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, BigDecimal cap,
                 BigDecimal proofThreshold, Integer graceDays, Map<Action, String> matrix,
                 BigDecimal noteThreshold, LocalDate entryDate, Map<String, Integer> gradeGrace,
                 Map<String, BigDecimal> gradeProofThreshold, BigDecimal pot, String parent,
                 int fiscalStartMonth, BigDecimal alertThreshold, String rounding, BigDecimal reviewThreshold,
-                Integer escalateAfter) {
+                Integer escalateAfter, Integer reviewSla) {
             Map<String, String> perms = new LinkedHashMap<>();
             matrix.forEach((action, roles) -> perms.put(action.key(), roles));
             Map<String, String> byGrade = new LinkedHashMap<>();
@@ -297,7 +303,8 @@ public class AccessController {
                     alertThreshold == null ? "" : alertThreshold.setScale(2).toPlainString(),
                     rounding == null ? "" : rounding,
                     reviewThreshold == null ? "" : reviewThreshold.setScale(2).toPlainString(),
-                    escalateAfter == null ? "" : escalateAfter.toString());
+                    escalateAfter == null ? "" : escalateAfter.toString(),
+                    reviewSla == null ? "" : reviewSla.toString());
         }
     }
 
@@ -337,7 +344,8 @@ public class AccessController {
                 service.graceDays(id), service.permissions(id), service.noteThreshold(id),
                 service.entryDate(id), service.gradeGrace(id), service.gradeProofThreshold(id), service.pot(id),
                 service.parent(id), service.fiscalStartMonth(id), service.alertThreshold(id),
-                service.rounding(id), service.reviewThreshold(id), service.escalateAfter(id));
+                service.rounding(id), service.reviewThreshold(id), service.escalateAfter(id),
+                service.reviewSla(id));
     }
 
     @PutMapping("/settings")
@@ -358,7 +366,8 @@ public class AccessController {
                 request.alertThreshold() != null, request.alertThresholdValue(),
                 request.rounding() != null, request.roundingValue(),
                 request.reviewThreshold() != null, request.reviewThresholdValue(),
-                request.escalateAfter() != null, request.escalateAfterValue());
+                request.escalateAfter() != null, request.escalateAfterValue(),
+                request.reviewSla() != null, request.reviewSlaValue());
         return settings(id);
     }
 }

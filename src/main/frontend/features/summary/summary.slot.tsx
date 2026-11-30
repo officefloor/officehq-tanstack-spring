@@ -1,5 +1,5 @@
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { type ClaimStatus, claimMonths, isActive, monthDue, personDueOf, tagDue, useClaims, useTags } from '../claims/claims';
+import { type ClaimStatus, claimMonths, reviewLate, isActive, monthDue, personDueOf, tagDue, useClaims, useTags } from '../claims/claims';
 import { GRADES, usePeople } from '../people/people';
 import { useSettings } from '../access/access';
 import { useSheetToday } from '../session/session';
@@ -125,6 +125,18 @@ function Summary({ sheet }: { sheet: string }) {
               </td>
             </tr>
           ))}
+        </tbody>
+      </table>
+      <table data-testid="summary-review-late">
+        <tbody>
+          <tr>
+            <td>Review late</td>
+            <td>
+              <span data-testid="summary-review-late-count"><Fig>
+                {claims.data && settings.data && today ? claims.data.filter((c) => reviewLate(c, settings.data!.reviewSla, today)).length : ''}
+              </Fig></span>
+            </td>
+          </tr>
         </tbody>
       </table>
       <table data-testid="summary-void-reasons">

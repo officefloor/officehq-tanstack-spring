@@ -7,7 +7,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -39,6 +39,7 @@ function ClaimRow({
   editing: boolean;
 }) {
   const action = useClaimAction(sheet, c.id);
+  const settings = useSettings(sheet);
   const periods = usePeriods(sheet);
   const [user] = useCurrentUser();
   // the edit button opens the editor by locking the claim on the server, which refuses a viewer, a
@@ -215,6 +216,9 @@ function ClaimRow({
       </td>
       <td>
         Overdue <span data-testid="claim-overdue"><Fig>{terms === undefined || today === '' ? '' : overdue(c, terms, today) ? 'yes' : 'no'}</Fig></span>
+      </td>
+      <td>
+        Review late <span data-testid="claim-review-late"><Fig>{settings.data && today !== '' ? (reviewLate(c, settings.data.reviewSla, today) ? 'yes' : 'no') : ''}</Fig></span>
       </td>
       <td>
         Deferred <span data-testid="claim-deferred"><Fig>{c.deferred ? 'yes' : 'no'}</Fig></span>{' '}

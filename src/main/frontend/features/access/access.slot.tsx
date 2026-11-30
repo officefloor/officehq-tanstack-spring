@@ -169,6 +169,7 @@ function Settings({ sheet }: { sheet: string }) {
   const [entryDate, setEntryDate] = useState<string | null>(null);
   const [graceDays, setGraceDays] = useState<string | null>(null);
   const [escalateAfter, setEscalateAfter] = useState<string | null>(null);
+  const [reviewSla, setReviewSla] = useState<string | null>(null);
   const [pot, setPot] = useState<string | null>(null);
   const [alertThreshold, setAlertThreshold] = useState<string | null>(null);
   const [parent, setParent] = useState<string | null>(null);
@@ -365,6 +366,14 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.escalateAfter = value;
           }
+          if (reviewSla !== null) {
+            const value = reviewSla.trim();
+            if (!GRACE_DAYS.test(value)) {
+              setInvalid('A review SLA is a whole number of days, 0 or more, or blank for none.');
+              return;
+            }
+            fields.reviewSla = value;
+          }
           if (pot !== null) {
             const value = pot.trim();
             if (!POT.test(value)) {
@@ -463,6 +472,7 @@ function Settings({ sheet }: { sheet: string }) {
               setEntryDate(saved(fields.entryDate));
               setGraceDays(saved(fields.graceDays));
               setEscalateAfter(saved(fields.escalateAfter));
+              setReviewSla(saved(fields.reviewSla));
               setPot(saved(fields.pot));
               setAlertThreshold(saved(fields.alertThreshold));
               setParent(saved(fields.parent));
@@ -753,6 +763,20 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         In force <span data-testid="setting-escalate-after-current"><Fig>{settings.data?.escalateAfter ?? ''}</Fig></span>{' '}
+        <label>
+          Review SLA{' '}
+          <input
+            data-testid="setting-review-sla"
+            placeholder="days (blank: none)"
+            size={5}
+            value={reviewSla ?? settings.data?.reviewSla ?? ''}
+            onInput={typed(setReviewSla)}
+            onChange={typed(setReviewSla)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setReviewSla)}
+          />
+        </label>{' '}
+        In force <span data-testid="setting-review-sla-current"><Fig>{settings.data?.reviewSla ?? ''}</Fig></span>{' '}
         <label>
           Pot{' '}
           <input

@@ -84,7 +84,7 @@ public class ClaimController {
             String deferredUntil, int proofs, List<LateStep> lateSteps, String splitFrom, String lockedBy,
             boolean lateEntry, String reminded, Integer grace, String ref,
             List<String> tags, String voidReason, List<String> comments, String editedBy, Integer batch,
-            List<String> lines, String rounding, Long addedMark) {
+            List<String> lines, String rounding, Long addedMark, String reviewDay) {
 
         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
         public record LateStep(String from, String pct) {
@@ -139,7 +139,8 @@ public class ClaimController {
                     claim.getSettleBatch(), lines,
                     dated == null ? null
                             : dated.rounding(claim.getSheetId(), RollupService.roundingDate(claim, others)),
-                    claim.getAddedMark());
+                    claim.getAddedMark(),
+                    claim.getReviewDay() == null ? null : claim.getReviewDay().toString());
         }
     }
 

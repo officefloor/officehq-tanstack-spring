@@ -391,8 +391,9 @@ public class ClaimService {
             claim.setOpenedBy(by);
         }
         if (to == ClaimStatus.REVIEW) {
-            // no number until a steward reviews it; who opened it is recorded now
+            // no number until a steward reviews it; who opened it, and on what day, is recorded now
             claim.setOpenedBy(by);
+            claim.setReviewDay(sheets.today(sheetId));
         }
         if (to == ClaimStatus.SETTLED) {
             // settling freezes the due it had, late charge and all

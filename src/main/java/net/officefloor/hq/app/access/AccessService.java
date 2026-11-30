@@ -163,7 +163,8 @@ public class AccessService {
             Map<String, LocalDate> from, Map<Action, String> perms, boolean setPot, BigDecimal pot,
             boolean setParent, String parent, Integer fiscalStartMonth, boolean setAlertThreshold,
             BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
-            BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter) {
+            BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter,
+            boolean setReviewSla, Integer reviewSla) {
         viewers.requireEditor(sheetId, by);
         sheet(sheetId);
         if (setParent) {
@@ -218,6 +219,9 @@ public class AccessService {
         }
         if (setReviewThreshold) {
             setReviewThreshold(sheetId, by, reviewThreshold, from.get(DatedSettings.REVIEW_THRESHOLD));
+        }
+        if (setReviewSla) {
+            setReviewSla(sheetId, by, reviewSla);
         }
         if (setAlertThreshold) {
             setAlertThreshold(sheetId, by, alertThreshold);
@@ -589,6 +593,24 @@ public class AccessService {
         sheet.setEscalateAfter(days);
         sheets.flush();
         audit.change("SETTING_CHANGED", sheetId, by, "key=escalate-after", "value=" + (days == null ? "" : days));
+        return days;
+    }
+
+    /** The sheet's review SLA in days; null when blank (none). */
+    @Transactional(readOnly = true)
+    public Integer reviewSla(String sheetId) {
+        return sheet(sheetId).getReviewSla();
+    }
+
+    /** Change the sheet's review SLA (null: blank, none). Not dated. A REVIEW claim whose review day
+     *  plus these days is before the sheet's today is review-late. */
+    @Transactional
+    public Integer setReviewSla(String sheetId, String by, Integer days) {
+        viewers.requireEditor(sheetId, by);
+        Sheet sheet = sheet(sheetId);
+        sheet.setReviewSla(days);
+        sheets.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=review-sla", "value=" + (days == null ? "" : days));
         return days;
     }
 

@@ -45,6 +45,9 @@ export type Settings = { clerkLimit: string | null; floor: string;
   /** The escalation gap in days ('' when blank: off): reminding a claim whose previous reminder was
    *  at least this many days before the sheet's today escalates it, once per claim. Not dated. */
   escalateAfter?: string;
+  /** The review SLA in days ('' when blank: none): a REVIEW claim whose review day plus these days
+   *  is before the sheet's today is review-late. Not dated. */
+  reviewSla?: string;
   /** The pot with two decimals ('' when blank: none): shared out among each balanced pool's members
    *  by their shares. Not dated. */
   pot: string;
@@ -69,7 +72,7 @@ export type Settings = { clerkLimit: string | null; floor: string;
   permissions: Record<string, string> };
 /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
  *  cleared (the grade then uses the sheet's terms). */
-export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string; rounding?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; escalateAfter?: string; pot?: string; alertThreshold?: string; parent?: string; fiscalStartMonth?: string;
+export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string; rounding?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; escalateAfter?: string; reviewSla?: string; pot?: string; alertThreshold?: string; parent?: string; fiscalStartMonth?: string;
   gradeTerms?: Record<string, string>;
   /** Grace days to save, by grade (blank: none). */
   gradeGrace?: Record<string, string>;

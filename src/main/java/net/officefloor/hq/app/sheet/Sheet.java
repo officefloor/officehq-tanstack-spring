@@ -62,6 +62,10 @@ public class Sheet {
     @Column(name = "escalate_after")
     private Integer escalateAfter;
 
+    /** The review SLA in days; null when none. Not dated. */
+    @Column(name = "review_sla")
+    private Integer reviewSla;
+
     /** The fiscal year start month (1 to 12): a fiscal year runs twelve months from the first day of
      *  this month; 1 unless set. Not dated. */
     @Column(name = "fiscal_start_month", nullable = false)
@@ -142,6 +146,14 @@ public class Sheet {
 
     public void setEscalateAfter(Integer escalateAfter) {
         this.escalateAfter = escalateAfter;
+    }
+
+    public Integer getReviewSla() {
+        return reviewSla;
+    }
+
+    public void setReviewSla(Integer reviewSla) {
+        this.reviewSla = reviewSla;
     }
 
     public int getFiscalStartMonth() {
@@ -247,6 +259,7 @@ public class Sheet {
         s.entryDate = entryDate;
         s.graceDays = graceDays;
         s.escalateAfter = escalateAfter;
+        s.reviewSla = reviewSla;
         s.fiscalStartMonth = fiscalStartMonth;
         s.pot = pot;
         s.alertThreshold = alertThreshold;

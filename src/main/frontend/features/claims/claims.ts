@@ -73,6 +73,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   lateEntry?: boolean;
   /** The last day (the sheet's today then, YYYY-MM-DD) a reminder was written for the claim; null when never. */
   reminded?: string | null;
+  /** The sheet's today (YYYY-MM-DD) when the claim last went to REVIEW; null when never. */
+  reviewDay?: string | null;
   /** The grace days in force on the claim's date for its person's grade in force on that date; null or absent when
    *  none. The claim is overdue only once its due-by plus these days is before the sheet's today. */
   grace?: number | null;
@@ -488,6 +490,13 @@ export function dueBy(c: Claim, terms: string | undefined): string {
 export function overdueFrom(c: Claim, terms: string | undefined): string {
   const due = dueBy(c, terms);
   return due !== '' && c.grace ? plusDays(due, c.grace) : due;
+}
+
+/** Whether a claim is review-late: it is REVIEW and its review day plus the sheet's review SLA in
+ *  days (blank: none, never late) is before the sheet's today. */
+export function reviewLate(c: Claim, sla: string | undefined, today: string): boolean {
+  return c.status === 'REVIEW' && c.reviewDay != null && sla !== undefined && sla.trim() !== '' && today !== ''
+    && plusDays(c.reviewDay, Number(sla)) < today;
 }
 
 /** Whether a claim is overdue: it is OPEN or PENDING, not deferred, and its due-by plus its grace is before the sheet's

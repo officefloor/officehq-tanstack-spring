@@ -53,6 +53,10 @@ public class Claim {
     @Column(name = "opened_by", length = 200)
     private String openedBy;
 
+    /** The sheet's today when the claim last went to REVIEW; null when it never has. */
+    @Column(name = "review_day")
+    private LocalDate reviewDay;
+
     /** Who last edited the claim; null when never edited. */
     @Column(name = "edited_by", length = 200)
     private String editedBy;
@@ -256,6 +260,14 @@ public class Claim {
 
     public void setOpenedBy(String openedBy) {
         this.openedBy = openedBy;
+    }
+
+    public LocalDate getReviewDay() {
+        return reviewDay;
+    }
+
+    public void setReviewDay(LocalDate reviewDay) {
+        this.reviewDay = reviewDay;
     }
 
     public Integer getSettleBatch() {
@@ -489,6 +501,7 @@ public class Claim {
         c.number = toNumber;
         c.settledDue = settledDue;
         c.openedBy = openedBy;
+        c.reviewDay = reviewDay;
         c.editedBy = editedBy;
         c.terms = terms;
         c.deferredUntil = deferredUntil;
