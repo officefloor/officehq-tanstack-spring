@@ -1,19 +1,23 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, postJson, putJson } from '../../api/http';
-import { asString, useSearchParam } from '../../url/useSearchParam';
+import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 
 export const GRADES = ['A', 'B', 'C'] as const;
 
-/** A person; `version` is raised on every save, and an editor's save names the version it loaded. */
-export type Person = { id: number; name: string; grade: string; version: number };
+/** A person; `version` is raised on every save, and an editor's save names the version it loaded.
+ *  `retiredFrom` (YYYY-MM-DD) is null when not retired; a person with it set counts as retired. */
+export type Person = { id: number; name: string; grade: string; version: number; retired: boolean; retiredFrom: string | null };
 export type PersonFields = { name: string; grade: string };
 
 const peoplePath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}/people`;
 
 /** Which person's editor is open (their id), or '' when the form adds a new person. */
 export const useEditingPerson = () => useSearchParam('editPerson', asString);
+
+/** Whether retired people are listed: off when the screen is first opened; loading a sheet leaves it as it is. */
+export const useShowRetired = () => useSearchParam('showRetired', asFlag);
 
 /** The sheet's people, in the order they were added. */
 export function usePeople(sheet: string) {
@@ -33,6 +37,16 @@ export function useSavePerson(sheet: string) {
       id === undefined
         ? postJson<Person>(peoplePath(sheet), { user, ...f })
         : putJson<Person>(`${peoplePath(sheet)}/${id}`, { user, version, ...f }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['people', sheet] }),
+  });
+}
+
+/** Retire the person from a date ('' takes the sheet's today). */
+export function useRetirePerson(sheet: string, personId: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (date: string) => postJson<Person>(`${peoplePath(sheet)}/${personId}/retire`, { user, date }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['people', sheet] }),
   });
 }

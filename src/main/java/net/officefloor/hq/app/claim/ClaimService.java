@@ -49,6 +49,7 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
         periods.requireOpen(sheetId, date == null ? today : date);
+        person.requireClaimable(date == null ? today : date);
         RollupService.Snapshot before = rollup.capture(sheetId);
         Claim claim = claims.saveAndFlush(new Claim(sheetId, personId, amount, date == null ? today : date, note));
         auditClaim("CLAIM_ADDED", user, person, claim);
@@ -69,11 +70,12 @@ public class ClaimService {
         }
         periods.requireOpen(sheetId, claim.getDate());
         periods.requireOpen(sheetId, date == null ? today : date);
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        person.requireClaimable(date == null ? today : date);
         RollupService.Snapshot before = rollup.capture(sheetId);
         claim.update(amount, date == null ? today : date, note);
         claims.flush();
-        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
-                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         auditClaim("CLAIM_EDITED", user, person, claim);
         rollup.record(sheetId, user, before);
         return claim;

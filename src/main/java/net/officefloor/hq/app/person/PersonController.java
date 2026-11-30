@@ -5,6 +5,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/people")
@@ -37,9 +40,28 @@ public class PersonController {
             @NotNull Long version) {
     }
 
-    public record PersonView(Long id, String name, String grade, long version) {
+    /** A retirement: the date retired from (YYYY-MM-DD; blank takes the sheet's today). */
+    public record RetireRequest(
+            @NotBlank @Size(max = 200) String user,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String date) {
+
+        LocalDate dateValue() {
+            if (date == null || date.isBlank()) {
+                return null;
+            }
+            try {
+                return LocalDate.parse(date.trim());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + date);
+            }
+        }
+    }
+
+    /** A person; `retiredFrom` (YYYY-MM-DD) is null when not retired, and set means retired. */
+    public record PersonView(Long id, String name, String grade, long version, boolean retired, String retiredFrom) {
         static PersonView of(Person person) {
-            return new PersonView(person.getId(), person.getName(), person.getGrade(), person.getVersion());
+            return new PersonView(person.getId(), person.getName(), person.getGrade(), person.getVersion(),
+                    person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString());
         }
     }
 
@@ -65,6 +87,12 @@ public class PersonController {
             @Valid @RequestBody PersonUpdateRequest request) {
         return PersonView.of(service.update(sheetId.trim(), request.user(), id, request.version(),
                 request.name(), request.grade()));
+    }
+
+    @PostMapping("/{id}/retire")
+    public PersonView retire(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody RetireRequest request) {
+        return PersonView.of(service.retire(sheetId.trim(), request.user(), id, request.dateValue()));
     }
 
     /** Two saves of the same person raced, and this one lost: as if it had seen the newer version. */

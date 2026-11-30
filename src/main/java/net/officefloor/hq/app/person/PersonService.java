@@ -1,10 +1,12 @@
 package net.officefloor.hq.app.person;
 
+import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetNotFoundException;
 import net.officefloor.hq.app.sheet.SheetRepository;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,9 +17,12 @@ public class PersonService {
     private final SheetRepository sheets;
     private final Audit audit;
     private final RollupService rollup;
+    private final SheetService sheetService;
 
-    public PersonService(PersonRepository people, SheetRepository sheets, Audit audit, RollupService rollup) {
+    public PersonService(PersonRepository people, SheetRepository sheets, Audit audit, RollupService rollup,
+            SheetService sheetService) {
         this.people = people;
+        this.sheetService = sheetService;
         this.rollup = rollup;
         this.sheets = sheets;
         this.audit = audit;
@@ -59,6 +64,19 @@ public class PersonService {
         people.flush();
         audit.change("PERSON_EDITED", sheetId, user, "name=" + person.getName(), "grade=" + person.getGrade());
         rollup.record(sheetId, user, before);
+        return person;
+    }
+
+    /** Retires the person from a date; a missing date takes the sheet's today. */
+    @Transactional
+    public Person retire(String sheetId, String user, Long id, LocalDate from) {
+        LocalDate today = sheetService.today(sheetId);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+        person.retire(from == null ? today : from);
+        people.flush();
+        audit.change("PERSON_RETIRED", sheetId, user, "name=" + person.getName(),
+                "from=" + person.getRetiredFrom());
         return person;
     }
 
