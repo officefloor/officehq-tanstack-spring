@@ -95,6 +95,15 @@ public class Period {
         closedTotal = total.setScale(2);
     }
 
+    /** Reopen a closed period, making its due-total live again; refused when not closed. */
+    public void reopen() {
+        if (!closed) {
+            throw new PeriodClosedException("The period " + name + " is not closed");
+        }
+        closed = false;
+        closedTotal = null;
+    }
+
     /** Whether the period's dates share any day with from..to (inclusive). */
     public boolean overlaps(LocalDate otherFrom, LocalDate otherTo) {
         return !from.isAfter(otherTo) && !otherFrom.isAfter(to);

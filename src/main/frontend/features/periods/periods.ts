@@ -42,6 +42,17 @@ export function useClosePeriod(sheet: string, id: number) {
   });
 }
 
+/** Reopen a closed period, making its due-total live again; the server refuses anyone but a steward
+ *  and a period not closed. */
+export function useReopenPeriod(sheet: string, id: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: () => postJson<Period>(`${periodsPath(sheet)}/${id}/reopen`, { user }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['periods', sheet] }),
+  });
+}
+
 /** The period whose dates contain the date (YYYY-MM-DD), or undefined when none does. */
 export function periodOf(periods: Period[] | undefined, date: string): Period | undefined {
   return periods?.find((p) => p.from <= date && date <= p.to);

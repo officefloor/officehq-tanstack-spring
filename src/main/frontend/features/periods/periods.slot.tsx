@@ -4,7 +4,7 @@ import { type Person, usePeople } from '../people/people';
 import { useSettings } from '../access/access';
 import { useSheetToday } from '../session/session';
 import { fromHundredths, hundredths, NA, type Rate, useRates } from '../rates/rates';
-import { type Period, useClosePeriod, usePeriods } from './periods';
+import { type Period, useClosePeriod, usePeriods, useReopenPeriod } from './periods';
 import { PeriodForm } from './PeriodForm';
 
 /** A period's due-total: the dues (as their rows show them, late charges and all) of the counting claims whose date
@@ -20,9 +20,10 @@ function periodDue(period: Period, claims: Claim[], people: Person[], rates: Rat
   return fromHundredths(sum);
 }
 
-/** A period's row: its dates, its due-total (fixed once closed), whether it is closed and the button that closes it. */
+/** A period's row: its dates, its due-total (fixed once closed), whether it is closed and the buttons that close and reopen it. */
 function PeriodRow({ sheet, period: p, due }: { sheet: string; period: Period; due: string }) {
   const close = useClosePeriod(sheet, p.id);
+  const reopen = useReopenPeriod(sheet, p.id);
   return (
     <tr data-testid={`period-row-${p.name}`}>
       <td data-testid="period-name">{p.name}</td>
@@ -38,15 +39,33 @@ function PeriodRow({ sheet, period: p, due }: { sheet: string; period: Period; d
         <button
           type="button"
           data-testid="period-close"
-          disabled={close.isPending}
+          disabled={close.isPending || reopen.isPending}
           onClick={() => {
+            reopen.reset();
             close.reset();
             close.mutate();
           }}
         >
           Close
         </button>
+        <button
+          type="button"
+          data-testid="period-reopen"
+          disabled={close.isPending || reopen.isPending}
+          onClick={() => {
+            close.reset();
+            reopen.reset();
+            reopen.mutate();
+          }}
+        >
+          Reopen
+        </button>
         {close.isError && <p data-testid="period-error">Could not close the period: it is already closed.</p>}
+        {reopen.isError && (
+          <p data-testid="period-error">
+            Could not reopen the period: only a steward can reopen it, and only once it is closed.
+          </p>
+        )}
       </td>
     </tr>
   );

@@ -68,6 +68,14 @@ public class PeriodController {
         return PeriodView.of(service.close(sheetId.trim(), request.user(), id));
     }
 
+    /** Reopen a closed period, making its due-total live again; refused for anyone but a steward
+     *  and for a period not closed. */
+    @PostMapping("/{id}/reopen")
+    public PeriodView reopen(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody CloseRequest request) {
+        return PeriodView.of(service.reopen(sheetId.trim(), request.user(), id));
+    }
+
     private static boolean blank(String text) {
         return text == null || text.isBlank();
     }
