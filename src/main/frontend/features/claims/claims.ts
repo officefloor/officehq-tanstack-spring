@@ -48,7 +48,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   deferredUntil?: string | null;
   /** How many proofs the claim has. One due above the proof threshold in force on its date is settled or
    *  approved only with at least one. */
-  proofs?: number };
+  proofs?: number;
+  /** The number of the claim this one was split off; null when it was not split off another. */
+  splitFrom?: string | null };
 export type ClaimFields = { amount: string; date: string; note: string; corrects?: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */
@@ -115,6 +117,16 @@ export function useAddProof(sheet: string, id: number) {
   const client = useQueryClient();
   return useSubmitMutation({
     mutationFn: () => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/proof`, { user }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+}
+
+/** Split an OPEN claim: the amount (more than 0.00, less than the claim's) goes to a new OPEN claim. */
+export function useSplitClaim(sheet: string, id: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (amount: string) => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/split`, { user, amount }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
   });
 }

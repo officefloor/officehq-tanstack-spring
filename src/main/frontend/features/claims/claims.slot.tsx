@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useAddProof, useReassignClaim } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useAddProof, useReassignClaim, useSplitClaim, AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -56,7 +56,13 @@ function ClaimRow({
   // a deferral with no date (or not a date) is refused on the row
   const [badDeferDate, setBadDeferDate] = useState(false);
   const proof = useAddProof(sheet, c.id);
+  const split = useSplitClaim(sheet, c.id);
+  const [splitAmount, setSplitAmount] = useState('');
+  // a split with no amount (or not an amount) is refused on the row
+  const [badSplitAmount, setBadSplitAmount] = useState(false);
   const clearErrors = () => {
+    split.reset();
+    setBadSplitAmount(false);
     proof.reset();
     setEditRefused(false);
     setNoTarget(false);
@@ -73,6 +79,15 @@ function ClaimRow({
       return;
     }
     defer.mutate(until, { onSuccess: () => setDeferDate('') });
+  };
+  const splitClaim = () => {
+    clearErrors();
+    const amount = splitAmount.trim();
+    if (!AMOUNT.test(amount)) {
+      setBadSplitAmount(true);
+      return;
+    }
+    split.mutate(amount, { onSuccess: () => setSplitAmount('') });
   };
   const move = () => {
     clearErrors();
@@ -126,6 +141,9 @@ function ClaimRow({
       <td data-testid="claim-number">{c.number ?? ''}</td>
       <td>
         Corrects <span data-testid="claim-corrects">{c.corrects ?? ''}</span>
+      </td>
+      <td>
+        Split from <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>
       </td>
       <td data-testid="claim-status">{c.status}</td>
       <td>
@@ -219,6 +237,35 @@ function ClaimRow({
           onClick={() => { clearErrors(); proof.mutate(); }}>
           Add proof
         </button>
+        {' '}
+        {/* offered on every row: only an OPEN claim, not deferred and outside a closed period, may be split */}
+        <input
+          data-testid="claim-split-amount"
+          aria-label="Amount to split off"
+          placeholder="0.00"
+          value={splitAmount}
+          onChange={(e) => { setSplitAmount(e.target.value); clearErrors(); }}
+        />{' '}
+        <button type="button" data-testid="claim-split" disabled={split.isPending} onClick={splitClaim}>
+          Split
+        </button>
+        {(badSplitAmount || split.isError) && (
+          <p data-testid="claim-error">
+            {badSplitAmount
+              ? 'Enter the amount to split off (a number with up to two decimals).'
+              : split.error instanceof HttpError && split.error.status === 423
+              ? 'The claim is dated inside a closed period.'
+              : split.error instanceof HttpError && split.error.status === 403
+              ? 'Your role may not open a claim, so it may not split one.'
+              : split.error instanceof HttpError && split.error.status === 409
+              ? c.status !== 'OPEN'
+                ? `A ${c.status} claim cannot be split; only an OPEN one can.`
+                : c.deferred
+                ? 'A deferred claim cannot be split.'
+                : "The amount split off must be more than 0.00 and less than the claim's amount."
+              : 'Could not split the claim.'}
+          </p>
+        )}
         {proof.isError && (
           <p data-testid="claim-error">
             {proof.error instanceof HttpError && proof.error.status === 423

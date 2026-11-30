@@ -84,6 +84,10 @@ public class Claim {
     @Column(nullable = false)
     private int proofs;
 
+    /** The number of the claim this one was split off; null when it was not split off another. */
+    @Column(name = "split_from", length = 220)
+    private String splitFrom;
+
     protected Claim() {
     }
 
@@ -234,5 +238,19 @@ public class Claim {
     /** Raise the proofs count by one. */
     public void addProof() {
         this.proofs++;
+    }
+
+    public String getSplitFrom() {
+        return splitFrom;
+    }
+
+    public void setSplitFrom(String splitFrom) {
+        this.splitFrom = splitFrom;
+    }
+
+    /** Take `part` off the claim's amount (a split): it keeps the rest and is released from any statement. */
+    public void splitOff(java.math.BigDecimal part) {
+        this.amount = amount.subtract(part);
+        unbind();
     }
 }

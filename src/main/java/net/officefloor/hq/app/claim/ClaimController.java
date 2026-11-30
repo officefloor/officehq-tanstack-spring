@@ -77,7 +77,7 @@ public class ClaimController {
     public record ClaimView(Long id, Long personId, String amount, String date, String note, String status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             String roundsBy, String dueBy, List<String> log, String floor, String latePct, boolean deferred,
-            String deferredUntil, int proofs, List<LateStep> lateSteps) {
+            String deferredUntil, int proofs, List<LateStep> lateSteps, String splitFrom) {
 
         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
         public record LateStep(String from, String pct) {
@@ -113,7 +113,8 @@ public class ClaimController {
                                     .map(st -> new LateStep(st.from().toString(),
                                             st.value() == null ? "0.00"
                                                     : new java.math.BigDecimal(st.value()).setScale(2).toPlainString()))
-                                    .toList());
+                                    .toList(),
+                    claim.getSplitFrom());
         }
     }
 
@@ -259,5 +260,22 @@ public class ClaimController {
     public ClaimView voidClaim(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody StatusRequest request) {
         return view(service.changeStatus(sheetId.trim(), request.user(), id, ClaimStatus.VOID));
+    }
+
+    /** A split of an OPEN claim, made by the signed-in user: the amount to split off. */
+    public record SplitRequest(@NotBlank @Size(max = 200) String user,
+            @NotNull @Pattern(regexp = "\\s*\\d{1,15}(\\.\\d{1,2})?\\s*") String amount) {
+
+        BigDecimal amountValue() {
+            return new BigDecimal(amount.trim()).setScale(2);
+        }
+    }
+
+    /** Split an OPEN claim: the new claim with the split-off amount. */
+    @PostMapping("/claims/{id}/split")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ClaimView split(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody SplitRequest request) {
+        return view(service.split(sheetId.trim(), request.user(), id, request.amountValue()).added());
     }
 }

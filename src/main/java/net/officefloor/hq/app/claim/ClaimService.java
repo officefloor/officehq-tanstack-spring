@@ -260,6 +260,57 @@ public class ClaimService {
         return claim;
     }
 
+    /** The claims a split made: the original (with the rest of its amount) and the new claim. */
+    public record Split(Claim original, Claim added) {
+    }
+
+    /** Split an OPEN claim: it keeps the rest of its amount and loses any figure a statement bound it to;
+     *  a new OPEN claim with the split-off amount, the same date and note, the next number, opened by the
+     *  user and due by the terms in force on the date, lists as the person's newest, naming the original's
+     *  number as split-from. Refused (writing nothing) for a claim that is not OPEN or is deferred, one in a
+     *  closed period, an amount not more than 0.00 and less than the claim's, or a user whose role may not
+     *  open a claim. */
+    @Transactional
+    public Split split(String sheetId, String user, Long id, BigDecimal amount) {
+        viewers.requireEditor(sheetId, user);
+        LocalDate today = sheets.today(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        String by = user.trim();
+        if (!access.may(sheetId, by, Action.open)) {
+            throw new ActionRefusedException("Your role may not open a claim, so may not split one");
+        }
+        if (claim.getStatus() != ClaimStatus.OPEN) {
+            throw new InvalidSplitException("Only an OPEN claim can be split; claim " + id + " is " + claim.getStatus());
+        }
+        if (claim.isDeferredOn(today)) {
+            throw new InvalidSplitException("Claim " + id + " is deferred and cannot be split");
+        }
+        if (amount == null || amount.signum() <= 0 || amount.compareTo(claim.getAmount()) >= 0) {
+            throw new InvalidSplitException("A split amount is more than 0.00 and less than the claim's amount");
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        LocalDate on = claim.getDate();
+        LocalDate dueBy = on.plusDays(access.termsFor(sheetId, person.gradeOn(on), on));
+        RollupService.Snapshot before = rollup.capture(sheetId);
+        claim.splitOff(amount.setScale(2));
+        String number = sheets.nextClaimNumber(sheetId, on);
+        Claim added = new Claim(sheetId, person.getId(), amount.setScale(2), on, claim.getNote(), null,
+                claims.nextListOrder(), dueBy);
+        added.changeStatus(ClaimStatus.OPEN);
+        added.setNumber(number);
+        added.setOpenedBy(by);
+        added.setSplitFrom(claim.getNumber());
+        added = claims.saveAndFlush(added);
+        auditClaim("CLAIM_SPLIT", user, person, claim, claim.getNumber(), "into=" + number);
+        logStatus(user, person, added);
+        auditClaim("CLAIM_OPENED", user, person, added, number);
+        rollup.record(sheetId, user, before);
+        return new Split(claim, added);
+    }
+
     /** A steward's approval of a PENDING claim: it becomes SETTLED, its due frozen as it is now (its
      *  live figure with its late charge). Refused for a clerk and for whoever opened the claim. */
     @Transactional
