@@ -199,17 +199,14 @@ public class AccessService {
         return floor;
     }
 
-    /** Refuses a settle by a clerk of a claim due above the clerk limit; a due of n/a (null) is within
-     *  any limit, and a steward settles anything. */
+    /** Whether the user may settle a claim of this due outright: a due of n/a (null) is within any
+     *  limit, and a steward settles anything; a clerk's settle above the limit waits for approval. */
     @Transactional(readOnly = true)
-    public void requireMaySettle(String sheetId, String user, Long claimId, BigDecimal due) {
+    public boolean maySettle(String sheetId, String user, BigDecimal due) {
         BigDecimal limit = clerkLimit(sheetId);
         if (limit == null || due == null || due.compareTo(limit) <= 0) {
-            return;
+            return true;
         }
-        if (roleOf(sheetId, user) == Role.steward) {
-            return;
-        }
-        throw new ClerkLimitException(claimId, user.trim(), due, limit);
+        return roleOf(sheetId, user) == Role.steward;
     }
 }

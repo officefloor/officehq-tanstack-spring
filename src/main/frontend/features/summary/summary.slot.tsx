@@ -7,7 +7,7 @@ import { fromHundredths, useRates } from '../rates/rates';
 import { periodDue, usePeriods } from '../periods/periods';
 
 /** Every status a claim can be in, as the summary lists them. */
-const STATUSES: (ClaimStatus | 'PENDING')[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
+const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
 
 /** The sheet's summary, worked out from the same figures the lists show: per grade, the people on it
  *  today (retired people excluded) and their due-totals added up (an n/a due-total adds nothing); per

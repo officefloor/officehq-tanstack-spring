@@ -45,10 +45,12 @@ function ClaimRow({
   // an Edit of a claim that is no longer a DRAFT is refused on the row: only a draft can be edited
   const [editRefused, setEditRefused] = useState(false);
   const selected = useSelectedClaims(sheet).has(c.id);
+  const [reason, setReason] = useState('');
   const act = (a: ClaimAction) => {
     setEditRefused(false);
     action.reset();
-    action.mutate(a);
+    action.mutate(a === 'reject' ? { action: a, reason } : { action: a },
+      { onSuccess: () => { if (a === 'reject') setReason(''); } });
   };
   return (
     <tr data-testid={`claim-row-${c.id}`}>
@@ -115,6 +117,21 @@ function ClaimRow({
         <button type="button" data-testid="claim-void" disabled={action.isPending} onClick={() => act('void')}>
           Void
         </button>
+        {/* approve and reject are offered on every row too: only a PENDING claim takes them */}
+        {' '}
+        <button type="button" data-testid="claim-approve" disabled={action.isPending} onClick={() => act('approve')}>
+          Approve
+        </button>{' '}
+        <input
+          data-testid="claim-reject-reason"
+          aria-label="Reason for rejecting"
+          placeholder="Reason"
+          value={reason}
+          onChange={(e) => { setReason(e.target.value); setEditRefused(false); action.reset(); }}
+        />{' '}
+        <button type="button" data-testid="claim-reject" disabled={action.isPending} onClick={() => act('reject')}>
+          Reject
+        </button>
         {(editRefused || action.isError) && (
           <p data-testid="claim-error">
             {editRefused
@@ -123,10 +140,14 @@ function ClaimRow({
               ? 'The claim is dated inside a closed period.'
               : action.error instanceof HttpError && action.error.status === 409
               ? `A ${c.status} claim cannot be changed that way.`
+              : action.error instanceof HttpError && action.error.status === 400
+              ? 'A rejection needs a reason.'
               : action.error instanceof HttpError && action.error.status === 403
-              ? c.openedBy === user.trim()
-                ? 'Whoever opened a claim cannot settle it.'
-                : 'Its due is above the clerk limit: only a steward can settle it.'
+              ? c.status === 'PENDING'
+                ? c.openedBy === user.trim()
+                  ? 'Whoever opened a claim cannot approve it.'
+                  : 'Only a steward can approve or reject a pending claim.'
+                : 'Whoever opened a claim cannot settle it.'
               : 'Could not change the claim.'}
           </p>
         )}

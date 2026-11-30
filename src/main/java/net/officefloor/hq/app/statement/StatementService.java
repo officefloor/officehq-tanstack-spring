@@ -57,7 +57,7 @@ public class StatementService {
 
     /**
      * Take a statement for the person: record their due-total now, bind each of their counting claims
-     * (all but a held person's OPEN ones) to the figure it shows now, and release the rest (live again).
+     * (all but a held person's OPEN and PENDING ones) to the figure it shows now, and release the rest (live again).
      */
     @Transactional
     public Statement take(String sheetId, String user, Long personId) {

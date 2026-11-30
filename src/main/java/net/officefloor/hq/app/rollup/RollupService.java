@@ -11,7 +11,6 @@ import java.util.Objects;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
-import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.RateRepository;
@@ -103,7 +102,7 @@ public class RollupService {
 
     /**
      * A person's due-total as the sheet shows it: the sum of their counting claims' figures — a
-     * fixed (settled or stated) figure always, a live one only when the grade it is claimed under (the
+     * fixed (settled, or stated and not PENDING) figure always, a live one only when the grade it is claimed under (the
      * person's grade in force on its date) has a rate on the sheet's today — each with its late charge
      * on top. Null (n/a) when no such rate counts (nor one for the grade in force today) and no fixed figure counts.
      */
@@ -117,14 +116,14 @@ public class RollupService {
                 continue;
             }
             BigDecimal fixed = claim.getSettledDue() != null ? claim.getSettledDue()
-                    : claim.isStated() && claim.getStatedDue() != null
+                    : claim.isBound() && claim.getStatedDue() != null
                             ? claim.getStatedDue()
                                     .add(lateCharge(sheet, claim, claim.getStatedDue(), rounding(sheet, claim)))
                             : null;
             if (fixed != null) {
                 sum = sum.add(fixed);
                 any = true;
-            } else if (!claim.isStated()
+            } else if (!claim.isBound()
                     && rates.findInForce(sheetId, person.gradeOn(claim.getDate()), today).isPresent()) {
                 any = true;
                 BigDecimal live = liveDue(sheetId, person, claim);
@@ -138,10 +137,10 @@ public class RollupService {
 
     /**
      * Whether the claim may count in a live total (the person's, the sheet's or a period's): any
-     * claim of a person not on hold; of a held person, all but their OPEN claims.
+     * claim of a person not on hold; of a held person, all but their OPEN and PENDING claims.
      */
     public static boolean countsLive(Person person, Claim claim) {
-        return person == null || !person.isHeld() || claim.getStatus() != ClaimStatus.OPEN;
+        return person == null || !person.isHeld() || !claim.getStatus().isOutstanding();
     }
 
     /** The claim's live figure: its amount at the rate, in force on its date, of the person's grade in
@@ -162,13 +161,13 @@ public class RollupService {
 
     /**
      * The claim's due as the sheet shows it: fixed once settled (the late charge frozen in), else the
-     * figure under it (bound by a statement, or live) plus its late charge; null (n/a) when that figure is.
+     * figure under it (bound by a statement unless PENDING, or live) plus its late charge; null (n/a) when that figure is.
      */
     public BigDecimal due(String sheetId, Person person, Claim claim) {
         if (claim.getSettledDue() != null) {
             return claim.getSettledDue();
         }
-        BigDecimal figure = claim.isStated() ? claim.getStatedDue() : liveDue(sheetId, person, claim);
+        BigDecimal figure = claim.isBound() ? claim.getStatedDue() : liveDue(sheetId, person, claim);
         Sheet sheet = sheet(sheetId);
         return figure == null ? null
                 : figure.add(lateCharge(sheet, claim, figure, rounding(sheet, claim))).setScale(2);
@@ -177,12 +176,12 @@ public class RollupService {
     /**
      * The late charge on a claim's figure (bound or live): the sheet's late percent of it for every
      * full 30 days the claim is overdue on the sheet's today, rounded to two decimals by `mode`.
-     * Never bound by a statement; 0.00 when the claim is not overdue (only an OPEN claim past its
+     * Never bound by a statement; 0.00 when the claim is not overdue (only an OPEN or PENDING claim past its
      * due-by is), is a correction, or its figure is n/a.
      */
     public static BigDecimal lateCharge(Sheet sheet, Claim claim, BigDecimal figure, RoundingMode mode) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
-        if (figure == null || claim.getStatus() != ClaimStatus.OPEN || claim.isCorrection()
+        if (figure == null || !claim.getStatus().isOutstanding() || claim.isCorrection()
                 || sheet.getLatePct().signum() == 0) {
             return zero;
         }

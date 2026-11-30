@@ -5,10 +5,11 @@ import { useCurrentUser } from '../session/session';
 import { type GradeSpan, gradeOn, type Person } from '../people/people';
 import { dueOf, flooredDueOf, fromHundredths, hundredths, NA, type Rate, rateOf } from '../rates/rates';
 
-/** A claim's status: DRAFT -> OPEN -> SETTLED, and DRAFT or OPEN -> VOID. */
-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+/** A claim's status: DRAFT -> OPEN -> SETTLED, and DRAFT, OPEN or PENDING -> VOID. A clerk's settle of a
+ *  claim due above the clerk limit makes it PENDING; a steward approves it (SETTLED) or rejects it (OPEN). */
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
 /** A status change a claim's buttons ask for. */
-export type ClaimAction = 'open' | 'settle' | 'void';
+export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
 
 /** A claim: its amount with two decimals ("10.00"), its date (YYYY-MM-DD), its note and its status. */
 export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;
@@ -70,24 +71,37 @@ export function useClaimAction(sheet: string, id: number) {
   const [user] = useCurrentUser();
   const client = useQueryClient();
   return useSubmitMutation({
-    mutationFn: (action: ClaimAction) => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/${action}`, { user }),
+    mutationFn: ({ action, reason }: { action: ClaimAction; reason?: string }) =>
+      postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/${action}`, reason === undefined ? { user } : { user, reason }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
   });
 }
 
-/** Whether a claim counts toward claimed, due-total and every total: only OPEN and SETTLED ones do. */
+/** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED ones do. */
 export function counts(claim: Claim): boolean {
-  return claim.status === 'OPEN' || claim.status === 'SETTLED';
+  return claim.status === 'OPEN' || claim.status === 'PENDING' || claim.status === 'SETTLED';
+}
+
+/** Whether a claim is still to be paid (OPEN or PENDING): it goes overdue, bears the late charge and a hold
+ *  takes it out of the totals. */
+export function outstanding(claim: Claim): boolean {
+  return claim.status === 'OPEN' || claim.status === 'PENDING';
+}
+
+/** Whether a claim shows and totals the figure its person's last statement bound: a stated claim does, except
+ *  while PENDING (it then shows its live figure). */
+export function bound(claim: Claim): boolean {
+  return claim.stated && claim.status !== 'PENDING';
 }
 
 /** The claims that may count in a live total (a person's, the sheet's or a period's): all but the
- *  OPEN claims of a person on hold. Whether each counts at all is still up to `counts`. */
+ *  OPEN and PENDING claims of a person on hold. Whether each counts at all is still up to `counts`. */
 export function live(claims: Claim[], people: { id: number; held: boolean }[] | undefined): Claim[] {
   const held = new Set((people ?? []).filter((p) => p.held).map((p) => p.id));
-  return claims.filter((c) => !(c.status === 'OPEN' && held.has(c.personId)));
+  return claims.filter((c) => !(outstanding(c) && held.has(c.personId)));
 }
 
-/** The sum of the counting (OPEN and SETTLED) claims' amounts (a correction's is negative), with two decimals. */
+/** The sum of the counting (OPEN, PENDING and SETTLED) claims' amounts (a correction's is negative), with two decimals. */
 export function claimed(claims: Claim[]): string {
   return fromHundredths(claims.filter(counts).reduce((sum, c) => sum + hundredths(c.amount), 0n));
 }
@@ -116,14 +130,14 @@ export function lateCharge(c: Claim, figure: bigint, late: Late): bigint {
 }
 
 /** A claim's due in hundredths: fixed once settled (its late charge frozen in), else the figure
- *  under it — bound when stated by its person's last statement, else live at the grade's rate in
+ *  under it — bound when stated by its person's last statement (unless PENDING), else live at the grade's rate in
  *  force on its date (the person's grade in force on that date), but at least the sheet's floor — plus its late charge. Undefined (n/a) when
  *  that figure is n/a. */
 export function claimDue(c: Claim, rates: Rate[] | undefined, grades: GradeSpan[] | undefined, floor: string | undefined,
   late: Late): bigint | undefined {
   if (c.settledDue !== null) return hundredths(c.settledDue);
   let base: bigint;
-  if (c.stated) {
+  if (bound(c)) {
     if (c.statedDue === null) return undefined;
     base = hundredths(c.statedDue);
   } else {
@@ -148,9 +162,9 @@ export function dueBy(c: Claim, terms: string | undefined): string {
   return new Date(Date.UTC(y, m - 1, d + Number(terms))).toISOString().slice(0, 10);
 }
 
-/** Whether a claim is overdue: it is OPEN and its due-by is before the sheet's today. */
+/** Whether a claim is overdue: it is OPEN or PENDING and its due-by is before the sheet's today. */
 export function overdue(c: Claim, terms: string | undefined, today: string): boolean {
-  return c.status === 'OPEN' && terms !== undefined && today !== '' && dueBy(c, terms) < today;
+  return outstanding(c) && terms !== undefined && today !== '' && dueBy(c, terms) < today;
 }
 
 /** A person's due-total, in hundredths: the sum of the dues of their counting claims as their rows
@@ -165,11 +179,11 @@ export function personDue(mine: Claim[], pct: string | undefined, rates: Rate[] 
   let sum = 0n;
   let any = pct !== undefined;
   for (const c of mine.filter(counts)) {
-    const fixed = c.settledDue !== null || (c.stated && c.statedDue !== null);
+    const fixed = c.settledDue !== null || (bound(c) && c.statedDue !== null);
     if (fixed) {
       sum += claimDue(c, rates, grades, floor, late) ?? 0n;
       any = true;
-    } else if (!c.stated && rateOf(rates, gradeOn(grades, c.date), late.today) !== undefined) {
+    } else if (!bound(c) && rateOf(rates, gradeOn(grades, c.date), late.today) !== undefined) {
       // a live claim counts when the grade it is claimed under has a rate on the sheet's today
       any = true;
       sum += claimDue(c, rates, grades, floor, late) ?? 0n;

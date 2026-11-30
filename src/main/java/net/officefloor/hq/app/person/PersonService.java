@@ -92,7 +92,7 @@ public class PersonService {
     }
 
     /**
-     * Puts the person on hold (`held` true) or takes them off it. While held, their OPEN claims
+     * Puts the person on hold (`held` true) or takes them off it. While held, their OPEN and PENDING claims
      * count in no live total. Asking for the state they are already in changes nothing.
      */
     @Transactional

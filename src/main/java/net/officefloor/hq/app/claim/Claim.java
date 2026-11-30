@@ -150,6 +150,12 @@ public class Claim {
         return statedDue;
     }
 
+    /** Whether the claim shows and totals the figure its last statement bound: a stated claim does,
+     *  except while PENDING (it then shows its live figure; rejected, it is bound again). */
+    public boolean isBound() {
+        return stated && status != ClaimStatus.PENDING;
+    }
+
     /** Bind the claim to a figure (null: n/a) taken by a statement. */
     public void bind(BigDecimal due) {
         this.stated = true;
