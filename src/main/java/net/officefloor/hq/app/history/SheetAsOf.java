@@ -60,6 +60,7 @@ public class SheetAsOf {
         t.put("PERSON_HOLD", byPerson);
         t.put("PERSON_PATRON", bySheet);
         t.put("PERSON_WATCH", bySheet);
+        t.put("HOLIDAY", bySheet);
         t.put("PERIOD_PERSON_TOTAL", byPeriod);
         t.put("CLAIM_SEQUENCE", bySheet);
         t.put("CLAIM_LOG", bySheet);

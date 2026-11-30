@@ -12,6 +12,7 @@ import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.access.Action;
 import net.officefloor.hq.app.access.ActionRefusedException;
 import net.officefloor.hq.app.access.Role;
+import net.officefloor.hq.app.holiday.HolidayService;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
@@ -37,10 +38,13 @@ public class ClaimService {
     private final PersonWatchRepository watches;
 
     private final ViewerGuard viewers;
+    private final HolidayService holidays;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RollupService rollup,
             SheetService sheets, PeriodService periods, Audit audit, AccessService access,
-            ClaimLogRepository log, ViewerGuard viewers, PersonWatchRepository watches) {
+            ClaimLogRepository log, ViewerGuard viewers, PersonWatchRepository watches,
+            HolidayService holidays) {
+        this.holidays = holidays;
         this.watches = watches;
         this.viewers = viewers;
         this.log = log;
@@ -117,10 +121,11 @@ public class ClaimService {
     }
 
     /** The due-by a claim dated `on` for the person is fixed with: the person's own terms, else those
-     *  of their grade in force on the date. */
+     *  of their grade in force on the date; when that falls on a holiday on the sheet (now), the next
+     *  day that is not one. */
     private LocalDate dueByFor(String sheetId, Person person, LocalDate on) {
-        return on.plusDays(person.getTerms() != null ? person.getTerms()
-                : access.termsFor(sheetId, person.gradeOn(on), on));
+        return holidays.pastHolidays(sheetId, on.plusDays(person.getTerms() != null ? person.getTerms()
+                : access.termsFor(sheetId, person.gradeOn(on), on)));
     }
 
     /** Save a DRAFT claim's editor; a missing date takes the sheet's today. Refused for any other status. */
@@ -224,7 +229,8 @@ public class ClaimService {
         }
         // a SETTLED claim is voided only by a steward, within 7 days of its settlement
         BigDecimal reversed = null;
-        if (next == ClaimStatus.VOID && claim.getStatus() == ClaimStatus.SETTLED) {
+        boolean voidsSettled = next == ClaimStatus.VOID && claim.getStatus() == ClaimStatus.SETTLED;
+        if (voidsSettled) {
             requireSettledVoidable(sheetId, user.trim(), claim);
             reversed = claim.getSettledDue();
         }
@@ -273,7 +279,8 @@ public class ClaimService {
         if (to == ClaimStatus.SETTLED) {
             auditClaim(event, user, person, claim, number, "due=" + text(claim.getSettledDue()));
             notifyWatchers(user, person, number);
-        } else if (reversed != null) {
+        } else if (voidsSettled) {
+            // the settled due it reverses; n/a when it was settled with none
             auditClaim(event, user, person, claim, number, "reversed=" + text(reversed));
         } else {
             auditClaim(event, user, person, claim, number);
