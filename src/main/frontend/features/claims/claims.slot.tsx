@@ -384,7 +384,9 @@ function ClaimRow({
                 ? `The claim is deferred until ${c.deferredUntil ?? ''} and cannot be settled before then.`
                 : `A ${c.status} claim cannot be changed that way.`
               : action.error instanceof HttpError && action.error.status === 422
-              ? 'The claim is due above the proof threshold and needs a proof first.'
+              ? action.variables?.action === 'open'
+                ? 'The claim is due above the note threshold and needs a note before it can be opened.'
+                : 'The claim is due above the proof threshold and needs a proof first.'
               : action.error instanceof HttpError && action.error.status === 400
               ? 'A rejection needs a reason.'
               : action.error instanceof HttpError && action.error.status === 403

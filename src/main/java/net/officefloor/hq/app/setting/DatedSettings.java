@@ -21,6 +21,7 @@ public class DatedSettings {
     public static final String CLERK_LIMIT = "clerk-limit";
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
+    public static final String NOTE_THRESHOLD = "note-threshold";
 
     public static final BigDecimal START_FLOOR = new BigDecimal("1.00");
     public static final BigDecimal START_LATE_PCT = new BigDecimal("0.00");
@@ -107,6 +108,11 @@ public class DatedSettings {
     /** The proof threshold on the date; null for none. */
     public BigDecimal proofThreshold(String sheetId, LocalDate date) {
         return decimal(sheetId, PROOF_THRESHOLD, date).orElse(null);
+    }
+
+    /** The note threshold on the date; null for none. */
+    public BigDecimal noteThreshold(String sheetId, LocalDate date) {
+        return decimal(sheetId, NOTE_THRESHOLD, date).orElse(null);
     }
 
     private Optional<BigDecimal> decimal(String sheetId, String key, LocalDate date) {

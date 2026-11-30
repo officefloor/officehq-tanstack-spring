@@ -157,7 +157,7 @@ public class AccessService {
             Integer terms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate,
             boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, Map<String, Integer> termsByGrade,
             boolean setCap, BigDecimal cap, boolean setProofThreshold, BigDecimal proofThreshold,
-            boolean setGraceDays, Integer graceDays,
+            boolean setGraceDays, Integer graceDays, boolean setNoteThreshold, BigDecimal noteThreshold,
             Map<String, LocalDate> from, Map<Action, String> perms) {
         viewers.requireEditor(sheetId, by);
         sheet(sheetId);
@@ -191,6 +191,9 @@ public class AccessService {
         }
         if (setGraceDays) {
             setGraceDays(sheetId, by, graceDays);
+        }
+        if (setNoteThreshold) {
+            setNoteThreshold(sheetId, by, noteThreshold, from.get(DatedSettings.NOTE_THRESHOLD));
         }
         matrix.forEach((action, roles) -> setPermission(sheetId, by, action, roles));
     }
@@ -286,6 +289,33 @@ public class AccessService {
     @Transactional(readOnly = true)
     public boolean needsProof(String sheetId, LocalDate date, BigDecimal due) {
         BigDecimal threshold = dated.proofThreshold(sheetId, date);
+        return threshold != null && due != null && due.compareTo(threshold) > 0;
+    }
+
+    /** The sheet's note threshold in force on its today; null for none. */
+    @Transactional(readOnly = true)
+    public BigDecimal noteThreshold(String sheetId) {
+        return dated.noteThreshold(sheetId, sheet(sheetId).getToday());
+    }
+
+    /** Record the sheet's note threshold (null: none) from a date (null: the sheet's today). A claim
+     *  whose due is above the threshold in force on its date is opened only with a note. */
+    @Transactional
+    public BigDecimal setNoteThreshold(String sheetId, String by, BigDecimal threshold, LocalDate from) {
+        viewers.requireEditor(sheetId, by);
+        Sheet sheet = sheet(sheetId);
+        dated.record(sheetId, DatedSettings.NOTE_THRESHOLD, from == null ? sheet.getToday() : from,
+                threshold == null ? null : threshold.setScale(2).toPlainString());
+        audit.change("SETTING_CHANGED", sheetId, by, withFrom(from, "key=note-threshold",
+                "value=" + (threshold == null ? "" : threshold.toPlainString())));
+        return threshold;
+    }
+
+    /** Whether a claim dated `date` with this due needs a note to be opened: its due is above the note
+     *  threshold in force on its date (a due of n/a, or no threshold, never does). */
+    @Transactional(readOnly = true)
+    public boolean needsNote(String sheetId, LocalDate date, BigDecimal due) {
+        BigDecimal threshold = dated.noteThreshold(sheetId, date);
         return threshold != null && due != null && due.compareTo(threshold) > 0;
     }
 

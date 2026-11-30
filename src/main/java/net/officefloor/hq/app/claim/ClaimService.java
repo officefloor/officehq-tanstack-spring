@@ -229,6 +229,11 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
             throw new SelfSettleException(id, by);
         }
+        if (next == ClaimStatus.OPEN && (claim.getNote() == null || claim.getNote().isBlank())
+                && access.needsNote(sheetId, claim.getDate(), dueNow)) {
+            // due above the note threshold in force on its date: it needs a note to open
+            throw new NoteRequiredException(id);
+        }
         if (next == ClaimStatus.SETTLED) {
             // before the clerk limit: without a proof it never goes to PENDING
             requireProof(sheetId, claim, dueNow);

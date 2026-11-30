@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { GRADES } from '../people/people';
-import { CAP, FROM_DATE, FLOOR, GRACE_DAYS, GRADE_TERMS, LATE_PCT, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, DELEGATE_DATE, useDelegate, useDelegations, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+import { CAP, FROM_DATE, FLOOR, GRACE_DAYS, GRADE_TERMS, LATE_PCT, NOTE_THRESHOLD, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, DELEGATE_DATE, useDelegate, useDelegations, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
 
 /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
 function Roles({ sheet }: { sheet: string }) {
@@ -158,6 +158,7 @@ function Settings({ sheet }: { sheet: string }) {
   const [floor, setFloor] = useState<string | null>(null);
   const [cap, setCap] = useState<string | null>(null);
   const [proofThreshold, setProofThreshold] = useState<string | null>(null);
+  const [noteThreshold, setNoteThreshold] = useState<string | null>(null);
   const [terms, setTerms] = useState<string | null>(null);
   const [latePct, setLatePct] = useState<string | null>(null);
   const [policyDate, setPolicyDate] = useState<string | null>(null);
@@ -255,6 +256,14 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.proofThreshold = value;
           }
+          if (noteThreshold !== null) {
+            const value = noteThreshold.trim();
+            if (!NOTE_THRESHOLD.test(value)) {
+              setInvalid('A note threshold is a number of 0.00 or more, with up to two decimals, or blank for none.');
+              return;
+            }
+            fields.noteThreshold = value;
+          }
           if (terms !== null) {
             const value = terms.trim();
             if (!TERMS.test(value)) {
@@ -300,6 +309,7 @@ function Settings({ sheet }: { sheet: string }) {
             ...(fields.floor !== undefined ? ['floor'] : []),
             ...(fields.cap !== undefined ? ['cap'] : []),
             ...(fields.proofThreshold !== undefined ? ['proof-threshold'] : []),
+            ...(fields.noteThreshold !== undefined ? ['note-threshold'] : []),
             ...(fields.terms !== undefined ? ['terms'] : []),
             ...(fields.latePct !== undefined ? ['late-pct'] : []),
             ...Object.keys(gradeTerms).map((grade) => `terms-${grade}`),
@@ -335,6 +345,7 @@ function Settings({ sheet }: { sheet: string }) {
               setFloor(saved(fields.floor));
               setCap(saved(fields.cap));
               setProofThreshold(saved(fields.proofThreshold));
+              setNoteThreshold(saved(fields.noteThreshold));
               setTerms(saved(fields.terms));
               setLatePct(saved(fields.latePct));
               setPolicyDate(saved(fields.policyDate));
@@ -418,6 +429,21 @@ function Settings({ sheet }: { sheet: string }) {
         </label>{' '}
         {fromField('proof-threshold')}{' '}
         In force <span data-testid="setting-proof-threshold-current">{settings.data?.proofThreshold ?? ''}</span>{' '}
+        <label>
+          Note threshold{' '}
+          <input
+            data-testid="setting-note-threshold"
+            placeholder="0.00 (blank: none)"
+            size={10}
+            value={noteThreshold ?? settings.data?.noteThreshold ?? ''}
+            onInput={typed(setNoteThreshold)}
+            onChange={typed(setNoteThreshold)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setNoteThreshold)}
+          />
+        </label>{' '}
+        {fromField('note-threshold')}{' '}
+        In force <span data-testid="setting-note-threshold-current">{settings.data?.noteThreshold ?? ''}</span>{' '}
         <label>
           Terms (days){' '}
           <input

@@ -16,6 +16,9 @@ export type Settings = { clerkLimit: string | null; floor: string;
   /** The proof threshold with two decimals ('' when blank: none): a claim due above it is settled or
    *  approved only with a proof. */
   proofThreshold: string;
+  /** The note threshold with two decimals ('' when blank: none): a claim due above it is opened only
+   *  with a note. */
+  noteThreshold: string;
   /** The terms: a claim is due by its date plus this many days. */
   terms: string;
   /** The late percent (two decimals): an overdue claim's due gains this percent of its figure for
@@ -37,12 +40,12 @@ export type Settings = { clerkLimit: string | null; floor: string;
   permissions: Record<string, string> };
 /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
  *  cleared (the grade then uses the sheet's terms). */
-export type SettingsFields = { cap?: string; proofThreshold?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; graceDays?: string;
+export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; graceDays?: string;
   gradeTerms?: Record<string, string>;
   /** Permission matrix entries to save, by action (blank: the standing rule). */
   permissions?: Record<string, string>;
   /** The from-date of each dated setting saved, by key (floor, late-pct, terms, terms-<grade>,
-   *  clerk-limit, cap, proof-threshold); a key not here is saved from the sheet's today. */
+   *  clerk-limit, cap, proof-threshold, note-threshold); a key not here is saved from the sheet's today. */
   from?: Record<string, string> };
 
 /** The actions the permission matrix governs, and the roles that take each by the standing rule. */
@@ -87,6 +90,9 @@ export const CAP = /^(\d{1,15}(\.\d{1,2})?)?$/;
 
 /** A proof threshold as entered: a number 0.00 or more with up to two decimals, or blank for none. */
 export const PROOF_THRESHOLD = /^(\d{1,15}(\.\d{1,2})?)?$/;
+
+/** A note threshold as entered: a number 0.00 or more with up to two decimals, or blank for none. */
+export const NOTE_THRESHOLD = /^(\d{1,15}(\.\d{1,2})?)?$/;
 
 /** A clerk limit as entered: a number 0.00 or more with up to two decimals, or blank for none. */
 export const LIMIT = /^(\d{1,15}(\.\d{1,2})?)?$/;
