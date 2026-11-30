@@ -376,4 +376,33 @@ public class PeriodService {
         LocalDate from = LocalDate.of(year, sheets.fiscalStartMonth(sheetId), 1);
         return generate(sheetId, user, from, from.plusMonths(12).minusDays(1));
     }
+
+    /** Generate the four calendar quarters of `year` as periods named yyyy-Q1 to yyyy-Q4, each from the first
+     *  day of its first month to the last day of its third month; a quarter whose name is taken or whose days
+     *  overlap a period on the sheet is left out, as the period form would refuse it. Returns how many were made. */
+    @Transactional
+    public int generateQuarters(String sheetId, String user, int year) {
+        viewers.requireEditor(sheetId, user);
+        if (year < 1 || year > 9999) {
+            throw new InvalidPeriodException("No year " + year);
+        }
+        sheets.today(sheetId); // refuses a sheet never loaded
+        int made = 0;
+        for (int q = 1; q <= 4; q++) {
+            String name = String.format("%04d-Q%d", year, q);
+            LocalDate start = LocalDate.of(year, 3 * q - 2, 1);
+            LocalDate end = start.plusMonths(3).minusDays(1);
+            if (periods.findBySheetIdAndNameKey(sheetId, Period.keyOf(name)).isPresent()) {
+                continue;
+            }
+            if (periods.findBySheetIdOrderByFromAsc(sheetId).stream().anyMatch(p -> p.overlaps(start, end))) {
+                continue;
+            }
+            Period period = periods.saveAndFlush(new Period(sheetId, name, start, end));
+            audit.change("PERIOD_ADDED", sheetId, user, "period=" + period.getName(),
+                    "from=" + period.getFrom(), "to=" + period.getTo());
+            made++;
+        }
+        return made;
+    }
 }

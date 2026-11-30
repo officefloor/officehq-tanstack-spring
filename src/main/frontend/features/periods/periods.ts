@@ -214,3 +214,15 @@ export function useGenerateFiscalYear(sheet: string) {
     onSuccess: () => client.invalidateQueries({ queryKey: ['periods', sheet] }),
   });
 }
+
+/** Generate the four calendar quarters of a year as periods yyyy-Q1 to yyyy-Q4, each as the period form
+ *  would add it; the server leaves out quarters already taken or overlapping. */
+export function useGenerateQuarters(sheet: string) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (year: string) =>
+      postJson<{ made: number }>(`${periodsPath(sheet)}/generate-quarters`, { user, year }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['periods', sheet] }),
+  });
+}

@@ -101,6 +101,14 @@ public class PeriodController {
                 Integer.parseInt(request.year().trim())));
     }
 
+    /** Generate the four calendar quarters of a year (yyyy-Q1 to yyyy-Q4), leaving out any taken or overlapping. */
+    @PostMapping("/generate-quarters")
+    public GenerateView generateQuarters(@PathVariable String sheetId,
+            @Valid @RequestBody GenerateFiscalYearRequest request) {
+        return new GenerateView(service.generateQuarters(sheetId.trim(), request.user(),
+                Integer.parseInt(request.year().trim())));
+    }
+
     /** Close a period, fixing its due-total; refused when already closed. */
     @PostMapping("/{id}/close")
     public PeriodView close(@PathVariable String sheetId, @PathVariable Long id,
