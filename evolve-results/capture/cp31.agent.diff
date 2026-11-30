@@ -1,0 +1,197 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 01c59292..8e8ca516 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
+ import { useSettings } from '../access/access';
+ import { HttpError } from '../../api/http';
+ import { useCurrentUser, useSheetToday } from '../session/session';
+-import { type Claim, type ClaimAction, claimed, counts, dueBy, figure, type Late, live, overdue, personDue, useClaimAction, useClaims } from './claims';
++import { type Claim, type ClaimAction, claimed, counts, dueBy, figure, type Late, live, overdue, personDue, personDueOf, useClaimAction, useClaims } from './claims';
+ import { periodOf, usePeriods } from '../periods/periods';
+ import { ClaimForm } from './ClaimForm';
+ 
+@@ -209,8 +209,7 @@ function dueTotal(claims: Claim[], people: Person[], rates: Rate[] | undefined,
+   lateOn: Late): string {
+   let sum = 0n;
+   for (const p of people) {
+-    sum += personDue(live(claims, people).filter((c) => c.personId === p.id), rateOf(rates, p.grade, today), rates, p.grades,
+-      floor, lateOn) ?? 0n;
++    sum += personDueOf(p, claims, people, rates, floor, { ...lateOn, today }) ?? 0n;
+   }
+   return fromHundredths(sum);
+ }
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 2b7a6135..d1b16237 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
+ import { useSubmitMutation } from '../../api/useSubmitMutation';
+ import { getJson, postJson, putJson } from '../../api/http';
+ import { useCurrentUser } from '../session/session';
+-import { type GradeSpan, gradeOn } from '../people/people';
++import { type GradeSpan, gradeOn, type Person } from '../people/people';
+ import { dueOf, flooredDueOf, fromHundredths, hundredths, NA, type Rate, rateOf } from '../rates/rates';
+ 
+ /** A claim's status: DRAFT -> OPEN -> SETTLED, and DRAFT or OPEN -> VOID. */
+@@ -166,3 +166,10 @@ export function personDue(mine: Claim[], pct: string | undefined, rates: Rate[]
+   }
+   return any ? sum : undefined;
+ }
++
++/** A person's due-total as their row shows it (in hundredths; undefined is n/a), from all the sheet's claims. */
++export function personDueOf(p: Person, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string | undefined,
++  late: Late): bigint | undefined {
++  return personDue(live(claims, people).filter((c) => c.personId === p.id), rateOf(rates, p.grade, late.today), rates,
++    p.grades, floor, late);
++}
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index dce0973b..4f83e2ec 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -1,25 +1,12 @@
+ import { SheetBody } from '../../slots/defs/sheetBody';
+-import { type Claim, counts, figure, type Late, live, useClaims } from '../claims/claims';
+-import { type Person, usePeople } from '../people/people';
++import { useClaims } from '../claims/claims';
++import { usePeople } from '../people/people';
+ import { useSettings } from '../access/access';
+ import { useSheetToday } from '../session/session';
+-import { fromHundredths, hundredths, NA, type Rate, useRates } from '../rates/rates';
+-import { type Period, useClosePeriod, usePeriods, useReopenPeriod } from './periods';
++import { useRates } from '../rates/rates';
++import { type Period, periodDue, useClosePeriod, usePeriods, useReopenPeriod } from './periods';
+ import { PeriodForm } from './PeriodForm';
+ 
+-/** A period's due-total: the dues (as their rows show them, late charges and all) of the counting claims whose date
+- *  falls in it, added up; a claim whose figure is n/a adds nothing. */
+-function periodDue(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
+-  late: Late): string {
+-  let sum = 0n;
+-  for (const c of live(claims, people)) {
+-    if (!counts(c) || c.date < period.from || c.date > period.to) continue;
+-    const shown = figure(c, rates, people.find((p) => p.id === c.personId)?.grades, floor, late);
+-    if (shown !== NA) sum += hundredths(shown);
+-  }
+-  return fromHundredths(sum);
+-}
+-
+ /** A period's row: its dates, its due-total (fixed once closed), whether it is closed and the buttons that close and reopen it. */
+ function PeriodRow({ sheet, period: p, due }: { sheet: string; period: Period; due: string }) {
+   const close = useClosePeriod(sheet, p.id);
+diff --git a/src/main/frontend/features/periods/periods.ts b/src/main/frontend/features/periods/periods.ts
+index c557b256..47efcc16 100644
+--- a/src/main/frontend/features/periods/periods.ts
++++ b/src/main/frontend/features/periods/periods.ts
+@@ -2,6 +2,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
+ import { useSubmitMutation } from '../../api/useSubmitMutation';
+ import { getJson, postJson } from '../../api/http';
+ import { useCurrentUser } from '../session/session';
++import { type Claim, counts, figure, type Late, live } from '../claims/claims';
++import type { Person } from '../people/people';
++import { fromHundredths, hundredths, NA, type Rate } from '../rates/rates';
+ 
+ /** A period: its name (unique on the sheet) and its from and to dates (YYYY-MM-DD), both inclusive. */
+ export type Period = { id: number; name: string; from: string; to: string;
+@@ -57,3 +60,16 @@ export function useReopenPeriod(sheet: string, id: number) {
+ export function periodOf(periods: Period[] | undefined, date: string): Period | undefined {
+   return periods?.find((p) => p.from <= date && date <= p.to);
+ }
++
++/** A period's due-total: the dues (as their rows show them, late charges and all) of the counting claims whose date
++ *  falls in it, added up; a claim whose figure is n/a adds nothing. */
++export function periodDue(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
++  late: Late): string {
++  let sum = 0n;
++  for (const c of live(claims, people)) {
++    if (!counts(c) || c.date < period.from || c.date > period.to) continue;
++    const shown = figure(c, rates, people.find((p) => p.id === c.personId)?.grades, floor, late);
++    if (shown !== NA) sum += hundredths(shown);
++  }
++  return fromHundredths(sum);
++}
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+new file mode 100644
+index 00000000..9bb9d78c
+--- /dev/null
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -0,0 +1,79 @@
++import { SheetBody } from '../../slots/defs/sheetBody';
++import { type ClaimStatus, personDueOf, useClaims } from '../claims/claims';
++import { GRADES, usePeople } from '../people/people';
++import { useSettings } from '../access/access';
++import { useSheetToday } from '../session/session';
++import { fromHundredths, useRates } from '../rates/rates';
++import { periodDue, usePeriods } from '../periods/periods';
++
++/** Every status a claim can be in, as the summary lists them. */
++const STATUSES: (ClaimStatus | 'PENDING')[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
++
++/** The sheet's summary, worked out from the same figures the lists show: per grade, the people on it
++ *  today (retired people excluded) and their due-totals added up (an n/a due-total adds nothing); per
++ *  period, its due-total; per status, how many claims are in it. */
++function Summary({ sheet }: { sheet: string }) {
++  const claims = useClaims(sheet);
++  const people = usePeople(sheet);
++  const rates = useRates(sheet);
++  const periods = usePeriods(sheet);
++  const settings = useSettings(sheet);
++  const today = useSheetToday();
++  const loaded = claims.data && people.data && rates.data && settings.data && today;
++  const late = settings.data ? { terms: settings.data.terms, today, pct: settings.data.latePct } : undefined;
++  return (
++    <section data-testid="summary">
++      <h2>Summary</h2>
++      <table data-testid="summary-grades">
++        <tbody>
++          {GRADES.map((g) => {
++            const on = (people.data ?? []).filter((p) => !p.retired && p.grade === g);
++            const due = loaded
++              ? fromHundredths(on.reduce((sum, p) => sum + (personDueOf(p, claims.data!, people.data!, rates.data,
++                  settings.data!.floor, late!) ?? 0n), 0n))
++              : '';
++            return (
++              <tr key={g}>
++                <td>Grade {g}</td>
++                <td>People <span data-testid={`summary-grade-${g}-count`}>{people.data ? on.length : ''}</span></td>
++                <td>Due <span data-testid={`summary-grade-${g}-due-total`}>{due}</span></td>
++              </tr>
++            );
++          })}
++        </tbody>
++      </table>
++      <table data-testid="summary-periods">
++        <tbody>
++          {(periods.data ?? []).map((p) => (
++            <tr key={p.id}>
++              <td>Period {p.name}</td>
++              <td>
++                Due{' '}
++                <span data-testid={`summary-period-${p.name}-due-total`}>
++                  {p.closed ? p.closedTotal : loaded ? periodDue(p, claims.data!, people.data!, rates.data,
++                    settings.data!.floor, late!) : ''}
++                </span>
++              </td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
++      <table data-testid="summary-statuses">
++        <tbody>
++          {STATUSES.map((s) => (
++            <tr key={s}>
++              <td>{s}</td>
++              <td>
++                <span data-testid={`summary-status-${s}-count`}>
++                  {claims.data ? claims.data.filter((c) => c.status === s).length : ''}
++                </span>
++              </td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
++    </section>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: 25, Component: Summary });
