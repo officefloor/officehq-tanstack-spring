@@ -122,6 +122,10 @@ public class PersonController {
     public record MergeRequest(@NotBlank @Size(max = 200) String user, @NotNull Long intoId) {
     }
 
+    /** A transfer: the id of the other sheet the person is transferred to. */
+    public record TransferRequest(@NotBlank @Size(max = 200) String user, @NotNull @Size(max = 200) String toSheetId) {
+    }
+
     /** A patron to add: the id of another person on the sheet. */
     public record PatronRequest(@NotBlank @Size(max = 200) String user, @NotNull Long patronId) {
     }
@@ -165,9 +169,11 @@ public class PersonController {
     private final PersonBulkService bulk;
     private final SheetService sheets;
     private final PersonMergeService merges;
+    private final PersonTransferService transfers;
 
     public PersonController(PersonService service, PersonBulkService bulk, SheetService sheets,
-            PersonMergeService merges) {
+            PersonMergeService merges, PersonTransferService transfers) {
+        this.transfers = transfers;
         this.merges = merges;
         this.service = service;
         this.bulk = bulk;
@@ -235,6 +241,14 @@ public class PersonController {
     public PersonView merge(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody MergeRequest request) {
         return view(sheetId, merges.merge(sheetId.trim(), request.user(), id, request.intoId()));
+    }
+
+    /** Transfer the person to another sheet: they leave this one. */
+    @PostMapping("/{id}/transfer")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void transfer(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody TransferRequest request) {
+        transfers.transfer(sheetId.trim(), request.user(), id, request.toSheetId());
     }
 
     @PostMapping("/{id}/watch")

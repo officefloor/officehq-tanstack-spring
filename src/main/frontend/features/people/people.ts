@@ -145,6 +145,18 @@ export function useMergePerson(sheet: string, personId: number) {
   });
 }
 
+/** Transfer the person to another sheet (by id): a steward's action. The person leaves this sheet,
+ *  with their claims, patron links and pool places, so everything the sheet shows is re-read. */
+export function useTransferPerson(sheet: string, personId: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (toSheetId: string) =>
+      postJson<void>(`${peoplePath(sheet)}/${personId}/transfer`, { user, toSheetId }),
+    onSuccess: () => client.invalidateQueries({ predicate: (q) => sheetData(q.queryKey, sheet) }),
+  });
+}
+
 /** Start or stop watching the person as the signed-in user (a toggle). */
 export function useToggleWatch(sheet: string, personId: number) {
   const [user] = useCurrentUser();

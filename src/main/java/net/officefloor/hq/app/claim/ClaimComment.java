@@ -47,6 +47,14 @@ public class ClaimComment {
         return claimId;
     }
 
+    public String getBy() {
+        return by;
+    }
+
+    public LocalDate getOn() {
+        return on;
+    }
+
     public String getText() {
         return text;
     }

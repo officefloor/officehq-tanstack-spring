@@ -441,4 +441,29 @@ public class Claim {
         java.util.List<String> list = tagsOf(tags);
         this.tags = list.isEmpty() ? null : String.join(",", list);
     }
+
+    /**
+     * A copy of the claim for its person transferred to another sheet: its status, dates, note, tags,
+     * proofs and frozen (settled) figure kept, under the number given there (null when it had none).
+     * Any figure a statement bound is lost, its reference is not carried, and it belongs to no
+     * settle batch and has no editor open.
+     */
+    public Claim transferTo(String toSheetId, Long toPersonId, Long toListOrder, String toNumber,
+            java.util.function.UnaryOperator<String> renumber) {
+        Claim c = new Claim(toSheetId, toPersonId, amount, date, note, renumber.apply(corrects), toListOrder, dueBy);
+        c.status = status;
+        c.number = toNumber;
+        c.settledDue = settledDue;
+        c.openedBy = openedBy;
+        c.editedBy = editedBy;
+        c.terms = terms;
+        c.deferredUntil = deferredUntil;
+        c.reminded = reminded;
+        c.proofs = proofs;
+        c.splitFrom = renumber.apply(splitFrom);
+        c.lateEntry = lateEntry;
+        c.tags = tags;
+        c.voidReason = voidReason;
+        return c;
+    }
 }

@@ -215,4 +215,21 @@ public class Person {
             throw new PersonRetiredException(name, retiredFrom, date);
         }
     }
+
+    /** A copy of the person for another sheet: their name, every grade (with its from-date), terms,
+     *  contact and aliases; no holds. */
+    public Person transferTo(String toSheetId) {
+        Person p = new Person();
+        p.sheetId = toSheetId;
+        p.setName(name);
+        for (PersonGrade g : grades) {
+            p.grades.add(new PersonGrade(g.getFrom(), g.getGrade()));
+        }
+        p.terms = terms;
+        p.contact = contact;
+        for (PersonAlias a : aliases) {
+            p.aliases.add(new PersonAlias(a.getAlias()));
+        }
+        return p;
+    }
 }

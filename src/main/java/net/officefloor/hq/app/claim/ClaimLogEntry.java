@@ -65,6 +65,16 @@ public class ClaimLogEntry {
         return on;
     }
 
+    /** Who made the change. */
+    public String getBy() {
+        return by;
+    }
+
+    /** The claim's due then, as written. */
+    public String getDue() {
+        return due;
+    }
+
     /** The line as shown: {@code <STATUS> by <user> on <date> due=<due>}. */
     public String text() {
         return status.name() + " by " + by + " on " + on + " due=" + due;
