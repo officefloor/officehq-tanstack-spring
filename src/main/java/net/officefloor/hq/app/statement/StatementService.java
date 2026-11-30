@@ -62,7 +62,9 @@ public class StatementService {
     public List<Summary> list(String sheetId) {
         sheets.today(sheetId); // refuses a sheet never loaded
         Map<Long, Summary> byPerson = new LinkedHashMap<>();
-        for (Statement s : statements.findBySheetIdOrderByIdAsc(sheetId)) {
+        List<Statement> ordered = new ArrayList<>(statements.findBySheetIdOrderByIdAsc(sheetId));
+        ordered.sort(java.util.Comparator.comparing(Statement::getListOrder).thenComparing(Statement::getId));
+        for (Statement s : ordered) {
             Summary was = byPerson.get(s.getPersonId());
             byPerson.put(s.getPersonId(), new Summary(s.getPersonId(), was == null ? 1 : was.count() + 1, s));
         }
@@ -120,8 +122,10 @@ public class StatementService {
         claims.flush();
         String by = user.trim();
         BigDecimal dueTotal = taken.dueTotal();
+        long order = statements.findFirstBySheetIdAndPersonIdOrderByListOrderDescIdDesc(sheetId, personId)
+                .map(s -> s.getListOrder() + 1).orElse(1L);
         Statement statement = statements.saveAndFlush(
-                new Statement(sheetId, personId, dueTotal, counted, today, by, asOf));
+                new Statement(sheetId, personId, dueTotal, counted, today, by, asOf, order));
         List<String> fields = new ArrayList<>(List.of("name=" + person.getName(),
                 "due-total=" + (dueTotal == null ? "n/a" : dueTotal.toPlainString()), "claims=" + counted));
         if (asOf != null) {
@@ -164,7 +168,7 @@ public class StatementService {
         if (!delegations.isSteward(sheetId, user) && delegations.actingFor(sheetId, user) == null) {
             throw new ActionRefusedException("Only a steward may cancel a statement");
         }
-        Statement last = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId)
+        Statement last = statements.findFirstBySheetIdAndPersonIdOrderByListOrderDescIdDesc(sheetId, personId)
                 .orElseThrow(() -> new NoStatementException(person.getName() + " has no statement to cancel"));
 
         RollupService.Snapshot before = rollup.capture(sheetId);

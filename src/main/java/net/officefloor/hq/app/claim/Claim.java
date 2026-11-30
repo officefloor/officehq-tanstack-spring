@@ -280,11 +280,10 @@ public class Claim {
     }
 
     /** Move the claim, whatever its status, to the person another was merged into, at a place in the
-     *  list: it keeps its number, date and status, and is released from any statement that bound it. */
+     *  list: it keeps its number, date and status, and any figure a statement bound it to. */
     public void mergeInto(Long personId, Long listOrder) {
         this.personId = personId;
         this.listOrder = listOrder;
-        unbind();
     }
 
     /** Release the claim from a statement: its figure is live again. */
@@ -444,8 +443,8 @@ public class Claim {
 
     /**
      * A copy of the claim for its person transferred to another sheet: its status, dates, note, tags,
-     * proofs and frozen (settled) figure kept, under the number given there (null when it had none).
-     * Any figure a statement bound is lost, its reference is not carried, and it belongs to no
+     * proofs, frozen (settled) figure and any figure a statement bound it to kept, under the number given
+     * there (null when it had none). Its reference is not carried, and it belongs to no
      * settle batch and has no editor open.
      */
     public Claim transferTo(String toSheetId, Long toPersonId, Long toListOrder, String toNumber,
@@ -464,6 +463,8 @@ public class Claim {
         c.lateEntry = lateEntry;
         c.tags = tags;
         c.voidReason = voidReason;
+        c.stated = stated;
+        c.statedDue = statedDue;
         return c;
     }
 }

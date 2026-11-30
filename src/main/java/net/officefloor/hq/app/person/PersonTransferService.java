@@ -32,8 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
  * its from-date), their terms, contact and aliases, and their claims with status, dates, notes, tags,
  * frozen figures, logs and comments; each claim that had a number takes the next number of the other
  * sheet, in the order the claims were opened (by the sheet's today when each was opened, then by the
- * order they were added). Figures a statement bound are lost, statements are not carried, nor are
- * references. The person leaves this sheet entirely: patron links, pool places and watches dropped.
+ * order they were added). Figures a statement bound are kept and their statements go with them;
+ * references are not carried. The person leaves this sheet entirely: patron links, pool places and watches dropped.
  * Where the other sheet already has a person by one of their names or aliases, they merge into them.
  */
 @Service
@@ -84,8 +84,9 @@ public class PersonTransferService {
      *  (writing nothing) for anyone but a steward, a retired person, this sheet's own id, or a contact
      *  already on the other sheet. Arriving where a person already has one of their names or aliases
      *  (as names are compared), they merge into that person as a merge does: their claims listed after
-     *  the other's own, their name and aliases joined to the other's, figures a statement bound lost
-     *  (the other keeps their grade, contact and place). Refused when their names belong to more than
+     *  the other's own, their name and aliases joined to the other's, figures a statement bound kept,
+     *  their statements counted among the other's (whose last stays theirs, or, having none, becomes the
+     *  arriving person's last); the other keeps their grade, contact and place. Refused when their names belong to more than
      *  one person there, or that person is retired. */
     @Transactional
     public Person transfer(String sheetId, String user, Long id, String toSheetId) {
@@ -211,8 +212,8 @@ public class PersonTransferService {
         planClaims.flush();
         plans.deleteAll(theirPlans);
         plans.flush();
-        statements.deleteAll(statements.findByPersonId(from.getId()));
-        statements.flush();
+        // their statements go with them, counted among the receiving person's (before their own)
+        statements.carry(from.getId(), to, arrived.getId());
         patrons.deleteAll(patrons.findByPersonIdOrderByIdAsc(from.getId()));
         patrons.deleteAll(patrons.findByPatronIdOrderByIdAsc(from.getId()));
         patrons.flush();

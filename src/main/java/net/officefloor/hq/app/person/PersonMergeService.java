@@ -19,11 +19,12 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * A steward's merge of one person into another on the same sheet. The merged person's claims move to
  * the other (numbers, dates and statuses kept, listed after the other's own claims in the order they
- * were added, each released from any statement); their name and aliases become the other's aliases;
+ * were added, each keeping any figure a statement bound it to); their name and aliases become the other's aliases;
  * their patrons are added to the other's (never the other themselves, never twice), anyone naming them
  * as patron names the other instead (never twice, never themselves), and their pool places move to the
- * other (shares added where the other is already a member). Their statements, holds, watchers and
- * contact go with them, and they leave the sheet.
+ * other (shares added where the other is already a member). Their statements count among the other's
+ * (the other's last statement stays theirs, or, having none, becomes the merged person's last); their
+ * holds, watchers and contact go with them, and they leave the sheet.
  */
 @Service
 public class PersonMergeService {
@@ -123,9 +124,9 @@ public class PersonMergeService {
         }
         plans.flush();
 
-        // statements, watchers (and holds and contact, with the person) are dropped
-        statements.deleteAll(statements.findByPersonId(from.getId()));
-        statements.flush();
+        // statements count among the other's, before their own; watchers (and holds and contact, with
+        // the person) are dropped
+        statements.carry(from.getId(), sheetId, into.getId());
         watches.deleteAll(watches.findByPersonId(from.getId()));
         watches.flush();
 

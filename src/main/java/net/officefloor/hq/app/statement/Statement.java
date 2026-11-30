@@ -41,11 +41,16 @@ public class Statement {
     @Column(name = "as_of")
     private LocalDate asOf;
 
+    /** The statement's place among its person's statements: the last is the highest. */
+    @Column(name = "list_order", nullable = false)
+    private Long listOrder;
+
     protected Statement() {
     }
 
     public Statement(String sheetId, Long personId, BigDecimal dueTotal, int claimCount, LocalDate takenOn,
-            String takenBy, LocalDate asOf) {
+            String takenBy, LocalDate asOf, Long listOrder) {
+        this.listOrder = listOrder;
         this.asOf = asOf;
         this.sheetId = sheetId;
         this.personId = personId;
@@ -90,5 +95,17 @@ public class Statement {
 
     public String getTakenBy() {
         return takenBy;
+    }
+
+    public Long getListOrder() {
+        return listOrder;
+    }
+
+    /** Carry the statement to the person another was merged into (or arrived as), on their sheet, at the
+     *  place given among that person's statements. */
+    public void carryTo(String sheetId, Long personId, Long listOrder) {
+        this.sheetId = sheetId;
+        this.personId = personId;
+        this.listOrder = listOrder;
     }
 }
