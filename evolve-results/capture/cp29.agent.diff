@@ -1,0 +1,189 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 2967b627..dce0973b 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -4,7 +4,7 @@ import { type Person, usePeople } from '../people/people';
+ import { useSettings } from '../access/access';
+ import { useSheetToday } from '../session/session';
+ import { fromHundredths, hundredths, NA, type Rate, useRates } from '../rates/rates';
+-import { type Period, useClosePeriod, usePeriods } from './periods';
++import { type Period, useClosePeriod, usePeriods, useReopenPeriod } from './periods';
+ import { PeriodForm } from './PeriodForm';
+ 
+ /** A period's due-total: the dues (as their rows show them, late charges and all) of the counting claims whose date
+@@ -20,9 +20,10 @@ function periodDue(period: Period, claims: Claim[], people: Person[], rates: Rat
+   return fromHundredths(sum);
+ }
+ 
+-/** A period's row: its dates, its due-total (fixed once closed), whether it is closed and the button that closes it. */
++/** A period's row: its dates, its due-total (fixed once closed), whether it is closed and the buttons that close and reopen it. */
+ function PeriodRow({ sheet, period: p, due }: { sheet: string; period: Period; due: string }) {
+   const close = useClosePeriod(sheet, p.id);
++  const reopen = useReopenPeriod(sheet, p.id);
+   return (
+     <tr data-testid={`period-row-${p.name}`}>
+       <td data-testid="period-name">{p.name}</td>
+@@ -38,15 +39,33 @@ function PeriodRow({ sheet, period: p, due }: { sheet: string; period: Period; d
+         <button
+           type="button"
+           data-testid="period-close"
+-          disabled={close.isPending}
++          disabled={close.isPending || reopen.isPending}
+           onClick={() => {
++            reopen.reset();
+             close.reset();
+             close.mutate();
+           }}
+         >
+           Close
+         </button>
++        <button
++          type="button"
++          data-testid="period-reopen"
++          disabled={close.isPending || reopen.isPending}
++          onClick={() => {
++            close.reset();
++            reopen.reset();
++            reopen.mutate();
++          }}
++        >
++          Reopen
++        </button>
+         {close.isError && <p data-testid="period-error">Could not close the period: it is already closed.</p>}
++        {reopen.isError && (
++          <p data-testid="period-error">
++            Could not reopen the period: only a steward can reopen it, and only once it is closed.
++          </p>
++        )}
+       </td>
+     </tr>
+   );
+diff --git a/src/main/frontend/features/periods/periods.ts b/src/main/frontend/features/periods/periods.ts
+index f8194383..c557b256 100644
+--- a/src/main/frontend/features/periods/periods.ts
++++ b/src/main/frontend/features/periods/periods.ts
+@@ -42,6 +42,17 @@ export function useClosePeriod(sheet: string, id: number) {
+   });
+ }
+ 
++/** Reopen a closed period, making its due-total live again; the server refuses anyone but a steward
++ *  and a period not closed. */
++export function useReopenPeriod(sheet: string, id: number) {
++  const [user] = useCurrentUser();
++  const client = useQueryClient();
++  return useSubmitMutation({
++    mutationFn: () => postJson<Period>(`${periodsPath(sheet)}/${id}/reopen`, { user }),
++    onSuccess: () => client.invalidateQueries({ queryKey: ['periods', sheet] }),
++  });
++}
++
+ /** The period whose dates contain the date (YYYY-MM-DD), or undefined when none does. */
+ export function periodOf(periods: Period[] | undefined, date: string): Period | undefined {
+   return periods?.find((p) => p.from <= date && date <= p.to);
+diff --git a/src/main/java/net/officefloor/hq/app/period/Period.java b/src/main/java/net/officefloor/hq/app/period/Period.java
+index bf7d7423..48f52d95 100644
+--- a/src/main/java/net/officefloor/hq/app/period/Period.java
++++ b/src/main/java/net/officefloor/hq/app/period/Period.java
+@@ -95,6 +95,15 @@ public class Period {
+         closedTotal = total.setScale(2);
+     }
+ 
++    /** Reopen a closed period, making its due-total live again; refused when not closed. */
++    public void reopen() {
++        if (!closed) {
++            throw new PeriodClosedException("The period " + name + " is not closed");
++        }
++        closed = false;
++        closedTotal = null;
++    }
++
+     /** Whether the period's dates share any day with from..to (inclusive). */
+     public boolean overlaps(LocalDate otherFrom, LocalDate otherTo) {
+         return !from.isAfter(otherTo) && !otherFrom.isAfter(to);
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodController.java b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+index 90878efc..49734626 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+@@ -68,6 +68,14 @@ public class PeriodController {
+         return PeriodView.of(service.close(sheetId.trim(), request.user(), id));
+     }
+ 
++    /** Reopen a closed period, making its due-total live again; refused for anyone but a steward
++     *  and for a period not closed. */
++    @PostMapping("/{id}/reopen")
++    public PeriodView reopen(@PathVariable String sheetId, @PathVariable Long id,
++            @Valid @RequestBody CloseRequest request) {
++        return PeriodView.of(service.reopen(sheetId.trim(), request.user(), id));
++    }
++
+     private static boolean blank(String text) {
+         return text == null || text.isBlank();
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodReopenRefusedException.java b/src/main/java/net/officefloor/hq/app/period/PeriodReopenRefusedException.java
+new file mode 100644
+index 00000000..2ab6c156
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodReopenRefusedException.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.period;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** A reopen refused: only a steward may reopen a closed period. */
++@ResponseStatus(HttpStatus.FORBIDDEN)
++public class PeriodReopenRefusedException extends RuntimeException {
++
++    public PeriodReopenRefusedException(String message) {
++        super(message);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index 64bc3f81..33f63f1f 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -7,6 +7,8 @@ import java.util.Map;
+ import java.util.function.Function;
+ import java.util.stream.Collectors;
+ import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.access.AccessService;
++import net.officefloor.hq.app.access.Role;
+ import net.officefloor.hq.app.claim.Claim;
+ import net.officefloor.hq.app.claim.ClaimRepository;
+ import net.officefloor.hq.app.person.Person;
+@@ -25,9 +27,11 @@ public class PeriodService {
+     private final PersonRepository people;
+     private final RollupService rollup;
+     private final Audit audit;
++    private final AccessService access;
+ 
+     public PeriodService(PeriodRepository periods, SheetService sheets, ClaimRepository claims,
+-            PersonRepository people, RollupService rollup, Audit audit) {
++            PersonRepository people, RollupService rollup, Audit audit, AccessService access) {
++        this.access = access;
+         this.periods = periods;
+         this.sheets = sheets;
+         this.claims = claims;
+@@ -49,6 +53,22 @@ public class PeriodService {
+         return period;
+     }
+ 
++    /** Reopen a closed period, making its due-total live again; refused for anyone but a steward
++     *  and for a period not closed. */
++    @Transactional
++    public Period reopen(String sheetId, String user, Long id) {
++        sheets.today(sheetId); // refuses a sheet never loaded
++        Period period = periods.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new PeriodNotFoundException(sheetId, id));
++        if (access.roleOf(sheetId, user) != Role.steward) {
++            throw new PeriodReopenRefusedException("Only a steward can reopen the period " + period.getName());
++        }
++        period.reopen();
++        periods.flush();
++        audit.change("PERIOD_REOPENED", sheetId, user, "period=" + period.getName());
++        return period;
++    }
++
+     /** Refuse a change to a claim dated inside a closed period of the sheet. */
+     @Transactional(readOnly = true)
+     public void requireOpen(String sheetId, LocalDate date) {
