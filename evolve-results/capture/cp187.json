@@ -1,0 +1,64 @@
+{
+  "checkpoint": 187,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp187_cut-history",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "For every period whose to-date is on or before the sheet's today, each pool member's line shows\nthe member's cut as it stood at the end of that period (the pool, its members, the pot and the\nholds as they were then, with that day as the sheet's today), empty when there was none.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nFor every period whose to-date is on or before the sheet's today, each pool member's line shows\nthe member's cut as it stood at the end of that period (the pool, its members, the pot and the\nholds as they were then, with that day as the sheet's today), empty when there was none.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "742eb3b201fe46bd10ec0365a3dd8111c280b5e3",
+  "reset_sha": "",
+  "preagent_sha": "e8f7d8395d9d6f800d462d0e583267f2b39990bf",
+  "prev_sha": "e8f7d8395d9d6f800d462d0e583267f2b39990bf",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.0179323999999998,
+    "input_tokens": 42,
+    "output_tokens": 12129,
+    "cache_read_tokens": 1105882,
+    "cache_creation_tokens": 69251,
+    "num_turns": 21,
+    "duration_ms": 386021,
+    "duration_api_ms": 123162,
+    "model": "claude-opus-5-5",
+    "session_id": "6ac5b984-84bc-4430-963f-3ac3e3a681ff",
+    "stop_reason": "success",
+    "result_text": "I've added the cut history to the pools list, and all 4 acceptance tests pass with `bin/e2e`.\n\n**What you'll see:** each pool member's line now has one extra value for every period whose to-date is on or before the sheet's today: `pool-cut-<period name>`, in from-date order. It shows the member's cut as things stood at the end of that period. It's empty if the member had no cut then (not in the pool yet, no pot, the pool was unbalanced, or the crew didn't exist yet).\n\n**How it works:**\n- **Server:** the app already has a way to rebuild a sheet as it stood at the end of a date and then throw the rebuild away. The new `pool/PoolCutHistory.java` uses it once per ended period, using that period's to-date as the sheet's today. It then records each member's cut, matched by person id (or by pool name for a pool that's a member). `PoolController` adds these as a `history` field (period name \u2192 cut) on each member.\n- **Front end:** `pools.ts` has the new `history` field, and `pools.slot.tsx` shows one span per period.\n\n**Changes to shared code you should know about:**\n- **Crews are now part of the as-of rebuild** (`SheetAsOf.java`). They already had history triggers but weren't being rebuilt, so a crew showed as it is now even for periods before it existed. This fix also applies to the existing as-of view of the whole screen.\n- **The pools request is now exempt from the as-of filter's wrapping** (`AsOfFilter.java`), like the existing sheet-load and consolidated requests. The pools endpoint handles the as-of date itself, so the screen's as-of view lists pools as of that date with history for the periods ended by then. Without this, one rebuild would run inside another and the two could block each other.\n\n**Cost:** loading the pools now rebuilds the sheet once per ended period. That's fine at the tests' size, but a sheet with many ended periods will make the pools request noticeably slower.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.0179323999999998,
+        "num_turns": 21,
+        "duration_ms": 386021,
+        "duration_api_ms": 123162,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp187.agent.jsonl",
+  "agent_diff_file": "cp187.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
