@@ -37,7 +37,8 @@ public class ClaimController {
             @NotNull @Pattern(regexp = "\\s*-?\\d{1,15}(\\.\\d{1,2})?\\s*") String amount,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String date,
             @Size(max = 1000) String note,
-            @Size(max = 220) @Pattern(regexp = "\\s*(\\S+)?\\s*") String corrects) {
+            @Size(max = 220) @Pattern(regexp = "\\s*(\\S+)?\\s*") String corrects,
+            @Size(max = 200) String ref) {
 
         /** The corrected claim's number (as it shows: "12", "P1-3" or "X-2"), or null when blank. */
         String correctsValue() {
@@ -78,7 +79,7 @@ public class ClaimController {
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             String roundsBy, String dueBy, List<String> log, String floor, String latePct, boolean deferred,
             String deferredUntil, int proofs, List<LateStep> lateSteps, String splitFrom, String lockedBy,
-            boolean lateEntry, String reminded, Integer grace) {
+            boolean lateEntry, String reminded, Integer grace, String ref) {
 
         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
         public record LateStep(String from, String pct) {
@@ -116,7 +117,8 @@ public class ClaimController {
                                                     : new java.math.BigDecimal(st.value()).setScale(2).toPlainString()))
                                     .toList(),
                     claim.getSplitFrom(), claim.getLockedBy(), claim.isLateEntry(),
-                    claim.getReminded() == null ? null : claim.getReminded().toString(), grace);
+                    claim.getReminded() == null ? null : claim.getReminded().toString(), grace,
+                    claim.getRef());
         }
     }
 
@@ -171,14 +173,14 @@ public class ClaimController {
     public ClaimView add(@PathVariable String sheetId, @PathVariable Long personId,
             @Valid @RequestBody ClaimRequest request) {
         return view(service.add(sheetId.trim(), request.user(), personId, request.amountValue(),
-                request.dateValue(), request.noteValue(), request.correctsValue()));
+                request.dateValue(), request.noteValue(), request.correctsValue(), request.ref()));
     }
 
     @PutMapping("/claims/{id}")
     public ClaimView update(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody ClaimRequest request) {
         return view(service.update(sheetId.trim(), request.user(), id, request.amountValue(),
-                request.dateValue(), request.noteValue(), request.correctsValue()));
+                request.dateValue(), request.noteValue(), request.correctsValue(), request.ref()));
     }
 
     /** Open a DRAFT claim's editor, locking it for every other user. */

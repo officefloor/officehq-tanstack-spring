@@ -60,8 +60,11 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   reminded?: string | null;
   /** The grace days in force on the claim's date for its person's grade in force on that date; null or absent when
    *  none. The claim is overdue only once its due-by plus these days is before the sheet's today. */
-  grace?: number | null };
-export type ClaimFields = { amount: string; date: string; note: string; corrects?: string };
+  grace?: number | null;
+  /** The claim's external reference (spaces around it removed); null or absent when none. Unique on the
+   *  sheet, compared without regard to case. */
+  ref?: string | null };
+export type ClaimFields = { amount: string; date: string; note: string; corrects?: string; ref?: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */
 export const AMOUNT = /^\d+(\.\d{1,2})?$/;
@@ -113,6 +116,7 @@ export function useInlineAmount(sheet: string, claim: Claim) {
     mutationFn: (amount: string) =>
       putJson<Claim>(`${sheetPath(sheet)}/claims/${claim.id}`, {
         user, amount, date: claim.date, note: claim.note ?? '', corrects: claim.corrects ?? '',
+        ref: claim.ref ?? '',
       }),
     onSuccess: () => {
       // a save releases the claim's lock, as the editor's save does

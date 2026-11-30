@@ -188,6 +188,9 @@ function ClaimRow({
       </td>
       <td data-testid="claim-number">{c.number ?? ''}</td>
       <td>
+        Ref <span data-testid="claim-ref">{c.ref ?? ''}</span>
+      </td>
+      <td>
         Corrects <span data-testid="claim-corrects">{c.corrects ?? ''}</span>
       </td>
       <td>

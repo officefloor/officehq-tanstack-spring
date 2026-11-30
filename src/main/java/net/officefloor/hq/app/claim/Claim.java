@@ -100,6 +100,14 @@ public class Claim {
     @Column(name = "late_entry", nullable = false)
     private boolean lateEntry;
 
+    /** The claim's external reference (spaces around it removed); null when none. */
+    @Column(name = "ref", length = 200)
+    private String ref;
+
+    /** The reference as compared on the sheet (lower-cased); null when none. */
+    @Column(name = "ref_key", length = 200)
+    private String refKey;
+
     protected Claim() {
     }
 
@@ -310,6 +318,27 @@ public class Claim {
 
     public void unlock() {
         this.lockedBy = null;
+    }
+
+    /** A reference as given: spaces around it removed; null when blank (no reference). */
+    public static String refOf(String ref) {
+        return ref == null || ref.isBlank() ? null : ref.strip();
+    }
+
+    /** The key a reference is compared by on its sheet (without regard to case); null for none. */
+    public static String refKeyOf(String ref) {
+        String r = refOf(ref);
+        return r == null ? null : r.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    public String getRef() {
+        return ref;
+    }
+
+    /** Set the claim's external reference (blank: none). */
+    public void setRef(String ref) {
+        this.ref = refOf(ref);
+        this.refKey = refKeyOf(ref);
     }
 
     public boolean isLateEntry() {

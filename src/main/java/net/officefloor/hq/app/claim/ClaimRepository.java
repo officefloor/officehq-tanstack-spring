@@ -22,6 +22,9 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     @Query(value = "SELECT NEXT VALUE FOR claim_list_seq", nativeQuery = true)
     Long nextListOrder();
 
+    /** The claim on the sheet carrying the reference key, if any. */
+    Optional<Claim> findFirstBySheetIdAndRefKey(String sheetId, String refKey);
+
     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
 
     /** The user's locks on a person's claims (an editor they hold open). */

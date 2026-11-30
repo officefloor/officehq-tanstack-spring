@@ -93,15 +93,16 @@ public class ClaimService {
     public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date,
             String note) {
         viewers.requireEditor(sheetId, user);
-        return add(sheetId, user, personId, amount, date, note, null);
+        return add(sheetId, user, personId, amount, date, note, null, null);
     }
 
     /** Add a claim for the person; a missing date takes the sheet's entry date while set, else its today. A negative amount is a
      *  correction and must name, by number, a SETTLED claim of the same person. */
     @Transactional
     public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date,
-            String note, String corrects) {
+            String note, String corrects, String ref) {
         viewers.requireEditor(sheetId, user);
+        requireRefFree(sheetId, ref, null);
         LocalDate defaultDate = sheets.claimDefaultDate(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
@@ -115,8 +116,13 @@ public class ClaimService {
         if (late) {
             fresh.markLateEntry();
         }
+        fresh.setRef(ref);
         Claim claim = claims.saveAndFlush(fresh);
-        auditClaim("CLAIM_ADDED", user, person, claim);
+        if (claim.getRef() != null) {
+            auditClaim("CLAIM_ADDED", user, person, claim, claim.getNumber(), "ref=" + claim.getRef());
+        } else {
+            auditClaim("CLAIM_ADDED", user, person, claim);
+        }
         if (late) {
             auditClaim("LATE_ENTRY", user, person, claim);
         }
@@ -138,6 +144,21 @@ public class ClaimService {
         requireValidCorrection(sheetId, person.getId(), amount, corrects);
     }
 
+    /** Refused when another claim on the sheet than `self` (null: none) already carries the reference,
+     *  compared without regard to case. A blank reference is no reference and is never refused. */
+    @Transactional(readOnly = true)
+    public void requireRefFree(String sheetId, String ref, Long self) {
+        String key = Claim.refKeyOf(ref);
+        if (key == null) {
+            return;
+        }
+        claims.findFirstBySheetIdAndRefKey(sheetId, key)
+                .filter(c -> !c.getId().equals(self))
+                .ifPresent(c -> {
+                    throw new DuplicateRefException(Claim.refOf(ref));
+                });
+    }
+
     /** The due-by a claim dated `on` for the person is fixed with: the terms-th business day after
      *  its date (skipping Saturdays, Sundays and the sheet's holidays as they are now), by the
      *  person's own terms, else those of their grade in force on the date. */
@@ -146,10 +167,11 @@ public class ClaimService {
                 : access.termsFor(sheetId, person.gradeOn(on), on));
     }
 
-    /** Save a DRAFT claim's editor; a missing date takes the sheet's today. Refused for any other status. */
+    /** Save a DRAFT claim's editor; a missing date takes the sheet's today. Refused for any other status.
+     *  A null `ref` keeps the claim's reference; a blank one removes it. */
     @Transactional
     public Claim update(String sheetId, String user, Long id, BigDecimal amount, LocalDate date,
-            String note, String corrects) {
+            String note, String corrects, String ref) {
         viewers.requireEditor(sheetId, user);
         LocalDate today = sheets.today(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
@@ -167,8 +189,14 @@ public class ClaimService {
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         person.requireClaimable(date == null ? today : date);
         requireValidCorrection(sheetId, claim.getPersonId(), amount, corrects);
+        if (ref != null) {
+            requireRefFree(sheetId, ref, claim.getId());
+        }
         RollupService.Snapshot before = rollup.capture(sheetId);
         claim.update(amount, date == null ? today : date, note, corrects);
+        if (ref != null) {
+            claim.setRef(ref);
+        }
         claim.unlock();
         claims.flush();
         auditClaim("CLAIM_EDITED", user, person, claim);

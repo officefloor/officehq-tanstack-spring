@@ -18,6 +18,7 @@ export function ClaimForm({
   const [date, setDate] = useState(editing?.date ?? '');
   const [note, setNote] = useState(editing?.note ?? '');
   const [corrects, setCorrects] = useState(editing?.corrects == null ? '' : String(editing.corrects));
+  const [ref, setRef] = useState(editing?.ref ?? '');
   const [invalid, setInvalid] = useState(false);
   const changed = () => {
     setInvalid(false);
@@ -29,7 +30,7 @@ export function ClaimForm({
       onSubmit={(e) => {
         e.preventDefault();
         changed();
-        const f = { amount: amount.trim(), date: date.trim(), note, corrects: corrects.trim() };
+        const f = { amount: amount.trim(), date: date.trim(), note, corrects: corrects.trim(), ref: ref.trim() };
         if (!SIGNED_AMOUNT.test(f.amount) || !DATE.test(f.date) || !CLAIM_NUMBER.test(f.corrects)) {
           setInvalid(true);
           return;
@@ -43,6 +44,7 @@ export function ClaimForm({
                 setDate('');
                 setNote('');
                 setCorrects('');
+                setRef('');
               }
             },
           },
@@ -88,6 +90,17 @@ export function ClaimForm({
           changed();
         }}
       />{' '}
+      <input
+        data-testid="claim-form-ref"
+        placeholder="Reference"
+        size={10}
+        maxLength={200}
+        value={ref}
+        onChange={(e) => {
+          setRef(e.target.value);
+          changed();
+        }}
+      />{' '}
       <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
         {editing ? 'Save claim' : 'Add claim'}
       </button>
@@ -102,7 +115,7 @@ export function ClaimForm({
               : save.error instanceof HttpError && save.error.status === 422
                 ? 'The person is retired; a claim cannot be dated after their retirement date.'
               : save.error instanceof HttpError && save.error.status === 409
-                ? 'Only a DRAFT claim can be edited; to change it, void it and add a new one.'
+                ? 'Only a DRAFT claim can be edited (to change it, void it and add a new one), and a reference may be used only once on the sheet.'
                 : 'Could not save the claim.'}
         </p>
       )}

@@ -26,7 +26,10 @@ public class ClaimPasteService {
     private static final Pattern DATE = Pattern.compile("\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*");
     private static final int MAX_NOTE = 1000;
 
-    private record Line(Person person, BigDecimal amount, LocalDate date, String note) {
+    /** A note's end giving the claim's reference: a space, a hash, then the reference. */
+    private static final Pattern REF_AT_END = Pattern.compile("(?s)(.*) #([^#]*)");
+
+    private record Line(Person person, BigDecimal amount, LocalDate date, String note, String ref) {
     }
 
     private final ClaimService claims;
@@ -45,19 +48,28 @@ public class ClaimPasteService {
     public int paste(String sheetId, String user, String text) {
         viewers.requireEditor(sheetId, user);
         List<Line> lines = new ArrayList<>();
+        java.util.Set<String> refs = new java.util.HashSet<>();
         for (String raw : (text == null ? "" : text).split("\\r?\\n")) {
             if (raw.isBlank()) {
                 continue;
             }
             Line line = parse(sheetId, raw);
             claims.requireAddable(sheetId, line.person(), line.amount(), line.date(), null);
+            if (line.ref() != null) {
+                // a reference used on the sheet, or earlier in the paste, refuses the whole paste
+                claims.requireRefFree(sheetId, line.ref(), null);
+                if (!refs.add(Claim.refKeyOf(line.ref()))) {
+                    throw new DuplicateRefException(line.ref());
+                }
+            }
             lines.add(line);
         }
         if (lines.isEmpty()) {
             throw new InvalidPasteException("Nothing to paste: give one line of name,amount,date,note per claim");
         }
         for (Line line : lines) {
-            claims.add(sheetId, user, line.person().getId(), line.amount(), line.date(), line.note());
+            claims.add(sheetId, user, line.person().getId(), line.amount(), line.date(), line.note(),
+                    null, line.ref());
         }
         return lines.size();
     }
@@ -88,6 +100,15 @@ public class ClaimPasteService {
         if (note.length() > MAX_NOTE) {
             throw new InvalidPasteException("A note is at most " + MAX_NOTE + " characters");
         }
-        return new Line(person, amount, date, note);
+        String ref = null;
+        java.util.regex.Matcher m = REF_AT_END.matcher(note.strip());
+        if (m.matches() && Claim.refOf(m.group(2)) != null) {
+            note = m.group(1);
+            ref = Claim.refOf(m.group(2));
+            if (ref.length() > 200) {
+                throw new InvalidPasteException("A reference is at most 200 characters");
+            }
+        }
+        return new Line(person, amount, date, note, ref);
     }
 }
