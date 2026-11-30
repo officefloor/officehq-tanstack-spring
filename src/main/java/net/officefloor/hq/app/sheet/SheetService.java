@@ -105,14 +105,18 @@ public class SheetService {
                 .orElseThrow(() -> new SheetNotFoundException(id));
     }
 
-    /** Change the sheet's today; it has no audit line of its own, only the periods its grace days
-     *  close and then the figures it moves. */
+    /** Change the sheet's today: a SNAPSHOT line per person (in list order) with their due-total
+     *  on the day being left, then the periods its grace days close and then the figures it moves. */
     @Transactional
     public Sheet setToday(String id, String user, LocalDate today) {
         viewers.requireEditor(id, user);
         Sheet sheet = sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id));
         RollupService.Snapshot before = rollup.capture(id);
         boolean changed = !today.equals(sheet.getToday());
+        if (changed) {
+            before.people().values().forEach(f -> audit.change("SNAPSHOT", id, user, "name=" + f.name(),
+                    "due-total=" + (f.dueTotal() == null ? "n/a" : f.dueTotal().setScale(2).toPlainString())));
+        }
         sheet.setToday(today);
         sheets.flush();
         if (changed) {
