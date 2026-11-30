@@ -42,7 +42,7 @@ public class ClaimService {
     @Transactional(readOnly = true)
     public List<Claim> list(String sheetId) {
         sheets.today(sheetId); // refuses a sheet never loaded
-        return claims.findBySheetIdOrderByIdDesc(sheetId);
+        return claims.findBySheetIdOrderByListOrderDescIdDesc(sheetId);
     }
 
     /** Add an ordinary claim (not a correction) for the person; a missing date takes the sheet's today. */
@@ -65,7 +65,8 @@ public class ClaimService {
         requireValidCorrection(sheetId, personId, amount, corrects);
         RollupService.Snapshot before = rollup.capture(sheetId);
         Claim claim = claims.saveAndFlush(
-                new Claim(sheetId, personId, amount, date == null ? today : date, note, corrects));
+                new Claim(sheetId, personId, amount, date == null ? today : date, note, corrects,
+                        claims.nextListOrder()));
         auditClaim("CLAIM_ADDED", user, person, claim);
         rollup.record(sheetId, user, before);
         return claim;
@@ -193,6 +194,34 @@ public class ClaimService {
         claim.changeStatus(ClaimStatus.OPEN);
         claims.flush();
         auditClaim("CLAIM_REJECTED", user, person, claim, claim.getNumber(), "reason=" + reason.trim());
+        rollup.record(sheetId, user, before);
+        return claim;
+    }
+
+    /** A steward's move of a DRAFT, OPEN or PENDING claim to another person on the sheet: it keeps its
+     *  number and date, loses any figure a statement bound it to, and lists as its new person's newest
+     *  claim. Refused for a clerk, a SETTLED or VOID claim, or a move to the person it already has. */
+    @Transactional
+    public Claim reassign(String sheetId, String user, Long id, Long toPersonId) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        String by = user.trim();
+        if (access.roleOf(sheetId, by) != Role.steward) {
+            throw new ReassignRefusedException("Only a steward moves a claim to another person");
+        }
+        Person from = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        Person to = people.findByIdAndSheetId(toPersonId, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, toPersonId));
+        if (to.getId().equals(from.getId())) {
+            throw new ClaimNotMovableException("Claim " + id + " already belongs to " + to.getName());
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        RollupService.Snapshot before = rollup.capture(sheetId);
+        claim.reassign(to.getId(), claims.nextListOrder());
+        claims.flush();
+        auditClaim("CLAIM_REASSIGNED", user, to, claim, claim.getNumber(),
+                "from=" + from.getName(), "to=" + to.getName());
         rollup.record(sheetId, user, before);
         return claim;
     }

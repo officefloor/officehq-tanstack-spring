@@ -65,11 +65,17 @@ public class Claim {
     @Column(name = "corrects")
     private String corrects;
 
+    /** The claim's place in the list (newest first): set when added, and again when reassigned. */
+    @Column(name = "list_order", nullable = false)
+    private Long listOrder;
+
     protected Claim() {
     }
 
-    public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String corrects) {
+    public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String corrects,
+            Long listOrder) {
         this.sheetId = sheetId;
+        this.listOrder = listOrder;
         this.personId = personId;
         update(amount, date, note, corrects);
     }
@@ -174,5 +180,16 @@ public class Claim {
             throw new ClaimStatusConflictException(id, status, next);
         }
         this.status = next;
+    }
+
+    /** Move the claim to another person, listed as their newest: it keeps its number and date and is
+     *  released from any statement that bound it (live again until its new person's next statement). */
+    public void reassign(Long personId, Long listOrder) {
+        if (status != ClaimStatus.DRAFT && status != ClaimStatus.OPEN && status != ClaimStatus.PENDING) {
+            throw new ClaimNotMovableException("A " + status + " claim cannot move to another person");
+        }
+        this.personId = personId;
+        this.listOrder = listOrder;
+        unbind();
     }
 }

@@ -77,6 +77,16 @@ export function useClaimAction(sheet: string, id: number) {
   });
 }
 
+/** Move a claim to another person on the sheet (a steward only; a SETTLED or VOID claim cannot move). */
+export function useReassignClaim(sheet: string, id: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (personId: number) => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/reassign`, { user, personId }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+}
+
 /** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED ones do. */
 export function counts(claim: Claim): boolean {
   return claim.status === 'OPEN' || claim.status === 'PENDING' || claim.status === 'SETTLED';

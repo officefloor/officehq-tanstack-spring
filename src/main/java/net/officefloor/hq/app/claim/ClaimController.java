@@ -164,6 +164,17 @@ public class ClaimController {
         return ClaimView.of(service.reject(sheetId.trim(), request.user(), id, request.reason()));
     }
 
+    /** A move of a claim to another person on the sheet, made by the signed-in user. */
+    public record ReassignRequest(@NotBlank @Size(max = 200) String user, @NotNull Long personId) {
+    }
+
+    /** Move a DRAFT, OPEN or PENDING claim to another person; only a steward may. */
+    @PostMapping("/claims/{id}/reassign")
+    public ClaimView reassign(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody ReassignRequest request) {
+        return ClaimView.of(service.reassign(sheetId.trim(), request.user(), id, request.personId()));
+    }
+
     /** Void a DRAFT, OPEN or PENDING claim. */
     @PostMapping("/claims/{id}/void")
     public ClaimView voidClaim(@PathVariable String sheetId, @PathVariable Long id,

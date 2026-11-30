@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, dueBy, figure, type Late, live, overdue, personDue, personDueOf, useBulkOpen, useClaimAction, useClaims } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, dueBy, figure, type Late, live, overdue, personDue, personDueOf, useBulkOpen, useClaimAction, useClaims, useReassignClaim } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -46,9 +46,27 @@ function ClaimRow({
   const [editRefused, setEditRefused] = useState(false);
   const selected = useSelectedClaims(sheet).has(c.id);
   const [reason, setReason] = useState('');
-  const act = (a: ClaimAction) => {
+  const reassign = useReassignClaim(sheet, c.id);
+  const people = usePeople(sheet);
+  const [moveTo, setMoveTo] = useState('');
+  // a reassign with no person chosen is refused on the row
+  const [noTarget, setNoTarget] = useState(false);
+  const clearErrors = () => {
     setEditRefused(false);
+    setNoTarget(false);
     action.reset();
+    reassign.reset();
+  };
+  const move = () => {
+    clearErrors();
+    if (moveTo === '') {
+      setNoTarget(true);
+      return;
+    }
+    reassign.mutate(Number(moveTo), { onSuccess: () => setMoveTo('') });
+  };
+  const act = (a: ClaimAction) => {
+    clearErrors();
     action.mutate(a === 'reject' ? { action: a, reason } : { action: a },
       { onSuccess: () => { if (a === 'reject') setReason(''); } });
   };
@@ -91,12 +109,12 @@ function ClaimRow({
       </td>
       <td>
         {editing ? (
-          <button type="button" data-testid="claim-cancel" onClick={() => { setEditRefused(false); action.reset(); onCancel(); }}>
+          <button type="button" data-testid="claim-cancel" onClick={() => { clearErrors(); onCancel(); }}>
             Cancel
           </button>
         ) : (
           <button type="button" data-testid="claim-edit" onClick={() => {
-            action.reset();
+            clearErrors();
             if (c.status !== 'DRAFT') {
               setEditRefused(true);
               return;
@@ -127,11 +145,39 @@ function ClaimRow({
           aria-label="Reason for rejecting"
           placeholder="Reason"
           value={reason}
-          onChange={(e) => { setReason(e.target.value); setEditRefused(false); action.reset(); }}
+          onChange={(e) => { setReason(e.target.value); clearErrors(); }}
         />{' '}
         <button type="button" data-testid="claim-reject" disabled={action.isPending} onClick={() => act('reject')}>
           Reject
+        </button>{' '}
+        {/* offered on every row: only a steward may move a DRAFT, OPEN or PENDING claim */}
+        <select
+          data-testid="claim-reassign-to"
+          aria-label="Move to person"
+          value={moveTo}
+          onChange={(e) => { setMoveTo(e.target.value); clearErrors(); }}
+        >
+          <option value="">Move to…</option>
+          {(people.data ?? []).filter((p) => p.id !== c.personId).map((p) => (
+            <option key={p.id} value={String(p.id)}>{p.name}</option>
+          ))}
+        </select>{' '}
+        <button type="button" data-testid="claim-reassign" disabled={reassign.isPending} onClick={move}>
+          Move
         </button>
+        {(noTarget || reassign.isError) && (
+          <p data-testid="claim-error">
+            {noTarget
+              ? 'Choose the person to move the claim to.'
+              : reassign.error instanceof HttpError && reassign.error.status === 403
+              ? 'Only a steward can move a claim to another person.'
+              : reassign.error instanceof HttpError && reassign.error.status === 409
+              ? `A ${c.status} claim cannot move to another person.`
+              : reassign.error instanceof HttpError && reassign.error.status === 423
+              ? 'The claim is dated inside a closed period.'
+              : 'Could not move the claim.'}
+          </p>
+        )}
         {(editRefused || action.isError) && (
           <p data-testid="claim-error">
             {editRefused
