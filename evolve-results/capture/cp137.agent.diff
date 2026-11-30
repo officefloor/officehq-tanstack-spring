@@ -1,0 +1,604 @@
+diff --git a/src/main/frontend/features/claims/ClaimForm.tsx b/src/main/frontend/features/claims/ClaimForm.tsx
+index e290b520..62a678e0 100644
+--- a/src/main/frontend/features/claims/ClaimForm.tsx
++++ b/src/main/frontend/features/claims/ClaimForm.tsx
+@@ -162,6 +162,8 @@ export function ClaimForm({
+             ? 'Choose a template to add a claim from.'
+             : invalid
+             ? 'An amount with up to two decimals is required; a date is YYYY-MM-DD; a corrected claim is given by its number.'
++              : error instanceof HttpError && error.status === 400 && (editing?.lines ?? []).length > 0
++                ? 'The claim has lines: its amount is its lines added up and cannot be typed.'
+               : error instanceof HttpError && error.status === 400
+                 ? 'A negative amount is a correction: it must name, by number, a SETTLED claim of the same person (and only a correction names one).'
+             : error instanceof HttpError && error.status === 423
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 8c81d01b..331712ff 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
+ import { useDelegations, useRoles, useSettings } from '../access/access';
+ import { HttpError } from '../../api/http';
+ import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
+-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, useInlineAmount, AMOUNT, SIGNED_AMOUNT } from './claims';
++import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, useInlineAmount, AMOUNT, SIGNED_AMOUNT } from './claims';
+ import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
+ import { periodOf, usePeriods } from '../periods/periods';
+ import { ClaimForm } from './ClaimForm';
+@@ -77,6 +77,13 @@ function ClaimRow({
+   const [commentText, setCommentText] = useState('');
+   // an empty comment is refused on the row
+   const [emptyComment, setEmptyComment] = useState(false);
++  const addLine = useAddClaimLine(sheet, c.id);
++  const [lineLabel, setLineLabel] = useState('');
++  const [lineQty, setLineQty] = useState('');
++  const [lineUnit, setLineUnit] = useState('');
++  // a line with no label, a quantity not a whole number of at least 1, or a unit amount not a number
++  // with up to two decimals is refused on the row
++  const [badLine, setBadLine] = useState(false);
+   const split = useSplitClaim(sheet, c.id);
+   const [splitAmount, setSplitAmount] = useState('');
+   // a split with no amount (or not an amount) is refused on the row
+@@ -100,6 +107,8 @@ function ClaimRow({
+     remind.reset();
+     comment.reset();
+     setEmptyComment(false);
++    addLine.reset();
++    setBadLine(false);
+     editor.reset();
+     setEditRefused(undefined);
+     setNoTarget(false);
+@@ -126,6 +135,15 @@ function ClaimRow({
+     }
+     comment.mutate(text, { onSuccess: () => setCommentText('') });
+   };
++  const addClaimLine = () => {
++    clearErrors();
++    const line = { label: lineLabel.trim(), qty: lineQty.trim(), unit: lineUnit.trim() };
++    if (line.label === '' || !/^\d+$/.test(line.qty) || Number(line.qty) < 1 || !AMOUNT.test(line.unit)) {
++      setBadLine(true);
++      return;
++    }
++    addLine.mutate(line, { onSuccess: () => { setLineLabel(''); setLineQty(''); setLineUnit(''); } });
++  };
+   const deferClaim = () => {
+     clearErrors();
+     const until = deferDate.trim();
+@@ -210,6 +228,14 @@ function ClaimRow({
+           ))}
+         </ul>
+       </td>
++      <td>
++        Lines
++        <ul>
++          {(c.lines ?? []).map((line, i) => (
++            <li key={i} data-testid="claim-lines-line">{line}</li>
++          ))}
++        </ul>
++      </td>
+       <td>
+         Proofs <span data-testid="claim-proofs">{c.proofs ?? 0}</span>
+       </td>
+@@ -366,6 +392,33 @@ function ClaimRow({
+           Comment
+         </button>
+         {' '}
++        {/* offered on every row: only a DRAFT claim, outside a closed period and not held open by another
++            user, takes a line */}
++        <input
++          data-testid="claim-line-label"
++          aria-label="Line label"
++          placeholder="Label"
++          value={lineLabel}
++          onChange={(e) => { setLineLabel(e.target.value); clearErrors(); }}
++        />{' '}
++        <input
++          data-testid="claim-line-qty"
++          aria-label="Line quantity"
++          placeholder="Qty"
++          value={lineQty}
++          onChange={(e) => { setLineQty(e.target.value); clearErrors(); }}
++        />{' '}
++        <input
++          data-testid="claim-line-unit"
++          aria-label="Line unit amount"
++          placeholder="0.00"
++          value={lineUnit}
++          onChange={(e) => { setLineUnit(e.target.value); clearErrors(); }}
++        />{' '}
++        <button type="button" data-testid="claim-line-add" disabled={addLine.isPending} onClick={addClaimLine}>
++          Add line
++        </button>
++        {' '}
+         {/* offered on every row: a SETTLED or VOID claim, or one in a closed period, takes no proof */}
+         <button type="button" data-testid="claim-proof" disabled={proof.isPending}
+           onClick={() => { clearErrors(); proof.mutate(); }}>
+@@ -399,6 +452,8 @@ function ClaimRow({
+           <p data-testid="claim-error">
+             {badInlineAmount
+               ? 'Enter the amount (a number with up to two decimals).'
++              : inline.error instanceof HttpError && inline.error.status === 400 && (c.lines ?? []).length > 0
++              ? "The claim has lines: its amount is its lines added up and cannot be typed."
+               : inline.error instanceof HttpError && inline.error.status === 400
+               ? 'A negative amount is a correction: it must name, by number, a SETTLED claim of the same person.'
+               : inline.error instanceof HttpError && inline.error.status === 403
+@@ -455,6 +510,21 @@ function ClaimRow({
+               : 'Could not add a proof.'}
+           </p>
+         )}
++        {(badLine || addLine.isError) && (
++          <p data-testid="claim-error">
++            {badLine || (addLine.error instanceof HttpError && addLine.error.status === 400)
++              ? 'A line needs a label, a quantity (a whole number, at least 1) and a unit amount (up to two decimals).'
++              : addLine.error instanceof HttpError && addLine.error.status === 403
++              ? archived ? 'The sheet is archived; nothing on it can be changed.' : 'A viewer may not edit a claim.'
++              : addLine.error instanceof HttpError && addLine.error.status === 423
++              ? "The claim's due-by is inside a closed period and cannot be edited."
++              : addLine.error instanceof HttpError && addLine.error.status === 409
++              ? c.status !== 'DRAFT'
++                ? `A ${c.status} claim takes no lines; only a DRAFT does.`
++                : `${c.lockedBy ?? 'Another user'} is editing this claim; it is locked until they save or cancel it.`
++              : 'Could not add the line.'}
++          </p>
++        )}
+         {(emptyComment || comment.isError) && (
+           <p data-testid="claim-error">
+             {emptyComment || (comment.error instanceof HttpError && comment.error.status === 400)
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index c047c5d9..30591f7c 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -75,7 +75,10 @@ export type Claim = { id: number; personId: number; amount: string; date: string
+   /** The reason it was voided with, from the sheet's list; null or absent when none. */
+   voidReason?: string | null;
+   /** The claim's comments, oldest first, each as `<user> on <date>: <text>`; empty or absent when none. */
+-  comments?: string[] };
++  comments?: string[];
++  /** The claim's lines, oldest first, each as `<label> <qty> x <unit>`; empty or absent when none. While it
++   *  has lines, its amount is their quantities times unit amounts added up. */
++  lines?: string[] };
+ export type ClaimFields = { amount: string; date: string; note: string; corrects?: string; ref?: string; tags?: string };
+ 
+ /** An amount as entered: a number 0.00 or more, with up to two decimals. */
+@@ -243,6 +246,19 @@ export function useCommentClaim(sheet: string, id: number) {
+   });
+ }
+ 
++/** A line added to a claim: a label, a quantity (a whole number, at least 1) and a unit amount. */
++export type ClaimLineFields = { label: string; qty: string; unit: string };
++
++/** Add a line to a DRAFT claim; the server refuses any other, one in a closed period or one another user holds open. */
++export function useAddClaimLine(sheet: string, id: number) {
++  const [user] = useCurrentUser();
++  const client = useQueryClient();
++  return useSubmitMutation({
++    mutationFn: (line: ClaimLineFields) => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/lines`, { user, ...line }),
++    onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
++  });
++}
++
+ /** Defer an OPEN claim until a date after the sheet's today; the server refuses any other. */
+ export function useDeferClaim(sheet: string, id: number) {
+   const [user] = useCurrentUser();
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimAmountFromLinesException.java b/src/main/java/net/officefloor/hq/app/claim/ClaimAmountFromLinesException.java
+new file mode 100644
+index 00000000..97702c17
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimAmountFromLinesException.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.claim;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** An edit typing an amount for a claim with lines: its amount is its lines added up. */
++@ResponseStatus(HttpStatus.BAD_REQUEST)
++public class ClaimAmountFromLinesException extends RuntimeException {
++
++    public ClaimAmountFromLinesException(Long id) {
++        super("Claim " + id + " has lines; its amount is its lines added up");
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index bad131dd..05882ed5 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -81,19 +81,25 @@ public class ClaimController {
+             String roundsBy, String dueBy, List<String> log, String floor, String latePct, boolean deferred,
+             String deferredUntil, int proofs, List<LateStep> lateSteps, String splitFrom, String lockedBy,
+             boolean lateEntry, String reminded, Integer grace, String ref,
+-            List<String> tags, String voidReason, List<String> comments, String editedBy, Integer batch) {
++            List<String> tags, String voidReason, List<String> comments, String editedBy, Integer batch,
++            List<String> lines) {
+ 
+         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
+         public record LateStep(String from, String pct) {
+         }
+ 
+         public static ClaimView of(Claim claim) {
+-            return of(claim, List.of(), List.of(), null, null, null, List.of());
++            return of(claim, List.of(), List.of(), null, null, null, List.of(), List.of());
+         }
+ 
+         public static ClaimView of(Claim claim, List<Claim> others, List<String> log, DatedSettings dated,
+                 LocalDate today, Integer grace) {
+-            return of(claim, others, log, dated, today, grace, List.of());
++            return of(claim, others, log, dated, today, grace, List.of(), List.of());
++        }
++
++        public static ClaimView of(Claim claim, List<Claim> others, List<String> log, DatedSettings dated,
++                LocalDate today, Integer grace, List<String> comments) {
++            return of(claim, others, log, dated, today, grace, comments, List.of());
+         }
+ 
+         /** The claim's view, finding the claim a correction corrects among `others`, with its status log
+@@ -101,7 +107,7 @@ public class ClaimController {
+          *  date (from `dated`; null when not given), and whether it is deferred on the sheet's `today` with
+          *  the date it was last deferred until (null when never deferred). */
+         public static ClaimView of(Claim claim, List<Claim> others, List<String> log, DatedSettings dated,
+-                LocalDate today, Integer grace, List<String> comments) {
++                LocalDate today, Integer grace, List<String> comments, List<String> lines) {
+             // a voided claim keeps showing the deferral it was voided under (it counts in no total either way)
+             boolean deferred = claim.isDeferredOn(today) || (claim.getStatus() == ClaimStatus.VOID
+                     && claim.getDeferredUntil() != null && today != null && today.isBefore(claim.getDeferredUntil()));
+@@ -128,7 +134,7 @@ public class ClaimController {
+                     claim.getSplitFrom(), claim.getLockedBy(), claim.isLateEntry(),
+                     claim.getReminded() == null ? null : claim.getReminded().toString(), grace,
+                     claim.getRef(), claim.getTags(), claim.getVoidReason(), comments, claim.getEditedBy(),
+-                    claim.getSettleBatch());
++                    claim.getSettleBatch(), lines);
+         }
+     }
+ 
+@@ -177,7 +183,7 @@ public class ClaimController {
+     private ClaimView view(Claim claim) {
+         return ClaimView.of(claim, List.of(), service.log(claim.getSheetId(), claim.getId()), dated,
+                 service.today(claim.getSheetId()), service.graces(claim.getSheetId(), List.of(claim)).get(claim.getId()),
+-                service.comments(claim.getSheetId(), claim.getId()));
++                service.comments(claim.getSheetId(), claim.getId()), service.lines(claim.getSheetId(), claim.getId()));
+     }
+ 
+     /** Every tag ever used on the sheet, sorted. */
+@@ -194,9 +200,11 @@ public class ClaimController {
+         LocalDate today = service.today(sheetId.trim());
+         Map<Long, Integer> graces = service.graces(sheetId.trim(), all);
+         Map<Long, List<String>> comments = service.comments(sheetId.trim());
++        Map<Long, List<String>> lines = service.lines(sheetId.trim());
+         return all.stream()
+                 .map(c -> ClaimView.of(c, all, logs.getOrDefault(c.getId(), List.of()), dated, today,
+-                        graces.get(c.getId()), comments.getOrDefault(c.getId(), List.of()))).toList();
++                        graces.get(c.getId()), comments.getOrDefault(c.getId(), List.of()),
++                        lines.getOrDefault(c.getId(), List.of()))).toList();
+     }
+ 
+     @PostMapping("/people/{personId}/claims")
+@@ -347,6 +355,29 @@ public class ClaimController {
+         return view(service.comment(sheetId.trim(), request.user(), id, request.text()));
+     }
+ 
++    /** A line added to a claim by the signed-in user: a label, a quantity (a whole number, at least 1)
++     *  and a unit amount (a number with up to two decimals). */
++    public record LineRequest(@NotBlank @Size(max = 200) String user, @NotBlank @Size(max = 200) String label,
++            @NotNull @Pattern(regexp = "\\s*\\d{1,9}\\s*") String qty,
++            @NotNull @Pattern(regexp = "\\s*\\d{1,15}(\\.\\d{1,2})?\\s*") String unit) {
++
++        int qtyValue() {
++            return Integer.parseInt(qty.trim());
++        }
++
++        BigDecimal unitValue() {
++            return new BigDecimal(unit.trim()).setScale(2);
++        }
++    }
++
++    /** Add a line to a DRAFT claim; its amount becomes its lines added up. */
++    @PostMapping("/claims/{id}/lines")
++    public ClaimView addLine(@PathVariable String sheetId, @PathVariable Long id,
++            @Valid @RequestBody LineRequest request) {
++        return view(service.addLine(sheetId.trim(), request.user(), id, request.label(), request.qtyValue(),
++                request.unitValue()));
++    }
++
+     /** A move of a claim to another person on the sheet, made by the signed-in user. */
+     public record ReassignRequest(@NotBlank @Size(max = 200) String user, @NotNull Long personId) {
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimLine.java b/src/main/java/net/officefloor/hq/app/claim/ClaimLine.java
+new file mode 100644
+index 00000000..84227ccf
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimLine.java
+@@ -0,0 +1,71 @@
++package net.officefloor.hq.app.claim;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.math.BigDecimal;
++
++/** A line of a claim: a label, a whole quantity (at least 1) and a unit amount (two decimals). */
++@Entity
++@Table(name = "claim_line")
++public class ClaimLine {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "claim_id", nullable = false)
++    private Long claimId;
++
++    @Column(nullable = false, length = 200)
++    private String label;
++
++    @Column(nullable = false)
++    private int qty;
++
++    @Column(nullable = false, precision = 17, scale = 2)
++    private BigDecimal unit;
++
++    protected ClaimLine() {
++    }
++
++    public ClaimLine(String sheetId, Long claimId, String label, int qty, BigDecimal unit) {
++        this.sheetId = sheetId;
++        this.claimId = claimId;
++        this.label = label;
++        this.qty = qty;
++        this.unit = unit.setScale(2);
++    }
++
++    public Long getClaimId() {
++        return claimId;
++    }
++
++    public String getLabel() {
++        return label;
++    }
++
++    public int getQty() {
++        return qty;
++    }
++
++    public BigDecimal getUnit() {
++        return unit.setScale(2);
++    }
++
++    /** The line's quantity times its unit amount. */
++    public BigDecimal total() {
++        return getUnit().multiply(BigDecimal.valueOf(qty)).setScale(2);
++    }
++
++    /** The line as shown: {@code <label> <qty> x <unit>}. */
++    public String line() {
++        return label + " " + qty + " x " + getUnit().toPlainString();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimLineRepository.java b/src/main/java/net/officefloor/hq/app/claim/ClaimLineRepository.java
+new file mode 100644
+index 00000000..d912843c
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimLineRepository.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.claim;
++
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface ClaimLineRepository extends JpaRepository<ClaimLine, Long> {
++
++    /** The sheet's claim lines, oldest first. */
++    List<ClaimLine> findBySheetIdOrderByIdAsc(String sheetId);
++
++    /** One claim's lines, oldest first. */
++    List<ClaimLine> findBySheetIdAndClaimIdOrderByIdAsc(String sheetId, Long claimId);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 20d72f52..c079a1a8 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -42,12 +42,15 @@ public class ClaimService {
+     private final SheetTagRepository tags;
+     private final VoidReasonRepository voidReasons;
+     private final ClaimCommentRepository comments;
++    private final ClaimLineRepository lines;
+ 
+     public ClaimService(ClaimRepository claims, PersonRepository people, RollupService rollup,
+             SheetService sheets, PeriodService periods, Audit audit, AccessService access,
+             ClaimLogRepository log, ViewerGuard viewers, PersonWatchRepository watches,
+             HolidayService holidays, SheetTagRepository tags,
+-            VoidReasonRepository voidReasons, ClaimCommentRepository comments) {
++            VoidReasonRepository voidReasons, ClaimCommentRepository comments,
++            ClaimLineRepository lines) {
++        this.lines = lines;
+         this.comments = comments;
+         this.voidReasons = voidReasons;
+         this.tags = tags;
+@@ -221,6 +224,11 @@ public class ClaimService {
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+         person.requireClaimable(date == null ? today : date);
+         requireValidCorrection(sheetId, claim.getPersonId(), amount, corrects);
++        List<ClaimLine> its = lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, id);
++        if (!its.isEmpty() && amount.compareTo(linesTotal(its)) != 0) {
++            // with lines, the amount is the lines added up: another amount typed is refused
++            throw new ClaimAmountFromLinesException(id);
++        }
+         if (ref != null) {
+             requireRefFree(sheetId, ref, claim.getId());
+         }
+@@ -790,6 +798,71 @@ public class ClaimService {
+         return claim;
+     }
+ 
++    /** Add a line to a DRAFT claim: its amount becomes its lines' quantities times unit amounts added up,
++     *  and CLAIM_LINE_ADDED is written. Adding a line counts as editing the claim. Refused (writing
++     *  nothing) for a viewer, no label, a quantity not at least 1, a unit amount below 0.00, a claim not
++     *  a DRAFT, one in a closed period, or one another user holds open. */
++    @Transactional
++    public Claim addLine(String sheetId, String user, Long id, String label, int qty, BigDecimal unit) {
++        viewers.requireEditor(sheetId, user);
++        Claim claim = claims.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
++        String value = label == null ? "" : label.trim();
++        if (value.isEmpty()) {
++            throw new InvalidClaimLineException("A line needs a label");
++        }
++        if (qty < 1) {
++            throw new InvalidClaimLineException("A line's quantity is a whole number, at least 1");
++        }
++        if (unit == null || unit.signum() < 0) {
++            throw new InvalidClaimLineException("A line's unit amount is a number with up to two decimals");
++        }
++        if (claim.getStatus() != ClaimStatus.DRAFT) {
++            throw new ClaimNotEditableException(id, claim.getStatus());
++        }
++        if (claim.isLockedFor(user.trim())) {
++            throw new ClaimLockedException(id, claim.getLockedBy());
++        }
++        periods.requireOpen(sheetId, claim.getPeriodDate());
++        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
++        RollupService.Snapshot before = rollup.capture(sheetId);
++        ClaimLine line = lines.saveAndFlush(new ClaimLine(sheetId, id, value, qty, unit));
++        claim.update(linesTotal(lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, id)), claim.getDate(),
++                claim.getNote(), claim.getCorrects());
++        claim.setEditedBy(user.trim());
++        claims.flush();
++        auditClaim("CLAIM_LINE_ADDED", user, person, claim, claim.getNumber(), "label=" + value,
++                "qty=" + qty, "unit=" + line.getUnit().toPlainString());
++        rollup.record(sheetId, user, before);
++        return claim;
++    }
++
++    /** The lines' quantities times their unit amounts, added up. */
++    private static BigDecimal linesTotal(List<ClaimLine> of) {
++        BigDecimal total = BigDecimal.ZERO.setScale(2);
++        for (ClaimLine l : of) {
++            total = total.add(l.total());
++        }
++        return total;
++    }
++
++    /** The sheet's claim lines: each claim's, oldest first, as shown. */
++    @Transactional(readOnly = true)
++    public Map<Long, List<String>> lines(String sheetId) {
++        Map<Long, List<String>> byClaim = new HashMap<>();
++        for (ClaimLine l : lines.findBySheetIdOrderByIdAsc(sheetId)) {
++            byClaim.computeIfAbsent(l.getClaimId(), k -> new ArrayList<>()).add(l.line());
++        }
++        return byClaim;
++    }
++
++    /** One claim's lines, oldest first, as shown. */
++    @Transactional(readOnly = true)
++    public List<String> lines(String sheetId, Long claimId) {
++        return lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId).stream().map(ClaimLine::line).toList();
++    }
++
+     /** The sheet's claim comments: each claim's lines, oldest first. */
+     @Transactional(readOnly = true)
+     public Map<Long, List<String>> comments(String sheetId) {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/InvalidClaimLineException.java b/src/main/java/net/officefloor/hq/app/claim/InvalidClaimLineException.java
+new file mode 100644
+index 00000000..be8e76cd
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/InvalidClaimLineException.java
+@@ -0,0 +1,14 @@
++package net.officefloor.hq.app.claim;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** A claim line refused: no label, a quantity not a whole number of at least 1, or a unit amount not
++ *  a number with up to two decimals. */
++@ResponseStatus(HttpStatus.BAD_REQUEST)
++public class InvalidClaimLineException extends RuntimeException {
++
++    public InvalidClaimLineException(String message) {
++        super(message);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java b/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
+index ca7dac91..8b998c81 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
+@@ -72,6 +72,7 @@ public class SheetAsOf {
+         t.put("CLAIM_SEQUENCE", bySheet);
+         t.put("CLAIM_LOG", bySheet);
+         t.put("CLAIM_COMMENT", bySheet);
++        t.put("CLAIM_LINE", bySheet);
+         t.put("RATE", bySheet);
+         t.put("DATED_SETTING", bySheet);
+         t.put("SHEET_ROLE", bySheet);
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+index 5b7dd796..af750039 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+@@ -14,6 +14,8 @@ import net.officefloor.hq.app.access.ViewerGuard;
+ import net.officefloor.hq.app.claim.Claim;
+ import net.officefloor.hq.app.claim.ClaimComment;
+ import net.officefloor.hq.app.claim.ClaimCommentRepository;
++import net.officefloor.hq.app.claim.ClaimLine;
++import net.officefloor.hq.app.claim.ClaimLineRepository;
+ import net.officefloor.hq.app.claim.ClaimLogEntry;
+ import net.officefloor.hq.app.claim.ClaimLogRepository;
+ import net.officefloor.hq.app.claim.ClaimRepository;
+@@ -45,6 +47,7 @@ public class PersonTransferService {
+     private final ClaimRepository claims;
+     private final ClaimLogRepository logs;
+     private final ClaimCommentRepository comments;
++    private final ClaimLineRepository lines;
+     private final SheetTagRepository sheetTags;
+     private final StatementRepository statements;
+     private final PoolMemberRepository poolMembers;
+@@ -61,7 +64,8 @@ public class PersonTransferService {
+             ClaimCommentRepository comments, SheetTagRepository sheetTags, StatementRepository statements,
+             PoolMemberRepository poolMembers, SheetService sheets, AccessService access, ViewerGuard viewers,
+             RollupService rollup, Audit audit, net.officefloor.hq.app.plan.PlanRepository plans,
+-            net.officefloor.hq.app.plan.PlanClaimRepository planClaims) {
++            net.officefloor.hq.app.plan.PlanClaimRepository planClaims, ClaimLineRepository lines) {
++        this.lines = lines;
+         this.plans = plans;
+         this.planClaims = planClaims;
+         this.people = people;
+@@ -199,11 +203,17 @@ public class PersonTransferService {
+             for (ClaimComment cc : said) {
+                 comments.save(new ClaimComment(to, copy.getId(), cc.getBy(), cc.getOn(), cc.getText()));
+             }
++            List<ClaimLine> itemised = lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId());
++            for (ClaimLine l : itemised) {
++                lines.save(new ClaimLine(to, copy.getId(), l.getLabel(), l.getQty(), l.getUnit()));
++            }
+             logs.deleteAll(logsOf.get(c.getId()));
+             comments.deleteAll(said);
++            lines.deleteAll(itemised);
+         }
+         logs.flush();
+         comments.flush();
++        lines.flush();
+ 
+         // the person leaves this sheet entirely, their plans (and what those made) with them
+         List<net.officefloor.hq.app.plan.Plan> theirPlans = plans.findByPersonId(from.getId());
+diff --git a/src/main/resources/db/migration/V78__claim_lines.sql b/src/main/resources/db/migration/V78__claim_lines.sql
+new file mode 100644
+index 00000000..21196bb2
+--- /dev/null
++++ b/src/main/resources/db/migration/V78__claim_lines.sql
+@@ -0,0 +1,13 @@
++-- A DRAFT claim's lines: a label, a whole quantity (at least 1) and a unit amount (two decimals), shown
++-- oldest first. While a claim has lines its amount is the quantities times the unit amounts added up.
++CREATE TABLE claim_line (
++    id       BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id VARCHAR(255)   NOT NULL,
++    claim_id BIGINT         NOT NULL,
++    label    VARCHAR(200)   NOT NULL,
++    qty      INT            NOT NULL,
++    unit     DECIMAL(17, 2) NOT NULL
++);
++CREATE INDEX claim_line_sheet ON claim_line (sheet_id, claim_id, id);
++CREATE TRIGGER claim_line_history AFTER INSERT, UPDATE, DELETE ON claim_line FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
