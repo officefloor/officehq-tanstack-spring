@@ -162,7 +162,7 @@ public class AccessService {
             Map<String, Integer> graceByGrade, Map<String, BigDecimal> proofThresholdByGrade,
             Map<String, LocalDate> from, Map<Action, String> perms, boolean setPot, BigDecimal pot,
             boolean setParent, String parent, Integer fiscalStartMonth, boolean setAlertThreshold,
-            BigDecimal alertThreshold) {
+            BigDecimal alertThreshold, boolean setRounding, String rounding) {
         viewers.requireEditor(sheetId, by);
         sheet(sheetId);
         if (setParent) {
@@ -208,6 +208,9 @@ public class AccessService {
                 setGradeGrace(sheetId, by, grade, days, from.get(DatedSettings.gradeGrace(grade))));
         if (setNoteThreshold) {
             setNoteThreshold(sheetId, by, noteThreshold, from.get(DatedSettings.NOTE_THRESHOLD));
+        }
+        if (setRounding) {
+            setRounding(sheetId, by, rounding, from.get(DatedSettings.ROUNDING));
         }
         if (setAlertThreshold) {
             setAlertThreshold(sheetId, by, alertThreshold);
@@ -672,6 +675,27 @@ public class AccessService {
         dated.record(sheetId, DatedSettings.TERMS, from == null ? sheet.getToday() : from, Integer.toString(terms));
         audit.change("SETTING_CHANGED", sheetId, by, withFrom(from, "key=terms", "value=" + terms));
         return terms;
+    }
+
+    /** The sheet's rounding mode in force on its today; null for none. */
+    @Transactional(readOnly = true)
+    public String rounding(String sheetId) {
+        return dated.rounding(sheetId, sheet(sheetId).getToday());
+    }
+
+    /** Record the sheet's rounding mode (half-up or half-even; null: none) from a date (null: the
+     *  sheet's today); a claim with a mode in force on its date rounds its live figures by it, one with
+     *  none by the policy date. */
+    @Transactional
+    public String setRounding(String sheetId, String by, String rounding, LocalDate from) {
+        viewers.requireEditor(sheetId, by);
+        Sheet sheet = sheet(sheetId);
+        RollupService.Snapshot before = rollup.capture(sheetId);
+        dated.record(sheetId, DatedSettings.ROUNDING, from == null ? sheet.getToday() : from, rounding);
+        audit.change("SETTING_CHANGED", sheetId, by,
+                withFrom(from, "key=rounding", "value=" + (rounding == null ? "" : rounding)));
+        rollup.record(sheetId, by, before);
+        return rounding;
     }
 
     /** The sheet's floor in force on its today. */

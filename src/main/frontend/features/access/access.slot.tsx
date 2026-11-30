@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { GRADES } from '../people/people';
-import { ALERT_THRESHOLD, CAP, FISCAL_START_MONTH, FROM_DATE, FLOOR, GRACE_DAYS, GRADE_TERMS, LATE_PCT, NOTE_THRESHOLD, POT, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, DELEGATE_DATE, useDelegate, useDelegations, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+import { ALERT_THRESHOLD, CAP, FISCAL_START_MONTH, FROM_DATE, FLOOR, GRACE_DAYS, GRADE_TERMS, LATE_PCT, NOTE_THRESHOLD, POT, ROUNDING, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, DELEGATE_DATE, useDelegate, useDelegations, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
 
 /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
 function Roles({ sheet }: { sheet: string }) {
@@ -159,6 +159,7 @@ function Settings({ sheet }: { sheet: string }) {
   const [cap, setCap] = useState<string | null>(null);
   const [proofThreshold, setProofThreshold] = useState<string | null>(null);
   const [noteThreshold, setNoteThreshold] = useState<string | null>(null);
+  const [rounding, setRounding] = useState<string | null>(null);
   const [terms, setTerms] = useState<string | null>(null);
   const [latePct, setLatePct] = useState<string | null>(null);
   const [policyDate, setPolicyDate] = useState<string | null>(null);
@@ -289,6 +290,14 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.noteThreshold = value;
           }
+          if (rounding !== null) {
+            const value = rounding.trim();
+            if (!ROUNDING.test(value)) {
+              setInvalid('A rounding mode is half-up or half-even, or blank for none (the policy date applies).');
+              return;
+            }
+            fields.rounding = value;
+          }
           if (terms !== null) {
             const value = terms.trim();
             if (!TERMS.test(value)) {
@@ -370,6 +379,7 @@ function Settings({ sheet }: { sheet: string }) {
             ...(fields.cap !== undefined ? ['cap'] : []),
             ...(fields.proofThreshold !== undefined ? ['proof-threshold'] : []),
             ...(fields.noteThreshold !== undefined ? ['note-threshold'] : []),
+            ...(fields.rounding !== undefined ? ['rounding'] : []),
             ...(fields.terms !== undefined ? ['terms'] : []),
             ...(fields.latePct !== undefined ? ['late-pct'] : []),
             ...Object.keys(gradeTerms).map((grade) => `terms-${grade}`),
@@ -424,6 +434,7 @@ function Settings({ sheet }: { sheet: string }) {
               setCap(saved(fields.cap));
               setProofThreshold(saved(fields.proofThreshold));
               setNoteThreshold(saved(fields.noteThreshold));
+              setRounding(saved(fields.rounding));
               setTerms(saved(fields.terms));
               setLatePct(saved(fields.latePct));
               setPolicyDate(saved(fields.policyDate));
@@ -552,6 +563,21 @@ function Settings({ sheet }: { sheet: string }) {
         </label>{' '}
         {fromField('note-threshold')}{' '}
         In force <span data-testid="setting-note-threshold-current">{settings.data?.noteThreshold ?? ''}</span>{' '}
+        <label>
+          Rounding{' '}
+          <input
+            data-testid="setting-rounding"
+            placeholder="half-up / half-even (blank: none)"
+            size={10}
+            value={rounding ?? settings.data?.rounding ?? ''}
+            onInput={typed(setRounding)}
+            onChange={typed(setRounding)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setRounding)}
+          />
+        </label>{' '}
+        {fromField('rounding')}{' '}
+        In force <span data-testid="setting-rounding-current">{settings.data?.rounding ?? ''}</span>{' '}
         <label>
           Terms (business days){' '}
           <input

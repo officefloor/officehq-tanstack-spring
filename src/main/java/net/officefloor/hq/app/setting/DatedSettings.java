@@ -22,6 +22,9 @@ public class DatedSettings {
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
     public static final String NOTE_THRESHOLD = "note-threshold";
+    public static final String ROUNDING = "rounding";
+    public static final String HALF_UP = "half-up";
+    public static final String HALF_EVEN = "half-even";
 
     public static final BigDecimal START_FLOOR = new BigDecimal("1.00");
     public static final BigDecimal START_LATE_PCT = new BigDecimal("0.00");
@@ -142,6 +145,23 @@ public class DatedSettings {
     /** The note threshold on the date; null for none. */
     public BigDecimal noteThreshold(String sheetId, LocalDate date) {
         return decimal(sheetId, NOTE_THRESHOLD, date).orElse(null);
+    }
+
+    /** The rounding mode (half-up or half-even) on the date; null for none (blank, or before any). */
+    public String rounding(String sheetId, LocalDate date) {
+        return on(sheetId, ROUNDING, date).map(Value::text).orElse(null);
+    }
+
+    /** The rounding mode in force on the date as a {@link java.math.RoundingMode}; null for none. */
+    public java.math.RoundingMode roundingMode(String sheetId, LocalDate date) {
+        String mode = rounding(sheetId, date);
+        if (HALF_UP.equals(mode)) {
+            return java.math.RoundingMode.HALF_UP;
+        }
+        if (HALF_EVEN.equals(mode)) {
+            return java.math.RoundingMode.HALF_EVEN;
+        }
+        return null;
     }
 
     private Optional<BigDecimal> decimal(String sheetId, String key, LocalDate date) {

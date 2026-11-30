@@ -342,7 +342,8 @@ public class RollupService {
     }
 
     /**
-     * How the claim's live figures round: half up when it is dated before the sheet's policy date
+     * How the claim's live figures round: by the sheet's rounding mode in force on the date it rounds
+     * by when one is; else half up when it is dated before the sheet's policy date
      * (its today when blank), half to even on or after it. A correction rounds by the date of the
      * claim it corrects.
      */
@@ -350,6 +351,10 @@ public class RollupService {
         LocalDate date = roundingDate(claim,
                 claim.getCorrects() == null ? List.of()
                         : claims.findBySheetIdAndPersonIdOrderByIdDesc(sheet.getId(), claim.getPersonId()));
+        RoundingMode mode = dated.roundingMode(sheet.getId(), date);
+        if (mode != null) {
+            return mode;
+        }
         return date.isBefore(sheet.policyDateInForce()) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
     }
 

@@ -35,6 +35,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   corrects: string | null;
   /** The date the claim's live figures round by: its own, or for a correction the date of the claim it corrects. */
   roundsBy: string;
+  /** The sheet's rounding mode in force on the date the claim rounds by ('half-up' or 'half-even'); null or
+   *  undefined when none is in force then (the policy date decides). */
+  rounding?: string | null;
   /** The date the claim is due by (YYYY-MM-DD): fixed when it was created, the terms-th business day after its date (weekends and holidays skipped), by the terms of its
    *  person's grade in force on its date; it does not follow later changes to the terms, the holidays or its date. */
   dueBy: string;
@@ -398,9 +401,11 @@ export function excess(due: bigint | undefined, cap: string | null | undefined):
   return due === undefined || held === undefined ? 0n : due - held;
 }
 
-/** Whether a claim's live figures round half up: it rounds by a date before the policy date in force
+/** Whether a claim's live figures round half up: by the rounding mode in force on the date it rounds by
+ *  when one is; else it rounds by a date before the policy date in force
  *  (the sheet's today when the policy date is blank); else half to even. */
 export function roundsHalfUp(c: Claim, late: Late): boolean {
+  if (c.rounding) return c.rounding === 'half-up';
   const policy = late.policy || late.today;
   return policy !== '' && (c.roundsBy ?? c.date) < policy;
 }

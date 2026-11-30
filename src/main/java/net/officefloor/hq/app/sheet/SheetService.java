@@ -200,18 +200,17 @@ public class SheetService {
         Sheet sheet = sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id));
         RollupService.Snapshot before = rollup.capture(id);
         boolean changed = !today.equals(sheet.getToday());
+        LocalDate left = sheet.getToday();
+        sheet.setToday(today);
+        sheets.flush();
         if (changed) {
-            LocalDate left = sheet.getToday();
+            // taken once the day is left: a snapshot is not part of the sheet as it stood on that day
             before.people().forEach((personId, f) -> {
                 String dueTotal = f.dueTotal() == null ? "n/a" : f.dueTotal().setScale(2).toPlainString();
                 snapshots.save(new PersonSnapshot(id, personId, left, dueTotal));
                 audit.change("SNAPSHOT", id, user, "name=" + f.name(), "due-total=" + dueTotal);
             });
             snapshots.flush();
-        }
-        sheet.setToday(today);
-        sheets.flush();
-        if (changed) {
             // a new today closes every claim editor held open on the sheet
             claims.releaseLocks(id);
         }
