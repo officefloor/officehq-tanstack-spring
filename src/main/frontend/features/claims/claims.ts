@@ -37,7 +37,12 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The floor in force on the claim's date (two decimals); null when not given (the sheet's then). */
   floor?: string | null;
   /** The late percent in force on the claim's date (two decimals); null when not given (the sheet's then). */
-  latePct?: string | null };
+  latePct?: string | null;
+  /** Whether the claim is deferred on the sheet's today: an OPEN claim whose deferred-until date is after
+   *  today. It counts in no total, is not overdue and cannot be settled until today reaches that date. */
+  deferred?: boolean;
+  /** The date the claim is deferred until (YYYY-MM-DD); null while it is not deferred. */
+  deferredUntil?: string | null };
 export type ClaimFields = { amount: string; date: string; note: string; corrects?: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */
@@ -88,6 +93,16 @@ export function useClaimAction(sheet: string, id: number) {
   });
 }
 
+/** Defer an OPEN claim until a date after the sheet's today; the server refuses any other. */
+export function useDeferClaim(sheet: string, id: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (until: string) => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/defer`, { user, until }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+}
+
 /** Move a claim to another person on the sheet (a steward only; a SETTLED or VOID claim cannot move). */
 export function useReassignClaim(sheet: string, id: number) {
   const [user] = useCurrentUser();
@@ -115,12 +130,12 @@ export function bound(claim: Claim): boolean {
   return claim.stated && claim.status !== 'PENDING';
 }
 
-/** The claims that may count in a live total (a person's, the sheet's or a period's): all but the OPEN and
- *  PENDING claims, not bound by a statement, dated within a hold of their person. Whether each counts at all is
+/** The claims that may count in a live total (a person's, the sheet's or a period's): all but the deferred
+ *  claims and the OPEN and PENDING claims, not bound by a statement, dated within a hold of their person. Whether each counts at all is
  *  still up to `counts`. */
 export function live(claims: Claim[], people: { id: number; holds: HoldSpan[] }[] | undefined): Claim[] {
   const holds = new Map((people ?? []).map((p) => [p.id, p.holds]));
-  return claims.filter((c) => !(outstanding(c) && !bound(c) && heldOn(holds.get(c.personId), c.date)));
+  return claims.filter((c) => !c.deferred && !(outstanding(c) && !bound(c) && heldOn(holds.get(c.personId), c.date)));
 }
 
 /** The sum of the counting (OPEN, PENDING and SETTLED) claims' amounts (a correction's is negative), with two decimals. */
@@ -200,9 +215,9 @@ export function dueBy(c: Claim, terms: string | undefined): string {
   return terms === undefined ? '' : c.dueBy ?? '';
 }
 
-/** Whether a claim is overdue: it is OPEN or PENDING and its due-by is before the sheet's today. */
+/** Whether a claim is overdue: it is OPEN or PENDING, not deferred, and its due-by is before the sheet's today. */
 export function overdue(c: Claim, terms: string | undefined, today: string): boolean {
-  return outstanding(c) && terms !== undefined && today !== '' && dueBy(c, terms) < today;
+  return outstanding(c) && !c.deferred && terms !== undefined && today !== '' && dueBy(c, terms) < today;
 }
 
 /** A person's due-total, in hundredths: the sum of the dues of their counting claims as their rows

@@ -68,11 +68,11 @@ public class StatementService {
 
         RollupService.Snapshot before = rollup.capture(sheetId);
         // OPEN claims dated within a hold (and not bound) do not count, so the statement neither totals nor binds them
-        List<Claim> live = mine.stream().filter(c -> RollupService.countsLive(person, c)).toList();
+        List<Claim> live = mine.stream().filter(c -> RollupService.countsLive(person, c, today)).toList();
         BigDecimal dueTotal = rollup.dueTotal(sheetId, person, today, live);
         int counted = 0;
         for (Claim claim : mine) {
-            if (claim.getStatus().counts() && RollupService.countsLive(person, claim)) {
+            if (claim.getStatus().counts() && RollupService.countsLive(person, claim, today)) {
                 claim.bind(claimService.figure(sheetId, person, claim));
                 counted++;
             } else {

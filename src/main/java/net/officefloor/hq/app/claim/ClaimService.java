@@ -43,6 +43,12 @@ public class ClaimService {
         this.audit = audit;
     }
 
+    /** The sheet's today. */
+    @Transactional(readOnly = true)
+    public LocalDate today(String sheetId) {
+        return sheets.today(sheetId);
+    }
+
     /** The sheet's claims, newest first. */
     @Transactional(readOnly = true)
     public List<Claim> list(String sheetId) {
@@ -137,6 +143,10 @@ public class ClaimService {
         if (!allowed) {
             throw new ClaimStatusConflictException(id, claim.getStatus(), next);
         }
+        if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheetId))) {
+            // a deferred claim cannot be settled until the sheet's today reaches its date
+            throw new ClaimDeferredException(id, claim.getDeferredUntil());
+        }
         String by = user.trim();
         if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
             throw new SelfSettleException(id, by);
@@ -171,6 +181,31 @@ public class ClaimService {
         } else {
             auditClaim(event, user, person, claim, number);
         }
+        rollup.record(sheetId, user, before);
+        return claim;
+    }
+
+    /** Defer an OPEN claim until a date after the sheet's today. Refused (writing nothing) for a claim
+     *  that is not OPEN, a date not after today, or a claim dated in a closed period. */
+    @Transactional
+    public Claim defer(String sheetId, String user, Long id, LocalDate until) {
+        LocalDate today = sheets.today(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        if (claim.getStatus() != ClaimStatus.OPEN) {
+            throw new InvalidDeferralException("Only an OPEN claim can be deferred; claim " + id + " is "
+                    + claim.getStatus());
+        }
+        if (until == null || !until.isAfter(today)) {
+            throw new InvalidDeferralException("A claim is deferred only to a date after the sheet's today");
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        RollupService.Snapshot before = rollup.capture(sheetId);
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        claim.deferUntil(until);
+        claims.flush();
+        auditClaim("CLAIM_DEFERRED", user, person, claim, claim.getNumber(), "until=" + until);
         rollup.record(sheetId, user, before);
         return claim;
     }

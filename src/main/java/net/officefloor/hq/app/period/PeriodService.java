@@ -89,12 +89,13 @@ public class PeriodService {
         for (Long personId : byId.keySet()) {
             sums.put(personId, BigDecimal.ZERO.setScale(2));
         }
+        LocalDate today = sheets.today(sheetId);
         for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
             if (!claim.getStatus().counts() || !period.contains(claim.getDate())) {
                 continue;
             }
             Person person = byId.get(claim.getPersonId());
-            if (!RollupService.countsLive(person, claim)) {
+            if (!RollupService.countsLive(person, claim, today)) {
                 continue;
             }
             BigDecimal figure = claim.getSettledDue() != null ? claim.getSettledDue()

@@ -80,7 +80,7 @@ public class RollupService {
         Map<Long, Figures> figures = new LinkedHashMap<>();
         for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
             List<Claim> mine = all.stream().filter(c -> c.getPersonId().equals(person.getId()))
-                    .filter(c -> countsLive(person, c)).toList();
+                    .filter(c -> countsLive(person, c, today)).toList();
             BigDecimal claimed = mine.stream().filter(c -> c.getStatus().counts()).map(Claim::getAmount)
                     .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
             List<Claim> late = mine.stream().filter(c -> c.getStatus().counts())
@@ -129,9 +129,10 @@ public class RollupService {
         return sum == null ? null : capped(sheet(sheetId), sum);
     }
 
-    /** Whether a claim is overdue on `today`: it is OPEN or PENDING and its due-by is before today. */
+    /** Whether a claim is overdue on `today`: it is OPEN or PENDING, not deferred, and its due-by is before today. */
     public static boolean overdue(Claim claim, LocalDate today) {
-        return claim.getStatus().isOutstanding() && claim.getDueBy() != null && claim.getDueBy().isBefore(today);
+        return claim.getStatus().isOutstanding() && !claim.isDeferredOn(today) && claim.getDueBy() != null
+                && claim.getDueBy().isBefore(today);
     }
 
     /** A person's due-total over `mine` before the sheet's cap (see {@link #dueTotal}); null when n/a. */
@@ -183,6 +184,12 @@ public class RollupService {
                 || !person.isHeldOn(claim.getDate());
     }
 
+    /** As {@link #countsLive(Person, Claim)}, and the claim is not deferred on `today` (a deferred
+     *  claim counts in no total). */
+    public static boolean countsLive(Person person, Claim claim, LocalDate today) {
+        return !claim.isDeferredOn(today) && countsLive(person, claim);
+    }
+
     /** The claim's live figure: its amount at the rate, in force on its date, of the person's grade in
      *  force on that date, but at least the floor in force on its date (a correction has no floor); null (n/a) when
      *  no rate is in force then. */
@@ -232,7 +239,7 @@ public class RollupService {
      * due-by is), is a correction, or its figure is n/a.
      */
     public BigDecimal lateCharge(Sheet sheet, Claim claim, BigDecimal figure, RoundingMode mode) {
-        if (!claim.getStatus().isOutstanding()) {
+        if (!claim.getStatus().isOutstanding() || claim.isDeferredOn(sheet.getToday())) {
             return BigDecimal.ZERO.setScale(2);
         }
         return lateChargeIfOutstanding(sheet, claim, figure, mode);

@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useReassignClaim } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useReassignClaim } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -51,11 +51,26 @@ function ClaimRow({
   const [moveTo, setMoveTo] = useState('');
   // a reassign with no person chosen is refused on the row
   const [noTarget, setNoTarget] = useState(false);
+  const defer = useDeferClaim(sheet, c.id);
+  const [deferDate, setDeferDate] = useState('');
+  // a deferral with no date (or not a date) is refused on the row
+  const [badDeferDate, setBadDeferDate] = useState(false);
   const clearErrors = () => {
     setEditRefused(false);
     setNoTarget(false);
+    setBadDeferDate(false);
     action.reset();
     reassign.reset();
+    defer.reset();
+  };
+  const deferClaim = () => {
+    clearErrors();
+    const until = deferDate.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(until)) {
+      setBadDeferDate(true);
+      return;
+    }
+    defer.mutate(until, { onSuccess: () => setDeferDate('') });
   };
   const move = () => {
     clearErrors();
@@ -98,6 +113,10 @@ function ClaimRow({
       </td>
       <td>
         Overdue <span data-testid="claim-overdue">{terms === undefined || today === '' ? '' : overdue(c, terms, today) ? 'yes' : 'no'}</span>
+      </td>
+      <td>
+        Deferred <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
+        until <span data-testid="claim-deferred-until">{c.deferred ? c.deferredUntil ?? '' : ''}</span>
       </td>
       <td data-testid="claim-number">{c.number ?? ''}</td>
       <td>
@@ -177,7 +196,31 @@ function ClaimRow({
         </select>{' '}
         <button type="button" data-testid="claim-reassign" disabled={reassign.isPending} onClick={move}>
           Move
+        </button>{' '}
+        {/* offered on every row: only an OPEN claim may be deferred, to a date after the sheet's today */}
+        <input
+          data-testid="claim-defer-date"
+          aria-label="Defer until"
+          placeholder="YYYY-MM-DD"
+          value={deferDate}
+          onChange={(e) => { setDeferDate(e.target.value); clearErrors(); }}
+        />{' '}
+        <button type="button" data-testid="claim-defer" disabled={defer.isPending} onClick={deferClaim}>
+          Defer
         </button>
+        {(badDeferDate || defer.isError) && (
+          <p data-testid="claim-error">
+            {badDeferDate
+              ? 'Enter the date to defer the claim until (YYYY-MM-DD).'
+              : defer.error instanceof HttpError && defer.error.status === 423
+              ? 'The claim is dated inside a closed period.'
+              : defer.error instanceof HttpError && defer.error.status === 409
+              ? c.status !== 'OPEN'
+                ? `A ${c.status} claim cannot be deferred; only an OPEN one can.`
+                : "A claim can only be deferred to a date after the sheet's today."
+              : 'Could not defer the claim.'}
+          </p>
+        )}
         {(noTarget || reassign.isError) && (
           <p data-testid="claim-error">
             {noTarget
@@ -200,6 +243,8 @@ function ClaimRow({
               : action.error instanceof HttpError && action.error.status === 409
               ? action.variables?.action === 'resettle'
                 ? `A ${c.status} claim cannot be re-settled; only a SETTLED one can.`
+                : c.deferred && action.variables?.action === 'settle'
+                ? `The claim is deferred until ${c.deferredUntil ?? ''} and cannot be settled before then.`
                 : `A ${c.status} claim cannot be changed that way.`
               : action.error instanceof HttpError && action.error.status === 400
               ? 'A rejection needs a reason.'
