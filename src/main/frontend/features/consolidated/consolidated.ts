@@ -5,10 +5,12 @@ import { usePeople } from '../people/people';
 import { useRates } from '../rates/rates';
 import { useSettings } from '../access/access';
 import { useSheetToday } from '../session/session';
+import { useAsOfParam } from '../session/AsOf';
 
 /** A sheet's consolidated figures: over it and all its descendants (the sheets naming it as their
  *  parent, and theirs, on down), the number of people and each sheet's due-total and overdue-total
- *  (as that sheet shows them) added up. */
+ *  (as that sheet shows them) added up; while an as-of date is set, every sheet of the tree as it stood
+ *  at the end of that date. */
 export type Consolidated = { people: number; dueTotal: string; overdueTotal: string };
 
 /** The sheet's consolidated figures. They are re-read whenever what the open sheet itself reads
@@ -19,9 +21,10 @@ export function useConsolidated(sheet: string) {
   const rates = useRates(sheet);
   const settings = useSettings(sheet);
   const today = useSheetToday();
+  const [asOf] = useAsOfParam();
   const version = [claims.dataUpdatedAt, people.dataUpdatedAt, rates.dataUpdatedAt, settings.dataUpdatedAt, today];
   return useQuery({
-    queryKey: ['consolidated', sheet, ...version],
+    queryKey: ['consolidated', sheet, asOf ?? '', ...version],
     queryFn: () => getJson<Consolidated>(`/api/sheets/${encodeURIComponent(sheet)}/consolidated`),
     enabled: today !== '',
     // while re-read, keep showing this sheet's last figures (never another sheet's)

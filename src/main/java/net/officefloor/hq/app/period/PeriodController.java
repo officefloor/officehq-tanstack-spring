@@ -52,15 +52,18 @@ public class PeriodController {
 
     /** A period: its name, its from and to dates (YYYY-MM-DD), whether it is closed and the
      *  due-total fixed when it was closed (two decimals; null while open), with each person's due-total
-     *  for it fixed then too (by person id; empty while open). */
+     *  for it fixed then too (by person id; empty while open), and each person's carried figure fixed then. */
     public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal,
-            Map<Long, String> closedPersonTotals, boolean softClosed, Integer cap) {
+            Map<Long, String> closedPersonTotals, boolean softClosed, Integer cap,
+            Map<Long, String> closedPersonCarried) {
         static PeriodView of(Period p) {
             Map<Long, String> totals = new TreeMap<>();
             p.getClosedPersonTotals().forEach((person, total) -> totals.put(person, total.setScale(2).toPlainString()));
+            Map<Long, String> carried = new TreeMap<>();
+            p.getClosedPersonCarried().forEach((person, c) -> carried.put(person, c.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFrom().toString(), p.getTo().toString(),
                     p.isClosed(), p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(),
-                    totals, p.isSoftClosed(), p.getCap());
+                    totals, p.isSoftClosed(), p.getCap(), carried);
         }
     }
 

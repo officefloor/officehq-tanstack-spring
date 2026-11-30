@@ -70,6 +70,7 @@ public class SheetAsOf {
         t.put("HOLIDAY", bySheet);
         t.put("SHEET_TAG", bySheet);
         t.put("PERIOD_PERSON_TOTAL", byPeriod);
+        t.put("PERIOD_PERSON_CARRIED", byPeriod);
         t.put("CLAIM_SEQUENCE", bySheet);
         t.put("CLAIM_LOG", bySheet);
         t.put("CLAIM_COMMENT", bySheet);
@@ -94,8 +95,35 @@ public class SheetAsOf {
 
     private final JdbcTemplate jdbc;
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entities;
+
     public SheetAsOf(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    /** Rebuilds sheets, one after another, within one thrown-away transaction (see {@link #atEndOfMany}). */
+    public interface Rebuild {
+
+        /** Rebuild the sheet as it stood at the end of the date, with that date as its today; returns its rows then. */
+        Rows sheet(String sheetId, LocalDate date);
+    }
+
+    /**
+     * Run `work` in a transaction that is then thrown away, in which it may rebuild any number of sheets as each
+     * stood at the end of a date (repositories and services called from it afterwards see them so); what `work`
+     * returns is kept.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public <T> T atEndOfMany(Function<Rebuild, T> work) {
+        TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+        return work.apply((sheetId, date) -> {
+            entities.flush();
+            entities.clear();
+            Rows then = rows(sheetId, date);
+            restore(sheetId, date, then);
+            return then;
+        });
     }
 
     /**

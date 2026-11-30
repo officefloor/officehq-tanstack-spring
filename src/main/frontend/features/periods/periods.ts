@@ -14,6 +14,9 @@ export type Period = { id: number; name: string; from: string; to: string;
   closedTotal: string | null;
   /** Each person's due-total for the period (by person id, two decimals), fixed when it was closed; empty while open. */
   closedPersonTotals: Record<string, string>;
+  /** Each person's carried figure for the period (by person id, two decimals), fixed when it was closed or
+   *  soft-closed; empty while open. */
+  closedPersonCarried?: Record<string, string>;
   /** Whether the period is soft-closed: its figures are fixed, but claims dated inside it can still change. */
   softClosed?: boolean;
   /** The most OPEN or PENDING claims a person may have in the period; null for no cap. */
@@ -68,6 +71,11 @@ export function useSoftClosePeriod(sheet: string, id: number) {
 /** A person's due-total for a closed period, fixed at the close: 0.00 for a person added after it. */
 export function closedPersonDue(period: Period, personId: number): string {
   return period.closedPersonTotals?.[String(personId)] ?? '0.00';
+}
+
+/** A person's carried figure for a closed or soft-closed period, fixed at the close: 0.00 for a person added after it. */
+export function closedPersonCarried(period: Period, personId: number): string {
+  return period.closedPersonCarried?.[String(personId)] ?? '0.00';
 }
 
 /** Reopen a closed period, making its due-total live again; the server refuses anyone but a steward

@@ -60,6 +60,14 @@ public class Period {
     @Column(name = "total", nullable = false)
     private Map<Long, BigDecimal> closedPersonTotals = new HashMap<>();
 
+    /** Each person's carried figure for the period (by person id), fixed when it was closed or soft-closed;
+     *  empty while open. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_person_carried", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "person_id")
+    @Column(name = "carried", nullable = false)
+    private Map<Long, BigDecimal> closedPersonCarried = new HashMap<>();
+
     /** The most OPEN or PENDING claims a person may have in the period (a whole number of at least 1);
      *  null for no cap. */
     @Column(name = "claim_cap")
@@ -128,28 +136,35 @@ public class Period {
         return closedPersonTotals;
     }
 
+    /** Each person's carried figure for the period (by person id), fixed when it was closed; empty while open. */
+    public Map<Long, BigDecimal> getClosedPersonCarried() {
+        return closedPersonCarried;
+    }
+
     /** Close the period (a soft-closed one too), fixing each person's due-total for it (by person id)
      *  and the period's due-total, their sum, afresh; refused when already closed. */
-    public void close(Map<Long, BigDecimal> personTotals) {
+    public void close(Map<Long, BigDecimal> personTotals, Map<Long, BigDecimal> personCarried) {
         if (closed) {
             throw new PeriodClosedException("The period " + name + " is already closed");
         }
         closed = true;
         softClosed = false;
-        fix(personTotals);
+        fix(personTotals, personCarried);
     }
 
     /** Soft-close an open period, fixing its figures as a close does while claims dated inside it can
      *  still change; refused when already closed or soft-closed. */
-    public void softClose(Map<Long, BigDecimal> personTotals) {
+    public void softClose(Map<Long, BigDecimal> personTotals, Map<Long, BigDecimal> personCarried) {
         if (closed || softClosed) {
             throw new PeriodClosedException("The period " + name + " is already closed");
         }
         softClosed = true;
-        fix(personTotals);
+        fix(personTotals, personCarried);
     }
 
-    private void fix(Map<Long, BigDecimal> personTotals) {
+    private void fix(Map<Long, BigDecimal> personTotals, Map<Long, BigDecimal> personCarried) {
+        closedPersonCarried.clear();
+        personCarried.forEach((person, carried) -> closedPersonCarried.put(person, carried.setScale(2)));
         BigDecimal sum = BigDecimal.ZERO.setScale(2);
         closedPersonTotals.clear();
         for (Map.Entry<Long, BigDecimal> e : personTotals.entrySet()) {
@@ -169,6 +184,7 @@ public class Period {
         softClosed = false;
         closedTotal = null;
         closedPersonTotals.clear();
+        closedPersonCarried.clear();
     }
 
     /** Whether the period's dates share any day with from..to (inclusive). */

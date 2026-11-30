@@ -64,7 +64,7 @@ public class PeriodService {
         if (!access.may(sheetId, user.trim(), Action.close)) {
             throw new ActionRefusedException("Your role may not close the period " + period.getName());
         }
-        period.close(personTotals(sheetId, period));
+        period.close(personTotals(sheetId, period), personCarried(sheetId, period));
         periods.flush();
         audit.change("PERIOD_CLOSED", sheetId, user, "period=" + period.getName(),
                 "total=" + period.getClosedTotal().toPlainString());
@@ -82,7 +82,7 @@ public class PeriodService {
         if (!access.may(sheetId, user.trim(), Action.close)) {
             throw new ActionRefusedException("Your role may not close the period " + period.getName());
         }
-        period.softClose(personTotals(sheetId, period));
+        period.softClose(personTotals(sheetId, period), personCarried(sheetId, period));
         periods.flush();
         audit.change("PERIOD_SOFT_CLOSED", sheetId, user, "period=" + period.getName(),
                 "total=" + period.getClosedTotal().toPlainString());
@@ -110,7 +110,7 @@ public class PeriodService {
                 .sorted(java.util.Comparator.comparing(Period::getTo))
                 .toList();
         for (Period period : due) {
-            period.close(personTotals(sheetId, period));
+            period.close(personTotals(sheetId, period), personCarried(sheetId, period));
             periods.flush();
             audit.change("PERIOD_CLOSED", sheetId, user, "period=" + period.getName(),
                     "total=" + period.getClosedTotal().toPlainString(), "auto=yes");
@@ -187,6 +187,39 @@ public class PeriodService {
             }
             BigDecimal figure = claim.getSettledDue() != null ? claim.getSettledDue()
                     : person == null ? null : rollup.due(sheetId, person, claim);
+            if (figure != null) {
+                sums.merge(claim.getPersonId(), figure, BigDecimal::add);
+            }
+        }
+        return sums;
+    }
+
+    /** Each person's carried figure for a period (by person id, every person on the sheet): the dues (as their rows
+     *  show them now) of their claims that belong to a period of the sheet ending before this one starts and were
+     *  still OPEN or PENDING at the end of this period's last day (by the status their log records then), added up;
+     *  a claim whose figure is n/a adds nothing. */
+    private Map<Long, BigDecimal> personCarried(String sheetId, Period period) {
+        Map<Long, Person> byId = people.findBySheetIdOrderByListPositionAscIdAsc(sheetId).stream()
+                .collect(Collectors.toMap(Person::getId, Function.identity()));
+        Map<Long, BigDecimal> sums = new HashMap<>();
+        for (Long personId : byId.keySet()) {
+            sums.put(personId, BigDecimal.ZERO.setScale(2));
+        }
+        List<Period> earlier = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .filter(p -> p.getTo().isBefore(period.getFrom())).toList();
+        LocalDate today = sheets.today(sheetId);
+        Map<Long, ClaimStatus> asOfEnd = statusesAt(sheetId, period.getTo());
+        for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+            ClaimStatus then = asOfEnd.get(claim.getId());
+            if (then == null || !then.isOutstanding()
+                    || earlier.stream().noneMatch(p -> p.contains(claim.getPeriodDate()))) {
+                continue;
+            }
+            Person person = byId.get(claim.getPersonId());
+            if (person == null || !RollupService.countsLive(person, claim, today)) {
+                continue;
+            }
+            BigDecimal figure = claim.getSettledDue() != null ? claim.getSettledDue() : rollup.due(sheetId, person, claim);
             if (figure != null) {
                 sums.merge(claim.getPersonId(), figure, BigDecimal::add);
             }

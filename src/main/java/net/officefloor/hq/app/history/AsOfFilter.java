@@ -20,8 +20,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * The as-of view of a signed-in user's screen. A request carrying an as-of date ({@value #HEADER},
  * YYYY-MM-DD) reads the sheet as it stood at the end of that date (see {@link SheetAsOf}); every change
  * it asks for is refused (forbidden), writing nothing. Loading the sheet is not a change: the sheet
- * controller answers it as of the date itself. The consolidated figures (over the sheet and its
- * descendants) are not read as of the date: they are always the live ones.
+ * controller answers it as of the date itself, and so does the consolidated controller its figures
+ * (every sheet of the tree, each as it stood at the end of the date).
  */
 @Component
 public class AsOfFilter extends OncePerRequestFilter {
@@ -70,7 +70,7 @@ public class AsOfFilter extends OncePerRequestFilter {
             return;
         }
         if ("GET".equals(request.getMethod()) && "/consolidated".equals(rest)) {
-            chain.doFilter(request, response); // the consolidated figures are always the live ones
+            chain.doFilter(request, response); // answered as of the date over the whole tree by the consolidated controller
             return;
         }
         if (!"GET".equals(request.getMethod())) {
