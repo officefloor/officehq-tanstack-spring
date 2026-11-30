@@ -1,0 +1,245 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index f922817e..0ba8f613 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -72,6 +72,8 @@ function ClaimRow({
+   const [noTarget, setNoTarget] = useState(false);
+   const defer = useDeferClaim(sheet, c.id);
+   const [deferDate, setDeferDate] = useState('');
++  // a settle as of a date (blank: the sheet's today)
++  const [settleDate, setSettleDate] = useState('');
+   // a deferral with no date (or not a date) is refused on the row
+   const [badDeferDate, setBadDeferDate] = useState(false);
+   const proof = useAddProof(sheet, c.id);
+@@ -214,8 +216,9 @@ function ClaimRow({
+   };
+   const act = (a: ClaimAction) => {
+     clearErrors();
+-    action.mutate(a === 'reject' ? { action: a, reason } : a === 'void' ? { action: a, reason: voidReason } : { action: a },
+-      { onSuccess: () => { if (a === 'reject') setReason(''); if (a === 'void') setVoidReason(''); } });
++    action.mutate(a === 'reject' ? { action: a, reason } : a === 'void' ? { action: a, reason: voidReason }
++      : a === 'settle' ? { action: a, on: settleDate.trim() } : { action: a },
++      { onSuccess: () => { if (a === 'reject') setReason(''); if (a === 'void') setVoidReason(''); if (a === 'settle') setSettleDate(''); } });
+   };
+   return (
+     <tr data-testid={`claim-row-${c.id}`}>
+@@ -358,6 +361,15 @@ function ClaimRow({
+         <button type="button" data-testid="claim-open" disabled={action.isPending} onClick={() => act('open')}>
+           Open
+         </button>{' '}
++        {/* settle as of a date on or before the sheet's today (blank: the sheet's today) */}
++        <input
++          data-testid="claim-settle-date"
++          aria-label="Settle as of"
++          placeholder="YYYY-MM-DD"
++          size={10}
++          value={settleDate}
++          onChange={(e) => { setSettleDate(e.target.value); clearErrors(); }}
++        />{' '}
+         <button type="button" data-testid="claim-settle" disabled={action.isPending} onClick={() => act('settle')}>
+           Settle
+         </button>{' '}
+@@ -743,7 +755,9 @@ function ClaimRow({
+                 ? 'The claim is due above the note threshold and needs a note before it can be opened.'
+                 : 'The claim is due above the proof threshold and needs a proof (one of each of the sheet\'s proof kinds) first.'
+               : action.error instanceof HttpError && action.error.status === 400
+-              ? action.variables?.action === 'void'
++              ? action.variables?.action === 'settle'
++                ? "A claim can be settled only as of a date on or before the sheet's today on which it already existed."
++                : action.variables?.action === 'void'
+                 ? 'Voiding needs a reason chosen from the list of void reasons.'
+                 : 'A rejection needs a reason.'
+               : action.error instanceof HttpError && action.error.status === 403
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 4b96a2ec..c6b654e7 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -239,8 +239,9 @@ export function useClaimAction(sheet: string, id: number) {
+   const [user] = useCurrentUser();
+   const client = useQueryClient();
+   return useSubmitMutation({
+-    mutationFn: ({ action, reason }: { action: ClaimAction; reason?: string }) =>
+-      postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/${action}`, reason === undefined ? { user } : { user, reason }),
++    mutationFn: ({ action, reason, on }: { action: ClaimAction; reason?: string; on?: string }) =>
++      postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/${action}`,
++        on !== undefined ? { user, on } : reason === undefined ? { user } : { user, reason }),
+     onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+   });
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index c6938824..c1470658 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -67,6 +67,21 @@ public class ClaimController {
+         }
+     }
+ 
++    /** A settle, made by the signed-in user, as of a date (YYYY-MM-DD; blank or absent: the sheet's today). */
++    public record SettleRequest(@NotBlank @Size(max = 200) String user, @Size(max = 20) String on) {
++
++        LocalDate onValue() {
++            if (on == null || on.isBlank()) {
++                return null;
++            }
++            try {
++                return LocalDate.parse(on.trim());
++            } catch (DateTimeParseException e) {
++                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + on);
++            }
++        }
++    }
++
+     /** A status change, made by the signed-in user. */
+     public record StatusRequest(@NotBlank @Size(max = 200) String user) {
+     }
+@@ -310,8 +325,8 @@ public class ClaimController {
+      *  the clerk limit makes it PENDING, for a steward to approve or reject. */
+     @PostMapping("/claims/{id}/settle")
+     public ClaimView settle(@PathVariable String sheetId, @PathVariable Long id,
+-            @Valid @RequestBody StatusRequest request) {
+-        return view(service.changeStatus(sheetId.trim(), request.user(), id, ClaimStatus.SETTLED));
++            @Valid @RequestBody SettleRequest request) {
++        return view(service.settle(sheetId.trim(), request.user(), id, request.onValue()));
+     }
+ 
+     /** Re-settle a SETTLED claim at the figure it would have today as an open claim; only a steward may. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 622b0e3b..45b866b8 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -12,6 +12,7 @@ import net.officefloor.hq.app.access.AccessService;
+ import net.officefloor.hq.app.access.Action;
+ import net.officefloor.hq.app.access.ActionRefusedException;
+ import net.officefloor.hq.app.access.Role;
++import net.officefloor.hq.app.history.SheetAsOf;
+ import net.officefloor.hq.app.holiday.HolidayService;
+ import net.officefloor.hq.app.period.PeriodService;
+ import net.officefloor.hq.app.person.Person;
+@@ -43,13 +44,15 @@ public class ClaimService {
+     private final VoidReasonRepository voidReasons;
+     private final ClaimCommentRepository comments;
+     private final ClaimLineRepository lines;
++    private final SheetAsOf sheetAsOf;
+ 
+     public ClaimService(ClaimRepository claims, PersonRepository people, RollupService rollup,
+             SheetService sheets, PeriodService periods, Audit audit, AccessService access,
+             ClaimLogRepository log, ViewerGuard viewers, PersonWatchRepository watches,
+             HolidayService holidays, SheetTagRepository tags,
+             VoidReasonRepository voidReasons, ClaimCommentRepository comments,
+-            ClaimLineRepository lines) {
++            ClaimLineRepository lines, SheetAsOf sheetAsOf) {
++        this.sheetAsOf = sheetAsOf;
+         this.lines = lines;
+         this.comments = comments;
+         this.voidReasons = voidReasons;
+@@ -310,13 +313,23 @@ public class ClaimService {
+     @Transactional
+     public Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next, String voidReason,
+             Integer batch) {
+-        return changeStatus(sheetId, user, id, next, voidReason, batch, false);
++        return changeStatus(sheetId, user, id, next, voidReason, batch, false, null);
++    }
++
++    /** Settle an OPEN claim as of a date (null: as of the sheet's today). Given a date on or before the
++     *  sheet's today, the frozen due is the claim's due as it stood at the end of that date (every change
++     *  made while the sheet's today was on or before it, with that date as today, as the as-of view works
++     *  it out) and CLAIM_SETTLED gains on=<date> at its end. Refused for a date after the sheet's today or
++     *  a claim that did not exist then. */
++    @Transactional
++    public Claim settle(String sheetId, String user, Long id, LocalDate on) {
++        return changeStatus(sheetId, user, id, ClaimStatus.SETTLED, null, null, false, on);
+     }
+ 
+     /** As {@link #changeStatus(String, String, Long, ClaimStatus, String, Integer)}; `judgedElsewhere`: a
+      *  settle whose four-eyes and proof rules were already judged on the claim it was split off. */
+     private Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next, String voidReason,
+-            Integer batch, boolean judgedElsewhere) {
++            Integer batch, boolean judgedElsewhere, LocalDate on) {
+         viewers.requireEditor(sheetId, user);
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+@@ -345,6 +358,26 @@ public class ClaimService {
+         if (!allowed) {
+             throw new ClaimStatusConflictException(id, claim.getStatus(), next);
+         }
++        if (next == ClaimStatus.SETTLED && on != null) {
++            LocalDate today = sheets.today(sheetId);
++            if (on.isAfter(today)) {
++                throw new InvalidSettleDateException("A settle date is not after the sheet's today " + today);
++            }
++            // worked out before this transaction writes anything (the sheet as of the date is rebuilt in a
++            // transaction of its own, then thrown away)
++            synchronized (SheetAsOf.lockFor(sheetId)) {
++                dueNow = sheetAsOf.atEndOf(sheetId, on, then -> {
++                    if (!then.hadClaim(id)) {
++                        throw new InvalidSettleDateException("The claim did not exist on " + on);
++                    }
++                    Claim claimThen = claims.findByIdAndSheetId(id, sheetId)
++                            .orElseThrow(() -> new InvalidSettleDateException("The claim did not exist on " + on));
++                    Person personThen = people.findByIdAndSheetId(claimThen.getPersonId(), sheetId)
++                            .orElseThrow(() -> new InvalidSettleDateException("The claim did not exist on " + on));
++                    return rollup.due(sheetId, personThen, claimThen);
++                });
++            }
++        }
+         if (next == ClaimStatus.OPEN && person.isFlaggedOn(sheets.today(sheetId))
+                 && access.roleOf(sheetId, user.trim()) != Role.steward) {
+             // a person flagged on the sheet's today: only a steward may open their claims
+@@ -432,7 +465,11 @@ public class ClaimService {
+         };
+         logStatus(user, person, claim);
+         if (to == ClaimStatus.SETTLED) {
+-            auditClaim(event, user, person, claim, number, "due=" + text(claim.getSettledDue()));
++            if (on == null) {
++                auditClaim(event, user, person, claim, number, "due=" + text(claim.getSettledDue()));
++            } else {
++                auditClaim(event, user, person, claim, number, "due=" + text(claim.getSettledDue()), "on=" + on);
++            }
+             notifyWatchers(user, person, number);
+         } else if (voidsSettled) {
+             // the settled due it reverses; n/a when it was settled with none
+@@ -713,7 +750,7 @@ public class ClaimService {
+             requireProof(sheetId, person, claim, rollup.due(sheetId, person, claim));
+         }
+         Split split = split(sheetId, user, id, amount);
+-        Claim settled = changeStatus(sheetId, user, split.added().getId(), ClaimStatus.SETTLED, null, null, true);
++        Claim settled = changeStatus(sheetId, user, split.added().getId(), ClaimStatus.SETTLED, null, null, true, null);
+         return new Split(split.original(), settled);
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/InvalidSettleDateException.java b/src/main/java/net/officefloor/hq/app/claim/InvalidSettleDateException.java
+new file mode 100644
+index 00000000..cdc9266e
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/InvalidSettleDateException.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.claim;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** A claim settled as of a date after the sheet's today, or one on which the claim did not yet exist. */
++@ResponseStatus(HttpStatus.BAD_REQUEST)
++public class InvalidSettleDateException extends RuntimeException {
++
++    public InvalidSettleDateException(String message) {
++        super(message);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java b/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
+index 1b7bd868..727eef1a 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
+@@ -37,6 +37,12 @@ public class SheetAsOf {
+                     .anyMatch(row -> personId.equals(((Number) row.get("ID")).longValue()));
+         }
+ 
++        /** Whether the claim was on the sheet then. */
++        public boolean hadClaim(Long claimId) {
++            return tables.getOrDefault("CLAIM", Map.of()).values().stream()
++                    .anyMatch(row -> claimId.equals(((Number) row.get("ID")).longValue()));
++        }
++
+         List<Map<String, Object>> rows(String table) {
+             return new ArrayList<>(tables.getOrDefault(table, Map.of()).values());
+         }
