@@ -1,0 +1,64 @@
+{
+  "checkpoint": 51,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp51_proofs",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A claim has a proofs count, raised by one with a button on the claim (not on a SETTLED or VOID\nclaim, nor on one a closed period would refuse an edit of; CLAIM_PROOF_ADDED naming the claim, ending proofs=<count>). The sheet gains a proof\nthreshold (settings, dated like the floor; SETTING_CHANGED key=proof-threshold value=<amount>;\nblank means none). A claim whose due is above the threshold in force on the claim's date cannot be\nsettled or approved while its proofs count is 0: the action is refused with an error on the claim,\nbefore the clerk limit is considered (so it never goes to PENDING). Show the proofs count.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA claim has a proofs count, raised by one with a button on the claim (not on a SETTLED or VOID\nclaim, nor on one a closed period would refuse an edit of; CLAIM_PROOF_ADDED naming the claim, ending proofs=<count>). The sheet gains a proof\nthreshold (settings, dated like the floor; SETTING_CHANGED key=proof-threshold value=<amount>;\nblank means none). A claim whose due is above the threshold in force on the claim's date cannot be\nsettled or approved while its proofs count is 0: the action is refused with an error on the claim,\nbefore the clerk limit is considered (so it never goes to PENDING). Show the proofs count.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "7d03bb138c501094b4a6ce9ac1e0f406baa81dba",
+  "reset_sha": "",
+  "preagent_sha": "b01ab774c504d5f4c14133efb08e1cb0ee52040b",
+  "prev_sha": "b01ab774c504d5f4c14133efb08e1cb0ee52040b",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.4038360000000005,
+    "input_tokens": 48,
+    "output_tokens": 13469,
+    "cache_read_tokens": 1619480,
+    "cache_creation_tokens": 101296,
+    "num_turns": 26,
+    "duration_ms": 460295,
+    "duration_api_ms": 117277,
+    "model": "claude-opus-5-5",
+    "session_id": "e9fdfb68-b2f9-4e01-a18c-a9509c2f6d11",
+    "stop_reason": "success",
+    "result_text": "Claims now have a proofs count and an \"Add proof\" button, and the sheet has a dated proof threshold. All 4 Playwright tests in `bin/e2e` pass.\n\n**What it does**\n- **Settings:** a new proof-threshold field with its own from-date, saved like the floor. It logs `SETTING_CHANGED key=proof-threshold value=<amount>` (plus `from=<date>` when a date is given), and blank means no threshold.\n- **Add proof:** each claim row shows its proofs count and has the button. It is refused with an error on the claim for a SETTLED or VOID claim, or one dated in a closed period. Otherwise it raises the count by one and logs `CLAIM_PROOF_ADDED \u2026` ending in `proofs=<count>`.\n- **Settle and approve:** if a claim's due is above the threshold in force on the claim's date and it has no proofs, both are refused with an error on the claim. The check runs before the clerk limit, so the claim never goes to PENDING. A due of n/a, or no threshold, never needs a proof.\n- **Bulk settle:** it goes through the same settle code, so it applies the check too.\n\n**Main changes**\n- The data change is in a new migration, `V37__claim_proofs.sql`.\n- The server work is in `DatedSettings`, `AccessService`/`AccessController`, `Claim`, `ClaimService`/`ClaimController` (new `POST /claims/{id}/proof`), and two new refusal types.\n- The front end is in `access.slot.tsx` and `claims.slot.tsx`.\n\n**One change outside the request:** the tests also expect a claim's \"deferred until\" date to stay visible after the deferral has ended (it shows deferred \"no\" and the old date). The app used to blank that date once the deferral ended, which failed scenario 3. It now always shows the last date the claim was deferred to, and stays blank for claims never deferred.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.4038360000000005,
+        "num_turns": 26,
+        "duration_ms": 460295,
+        "duration_api_ms": 117277,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp51.agent.jsonl",
+  "agent_diff_file": "cp51.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
