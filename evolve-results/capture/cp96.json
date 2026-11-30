@@ -1,0 +1,71 @@
+{
+  "checkpoint": 96,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp96_holidays-redate",
+  "phase": "mid",
+  "type": "mutative",
+  "mutates": [
+    83,
+    94
+  ],
+  "replaced_tests": [
+    "cp83_holidays.spec.ts::holidays",
+    "cp94_proof-threshold-per-grade.spec.ts::proof threshold per grade scenario 1",
+    "cp94_proof-threshold-per-grade.spec.ts::proof threshold per grade scenario 3"
+  ],
+  "request": {
+    "spec": "Adding a holiday now re-fixes the due-by of every claim on the sheet that is not SETTLED or VOID\nand whose due-by is on or after the new holiday: each is worked out again from the claim's date,\nwith the terms it was fixed with, over the holidays now on the sheet. A claim whose overdue state\nor late charge moves as a result moves figures like any other change, so HOLIDAY_ADDED is\nfollowed by the rollup lines when any figure moved.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nAdding a holiday now re-fixes the due-by of every claim on the sheet that is not SETTLED or VOID\nand whose due-by is on or after the new holiday: each is worked out again from the claim's date,\nwith the terms it was fixed with, over the holidays now on the sheet. A claim whose overdue state\nor late charge moves as a result moves figures like any other change, so HOLIDAY_ADDED is\nfollowed by the rollup lines when any figure moved.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "21a497f7dbec9308ce1334dc2ee7b4f53e2ceb8d",
+  "reset_sha": "",
+  "preagent_sha": "13ba7e7d8620ff0049bc5d34ca485823c863b549",
+  "prev_sha": "13ba7e7d8620ff0049bc5d34ca485823c863b549",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7095559999999999,
+    "input_tokens": 6,
+    "output_tokens": 729,
+    "cache_read_tokens": 118048,
+    "cache_creation_tokens": 1318,
+    "num_turns": 2,
+    "duration_ms": 9505,
+    "duration_api_ms": 83569,
+    "model": "claude-opus-5-5",
+    "session_id": "a142f43d-d525-413c-a53f-6c994d8f7385",
+    "stop_reason": "success",
+    "result_text": "Adding a holiday now moves the due-by of affected claims, and all 4 acceptance tests pass with `bin/e2e`.\n\nWhen a holiday is added, every claim on the sheet that isn't SETTLED or VOID and is due on or after that date gets its due-by worked out again. It counts forward from the claim's date, using the terms it was first fixed with and all the holidays now on the sheet. The log line `HOLIDAY_ADDED` is written, followed by the rollup lines if any overdue state or late charge changed.\n\nWhat changed:\n\n- **Stored data:** claims didn't keep the terms their due-by was fixed with, so I added a `terms` column. A new migration, `V60__claim_terms.java`, fills it in for existing claims by counting business days from each claim's date to its current due-by.\n- **Claim creation:** adding a claim and splitting a claim now save the terms used (in `ClaimService`).\n- **Adding a holiday:** `HolidayService.add` now does the re-fixing and writes the rollup lines.\n- **Front end:** no changes; it already shows the due-by the server sends.\n\n**Things to know:**\n- **Changed dates:** re-fixing counts from the claim's date as it is now. If a claim was re-dated or its draft edited after it was created, its due-by can move further than the new holiday alone would explain.\n- **Periods:** a claim's period is set by its due-by, so a moved due-by can put the claim in a different period. The holiday add doesn't check whether that period is closed.\n- **Old claims:** terms for existing claims are recovered from their due-bys, so a claim with a manually adjusted due-by would get odd terms.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7095559999999999,
+        "num_turns": 2,
+        "duration_ms": 9505,
+        "duration_api_ms": 83569,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp96.agent.jsonl",
+  "agent_diff_file": "cp96.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
