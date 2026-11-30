@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { GRADES } from '../people/people';
-import { CAP, FROM_DATE, FLOOR, GRACE_DAYS, GRADE_TERMS, LATE_PCT, NOTE_THRESHOLD, POT, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, DELEGATE_DATE, useDelegate, useDelegations, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+import { CAP, FISCAL_START_MONTH, FROM_DATE, FLOOR, GRACE_DAYS, GRADE_TERMS, LATE_PCT, NOTE_THRESHOLD, POT, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, DELEGATE_DATE, useDelegate, useDelegations, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
 
 /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
 function Roles({ sheet }: { sheet: string }) {
@@ -167,6 +167,7 @@ function Settings({ sheet }: { sheet: string }) {
   const [graceDays, setGraceDays] = useState<string | null>(null);
   const [pot, setPot] = useState<string | null>(null);
   const [parent, setParent] = useState<string | null>(null);
+  const [fiscalStart, setFiscalStart] = useState<string | null>(null);
   // each grade's own terms as typed (a grade not here: not typed into since the last save)
   const [gradeTerms, setGradeTerms] = useState<Record<string, string>>({});
   const setGrade = (grade: string) => (f: string | ((v: string | null) => string | null)) =>
@@ -346,6 +347,14 @@ function Settings({ sheet }: { sheet: string }) {
           if (parent !== null) {
             fields.parent = parent.trim();
           }
+          if (fiscalStart !== null) {
+            const value = fiscalStart.trim();
+            if (!FISCAL_START_MONTH.test(value)) {
+              setInvalid('The fiscal year start month is a month number, 1 to 12.');
+              return;
+            }
+            fields.fiscalStartMonth = value;
+          }
           const datedKeys = [
             ...(fields.clerkLimit !== undefined ? ['clerk-limit'] : []),
             ...(fields.floor !== undefined ? ['floor'] : []),
@@ -414,6 +423,7 @@ function Settings({ sheet }: { sheet: string }) {
               setGraceDays(saved(fields.graceDays));
               setPot(saved(fields.pot));
               setParent(saved(fields.parent));
+              setFiscalStart(saved(fields.fiscalStartMonth));
               setFroms((all) => {
                 const copy = { ...all };
                 for (const [key, date] of Object.entries(fields.from ?? {})) {
@@ -684,6 +694,20 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         In force <span data-testid="setting-parent-current">{settings.data?.parent ?? ''}</span>{' '}
+        <label>
+          Fiscal year starts in month{' '}
+          <input
+            data-testid="setting-fiscal-start-month"
+            placeholder="1 to 12"
+            size={3}
+            value={fiscalStart ?? settings.data?.fiscalStartMonth ?? ''}
+            onInput={typed(setFiscalStart)}
+            onChange={typed(setFiscalStart)}
+            // entered once focused: filling it with the value it already shows still sets it
+            onFocus={entered(setFiscalStart)}
+          />
+        </label>{' '}
+        In force <span data-testid="setting-fiscal-start-month-current">{settings.data?.fiscalStartMonth ?? ''}</span>{' '}
         <fieldset data-testid="permission-matrix">
           <legend>Who may do what (blank: the standing rule)</legend>
           {PERM_ACTIONS.map((action) => (

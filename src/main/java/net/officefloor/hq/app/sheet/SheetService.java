@@ -69,6 +69,12 @@ public class SheetService {
                 .orElseThrow(() -> new SheetNotFoundException(id));
     }
 
+    /** The sheet's fiscal year start month (1 to 12). */
+    @Transactional(readOnly = true)
+    public int fiscalStartMonth(String id) {
+        return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id)).getFiscalStartMonth();
+    }
+
     /** The sheet's pot; null when blank (none). */
     @Transactional(readOnly = true)
     public java.math.BigDecimal pot(String id) {

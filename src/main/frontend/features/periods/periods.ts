@@ -114,3 +114,25 @@ export function useGeneratePeriods(sheet: string) {
     onSuccess: () => client.invalidateQueries({ queryKey: ['periods', sheet] }),
   });
 }
+
+/** A fiscal year as entered: its year yyyy (of FY<yyyy>). */
+export const FISCAL_YEAR = /^\d{4}$/;
+
+/** The fiscal year a date (YYYY-MM-DD) falls in, given the sheet's fiscal start month (1 to 12): named
+ *  FY<yyyy> by the calendar year its first day falls in. */
+export function fiscalYearOf(date: string, startMonth: number): string {
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  return `FY${month >= startMonth ? year : year - 1}`;
+}
+
+/** Generate the twelve monthly periods of a fiscal year (from the first day of the sheet's fiscal start
+ *  month in that year), as the period generator does; the server leaves out months already taken. */
+export function useGenerateFiscalYear(sheet: string) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (year: string) => postJson<{ made: number }>(`${periodsPath(sheet)}/generate-fy`, { user, year }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['periods', sheet] }),
+  });
+}

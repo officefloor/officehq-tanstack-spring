@@ -42,6 +42,9 @@ export type Settings = { clerkLimit: string | null; floor: string;
   /** The parent sheet's id ('' when blank: none): a grade with no rate in force on a date on this
    *  sheet takes its parent's rate (then the parent's parent, up to three levels up). Not dated. */
   parent?: string;
+  /** The fiscal year start month (1 to 12; 1 unless set): a fiscal year runs twelve months from the
+   *  first day of this month, named FY<yyyy> by the calendar year that day falls in. Not dated. */
+  fiscalStartMonth?: string;
   /** Each grade's own terms in days, by grade; a grade not here uses the sheet's terms. */
   gradeTerms: Record<string, string>;
   /** Each grade's grace days in force on the sheet's today, by grade; a grade not here has none. */
@@ -54,7 +57,7 @@ export type Settings = { clerkLimit: string | null; floor: string;
   permissions: Record<string, string> };
 /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
  *  cleared (the grade then uses the sheet's terms). */
-export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; pot?: string; parent?: string;
+export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; pot?: string; parent?: string; fiscalStartMonth?: string;
   gradeTerms?: Record<string, string>;
   /** Grace days to save, by grade (blank: none). */
   gradeGrace?: Record<string, string>;
@@ -84,6 +87,9 @@ export const FROM_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
 
 /** A grade's own terms as entered: a whole number of days, 0 or more, or blank for the sheet's terms. */
 export const GRADE_TERMS = /^(\d{1,5})?$/;
+
+/** A fiscal year start month as entered: a month number, 1 to 12. */
+export const FISCAL_START_MONTH = /^(0?[1-9]|1[0-2])$/;
 
 /** Grace days as entered: a whole number of days, 0 or more, or blank for off. */
 export const GRACE_DAYS = /^(\d{1,5})?$/;

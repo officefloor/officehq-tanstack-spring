@@ -261,4 +261,17 @@ public class PeriodService {
         }
         return made;
     }
+
+    /** Generate the twelve monthly periods of fiscal year FY`year` (from the first day of the sheet's
+     *  fiscal start month in that calendar year), exactly as {@link #generate} does. Returns how many
+     *  were made. */
+    @Transactional
+    public int generateFiscalYear(String sheetId, String user, int year) {
+        viewers.requireEditor(sheetId, user);
+        if (year < 1 || year > 9999) {
+            throw new InvalidPeriodException("No fiscal year " + year);
+        }
+        LocalDate from = LocalDate.of(year, sheets.fiscalStartMonth(sheetId), 1);
+        return generate(sheetId, user, from, from.plusMonths(12).minusDays(1));
+    }
 }

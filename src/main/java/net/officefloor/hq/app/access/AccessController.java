@@ -88,7 +88,13 @@ public class AccessController {
             Map<@Pattern(regexp = "open|settle|void|reassign|close|reopen") String,
                     @NotNull @Size(max = 200) String> permissions,
             @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String pot,
-            @Size(max = 255) String parent) {
+            @Size(max = 255) String parent,
+            @Pattern(regexp = "\\s*(0?[1-9]|1[0-2])\\s*") String fiscalStartMonth) {
+
+        /** The fiscal year start month entered; null when left out. */
+        Integer fiscalStartMonthValue() {
+            return fiscalStartMonth == null ? null : Integer.valueOf(fiscalStartMonth.trim());
+        }
 
         /** The pot entered; null when blank (none). */
         BigDecimal potValue() {
@@ -233,12 +239,14 @@ public class AccessController {
     public record SettingsView(String clerkLimit, String floor, String terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, String> gradeTerms, String cap, String proofThreshold,
             String graceDays, Map<String, String> permissions, String noteThreshold, String entryDate,
-            Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold, String pot, String parent) {
+            Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold, String pot, String parent,
+            String fiscalStartMonth) {
         static SettingsView of(BigDecimal clerkLimit, BigDecimal floor, int terms, BigDecimal latePct,
                 LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, BigDecimal cap,
                 BigDecimal proofThreshold, Integer graceDays, Map<Action, String> matrix,
                 BigDecimal noteThreshold, LocalDate entryDate, Map<String, Integer> gradeGrace,
-                Map<String, BigDecimal> gradeProofThreshold, BigDecimal pot, String parent) {
+                Map<String, BigDecimal> gradeProofThreshold, BigDecimal pot, String parent,
+                int fiscalStartMonth) {
             Map<String, String> perms = new LinkedHashMap<>();
             matrix.forEach((action, roles) -> perms.put(action.key(), roles));
             Map<String, String> byGrade = new LinkedHashMap<>();
@@ -256,7 +264,8 @@ public class AccessController {
                     graceDays == null ? "" : graceDays.toString(), perms,
                     noteThreshold == null ? "" : noteThreshold.setScale(2).toPlainString(),
                     entryDate == null ? "" : entryDate.toString(), graceByGrade, proofByGrade,
-                    pot == null ? "" : pot.setScale(2).toPlainString(), parent == null ? "" : parent);
+                    pot == null ? "" : pot.setScale(2).toPlainString(), parent == null ? "" : parent,
+                    Integer.toString(fiscalStartMonth));
         }
     }
 
@@ -295,7 +304,7 @@ public class AccessController {
                 service.gradeTerms(id), service.cap(id), service.proofThreshold(id),
                 service.graceDays(id), service.permissions(id), service.noteThreshold(id),
                 service.entryDate(id), service.gradeGrace(id), service.gradeProofThreshold(id), service.pot(id),
-                service.parent(id));
+                service.parent(id), service.fiscalStartMonth(id));
     }
 
     @PutMapping("/settings")
@@ -312,7 +321,7 @@ public class AccessController {
                 request.noteThreshold() != null, request.noteThresholdValue(), request.gradeGraceValue(),
                 request.gradeProofThresholdValue(), request.fromValue(),
                 request.permissionsValue(), request.pot() != null, request.potValue(),
-                request.parent() != null, request.parent());
+                request.parent() != null, request.parent(), request.fiscalStartMonthValue());
         return settings(id);
     }
 }

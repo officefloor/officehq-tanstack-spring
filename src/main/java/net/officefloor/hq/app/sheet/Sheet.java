@@ -58,6 +58,11 @@ public class Sheet {
     @Column(name = "grace_days")
     private Integer graceDays;
 
+    /** The fiscal year start month (1 to 12): a fiscal year runs twelve months from the first day of
+     *  this month; 1 unless set. Not dated. */
+    @Column(name = "fiscal_start_month", nullable = false)
+    private int fiscalStartMonth = 1;
+
     /** The pot: shared out among the members of each balanced pool by their shares; null (blank):
      *  none. Not dated. */
     @Column(name = "pot", precision = 17, scale = 2)
@@ -121,6 +126,14 @@ public class Sheet {
 
     public void setGraceDays(Integer graceDays) {
         this.graceDays = graceDays;
+    }
+
+    public int getFiscalStartMonth() {
+        return fiscalStartMonth;
+    }
+
+    public void setFiscalStartMonth(int fiscalStartMonth) {
+        this.fiscalStartMonth = fiscalStartMonth;
     }
 
     public java.math.BigDecimal getPot() {
@@ -200,7 +213,7 @@ public class Sheet {
     }
 
     /** A copy of this sheet's own settings for a clone with id `toId`, made by `user`: its today,
-     *  policy date, period numbering from-date, entry date, grace days, pot and parent. Not archived,
+     *  policy date, period numbering from-date, entry date, grace days, fiscal start month, pot and parent. Not archived,
      *  and its claim numbers and settle batches start afresh. */
     public Sheet cloneTo(String toId, String user) {
         Sheet s = new Sheet(toId, user);
@@ -209,6 +222,7 @@ public class Sheet {
         s.periodNumberingFrom = periodNumberingFrom;
         s.entryDate = entryDate;
         s.graceDays = graceDays;
+        s.fiscalStartMonth = fiscalStartMonth;
         s.pot = pot;
         s.parentId = parentId;
         return s;

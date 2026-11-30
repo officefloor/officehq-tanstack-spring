@@ -161,7 +161,7 @@ public class AccessService {
             boolean setGraceDays, Integer graceDays, boolean setNoteThreshold, BigDecimal noteThreshold,
             Map<String, Integer> graceByGrade, Map<String, BigDecimal> proofThresholdByGrade,
             Map<String, LocalDate> from, Map<Action, String> perms, boolean setPot, BigDecimal pot,
-            boolean setParent, String parent) {
+            boolean setParent, String parent, Integer fiscalStartMonth) {
         viewers.requireEditor(sheetId, by);
         sheet(sheetId);
         if (setParent) {
@@ -213,6 +213,9 @@ public class AccessService {
         }
         if (setParent) {
             setParent(sheetId, by, parent);
+        }
+        if (fiscalStartMonth != null) {
+            setFiscalStartMonth(sheetId, by, fiscalStartMonth);
         }
         matrix.forEach((action, roles) -> setPermission(sheetId, by, action, roles));
     }
@@ -491,6 +494,26 @@ public class AccessService {
         audit.change("SETTING_CHANGED", sheetId, by, withFrom(from, "key=grace-" + grade,
                 "value=" + (days == null ? "" : days)));
         rollup.record(sheetId, by, before);
+    }
+
+    /** The sheet's fiscal year start month (1 to 12). */
+    @Transactional(readOnly = true)
+    public int fiscalStartMonth(String sheetId) {
+        return sheet(sheetId).getFiscalStartMonth();
+    }
+
+    /** Change the sheet's fiscal year start month (1 to 12). Not dated. */
+    @Transactional
+    public int setFiscalStartMonth(String sheetId, String by, int month) {
+        viewers.requireEditor(sheetId, by);
+        if (month < 1 || month > 12) {
+            throw new InvalidFiscalStartMonthException(month);
+        }
+        Sheet sheet = sheet(sheetId);
+        sheet.setFiscalStartMonth(month);
+        sheets.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=fiscal-start-month", "value=" + month);
+        return month;
     }
 
     /** The sheet's grace days; null when blank (off). */

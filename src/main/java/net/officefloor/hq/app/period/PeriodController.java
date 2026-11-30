@@ -36,6 +36,11 @@ public class PeriodController {
     public record GenerateRequest(@NotBlank @Size(max = 200) String user, String from, @NotNull String to) {
     }
 
+    /** A generate of a fiscal year's twelve monthly periods: the year yyyy of FY<yyyy>. */
+    public record GenerateFiscalYearRequest(@NotBlank @Size(max = 200) String user,
+            @NotNull @jakarta.validation.constraints.Pattern(regexp = "\\s*\\d{4}\\s*") String year) {
+    }
+
     /** How many periods a generate made. */
     public record GenerateView(int made) {
     }
@@ -81,6 +86,14 @@ public class PeriodController {
     public GenerateView generate(@PathVariable String sheetId, @Valid @RequestBody GenerateRequest request) {
         return new GenerateView(service.generate(sheetId.trim(), request.user(),
                 blank(request.from()) ? null : date(request.from()), date(request.to())));
+    }
+
+    /** Generate the twelve monthly periods of a fiscal year, leaving out months already taken. */
+    @PostMapping("/generate-fy")
+    public GenerateView generateFiscalYear(@PathVariable String sheetId,
+            @Valid @RequestBody GenerateFiscalYearRequest request) {
+        return new GenerateView(service.generateFiscalYear(sheetId.trim(), request.user(),
+                Integer.parseInt(request.year().trim())));
     }
 
     /** Close a period, fixing its due-total; refused when already closed. */
