@@ -1,0 +1,113 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index af6043e3..89287238 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -346,10 +346,10 @@ export function outstanding(claim: Claim): boolean {
+   return claim.status === 'OPEN' || claim.status === 'PENDING';
+ }
+ 
+-/** Whether a claim shows and totals the figure its person's last statement bound: a stated claim does, except
+- *  while PENDING (it then shows its live figure). */
++/** Whether a claim shows and totals the figure its person's last statement bound: a stated claim does, PENDING
++ *  included, like any other claim that counts. */
+ export function bound(claim: Claim): boolean {
+-  return claim.stated && claim.status !== 'PENDING';
++  return claim.stated;
+ }
+ 
+ /** The people fields `live` reads: each person's holds and retirement date. */
+@@ -452,7 +452,7 @@ export function lateCharge(c: Claim, figure: bigint, late: Late): bigint {
+ 
+ /** A claim's due in hundredths: fixed once settled (its late charge frozen in), else the greater of the floor in
+  *  force on its date and the figure under it plus its late charge — the figure bound when stated by its person's last
+- *  statement (unless PENDING), else live at the grade's rate in force on its date (the person's grade in force on that
++ *  statement, else live at the grade's rate in force on its date (the person's grade in force on that
+  *  date), the rate figure alone. A correction has no floor (nor late charge). Undefined (n/a) when that figure is n/a. */
+ export function claimDue(c: Claim, rates: Rate[] | undefined, grades: GradeSpan[] | undefined, floor: string | undefined,
+   late: Late): bigint | undefined {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 758e3c89..bf2334d6 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -300,9 +300,9 @@ public class Claim {
+     }
+ 
+     /** Whether the claim shows and totals the figure its last statement bound: a stated claim does,
+-     *  except while PENDING (it then shows its live figure; rejected, it is bound again). */
++     *  PENDING included, like any other claim that counts. */
+     public boolean isBound() {
+-        return stated && status != ClaimStatus.PENDING;
++        return stated;
+     }
+ 
+     /** Bind the claim to a figure (null: n/a) taken by a statement. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 53ce3d45..b8bf44a0 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -661,7 +661,7 @@ public class ClaimService {
+     }
+ 
+     /** A steward's approval of a PENDING claim: it becomes SETTLED, its due frozen as it is now (its
+-     *  live figure with its late charge). Refused for a clerk and for whoever opened the claim. */
++     *  bound figure, or else its live one, with its late charge). Refused for a clerk and for whoever opened the claim. */
+     @Transactional
+     public Claim approve(String sheetId, String user, Long id) {
+         viewers.requireEditor(sheetId, user);
+@@ -748,7 +748,7 @@ public class ClaimService {
+         return claim;
+     }
+ 
+-    /** A steward's rejection of a PENDING claim, with a reason: it is OPEN again, bound again by its
++    /** A steward's rejection of a PENDING claim, with a reason: it is OPEN again, still bound by its
+      *  person's last statement if that statement bound it. Refused for a clerk or a blank reason. */
+     @Transactional
+     public Claim reject(String sheetId, String user, Long id, String reason) {
+@@ -1107,7 +1107,7 @@ public class ClaimService {
+         return rollup.liveDue(sheetId, person, claim);
+     }
+ 
+-    /** The figure the claim shows: fixed when settled, bound when stated (and not PENDING), else live; null for n/a. */
++    /** The figure the claim shows: fixed when settled, bound when stated, else live; null for n/a. */
+     public BigDecimal figure(String sheetId, Person person, Claim claim) {
+         if (claim.getSettledDue() != null) {
+             return claim.getSettledDue();
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 0b9023f6..4d853689 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -168,7 +168,7 @@ public class RollupService {
+ 
+     /**
+      * A person's due-total as the sheet shows it, held to the sheet's cap (an n/a one is not): the sum of their counting claims' figures — a
+-     * fixed (settled, or stated and not PENDING) figure always, a live one only when the grade it is claimed under (the
++     * fixed (settled, or stated) figure always, a live one only when the grade it is claimed under (the
+      * person's grade in force on its date) has a rate on the sheet's today — each with its late charge
+      * on top. Null (n/a) when no such rate counts (nor one for the grade in force today) and no fixed figure counts.
+      */
+@@ -267,8 +267,8 @@ public class RollupService {
+ 
+     /**
+      * The claim's due as the sheet shows it: fixed once settled (the late charge frozen in), else the
+-     * greater of the floor in force on its date and the figure under it (bound by a statement unless
+-     * PENDING, or live) plus its late charge; null (n/a) when that figure is.
++     * greater of the floor in force on its date and the figure under it (bound by a statement, or
++     * live) plus its late charge; null (n/a) when that figure is.
+      */
+     public BigDecimal due(String sheetId, Person person, Claim claim) {
+         if (claim.getSettledDue() != null) {
+diff --git a/src/main/resources/db/migration/V95__history_triggers_after_v94.sql b/src/main/resources/db/migration/V95__history_triggers_after_v94.sql
+new file mode 100644
+index 00000000..991646d5
+--- /dev/null
++++ b/src/main/resources/db/migration/V95__history_triggers_after_v94.sql
+@@ -0,0 +1,9 @@
++-- Altering a table re-creates its history trigger against the table being rebuilt (see V71/V85): V94
++-- altered sheet and claim without making their history triggers again, so changes to those rows went
++-- unrecorded (and a sheet viewed as of a date lost them). Make them now.
++DROP TRIGGER sheet_history;
++CREATE TRIGGER sheet_history AFTER INSERT, UPDATE, DELETE ON sheet FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
++DROP TRIGGER claim_history;
++CREATE TRIGGER claim_history AFTER INSERT, UPDATE, DELETE ON claim FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
