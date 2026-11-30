@@ -8,10 +8,12 @@ import { dueOf, fromHundredths, hundredths, NA, type Rate, rateOf } from '../rat
 /** A claim's status: DRAFT -> OPEN -> SETTLED, and DRAFT, OPEN or PENDING -> VOID (a SETTLED one too, by a
  *  steward within 7 days of its settlement, keeping its frozen figure but leaving every total). A clerk's settle of a
  *  claim due above the clerk limit makes it PENDING; a steward approves it (SETTLED) or rejects it (OPEN). */
-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED';
 /** A status change a claim's buttons ask for. */
 /** 'resettle' freezes a SETTLED claim's due again at today's figure (a steward only). */
-export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
+export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle'
+  /** 'delete' makes a DRAFT DELETED (counting nowhere); 'restore' makes it a DRAFT again, on the sheet-today it was deleted. */
+  | 'delete' | 'restore';
 
 /** A claim: its amount with two decimals ("10.00"), its date (YYYY-MM-DD), its note and its status. */
 export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;

@@ -305,7 +305,7 @@ public class ClaimService {
             case OPEN -> Action.open;
             case SETTLED -> Action.settle;
             case VOID -> Action.void_;
-            case DRAFT, PENDING -> null;
+            case DRAFT, PENDING, DELETED -> null;
         };
         if (action != null && !access.may(sheetId, user.trim(), action)) {
             throw new ActionRefusedException("Your role may not " + action.key() + " a claim");
@@ -321,7 +321,7 @@ public class ClaimService {
             case OPEN -> claim.getStatus() == ClaimStatus.DRAFT;
             case SETTLED -> claim.getStatus() == ClaimStatus.OPEN;
             case VOID -> claim.getStatus().canBecome(ClaimStatus.VOID);
-            case DRAFT, PENDING -> false;
+            case DRAFT, PENDING, DELETED -> false;
         };
         if (!allowed) {
             throw new ClaimStatusConflictException(id, claim.getStatus(), next);
@@ -389,7 +389,7 @@ public class ClaimService {
             case PENDING -> "CLAIM_PENDING";
             case SETTLED -> "CLAIM_SETTLED";
             case VOID -> "CLAIM_VOIDED";
-            case DRAFT -> throw new IllegalStateException();
+            case DRAFT, DELETED -> throw new IllegalStateException();
         };
         logStatus(user, person, claim);
         if (to == ClaimStatus.SETTLED) {
@@ -404,6 +404,53 @@ public class ClaimService {
             auditClaim(event, user, person, claim, number);
         }
         rollup.record(sheetId, user, before);
+        return claim;
+    }
+
+    /** Delete a DRAFT claim: it becomes DELETED, counting nowhere, its log gains a DELETED line and
+     *  CLAIM_DELETED is written. Refused (writing nothing) for any other status or a claim in a closed period. */
+    @Transactional
+    public Claim delete(String sheetId, String user, Long id) {
+        viewers.requireEditor(sheetId, user);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ClaimStatusConflictException(id, claim.getStatus(), ClaimStatus.DELETED);
+        }
+        periods.requireOpen(sheetId, claim.getPeriodDate());
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        claim.changeStatus(ClaimStatus.DELETED);
+        claims.flush();
+        logStatus(user, person, claim);
+        auditClaim("CLAIM_DELETED", user, person, claim);
+        return claim;
+    }
+
+    /** Restore a DELETED claim to DRAFT: its log gains a DRAFT line and CLAIM_RESTORED is written. Refused
+     *  (writing nothing) for any other status, or on a sheet-today other than the one it was deleted on. */
+    @Transactional
+    public Claim restore(String sheetId, String user, Long id) {
+        viewers.requireEditor(sheetId, user);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        if (claim.getStatus() != ClaimStatus.DELETED) {
+            throw new ClaimStatusConflictException(id, claim.getStatus(), ClaimStatus.DRAFT);
+        }
+        LocalDate deletedOn = log.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, id).stream()
+                .filter(e -> e.getStatus() == ClaimStatus.DELETED)
+                .map(ClaimLogEntry::getOn)
+                .reduce((a, b) -> b)
+                .orElse(null);
+        if (deletedOn == null || !deletedOn.equals(sheets.today(sheetId))) {
+            throw new ClaimStatusConflictException(id, claim.getStatus(), ClaimStatus.DRAFT);
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        claim.changeStatus(ClaimStatus.DRAFT);
+        claims.flush();
+        logStatus(user, person, claim);
+        auditClaim("CLAIM_RESTORED", user, person, claim);
         return claim;
     }
 
@@ -451,7 +498,8 @@ public class ClaimService {
         viewers.requireEditor(sheetId, user);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
-        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID) {
+        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID
+                || claim.getStatus() == ClaimStatus.DELETED) {
             throw new ProofRefusedException(id, claim.getStatus());
         }
         periods.requireOpen(sheetId, claim.getPeriodDate());

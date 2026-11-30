@@ -294,6 +294,13 @@ function ClaimRow({
         <button type="button" data-testid="claim-void" disabled={action.isPending} onClick={() => act('void')}>
           Void
         </button>
+        {' '}
+        <button type="button" data-testid="claim-delete" disabled={action.isPending} onClick={() => act('delete')}>
+          Delete
+        </button>{' '}
+        <button type="button" data-testid="claim-restore" disabled={action.isPending} onClick={() => act('restore')}>
+          Restore
+        </button>
         {/* offered on every row: only a steward may re-settle a SETTLED claim */}
         {' '}
         <button type="button" data-testid="claim-resettle" disabled={action.isPending} onClick={() => act('resettle')}>
@@ -514,6 +521,12 @@ function ClaimRow({
               : action.error instanceof HttpError && action.error.status === 409
               ? action.variables?.action === 'resettle'
                 ? `A ${c.status} claim cannot be re-settled; only a SETTLED one can.`
+                : action.variables?.action === 'delete'
+                ? `A ${c.status} claim cannot be deleted; only a DRAFT can.`
+                : action.variables?.action === 'restore'
+                ? c.status === 'DELETED'
+                  ? 'A deleted claim can be restored only on the day it was deleted.'
+                  : `A ${c.status} claim cannot be restored; only a DELETED one can.`
                 : action.variables?.action === 'void' && c.status === 'SETTLED'
                 ? 'A SETTLED claim can be voided only within 7 days of its settlement.'
                 : c.deferred && action.variables?.action === 'settle'

@@ -233,6 +233,20 @@ public class ClaimController {
         return view(service.changeStatus(sheetId.trim(), request.user(), id, ClaimStatus.OPEN));
     }
 
+    /** Delete a DRAFT claim (it becomes DELETED). */
+    @PostMapping("/claims/{id}/delete")
+    public ClaimView delete(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody StatusRequest request) {
+        return view(service.delete(sheetId.trim(), request.user(), id));
+    }
+
+    /** Restore a DELETED claim to DRAFT, on the sheet-today it was deleted. */
+    @PostMapping("/claims/{id}/restore")
+    public ClaimView restore(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody StatusRequest request) {
+        return view(service.restore(sheetId.trim(), request.user(), id));
+    }
+
     /** Settle an OPEN claim; refused for the user who opened it. A clerk's settle of a claim due above
      *  the clerk limit makes it PENDING, for a steward to approve or reject. */
     @PostMapping("/claims/{id}/settle")
