@@ -92,7 +92,9 @@ public class RollupService {
         for (Person person : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
             List<Claim> mine = all.stream().filter(c -> c.getPersonId().equals(person.getId()))
                     .filter(c -> countsLive(person, c, today)).toList();
-            BigDecimal claimed = mine.stream().filter(c -> c.getStatus().counts())
+            // a hold takes a claim out of the due figures only: it still counts toward claimed
+            BigDecimal claimed = all.stream().filter(c -> c.getPersonId().equals(person.getId()))
+                    .filter(c -> countsClaimed(person, c, today)).filter(c -> c.getStatus().counts())
                     .filter(c -> !c.isCorrection()).map(Claim::getAmount)
                     .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
             List<Claim> late = mine.stream().filter(c -> c.getStatus().counts())
@@ -255,6 +257,21 @@ public class RollupService {
             return true;
         }
         return !person.isHeldOn(claim.getDate()) && !person.isRetiredOn(today);
+    }
+
+    /**
+     * Whether the claim may count toward claimed (the person's and the sheet's claimed-total) on
+     * `today`: as {@link #countsLive}, except that a hold (the claim's or its person's) does not take
+     * it out.
+     */
+    public static boolean countsClaimed(Person person, Claim claim, LocalDate today) {
+        if (claim.isDeferredOn(today)) {
+            return false;
+        }
+        if (!claim.getStatus().isOutstanding() || claim.isBound() || person == null) {
+            return true;
+        }
+        return !person.isRetiredOn(today);
     }
 
     /** The claim's live figure: its amount at the rate, in force on its date (leaving out any

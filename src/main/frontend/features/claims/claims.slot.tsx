@@ -7,7 +7,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useSplitClaim, useRedateClaim, useWaiveClaim, useHoldClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useSplitClaim, useRedateClaim, useWaiveClaim, useHoldClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -741,7 +741,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const today = useSheetToday();
   // nor do their OPEN and PENDING claims (unbound) once the sheet's today reaches their retirement date
   const counted = live(mine, people.data, today);
-  const total = claimed(counted);
+  const total = claimed(claimable(mine, people.data, today));
   const person = people.data?.find((p) => p.id === personId);
   const grade = person?.grade;
   const grades = person?.grades;
@@ -836,7 +836,7 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
   const split = loaded ? settledOpenTotals(claims.data!, people.data!, rates.data, settings.data!.floor, { ...lateOn!, today }) : undefined;
   return (
     <section data-testid="rollup">
-      Claimed total <strong data-testid="rollup-claimed-total"><Fig>{claimed(live(claims.data ?? [], people.data, today))}</Fig></strong>{' '}
+      Claimed total <strong data-testid="rollup-claimed-total"><Fig>{claimed(claimable(claims.data ?? [], people.data, today))}</Fig></strong>{' '}
       Due total{' '}
       <strong data-testid="rollup-due-total"><Fig>
         {loaded ? dueTotal(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : ''}

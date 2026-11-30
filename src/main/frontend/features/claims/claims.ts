@@ -81,7 +81,7 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   reviewDay?: string | null;
   /** Whether a steward has waived the claim's late charge: it bears none from then on. */
   waived?: boolean;
-  /** Whether the claim is held: while OPEN or PENDING and not bound by a statement, it counts in no live total. */
+  /** Whether the claim is held: while OPEN or PENDING and not bound by a statement, it counts in no due figure (it still counts toward claimed). */
   held?: boolean;
   /** The grace days in force on the claim's date for its person's grade in force on that date; null or absent when
    *  none. The claim is overdue only once its due-by plus these days is before the sheet's today. */
@@ -401,6 +401,18 @@ export function live(claims: Claim[], people: LivePerson[] | undefined, today: s
     if (c.held) return false;
     const p = byId.get(c.personId);
     if (heldOn(p?.holds, c.date)) return false;
+    return !(p?.retiredFrom && today && p.retiredFrom <= today);
+  });
+}
+
+/** The claims that may count toward claimed (a person's and the sheet's claimed-total): as `live`, except that a
+ *  hold (the claim's or its person's) does not take a claim out. */
+export function claimable(claims: Claim[], people: LivePerson[] | undefined, today: string): Claim[] {
+  const byId = new Map((people ?? []).map((p) => [p.id, p]));
+  return claims.filter((c) => {
+    if (c.deferred) return false;
+    if (!outstanding(c) || bound(c)) return true;
+    const p = byId.get(c.personId);
     return !(p?.retiredFrom && today && p.retiredFrom <= today);
   });
 }
