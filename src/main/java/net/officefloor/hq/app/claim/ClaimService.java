@@ -167,6 +167,12 @@ public class ClaimService {
         if (!allowed) {
             throw new ClaimStatusConflictException(id, claim.getStatus(), next);
         }
+        // a SETTLED claim is voided only by a steward, within 7 days of its settlement
+        BigDecimal reversed = null;
+        if (next == ClaimStatus.VOID && claim.getStatus() == ClaimStatus.SETTLED) {
+            requireSettledVoidable(sheetId, user.trim(), claim);
+            reversed = claim.getSettledDue();
+        }
         if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheetId))) {
             // a deferred claim cannot be settled until the sheet's today reaches its date
             throw new ClaimDeferredException(id, claim.getDeferredUntil());
@@ -207,11 +213,33 @@ public class ClaimService {
         if (to == ClaimStatus.SETTLED) {
             auditClaim(event, user, person, claim, number, "due=" + text(claim.getSettledDue()));
             notifyWatchers(user, person, number);
+        } else if (reversed != null) {
+            auditClaim(event, user, person, claim, number, "reversed=" + text(reversed));
         } else {
             auditClaim(event, user, person, claim, number);
         }
         rollup.record(sheetId, user, before);
         return claim;
+    }
+
+    /** The days after its settlement within which a steward may still void a SETTLED claim. */
+    private static final int VOID_SETTLED_DAYS = 7;
+
+    /** Refused unless the user is a steward and the sheet's today is no more than 7 days after the
+     *  claim's settlement (its status log's last SETTLED date). */
+    private void requireSettledVoidable(String sheetId, String by, Claim claim) {
+        if (access.roleOf(sheetId, by) != Role.steward) {
+            throw new ActionRefusedException("Only a steward may void a settled claim");
+        }
+        LocalDate settledOn = log.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claim.getId()).stream()
+                .filter(e -> e.getStatus() == ClaimStatus.SETTLED)
+                .map(ClaimLogEntry::getOn)
+                .reduce((a, b) -> b)
+                .orElse(null);
+        LocalDate today = sheets.today(sheetId);
+        if (settledOn == null || today.isAfter(settledOn.plusDays(VOID_SETTLED_DAYS))) {
+            throw new ClaimStatusConflictException(claim.getId(), claim.getStatus(), ClaimStatus.VOID);
+        }
     }
 
     /** Refused when the claim's due is above the proof threshold in force on its date and it has no proof. */

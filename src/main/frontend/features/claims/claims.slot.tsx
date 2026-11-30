@@ -310,6 +310,8 @@ function ClaimRow({
               : action.error instanceof HttpError && action.error.status === 409
               ? action.variables?.action === 'resettle'
                 ? `A ${c.status} claim cannot be re-settled; only a SETTLED one can.`
+                : action.variables?.action === 'void' && c.status === 'SETTLED'
+                ? 'A SETTLED claim can be voided only within 7 days of its settlement.'
                 : c.deferred && action.variables?.action === 'settle'
                 ? `The claim is deferred until ${c.deferredUntil ?? ''} and cannot be settled before then.`
                 : `A ${c.status} claim cannot be changed that way.`
@@ -324,6 +326,8 @@ function ClaimRow({
                 ? c.openedBy === user.trim()
                   ? 'Whoever opened a claim cannot approve it.'
                   : 'Only a steward can approve or reject a pending claim.'
+                : action.variables?.action === 'void' && c.status === 'SETTLED'
+                ? 'Only a steward can void a settled claim.'
                 : action.variables?.action === 'settle' && c.openedBy === user.trim()
                 ? 'Whoever opened a claim cannot settle it.'
                 : `Your role may not ${action.variables?.action ?? 'change'} a claim.`

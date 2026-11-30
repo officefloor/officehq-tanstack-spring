@@ -5,7 +5,8 @@ import { useCurrentUser } from '../session/session';
 import { type GradeSpan, gradeOn, heldOn, type HoldSpan, type Person } from '../people/people';
 import { dueOf, fromHundredths, hundredths, NA, type Rate, rateOf } from '../rates/rates';
 
-/** A claim's status: DRAFT -> OPEN -> SETTLED, and DRAFT, OPEN or PENDING -> VOID. A clerk's settle of a
+/** A claim's status: DRAFT -> OPEN -> SETTLED, and DRAFT, OPEN or PENDING -> VOID (a SETTLED one too, by a
+ *  steward within 7 days of its settlement, keeping its frozen figure but leaving every total). A clerk's settle of a
  *  claim due above the clerk limit makes it PENDING; a steward approves it (SETTLED) or rejects it (OPEN). */
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
 /** A status change a claim's buttons ask for. */
