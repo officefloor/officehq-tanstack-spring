@@ -137,6 +137,25 @@ public class PersonService {
         return person;
     }
 
+    /** Unretires the person on the sheet's today: they are no longer retired, and the retirement is
+     *  kept as a past one to today. Refused (writing nothing) when they are not retired. */
+    @Transactional
+    public Person unretire(String sheetId, String user, Long id) {
+        viewers.requireEditor(sheetId, user);
+        LocalDate today = sheetService.today(sheetId);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+        if (!person.isRetired()) {
+            throw new PersonNotRetiredException(person.getName());
+        }
+        RollupService.Snapshot before = rollup.capture(sheetId);
+        person.unretire(today);
+        people.flush();
+        audit.change("PERSON_UNRETIRED", sheetId, user, "name=" + person.getName(), "on=" + today);
+        rollup.record(sheetId, user, before);
+        return person;
+    }
+
     /**
      * Puts the person on hold from a date (missing: the sheet's today) to an optional to-date. Their OPEN
      * and PENDING claims dated within the hold, and not bound by a statement, count in no live total.

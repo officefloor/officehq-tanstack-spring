@@ -111,6 +111,10 @@ public class PersonController {
     }
 
     /** A watch toggle: the signed-in user starts or stops watching the person. */
+    /** An unretire: on the sheet's today. */
+    public record UnretireRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
     public record WatchRequest(@NotBlank @Size(max = 200) String user) {
     }
 
@@ -141,6 +145,13 @@ public class PersonController {
         }
     }
 
+    /** A past retirement: from its from-date to the day the person was unretired (YYYY-MM-DD). */
+    public record RetirementView(String from, String to) {
+        static RetirementView of(PersonRetirement r) {
+            return new RetirementView(r.getFrom().toString(), r.getTo().toString());
+        }
+    }
+
     /** A person; `grade` is the one in force on the sheet's today, `grades` every grade they hold
      *  by from-date. `retiredFrom` (YYYY-MM-DD) is null when not retired, and set means retired.
      *  `patrons` are the ids of the people they have named as patrons; `watchers` the users watching
@@ -148,13 +159,14 @@ public class PersonController {
      *  when not transferred in). */
     public record PersonView(Long id, String name, String grade, Integer terms, String contact, List<GradeView> grades, long version, boolean retired,
             String retiredFrom, boolean held, List<HoldView> holds, List<Long> patrons, List<String> watchers,
-            List<String> aliases, boolean clashing, String origin) {
+            List<String> aliases, boolean clashing, String origin, List<RetirementView> retirements) {
         static PersonView of(Person person, LocalDate today, List<Long> patrons, List<String> watchers, boolean clashing) {
             return new PersonView(person.getId(), person.getName(), person.gradeOn(today), person.getTerms(), person.getContact(),
                     person.getGrades().stream().map(GradeView::of).toList(), person.getVersion(),
                     person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
                     person.isHeld(), person.getHolds().stream().map(HoldView::of).toList(), patrons, watchers,
-                    person.getAliases(), clashing, person.getOriginSheet());
+                    person.getAliases(), clashing, person.getOriginSheet(),
+                    person.getPastRetirements().stream().map(RetirementView::of).toList());
         }
     }
 
@@ -240,6 +252,13 @@ public class PersonController {
     public PersonView retire(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody RetireRequest request) {
         return view(sheetId, service.retire(sheetId.trim(), request.user(), id, request.dateValue()));
+    }
+
+    /** Unretire the person on the sheet's today. */
+    @PostMapping("/{id}/unretire")
+    public PersonView unretire(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody UnretireRequest request) {
+        return view(sheetId, service.unretire(sheetId.trim(), request.user(), id));
     }
 
     @PostMapping("/{id}/hold")

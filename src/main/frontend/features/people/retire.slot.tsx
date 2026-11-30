@@ -2,18 +2,20 @@ import { useState } from 'react';
 import { PersonRow } from '../../slots/defs/personRow';
 import { useRowAction } from './rowAction';
 import { DATE } from '../claims/claims';
-import { usePeople, useRetirePerson } from './people';
+import { usePeople, useRetirePerson, useUnretirePerson } from './people';
 
 /** A person's retirement: whether they are retired and from when, and the date and button that retire them. */
 function PersonRetire({ sheet, personId }: { sheet: string; personId: number }) {
   const people = usePeople(sheet);
   const retire = useRetirePerson(sheet, personId);
+  const unretire = useUnretirePerson(sheet, personId);
   const person = people.data?.find((p) => p.id === personId);
   const [date, setDate] = useState('');
   const [invalid, setInvalid] = useState(false);
   const changed = () => {
     setInvalid(false);
     retire.reset();
+    unretire.reset();
   };
   const acted = useRowAction(personId, changed);
   return (
@@ -45,10 +47,30 @@ function PersonRetire({ sheet, personId }: { sheet: string; personId: number }) 
         }}
       >
         Retire
+      </button>{' '}
+      <button
+        type="button"
+        data-testid="person-unretire"
+        disabled={unretire.isPending}
+        onClick={() => {
+          acted();
+          unretire.mutate();
+        }}
+      >
+        Unretire
       </button>
-      {(invalid || retire.isError) && (
+      {(person?.retirements ?? []).map((r, i) => (
+        <div key={i} data-testid="person-retirement-line">
+          {r.from} to {r.to}
+        </div>
+      ))}
+      {(invalid || retire.isError || unretire.isError) && (
         <p data-testid="person-error">
-          {invalid ? 'A retirement date is YYYY-MM-DD.' : 'Could not retire the person.'}
+          {invalid
+            ? 'A retirement date is YYYY-MM-DD.'
+            : unretire.isError
+              ? 'Could not unretire the person: they are not retired.'
+              : 'Could not retire the person.'}
         </p>
       )}
     </td>

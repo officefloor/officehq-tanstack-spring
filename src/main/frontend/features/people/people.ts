@@ -18,6 +18,8 @@ export type Person = { id: number; name: string;
   /** Every grade the person holds, by from-date (null: from the beginning of time). */
   grades: GradeSpan[];
   version: number; retired: boolean; retiredFrom: string | null;
+  /** The person's past retirements, by from-date: each from its from-date to the day they were unretired. */
+  retirements: RetirementSpan[];
   /** Whether the person has any hold at all. */
   held: boolean;
   /** The person's holds, by from-date: their OPEN claims dated within one (and not bound by a statement)
@@ -43,6 +45,9 @@ export type PersonFields = { name: string; grade: string;
   contact?: string };
 
 /** A hold from a date (YYYY-MM-DD; null from the beginning of time) to a to-date (null: open-ended), both inclusive. */
+/** A past retirement: from its from-date to the day the person was unretired (YYYY-MM-DD). */
+export type RetirementSpan = { from: string; to: string };
+
 export type HoldSpan = { from: string | null; to: string | null };
 
 /** Whether one of the holds covers the date (YYYY-MM-DD). */
@@ -101,6 +106,20 @@ export function useRetirePerson(sheet: string, personId: number) {
     mutationFn: (date: string) => postJson<Person>(`${peoplePath(sheet)}/${personId}/retire`, { user, date }),
     onSuccess: () => {
       // a retired member's share no longer counts toward a pool's total
+      void client.invalidateQueries({ queryKey: ['pools', sheet] });
+      return client.invalidateQueries({ queryKey: ['people', sheet] });
+    },
+  });
+}
+
+/** Unretire the person on the sheet's today. */
+export function useUnretirePerson(sheet: string, personId: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: () => postJson<Person>(`${peoplePath(sheet)}/${personId}/unretire`, { user }),
+    onSuccess: () => {
+      // an unretired member's share counts toward a pool's total again
       void client.invalidateQueries({ queryKey: ['pools', sheet] });
       return client.invalidateQueries({ queryKey: ['people', sheet] });
     },

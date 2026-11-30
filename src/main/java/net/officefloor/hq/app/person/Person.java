@@ -75,6 +75,11 @@ public class Person {
     @CollectionTable(name = "person_alias", joinColumns = @JoinColumn(name = "person_id"))
     private List<PersonAlias> aliases = new ArrayList<>();
 
+    /** The person's past retirements: each from its from-date to the day they were unretired. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_retirement", joinColumns = @JoinColumn(name = "person_id"))
+    private List<PersonRetirement> pastRetirements = new ArrayList<>();
+
     /** The sheet the person was transferred from; null when they were not transferred in. */
     @Column(name = "origin_sheet")
     private String originSheet;
@@ -237,10 +242,32 @@ public class Person {
         this.retiredFrom = from;
     }
 
-    /** Refuses a claim dated after the person's retirement date; on or before it is allowed. */
+    /** Unretires the person on a date: they are no longer retired, and the retirement is kept as a
+     *  past one from its from-date to that date. Refused when they are not retired. */
+    public void unretire(LocalDate on) {
+        if (retiredFrom == null) {
+            throw new PersonNotRetiredException(name);
+        }
+        pastRetirements.add(new PersonRetirement(retiredFrom, on));
+        this.retiredFrom = null;
+    }
+
+    /** The person's past retirements, by from-date then to-date. */
+    public List<PersonRetirement> getPastRetirements() {
+        return pastRetirements.stream().sorted(Comparator.comparing(PersonRetirement::getFrom)
+                .thenComparing(PersonRetirement::getTo)).toList();
+    }
+
+    /** Refuses a claim dated after the person's retirement date, or after the from-date and before the
+     *  to-date of a past retirement; any other date is allowed. */
     public void requireClaimable(LocalDate date) {
         if (retiredFrom != null && date.isAfter(retiredFrom)) {
             throw new PersonRetiredException(name, retiredFrom, date);
+        }
+        for (PersonRetirement r : pastRetirements) {
+            if (r.excludes(date)) {
+                throw new PersonRetiredException(name, r.getFrom(), date);
+            }
         }
     }
 
