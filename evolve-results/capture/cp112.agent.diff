@@ -1,0 +1,205 @@
+diff --git a/src/main/frontend/features/people/aliases.slot.tsx b/src/main/frontend/features/people/aliases.slot.tsx
+index b66393d9..601f8fd1 100644
+--- a/src/main/frontend/features/people/aliases.slot.tsx
++++ b/src/main/frontend/features/people/aliases.slot.tsx
+@@ -46,7 +46,7 @@ function PersonAliases({ sheet, personId }: { sheet: string; personId: number })
+       </button>
+       {(invalid || add.isError) && (
+         <p data-testid="person-error">
+-          {invalid ? 'An alias may not be blank.' : 'That alias is already a name or alias on the sheet.'}
++          {invalid ? 'An alias may not be blank.' : 'That alias is already a name or alias on the sheet or its tree.'}
+         </p>
+       )}
+     </td>
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 827c31fc..08202572 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -43,6 +43,7 @@ function People({ sheet }: { sheet: string }) {
+               <td data-testid="person-grade">{p.grade}</td>
+               <td data-testid="person-terms">{p.terms ?? ''}</td>
+               <td data-testid="person-contact">{p.contact ?? ''}</td>
++              <td>Clashing <span data-testid="person-clashing">{p.clashing ? 'yes' : 'no'}</span></td>
+               <PersonRow.Slot sheet={sheet} personId={p.id} />
+               <td>
+                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => {
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 7fd6d159..2881c225 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -28,7 +28,10 @@ export type Person = { id: number; name: string;
+   /** The users watching this person, in the order they started watching. */
+   watchers: string[];
+   /** Other names the person is known by, sorted as names are compared. */
+-  aliases: string[] };
++  aliases: string[];
++  /** Whether the person's name or an alias is used as a name or alias on another sheet of the
++   *  sheet's tree (its ancestors, its descendants and theirs). */
++  clashing: boolean };
+ export type PersonFields = { name: string; grade: string;
+   /** The date an editor's grade is recorded from (YYYY-MM-DD); blank takes the sheet's today. */
+   gradeFrom?: string;
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index ef341d87..24673345 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -200,6 +200,14 @@ public class Person {
+         aliases.add(new PersonAlias(alias));
+     }
+ 
++    /** The keys the person is known by: their name's and each alias's (compared as names are). */
++    public java.util.Set<String> keys() {
++        java.util.Set<String> keys = new java.util.HashSet<>();
++        keys.add(nameKey);
++        aliases.forEach(a -> keys.add(a.getAliasKey()));
++        return keys;
++    }
++
+     /** The aliases as entered, in the order they were added. */
+     public List<String> getAliasesAsAdded() {
+         return aliases.stream().map(PersonAlias::getAlias).toList();
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 14973737..dcda5927 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -143,13 +143,13 @@ public class PersonController {
+      *  them, in the order they started watching. */
+     public record PersonView(Long id, String name, String grade, Integer terms, String contact, List<GradeView> grades, long version, boolean retired,
+             String retiredFrom, boolean held, List<HoldView> holds, List<Long> patrons, List<String> watchers,
+-            List<String> aliases) {
+-        static PersonView of(Person person, LocalDate today, List<Long> patrons, List<String> watchers) {
++            List<String> aliases, boolean clashing) {
++        static PersonView of(Person person, LocalDate today, List<Long> patrons, List<String> watchers, boolean clashing) {
+             return new PersonView(person.getId(), person.getName(), person.gradeOn(today), person.getTerms(), person.getContact(),
+                     person.getGrades().stream().map(GradeView::of).toList(), person.getVersion(),
+                     person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
+                     person.isHeld(), person.getHolds().stream().map(HoldView::of).toList(), patrons, watchers,
+-                    person.getAliases());
++                    person.getAliases(), clashing);
+         }
+     }
+ 
+@@ -194,8 +194,9 @@ public class PersonController {
+         Map<Long, List<Long>> patrons = service.patrons(sheet);
+         Map<Long, List<String>> watchers = service.watchers(sheet);
+         LocalDate today = sheets.today(sheet);
++        java.util.Set<Long> clashing = service.clashing(sheet);
+         return people.stream().map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of()),
+-                watchers.getOrDefault(p.getId(), List.of()))).toList();
++                watchers.getOrDefault(p.getId(), List.of()), clashing.contains(p.getId()))).toList();
+     }
+ 
+     @PostMapping
+@@ -260,7 +261,7 @@ public class PersonController {
+     private PersonView view(String sheetId, Person person) {
+         String sheet = sheetId.trim();
+         return PersonView.of(person, sheets.today(sheet), service.patrons(sheet).getOrDefault(person.getId(), List.of()),
+-                service.watchersOf(person.getId()));
++                service.watchersOf(person.getId()), service.clashing(sheet).contains(person.getId()));
+     }
+ 
+     /** Two saves of the same person raced, and this one lost: as if it had seen the newer version. */
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonRepository.java b/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
+index 7b5d2717..9b53ca8d 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
+@@ -27,5 +27,8 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
+                 .or(() -> findBySheetIdAndAliasKey(sheetId, key).stream().findFirst());
+     }
+ 
++    /** The people on any of the sheets. */
++    List<Person> findBySheetIdIn(java.util.Collection<String> sheetIds);
++
+     Optional<Person> findByIdAndSheetId(Long id, String sheetId);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 78e7709b..dac677af 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -91,6 +91,10 @@ public class PersonService {
+             throw new PersonChangedException(sheetId, id);
+         }
+         requireNameFree(sheetId, name, id);
++        java.util.Set<String> elsewhere = keysElsewhereInTree(sheetId);
++        if (person.getAliasesAsAdded().stream().map(Person::keyOf).anyMatch(elsewhere::contains)) {
++            throw new DuplicatePersonNameException(sheetId, name.trim());
++        }
+         requireContactFree(sheetId, contact, id);
+         RollupService.Snapshot before = rollup.capture(sheetId);
+         person.setName(name);
+@@ -226,13 +230,63 @@ public class PersonService {
+                 .ifPresent(other -> {
+                     throw new DuplicatePersonNameException(sheetId, name.trim());
+                 });
+-        if (!people.findBySheetIdAndAliasKey(sheetId, Person.keyOf(name)).isEmpty()) {
++        if (!people.findBySheetIdAndAliasKey(sheetId, Person.keyOf(name)).isEmpty()
++                || keysElsewhereInTree(sheetId).contains(Person.keyOf(name))) {
+             throw new DuplicatePersonNameException(sheetId, name.trim());
+         }
+     }
+ 
++    /** The other sheets of the sheet's tree, among the sheets that exist: its ancestors, and its
++     *  descendants and theirs. */
++    private java.util.Set<String> treeOthers(String sheetId) {
++        java.util.Set<String> tree = new java.util.LinkedHashSet<>();
++        tree.add(sheetId);
++        for (String id = sheets.findById(sheetId).map(net.officefloor.hq.app.sheet.Sheet::getParentId).orElse(null);
++                id != null && sheets.existsById(id) && tree.add(id);
++                id = sheets.findById(id).map(net.officefloor.hq.app.sheet.Sheet::getParentId).orElse(null)) {
++        }
++        java.util.Deque<String> pending = new java.util.ArrayDeque<>(List.of(sheetId));
++        java.util.Set<String> visited = new java.util.HashSet<>(List.of(sheetId));
++        while (!pending.isEmpty()) {
++            for (var child : sheets.findByParentIdOrderByIdAsc(pending.pop())) {
++                if (visited.add(child.getId())) {
++                    tree.add(child.getId());
++                    pending.add(child.getId());
++                }
++            }
++        }
++        tree.remove(sheetId);
++        return tree;
++    }
++
++    /** Every name and alias key used on the other sheets of the sheet's tree. */
++    private java.util.Set<String> keysElsewhereInTree(String sheetId) {
++        java.util.Set<String> others = treeOthers(sheetId);
++        java.util.Set<String> keys = new java.util.HashSet<>();
++        if (!others.isEmpty()) {
++            people.findBySheetIdIn(others).forEach(p -> keys.addAll(p.keys()));
++        }
++        return keys;
++    }
++
++    /** The ids of the sheet's people whose name or an alias is used as a name or alias on another
++     *  sheet of its tree. */
++    @Transactional(readOnly = true)
++    public java.util.Set<Long> clashing(String sheetId) {
++        java.util.Set<String> elsewhere = keysElsewhereInTree(sheetId);
++        java.util.Set<Long> ids = new java.util.HashSet<>();
++        if (!elsewhere.isEmpty()) {
++            for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
++                if (p.keys().stream().anyMatch(elsewhere::contains)) {
++                    ids.add(p.getId());
++                }
++            }
++        }
++        return ids;
++    }
++
+     /** Adds an alias to the person; refused when blank, or equal (as names are compared) to any name or
+-     *  alias on the sheet. */
++     *  alias on the sheet or on another sheet of its tree. */
+     @Transactional
+     public Person addAlias(String sheetId, String user, Long id, String alias) {
+         viewers.requireEditor(sheetId, user);
+@@ -243,7 +297,8 @@ public class PersonService {
+         }
+         String key = Person.keyOf(alias);
+         if (people.findBySheetIdAndNameKey(sheetId, key).isPresent()
+-                || !people.findBySheetIdAndAliasKey(sheetId, key).isEmpty()) {
++                || !people.findBySheetIdAndAliasKey(sheetId, key).isEmpty()
++                || keysElsewhereInTree(sheetId).contains(key)) {
+             throw new InvalidAliasException("The name " + alias.trim() + " is already in use on the sheet.");
+         }
+         person.addAlias(alias);
