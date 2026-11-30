@@ -28,8 +28,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class RollupService {
 
-    /** A person's figures; a null due-total is n/a. */
-    public record Figures(String name, BigDecimal claimed, BigDecimal dueTotal) {
+    /** A person's figures; a null due-total is n/a. The overdue-total is the due of their overdue
+     *  claims added up as their due-total adds it (not held to the cap; 0.00 when none). */
+    public record Figures(String name, BigDecimal claimed, BigDecimal dueTotal, BigDecimal overdueTotal) {
     }
 
     /** The sheet's figures at one moment: each person's, in the order they were added. */
@@ -43,6 +44,12 @@ public class RollupService {
         /** Everyone's due-total added up, skipping anyone whose due-total is n/a. */
         public BigDecimal dueTotal() {
             return people.values().stream().map(Figures::dueTotal).filter(Objects::nonNull)
+                    .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+        }
+
+        /** Everyone's overdue-total added up. */
+        public BigDecimal overdueTotal() {
+            return people.values().stream().map(Figures::overdueTotal)
                     .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
         }
     }
@@ -73,30 +80,38 @@ public class RollupService {
                     .filter(c -> countsLive(person, c)).toList();
             BigDecimal claimed = mine.stream().filter(c -> c.getStatus().counts()).map(Claim::getAmount)
                     .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
+            List<Claim> late = mine.stream().filter(c -> c.getStatus().counts())
+                    .filter(c -> overdue(c, today)).toList();
+            BigDecimal overdueTotal = uncappedDueTotal(sheetId, person, today, late);
             figures.put(person.getId(), new Figures(person.getName(), claimed,
-                    dueTotal(sheetId, person, today, mine)));
+                    dueTotal(sheetId, person, today, mine),
+                    overdueTotal == null ? BigDecimal.ZERO.setScale(2) : overdueTotal));
         }
         return new Snapshot(figures);
     }
 
     /**
-     * Record what moved since `before`: a ROLLUP line per person whose claimed or due-total changed
-     * (a person new since then counts as changed), then a TOTALS line when the sheet's totals did.
+     * Record what moved since `before`: a ROLLUP line per person whose claimed, due-total or
+     * overdue-total changed (a person new since then counts as changed), then a TOTALS line when any
+     * of the sheet's totals did.
      */
     public void record(String sheetId, String user, Snapshot before) {
         Snapshot after = capture(sheetId);
         for (Map.Entry<Long, Figures> entry : after.people().entrySet()) {
             Figures now = entry.getValue();
             Figures was = before.people().get(entry.getKey());
-            if (was != null && same(was.claimed(), now.claimed()) && same(was.dueTotal(), now.dueTotal())) {
+            if (was != null && same(was.claimed(), now.claimed()) && same(was.dueTotal(), now.dueTotal())
+                    && same(was.overdueTotal(), now.overdueTotal())) {
                 continue;
             }
             audit.change("ROLLUP", sheetId, user, "person=" + now.name(),
-                    "claimed=" + text(now.claimed()), "due-total=" + text(now.dueTotal()));
+                    "claimed=" + text(now.claimed()), "due-total=" + text(now.dueTotal()),
+                    "overdue-total=" + text(now.overdueTotal()));
         }
-        if (!same(before.claimedTotal(), after.claimedTotal()) || !same(before.dueTotal(), after.dueTotal())) {
+        if (!same(before.claimedTotal(), after.claimedTotal()) || !same(before.dueTotal(), after.dueTotal())
+                || !same(before.overdueTotal(), after.overdueTotal())) {
             audit.change("TOTALS", sheetId, user, "claimed-total=" + text(after.claimedTotal()),
-                    "due-total=" + text(after.dueTotal()));
+                    "due-total=" + text(after.dueTotal()), "overdue-total=" + text(after.overdueTotal()));
         }
     }
 
@@ -107,6 +122,17 @@ public class RollupService {
      * on top. Null (n/a) when no such rate counts (nor one for the grade in force today) and no fixed figure counts.
      */
     public BigDecimal dueTotal(String sheetId, Person person, LocalDate today, List<Claim> mine) {
+        BigDecimal sum = uncappedDueTotal(sheetId, person, today, mine);
+        return sum == null ? null : capped(sheet(sheetId), sum);
+    }
+
+    /** Whether a claim is overdue on `today`: it is OPEN or PENDING and its due-by is before today. */
+    public static boolean overdue(Claim claim, LocalDate today) {
+        return claim.getStatus().isOutstanding() && claim.getDueBy() != null && claim.getDueBy().isBefore(today);
+    }
+
+    /** A person's due-total over `mine` before the sheet's cap (see {@link #dueTotal}); null when n/a. */
+    private BigDecimal uncappedDueTotal(String sheetId, Person person, LocalDate today, List<Claim> mine) {
         Sheet sheet = sheet(sheetId);
         boolean rated = rates.findInForce(sheetId, person.gradeOn(today), today).isPresent();
         boolean any = rated;
@@ -136,7 +162,7 @@ public class RollupService {
                 }
             }
         }
-        return any ? capped(sheet, sum.setScale(2)) : null;
+        return any ? sum.setScale(2) : null;
     }
 
     /** A due-total held to the sheet's cap: at most the cap when one is set. */
