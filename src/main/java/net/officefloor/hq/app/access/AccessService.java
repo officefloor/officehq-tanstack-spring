@@ -165,7 +165,8 @@ public class AccessService {
             boolean setParent, String parent, Integer fiscalStartMonth, boolean setAlertThreshold,
             BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
             BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter,
-            boolean setReviewSla, Integer reviewSla, boolean setProofKinds, String proofKinds) {
+            boolean setReviewSla, Integer reviewSla, boolean setProofKinds, String proofKinds,
+            boolean setDefaultGrade, String defaultGrade) {
         viewers.requireEditor(sheetId, by);
         sheet(sheetId);
         if (setParent) {
@@ -229,6 +230,9 @@ public class AccessService {
         }
         if (setProofKinds) {
             setProofKinds(sheetId, by, proofKinds);
+        }
+        if (setDefaultGrade) {
+            setDefaultGrade(sheetId, by, defaultGrade);
         }
         if (setAlertThreshold) {
             setAlertThreshold(sheetId, by, alertThreshold);
@@ -619,6 +623,39 @@ public class AccessService {
         sheets.flush();
         audit.change("SETTING_CHANGED", sheetId, by, "key=review-sla", "value=" + (days == null ? "" : days));
         return days;
+    }
+
+    /** The sheet's default grade as set; null when blank (A). */
+    @Transactional(readOnly = true)
+    public String defaultGradeSetting(String sheetId) {
+        return sheet(sheetId).getDefaultGrade();
+    }
+
+    /** The grade a person added by the quick-add bar, or by an import line with a blank grade, takes:
+     *  the sheet's default grade, A when blank. */
+    @Transactional(readOnly = true)
+    public String defaultGrade(String sheetId) {
+        String grade = sheets.findById(sheetId).map(Sheet::getDefaultGrade).orElse(null);
+        return grade == null ? DEFAULT_GRADE : grade;
+    }
+
+    /** The grade taken while the sheet's default grade is blank. */
+    public static final String DEFAULT_GRADE = "A";
+
+    /** Change the sheet's default grade (null or blank: A); one of A, B or C. Not dated. Changes no
+     *  one's grade. */
+    @Transactional
+    public String setDefaultGrade(String sheetId, String by, String grade) {
+        viewers.requireEditor(sheetId, by);
+        Sheet sheet = sheet(sheetId);
+        String value = grade == null || grade.isBlank() ? null : grade.trim().toUpperCase();
+        if (value != null && !value.matches("[ABC]")) {
+            throw new IllegalArgumentException("Not a grade of A, B or C: " + grade);
+        }
+        sheet.setDefaultGrade(value);
+        sheets.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=default-grade", "value=" + (value == null ? "" : value));
+        return value;
     }
 
     /** The sheet's proof kinds, comma separated; null when blank (none). */

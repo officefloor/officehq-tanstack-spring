@@ -38,6 +38,11 @@ public class CrewMember {
         return crewId;
     }
 
+    /** Move this place to person `personId` (a merge moves the merged person's crew places). */
+    public void moveTo(Long personId) {
+        this.personId = personId;
+    }
+
     public Long getPersonId() {
         return personId;
     }

@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
+import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.access.ViewerGuard;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,13 +15,13 @@ import org.springframework.transaction.annotation.Transactional;
  * person added as the person form adds them — or, when the name matches a person on the sheet (by name
  * or alias, as names are compared), that person updated as the person editor saves them: the grade
  * recorded from the sheet's today, and the terms and contact set when the line gives them. Every line
- * is checked first by the form's rules, and a name, person or contact repeated within the import is
+ * is checked first (a blank grade is the sheet's default grade) by the form's rules, and a name, person or contact repeated within the import is
  * refused; when any line fails nothing is imported, otherwise every line is applied, in order.
  */
 @Service
 public class PersonImportService {
 
-    private static final Pattern GRADE = Pattern.compile("\\s*[ABC]\\s*");
+    private static final Pattern GRADE = Pattern.compile("\\s*[ABC]?\\s*");
     private static final Pattern TERMS = Pattern.compile("\\s*(\\d{1,5})?\\s*");
     private static final int MAX = 200;
 
@@ -34,8 +35,11 @@ public class PersonImportService {
     private final PersonService people;
     private final PersonRepository repository;
     private final ViewerGuard viewers;
+    private final AccessService access;
 
-    public PersonImportService(PersonService people, PersonRepository repository, ViewerGuard viewers) {
+    public PersonImportService(PersonService people, PersonRepository repository, ViewerGuard viewers,
+            AccessService access) {
+        this.access = access;
         this.people = people;
         this.repository = repository;
         this.viewers = viewers;
@@ -45,6 +49,7 @@ public class PersonImportService {
     @Transactional
     public Result importPeople(String sheetId, String user, String text) {
         viewers.requireEditor(sheetId, user);
+        String defaultGrade = access.defaultGrade(sheetId);
         List<Line> lines = new ArrayList<>();
         Set<String> names = new HashSet<>();
         Set<String> contacts = new HashSet<>();
@@ -52,7 +57,7 @@ public class PersonImportService {
             if (raw.isBlank()) {
                 continue;
             }
-            Line line = parse(raw);
+            Line line = parse(raw, defaultGrade);
             if (!names.add(Person.keyOf(line.name()))) {
                 throw new InvalidImportException("The name " + line.name().trim() + " is given twice");
             }
@@ -90,7 +95,7 @@ public class PersonImportService {
         return new Result(added, updated);
     }
 
-    private Line parse(String raw) {
+    private Line parse(String raw, String defaultGrade) {
         String[] f = raw.split(",", -1);
         if (f.length < 2 || f.length > 4 || f[0].isBlank()) {
             throw new InvalidImportException("Not name,grade,terms,contact: " + raw);
@@ -109,6 +114,6 @@ public class PersonImportService {
         if (contact.length() > MAX) {
             throw new InvalidImportException("A contact is at most " + MAX + " characters");
         }
-        return new Line(f[0], f[1].trim(), PersonController.parseTerms(terms), contact);
+        return new Line(f[0], f[1].isBlank() ? defaultGrade : f[1].trim(), PersonController.parseTerms(terms), contact);
     }
 }

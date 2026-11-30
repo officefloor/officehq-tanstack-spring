@@ -52,6 +52,9 @@ export type Settings = { clerkLimit: string | null; floor: string;
   /** The proof kinds, comma separated ('' when blank: none): a claim above the proof threshold needs
    *  at least one proof of each before it is settled or approved. Not dated. */
   proofKinds?: string;
+  /** The default grade ('' when blank: A): the grade a person added by the quick-add bar, or by an
+   *  import line with a blank grade, takes. Not dated. */
+  defaultGrade?: string;
   /** The pot with two decimals ('' when blank: none): shared out among each balanced pool's members
    *  by their shares. Not dated. */
   pot: string;
@@ -76,7 +79,7 @@ export type Settings = { clerkLimit: string | null; floor: string;
   permissions: Record<string, string> };
 /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
  *  cleared (the grade then uses the sheet's terms). */
-export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string; rounding?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; escalateAfter?: string; reviewSla?: string; proofKinds?: string; pot?: string; alertThreshold?: string; parent?: string; fiscalStartMonth?: string;
+export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string; rounding?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; escalateAfter?: string; reviewSla?: string; proofKinds?: string; defaultGrade?: string; pot?: string; alertThreshold?: string; parent?: string; fiscalStartMonth?: string;
   gradeTerms?: Record<string, string>;
   /** Grace days to save, by grade (blank: none). */
   gradeGrace?: Record<string, string>;

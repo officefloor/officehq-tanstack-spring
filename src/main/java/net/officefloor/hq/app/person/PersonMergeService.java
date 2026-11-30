@@ -9,6 +9,10 @@ import net.officefloor.hq.app.access.Role;
 import net.officefloor.hq.app.access.ViewerGuard;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.crew.Crew;
+import net.officefloor.hq.app.crew.CrewMember;
+import net.officefloor.hq.app.crew.CrewMemberRepository;
+import net.officefloor.hq.app.crew.CrewRepository;
 import net.officefloor.hq.app.pool.PoolMember;
 import net.officefloor.hq.app.pool.PoolMemberRepository;
 import net.officefloor.hq.app.rollup.RollupService;
@@ -22,7 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
  * were added, each keeping any figure a statement bound it to); their name and aliases become the other's aliases;
  * their patrons are added to the other's (never the other themselves, never twice), anyone naming them
  * as patron names the other instead (never twice, never themselves), and their pool places move to the
- * other (shares added where the other is already a member). Their statements count among the other's
+ * other (shares added where the other is already a member), as do their crew places (lead or member;
+ * dropped where the other is already in that crew). Their statements count among the other's
  * (the other's last statement stays theirs, or, having none, becomes the merged person's last); their
  * holds, watchers and contact go with them, and they leave the sheet.
  */
@@ -41,12 +46,17 @@ public class PersonMergeService {
     private final RollupService rollup;
     private final Audit audit;
     private final net.officefloor.hq.app.plan.PlanRepository plans;
+    private final CrewRepository crews;
+    private final CrewMemberRepository crewMembers;
 
     public PersonMergeService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches, PersonSnapshotRepository snapshots,
             ClaimRepository claims, StatementRepository statements, PoolMemberRepository poolMembers,
             AccessService access, ViewerGuard viewers, RollupService rollup, Audit audit,
-            net.officefloor.hq.app.plan.PlanRepository plans) {
+            net.officefloor.hq.app.plan.PlanRepository plans, CrewRepository crews,
+            CrewMemberRepository crewMembers) {
         this.plans = plans;
+        this.crews = crews;
+        this.crewMembers = crewMembers;
         this.people = people;
         this.patrons = patrons;
         this.watches = watches;
@@ -118,6 +128,35 @@ public class PersonMergeService {
                 member.moveTo(into.getId());
             }
             poolMembers.flush();
+        }
+
+        // crew places move to the other: a lead place makes them the lead (dropping their own member
+        // place there), a member place is dropped where the other is already in the crew
+        List<CrewMember> crewPlaces = crewMembers.findBySheetIdOrderByIdAsc(sheetId);
+        for (Crew crew : crews.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (from.getId().equals(crew.getLeadId())) {
+                crew.moveLeadTo(into.getId());
+                for (CrewMember m : crewPlaces) {
+                    if (m.getCrewId().equals(crew.getId()) && into.getId().equals(m.getPersonId())) {
+                        crewMembers.delete(m);
+                    }
+                }
+            }
+        }
+        crews.flush();
+        crewMembers.flush();
+        for (CrewMember m : crewMembers.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (!from.getId().equals(m.getPersonId())) {
+                continue;
+            }
+            Crew crew = crews.findById(m.getCrewId()).orElse(null);
+            if ((crew != null && into.getId().equals(crew.getLeadId()))
+                    || crewMembers.existsByCrewIdAndPersonId(m.getCrewId(), into.getId())) {
+                crewMembers.delete(m);
+            } else {
+                m.moveTo(into.getId());
+            }
+            crewMembers.flush();
         }
 
         // plans move to the other, with the claims they made

@@ -6,7 +6,7 @@ import { AMOUNT, type Claim } from '../claims/claims';
 import { useCurrentUser } from '../session/session';
 
 /** Quick-add a DRAFT claim of an amount, dated the sheet's today with an empty note, for the person
- *  named; a name not on the sheet adds that person first, with grade A. */
+ *  named; a name not on the sheet adds that person first, with the sheet's default grade. */
 function useQuickAdd(sheet: string) {
   const [user] = useCurrentUser();
   const client = useQueryClient();

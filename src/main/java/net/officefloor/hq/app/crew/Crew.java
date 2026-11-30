@@ -42,6 +42,11 @@ public class Crew {
         return name;
     }
 
+    /** Make person `personId` the crew's lead (a merge moves the merged person's lead place). */
+    public void moveLeadTo(Long personId) {
+        this.leadId = personId;
+    }
+
     public Long getLeadId() {
         return leadId;
     }

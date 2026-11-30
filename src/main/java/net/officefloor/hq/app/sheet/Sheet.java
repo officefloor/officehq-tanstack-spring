@@ -71,6 +71,11 @@ public class Sheet {
     @Column(name = "proof_kinds", length = 100)
     private String proofKinds;
 
+    /** The default grade: the grade a person added by the quick-add bar, or by an import line with a
+     *  blank grade, takes; null (blank) means A. Not dated. */
+    @Column(name = "default_grade", length = 1)
+    private String defaultGrade;
+
     /** The fiscal year start month (1 to 12): a fiscal year runs twelve months from the first day of
      *  this month; 1 unless set. Not dated. */
     @Column(name = "fiscal_start_month", nullable = false)
@@ -172,6 +177,14 @@ public class Sheet {
 
     public void setProofKinds(String proofKinds) {
         this.proofKinds = proofKinds;
+    }
+
+    public String getDefaultGrade() {
+        return defaultGrade;
+    }
+
+    public void setDefaultGrade(String defaultGrade) {
+        this.defaultGrade = defaultGrade;
     }
 
     public int getFiscalStartMonth() {
@@ -284,6 +297,7 @@ public class Sheet {
         s.escalateAfter = escalateAfter;
         s.reviewSla = reviewSla;
         s.proofKinds = proofKinds;
+        s.defaultGrade = defaultGrade;
         s.fiscalStartMonth = fiscalStartMonth;
         s.pot = pot;
         s.alertThreshold = alertThreshold;

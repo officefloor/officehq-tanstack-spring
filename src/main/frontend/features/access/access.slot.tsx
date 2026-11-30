@@ -171,6 +171,7 @@ function Settings({ sheet }: { sheet: string }) {
   const [escalateAfter, setEscalateAfter] = useState<string | null>(null);
   const [reviewSla, setReviewSla] = useState<string | null>(null);
   const [proofKinds, setProofKinds] = useState<string | null>(null);
+  const [defaultGrade, setDefaultGrade] = useState<string | null>(null);
   const [pot, setPot] = useState<string | null>(null);
   const [alertThreshold, setAlertThreshold] = useState<string | null>(null);
   const [parent, setParent] = useState<string | null>(null);
@@ -383,6 +384,14 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.proofKinds = value;
           }
+          if (defaultGrade !== null) {
+            const value = defaultGrade.trim().toUpperCase();
+            if (!/^[ABC]?$/.test(value)) {
+              setInvalid('A default grade is A, B or C, or blank for A.');
+              return;
+            }
+            fields.defaultGrade = value;
+          }
           if (pot !== null) {
             const value = pot.trim();
             if (!POT.test(value)) {
@@ -483,6 +492,7 @@ function Settings({ sheet }: { sheet: string }) {
               setEscalateAfter(saved(fields.escalateAfter));
               setReviewSla(saved(fields.reviewSla));
               setProofKinds(saved(fields.proofKinds));
+              setDefaultGrade(saved(fields.defaultGrade));
               setPot(saved(fields.pot));
               setAlertThreshold(saved(fields.alertThreshold));
               setParent(saved(fields.parent));
@@ -801,6 +811,20 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         In force <span data-testid="setting-proof-kinds-current">{settings.data?.proofKinds ?? ''}</span>{' '}
+        <label>
+          Default grade{' '}
+          <input
+            data-testid="setting-default-grade"
+            placeholder="A, B or C (blank: A)"
+            size={3}
+            value={defaultGrade ?? settings.data?.defaultGrade ?? ''}
+            onInput={typed(setDefaultGrade)}
+            onChange={typed(setDefaultGrade)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setDefaultGrade)}
+          />
+        </label>{' '}
+        In force <span data-testid="setting-default-grade-current">{settings.data?.defaultGrade ?? ''}</span>{' '}
         <label>
           Pot{' '}
           <input
