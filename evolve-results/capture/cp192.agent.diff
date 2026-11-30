@@ -1,0 +1,192 @@
+diff --git a/src/main/frontend/features/crews/crews.slot.tsx b/src/main/frontend/features/crews/crews.slot.tsx
+index 0463fc55..2c2bfa3d 100644
+--- a/src/main/frontend/features/crews/crews.slot.tsx
++++ b/src/main/frontend/features/crews/crews.slot.tsx
+@@ -1,6 +1,6 @@
+ import { useState } from 'react';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+-import { usePeople } from '../people/people';
++import { nameWithGrade, usePeople } from '../people/people';
+ import { type Crew, useAddCrew, useAddCrewMember, useCrews } from './crews';
+ import { Fig } from '../locale/Fig';
+ 
+@@ -16,7 +16,9 @@ function CrewRow({ sheet, crew }: { sheet: string; crew: Crew }) {
+   };
+   return (
+     <li data-testid={`crew-row-${crew.name}`}>
+-      <strong data-testid="crew-name">{crew.name}</strong> — lead <span data-testid="crew-lead">{crew.lead}</span>,
++      <strong data-testid="crew-name">{crew.name}</strong> — lead <span data-testid="crew-lead">
++        {nameWithGrade(crew.lead, people.data?.find((p) => p.id === crew.leadId)?.grade)}
++      </span>,
+       due-total <span data-testid="crew-due-total"><Fig>{crew.dueTotal}</Fig></span>
+       <ul data-testid="crew-members">
+         {crew.members.map((m) => (
+diff --git a/src/main/frontend/features/people/patrons.slot.tsx b/src/main/frontend/features/people/patrons.slot.tsx
+index 8bb8494a..c79cad48 100644
+--- a/src/main/frontend/features/people/patrons.slot.tsx
++++ b/src/main/frontend/features/people/patrons.slot.tsx
+@@ -4,7 +4,7 @@ import { PersonRow } from '../../slots/defs/personRow';
+ import { useClaims } from '../claims/claims';
+ import { fromHundredths, hundredths } from '../rates/rates';
+ import { useSheetToday } from '../session/session';
+-import { useAddPatron, usePeople } from './people';
++import { nameWithGrade, useAddPatron, usePeople } from './people';
+ import { Fig } from '../locale/Fig';
+ 
+ /**
+@@ -43,9 +43,9 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
+   const named = (person?.patrons ?? []).map((id) => all.find((p) => p.id === id)).filter((p) => p !== undefined);
+   const shares = sharesOf(named.length);
+   const names = named
+-    .map((p, i) => ({ name: p.name, share: shares[i] }))
++    .map((p, i) => ({ name: p.name, grade: p.grade, share: shares[i] }))
+     .sort((a, b) => a.name.localeCompare(b.name))
+-    .map((p) => `${p.name} ${fromHundredths(p.share)}`)
++    .map((p) => `${nameWithGrade(p.name, p.grade)} ${fromHundredths(p.share)}`)
+     .join(', ');
+   const from = today ? new Date(Date.parse(today) - 89 * 86_400_000).toISOString().slice(0, 10) : '';
+   const figures = new Map<number, bigint>(named.map((p) => [p.id, 0n]));
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index f8ecab1b..d3ba1c81 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -3,7 +3,7 @@ import { useColumnShown } from './columns';
+ import { ColumnChooser } from './ColumnChooser';
+ import { PersonRow } from '../../slots/defs/personRow';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+-import { type Person, useEditingPerson, usePeople, useShowRetired } from './people';
++import { type Person, nameWithGrade, useEditingPerson, usePeople, useShowRetired } from './people';
+ import { PersonForm } from './PersonForm';
+ import { QuickAdd } from './QuickAdd';
+ 
+@@ -96,7 +96,7 @@ function People({ sheet }: { sheet: string }) {
+         <tbody>
+           {listed?.map((p) => (
+             <tr key={p.id} data-testid={`person-row-${p.id}`}>
+-              <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
++              <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{nameWithGrade(p.name, p.grade)}</td>
+               <td data-testid="person-grade">{p.grade}</td>
+               {shown('terms') && <td data-testid="person-terms"><Fig>{p.terms ?? ''}</Fig></td>}
+               {shown('contact') && <td data-testid="person-contact">{p.contact ?? ''}</td>}
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 0341718a..acf688ba 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -66,6 +66,13 @@ export function heldOn(holds: HoldSpan[] | undefined, date: string): boolean {
+   return (holds ?? []).some((h) => (h.from === null || h.from <= date) && (h.to === null || date <= h.to));
+ }
+ 
++/** A name as the screen shows it beside its grade in force today: `<name> (<grade>)`, or the
++ *  plain name when there is no grade. Exports, audit lines, import/paste boxes and selects of
++ *  names keep the plain name. */
++export function nameWithGrade(name: string, grade: string | null | undefined): string {
++  return grade ? `${name} (${grade})` : name;
++}
++
+ /** A grade a person holds from a date (YYYY-MM-DD; null from the beginning of time). */
+ export type GradeSpan = { from: string | null; grade: string };
+ 
+diff --git a/src/main/frontend/features/treeSearch/treeSearch.slot.tsx b/src/main/frontend/features/treeSearch/treeSearch.slot.tsx
+index 04a246f5..11d079ba 100644
+--- a/src/main/frontend/features/treeSearch/treeSearch.slot.tsx
++++ b/src/main/frontend/features/treeSearch/treeSearch.slot.tsx
+@@ -2,9 +2,10 @@ import { useState } from 'react';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { useTreeSearch } from './treeSearch';
+ import { Fig } from '../locale/Fig';
++import { nameWithGrade } from '../people/people';
+ 
+ /** The tree search: a text box and a button listing, over this sheet and every other sheet of its
+- *  tree, each person whose name or an alias contains the text, as `<sheet> <name> <due-total>`. */
++ *  tree, each person whose name or an alias contains the text, as `<sheet> <name> (<grade>) <due-total>`. */
+ function TreeSearch({ sheet }: { sheet: string }) {
+   const search = useTreeSearch(sheet);
+   const [text, setText] = useState('');
+@@ -39,7 +40,7 @@ function TreeSearch({ sheet }: { sheet: string }) {
+       <ol data-testid="search-lines">
+         {(search.data ?? []).map((f, i) => (
+           <li key={i} data-testid="search-line">
+-            {`${f.sheet} ${f.name} ${f.dueTotal}`}
++            {`${f.sheet} ${nameWithGrade(f.name, f.grade)} ${f.dueTotal}`}
+           </li>
+         ))}
+       </ol>
+diff --git a/src/main/frontend/features/treeSearch/treeSearch.ts b/src/main/frontend/features/treeSearch/treeSearch.ts
+index d7f736a6..229d951b 100644
+--- a/src/main/frontend/features/treeSearch/treeSearch.ts
++++ b/src/main/frontend/features/treeSearch/treeSearch.ts
+@@ -1,8 +1,9 @@
+ import { useMutation } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ 
+-/** A person found over the sheet's tree: their sheet, name and due-total ('n/a' when none). */
+-export type Found = { sheet: string; name: string; dueTotal: string };
++/** A person found over the sheet's tree: their sheet, name, grade in force on
++ *  their sheet's today (null: none) and due-total ('n/a' when none). */
++export type Found = { sheet: string; name: string; grade: string | null; dueTotal: string };
+ 
+ /**
+  * Search the sheet and every other sheet of its tree for people whose name or an alias contains
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/TreeSearchController.java b/src/main/java/net/officefloor/hq/app/rollup/TreeSearchController.java
+index 7136b3cd..65c63e9a 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/TreeSearchController.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/TreeSearchController.java
+@@ -11,8 +11,9 @@ import org.springframework.web.bind.annotation.RestController;
+ @RequestMapping("/api/sheets")
+ public class TreeSearchController {
+ 
+-    /** A line as the screen shows it: the due-total as two-decimal text, or n/a. */
+-    public record FoundView(String sheet, String name, String dueTotal) {
++    /** A line as the screen shows it: the grade in force on the sheet's today (null: none), and the
++     *  due-total as two-decimal text, or n/a. */
++    public record FoundView(String sheet, String name, String grade, String dueTotal) {
+     }
+ 
+     private final TreeSearchService service;
+@@ -25,7 +26,7 @@ public class TreeSearchController {
+     @GetMapping("/{id}/tree-search")
+     public List<FoundView> search(@PathVariable String id, @RequestParam(defaultValue = "") String q) {
+         return service.search(id.trim(), q).stream()
+-                .map(f -> new FoundView(f.sheetId(), f.name(),
++                .map(f -> new FoundView(f.sheetId(), f.name(), f.grade(),
+                         f.dueTotal() == null ? "n/a" : f.dueTotal().setScale(2).toPlainString()))
+                 .toList();
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/TreeSearchService.java b/src/main/java/net/officefloor/hq/app/rollup/TreeSearchService.java
+index 151f04c1..db85d73c 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/TreeSearchService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/TreeSearchService.java
+@@ -1,6 +1,7 @@
+ package net.officefloor.hq.app.rollup;
+ 
+ import java.math.BigDecimal;
++import java.time.LocalDate;
+ import java.util.ArrayDeque;
+ import java.util.ArrayList;
+ import java.util.Deque;
+@@ -26,8 +27,9 @@ import org.springframework.transaction.annotation.Transactional;
+ @Service
+ public class TreeSearchService {
+ 
+-    /** A person found: their sheet, their name and their due-total (null: n/a). */
+-    public record Found(String sheetId, String name, BigDecimal dueTotal) {
++    /** A person found: their sheet, their name, their grade in force on their sheet's today (null:
++     *  none) and their due-total (null: n/a). */
++    public record Found(String sheetId, String name, String grade, BigDecimal dueTotal) {
+     }
+ 
+     private final RollupService rollup;
+@@ -51,10 +53,12 @@ public class TreeSearchService {
+         List<Found> found = new ArrayList<>();
+         for (String id : order) {
+             Map<Long, RollupService.Figures> figures = rollup.capture(id).people();
++            LocalDate today = sheets.findById(id).map(Sheet::getToday).orElse(null);
+             for (Person person : people.findBySheetIdOrderByListPositionAscIdAsc(id)) {
+                 if (matches(person, needle)) {
+                     RollupService.Figures f = figures.get(person.getId());
+-                    found.add(new Found(id, person.getName(), f == null ? null : f.dueTotal()));
++                    found.add(new Found(id, person.getName(),
++                            today == null ? null : person.gradeOn(today), f == null ? null : f.dueTotal()));
+                 }
+             }
+         }
