@@ -9,7 +9,8 @@ import { dueOf, flooredDueOf, fromHundredths, hundredths, NA, type Rate, rateOf 
  *  claim due above the clerk limit makes it PENDING; a steward approves it (SETTLED) or rejects it (OPEN). */
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
 /** A status change a claim's buttons ask for. */
-export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
+/** 'resettle' freezes a SETTLED claim's due again at today's figure (a steward only). */
+export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
 
 /** A claim: its amount with two decimals ("10.00"), its date (YYYY-MM-DD), its note and its status. */
 export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;

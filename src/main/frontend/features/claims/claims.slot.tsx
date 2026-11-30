@@ -143,6 +143,11 @@ function ClaimRow({
         <button type="button" data-testid="claim-void" disabled={action.isPending} onClick={() => act('void')}>
           Void
         </button>
+        {/* offered on every row: only a steward may re-settle a SETTLED claim */}
+        {' '}
+        <button type="button" data-testid="claim-resettle" disabled={action.isPending} onClick={() => act('resettle')}>
+          Re-settle
+        </button>
         {/* approve and reject are offered on every row too: only a PENDING claim takes them */}
         {' '}
         <button type="button" data-testid="claim-approve" disabled={action.isPending} onClick={() => act('approve')}>
@@ -193,11 +198,15 @@ function ClaimRow({
               : action.error instanceof HttpError && action.error.status === 423
               ? 'The claim is dated inside a closed period.'
               : action.error instanceof HttpError && action.error.status === 409
-              ? `A ${c.status} claim cannot be changed that way.`
+              ? action.variables?.action === 'resettle'
+                ? `A ${c.status} claim cannot be re-settled; only a SETTLED one can.`
+                : `A ${c.status} claim cannot be changed that way.`
               : action.error instanceof HttpError && action.error.status === 400
               ? 'A rejection needs a reason.'
               : action.error instanceof HttpError && action.error.status === 403
-              ? c.status === 'PENDING'
+              ? action.variables?.action === 'resettle'
+                ? 'Only a steward can re-settle a claim.'
+                : c.status === 'PENDING'
                 ? c.openedBy === user.trim()
                   ? 'Whoever opened a claim cannot approve it.'
                   : 'Only a steward can approve or reject a pending claim.'

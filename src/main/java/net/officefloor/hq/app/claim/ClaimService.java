@@ -188,6 +188,35 @@ public class ClaimService {
         return claim;
     }
 
+    /** A steward's re-settle of a SETTLED claim: its due is frozen again at the figure it would have
+     *  today as an OPEN claim bound by no statement (today's rates, grades, floor and late charge).
+     *  Refused for anyone but a steward, any other status, or a claim dated in a closed period. */
+    @Transactional
+    public Claim resettle(String sheetId, String user, Long id) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        String by = user.trim();
+        if (access.roleOf(sheetId, by) != Role.steward) {
+            throw new ResettleRefusedException("Only a steward re-settles a claim");
+        }
+        if (claim.getStatus() != ClaimStatus.SETTLED) {
+            throw new ClaimStatusConflictException(id, claim.getStatus(), ClaimStatus.SETTLED);
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        RollupService.Snapshot before = rollup.capture(sheetId);
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        BigDecimal old = claim.getSettledDue();
+        BigDecimal now = rollup.openDue(sheetId, person, claim);
+        claim.setSettledDue(now);
+        claims.flush();
+        logStatus(user, person, claim);
+        auditClaim("CLAIM_RESETTLED", user, person, claim, claim.getNumber(), "old=" + text(old),
+                "new=" + text(now));
+        rollup.record(sheetId, user, before);
+        return claim;
+    }
+
     /** A steward's rejection of a PENDING claim, with a reason: it is OPEN again, bound again by its
      *  person's last statement if that statement bound it. Refused for a clerk or a blank reason. */
     @Transactional

@@ -163,6 +163,13 @@ public class ClaimController {
         return view(service.changeStatus(sheetId.trim(), request.user(), id, ClaimStatus.SETTLED));
     }
 
+    /** Re-settle a SETTLED claim at the figure it would have today as an open claim; only a steward may. */
+    @PostMapping("/claims/{id}/resettle")
+    public ClaimView resettle(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody StatusRequest request) {
+        return view(service.resettle(sheetId.trim(), request.user(), id));
+    }
+
     /** A rejection of a PENDING claim, made by the signed-in user, with its reason. */
     public record RejectRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String reason) {
     }

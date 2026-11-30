@@ -211,15 +211,34 @@ public class RollupService {
     }
 
     /**
+     * The due the claim would have today as an OPEN claim bound by no statement: its live figure
+     * (today's rates, grades and floor) plus its late charge as of the sheet's today; null (n/a) when
+     * its live figure is.
+     */
+    public BigDecimal openDue(String sheetId, Person person, Claim claim) {
+        BigDecimal live = liveDue(sheetId, person, claim);
+        Sheet sheet = sheet(sheetId);
+        return live == null ? null
+                : live.add(lateChargeIfOutstanding(sheet, claim, live, rounding(sheet, claim))).setScale(2);
+    }
+
+    /**
      * The late charge on a claim's figure (bound or live): the sheet's late percent of it for every
      * full 30 days the claim is overdue on the sheet's today, rounded to two decimals by `mode`.
      * Never bound by a statement; 0.00 when the claim is not overdue (only an OPEN or PENDING claim past its
      * due-by is), is a correction, or its figure is n/a.
      */
     public static BigDecimal lateCharge(Sheet sheet, Claim claim, BigDecimal figure, RoundingMode mode) {
+        if (!claim.getStatus().isOutstanding()) {
+            return BigDecimal.ZERO.setScale(2);
+        }
+        return lateChargeIfOutstanding(sheet, claim, figure, mode);
+    }
+
+    /** The late charge {@link #lateCharge} would put on the claim's figure were it OPEN, whatever its status. */
+    private static BigDecimal lateChargeIfOutstanding(Sheet sheet, Claim claim, BigDecimal figure, RoundingMode mode) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
-        if (figure == null || !claim.getStatus().isOutstanding() || claim.isCorrection()
-                || sheet.getLatePct().signum() == 0) {
+        if (figure == null || claim.isCorrection() || sheet.getLatePct().signum() == 0) {
             return zero;
         }
         LocalDate dueBy = claim.getDueBy();
