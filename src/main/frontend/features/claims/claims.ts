@@ -131,6 +131,20 @@ export function counts(claim: Claim): boolean {
   return claim.status === 'OPEN' || claim.status === 'PENDING' || claim.status === 'SETTLED';
 }
 
+/** The status a claim had at the end of `day` (YYYY-MM-DD), as its status log records it: the status of
+ *  its last line made on or before that day; null when it was added after. A claim with no log at all
+ *  (made before the log was kept) has its status now. */
+export function statusAt(claim: Claim, day: string): ClaimStatus | null {
+  const log = claim.log ?? [];
+  if (log.length === 0) return claim.status;
+  let status: ClaimStatus | null = null;
+  for (const line of log) {
+    const m = /^(\w+) by .* on (\d{4}-\d{2}-\d{2}) due=\S*$/.exec(line);
+    if (m && m[2] <= day) status = m[1] as ClaimStatus;
+  }
+  return status;
+}
+
 /** Whether a claim is still to be paid (OPEN or PENDING): it goes overdue, bears the late charge and a hold
  *  takes it out of the totals. */
 export function outstanding(claim: Claim): boolean {

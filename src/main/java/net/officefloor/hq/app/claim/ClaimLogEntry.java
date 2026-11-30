@@ -55,6 +55,16 @@ public class ClaimLogEntry {
         return claimId;
     }
 
+    /** The status the claim took. */
+    public ClaimStatus getStatus() {
+        return status;
+    }
+
+    /** The sheet's today when the claim took the status. */
+    public LocalDate getOn() {
+        return on;
+    }
+
     /** The line as shown: {@code <STATUS> by <user> on <date> due=<due>}. */
     public String text() {
         return status.name() + " by " + by + " on " + on + " due=" + due;

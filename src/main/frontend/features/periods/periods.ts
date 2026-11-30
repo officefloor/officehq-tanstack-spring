@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, postJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
-import { type Claim, counts, figure, type Late, live } from '../claims/claims';
+import { type Claim, figure, type Late, live, statusAt } from '../claims/claims';
 import type { Person } from '../people/people';
 import { fromHundredths, hundredths, NA, type Rate } from '../rates/rates';
 
@@ -68,14 +68,17 @@ export function periodOf(periods: Period[] | undefined, date: string): Period | 
   return periods?.find((p) => p.from <= date && date <= p.to);
 }
 
-/** A period's due-total (or, given a person, that person's share of it): the dues (as their rows show them, late charges and all) of the counting claims whose date
- *  falls in it, added up; a claim whose figure is n/a adds nothing. */
+/** A period's due-total (or, given a person, that person's share of it): the dues (as their rows show them now, late charges and all)
+ *  of the claims whose date falls in it and that counted (OPEN, PENDING or SETTLED) at the end of its last day, by the status their
+ *  log records then, added up; a claim whose figure is n/a adds nothing. */
 export function periodDue(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
   late: Late, personId?: number): string {
   let sum = 0n;
   for (const c of live(claims, people)) {
     if (personId !== undefined && c.personId !== personId) continue;
-    if (!counts(c) || c.date < period.from || c.date > period.to) continue;
+    if (c.date < period.from || c.date > period.to) continue;
+    const then = statusAt(c, period.to);
+    if (then !== 'OPEN' && then !== 'PENDING' && then !== 'SETTLED') continue;
     const shown = figure(c, rates, people.find((p) => p.id === c.personId)?.grades, floor, late);
     if (shown !== NA) sum += hundredths(shown);
   }

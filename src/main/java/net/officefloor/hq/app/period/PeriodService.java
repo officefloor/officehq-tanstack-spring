@@ -3,15 +3,20 @@ package net.officefloor.hq.app.period;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.access.Role;
 import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimLogEntry;
+import net.officefloor.hq.app.claim.ClaimLogRepository;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rollup.RollupService;
@@ -29,9 +34,12 @@ public class PeriodService {
     private final RollupService rollup;
     private final Audit audit;
     private final AccessService access;
+    private final ClaimLogRepository log;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, ClaimRepository claims,
-            PersonRepository people, RollupService rollup, Audit audit, AccessService access) {
+            PersonRepository people, RollupService rollup, Audit audit, AccessService access,
+            ClaimLogRepository log) {
+        this.log = log;
         this.access = access;
         this.periods = periods;
         this.sheets = sheets;
@@ -81,7 +89,8 @@ public class PeriodService {
     }
 
     /** Each person's due-total for a period (by person id, every person on the sheet): the dues (each figure with its late
-     *  charge) of their counting claims dated in it, added up; a claim whose figure is n/a adds nothing. */
+     *  charge, as shown now) of their claims dated in it that counted at the end of the period's last day (by the
+     *  status their log records then), added up; a claim whose figure is n/a adds nothing. */
     private Map<Long, BigDecimal> personTotals(String sheetId, Period period) {
         Map<Long, Person> byId = people.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
@@ -90,8 +99,10 @@ public class PeriodService {
             sums.put(personId, BigDecimal.ZERO.setScale(2));
         }
         LocalDate today = sheets.today(sheetId);
+        Map<Long, ClaimStatus> asOfEnd = statusesAt(sheetId, period.getTo());
         for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
-            if (!claim.getStatus().counts() || !period.contains(claim.getDate())) {
+            ClaimStatus then = asOfEnd.get(claim.getId());
+            if (then == null || !then.counts() || !period.contains(claim.getDate())) {
                 continue;
             }
             Person person = byId.get(claim.getPersonId());
@@ -105,6 +116,28 @@ public class PeriodService {
             }
         }
         return sums;
+    }
+
+    /**
+     * Each claim's status at the end of `day` (by claim id), as its status log records it: the status of
+     * its last entry made on or before that day; a claim with log entries but none by then is absent
+     * (it was added after). A claim with no log at all (made before the log was kept) keeps its status now.
+     */
+    private Map<Long, ClaimStatus> statusesAt(String sheetId, LocalDate day) {
+        Map<Long, ClaimStatus> statuses = new HashMap<>();
+        Set<Long> logged = new HashSet<>();
+        for (ClaimLogEntry entry : log.findBySheetIdOrderByIdAsc(sheetId)) {
+            logged.add(entry.getClaimId());
+            if (!entry.getOn().isAfter(day)) {
+                statuses.put(entry.getClaimId(), entry.getStatus());
+            }
+        }
+        for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+            if (!logged.contains(claim.getId())) {
+                statuses.put(claim.getId(), claim.getStatus());
+            }
+        }
+        return statuses;
     }
 
     /** The sheet's periods, by from-date. */
