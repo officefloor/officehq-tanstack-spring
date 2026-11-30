@@ -38,6 +38,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   floor?: string | null;
   /** The late percent in force on the claim's date (two decimals); null when not given (the sheet's then). */
   latePct?: string | null;
+  /** The sheet's late percents (two decimals) by from-date (YYYY-MM-DD), earliest first; before the first, 0.00.
+   *  Null when not given (the claim's `latePct`, or the sheet's then, applies at every boundary). */
+  lateSteps?: { from: string; pct: string }[] | null;
   /** Whether the claim is deferred on the sheet's today: an OPEN claim whose deferred-until date is after
    *  today. It counts in no total, is not overdue and cannot be settled until today reaches that date. */
   deferred?: boolean;
@@ -200,15 +203,36 @@ export function roundsHalfUp(c: Claim, late: Late): boolean {
   return policy !== '' && (c.roundsBy ?? c.date) < policy;
 }
 
-/** The late charge (in hundredths) on a claim's figure (in hundredths): the late percent in force on
- *  its date of it for
- *  every full 30 days the claim is overdue on the sheet's today, rounded like its due. Never bound by a
+/** The late percent in force on a date from the claim's late steps; the claim's `latePct` (or the sheet's) when it has
+ *  no steps. */
+function latePctOn(c: Claim, date: string, late: Late): string | undefined {
+  if (!c.lateSteps) return c.latePct ?? late.pct;
+  let pct = '0.00';
+  for (const s of c.lateSteps) if (s.from <= date) pct = s.pct;
+  return pct;
+}
+
+/** The date `days` after a YYYY-MM-DD date, as YYYY-MM-DD. */
+function plusDays(date: string, days: number): string {
+  return new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** The late charge (in hundredths) on a claim's figure (in hundredths): for every full 30 days the claim is overdue
+ *  on the sheet's today, the late percent in force on that boundary date (its due-by plus 30, 60, 90 ... days) of
+ *  the figure, rounded like its due, added up (a boundary at 0.00 adds nothing). Never bound by a
  *  statement: it follows the sheet's today. 0 when the claim is not overdue or is a correction. */
 export function lateCharge(c: Claim, figure: bigint, late: Late): bigint {
   if (late.pct === undefined || isCorrection(c) || !overdue(c, late.terms, late.today)) return 0n;
-  const days = Math.round((Date.parse(late.today) - Date.parse(dueBy(c, late.terms))) / 86_400_000);
-  const periods = BigInt(Math.floor(days / 30));
-  return periods === 0n ? 0n : dueOf(figure * periods, c.latePct ?? late.pct, roundsHalfUp(c, late));
+  const due = dueBy(c, late.terms);
+  const days = Math.round((Date.parse(late.today) - Date.parse(due)) / 86_400_000);
+  const periods = Math.floor(days / 30);
+  let sum = 0n;
+  for (let i = 1; i <= periods; i++) {
+    const pct = latePctOn(c, plusDays(due, 30 * i), late);
+    if (pct === undefined || hundredths(pct) === 0n) continue;
+    sum += dueOf(figure, pct, roundsHalfUp(c, late));
+  }
+  return sum;
 }
 
 /** A claim's due in hundredths: fixed once settled (its late charge frozen in), else the figure

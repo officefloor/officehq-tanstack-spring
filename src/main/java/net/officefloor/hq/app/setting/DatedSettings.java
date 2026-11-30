@@ -61,6 +61,20 @@ public class DatedSettings {
         return decimal(sheetId, FLOOR, date).orElse(START_FLOOR);
     }
 
+    /** A setting's value from a date (text, null when blank). */
+    public record Step(LocalDate from, String value) {
+    }
+
+    /** The setting's recorded values on the sheet, earliest from-date first. */
+    @Transactional(readOnly = true)
+    public java.util.List<Step> history(String sheetId, String key) {
+        java.util.List<Step> steps = new java.util.ArrayList<>(repository
+                .findBySheetIdAndKeyOrderByFromDesc(sheetId, key).stream()
+                .map(s -> new Step(s.getFrom(), s.getValue())).toList());
+        java.util.Collections.reverse(steps);
+        return steps;
+    }
+
     public BigDecimal latePct(String sheetId, LocalDate date) {
         return decimal(sheetId, LATE_PCT, date).orElse(START_LATE_PCT);
     }

@@ -77,7 +77,12 @@ public class ClaimController {
     public record ClaimView(Long id, Long personId, String amount, String date, String note, String status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             String roundsBy, String dueBy, List<String> log, String floor, String latePct, boolean deferred,
-            String deferredUntil, int proofs) {
+            String deferredUntil, int proofs, List<LateStep> lateSteps) {
+
+        /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
+        public record LateStep(String from, String pct) {
+        }
+
         public static ClaimView of(Claim claim) {
             return of(claim, List.of(), List.of(), null, null);
         }
@@ -102,7 +107,13 @@ public class ClaimController {
                     dated == null ? null
                             : dated.latePct(claim.getSheetId(), claim.getDate()).setScale(2).toPlainString(),
                     deferred, claim.getDeferredUntil() == null ? null : claim.getDeferredUntil().toString(),
-                    claim.getProofs());
+                    claim.getProofs(),
+                    dated == null ? null
+                            : dated.history(claim.getSheetId(), DatedSettings.LATE_PCT).stream()
+                                    .map(st -> new LateStep(st.from().toString(),
+                                            st.value() == null ? "0.00"
+                                                    : new java.math.BigDecimal(st.value()).setScale(2).toPlainString()))
+                                    .toList());
         }
     }
 

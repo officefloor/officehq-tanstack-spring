@@ -233,8 +233,9 @@ public class RollupService {
     }
 
     /**
-     * The late charge on a claim's figure (bound or live): the late percent in force on the claim's date of it for every
-     * full 30 days the claim is overdue on the sheet's today, rounded to two decimals by `mode`.
+     * The late charge on a claim's figure (bound or live): for every full 30 days the claim is overdue on the sheet's
+     * today, the late percent in force on that boundary date (its due-by plus 30, 60, 90 ... days) of the figure,
+     * each rounded to two decimals by `mode`, added up (a boundary whose percent is 0.00 adds nothing).
      * Never bound by a statement; 0.00 when the claim is not overdue (only an OPEN or PENDING claim past its
      * due-by is), is a correction, or its figure is n/a.
      */
@@ -248,18 +249,19 @@ public class RollupService {
     /** The late charge {@link #lateCharge} would put on the claim's figure were it OPEN, whatever its status. */
     private BigDecimal lateChargeIfOutstanding(Sheet sheet, Claim claim, BigDecimal figure, RoundingMode mode) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
-        BigDecimal latePct = figure == null || claim.isCorrection() ? null
-                : dated.latePct(sheet.getId(), claim.getDate());
-        if (latePct == null || latePct.signum() == 0) {
+        if (figure == null || claim.isCorrection()) {
             return zero;
         }
         LocalDate dueBy = claim.getDueBy();
-        if (!dueBy.isBefore(sheet.getToday())) {
-            return zero;
+        LocalDate today = sheet.getToday();
+        BigDecimal sum = zero;
+        for (LocalDate boundary = dueBy.plusDays(30); !boundary.isAfter(today); boundary = boundary.plusDays(30)) {
+            BigDecimal latePct = dated.latePct(sheet.getId(), boundary);
+            if (latePct.signum() != 0) {
+                sum = sum.add(figure.multiply(latePct).movePointLeft(2).setScale(2, mode));
+            }
         }
-        long periods = ChronoUnit.DAYS.between(dueBy, sheet.getToday()) / 30;
-        return figure.multiply(latePct).multiply(BigDecimal.valueOf(periods)).movePointLeft(2)
-                .setScale(2, mode);
+        return sum;
     }
 
     /**
