@@ -1,0 +1,25 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 731bd7c6..e1ebfd2c 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -651,7 +651,8 @@ public class ClaimService {
+     }
+ 
+     /** A steward's move of a DRAFT, OPEN or PENDING claim to another person on the sheet: it keeps its
+-     *  number and date, loses any figure a statement bound it to, and lists as its new person's newest
++     *  date but takes the next number in the sequence it would be numbered in now (a DRAFT, having none,
++     *  gets none; the old number is never given again), loses any figure a statement bound it to, and lists as its new person's newest
+      *  claim. Refused for a clerk, a SETTLED or VOID claim, a claim dated after the new person's
+      *  retirement, or a move to the person it already has. */
+     @Transactional
+@@ -681,6 +682,10 @@ public class ClaimService {
+         to.requireClaimable(claim.getDate());
+         RollupService.Snapshot before = rollup.capture(sheetId);
+         claim.reassign(to.getId(), claims.nextListOrder());
++        if (claim.getNumber() != null && !to.getId().equals(from.getId())) {
++            // moved to another person: it takes the next number in its sequence; the old one is never reused
++            claim.setNumber(sheets.nextClaimNumber(sheetId, claim.getPeriodDate()));
++        }
+         claims.flush();
+         auditClaim("CLAIM_REASSIGNED", user, to, claim, claim.getNumber(),
+                 "from=" + from.getName(), "to=" + to.getName());
