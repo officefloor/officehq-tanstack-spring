@@ -26,7 +26,11 @@ export function useAddCrew(sheet: string) {
   const client = useQueryClient();
   return useSubmitMutation({
     mutationFn: (c: { name: string; leadId: number }) => postJson<{ name: string }>(crewsPath(sheet), { user, ...c }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['crews', sheet] }),
+    onSuccess: () => {
+      // a crew is also a pool
+      client.invalidateQueries({ queryKey: ['crews', sheet] });
+      client.invalidateQueries({ queryKey: ['pools', sheet] });
+    },
   });
 }
 
@@ -36,6 +40,10 @@ export function useAddCrewMember(sheet: string, crew: string) {
   const client = useQueryClient();
   return useSubmitMutation({
     mutationFn: (personId: number) => postJson<void>(`${crewsPath(sheet)}/members`, { user, crew, personId }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['crews', sheet] }),
+    onSuccess: () => {
+      // a crew is also a pool
+      client.invalidateQueries({ queryKey: ['crews', sheet] });
+      client.invalidateQueries({ queryKey: ['pools', sheet] });
+    },
   });
 }

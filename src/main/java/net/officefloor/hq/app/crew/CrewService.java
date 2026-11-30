@@ -12,6 +12,7 @@ import net.officefloor.hq.app.access.ViewerGuard;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.pool.PoolRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -33,16 +34,18 @@ public class CrewService {
 
     private final CrewRepository crews;
     private final CrewMemberRepository members;
+    private final PoolRepository pools;
     private final PersonRepository people;
     private final SheetService sheets;
     private final RollupService rollup;
     private final ViewerGuard viewers;
     private final Audit audit;
 
-    public CrewService(CrewRepository crews, CrewMemberRepository members, PersonRepository people,
+    public CrewService(CrewRepository crews, CrewMemberRepository members, PoolRepository pools, PersonRepository people,
             SheetService sheets, RollupService rollup, ViewerGuard viewers, Audit audit) {
         this.crews = crews;
         this.members = members;
+        this.pools = pools;
         this.people = people;
         this.sheets = sheets;
         this.rollup = rollup;
@@ -82,7 +85,7 @@ public class CrewService {
     }
 
     /** Add a crew (its name trimmed) led by one of the sheet's people; a blank name, one the sheet
-     *  already has, or no lead is refused. */
+     *  already has as a crew or a pool, or no lead is refused. A crew is also a pool (see PoolService). */
     @Transactional
     public Crew add(String sheetId, String user, String name, Long leadId) {
         viewers.requireEditor(sheetId, user);
@@ -98,6 +101,9 @@ public class CrewService {
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, leadId));
         if (crews.existsBySheetIdAndName(sheetId, n)) {
             throw new InvalidCrewException(n + " is already a crew");
+        }
+        if (pools.existsBySheetIdAndName(sheetId, n)) {
+            throw new InvalidCrewException(n + " is already a pool");
         }
         Crew crew;
         try {

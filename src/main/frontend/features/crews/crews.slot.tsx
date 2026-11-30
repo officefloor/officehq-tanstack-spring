@@ -131,7 +131,7 @@ function Crews({ sheet }: { sheet: string }) {
         </button>
         {(invalid || add.isError) && (
           <p data-testid="crew-form-error">
-            {invalid ? 'A crew needs a name and a lead.' : 'Could not add the crew: is there one by that name already?'}
+            {invalid ? 'A crew needs a name and a lead.' : 'Could not add the crew: is there a crew or pool by that name already?'}
           </p>
         )}
       </form>

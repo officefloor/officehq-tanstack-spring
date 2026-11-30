@@ -15,6 +15,10 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.ViewerGuard;
+import net.officefloor.hq.app.crew.Crew;
+import net.officefloor.hq.app.crew.CrewMember;
+import net.officefloor.hq.app.crew.CrewMemberRepository;
+import net.officefloor.hq.app.crew.CrewRepository;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
@@ -55,21 +59,31 @@ public class PoolService {
     }
 
     /** A pool as listed: its members in the order they joined, the total of their counted shares,
-     *  and whether that total is exactly 100.00. */
-    public record Listed(String name, List<Member> members, BigDecimal totalShare, boolean balanced) {
+     *  whether that total is exactly 100.00, and whether it is a crew (its lead and members at equal
+     *  shares, kept from the crew rather than added as members). */
+    public record Listed(String name, List<Member> members, BigDecimal totalShare, boolean balanced, boolean crew) {
+
+        public Listed(String name, List<Member> members, BigDecimal totalShare, boolean balanced) {
+            this(name, members, totalShare, balanced, false);
+        }
     }
 
     private final PoolRepository pools;
     private final PoolMemberRepository members;
+    private final CrewRepository crews;
+    private final CrewMemberRepository crewMembers;
     private final PersonRepository people;
     private final SheetService sheets;
     private final ViewerGuard viewers;
     private final Audit audit;
 
-    public PoolService(PoolRepository pools, PoolMemberRepository members, PersonRepository people,
-            SheetService sheets, ViewerGuard viewers, Audit audit) {
+    public PoolService(PoolRepository pools, PoolMemberRepository members, CrewRepository crews,
+            CrewMemberRepository crewMembers, PersonRepository people, SheetService sheets, ViewerGuard viewers,
+            Audit audit) {
         this.pools = pools;
         this.members = members;
+        this.crews = crews;
+        this.crewMembers = crewMembers;
         this.people = people;
         this.sheets = sheets;
         this.viewers = viewers;
@@ -132,6 +146,46 @@ public class PoolService {
             BigDecimal total = totals.get(pool.getId());
             out.add(new Listed(pool.getName(), cutsOf(pool.getId(), pot, parentOf, poolById, listedBy, totals,
                     withCuts, new HashSet<>()), total, total.compareTo(HUNDRED) == 0));
+        }
+        out.addAll(crewPools(sheetId, today, pot, byId));
+        return out;
+    }
+
+    /** Each crew as a pool, after the sheet's own pools, in the order the crews were added: its lead
+     *  then its members in the order they joined, at equal shares of 100.00 (each rounded half to even,
+     *  the remainder on the lead), sharing out the sheet's pot as any pool that is a member of none. */
+    private List<Listed> crewPools(String sheetId, LocalDate today, BigDecimal pot, Map<Long, Person> byId) {
+        Map<Long, List<CrewMember>> byCrew = crewMembers.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .collect(Collectors.groupingBy(CrewMember::getCrewId));
+        List<Listed> out = new ArrayList<>();
+        for (Crew crew : crews.findBySheetIdOrderByIdAsc(sheetId)) {
+            List<Person> in = new ArrayList<>();
+            Person lead = byId.get(crew.getLeadId());
+            if (lead != null) {
+                in.add(lead);
+            }
+            for (CrewMember m : byCrew.getOrDefault(crew.getId(), List.of())) {
+                Person p = byId.get(m.getPersonId());
+                if (p != null && !in.contains(p)) {
+                    in.add(p);
+                }
+            }
+            List<Member> listed = new ArrayList<>();
+            BigDecimal total = BigDecimal.ZERO.setScale(2);
+            if (!in.isEmpty()) {
+                BigDecimal each = HUNDRED.divide(BigDecimal.valueOf(in.size()), 2, RoundingMode.HALF_EVEN);
+                BigDecimal remainder = HUNDRED.subtract(each.multiply(BigDecimal.valueOf(in.size())));
+                for (int i = 0; i < in.size(); i++) {
+                    Person p = in.get(i);
+                    BigDecimal share = i == 0 ? each.add(remainder) : each;
+                    listed.add(new Member(p.getId(), null, p.getName(), share, p.isRetired(), null,
+                            p.isHeldOn(today), true, null, null));
+                    total = total.add(share);
+                }
+            }
+            boolean balanced = total.compareTo(HUNDRED) == 0;
+            out.add(new Listed(crew.getName(), balanced && pot != null ? withCuts(listed, pot) : listed, total,
+                    balanced, true));
         }
         return out;
     }
@@ -213,7 +267,7 @@ public class PoolService {
         return out;
     }
 
-    /** Add a pool (its name trimmed); a blank name or one the sheet already has is refused. */
+    /** Add a pool (its name trimmed); a blank name, one the sheet already has, or a crew's name is refused. */
     @Transactional
     public Pool add(String sheetId, String user, String name) {
         viewers.requireEditor(sheetId, user);
@@ -224,6 +278,9 @@ public class PoolService {
         }
         if (pools.existsBySheetIdAndName(sheetId, n)) {
             throw new InvalidPoolException(n + " is already a pool");
+        }
+        if (crews.existsBySheetIdAndName(sheetId, n)) {
+            throw new InvalidPoolException(n + " is a crew, so already a pool");
         }
         Pool pool;
         try {

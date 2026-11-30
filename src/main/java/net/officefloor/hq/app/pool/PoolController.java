@@ -39,11 +39,12 @@ public class PoolController {
         }
     }
 
-    /** A pool: its name, members, the total of its counted shares and whether that is exactly 100.00. */
-    public record PoolView(String name, List<MemberView> members, String totalShare, boolean balanced) {
+    /** A pool: its name, members, the total of its counted shares, whether that is exactly 100.00,
+     *  and whether it is a crew (its members kept from the crew). */
+    public record PoolView(String name, List<MemberView> members, String totalShare, boolean balanced, boolean crew) {
         static PoolView of(PoolService.Listed p) {
             return new PoolView(p.name(), p.members().stream().map(MemberView::of).toList(),
-                    p.totalShare().setScale(2).toPlainString(), p.balanced());
+                    p.totalShare().setScale(2).toPlainString(), p.balanced(), p.crew());
         }
     }
 

@@ -37,6 +37,9 @@ function PoolRow({ sheet, pool, pools }: { sheet: string; pool: Pool; pools: Poo
           </li>
         ))}
       </ul>
+      {pool.crew ? (
+        <p>A crew: its lead and members share equally.</p>
+      ) : (
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -78,7 +81,7 @@ function PoolRow({ sheet, pool, pools }: { sheet: string; pool: Pool; pools: Poo
               {p.name}
             </option>
           ))}
-          {pools.map((p) => (
+          {pools.filter((p) => !p.crew).map((p) => (
             <option key={`pool:${p.name}`} value={`pool:${p.name}`}>
               {`pool:${p.name}`}
             </option>
@@ -125,6 +128,7 @@ function PoolRow({ sheet, pool, pools }: { sheet: string; pool: Pool; pools: Poo
           </p>
         )}
       </form>
+      )}
     </li>
   );
 }
@@ -171,7 +175,7 @@ function Pools({ sheet }: { sheet: string }) {
         </button>
         {(blank || add.isError) && (
           <p data-testid="pool-form-error">
-            {blank ? 'A pool needs a name.' : 'Could not add the pool: is there one by that name already?'}
+            {blank ? 'A pool needs a name.' : 'Could not add the pool: is there a pool or crew by that name already?'}
           </p>
         )}
       </form>

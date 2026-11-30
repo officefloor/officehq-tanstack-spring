@@ -14,8 +14,10 @@ export type PoolMember = { personId: number | null; memberPool: string | null; n
   from: string | null; to: string | null };
 
 /** A pool: its name, its members in the order they joined, the total of its counted shares (two
- *  decimals) and whether that total is exactly 100.00. */
-export type Pool = { name: string; members: PoolMember[]; totalShare: string; balanced: boolean };
+ *  decimals), whether that total is exactly 100.00, and whether it is a crew (listed after the
+ *  sheet's own pools: its lead and members at equal shares, kept from the crew, so no member is added
+ *  to it here and it is not a member of another pool). */
+export type Pool = { name: string; members: PoolMember[]; totalShare: string; balanced: boolean; crew: boolean };
 
 /** A share percent as the member form takes it: more than 0.00, at most 100.00, up to two decimals. */
 export const SHARE = /^\d{1,3}(\.\d{1,2})?$/;
@@ -36,7 +38,7 @@ export function usePools(sheet: string) {
   });
 }
 
-/** Add a pool (its name trimmed); a blank name or one the sheet already has is refused. */
+/** Add a pool (its name trimmed); a blank name, one the sheet already has, or a crew's name is refused. */
 export function useAddPool(sheet: string) {
   const [user] = useCurrentUser();
   const client = useQueryClient();
