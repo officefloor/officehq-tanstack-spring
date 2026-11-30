@@ -192,6 +192,16 @@ export function live(claims: Claim[], people: { id: number; holds: HoldSpan[] }[
   return claims.filter((c) => !c.deferred && !(outstanding(c) && !bound(c) && heldOn(holds.get(c.personId), c.date)));
 }
 
+/** Whether a person is active on the sheet's `today` (YYYY-MM-DD): they have an OPEN or PENDING claim that
+ *  counts in a live total (see `live`) dated within the 30 days up to and including today. */
+export function isActive(personId: number, claims: Claim[], people: { id: number; holds: HoldSpan[] }[] | undefined,
+    today: string): boolean {
+  if (!today) return false;
+  const from = plusDays(today, -29);
+  return live(claims.filter((c) => c.personId === personId), people)
+    .some((c) => outstanding(c) && c.date >= from && c.date <= today);
+}
+
 /** The sum of the counting (OPEN, PENDING and SETTLED) claims' amounts (a correction's is negative), with two decimals. */
 export function claimed(claims: Claim[]): string {
   return fromHundredths(claims.filter(counts).reduce((sum, c) => sum + hundredths(c.amount), 0n));

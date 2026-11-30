@@ -1,5 +1,5 @@
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { type ClaimStatus, personDueOf, useClaims } from '../claims/claims';
+import { type ClaimStatus, isActive, personDueOf, useClaims } from '../claims/claims';
 import { GRADES, usePeople } from '../people/people';
 import { useSettings } from '../access/access';
 import { useSheetToday } from '../session/session';
@@ -10,7 +10,7 @@ import { periodDue, usePeriods } from '../periods/periods';
 const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
 
 /** The sheet's summary, worked out from the same figures the lists show: per grade, the people on it
- *  today (retired people excluded) and their due-totals added up (an n/a due-total adds nothing); per
+ *  today (retired people excluded), their due-totals added up (an n/a due-total adds nothing) and how many of them are active; per
  *  period, its due-total; per status, how many claims are in it. */
 function Summary({ sheet }: { sheet: string }) {
   const claims = useClaims(sheet);
@@ -37,6 +37,12 @@ function Summary({ sheet }: { sheet: string }) {
                 <td>Grade {g}</td>
                 <td>People <span data-testid={`summary-grade-${g}-count`}>{people.data ? on.length : ''}</span></td>
                 <td>Due <span data-testid={`summary-grade-${g}-due-total`}>{due}</span></td>
+                <td>
+                  Active{' '}
+                  <span data-testid={`summary-grade-${g}-active`}>
+                    {loaded ? on.filter((p) => isActive(p.id, claims.data!, people.data, today)).length : ''}
+                  </span>
+                </td>
               </tr>
             );
           })}
