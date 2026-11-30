@@ -203,3 +203,24 @@ export function useBulkGrade(sheet: string) {
       ]),
   });
 }
+
+/** How many of the selected people a bulk retire retired and how many it refused. */
+export type BulkRetireResult = { retired: number; refused: number };
+
+/** Retire the selected people from a date ('' takes the sheet's today): the server retires each that
+ *  can be, in list order, as the row's retire would. */
+export function useBulkRetire(sheet: string) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (f: { ids: number[]; date: string }) =>
+      postJson<BulkRetireResult>(`${peoplePath(sheet)}/bulk-retire`, { user, ...f }),
+    // a retired member's share no longer counts toward a pool's total, nor their claims in live totals
+    onSettled: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ['people', sheet] }),
+        client.invalidateQueries({ queryKey: ['pools', sheet] }),
+        client.invalidateQueries({ queryKey: ['claims', sheet] }),
+      ]),
+  });
+}
