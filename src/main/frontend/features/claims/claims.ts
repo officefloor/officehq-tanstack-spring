@@ -501,3 +501,29 @@ export function agedFigures(mine: Claim[], lateOn: Late, pct: string | undefined
     personDue(open.filter((c) => inBucket(age(c))), pct, rates, grades, floor, lateOn) ?? 0n;
   return { upTo30: sum((d) => d <= 30), upTo60: sum((d) => d >= 31 && d <= 60), over60: sum((d) => d >= 61) };
 }
+
+/** A person's settled-total and open-total (in hundredths): the due of their counting SETTLED claims (at their frozen
+ *  figures, corrections included) and of their counting OPEN and PENDING claims, each added up as their due-total adds
+ *  it (not held to the cap; 0 when none). `mine` are the claims that may count live, so held, deferred and
+ *  retired-and-excluded claims are left out as they are from the due-total; the two add up to the uncapped due-total. */
+export function settledOpenFigures(mine: Claim[], lateOn: Late, pct: string | undefined, rates: Rate[] | undefined,
+  grades: GradeSpan[] | undefined, floor: string | undefined): { settled: bigint; open: bigint } {
+  const counting = mine.filter(counts);
+  const sum = (part: Claim[]) => personDue(part, pct, rates, grades, floor, lateOn) ?? 0n;
+  return { settled: sum(counting.filter((c) => c.status === 'SETTLED')), open: sum(counting.filter(outstanding)) };
+}
+
+/** The sheet's settled-total and open-total (in hundredths): everyone's figures simply added up (not trimmed). */
+export function settledOpenTotals(claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
+  lateOn: Late): { settled: bigint; open: bigint } {
+  const counted = live(claims, people, lateOn.today);
+  let settled = 0n;
+  let open = 0n;
+  for (const p of people) {
+    const f = settledOpenFigures(counted.filter((c) => c.personId === p.id), lateOn, rateOf(rates, p.grade, lateOn.today),
+      rates, p.grades, floor);
+    settled += f.settled;
+    open += f.open;
+  }
+  return { settled, open };
+}

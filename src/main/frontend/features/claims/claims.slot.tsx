@@ -6,7 +6,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useClaimEditor, AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -457,6 +457,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const due = personDue(counted, pct, rates.data, grades, floor, lateOn);
   const late = overdueFigures(counted, lateOn, pct, rates.data, grades, floor);
   const aged = agedFigures(counted, lateOn, pct, rates.data, grades, floor);
+  const split = settledOpenFigures(counted, lateOn, pct, rates.data, grades, floor);
   return (
     <>
       <td>
@@ -465,6 +466,10 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
       <td>
         Due <span data-testid="person-due-total">{dueText(capped(due, lateOn.cap))}</span>{' '}
         Excess <span data-testid="person-excess">{fromHundredths(excess(due, lateOn.cap))}</span>
+      </td>
+      <td>
+        Settled <span data-testid="person-settled-total">{fromHundredths(split.settled)}</span>{' '}
+        Open <span data-testid="person-open-total">{fromHundredths(split.open)}</span>
       </td>
       <td>
         Overdue <span data-testid="person-overdue-count">{late.count}</span>{' '}
@@ -523,6 +528,7 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
   const lateOn: Late | undefined = settings.data
     ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap } : undefined;
   const late = loaded ? overdueTotals(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : undefined;
+  const split = loaded ? settledOpenTotals(claims.data!, people.data!, rates.data, settings.data!.floor, { ...lateOn!, today }) : undefined;
   return (
     <section data-testid="rollup">
       Claimed total <strong data-testid="rollup-claimed-total">{claimed(live(claims.data ?? [], people.data, today))}</strong>{' '}
@@ -531,7 +537,9 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
         {loaded ? dueTotal(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : ''}
       </strong>{' '}
       Overdue <strong data-testid="rollup-overdue-count">{late ? late.count : ''}</strong>{' '}
-      Overdue total <strong data-testid="rollup-overdue-total">{late ? fromHundredths(late.total) : ''}</strong>
+      Overdue total <strong data-testid="rollup-overdue-total">{late ? fromHundredths(late.total) : ''}</strong>{' '}
+      Settled total <strong data-testid="rollup-settled-total">{split ? fromHundredths(split.settled) : ''}</strong>{' '}
+      Open total <strong data-testid="rollup-open-total">{split ? fromHundredths(split.open) : ''}</strong>
       {claims.isError && <p data-testid="claims-error">Could not load the claims.</p>}
     </section>
   );
