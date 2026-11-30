@@ -118,6 +118,14 @@ public class Claim {
     @Column(nullable = false)
     private int proofs;
 
+    /** How many of the proofs are receipts. */
+    @Column(name = "proofs_receipt", nullable = false)
+    private int proofsReceipt;
+
+    /** How many of the proofs are photos. */
+    @Column(name = "proofs_photo", nullable = false)
+    private int proofsPhoto;
+
     /** The number of the claim this one was split off; null when it was not split off another. */
     @Column(name = "split_from", length = 220)
     private String splitFrom;
@@ -408,9 +416,19 @@ public class Claim {
         return proofs;
     }
 
-    /** Raise the proofs count by one. */
-    public void addProof() {
+    /** How many proofs of the kind (receipt or photo) the claim has. */
+    public int getProofs(ProofKind kind) {
+        return kind == ProofKind.PHOTO ? proofsPhoto : proofsReceipt;
+    }
+
+    /** Raise the proofs count by one, a proof of the kind given. */
+    public void addProof(ProofKind kind) {
         this.proofs++;
+        if (kind == ProofKind.PHOTO) {
+            this.proofsPhoto++;
+        } else {
+            this.proofsReceipt++;
+        }
     }
 
     public String getSplitFrom() {
@@ -523,6 +541,8 @@ public class Claim {
         c.escalated = escalated;
         c.waived = waived;
         c.proofs = proofs;
+        c.proofsReceipt = proofsReceipt;
+        c.proofsPhoto = proofsPhoto;
         c.splitFrom = renumber.apply(splitFrom);
         c.lateEntry = lateEntry;
         c.tags = tags;

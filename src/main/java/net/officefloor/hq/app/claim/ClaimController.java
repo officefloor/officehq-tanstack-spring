@@ -84,7 +84,8 @@ public class ClaimController {
             String deferredUntil, int proofs, List<LateStep> lateSteps, String splitFrom, String lockedBy,
             boolean lateEntry, String reminded, Integer grace, String ref,
             List<String> tags, String voidReason, List<String> comments, String editedBy, Integer batch,
-            List<String> lines, String rounding, Long addedMark, String reviewDay, boolean waived) {
+            List<String> lines, String rounding, Long addedMark, String reviewDay, boolean waived,
+            int proofsReceipt, int proofsPhoto) {
 
         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
         public record LateStep(String from, String pct) {
@@ -140,7 +141,8 @@ public class ClaimController {
                     dated == null ? null
                             : dated.rounding(claim.getSheetId(), RollupService.roundingDate(claim, others)),
                     claim.getAddedMark(),
-                    claim.getReviewDay() == null ? null : claim.getReviewDay().toString(), claim.isWaived());
+                    claim.getReviewDay() == null ? null : claim.getReviewDay().toString(), claim.isWaived(),
+                    claim.getProofs(ProofKind.RECEIPT), claim.getProofs(ProofKind.PHOTO));
         }
     }
 
@@ -389,8 +391,13 @@ public class ClaimController {
     /** Raise a claim's proofs count by one; refused for a SETTLED or VOID claim or one in a closed period. */
     @PostMapping("/claims/{id}/proof")
     public ClaimView addProof(@PathVariable String sheetId, @PathVariable Long id,
-            @Valid @RequestBody StatusRequest request) {
-        return view(service.addProof(sheetId.trim(), request.user(), id));
+            @Valid @RequestBody ProofRequest request) {
+        return view(service.addProof(sheetId.trim(), request.user(), id, ProofKind.of(request.kind())));
+    }
+
+    /** A proof to add: its kind, receipt or photo (left out: none chosen, a receipt). */
+    public record ProofRequest(@NotBlank @Size(max = 200) String user,
+            @jakarta.validation.constraints.Pattern(regexp = "receipt|photo") String kind) {
     }
 
     /** A comment on a claim, written by the signed-in user. */

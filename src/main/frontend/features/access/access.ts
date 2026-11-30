@@ -48,6 +48,9 @@ export type Settings = { clerkLimit: string | null; floor: string;
   /** The review SLA in days ('' when blank: none): a REVIEW claim whose review day plus these days
    *  is before the sheet's today is review-late. Not dated. */
   reviewSla?: string;
+  /** The proof kinds, comma separated ('' when blank: none): a claim above the proof threshold needs
+   *  at least one proof of each before it is settled or approved. Not dated. */
+  proofKinds?: string;
   /** The pot with two decimals ('' when blank: none): shared out among each balanced pool's members
    *  by their shares. Not dated. */
   pot: string;
@@ -72,7 +75,7 @@ export type Settings = { clerkLimit: string | null; floor: string;
   permissions: Record<string, string> };
 /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
  *  cleared (the grade then uses the sheet's terms). */
-export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string; rounding?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; escalateAfter?: string; reviewSla?: string; pot?: string; alertThreshold?: string; parent?: string; fiscalStartMonth?: string;
+export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string; rounding?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; escalateAfter?: string; reviewSla?: string; proofKinds?: string; pot?: string; alertThreshold?: string; parent?: string; fiscalStartMonth?: string;
   gradeTerms?: Record<string, string>;
   /** Grace days to save, by grade (blank: none). */
   gradeGrace?: Record<string, string>;
@@ -126,6 +129,9 @@ export const FLOOR = /^\d{1,15}(\.\d{1,2})?$/;
 
 /** A cap as entered: a number 0.00 or more with up to two decimals, or blank for none. */
 export const CAP = /^(\d{1,15}(\.\d{1,2})?)?$/;
+
+/** Proof kinds as entered: a comma separated list of receipt and photo, or blank for none. */
+export const PROOF_KINDS_LIST = /^(\s*(receipt|photo)\s*(,\s*(receipt|photo)\s*)*)?$/;
 
 /** A proof threshold as entered: a number 0.00 or more with up to two decimals, or blank for none. */
 export const PROOF_THRESHOLD = /^(\d{1,15}(\.\d{1,2})?)?$/;

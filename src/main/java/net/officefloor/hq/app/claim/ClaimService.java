@@ -521,15 +521,24 @@ public class ClaimService {
     /** Refused when the claim's due is above the proof threshold in force on its date (its person's grade's
      *  then when set, else the sheet's) and it has no proof. */
     private void requireProof(String sheetId, Person person, Claim claim, BigDecimal due) {
-        if (claim.getProofs() == 0 && access.needsProof(sheetId, person.gradeOn(claim.getDate()), claim.getDate(), due)) {
+        if (!access.needsProof(sheetId, person.gradeOn(claim.getDate()), claim.getDate(), due)) {
+            return;
+        }
+        if (claim.getProofs() == 0) {
             throw new ProofRequiredException(claim.getId());
+        }
+        // while the sheet lists proof kinds, at least one proof of each listed kind
+        for (ProofKind kind : access.proofKindList(sheetId)) {
+            if (claim.getProofs(kind) == 0) {
+                throw new ProofRequiredException(claim.getId(), kind);
+            }
         }
     }
 
-    /** Raise a claim's proofs count by one. Refused (writing nothing) for a SETTLED or VOID claim, or a
+    /** Raise a claim's proofs count by one, a proof of the kind given (null: none chosen, a receipt). Refused (writing nothing) for a SETTLED or VOID claim, or a
      *  claim dated in a closed period. */
     @Transactional
-    public Claim addProof(String sheetId, String user, Long id) {
+    public Claim addProof(String sheetId, String user, Long id, ProofKind kind) {
         viewers.requireEditor(sheetId, user);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
@@ -540,9 +549,14 @@ public class ClaimService {
         periods.requireOpen(sheetId, claim.getPeriodDate());
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
-        claim.addProof();
+        claim.addProof(kind == null ? ProofKind.RECEIPT : kind);
         claims.flush();
-        auditClaim("CLAIM_PROOF_ADDED", user, person, claim, claim.getNumber(), "proofs=" + claim.getProofs());
+        if (kind == null) {
+            auditClaim("CLAIM_PROOF_ADDED", user, person, claim, claim.getNumber(), "proofs=" + claim.getProofs());
+        } else {
+            auditClaim("CLAIM_PROOF_ADDED", user, person, claim, claim.getNumber(), "proofs=" + claim.getProofs(),
+                    "kind=" + kind.key());
+        }
         return claim;
     }
 

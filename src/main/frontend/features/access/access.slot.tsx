@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { GRADES } from '../people/people';
-import { ALERT_THRESHOLD, CAP, FISCAL_START_MONTH, FROM_DATE, FLOOR, GRACE_DAYS, GRADE_TERMS, LATE_PCT, NOTE_THRESHOLD, POT, ROUNDING, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, DELEGATE_DATE, useDelegate, useDelegations, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+import { ALERT_THRESHOLD, CAP, FISCAL_START_MONTH, FROM_DATE, FLOOR, GRACE_DAYS, GRADE_TERMS, LATE_PCT, NOTE_THRESHOLD, POT, ROUNDING, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, PROOF_KINDS_LIST, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, DELEGATE_DATE, useDelegate, useDelegations, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
 import { Fig } from '../locale/Fig';
 
 /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
@@ -170,6 +170,7 @@ function Settings({ sheet }: { sheet: string }) {
   const [graceDays, setGraceDays] = useState<string | null>(null);
   const [escalateAfter, setEscalateAfter] = useState<string | null>(null);
   const [reviewSla, setReviewSla] = useState<string | null>(null);
+  const [proofKinds, setProofKinds] = useState<string | null>(null);
   const [pot, setPot] = useState<string | null>(null);
   const [alertThreshold, setAlertThreshold] = useState<string | null>(null);
   const [parent, setParent] = useState<string | null>(null);
@@ -374,6 +375,14 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.reviewSla = value;
           }
+          if (proofKinds !== null) {
+            const value = proofKinds.trim();
+            if (!PROOF_KINDS_LIST.test(value)) {
+              setInvalid('Proof kinds are a comma separated list of receipt and photo, or blank for none.');
+              return;
+            }
+            fields.proofKinds = value;
+          }
           if (pot !== null) {
             const value = pot.trim();
             if (!POT.test(value)) {
@@ -473,6 +482,7 @@ function Settings({ sheet }: { sheet: string }) {
               setGraceDays(saved(fields.graceDays));
               setEscalateAfter(saved(fields.escalateAfter));
               setReviewSla(saved(fields.reviewSla));
+              setProofKinds(saved(fields.proofKinds));
               setPot(saved(fields.pot));
               setAlertThreshold(saved(fields.alertThreshold));
               setParent(saved(fields.parent));
@@ -777,6 +787,20 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         In force <span data-testid="setting-review-sla-current"><Fig>{settings.data?.reviewSla ?? ''}</Fig></span>{' '}
+        <label>
+          Proof kinds{' '}
+          <input
+            data-testid="setting-proof-kinds"
+            placeholder="receipt,photo (blank: none)"
+            size={14}
+            value={proofKinds ?? settings.data?.proofKinds ?? ''}
+            onInput={typed(setProofKinds)}
+            onChange={typed(setProofKinds)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setProofKinds)}
+          />
+        </label>{' '}
+        In force <span data-testid="setting-proof-kinds-current">{settings.data?.proofKinds ?? ''}</span>{' '}
         <label>
           Pot{' '}
           <input

@@ -7,7 +7,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, useReassignClaim, useSplitClaim, useRedateClaim, useWaiveClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useSplitClaim, useRedateClaim, useWaiveClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -75,6 +75,8 @@ function ClaimRow({
   // a deferral with no date (or not a date) is refused on the row
   const [badDeferDate, setBadDeferDate] = useState(false);
   const proof = useAddProof(sheet, c.id);
+  // the kind of the next proof added ('' when none is chosen: a receipt)
+  const [proofKind, setProofKind] = useState<ProofKind | ''>('');
   const remind = useRemindClaim(sheet, c.id);
   const timeline = useClaimTimeline(sheet, c.id);
   const comment = useCommentClaim(sheet, c.id);
@@ -254,6 +256,8 @@ function ClaimRow({
       </td>
       <td>
         Proofs <span data-testid="claim-proofs"><Fig>{c.proofs ?? 0}</Fig></span>
+        {' '}(receipts <span data-testid="claim-proofs-receipt"><Fig>{c.proofsReceipt ?? 0}</Fig></span>,
+        {' '}photos <span data-testid="claim-proofs-photo"><Fig>{c.proofsPhoto ?? 0}</Fig></span>)
       </td>
       <td data-testid="claim-number">{c.number ?? ''}</td>
       <td>
@@ -452,8 +456,17 @@ function ClaimRow({
         </button>
         {' '}
         {/* offered on every row: a SETTLED or VOID claim, or one in a closed period, takes no proof */}
+        <select
+          data-testid="claim-proof-kind"
+          aria-label="Proof kind"
+          value={proofKind}
+          onChange={(e) => { setProofKind(e.target.value as ProofKind | ''); clearErrors(); }}
+        >
+          <option value="">Kind (receipt)</option>
+          {PROOF_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
+        </select>{' '}
         <button type="button" data-testid="claim-proof" disabled={proof.isPending}
-          onClick={() => { clearErrors(); proof.mutate(); }}>
+          onClick={() => { clearErrors(); proof.mutate(proofKind, { onSuccess: () => setProofKind('') }); }}>
           Add proof
         </button>
         {' '}
@@ -658,7 +671,7 @@ function ClaimRow({
               : action.error instanceof HttpError && action.error.status === 422
               ? action.variables?.action === 'open'
                 ? 'The claim is due above the note threshold and needs a note before it can be opened.'
-                : 'The claim is due above the proof threshold and needs a proof first.'
+                : 'The claim is due above the proof threshold and needs a proof (one of each of the sheet\'s proof kinds) first.'
               : action.error instanceof HttpError && action.error.status === 400
               ? action.variables?.action === 'void'
                 ? 'Voiding needs a reason chosen from the list of void reasons.'

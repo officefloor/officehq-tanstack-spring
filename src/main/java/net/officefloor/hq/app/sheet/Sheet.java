@@ -66,6 +66,11 @@ public class Sheet {
     @Column(name = "review_sla")
     private Integer reviewSla;
 
+    /** The proof kinds, comma separated: while set, a claim above the proof threshold needs at least
+     *  one proof of each before it is settled or approved; null when none. Not dated. */
+    @Column(name = "proof_kinds", length = 100)
+    private String proofKinds;
+
     /** The fiscal year start month (1 to 12): a fiscal year runs twelve months from the first day of
      *  this month; 1 unless set. Not dated. */
     @Column(name = "fiscal_start_month", nullable = false)
@@ -154,6 +159,14 @@ public class Sheet {
 
     public void setReviewSla(Integer reviewSla) {
         this.reviewSla = reviewSla;
+    }
+
+    public String getProofKinds() {
+        return proofKinds;
+    }
+
+    public void setProofKinds(String proofKinds) {
+        this.proofKinds = proofKinds;
     }
 
     public int getFiscalStartMonth() {
@@ -260,6 +273,7 @@ public class Sheet {
         s.graceDays = graceDays;
         s.escalateAfter = escalateAfter;
         s.reviewSla = reviewSla;
+        s.proofKinds = proofKinds;
         s.fiscalStartMonth = fiscalStartMonth;
         s.pot = pot;
         s.alertThreshold = alertThreshold;

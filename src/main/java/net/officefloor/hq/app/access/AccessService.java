@@ -2,6 +2,7 @@ package net.officefloor.hq.app.access;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import net.officefloor.hq.app.claim.ProofKind;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -164,11 +165,14 @@ public class AccessService {
             boolean setParent, String parent, Integer fiscalStartMonth, boolean setAlertThreshold,
             BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
             BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter,
-            boolean setReviewSla, Integer reviewSla) {
+            boolean setReviewSla, Integer reviewSla, boolean setProofKinds, String proofKinds) {
         viewers.requireEditor(sheetId, by);
         sheet(sheetId);
         if (setParent) {
             checkedParent(sheetId, parent); // refused before any other setting is saved
+        }
+        if (setProofKinds) {
+            checkedProofKinds(proofKinds); // refused before any other setting is saved
         }
         Map<Action, String> matrix = new java.util.EnumMap<>(Action.class);
         perms.forEach((action, roles) -> matrix.put(action, normalRoles(roles)));
@@ -222,6 +226,9 @@ public class AccessService {
         }
         if (setReviewSla) {
             setReviewSla(sheetId, by, reviewSla);
+        }
+        if (setProofKinds) {
+            setProofKinds(sheetId, by, proofKinds);
         }
         if (setAlertThreshold) {
             setAlertThreshold(sheetId, by, alertThreshold);
@@ -612,6 +619,42 @@ public class AccessService {
         sheets.flush();
         audit.change("SETTING_CHANGED", sheetId, by, "key=review-sla", "value=" + (days == null ? "" : days));
         return days;
+    }
+
+    /** The sheet's proof kinds, comma separated; null when blank (none). */
+    @Transactional(readOnly = true)
+    public String proofKinds(String sheetId) {
+        return sheet(sheetId).getProofKinds();
+    }
+
+    /** The sheet's proof kinds, in order; empty when none. */
+    @Transactional(readOnly = true)
+    public List<ProofKind> proofKindList(String sheetId) {
+        List<ProofKind> kinds = ProofKind.listOf(sheet(sheetId).getProofKinds());
+        return kinds == null ? List.of() : kinds;
+    }
+
+    /** The proof kinds as entered, normalised (each kind once, in order, comma separated); null when
+     *  blank. Refused for a list naming anything but receipt or photo. */
+    public static String checkedProofKinds(String list) {
+        List<ProofKind> kinds = ProofKind.listOf(list);
+        if (kinds == null) {
+            throw new InvalidProofKindsException(list);
+        }
+        return kinds.isEmpty() ? null : String.join(",", kinds.stream().map(ProofKind::key).toList());
+    }
+
+    /** Change the sheet's proof kinds (null: blank, none). Not dated. While set, a claim above the proof
+     *  threshold needs at least one proof of each listed kind before it is settled or approved. */
+    @Transactional
+    public String setProofKinds(String sheetId, String by, String list) {
+        viewers.requireEditor(sheetId, by);
+        Sheet sheet = sheet(sheetId);
+        String value = checkedProofKinds(list);
+        sheet.setProofKinds(value);
+        sheets.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=proof-kinds", "value=" + (value == null ? "" : value));
+        return value;
     }
 
     /** The sheet's alert threshold; null when blank (off). */

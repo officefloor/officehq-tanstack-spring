@@ -65,6 +65,10 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** How many proofs the claim has. One due above the proof threshold in force on its date is settled or
    *  approved only with at least one. */
   proofs?: number;
+  /** How many of the proofs are receipts. */
+  proofsReceipt?: number;
+  /** How many of the proofs are photos. */
+  proofsPhoto?: number;
   /** The number of the claim this one was split off; null when it was not split off another. */
   splitFrom?: string | null;
   /** Who holds the claim's editor open (null when no one): it is locked for everyone else. */
@@ -303,12 +307,18 @@ export function useWaiveClaim(sheet: string, id: number) {
   });
 }
 
-/** Raise a claim's proofs count by one; the server refuses a SETTLED or VOID claim, or one in a closed period. */
+/** The kinds a proof may be. */
+export const PROOF_KINDS = ['receipt', 'photo'] as const;
+export type ProofKind = (typeof PROOF_KINDS)[number];
+
+/** Raise a claim's proofs count by one, a proof of the kind chosen ('' when none is chosen: a receipt);
+ *  the server refuses a SETTLED or VOID claim, or one in a closed period. */
 export function useAddProof(sheet: string, id: number) {
   const [user] = useCurrentUser();
   const client = useQueryClient();
   return useSubmitMutation({
-    mutationFn: () => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/proof`, { user }),
+    mutationFn: (kind: ProofKind | '') =>
+      postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/proof`, kind ? { user, kind } : { user }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
   });
 }
