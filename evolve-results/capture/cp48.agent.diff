@@ -1,0 +1,1039 @@
+diff --git a/src/main/frontend/features/access/settings.slot.tsx b/src/main/frontend/features/access/settings.slot.tsx
+index a6cff9eb..5bae3de7 100644
+--- a/src/main/frontend/features/access/settings.slot.tsx
++++ b/src/main/frontend/features/access/settings.slot.tsx
+@@ -5,17 +5,25 @@ import { GRADES } from '../people/usePeople';
+ import { useSaveSettings, useSettings, type SettingsInput } from './useAccess';
+ 
+ type Key = keyof SettingsInput;
++/** The settings that carry a figure: each is saved from a from-date. */
++type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap';
++const fromKey = (key: Dated) => `${key}From` as Key;
++const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'termsB', 'termsC', 'cap'];
++const EMPTY = Object.fromEntries(
++  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom'].map((k) => [k, '']),
++) as Record<Key, string>;
+ 
+ /**
+  * The sheet's settings: the clerk limit, the floor, the terms (the sheet's, and each grade's own), the late percent and the rounding policy date and the period numbering from-date in force, the cap, and the form that changes them.
+  * Saving saves the settings whose fields were entered (focused or changed) since the last save;
+- * the others are left as they are.
++ * the others are left as they are. A setting that carries a figure is saved from its from-date
++ * (blank: the sheet's today); each shows the value in force on the sheet's today.
+  */
+ function SheetSettings({ sheetId }: { sheetId: string }) {
+   const current = useSettings(sheetId).data;
+   const save = useSaveSettings(sheetId);
+   const submitOnce = useSubmitOnce(save);
+-  const [values, setValues] = useState<Record<Key, string>>({ clerkLimit: '', floor: '', terms: '', latePct: '', policyDate: '', periodNumberingFrom: '', termsA: '', termsB: '', termsC: '', cap: '' });
++  const [values, setValues] = useState<Record<Key, string>>(EMPTY);
+   const [touched, setTouched] = useState<Set<Key>>(new Set());
+   // the values as now entered, for a save that answers after fields were entered again
+   const latest = useRef(values);
+@@ -26,7 +34,9 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+     const input: SettingsInput = {};
+-    for (const key of touched) input[key] = values[key];
++    for (const key of touched) if (!key.endsWith('From') || key === 'periodNumberingFrom') input[key] = values[key];
++    // a dated setting saved goes with its from-date (blank: the sheet's today)
++    for (const key of DATED) if (input[key] !== undefined) input[fromKey(key)] = values[fromKey(key)];
+     // once saved, only fields entered again are saved next time (a field entered again while the
+     // save was on its way stays entered); a refused save keeps them
+     submitOnce(input, {
+@@ -36,6 +46,7 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
+           for (const key of Object.keys(input) as Key[]) {
+             if (latest.current[key] === input[key]) left.delete(key);
+           }
++          for (const key of DATED) if (input[key] !== undefined) left.delete(fromKey(key));
+           return left;
+         }),
+     });
+@@ -63,14 +74,23 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
+         <label>
+           Clerk limit {field('clerkLimit', 'setting-clerk-limit', '0.00 (blank: no limit)')}
+         </label>{' '}
++        <label>
++          from {field('clerkLimitFrom', 'setting-clerk-limit-from', 'yyyy-mm-dd (blank: today)')}
++        </label>{' '}
+         now <span data-testid="setting-clerk-limit-current">{current?.clerkLimit ?? ''}</span>{' '}
+         <label>
+           Floor {field('floor', 'setting-floor', '1.00')}
+         </label>{' '}
++        <label>
++          from {field('floorFrom', 'setting-floor-from', 'yyyy-mm-dd (blank: today)')}
++        </label>{' '}
+         now <span data-testid="setting-floor-current">{current?.floor ?? ''}</span>{' '}
+         <label>
+           Terms (days) {field('terms', 'setting-terms', '14')}
+         </label>{' '}
++        <label>
++          from {field('termsFrom', 'setting-terms-from', 'yyyy-mm-dd (blank: today)')}
++        </label>{' '}
+         now <span data-testid="setting-terms-current">{current?.terms ?? ''}</span>{' '}
+         {GRADES.map((g) => {
+           const key = `terms${g}` as const;
+@@ -79,6 +99,9 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
+               <label>
+                 Terms grade {g} (days) {field(key, `setting-terms-${g}`, 'blank: the sheet\'s terms')}
+               </label>{' '}
++              <label>
++                from {field(`terms${g}From`, `setting-terms-${g}-from`, 'yyyy-mm-dd (blank: today)')}
++              </label>{' '}
+               now <span data-testid={`setting-terms-${g}-current`}>{current?.[key] ?? ''}</span>{' '}
+             </span>
+           );
+@@ -86,6 +109,9 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
+         <label>
+           Late percent {field('latePct', 'setting-late-pct', '0.00')}
+         </label>{' '}
++        <label>
++          from {field('latePctFrom', 'setting-late-pct-from', 'yyyy-mm-dd (blank: today)')}
++        </label>{' '}
+         now <span data-testid="setting-late-pct-current">{current?.latePct ?? ''}</span>{' '}
+         <label>
+           Policy date {field('policyDate', 'setting-policy-date', 'yyyy-mm-dd (blank: today)')}
+@@ -98,6 +124,9 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
+         <label>
+           Cap {field('cap', 'setting-cap', '0.00 (blank: none)')}
+         </label>{' '}
++        <label>
++          from {field('capFrom', 'setting-cap-from', 'yyyy-mm-dd (blank: today)')}
++        </label>{' '}
+         now <span data-testid="setting-cap-current">{current?.cap ?? ''}</span>{' '}
+         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
+           Save settings
+@@ -107,7 +136,8 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
+             Enter a clerk limit of 0.00 or more with up to two decimals (blank: no limit), a floor
+             of 0.00 or more with up to two decimals, terms of a whole number of days, grade terms of a whole number of days or blank, and a late percent
+             of 0.00 or more with up to two decimals, a policy date of yyyy-mm-dd (blank: the sheet's today), and a period numbering
+-            from-date of yyyy-mm-dd (blank: off), and a cap of 0.00 or more with up to two decimals (blank: none).
++            from-date of yyyy-mm-dd (blank: off), and a cap of 0.00 or more with up to two decimals (blank: none);
++            each from-date a yyyy-mm-dd date (blank: the sheet's today).
+           </p>
+         )}
+       </form>
+diff --git a/src/main/frontend/features/access/useAccess.ts b/src/main/frontend/features/access/useAccess.ts
+index ca32f252..2e51c43f 100644
+--- a/src/main/frontend/features/access/useAccess.ts
++++ b/src/main/frontend/features/access/useAccess.ts
+@@ -14,10 +14,30 @@ export type RoleAssignment = { user: string; role: string };
+  *  due-by is fixed when it is created, from the terms of its person's grade on its date; the cap
+  *  (two decimals: a person's due-total is at most it), null when blank (none). */
+ export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null;
+-  periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null };
+-/** The settings to save: each one given is saved, one left out is unchanged. */
++  periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null;
++  recorded: RecordedSetting[] };
++/** One recorded value of a dated setting (key: clerk-limit, floor, terms, terms-A/B/C, late-pct,
++ *  cap): in force from its from-date until a later one; null value: blank. The values shown above
++ *  are those in force on the sheet's today. */
++export type RecordedSetting = { key: string; from: string; value: string | null };
++
++/** The value of the dated setting in force on the date: the one recorded with the latest from-date
++ *  on or before it; `start` (the sheet's starting value, or null for none) before every from-date. */
++export function settingOn(settings: Settings | undefined, key: string, date: string, start: string | null): string | null {
++  let found: RecordedSetting | undefined;
++  for (const r of settings?.recorded ?? []) {
++    if (r.key === key && r.from <= date && (found === undefined || r.from > found.from)) found = r;
++  }
++  return found === undefined ? start : found.value;
++}
++/** The settings to save: each one given is saved, one left out is unchanged. A figure setting (the
++ *  clerk limit, the floor, the terms, each grade's terms, the late percent, the cap) is recorded
++ *  from its from-date (yyyy-mm-dd; blank: the sheet's today), keeping the values recorded from
++ *  other dates. The settings shown are those in force on the sheet's today. */
+ export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string;
+-  termsA?: string; termsB?: string; termsC?: string; cap?: string };
++  termsA?: string; termsB?: string; termsC?: string; cap?: string;
++  clerkLimitFrom?: string; floorFrom?: string; termsFrom?: string; latePctFrom?: string;
++  termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string };
+ 
+ const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
+ const rolesKey = (sheetId: string) => ['sheet', sheetId, 'roles'];
+@@ -55,7 +75,8 @@ export function useSaveSettings(sheetId: string) {
+   return useMutation({
+     mutationFn: (input: SettingsInput) => putJson<Settings>(`${sheetPath(sheetId)}/settings`, input),
+     onSuccess: async () => {
+-      await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
++      // a dated floor, late percent or cap moves dues: everything on the sheet is re-read
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+     },
+   });
+ }
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index 779da799..478b1066 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -3,7 +3,7 @@ import { getJson, putJson } from '../../api/http';
+ import { queryClient } from '../../query/queryClient';
+ import type { Grade } from '../people/usePeople';
+ import { useSheetToday } from '../sheet/useSheet';
+-import { useSettings } from '../access/useAccess';
++import { settingOn, useSettings } from '../access/useAccess';
+ import { isOpen, useClaims } from '../claims/useClaims';
+ 
+ /**
+@@ -160,7 +160,7 @@ export function roundsHalfUp(claim: RoundedClaim, policyDate: string, corrected?
+ 
+ /**
+  * A claim's due as its row shows it, given its person's grade: its figure (as {@link claimDue}, at
+- * the rate in force on its date and the sheet's floor) plus its {@link lateCharge} on the sheet's
++ * the rate and the floor in force on its date) plus its {@link lateCharge} (at the late percent in force on its date) on the sheet's
+  * today, each rounded as {@link roundsHalfUp} says; null (n/a) when it has no figure.
+  */
+ export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim & { dueBy: string }, grade: string) => bigint | null {
+@@ -173,9 +173,10 @@ export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim &
+     claim.corrects == null
+       ? undefined
+       : claims.find((c) => c.personId === claim.personId && c.number === claim.corrects)?.date;
+-  const floorH = hundredths(settings?.floor ?? '1.00');
+-  const lateH = hundredths(settings?.latePct ?? '0.00');
+   return (claim, grade) => {
++    // the floor and late percent in force on the claim's date
++    const floorH = hundredths(settingOn(settings, 'floor', claim.date, '1.00') ?? '1.00');
++    const lateH = hundredths(settingOn(settings, 'late-pct', claim.date, '0.00') ?? '0.00');
+     const halfUp = roundsHalfUp(claim, policyDate, correctedDate(claim));
+     const figure = claimDue(claim, rateOf(grade, claim.date), floorH, halfUp);
+     return figure === null ? null : figure + lateCharge(claim, figure, lateH, today, halfUp);
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index 7878f99d..c672bd5a 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -4,7 +4,6 @@ import jakarta.servlet.http.HttpSession;
+ import jakarta.validation.Valid;
+ import java.util.List;
+ import net.officefloor.hq.app.session.CurrentUser;
+-import net.officefloor.hq.app.sheet.Sheet;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.PutMapping;
+@@ -41,22 +40,14 @@ public class AccessController {
+     @GetMapping("/settings")
+     public SettingsView settings(@PathVariable String sheetId, HttpSession session) {
+         currentUser.require(session);
+-        Sheet sheet = access.sheet(sheetId);
+-        return new SettingsView(sheet.getClerkLimit() == null ? null : sheet.getClerkLimit().toPlainString(),
+-                sheet.getFloor().toPlainString(), sheet.getTerms(), sheet.getLatePct().setScale(2).toPlainString(),
+-                sheet.getPolicyDate() == null ? null : sheet.getPolicyDate().toString(),
+-                sheet.getPeriodNumberingFrom() == null ? null : sheet.getPeriodNumberingFrom().toString(),
+-                sheet.getGradeTerms("A"), sheet.getGradeTerms("B"), sheet.getGradeTerms("C"),
+-                sheet.getCap() == null ? null : sheet.getCap().setScale(2).toPlainString());
++        return access.settingsView(sheetId);
+     }
+ 
+     @PutMapping("/settings")
+     public SettingsView save(@PathVariable String sheetId, @Valid @RequestBody SettingsRequest request,
+             HttpSession session) {
+         String user = currentUser.require(session);
+-        access.saveSettings(sheetId, user, request.clerkLimit(), request.floor(), request.terms(),
+-                request.latePct(), request.policyDate(), request.periodNumberingFrom(),
+-                request.termsA(), request.termsB(), request.termsC(), request.cap());
++        access.saveSettings(sheetId, user, request);
+         return settings(sheetId, session);
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 58448820..f69f5184 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -9,6 +9,7 @@ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.claims.Rollup;
+ import net.officefloor.hq.app.sheet.Sheet;
+ import net.officefloor.hq.app.sheet.SheetService;
++import net.officefloor.hq.app.sheet.SheetSettings;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -26,8 +27,11 @@ public class AccessService {
+     private final SheetService sheets;
+     private final Audit audit;
+     private final Rollup rollup;
++    private final SheetSettings settings;
+ 
+-    public AccessService(SheetRoleRepository roles, SheetService sheets, Audit audit, Rollup rollup) {
++    public AccessService(SheetRoleRepository roles, SheetService sheets, Audit audit, Rollup rollup,
++            SheetSettings settings) {
++        this.settings = settings;
+         this.rollup = rollup;
+         this.roles = roles;
+         this.sheets = sheets;
+@@ -62,28 +66,10 @@ public class AccessService {
+         return saved;
+     }
+ 
+-    /** The sheet's clerk limit, or null when there is none. */
++    /** The sheet's clerk limit in force on its today, or null when there is none. */
+     @Transactional(readOnly = true)
+     public BigDecimal clerkLimit(String sheetId) {
+-        return sheets.load(sheetId).getClerkLimit();
+-    }
+-
+-    /** The sheet's floor: no claim's live due is below it. */
+-    @Transactional(readOnly = true)
+-    public BigDecimal floor(String sheetId) {
+-        return sheets.load(sheetId).getFloor();
+-    }
+-
+-    /** The sheet's terms: a claim's due-by is its date plus this many days. */
+-    @Transactional(readOnly = true)
+-    public int terms(String sheetId) {
+-        return sheets.load(sheetId).getTerms();
+-    }
+-
+-    /** The sheet's late percent: an overdue claim gains it of its figure per full 30 days overdue. */
+-    @Transactional(readOnly = true)
+-    public BigDecimal latePct(String sheetId) {
+-        return sheets.load(sheetId).getLatePct();
++        return settings.clerkLimitOn(sheetId, sheets.today(sheetId));
+     }
+ 
+     /** The sheet's rounding policy date, or null when blank (then the sheet's today). */
+@@ -99,83 +85,113 @@ public class AccessService {
+     }
+ 
+     /**
+-     * Saves the settings given (already checked); a null one is left as it is. The clerk limit
+-     * blank is no limit. A floor or late percent change moves dues, so its rollup lines follow it.
++     * Saves the settings given (already checked); a null one is left as it is. A figure setting is
++     * recorded from its from-date (blank: the sheet's today), keeping the values recorded from other
++     * dates; its audit line carries the from-date when one was given. The clerk limit blank is no
++     * limit. A floor, late percent or cap change moves dues, so its rollup lines follow it.
+      */
+     @Transactional
+-    public void saveSettings(String sheetId, String by, String limit, String floor, String terms,
+-            String latePct, String policyDate, String periodNumberingFrom, String termsA, String termsB,
+-            String termsC, String cap) {
++    public void saveSettings(String sheetId, String by, SettingsRequest r) {
+         // a date that is not a real date is refused (400) before anything is saved
+-        LocalDate policy = dateOrNull(policyDate);
+-        LocalDate numberingFrom = dateOrNull(periodNumberingFrom);
++        LocalDate policy = dateOrNull(r.policyDate());
++        LocalDate numberingFrom = dateOrNull(r.periodNumberingFrom());
++        LocalDate limitFrom = dateOrNull(r.clerkLimitFrom());
++        LocalDate floorFrom = dateOrNull(r.floorFrom());
++        LocalDate termsFrom = dateOrNull(r.termsFrom());
++        LocalDate latePctFrom = dateOrNull(r.latePctFrom());
++        LocalDate termsAFrom = dateOrNull(r.termsAFrom());
++        LocalDate termsBFrom = dateOrNull(r.termsBFrom());
++        LocalDate termsCFrom = dateOrNull(r.termsCFrom());
++        LocalDate capFrom = dateOrNull(r.capFrom());
+         Sheet sheet = sheets.lock(sheetId);
+-        if (limit != null) {
+-            String text = limit.strip();
++        if (r.clerkLimit() != null) {
++            String text = r.clerkLimit().strip();
+             BigDecimal value = text.isEmpty() ? null : new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
+-            sheet.setClerkLimit(value);
+-            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=clerk-limit value="
+-                    + (value == null ? "" : value.toPlainString()));
++            record(sheet, by, SheetSettings.CLERK_LIMIT, limitFrom, value == null ? null : value.toPlainString());
+         }
+-        if (floor != null) {
+-            BigDecimal value = new BigDecimal(floor.strip()).setScale(2, RoundingMode.UNNECESSARY);
++        if (r.floor() != null) {
++            BigDecimal value = new BigDecimal(r.floor().strip()).setScale(2, RoundingMode.UNNECESSARY);
+             Rollup.Snapshot before = rollup.snapshot(sheetId);
+-            sheet.setFloor(value);
+-            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=floor value="
+-                    + value.toPlainString());
++            record(sheet, by, SheetSettings.FLOOR, floorFrom, value.toPlainString());
+             rollup.recordChanges(sheetId, by, before);
+         }
+-        if (terms != null) {
+-            int value = Integer.parseInt(terms.strip());
+-            sheet.setTerms(value);
+-            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=terms value=" + value);
++        if (r.terms() != null) {
++            int value = Integer.parseInt(r.terms().strip());
++            record(sheet, by, SheetSettings.TERMS, termsFrom, Integer.toString(value));
+         }
+         // a grade's own terms (blank: none, the grade uses the sheet's terms); claims already
+         // made keep the due-by fixed when they were created
+-        saveGradeTerms(sheet, by, "A", termsA);
+-        saveGradeTerms(sheet, by, "B", termsB);
+-        saveGradeTerms(sheet, by, "C", termsC);
+-        if (latePct != null) {
+-            BigDecimal value = new BigDecimal(latePct.strip()).setScale(2, RoundingMode.UNNECESSARY);
++        saveGradeTerms(sheet, by, "A", r.termsA(), termsAFrom);
++        saveGradeTerms(sheet, by, "B", r.termsB(), termsBFrom);
++        saveGradeTerms(sheet, by, "C", r.termsC(), termsCFrom);
++        if (r.latePct() != null) {
++            BigDecimal value = new BigDecimal(r.latePct().strip()).setScale(2, RoundingMode.UNNECESSARY);
+             Rollup.Snapshot before = rollup.snapshot(sheetId);
+-            sheet.setLatePct(value);
+-            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=late-pct value="
+-                    + value.toPlainString());
++            record(sheet, by, SheetSettings.LATE_PCT, latePctFrom, value.toPlainString());
+             rollup.recordChanges(sheetId, by, before);
+         }
+-        if (policyDate != null) {
++        if (r.policyDate() != null) {
+             Rollup.Snapshot before = rollup.snapshot(sheetId);
+             sheet.setPolicyDate(policy);
+             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=policy-date value="
+                     + (policy == null ? "" : policy.toString()));
+             rollup.recordChanges(sheetId, by, before);
+         }
+-        if (periodNumberingFrom != null) {
++        if (r.periodNumberingFrom() != null) {
+             sheet.setPeriodNumberingFrom(numberingFrom);
+             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by
+                     + " key=period-numbering-from value=" + (numberingFrom == null ? "" : numberingFrom.toString()));
+         }
+-        if (cap != null) {
++        if (r.cap() != null) {
+             // a person's due-total is at most the cap (blank: none), so its rollup lines follow it
+-            String text = cap.strip();
++            String text = r.cap().strip();
+             BigDecimal value = text.isEmpty() ? null : new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
+             Rollup.Snapshot before = rollup.snapshot(sheetId);
+-            sheet.setCap(value);
+-            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=cap value="
+-                    + (value == null ? "" : value.toPlainString()));
++            record(sheet, by, SheetSettings.CAP, capFrom, value == null ? null : value.toPlainString());
+             rollup.recordChanges(sheetId, by, before);
+         }
+     }
+ 
+-    private void saveGradeTerms(Sheet sheet, String by, String grade, String terms) {
++    private void saveGradeTerms(Sheet sheet, String by, String grade, String terms, LocalDate from) {
+         if (terms == null) {
+             return;
+         }
+         String text = terms.strip();
+         Integer value = text.isEmpty() ? null : Integer.valueOf(text);
+-        sheet.setGradeTerms(grade, value);
+-        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet.getId() + " by=" + by + " key=terms-" + grade
+-                + " value=" + (value == null ? "" : value.toString()));
++        record(sheet, by, SheetSettings.gradeTermsKey(grade), from, value == null ? null : value.toString());
++    }
++
++    /**
++     * Records the setting's value (null: blank) from the from-date given, or the sheet's today when
++     * none was, and its audit line: with from=&lt;date&gt; at its end when one was given.
++     */
++    private void record(Sheet sheet, String by, String key, LocalDate from, String value) {
++        settings.record(sheet.getId(), key, from == null ? sheet.getToday() : from, value);
++        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet.getId() + " by=" + by + " key=" + key
++                + " value=" + (value == null ? "" : value) + (from == null ? "" : " from=" + from));
++    }
++
++    /**
++     * The settings as the screen shows them: each figure setting's value in force on the sheet's
++     * today (the floor, the late percent and the terms the starting value when none is recorded on
++     * or before it; the others none).
++     */
++    @Transactional(readOnly = true)
++    public SettingsView settingsView(String sheetId) {
++        Sheet sheet = sheets.load(sheetId);
++        LocalDate today = sheet.getToday();
++        BigDecimal limit = settings.clerkLimitOn(sheetId, today);
++        BigDecimal cap = settings.capOn(sheetId, today);
++        return new SettingsView(limit == null ? null : limit.toPlainString(),
++                settings.floorOn(sheetId, today).toPlainString(), settings.termsOn(sheetId, today),
++                settings.latePctOn(sheetId, today).toPlainString(),
++                sheet.getPolicyDate() == null ? null : sheet.getPolicyDate().toString(),
++                sheet.getPeriodNumberingFrom() == null ? null : sheet.getPeriodNumberingFrom().toString(),
++                settings.gradeTermsOn(sheetId, "A", today), settings.gradeTermsOn(sheetId, "B", today),
++                settings.gradeTermsOn(sheetId, "C", today), cap == null ? null : cap.toPlainString(),
++                settings.recorded(sheetId).stream()
++                        .map(r -> new SettingsView.Recorded(r.getKey(), r.getFrom().toString(), r.getValue()))
++                        .toList());
+     }
+ 
+     /** The sheet, made if it was never used. */
+diff --git a/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java b/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java
+index dd353ba2..479a2f63 100644
+--- a/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java
++++ b/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java
+@@ -9,6 +9,8 @@ import jakarta.validation.constraints.Pattern;
+  * not be blank; the late percent is 0.00 or more with up to two decimals and may not be blank; the policy date is a yyyy-MM-dd date (blank: the sheet's today); the period numbering from-date is a
+  * yyyy-MM-dd date (blank: off); the terms of grade A, B or C are a whole number of days, 0 or more
+  * (blank: the grade uses the sheet's terms); the cap is 0.00 or more with up to two decimals (blank: none).
++ * Each figure setting (the clerk limit, the floor, the terms, each grade's terms, the late percent,
++ * the cap) has a from-date: a yyyy-MM-dd date it is recorded from (blank: the sheet's today).
+  */
+ public record SettingsRequest(
+         @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String clerkLimit,
+@@ -20,5 +22,13 @@ public record SettingsRequest(
+         @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String termsA,
+         @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String termsB,
+         @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String termsC,
+-        @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String cap) {
++        @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String cap,
++        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String clerkLimitFrom,
++        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String floorFrom,
++        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String termsFrom,
++        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String latePctFrom,
++        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String termsAFrom,
++        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String termsBFrom,
++        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String termsCFrom,
++        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String capFrom) {
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/access/SettingsView.java b/src/main/java/net/officefloor/hq/app/access/SettingsView.java
+index fd2de78b..bcf0387d 100644
+--- a/src/main/java/net/officefloor/hq/app/access/SettingsView.java
++++ b/src/main/java/net/officefloor/hq/app/access/SettingsView.java
+@@ -1,12 +1,21 @@
+ package net.officefloor.hq.app.access;
+ 
++import java.util.List;
++
+ /**
+  * The sheet's settings as the screen sees them: the clerk limit (two decimals), null for none; the
+  * floor (two decimals); the terms (whole days); the late percent (two decimals); the
+  * policy date (yyyy-MM-dd), null when blank (the sheet's today); the period numbering from-date
+  * (yyyy-MM-dd), null when blank (off); the terms of grade A, B and C (whole days), null when the
+- * grade has none of its own (then the sheet's terms); the cap (two decimals), null for none.
++ * grade has none of its own (then the sheet's terms); the cap (two decimals), null for none. Each is
++ * the value in force on the sheet's today. {@code recorded} is every dated value recorded, by key
++ * and from-date (oldest first), so the screen can tell the value in force on a claim's date.
+  */
+ public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
+-        String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap) {
++        String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap,
++        List<Recorded> recorded) {
++
++    /** One recorded value of a dated setting: its key, from-date (yyyy-MM-dd) and value (null: blank). */
++    public record Recorded(String key, String from, String value) {
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 6b28338c..5da6961b 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -15,6 +15,7 @@ import net.officefloor.hq.app.periods.Period;
+ import net.officefloor.hq.app.periods.PeriodRepository;
+ import net.officefloor.hq.app.sheet.Sheet;
+ import net.officefloor.hq.app.sheet.SheetService;
++import net.officefloor.hq.app.sheet.SheetSettings;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -33,9 +34,12 @@ public class ClaimService {
+     private final PeriodRepository periods;
+     private final AccessService access;
+     private final ClaimLogRepository log;
++    private final SheetSettings settings;
+ 
+     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
+-            Dues dues, Rollup rollup, PeriodRepository periods, AccessService access, ClaimLogRepository log) {
++            Dues dues, Rollup rollup, PeriodRepository periods, AccessService access, ClaimLogRepository log,
++            SheetSettings settings) {
++        this.settings = settings;
+         this.log = log;
+         this.access = access;
+         this.periods = periods;
+@@ -90,9 +94,8 @@ public class ClaimService {
+         String corrects = correctsOf(sheetId, personId, amount, request);
+         Claim claim = new Claim(sheetId, personId, amount, date, noteOf(request));
+         claim.setCorrects(corrects);
+-        // the due-by is fixed now: the claim's date plus the terms of the person's grade on that date
+-        Sheet sheet = sheets.load(sheetId);
+-        claim.setDueBy(date.plusDays(sheet.termsFor(person.gradeOn(date))));
++        // the due-by is fixed now: the claim's date plus the terms of the person's grade in force on that date
++        claim.setDueBy(date.plusDays(settings.termsFor(sheetId, person.gradeOn(date), date)));
+         claim.setListed(claims.lastListed(sheetId) + 1);
+         Claim added = claims.saveAndFlush(claim);
+         logStatus(user, person, added);
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Dues.java b/src/main/java/net/officefloor/hq/app/claims/Dues.java
+index e53ee2dd..6c6058b6 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Dues.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Dues.java
+@@ -9,6 +9,7 @@ import net.officefloor.hq.app.people.Person;
+ import net.officefloor.hq.app.rates.RateRepository;
+ import net.officefloor.hq.app.sheet.Sheet;
+ import net.officefloor.hq.app.sheet.SheetRepository;
++import net.officefloor.hq.app.sheet.SheetSettings;
+ import org.springframework.stereotype.Component;
+ 
+ /** The figures claims and people show: each claim's due and a person's due-total. */
+@@ -18,8 +19,10 @@ public class Dues {
+     private final RateRepository rates;
+     private final SheetRepository sheets;
+     private final ClaimRepository claims;
++    private final SheetSettings settings;
+ 
+-    public Dues(RateRepository rates, SheetRepository sheets, ClaimRepository claims) {
++    public Dues(RateRepository rates, SheetRepository sheets, ClaimRepository claims, SheetSettings settings) {
++        this.settings = settings;
+         this.rates = rates;
+         this.sheets = sheets;
+         this.claims = claims;
+@@ -43,14 +46,11 @@ public class Dues {
+         return date.isBefore(policy) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
+     }
+ 
+-    /** The sheet's floor: no live due is below it (1.00 for a sheet not yet stored). */
+-    private BigDecimal floor(String sheetId) {
+-        return sheets.findById(sheetId).map(Sheet::getFloor).orElse(new BigDecimal("1.00"));
+-    }
+ 
+     /**
+      * The claim's live due: its amount at the rate of its person's grade in force on the claim's
+-     * date (a percent), rounded to two decimals as {@link #rounding} says, and (unless a correction) at least the sheet's floor; null
++     * date (a percent), rounded to two decimals as {@link #rounding} says, and (unless a correction) at least the floor in force on
++     * the claim's date; null
+      * (n/a) when no rate applies then.
+      */
+     public BigDecimal live(String sheetId, Person person, Claim claim) {
+@@ -59,7 +59,7 @@ public class Dues {
+                         .divide(BigDecimal.valueOf(100))
+                         .setScale(2, rounding(sheetId, claim)))
+                 // a correction (a negative amount) has no floor
+-                .map(due -> claim.isCorrection() ? due : due.max(floor(sheetId)))
++                .map(due -> claim.isCorrection() ? due : due.max(settings.floorOn(sheetId, claim.getDate())))
+                 .orElse(null);
+     }
+ 
+@@ -79,7 +79,7 @@ public class Dues {
+ 
+     /**
+      * The claim's late charge on the sheet's {@code today}: for an OPEN or PENDING claim overdue (its due-by,
+-     * fixed when it was created, before today), the sheet's late percent of {@code base}
++     * fixed when it was created, before today), the late percent in force on the claim's date of {@code base}
+      * for every full 30 days it is overdue, rounded to two decimals as {@link #rounding} says; 0.00 otherwise.
+      * Never bound by a statement: it follows the sheet's today until the claim is settled.
+      */
+@@ -94,8 +94,9 @@ public class Dues {
+         if (base == null || today == null || claim.isCorrection()) {
+             return zero;
+         }
+-        Sheet sheet = sheets.findById(sheetId).orElse(null);
+-        if (sheet == null || sheet.getLatePct().signum() == 0) {
++        // the late percent in force on the claim's date
++        BigDecimal latePct = settings.latePctOn(sheetId, claim.getDate());
++        if (latePct.signum() == 0) {
+             return zero;
+         }
+         LocalDate dueBy = claim.getDueBy();
+@@ -103,7 +104,7 @@ public class Dues {
+         if (periods == 0) {
+             return zero;
+         }
+-        return base.multiply(sheet.getLatePct()).multiply(BigDecimal.valueOf(periods))
++        return base.multiply(latePct).multiply(BigDecimal.valueOf(periods))
+                 .divide(BigDecimal.valueOf(100))
+                 .setScale(2, rounding(sheetId, claim));
+     }
+@@ -155,7 +156,8 @@ public class Dues {
+                 sum = sum.add(figure);
+             }
+         }
+-        BigDecimal cap = sheets.findById(sheetId).map(Sheet::getCap).orElse(null);
++        // the cap in force on the sheet's today
++        BigDecimal cap = settings.capOn(sheetId, today);
+         return cap != null && sum.compareTo(cap) > 0 ? cap.setScale(2) : sum;
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index c781f918..8800946b 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -4,11 +4,13 @@ import jakarta.persistence.Column;
+ import jakarta.persistence.Entity;
+ import jakarta.persistence.Id;
+ import jakarta.persistence.Table;
+-import java.math.BigDecimal;
+ import java.time.Instant;
+ import java.time.LocalDate;
+ 
+-/** A sheet, identified by the id a person types. Everything else is kept per sheet. */
++/**
++ * A sheet, identified by the id a person types. Everything else is kept per sheet; its dated
++ * settings (the floor, the terms, ...) are in {@link SheetSettings}.
++ */
+ @Entity
+ @Table(name = "sheet")
+ public class Sheet {
+@@ -27,32 +29,6 @@ public class Sheet {
+     @Column(name = "last_claim_number", nullable = false)
+     private long lastClaimNumber;
+ 
+-    /** The clerk limit: a clerk settles only a claim whose due is at or below it; null for no limit. */
+-    @Column(name = "clerk_limit", precision = 17, scale = 2)
+-    private BigDecimal clerkLimit;
+-
+-    /** The floor: a claim's live due is at least it (two decimals); 1.00 until changed. */
+-    @Column(name = "floor_due", nullable = false, precision = 17, scale = 2)
+-    private BigDecimal floor = new BigDecimal("1.00");
+-
+-    /** The terms: a claim's due-by is its date plus this many days; 14 until changed. */
+-    @Column(name = "terms_days", nullable = false)
+-    private int terms = 14;
+-
+-    /** The terms of grade A, B and C (whole days); null: the grade uses the sheet's terms. */
+-    @Column(name = "terms_a_days")
+-    private Integer termsA;
+-
+-    @Column(name = "terms_b_days")
+-    private Integer termsB;
+-
+-    @Column(name = "terms_c_days")
+-    private Integer termsC;
+-
+-    /** The late percent (two decimals): an overdue claim gains it of its figure per full 30 days overdue; 0.00 until changed. */
+-    @Column(name = "late_pct", nullable = false, precision = 7, scale = 2)
+-    private BigDecimal latePct = new BigDecimal("0.00");
+-
+     /** The rounding policy date: a claim dated before it rounds half up, on or after it half to even; null: the sheet's today. */
+     @Column(name = "policy_date")
+     private LocalDate policyDate;
+@@ -61,10 +37,6 @@ public class Sheet {
+     @Column(name = "period_numbering_from")
+     private LocalDate periodNumberingFrom;
+ 
+-    /** The cap: a person's due-total is at most it (two decimals); null for no cap. */
+-    @Column(name = "cap_due", precision = 17, scale = 2)
+-    private BigDecimal cap;
+-
+     protected Sheet() {
+     }
+ 
+@@ -95,64 +67,6 @@ public class Sheet {
+         return ++lastClaimNumber;
+     }
+ 
+-    public BigDecimal getClerkLimit() {
+-        return clerkLimit;
+-    }
+-
+-    public void setClerkLimit(BigDecimal clerkLimit) {
+-        this.clerkLimit = clerkLimit;
+-    }
+-
+-    public BigDecimal getFloor() {
+-        return floor;
+-    }
+-
+-    public void setFloor(BigDecimal floor) {
+-        this.floor = floor;
+-    }
+-
+-    public int getTerms() {
+-        return terms;
+-    }
+-
+-    public void setTerms(int terms) {
+-        this.terms = terms;
+-    }
+-
+-    /** The grade's own terms (A, B or C), or null when it has none (then the sheet's terms). */
+-    public Integer getGradeTerms(String grade) {
+-        return switch (grade == null ? "" : grade) {
+-            case "A" -> termsA;
+-            case "B" -> termsB;
+-            case "C" -> termsC;
+-            default -> null;
+-        };
+-    }
+-
+-    /** Sets the grade's own terms (A, B or C); null: it uses the sheet's terms. */
+-    public void setGradeTerms(String grade, Integer days) {
+-        switch (grade) {
+-            case "A" -> termsA = days;
+-            case "B" -> termsB = days;
+-            case "C" -> termsC = days;
+-            default -> throw new IllegalArgumentException("no such grade: " + grade);
+-        }
+-    }
+-
+-    /** The terms in force for the grade: its own, else the sheet's. */
+-    public int termsFor(String grade) {
+-        Integer own = getGradeTerms(grade);
+-        return own == null ? terms : own;
+-    }
+-
+-    public BigDecimal getLatePct() {
+-        return latePct;
+-    }
+-
+-    public void setLatePct(BigDecimal latePct) {
+-        this.latePct = latePct;
+-    }
+-
+     public LocalDate getPolicyDate() {
+         return policyDate;
+     }
+@@ -178,12 +92,4 @@ public class Sheet {
+     public boolean numbersByPeriod() {
+         return periodNumberingFrom != null && !today.isBefore(periodNumberingFrom);
+     }
+-
+-    public BigDecimal getCap() {
+-        return cap;
+-    }
+-
+-    public void setCap(BigDecimal cap) {
+-        this.cap = cap;
+-    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetSetting.java b/src/main/java/net/officefloor/hq/app/sheet/SheetSetting.java
+new file mode 100644
+index 00000000..e4b8406c
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetSetting.java
+@@ -0,0 +1,69 @@
++package net.officefloor.hq.app.sheet;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.time.LocalDate;
++
++/**
++ * One recorded value of one of the sheet's dated settings (clerk-limit, floor, terms, terms-A,
++ * terms-B, terms-C, late-pct, cap), in force from its from-date until a later from-date. A null
++ * value is a blank one (no limit, no cap, the sheet's terms).
++ */
++@Entity
++@Table(name = "sheet_setting")
++public class SheetSetting {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "setting_key", nullable = false)
++    private String key;
++
++    @Column(name = "from_date", nullable = false)
++    private LocalDate from;
++
++    @Column(name = "setting_value")
++    private String value;
++
++    protected SheetSetting() {
++    }
++
++    public SheetSetting(String sheetId, String key, LocalDate from, String value) {
++        this.sheetId = sheetId;
++        this.key = key;
++        this.from = from;
++        this.value = value;
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public String getSheetId() {
++        return sheetId;
++    }
++
++    public String getKey() {
++        return key;
++    }
++
++    public LocalDate getFrom() {
++        return from;
++    }
++
++    public String getValue() {
++        return value;
++    }
++
++    public void setValue(String value) {
++        this.value = value;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetSettingRepository.java b/src/main/java/net/officefloor/hq/app/sheet/SheetSettingRepository.java
+new file mode 100644
+index 00000000..ad841426
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetSettingRepository.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.sheet;
++
++import java.time.LocalDate;
++import java.util.List;
++import java.util.Optional;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface SheetSettingRepository extends JpaRepository<SheetSetting, Long> {
++
++    List<SheetSetting> findBySheetId(String sheetId);
++
++    Optional<SheetSetting> findBySheetIdAndKeyAndFrom(String sheetId, String key, LocalDate from);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java b/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java
+new file mode 100644
+index 00000000..17e8c271
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java
+@@ -0,0 +1,123 @@
++package net.officefloor.hq.app.sheet;
++
++import java.math.BigDecimal;
++import java.time.LocalDate;
++import java.util.Comparator;
++import java.util.List;
++import java.util.Optional;
++import org.springframework.stereotype.Component;
++
++/**
++ * The sheet's dated settings: each figure setting (the clerk limit, the floor, the late percent,
++ * the terms, the sheet's and each grade's, the cap) is recorded from a from-date. The value in
++ * force on a date is the one with the latest from-date on or before it; before every from-date the
++ * sheet's starting value (floor 1.00, late percent 0.00, terms 14 days), or none for a key without
++ * one. A claim's floor, late percent and terms are those in force on its date; the clerk limit and
++ * the cap those in force on the sheet's today.
++ */
++@Component
++public class SheetSettings {
++
++    public static final String CLERK_LIMIT = "clerk-limit";
++    public static final String FLOOR = "floor";
++    public static final String TERMS = "terms";
++    public static final String LATE_PCT = "late-pct";
++    public static final String CAP = "cap";
++
++    public static final BigDecimal START_FLOOR = new BigDecimal("1.00");
++    public static final BigDecimal START_LATE_PCT = new BigDecimal("0.00");
++    public static final int START_TERMS = 14;
++
++    private final SheetSettingRepository settings;
++
++    public SheetSettings(SheetSettingRepository settings) {
++        this.settings = settings;
++    }
++
++    /** The key of a grade's own terms (A, B or C). */
++    public static String gradeTermsKey(String grade) {
++        return TERMS + "-" + grade;
++    }
++
++    /**
++     * Records the value from the date, keeping the values recorded from other dates; one already
++     * recorded from that date is replaced. A null value is a blank one.
++     */
++    public void record(String sheetId, String key, LocalDate from, String value) {
++        SheetSetting row = settings.findBySheetIdAndKeyAndFrom(sheetId, key, from)
++                .orElseGet(() -> new SheetSetting(sheetId, key, from, value));
++        row.setValue(value);
++        settings.saveAndFlush(row);
++    }
++
++    /** Every value recorded on the sheet, by key, then from-date. */
++    public List<SheetSetting> recorded(String sheetId) {
++        return settings.findBySheetId(sheetId).stream()
++                .sorted(Comparator.comparing(SheetSetting::getKey).thenComparing(SheetSetting::getFrom))
++                .toList();
++    }
++
++    /** The record of the key in force on the date, if any is (its value may be blank: null). */
++    public Optional<SheetSetting> recordOn(String sheetId, String key, LocalDate date) {
++        return recordOn(settings.findBySheetId(sheetId), key, date);
++    }
++
++    private static Optional<SheetSetting> recordOn(List<SheetSetting> all, String key, LocalDate date) {
++        if (date == null) {
++            return Optional.empty();
++        }
++        return all.stream()
++                .filter(s -> s.getKey().equals(key) && !s.getFrom().isAfter(date))
++                .max(Comparator.comparing(SheetSetting::getFrom));
++    }
++
++    /** The value of the key in force on the date; null when none is (or it is blank). */
++    public String valueOn(String sheetId, String key, LocalDate date) {
++        return recordOn(sheetId, key, date).map(SheetSetting::getValue).orElse(null);
++    }
++
++    private BigDecimal moneyOn(String sheetId, String key, LocalDate date) {
++        String value = valueOn(sheetId, key, date);
++        return value == null ? null : new BigDecimal(value).setScale(2);
++    }
++
++    /** The floor in force on the date: no live due of a claim dated then is below it. */
++    public BigDecimal floorOn(String sheetId, LocalDate date) {
++        BigDecimal value = moneyOn(sheetId, FLOOR, date);
++        return value == null ? START_FLOOR : value;
++    }
++
++    /** The late percent in force on the date. */
++    public BigDecimal latePctOn(String sheetId, LocalDate date) {
++        BigDecimal value = moneyOn(sheetId, LATE_PCT, date);
++        return value == null ? START_LATE_PCT : value;
++    }
++
++    /** The sheet's terms in force on the date. */
++    public int termsOn(String sheetId, LocalDate date) {
++        String value = valueOn(sheetId, TERMS, date);
++        return value == null ? START_TERMS : Integer.parseInt(value);
++    }
++
++    /** The grade's own terms in force on the date; null when it has none then (the sheet's terms). */
++    public Integer gradeTermsOn(String sheetId, String grade, LocalDate date) {
++        String value = valueOn(sheetId, gradeTermsKey(grade), date);
++        return value == null ? null : Integer.valueOf(value);
++    }
++
++    /** The terms in force for the grade on the date: its own, else the sheet's. */
++    public int termsFor(String sheetId, String grade, LocalDate date) {
++        Integer own = grade == null ? null : gradeTermsOn(sheetId, grade, date);
++        return own == null ? termsOn(sheetId, date) : own;
++    }
++
++    /** The clerk limit in force on the date; null for no limit. */
++    public BigDecimal clerkLimitOn(String sheetId, LocalDate date) {
++        return moneyOn(sheetId, CLERK_LIMIT, date);
++    }
++
++    /** The cap in force on the date; null for no cap. */
++    public BigDecimal capOn(String sheetId, LocalDate date) {
++        return moneyOn(sheetId, CAP, date);
++    }
++}
+diff --git a/src/main/resources/db/migration/V35__sheet_setting_dated.sql b/src/main/resources/db/migration/V35__sheet_setting_dated.sql
+new file mode 100644
+index 00000000..8ae0c03b
+--- /dev/null
++++ b/src/main/resources/db/migration/V35__sheet_setting_dated.sql
+@@ -0,0 +1,39 @@
++-- Settings that carry a figure are dated: each value is recorded from a from-date, and the value
++-- in force on a date is the one with the latest from-date on or before it (before every from-date:
++-- the sheet's starting value, or none). Keys: clerk-limit, floor, terms, terms-A, terms-B,
++-- terms-C, late-pct, cap. A null value is a blank one (no limit, no cap, the sheet's terms).
++CREATE TABLE sheet_setting (
++    id            BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id      VARCHAR(200) NOT NULL REFERENCES sheet (id),
++    setting_key   VARCHAR(40)  NOT NULL,
++    from_date     DATE         NOT NULL,
++    setting_value VARCHAR(40)
++);
++CREATE UNIQUE INDEX sheet_setting_key_from ON sheet_setting (sheet_id, setting_key, from_date);
++
++-- The values already set held on every date: they are recorded from the earliest date.
++INSERT INTO sheet_setting (sheet_id, setting_key, from_date, setting_value)
++    SELECT id, 'clerk-limit', DATE '0001-01-01', CAST(clerk_limit AS VARCHAR) FROM sheet WHERE clerk_limit IS NOT NULL;
++INSERT INTO sheet_setting (sheet_id, setting_key, from_date, setting_value)
++    SELECT id, 'floor', DATE '0001-01-01', CAST(floor_due AS VARCHAR) FROM sheet WHERE floor_due <> 1.00;
++INSERT INTO sheet_setting (sheet_id, setting_key, from_date, setting_value)
++    SELECT id, 'terms', DATE '0001-01-01', CAST(terms_days AS VARCHAR) FROM sheet WHERE terms_days <> 14;
++INSERT INTO sheet_setting (sheet_id, setting_key, from_date, setting_value)
++    SELECT id, 'terms-A', DATE '0001-01-01', CAST(terms_a_days AS VARCHAR) FROM sheet WHERE terms_a_days IS NOT NULL;
++INSERT INTO sheet_setting (sheet_id, setting_key, from_date, setting_value)
++    SELECT id, 'terms-B', DATE '0001-01-01', CAST(terms_b_days AS VARCHAR) FROM sheet WHERE terms_b_days IS NOT NULL;
++INSERT INTO sheet_setting (sheet_id, setting_key, from_date, setting_value)
++    SELECT id, 'terms-C', DATE '0001-01-01', CAST(terms_c_days AS VARCHAR) FROM sheet WHERE terms_c_days IS NOT NULL;
++INSERT INTO sheet_setting (sheet_id, setting_key, from_date, setting_value)
++    SELECT id, 'late-pct', DATE '0001-01-01', CAST(late_pct AS VARCHAR) FROM sheet WHERE late_pct <> 0.00;
++INSERT INTO sheet_setting (sheet_id, setting_key, from_date, setting_value)
++    SELECT id, 'cap', DATE '0001-01-01', CAST(cap_due AS VARCHAR) FROM sheet WHERE cap_due IS NOT NULL;
++
++ALTER TABLE sheet DROP COLUMN clerk_limit;
++ALTER TABLE sheet DROP COLUMN floor_due;
++ALTER TABLE sheet DROP COLUMN terms_days;
++ALTER TABLE sheet DROP COLUMN terms_a_days;
++ALTER TABLE sheet DROP COLUMN terms_b_days;
++ALTER TABLE sheet DROP COLUMN terms_c_days;
++ALTER TABLE sheet DROP COLUMN late_pct;
++ALTER TABLE sheet DROP COLUMN cap_due;
