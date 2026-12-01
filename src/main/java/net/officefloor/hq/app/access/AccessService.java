@@ -192,7 +192,8 @@ public class AccessService {
             boolean setParent, String parent, Integer fiscalStartMonth, boolean setAlertThreshold,
             BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
             BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter,
-            boolean setReviewSla, Integer reviewSla, boolean setMaxOpen, Integer maxOpen, boolean setScoreMid, Integer scoreMid,
+            boolean setReviewSla, Integer reviewSla,
+            boolean setPendingSla, Integer pendingSla, boolean setMaxOpen, Integer maxOpen, boolean setScoreMid, Integer scoreMid,
             boolean setScoreHigh, Integer scoreHigh, boolean setScoreLog, boolean scoreLog, boolean setProofKinds, String proofKinds,
             boolean setDefaultGrade, String defaultGrade, Map<String, BigDecimal> clerkLimitByGrade) {
         viewers.requireEditor(sheetId, by);
@@ -257,6 +258,9 @@ public class AccessService {
         }
         if (setReviewSla) {
             setReviewSla(sheetId, by, reviewSla);
+        }
+        if (setPendingSla) {
+            setPendingSla(sheetId, by, pendingSla);
         }
         if (setMaxOpen) {
             setMaxOpen(sheetId, by, maxOpen);
@@ -667,6 +671,24 @@ public class AccessService {
         sheet.setReviewSla(days);
         sheets.flush();
         audit.change("SETTING_CHANGED", sheetId, by, "key=review-sla", "value=" + (days == null ? "" : days));
+        return days;
+    }
+
+    /** The sheet's pending SLA in days; null when blank (none). */
+    @Transactional(readOnly = true)
+    public Integer pendingSla(String sheetId) {
+        return sheet(sheetId).getPendingSla();
+    }
+
+    /** Change the sheet's pending SLA (null: blank, none). Not dated. A PENDING claim whose pending day
+     *  plus these days is before the sheet's today is pending-late. */
+    @Transactional
+    public Integer setPendingSla(String sheetId, String by, Integer days) {
+        viewers.requireEditor(sheetId, by);
+        Sheet sheet = sheet(sheetId);
+        sheet.setPendingSla(days);
+        sheets.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=pending-sla", "value=" + (days == null ? "" : days));
         return days;
     }
 

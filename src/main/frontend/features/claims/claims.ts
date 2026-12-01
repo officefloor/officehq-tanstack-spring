@@ -79,6 +79,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   reminded?: string | null;
   /** The sheet's today (YYYY-MM-DD) when the claim last went to REVIEW; null when never. */
   reviewDay?: string | null;
+  /** The sheet's today (YYYY-MM-DD) when the claim last went to PENDING; null when never. */
+  pendingDay?: string | null;
   /** Whether a steward has waived the claim's late charge: it bears none from then on. */
   waived?: boolean;
   /** The user a steward assigned the claim's review to; null or absent when never assigned. */
@@ -583,6 +585,13 @@ export function overdueFrom(c: Claim, terms: string | undefined): string {
 export function reviewLate(c: Claim, sla: string | undefined, today: string): boolean {
   return c.status === 'REVIEW' && c.reviewDay != null && sla !== undefined && sla.trim() !== '' && today !== ''
     && plusDays(c.reviewDay, Number(sla)) < today;
+}
+
+/** Whether a claim is pending-late: it is PENDING and its pending day plus the sheet's pending SLA in
+ *  days (blank: none, never late) is before the sheet's today. */
+export function pendingLate(c: Claim, sla: string | undefined, today: string): boolean {
+  return c.status === 'PENDING' && c.pendingDay != null && sla !== undefined && sla.trim() !== '' && today !== ''
+    && plusDays(c.pendingDay, Number(sla)) < today;
 }
 
 /** Whether a claim is overdue: it is OPEN or PENDING, not deferred, and its due-by plus its grace is before the sheet's

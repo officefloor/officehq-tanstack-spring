@@ -100,7 +100,8 @@ public class ClaimController {
             boolean lateEntry, String reminded, Integer grace, String ref,
             List<String> tags, String voidReason, List<String> comments, String editedBy, Integer batch,
             List<String> lines, String rounding, Long addedMark, String reviewDay, boolean waived,
-            int proofsReceipt, int proofsPhoto, boolean held, List<Share> shares, String reviewAssigned) {
+            int proofsReceipt, int proofsPhoto, boolean held, List<Share> shares, String reviewAssigned,
+            String pendingDay) {
 
         /** A share of the claim: the holder (another person on the sheet, by id and name) and their percent
          *  (two decimals) of the claim's due. */
@@ -113,7 +114,7 @@ public class ClaimController {
                     statedDue, corrects, roundsBy, dueBy, log, floor, latePct, deferred, deferredUntil, proofs,
                     lateSteps, splitFrom, lockedBy, lateEntry, reminded, grace, ref, tags, voidReason, comments,
                     editedBy, batch, lines, rounding, addedMark, reviewDay, waived, proofsReceipt, proofsPhoto, held,
-                    of, reviewAssigned);
+                    of, reviewAssigned, pendingDay);
         }
 
         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
@@ -172,7 +173,8 @@ public class ClaimController {
                     claim.getAddedMark(),
                     claim.getReviewDay() == null ? null : claim.getReviewDay().toString(), claim.isWaived(),
                     claim.getProofs(ProofKind.RECEIPT), claim.getProofs(ProofKind.PHOTO), claim.isHeld(), List.of(),
-                    claim.getReviewAssigned());
+                    claim.getReviewAssigned(),
+                    claim.getPendingDay() == null ? null : claim.getPendingDay().toString());
         }
     }
 

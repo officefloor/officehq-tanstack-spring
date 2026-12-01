@@ -453,6 +453,10 @@ public class ClaimService {
             claim.setOpenedBy(by);
             claim.setReviewDay(sheets.today(sheetId));
         }
+        if (to == ClaimStatus.PENDING) {
+            // the day it went to PENDING, for the sheet's pending SLA
+            claim.setPendingDay(sheets.today(sheetId));
+        }
         if (to == ClaimStatus.SETTLED) {
             // settling freezes the due it had, late charge and all
             claim.setSettledDue(dueNow);

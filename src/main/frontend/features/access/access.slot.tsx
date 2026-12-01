@@ -170,6 +170,7 @@ function Settings({ sheet }: { sheet: string }) {
   const [graceDays, setGraceDays] = useState<string | null>(null);
   const [escalateAfter, setEscalateAfter] = useState<string | null>(null);
   const [reviewSla, setReviewSla] = useState<string | null>(null);
+  const [pendingSla, setPendingSla] = useState<string | null>(null);
   const [maxOpen, setMaxOpen] = useState<string | null>(null);
   const [scoreMid, setScoreMid] = useState<string | null>(null);
   const [scoreHigh, setScoreHigh] = useState<string | null>(null);
@@ -390,6 +391,14 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.reviewSla = value;
           }
+          if (pendingSla !== null) {
+            const value = pendingSla.trim();
+            if (!GRACE_DAYS.test(value)) {
+              setInvalid('A pending SLA is a whole number of days, 0 or more, or blank for none.');
+              return;
+            }
+            fields.pendingSla = value;
+          }
           if (maxOpen !== null) {
             const value = maxOpen.trim();
             if (!GRACE_DAYS.test(value)) {
@@ -546,6 +555,7 @@ function Settings({ sheet }: { sheet: string }) {
               setGraceDays(saved(fields.graceDays));
               setEscalateAfter(saved(fields.escalateAfter));
               setReviewSla(saved(fields.reviewSla));
+              setPendingSla(saved(fields.pendingSla));
               setMaxOpen(saved(fields.maxOpen));
               setScoreMid(saved(fields.scoreMid));
               setScoreHigh(saved(fields.scoreHigh));
@@ -878,6 +888,20 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         In force <span data-testid="setting-review-sla-current"><Fig>{settings.data?.reviewSla ?? ''}</Fig></span>{' '}
+        <label>
+          Pending SLA{' '}
+          <input
+            data-testid="setting-pending-sla"
+            placeholder="days (blank: none)"
+            size={5}
+            value={pendingSla ?? settings.data?.pendingSla ?? ''}
+            onInput={typed(setPendingSla)}
+            onChange={typed(setPendingSla)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setPendingSla)}
+          />
+        </label>{' '}
+        In force <span data-testid="setting-pending-sla-current"><Fig>{settings.data?.pendingSla ?? ''}</Fig></span>{' '}
         <label>
           Max open claims per person{' '}
           <input

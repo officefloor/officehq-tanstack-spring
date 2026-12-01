@@ -96,6 +96,7 @@ public class AccessController {
             @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String reviewThreshold,
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String escalateAfter,
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String reviewSla,
+            @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String pendingSla,
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String maxOpen,
             @Pattern(regexp = "\\s*(-?\\d{1,9})?\\s*") String scoreMid,
             @Pattern(regexp = "\\s*(-?\\d{1,9})?\\s*") String scoreHigh,
@@ -117,6 +118,11 @@ public class AccessController {
         /** The review SLA entered; null when blank (none). */
         Integer reviewSlaValue() {
             return reviewSla == null || reviewSla.isBlank() ? null : Integer.valueOf(reviewSla.trim());
+        }
+
+        /** The pending SLA entered; null when blank (none). */
+        Integer pendingSlaValue() {
+            return pendingSla == null || pendingSla.isBlank() ? null : Integer.valueOf(pendingSla.trim());
         }
 
         /** The most open claims per person entered; null when blank (none). */
@@ -312,7 +318,8 @@ public class AccessController {
             Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold, String pot, String parent,
             String fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
             String escalateAfter, String reviewSla, String proofKinds, String defaultGrade,
-            Map<String, String> gradeClerkLimit, String scoreMid, String scoreHigh, String scoreLog, String maxOpen) {
+            Map<String, String> gradeClerkLimit, String scoreMid, String scoreHigh, String scoreLog, String maxOpen,
+            String pendingSla) {
         static SettingsView of(BigDecimal clerkLimit, BigDecimal floor, int terms, BigDecimal latePct,
                 LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, BigDecimal cap,
                 BigDecimal proofThreshold, Integer graceDays, Map<Action, String> matrix,
@@ -320,7 +327,8 @@ public class AccessController {
                 Map<String, BigDecimal> gradeProofThreshold, BigDecimal pot, String parent,
                 int fiscalStartMonth, BigDecimal alertThreshold, String rounding, BigDecimal reviewThreshold,
                 Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade,
-                Map<String, BigDecimal> gradeClerkLimit, Integer scoreMid, Integer scoreHigh, boolean scoreLog, Integer maxOpen) {
+                Map<String, BigDecimal> gradeClerkLimit, Integer scoreMid, Integer scoreHigh, boolean scoreLog, Integer maxOpen,
+                Integer pendingSla) {
             Map<String, String> perms = new LinkedHashMap<>();
             matrix.forEach((action, roles) -> perms.put(action.key(), roles));
             Map<String, String> byGrade = new LinkedHashMap<>();
@@ -350,7 +358,8 @@ public class AccessController {
                     proofKinds == null ? "" : proofKinds,
                     defaultGrade == null ? "" : defaultGrade, limitByGrade,
                     scoreMid == null ? "" : scoreMid.toString(), scoreHigh == null ? "" : scoreHigh.toString(),
-                    scoreLog ? "on" : "", maxOpen == null ? "" : maxOpen.toString());
+                    scoreLog ? "on" : "", maxOpen == null ? "" : maxOpen.toString(),
+                    pendingSla == null ? "" : pendingSla.toString());
         }
     }
 
@@ -400,7 +409,8 @@ public class AccessController {
                 service.rounding(id), service.reviewThreshold(id), service.escalateAfter(id),
                 service.reviewSla(id), service.proofKinds(id),
                 service.defaultGradeSetting(id), service.gradeClerkLimit(id),
-                service.scoreMid(id), service.scoreHigh(id), service.scoreLog(id), service.maxOpen(id));
+                service.scoreMid(id), service.scoreHigh(id), service.scoreLog(id), service.maxOpen(id),
+                service.pendingSla(id));
     }
 
     @PutMapping("/settings")
@@ -423,6 +433,7 @@ public class AccessController {
                 request.reviewThreshold() != null, request.reviewThresholdValue(),
                 request.escalateAfter() != null, request.escalateAfterValue(),
                 request.reviewSla() != null, request.reviewSlaValue(),
+                request.pendingSla() != null, request.pendingSlaValue(),
                 request.maxOpen() != null, request.maxOpenValue(),
                 request.scoreMid() != null, request.scoreMidValue(),
                 request.scoreHigh() != null, request.scoreHighValue(),

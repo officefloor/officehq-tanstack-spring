@@ -58,6 +58,10 @@ public class Claim {
     @Column(name = "review_day")
     private LocalDate reviewDay;
 
+    /** The sheet's today when the claim last went to PENDING; null when it never has. */
+    @Column(name = "pending_day")
+    private LocalDate pendingDay;
+
     /** Who last edited the claim; null when never edited. */
     @Column(name = "edited_by", length = 200)
     private String editedBy;
@@ -290,6 +294,14 @@ public class Claim {
 
     public void setReviewDay(LocalDate reviewDay) {
         this.reviewDay = reviewDay;
+    }
+
+    public LocalDate getPendingDay() {
+        return pendingDay;
+    }
+
+    public void setPendingDay(LocalDate pendingDay) {
+        this.pendingDay = pendingDay;
     }
 
     public Integer getSettleBatch() {
@@ -564,6 +576,7 @@ public class Claim {
         c.settledDue = settledDue;
         c.openedBy = openedBy;
         c.reviewDay = reviewDay;
+        c.pendingDay = pendingDay;
         c.editedBy = editedBy;
         c.terms = terms;
         c.deferredUntil = deferredUntil;

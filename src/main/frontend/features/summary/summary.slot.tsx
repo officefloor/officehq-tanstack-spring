@@ -1,6 +1,6 @@
 import { useGradeCodes } from '../grades/grades';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { type ClaimStatus, claimMonths, reviewLate, isActive, monthDue, personDueOf, tagDue, useClaims, useTags } from '../claims/claims';
+import { type ClaimStatus, claimMonths, reviewLate, pendingLate, isActive, monthDue, personDueOf, tagDue, useClaims, useTags } from '../claims/claims';
 import { usePeople } from '../people/people';
 import { useSettings } from '../access/access';
 import { useSheetToday } from '../session/session';
@@ -138,6 +138,18 @@ function Summary({ sheet }: { sheet: string }) {
             <td>
               <span data-testid="summary-review-late-count"><Fig>
                 {claims.data && settings.data && today ? claims.data.filter((c) => reviewLate(c, settings.data!.reviewSla, today)).length : ''}
+              </Fig></span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <table data-testid="summary-pending-late">
+        <tbody>
+          <tr>
+            <td>Pending late</td>
+            <td>
+              <span data-testid="summary-pending-late-count"><Fig>
+                {claims.data && settings.data && today ? claims.data.filter((c) => pendingLate(c, settings.data!.pendingSla, today)).length : ''}
               </Fig></span>
             </td>
           </tr>
