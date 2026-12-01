@@ -1,0 +1,125 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index b08a984e..e8c58e0d 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -40,8 +40,9 @@ public class Claim {
+     @Column(nullable = false, length = 10)
+     private ClaimStatus status = ClaimStatus.DRAFT;
+ 
+-    /** The sheet's number given when opened; none while a draft; a voided claim keeps
+-     *  the number it had (never reused). */
++    /** The sheet's number given when settled (or approved); none before then; a voided settled claim
++     *  keeps the number it had (never reused). Claims numbered when opened, before numbering moved to
++     *  settlement, keep their numbers. */
+     @Column(name = "claim_number")
+     private String number;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index ba80a494..c057934c 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -435,18 +435,18 @@ public class ClaimService {
+         }
+         String number = claim.getNumber();
+         if (to == ClaimStatus.OPEN) {
+-            number = sheets.nextClaimNumber(sheetId, claim.getPeriodDate());
+-            claim.setNumber(number);
++            // no number until it is settled
+             claim.setOpenedBy(by);
+         }
+         if (to == ClaimStatus.REVIEW) {
+-            // no number until a steward reviews it; who opened it, and on what day, is recorded now
++            // no number until it is settled; who opened it, and on what day, is recorded now
+             claim.setOpenedBy(by);
+             claim.setReviewDay(sheets.today(sheetId));
+         }
+         if (to == ClaimStatus.SETTLED) {
+             // settling freezes the due it had, late charge and all
+             claim.setSettledDue(dueNow);
++            number = numberOnSettle(sheetId, claim);
+         }
+         if (next == ClaimStatus.SETTLED) {
+             claim.setSettleBatch(batch);
+@@ -670,12 +670,21 @@ public class ClaimService {
+         return claim;
+     }
+ 
++    /** Give a claim being settled (or approved) the next number in its sequence, by the date placing it
++     *  now (its due-by); a claim already numbered (before numbering moved to settlement) keeps its number. */
++    private String numberOnSettle(String sheetId, Claim claim) {
++        if (claim.getNumber() == null) {
++            claim.setNumber(sheets.nextClaimNumber(sheetId, claim.getPeriodDate()));
++        }
++        return claim.getNumber();
++    }
++
+     /** The claims a split made: the original (with the rest of its amount) and the new claim. */
+     public record Split(Claim original, Claim added) {
+     }
+ 
+     /** Split an OPEN claim: it keeps the rest of its amount and loses any figure a statement bound it to;
+-     *  a new OPEN claim with the split-off amount, the same date and note, the next number, opened by the
++     *  a new OPEN claim with the split-off amount, the same date and note, no number (until settled), opened by the
+      *  user and due by the terms in force on the date, lists as the person's newest, naming the original's
+      *  number as split-from. Refused (writing nothing) for a claim that is not OPEN or is deferred, one in a
+      *  closed period, an amount not more than 0.00 and less than the claim's, or a user whose role may not
+@@ -706,12 +715,10 @@ public class ClaimService {
+         LocalDate dueBy = dueByFor(sheetId, person, on);
+         RollupService.Snapshot before = rollup.capture(sheetId);
+         claim.splitOff(amount.setScale(2));
+-        String number = sheets.nextClaimNumber(sheetId, dueBy);
+         Claim added = new Claim(sheetId, person.getId(), amount.setScale(2), on, claim.getNote(), null,
+                 claims.nextListOrder(), dueBy);
+         added.setTerms(termsFor(sheetId, person));
+         added.changeStatus(ClaimStatus.OPEN);
+-        added.setNumber(number);
+         added.setOpenedBy(by);
+         added.setSplitFrom(claim.getNumber());
+         added.setTags(String.join(",", claim.getTags()));
+@@ -720,9 +727,10 @@ public class ClaimService {
+             added.markLateEntry();
+         }
+         added = claims.saveAndFlush(added);
+-        auditClaim("CLAIM_SPLIT", user, person, claim, claim.getNumber(), "into=" + number);
++        // the new claim has no number until it is settled
++        auditClaim("CLAIM_SPLIT", user, person, claim, claim.getNumber(), "into=");
+         logStatus(user, person, added);
+-        auditClaim("CLAIM_OPENED", user, person, added, number);
++        auditClaim("CLAIM_OPENED", user, person, added, null);
+         rollup.record(sheetId, user, before);
+         return new Split(claim, added);
+     }
+@@ -773,6 +781,7 @@ public class ClaimService {
+         requireProof(sheetId, person, claim, dueNow);
+         claim.changeStatus(ClaimStatus.SETTLED);
+         claim.setSettledDue(dueNow);
++        numberOnSettle(sheetId, claim);
+         claims.flush();
+         logStatus(user, person, claim);
+         auditClaim("CLAIM_APPROVED", user, person, claim, claim.getNumber(), "due=" + text(dueNow));
+@@ -781,8 +790,8 @@ public class ClaimService {
+         return claim;
+     }
+ 
+-    /** A steward's review of a REVIEW claim: it becomes OPEN and takes its number then (CLAIM_REVIEWED,
+-     *  then CLAIM_OPENED with the number). Refused for anyone but a steward, any other status, or a
++    /** A steward's review of a REVIEW claim: it becomes OPEN, still without a number until it is settled
++     *  (CLAIM_REVIEWED, then CLAIM_OPENED). Refused for anyone but a steward, any other status, or a
+      *  claim dated in a closed period. Who opened it stays as it was. */
+     @Transactional
+     public Claim review(String sheetId, String user, Long id) {
+@@ -801,12 +810,10 @@ public class ClaimService {
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+         claim.changeStatus(ClaimStatus.OPEN);
+-        String number = sheets.nextClaimNumber(sheetId, claim.getPeriodDate());
+-        claim.setNumber(number);
+         claims.flush();
+         logStatus(user, person, claim);
+-        auditClaim("CLAIM_REVIEWED", user, person, claim, null);
+-        auditClaim("CLAIM_OPENED", user, person, claim, number);
++        auditClaim("CLAIM_REVIEWED", user, person, claim, claim.getNumber());
++        auditClaim("CLAIM_OPENED", user, person, claim, claim.getNumber());
+         rollup.record(sheetId, user, before);
+         return claim;
+     }
