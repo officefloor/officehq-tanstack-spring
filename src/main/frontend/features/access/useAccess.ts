@@ -8,10 +8,12 @@ export type RoleAssignment = { user: string; role: string };
  *  the terms (whole days: a claim's due-by is its date plus them); the late percent (two decimals:
  *  an overdue claim gains it of its figure for every full 30 days overdue); the policy date
  *  (yyyy-mm-dd: a claim dated before it rounds half up, on or after it half to even), null when
- *  blank (the sheet's today). */
-export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null };
+ *  blank (the sheet's today); the period numbering from-date (yyyy-mm-dd: on or after it a claim
+ *  opened is numbered within its period), null when blank (off). */
+export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null;
+  periodNumberingFrom: string | null };
 /** The settings to save: each one given is saved, one left out is unchanged. */
-export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string };
+export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
 const rolesKey = (sheetId: string) => ['sheet', sheetId, 'roles'];
@@ -41,7 +43,8 @@ export function useSettings(sheetId: string) {
  * Save the settings given; a clerk limit that is not blank or a number with up to two decimals, or
  * a floor that is not a number with up to two decimals, or terms that are not a whole number of
  * days, or a late percent that is not a number with up to two decimals, or a policy date that is
- * neither blank nor a yyyy-mm-dd date, is refused (400).
+ * neither blank nor a yyyy-mm-dd date, or a period numbering from-date that is neither blank nor a
+ * yyyy-mm-dd date, is refused (400).
  */
 export function useSaveSettings(sheetId: string) {
   return useMutation({

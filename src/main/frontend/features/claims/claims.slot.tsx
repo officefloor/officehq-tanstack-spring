@@ -186,7 +186,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
     setAmount(c.amount);
     setDate(c.date);
     setNote(c.note);
-    setCorrects(c.corrects === null ? '' : String(c.corrects));
+    setCorrects(c.corrects ?? '');
   };
 
   const submit = (e: FormEvent) => {

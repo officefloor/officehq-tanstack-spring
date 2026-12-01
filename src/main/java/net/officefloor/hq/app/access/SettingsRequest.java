@@ -6,12 +6,14 @@ import jakarta.validation.constraints.Pattern;
  * The settings form: each setting given is saved, one left out (null) is unchanged. The clerk
  * limit is 0.00 or more with up to two decimals (blank: no limit); the floor is 0.00 or more with
  * up to two decimals and may not be blank; the terms are a whole number of days, 0 or more, and may
- * not be blank; the late percent is 0.00 or more with up to two decimals and may not be blank; the policy date is a yyyy-MM-dd date (blank: the sheet's today).
+ * not be blank; the late percent is 0.00 or more with up to two decimals and may not be blank; the policy date is a yyyy-MM-dd date (blank: the sheet's today); the period numbering from-date is a
+ * yyyy-MM-dd date (blank: off).
  */
 public record SettingsRequest(
         @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String clerkLimit,
         @Pattern(regexp = "\\s*(\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*") String floor,
         @Pattern(regexp = "\\s*\\d{1,5}\\s*") String terms,
         @Pattern(regexp = "\\s*(\\d{1,4}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*") String latePct,
-        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String policyDate) {
+        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String policyDate,
+        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String periodNumberingFrom) {
 }

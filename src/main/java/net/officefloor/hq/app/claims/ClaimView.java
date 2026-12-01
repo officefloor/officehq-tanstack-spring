@@ -8,8 +8,8 @@ package net.officefloor.hq.app.claims;
  * the number of the settled claim a correction corrects, null for any other claim.
  */
 public record ClaimView(long id, long personId, String amount, String date, String note, String status,
-        Long number, String settledDue, String openedBy, boolean stated, String statedDue,
-        Long corrects) {
+        String number, String settledDue, String openedBy, boolean stated, String statedDue,
+        String corrects) {
 
     public static ClaimView of(Claim claim) {
         return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),

@@ -5,8 +5,9 @@ import { queryClient } from '../../query/queryClient';
 /** A claim as the server reports it; `amount` always has two decimals, `date` is yyyy-MM-dd. */
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
 export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;
-  /** The sheet's number, given when opened; null for a draft (a voided claim keeps the one it had). */
-  number: number | null;
+  /** The number given when opened: the sheet's next ("1", "2", ...), or with period numbering
+   *  "<period>-<n>" / "X-<n>"; null for a draft (a voided claim keeps the one it had). */
+  number: string | null;
   /** The due fixed when the claim was settled (two decimals); null when not settled, or n/a. */
   settledDue: string | null;
   /** The user who opened the claim; null when it was never opened. */
@@ -16,7 +17,7 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The figure the last statement bound it to (two decimals); null when unbound, or n/a then. */
   statedDue: string | null;
   /** For a correction (a negative amount): the number of the settled claim it corrects; else null. */
-  corrects: number | null };
+  corrects: string | null };
 export type ClaimAction = 'open' | 'settle' | 'void';
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
 

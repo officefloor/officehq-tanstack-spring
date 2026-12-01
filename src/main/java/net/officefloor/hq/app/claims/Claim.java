@@ -40,9 +40,20 @@ public class Claim {
     @Column(name = "status", nullable = false)
     private ClaimStatus status = ClaimStatus.DRAFT;
 
-    /** The sheet's number given when the claim was opened; none for a draft; a voided claim keeps the one it had. */
+    /**
+     * The number given when the claim was opened: the sheet's next (1, 2, ...), or with period
+     * numbering &lt;period&gt;-&lt;n&gt; / X-&lt;n&gt;; none for a draft; a voided claim keeps the one it had.
+     */
     @Column(name = "claim_number")
-    private Long number;
+    private String number;
+
+    /** With period numbering: the series the number was taken from (the period's name, or X); else null. */
+    @Column(name = "number_series")
+    private String numberSeries;
+
+    /** With period numbering: the number's place in its series (1, 2, ...); else null. */
+    @Column(name = "number_seq")
+    private Long numberSeq;
 
     /** The due fixed when the claim was settled; null when not settled or settled with no rate (then live). */
     @Column(name = "settled_due", precision = 17, scale = 2)
@@ -62,7 +73,7 @@ public class Claim {
 
     /** For a correction (a negative amount): the number of the SETTLED claim it corrects; else null. */
     @Column(name = "corrects")
-    private Long corrects;
+    private String corrects;
 
     protected Claim() {
     }
@@ -79,11 +90,11 @@ public class Claim {
         this.note = note;
     }
 
-    public Long getCorrects() {
+    public String getCorrects() {
         return corrects;
     }
 
-    public void setCorrects(Long corrects) {
+    public void setCorrects(String corrects) {
         this.corrects = corrects;
     }
 
@@ -124,12 +135,22 @@ public class Claim {
         this.status = status;
     }
 
-    public Long getNumber() {
+    public String getNumber() {
         return number;
     }
 
-    public void setNumber(Long number) {
-        this.number = number;
+    /** Numbers the claim from the sheet-wide sequence. */
+    public void setNumber(long number) {
+        this.number = Long.toString(number);
+        this.numberSeries = null;
+        this.numberSeq = null;
+    }
+
+    /** Numbers the claim within a series (a period's name, or X): &lt;series&gt;-&lt;seq&gt;. */
+    public void setNumber(String series, long seq) {
+        this.number = series + "-" + seq;
+        this.numberSeries = series;
+        this.numberSeq = seq;
     }
 
     public BigDecimal getSettledDue() {

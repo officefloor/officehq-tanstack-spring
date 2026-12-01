@@ -16,7 +16,11 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     List<Claim> findBySheetIdAndPersonIdOrderByIdAsc(String sheetId, Long personId);
 
     /** The claims of the person with this number (one, unless none). */
-    List<Claim> findBySheetIdAndPersonIdAndNumber(String sheetId, Long personId, Long number);
+    List<Claim> findBySheetIdAndPersonIdAndNumber(String sheetId, Long personId, String number);
+
+    /** The last place taken in the sheet's numbering series (0 when none yet). */
+    @Query("select coalesce(max(c.numberSeq), 0) from Claim c where c.sheetId = :sheetId and c.numberSeries = :series")
+    long lastInSeries(String sheetId, String series);
 
     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
 

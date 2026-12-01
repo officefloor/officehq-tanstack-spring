@@ -145,7 +145,7 @@ export function claimDue(claim: DueClaim, rate: string | null, floor: bigint, ha
 }
 
 /** A claim as its rounding needs it: its date, and for a correction its person and the number it corrects. */
-type RoundedClaim = { date: string; personId?: number; corrects?: number | null };
+type RoundedClaim = { date: string; personId?: number; corrects?: string | null };
 
 /**
  * Whether the claim's live figures round half up: it is dated before the sheet's policy date (its

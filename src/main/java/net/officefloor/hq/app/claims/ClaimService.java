@@ -9,7 +9,9 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
+import net.officefloor.hq.app.periods.Period;
 import net.officefloor.hq.app.periods.PeriodRepository;
+import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -55,7 +57,7 @@ public class ClaimService {
         refuseIfClosed(sheetId, date);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         BigDecimal amount = amountOf(request);
-        Long corrects = correctsOf(sheetId, personId, amount, request);
+        String corrects = correctsOf(sheetId, personId, amount, request);
         Claim claim = new Claim(sheetId, personId, amount, date, noteOf(request));
         claim.setCorrects(corrects);
         Claim added = claims.saveAndFlush(claim);
@@ -80,7 +82,7 @@ public class ClaimService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         refuseIfRetired(person, date);
         BigDecimal amount = amountOf(request);
-        Long corrects = correctsOf(sheetId, person.getId(), amount, request);
+        String corrects = correctsOf(sheetId, person.getId(), amount, request);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         claim.set(amount, date, noteOf(request));
         claim.setCorrects(corrects);
@@ -120,11 +122,11 @@ public class ClaimService {
         }
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         // a voided claim keeps the number it had (never reused); its audit line carries it
-        Long number = claim.getNumber();
+        String number = claim.getNumber();
         claim.setStatus(next);
         if (next == ClaimStatus.OPEN) {
-            number = sheets.takeClaimNumber(sheetId);
-            claim.setNumber(number);
+            number(sheetId, claim);
+            number = claim.getNumber();
             claim.setOpenedBy(user);
         } else if (next == ClaimStatus.SETTLED) {
             // settling fixes the due: the figure it has now, kept whatever the rates do later
@@ -142,6 +144,25 @@ public class ClaimService {
         record(event, user, person, changed, number, extra);
         rollup.recordChanges(sheetId, user, before);
         return changed;
+    }
+
+    /**
+     * Gives an opening claim its number, with the sheet locked so two claims opened at once never
+     * share one: while period numbering is on (a date, and the sheet's today on or after it) the
+     * next in its period's series (&lt;period&gt;-&lt;n&gt;), or in the X series when its date is in no
+     * period; otherwise the sheet's next number.
+     */
+    private void number(String sheetId, Claim claim) {
+        Sheet sheet = sheets.lock(sheetId);
+        if (sheet.numbersByPeriod()) {
+            String series = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                    .filter(p -> p.contains(claim.getDate()))
+                    .map(Period::getName)
+                    .findFirst().orElse("X");
+            claim.setNumber(series, claims.lastInSeries(sheetId, series) + 1);
+        } else {
+            claim.setNumber(sheets.takeClaimNumber(sheetId));
+        }
     }
 
     /** Refuses (422) a claim dated after the person's retirement date. */
@@ -172,7 +193,7 @@ public class ClaimService {
      * As above, with number=<number> when the claim has (or had) a number, then {@code extra}
      * (any further fields, each with its leading space).
      */
-    private void record(String event, String user, Person person, Claim claim, Long number, String extra) {
+    private void record(String event, String user, Person person, Claim claim, String number, String extra) {
         audit.recordOnCommit(event + " sheet=" + claim.getSheetId() + " by=" + user
                 + " person=" + person.getName()
                 + " amount=" + claim.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString()
@@ -203,20 +224,17 @@ public class ClaimService {
      * For a correction (a negative amount): the number it corrects, which must name a SETTLED claim
      * of the same person; otherwise the correction is refused (400). Any other claim corrects nothing.
      */
-    private Long correctsOf(String sheetId, long personId, BigDecimal amount, ClaimRequest request) {
+    private String correctsOf(String sheetId, long personId, BigDecimal amount, ClaimRequest request) {
         if (amount.signum() >= 0) {
             return null;
         }
-        String given = request.corrects() == null ? "" : request.corrects().strip();
-        long number;
-        try {
-            number = Long.parseLong(given);
-        } catch (NumberFormatException e) {
+        String number = request.corrects() == null ? "" : request.corrects().strip();
+        if (number.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "a negative amount is a correction: name the number of the settled claim it corrects");
         }
         boolean settled = claims.findBySheetIdOrderByIdDesc(sheetId).stream()
-                .anyMatch(c -> c.getPersonId() == personId && Long.valueOf(number).equals(c.getNumber())
+                .anyMatch(c -> c.getPersonId() == personId && number.equals(c.getNumber())
                         && c.getStatus() == ClaimStatus.SETTLED);
         if (!settled) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,

@@ -91,22 +91,22 @@ public class AccessService {
         return sheets.load(sheetId).getPolicyDate();
     }
 
+    /** The sheet's period numbering from-date, or null when blank (off). */
+    @Transactional(readOnly = true)
+    public LocalDate periodNumberingFrom(String sheetId) {
+        return sheets.load(sheetId).getPeriodNumberingFrom();
+    }
+
     /**
      * Saves the settings given (already checked); a null one is left as it is. The clerk limit
      * blank is no limit. A floor or late percent change moves dues, so its rollup lines follow it.
      */
     @Transactional
     public void saveSettings(String sheetId, String by, String limit, String floor, String terms,
-            String latePct, String policyDate) {
-        // a policy date that is not a real date is refused (400) before anything is saved
-        LocalDate policy = null;
-        if (policyDate != null && !policyDate.isBlank()) {
-            try {
-                policy = LocalDate.parse(policyDate.strip());
-            } catch (DateTimeParseException e) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date: " + policyDate.strip());
-            }
-        }
+            String latePct, String policyDate, String periodNumberingFrom) {
+        // a date that is not a real date is refused (400) before anything is saved
+        LocalDate policy = dateOrNull(policyDate);
+        LocalDate numberingFrom = dateOrNull(periodNumberingFrom);
         Sheet sheet = sheets.lock(sheetId);
         if (limit != null) {
             String text = limit.strip();
@@ -142,6 +142,23 @@ public class AccessService {
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=policy-date value="
                     + (policy == null ? "" : policy.toString()));
             rollup.recordChanges(sheetId, by, before);
+        }
+        if (periodNumberingFrom != null) {
+            sheet.setPeriodNumberingFrom(numberingFrom);
+            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by
+                    + " key=period-numbering-from value=" + (numberingFrom == null ? "" : numberingFrom.toString()));
+        }
+    }
+
+    /** The date given, null when absent or blank; one that is not a real yyyy-MM-dd date is refused (400). */
+    private static LocalDate dateOrNull(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(text.strip());
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date: " + text.strip());
         }
     }
 
