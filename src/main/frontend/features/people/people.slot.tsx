@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { HttpError } from '../../api/http';
 import { SheetView } from '../../slots/defs/sheetView';
 import { GRADES, usePeople, useSavePerson, type Grade, type Person } from './usePeople';
 
@@ -26,7 +27,8 @@ function People({ sheetId }: { sheetId: string }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     save.reset();
-    // an empty name is refused by the server (400): the form keeps its values and shows its error
+    // an empty name (400) or a name already on the sheet (409) is refused by the server: the form
+    // keeps its values and shows its error
     save.mutate({ id: editId, input: { name, grade } }, { onSuccess: resetForm });
   };
 
@@ -82,7 +84,9 @@ function People({ sheetId }: { sheetId: string }) {
         )}
         {save.isError && (
           <p role="alert" data-testid="person-form-error">
-            Enter a name and a grade (A, B or C).
+            {save.error instanceof HttpError && save.error.status === 409
+              ? 'That name is already in use on this sheet.'
+              : 'Enter a name and a grade (A, B or C).'}
           </p>
         )}
       </form>

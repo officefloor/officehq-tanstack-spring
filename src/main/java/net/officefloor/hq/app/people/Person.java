@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.util.Locale;
 
 /** A person on a sheet: a name and a grade (A, B or C). */
 @Entity
@@ -22,6 +23,10 @@ public class Person {
     @Column(name = "name", nullable = false)
     private String name;
 
+    /** The name as compared for uniqueness on the sheet: see {@link #keyOf(String)}. */
+    @Column(name = "name_key", nullable = false)
+    private String nameKey;
+
     @Column(name = "grade", nullable = false)
     private String grade;
 
@@ -30,8 +35,18 @@ public class Person {
 
     public Person(String sheetId, String name, String grade) {
         this.sheetId = sheetId;
-        this.name = name;
+        setName(name);
         this.grade = grade;
+    }
+
+    /** A name as kept: without the spaces before and after it. */
+    public static String clean(String name) {
+        return name.strip();
+    }
+
+    /** A name as compared for uniqueness: kept form, without regard to case. */
+    public static String keyOf(String name) {
+        return clean(name).toLowerCase(Locale.ROOT);
     }
 
     public Long getId() {
@@ -46,8 +61,14 @@ public class Person {
         return name;
     }
 
+    public String getNameKey() {
+        return nameKey;
+    }
+
+    /** Keeps the name without its surrounding spaces, and its comparison key with it. */
     public void setName(String name) {
-        this.name = name;
+        this.name = clean(name);
+        this.nameKey = keyOf(name);
     }
 
     public String getGrade() {
