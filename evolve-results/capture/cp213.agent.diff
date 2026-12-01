@@ -1,0 +1,257 @@
+diff --git a/src/main/frontend/features/plans/personPlans.slot.tsx b/src/main/frontend/features/plans/personPlans.slot.tsx
+index 25c27c0f..06ccf600 100644
+--- a/src/main/frontend/features/plans/personPlans.slot.tsx
++++ b/src/main/frontend/features/plans/personPlans.slot.tsx
+@@ -45,7 +45,13 @@ function PlanRow({ sheet, plan: p }: { sheet: string; plan: Plan }) {
+           every <span data-testid="plan-every"><Fig>{p.every}</Fig></span> days from{' '}
+         </>
+       )}
+-      <span data-testid="plan-start">{p.start}</span> to <span data-testid="plan-end">{p.end}</span>, made{' '}
++      <span data-testid="plan-start">{p.start}</span> to <span data-testid="plan-end">{p.end}</span>
++      {p.sheet && (
++        <>
++          {' '}on sheet <span data-testid="plan-sheet">{p.sheet}</span>
++        </>
++      )}
++      , made{' '}
+       <span data-testid="plan-generated"><Fig>{p.generated}</Fig></span>; next{' '}
+       <span data-testid="plan-next-dates">{p.nextDates.join(', ')}</span>; paused{' '}
+       <span data-testid="plan-paused">{p.paused ? 'yes' : 'no'}</span>{' '}
+@@ -99,6 +105,7 @@ function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
+   const [every, setEvery] = useState('');
+   const [day, setDay] = useState('');
+   const [end, setEnd] = useState('');
++  const [target, setTarget] = useState('');
+   const [invalid, setInvalid] = useState(false);
+   const changed = () => {
+     setInvalid(false);
+@@ -131,7 +138,7 @@ function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
+         onSubmit={(e) => {
+           e.preventDefault();
+           acted();
+-          const f = { amount: amount.trim(), start: start.trim(), every: every.trim(), day: day.trim(), end: end.trim() };
++          const f = { amount: amount.trim(), start: start.trim(), every: every.trim(), day: day.trim(), end: end.trim(), sheet: target.trim() };
+           const monthly = f.day !== '';
+           if (
+             !AMOUNT.test(f.amount) ||
+@@ -153,6 +160,7 @@ function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
+               setEvery('');
+               setDay('');
+               setEnd('');
++              setTarget('');
+             },
+           });
+         }}
+@@ -162,6 +170,7 @@ function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
+         {field('plan-form-every', every, setEvery, 'Every N days', 5)}{' '}
+         {field('plan-form-day', day, setDay, 'or monthly on day 1-31', 5)}{' '}
+         {field('plan-form-end', end, setEnd, 'End YYYY-MM-DD', 12)}{' '}
++        {field('plan-form-sheet', target, setTarget, 'On descendant sheet (this one)', 14)}{' '}
+         <button type="submit" data-testid="plan-form-submit" disabled={add.isPending}>
+           Add plan
+         </button>
+@@ -169,7 +178,7 @@ function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
+           <p data-testid="plan-error">
+             {invalid
+               ? 'A plan needs an amount of 0.00 or more with up to two decimals, either every 1 or more whole days or monthly on a day from 1 to 31, and an end (YYYY-MM-DD) not before its start.'
+-              : 'Could not add the plan.'}
++              : 'Could not add the plan (a sheet it names must be a descendant of this one).'}
+           </p>
+         )}
+       </form>
+diff --git a/src/main/frontend/features/plans/plans.ts b/src/main/frontend/features/plans/plans.ts
+index 253259d6..9a512068 100644
+--- a/src/main/frontend/features/plans/plans.ts
++++ b/src/main/frontend/features/plans/plans.ts
+@@ -20,9 +20,11 @@ export type Plan = {
+   paused: boolean;
+   /** The plan's amount changes, oldest first: the day each was made and the new amount. */
+   changes: { on: string; amount: string }[];
++  /** The descendant sheet its claims are generated on (for the person of the same name), or null. */
++  sheet: string | null;
+ };
+ 
+-export type PlanFields = { amount: string; start: string; every: string; day: string; end: string };
++export type PlanFields = { amount: string; start: string; every: string; day: string; end: string; sheet: string };
+ 
+ const sheetPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}`;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/plan/Plan.java b/src/main/java/net/officefloor/hq/app/plan/Plan.java
+index 6b5c76c1..ad57d065 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/Plan.java
++++ b/src/main/java/net/officefloor/hq/app/plan/Plan.java
+@@ -44,6 +44,10 @@ public class Plan {
+     @Column(name = "end_date", nullable = false)
+     private LocalDate end;
+ 
++    /** The descendant sheet its claims are generated on (for the person of the same name), or null. */
++    @Column(name = "target_sheet_id")
++    private String targetSheetId;
++
+     protected Plan() {
+     }
+ 
+@@ -58,6 +62,12 @@ public class Plan {
+         this.end = end;
+     }
+ 
++    public Plan(String sheetId, Long personId, BigDecimal amount, LocalDate start, Integer every,
++            Integer day, LocalDate end, String targetSheetId) {
++        this(sheetId, personId, amount, start, every, day, end);
++        this.targetSheetId = targetSheetId;
++    }
++
+     /** The plan's amount from now on: claims generated from then on take it. */
+     public void changeAmount(BigDecimal amount) {
+         this.amount = amount;
+@@ -152,4 +162,9 @@ public class Plan {
+     public LocalDate getEnd() {
+         return end;
+     }
++
++    /** The descendant sheet its claims are generated on, or null for the plan's own sheet. */
++    public String getTargetSheetId() {
++        return targetSheetId;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanController.java b/src/main/java/net/officefloor/hq/app/plan/PlanController.java
+index 0ca8e5db..62db8d04 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanController.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanController.java
+@@ -20,18 +20,19 @@ public class PlanController {
+     /** A plan to add, by the signed-in user; bad values are refused by the service. */
+     public record PlanRequest(@NotBlank @Size(max = 200) String user, @Size(max = 40) String amount,
+             @Size(max = 40) String start, @Size(max = 40) String every, @Size(max = 40) String end,
+-            @Size(max = 40) String day) {
++            @Size(max = 40) String day, @Size(max = 200) String sheet) {
+     }
+ 
+     /** A plan: its person, amount with two decimals, dates, interval and how many claims it has made. */
+     public record PlanView(Long id, Long personId, String amount, String start, Integer every, String end,
+-            int generated, Integer day, List<String> nextDates, boolean paused, List<ChangeView> changes) {
++            int generated, Integer day, List<String> nextDates, boolean paused, List<ChangeView> changes,
++            String sheet) {
+         static PlanView of(PlanService.PlanCount c) {
+             Plan p = c.plan();
+             return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(),
+                     p.getStart().toString(), p.getEvery(), p.getEnd().toString(), c.generated(),
+                     p.getDay(), c.nextDates().stream().map(Object::toString).toList(), c.paused(),
+-                    c.changes().stream().map(ChangeView::of).toList());
++                    c.changes().stream().map(ChangeView::of).toList(), p.getTargetSheetId());
+         }
+     }
+ 
+@@ -70,7 +71,7 @@ public class PlanController {
+     public PlanView add(@PathVariable String sheetId, @PathVariable Long personId,
+             @Valid @RequestBody PlanRequest request) {
+         Plan plan = service.add(sheetId.trim(), request.user(), personId, request.amount(), request.start(),
+-                request.every(), request.day(), request.end());
++                request.every(), request.day(), request.end(), request.sheet());
+         return PlanView.of(new PlanService.PlanCount(plan, 0,
+                 service.nextDates(sheetId.trim(), plan), false, List.of()));
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanService.java b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+index 15c0b5bc..3f04d7d6 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanService.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+@@ -171,7 +171,7 @@ public class PlanService {
+ 
+     @Transactional
+     public Plan add(String sheetId, String user, Long personId, String amount, String start, String every,
+-            String day, String end) {
++            String day, String end, String sheet) {
+         viewers.requireEditor(sheetId, user);
+         LocalDate today = sheets.today(sheetId);
+         Person person = people.findByIdAndSheetId(personId, sheetId)
+@@ -199,12 +199,20 @@ public class PlanService {
+         if (to.isBefore(from)) {
+             throw new InvalidPlanException("A plan's end is not before its start");
+         }
++        String target = sheet == null || sheet.isBlank() ? null : sheet.trim();
++        if (target != null && !sheets.isDescendant(target, sheetId)) {
++            throw new InvalidPlanException("Not a descendant of this sheet: " + target);
++        }
+         BigDecimal a = new BigDecimal(amount.trim()).setScale(2);
+         Integer n = monthly ? null : Integer.valueOf(every.trim());
+         Integer d = monthly ? Integer.valueOf(day.trim()) : null;
+-        Plan plan = plans.saveAndFlush(new Plan(sheetId, personId, a, from, n, d, to));
+-        audit.change("PLAN_ADDED", sheetId, user, "name=" + person.getName(), "amount=" + a.toPlainString(),
+-                "start=" + from, monthly ? "day=" + d : "every=" + n, "end=" + to);
++        Plan plan = plans.saveAndFlush(new Plan(sheetId, personId, a, from, n, d, to, target));
++        List<String> fields = new ArrayList<>(List.of("name=" + person.getName(), "amount=" + a.toPlainString(),
++                "start=" + from, monthly ? "day=" + d : "every=" + n, "end=" + to));
++        if (target != null) {
++            fields.add("sheet=" + target);
++        }
++        audit.change("PLAN_ADDED", sheetId, user, fields.toArray(String[]::new));
+         return plan;
+     }
+ 
+@@ -234,12 +242,25 @@ public class PlanService {
+         // each claim is made by the claim form's rules (a viewer, or an archived sheet, is refused there):
+         // a date it refuses is skipped, so such a press makes nothing
+         int count = 0;
++        Map<Long, Long> targetPerson = new HashMap<>();
+         for (Map.Entry<Plan, LocalDate> next : due) {
+             Plan plan = next.getKey();
+             LocalDate on = next.getValue();
++            String target = plan.getTargetSheetId() == null ? sheetId : plan.getTargetSheetId();
++            Long personId = plan.getPersonId();
++            if (plan.getTargetSheetId() != null) {
++                // the person of the same name on the descendant sheet: none there, no claim
++                personId = targetPerson.computeIfAbsent(plan.getId(), k -> people.findById(plan.getPersonId())
++                        .flatMap(p -> people.findBySheetIdAndNameKey(target, Person.keyOf(p.getName())))
++                        .map(Person::getId).orElse(-1L));
++                if (personId < 0) {
++                    continue;
++                }
++            }
++            Long forPerson = personId;
+             try {
+                 eachDate.executeWithoutResult(status -> {
+-                    Claim claim = claims.add(sheetId, user, plan.getPersonId(), plan.getAmount(), on, "",
++                    Claim claim = claims.add(target, user, forPerson, plan.getAmount(), on, "",
+                             null, null);
+                     made.saveAndFlush(new PlanClaim(sheetId, plan.getId(), on, claim.getId()));
+                 });
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 08e7f938..8528e915 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -179,6 +179,23 @@ public class SheetService {
+         return tree;
+     }
+ 
++    /** Whether the sheet exists and has `ancestorId` among its ancestors (a loop of parents is not
++     *  followed round; a sheet is not its own descendant). */
++    @Transactional(readOnly = true)
++    public boolean isDescendant(String id, String ancestorId) {
++        if (id.equals(ancestorId) || !sheets.existsById(id)) {
++            return false;
++        }
++        java.util.Set<String> seen = new java.util.HashSet<>(java.util.List.of(id));
++        for (String p = sheets.findById(id).map(Sheet::getParentId).orElse(null); p != null && seen.add(p);
++                p = sheets.findById(p).map(Sheet::getParentId).orElse(null)) {
++            if (p.equals(ancestorId)) {
++                return true;
++            }
++        }
++        return false;
++    }
++
+     /** Whether the sheet numbers claims by period now (its numbering from-date is on or before its today). */
+     @Transactional(readOnly = true)
+     public boolean numbersByPeriod(String id) {
+diff --git a/src/main/resources/db/migration/V112__plan_target_sheet.sql b/src/main/resources/db/migration/V112__plan_target_sheet.sql
+new file mode 100644
+index 00000000..abc2f0aa
+--- /dev/null
++++ b/src/main/resources/db/migration/V112__plan_target_sheet.sql
+@@ -0,0 +1,7 @@
++-- A plan may name one of its sheet's descendants: its claims are then generated on that sheet, for the
++-- person of the same name there. Null: the plan's own sheet and person.
++ALTER TABLE plan ADD COLUMN target_sheet_id VARCHAR(200);
++-- Altering a table re-creates its history trigger against the table being rebuilt (see V85): make it again.
++DROP TRIGGER plan_history;
++CREATE TRIGGER plan_history AFTER INSERT, UPDATE, DELETE ON plan FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
