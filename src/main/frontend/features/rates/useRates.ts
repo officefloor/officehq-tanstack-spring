@@ -105,24 +105,36 @@ function daysBetween(from: string, to: string): number {
   return Math.round((utc(to) - utc(from)) / 86_400_000);
 }
 
+/** The yyyy-MM-dd date some whole days after another. */
+function plusDays(date: string, days: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
 /**
  * A claim's late charge in hundredths: for an OPEN or PENDING claim overdue on the sheet's today (its due-by,
- * fixed when it was created, before today), the late percent (hundredths) of its figure for every
- * full 30 days it is overdue, rounded like a due; 0 otherwise. Never bound by a statement — it
- * follows the sheet's today; settling freezes it into the settled due.
+ * fixed when it was created, before today), for every full 30 days it is overdue the late percent
+ * (hundredths) in force on that boundary date (the due-by plus 30, 60, 90 ... days, as `latePctOn`
+ * says) of its figure, each rounded like a due, added up (a boundary at 0.00 adds nothing); 0 otherwise.
+ * Never bound by a statement — it follows the sheet's today; settling freezes it into the settled due.
  */
 export function lateCharge(
   claim: { status: string; dueBy: string; amount: string },
   figure: bigint,
-  latePct: bigint,
+  latePctOn: (date: string) => bigint,
   today: string,
   halfUp = false,
 ): bigint {
   // a correction (a negative amount) has no late charge
-  if (!isOpen(claim) || latePct === 0n || today === '' || claim.amount.trim().startsWith('-')) return 0n;
+  if (!isOpen(claim) || today === '' || claim.amount.trim().startsWith('-')) return 0n;
   const days = daysBetween(claim.dueBy, today);
   const periods = days > 0 ? Math.floor(days / 30) : 0;
-  return periods === 0 ? 0n : percentOf(figure * BigInt(periods), latePct, halfUp);
+  let sum = 0n;
+  for (let k = 1; k <= periods; k++) {
+    const pct = latePctOn(plusDays(claim.dueBy, 30 * k));
+    if (pct !== 0n) sum += percentOf(figure, pct, halfUp);
+  }
+  return sum;
 }
 
 /** A claim's figures as the server keeps them. */
@@ -160,7 +172,7 @@ export function roundsHalfUp(claim: RoundedClaim, policyDate: string, corrected?
 
 /**
  * A claim's due as its row shows it, given its person's grade: its figure (as {@link claimDue}, at
- * the rate and the floor in force on its date) plus its {@link lateCharge} (at the late percent in force on its date) on the sheet's
+ * the rate and the floor in force on its date) plus its {@link lateCharge} (at the late percent in force on each 30-day boundary) on the sheet's
  * today, each rounded as {@link roundsHalfUp} says; null (n/a) when it has no figure.
  */
 export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim & { dueBy: string }, grade: string) => bigint | null {
@@ -174,12 +186,12 @@ export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim & 
       ? undefined
       : claims.find((c) => c.personId === claim.personId && c.number === claim.corrects)?.date;
   return (claim, grade) => {
-    // the floor and late percent in force on the claim's date
+    // the floor in force on the claim's date; the late percent in force on each 30-day boundary
     const floorH = hundredths(settingOn(settings, 'floor', claim.date, '1.00') ?? '1.00');
-    const lateH = hundredths(settingOn(settings, 'late-pct', claim.date, '0.00') ?? '0.00');
+    const latePctOn = (date: string) => hundredths(settingOn(settings, 'late-pct', date, '0.00') ?? '0.00');
     const halfUp = roundsHalfUp(claim, policyDate, correctedDate(claim));
     const figure = claimDue(claim, rateOf(grade, claim.date), floorH, halfUp);
-    return figure === null ? null : figure + lateCharge(claim, figure, lateH, today, halfUp);
+    return figure === null ? null : figure + lateCharge(claim, figure, latePctOn, today, halfUp);
   };
 }
 

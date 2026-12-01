@@ -79,8 +79,9 @@ public class Dues {
 
     /**
      * The claim's late charge on the sheet's {@code today}: for an OPEN or PENDING claim overdue (its due-by,
-     * fixed when it was created, before today), the late percent in force on the claim's date of {@code base}
-     * for every full 30 days it is overdue, rounded to two decimals as {@link #rounding} says; 0.00 otherwise.
+     * fixed when it was created, before today), for every full 30 days it is overdue the late percent in
+     * force on that boundary date (the due-by plus 30, 60, 90 ... days) of {@code base}, each rounded to
+     * two decimals as {@link #rounding} says, added up (a boundary at 0.00 adds nothing); 0.00 otherwise.
      * Never bound by a statement: it follows the sheet's today until the claim is settled.
      */
     public BigDecimal charge(String sheetId, Claim claim, BigDecimal base, LocalDate today) {
@@ -94,19 +95,23 @@ public class Dues {
         if (base == null || today == null || claim.isCorrection()) {
             return zero;
         }
-        // the late percent in force on the claim's date
-        BigDecimal latePct = settings.latePctOn(sheetId, claim.getDate());
-        if (latePct.signum() == 0) {
-            return zero;
-        }
+        // one charge per full 30 days overdue: the late percent in force on each boundary date
+        // (the due-by plus 30, 60, 90 ... days) of the figure, rounded like the claim, added up
         LocalDate dueBy = claim.getDueBy();
-        long periods = dueBy.isBefore(today) ? ChronoUnit.DAYS.between(dueBy, today) / 30 : 0;
-        if (periods == 0) {
+        if (dueBy == null || !dueBy.isBefore(today)) {
             return zero;
         }
-        return base.multiply(latePct).multiply(BigDecimal.valueOf(periods))
-                .divide(BigDecimal.valueOf(100))
-                .setScale(2, rounding(sheetId, claim));
+        long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;
+        RoundingMode rounding = rounding(sheetId, claim);
+        BigDecimal sum = zero;
+        for (long k = 1; k <= periods; k++) {
+            BigDecimal latePct = settings.latePctOn(sheetId, dueBy.plusDays(30 * k));
+            if (latePct.signum() == 0) {
+                continue;
+            }
+            sum = sum.add(base.multiply(latePct).divide(BigDecimal.valueOf(100)).setScale(2, rounding));
+        }
+        return sum;
     }
 
     /**
