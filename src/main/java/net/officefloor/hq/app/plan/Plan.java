@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 /** A person's plan: a DRAFT claim of its amount on its start date, then every N days, up to its end date;
  *  or, monthly, on a day of the month (the month's last day when it is shorter) from its start. */
@@ -83,12 +84,18 @@ public class Plan {
 
     /** Up to `count` of the plan's dates after `today` and on or before its end, earliest first. */
     public List<LocalDate> nextDates(LocalDate today, int count) {
+        return nextDates(today, count, d -> false);
+    }
+
+    /** Up to `count` of the plan's dates after `today` and on or before its end that are not `skipped`,
+     *  earliest first. */
+    public List<LocalDate> nextDates(LocalDate today, int count, Predicate<LocalDate> skipped) {
         List<LocalDate> next = new ArrayList<>();
         if (day != null) {
             for (YearMonth m = YearMonth.from(start); next.size() < count && !m.atDay(1).isAfter(end);
                     m = m.plusMonths(1)) {
                 LocalDate d = m.atDay(Math.min(day, m.lengthOfMonth()));
-                if (!d.isBefore(start) && !d.isAfter(end) && d.isAfter(today)) {
+                if (!d.isBefore(start) && !d.isAfter(end) && d.isAfter(today) && !skipped.test(d)) {
                     next.add(d);
                 }
             }
@@ -100,7 +107,7 @@ public class Plan {
             d = start.plusDays(steps * every);
         }
         for (; next.size() < count && !d.isAfter(end); d = d.plusDays(every)) {
-            if (d.isAfter(today)) {
+            if (d.isAfter(today) && !skipped.test(d)) {
                 next.add(d);
             }
         }

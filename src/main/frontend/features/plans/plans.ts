@@ -16,6 +16,8 @@ export type Plan = {
   day: number | null;
   /** The next (up to five) plan dates after the sheet's today and on or before the end. */
   nextDates: string[];
+  /** Whether the plan is paused now (its dates from the pause on are skipped until it is resumed). */
+  paused: boolean;
 };
 
 export type PlanFields = { amount: string; start: string; every: string; day: string; end: string };
@@ -52,5 +54,17 @@ export function useGeneratePlans(sheet: string) {
         client.invalidateQueries({ queryKey: ['people', sheet] }),
         client.invalidateQueries({ queryKey: ['claims', sheet] }),
       ]),
+  });
+}
+
+/** Pause (true) or resume (false) the plan on the sheet's today; pausing a paused plan, or resuming a
+ *  running one, is refused. */
+export function usePausePlan(sheet: string, planId: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (on: boolean) =>
+      postJson<Plan>(`${sheetPath(sheet)}/plans/${planId}/${on ? 'pause' : 'resume'}`, { user }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['plans', sheet] }),
   });
 }

@@ -2,10 +2,52 @@ import { useState } from 'react';
 import { PersonRow } from '../../slots/defs/personRow';
 import { useRowAction } from '../people/rowAction';
 import { AMOUNT, DATE } from '../claims/claims';
-import { useAddPlan, usePlans } from './plans';
+import { type Plan, useAddPlan, usePausePlan, usePlans } from './plans';
 import { Fig } from '../locale/Fig';
 
 const EVERY = /^\d+$/;
+
+/** One plan: its amount, dates, how many claims it has made, its next dates, whether it is paused, and
+ *  the buttons that pause and resume it. */
+function PlanRow({ sheet, plan: p }: { sheet: string; plan: Plan }) {
+  const pause = usePausePlan(sheet, p.id);
+  const acted = useRowAction(p.personId, () => pause.reset());
+  const press = (on: boolean) => {
+    acted();
+    pause.mutate(on);
+  };
+  return (
+    <li data-testid={`plan-row-${p.id}`}>
+      <span data-testid="plan-amount-shown"><Fig>{p.amount}</Fig></span>{' '}
+      {p.day != null ? (
+        <>
+          monthly on day <span data-testid="plan-day"><Fig>{p.day}</Fig></span> from{' '}
+        </>
+      ) : (
+        <>
+          every <span data-testid="plan-every"><Fig>{p.every}</Fig></span> days from{' '}
+        </>
+      )}
+      <span data-testid="plan-start">{p.start}</span> to <span data-testid="plan-end">{p.end}</span>, made{' '}
+      <span data-testid="plan-generated"><Fig>{p.generated}</Fig></span>; next{' '}
+      <span data-testid="plan-next-dates">{p.nextDates.join(', ')}</span>; paused{' '}
+      <span data-testid="plan-paused">{p.paused ? 'yes' : 'no'}</span>{' '}
+      <button type="button" data-testid="plan-pause" disabled={pause.isPending} onClick={() => press(true)}>
+        Pause
+      </button>{' '}
+      <button type="button" data-testid="plan-resume" disabled={pause.isPending} onClick={() => press(false)}>
+        Resume
+      </button>
+      {pause.isError && (
+        <p data-testid="plan-error">
+          {pause.variables
+            ? 'Could not pause the plan: it is already paused.'
+            : 'Could not resume the plan: it is not paused.'}
+        </p>
+      )}
+    </li>
+  );
+}
 
 /** A person's plans (each with how many claims it has made so far) and the form that adds one. */
 function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
@@ -40,21 +82,7 @@ function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
       Plans
       <ul>
         {mine.map((p) => (
-          <li key={p.id} data-testid={`plan-row-${p.id}`}>
-            <span data-testid="plan-amount-shown"><Fig>{p.amount}</Fig></span>{' '}
-            {p.day != null ? (
-              <>
-                monthly on day <span data-testid="plan-day"><Fig>{p.day}</Fig></span> from{' '}
-              </>
-            ) : (
-              <>
-                every <span data-testid="plan-every"><Fig>{p.every}</Fig></span> days from{' '}
-              </>
-            )}
-            <span data-testid="plan-start">{p.start}</span> to <span data-testid="plan-end">{p.end}</span>, made{' '}
-            <span data-testid="plan-generated"><Fig>{p.generated}</Fig></span>; next{' '}
-            <span data-testid="plan-next-dates">{p.nextDates.join(', ')}</span>
-          </li>
+          <PlanRow key={p.id} sheet={sheet} plan={p} />
         ))}
       </ul>
       <form
