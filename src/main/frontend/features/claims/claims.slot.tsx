@@ -62,8 +62,10 @@ function ClaimRow({
   const reassignOnce = useSubmitOnce(reassign);
   const others = (usePeople(sheetId).data ?? []).filter((p) => p.id !== c.personId);
   const [moveTo, setMoveTo] = useState('');
+  const [lastAction, setLastAction] = useState<ClaimAction | null>(null);
   const run = (action: ClaimAction) => {
     setEditRefused(false);
+    setLastAction(action);
     reassign.reset();
     changeOnce({ action, reason: action === 'reject' ? reason : undefined }, {
       onSuccess: () => {
@@ -134,6 +136,9 @@ function ClaimRow({
           {label}
         </button>
       ))}{' '}
+      <button type="button" data-testid="claim-resettle" disabled={change.isPending} onClick={() => run('resettle')}>
+        Re-settle
+      </button>{' '}
       <input
         data-testid="claim-reject-reason"
         placeholder="reason"
@@ -192,18 +197,23 @@ function ClaimRow({
           A {c.status} claim cannot be edited: only a draft can. To change an open claim, void it and add a new one.
         </p>
       )}
-      {change.isError && change.error instanceof HttpError && change.error.status === 403 && (
+      {change.isError && lastAction === 'resettle' && (
+        <p role="alert" data-testid="claim-error">
+          Only a steward can re-settle a claim, and only a settled claim dated outside any closed period.
+        </p>
+      )}
+      {change.isError && lastAction !== 'resettle' && change.error instanceof HttpError && change.error.status === 403 && (
         <p role="alert" data-testid="claim-error">
           Only a steward can approve or reject a pending claim, and whoever opened a claim cannot settle or
           approve it.
         </p>
       )}
-      {change.isError && change.error instanceof HttpError && change.error.status === 422 && (
+      {change.isError && lastAction !== 'resettle' && change.error instanceof HttpError && change.error.status === 422 && (
         <p role="alert" data-testid="claim-error">
           This claim's due is above the clerk limit: only a steward can settle it.
         </p>
       )}
-      {change.isError &&
+      {change.isError && lastAction !== 'resettle' &&
         !(change.error instanceof HttpError && (change.error.status === 403 || change.error.status === 422)) && (
         <p role="alert" data-testid="claim-error">
           A {c.status} claim cannot be changed that way: a draft can be opened or voided, an open claim

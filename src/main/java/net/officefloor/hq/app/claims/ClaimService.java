@@ -263,6 +263,35 @@ public class ClaimService {
         return changed;
     }
 
+    /**
+     * A steward re-settles a SETTLED claim: its fixed due becomes the figure it would have today as
+     * an OPEN claim bound by no statement (today's rates, grades, floor and late charge). Not a
+     * steward: 403; not SETTLED, or dated inside a closed period: 409.
+     */
+    @Transactional
+    public Claim resettle(String sheetId, String user, long claimId) {
+        access.refuseUnlessSteward(sheetId, user, "re-settle a claim");
+        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        refuseIfClosed(sheetId, claim.getDate());
+        if (claim.getStatus() != ClaimStatus.SETTLED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be re-settled; only a SETTLED one can");
+        }
+        Person person = personOf(sheetId, claim);
+        BigDecimal old = claim.getSettledDue();
+        BigDecimal due = dues.asOpenUnbound(sheetId, person, claim, sheets.today(sheetId));
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        claim.setSettledDue(due);
+        Claim changed = claims.saveAndFlush(claim);
+        logStatus(user, person, changed);
+        record("CLAIM_RESETTLED", user, person, changed, changed.getNumber(),
+                " old=" + (old == null ? "n/a" : old.toPlainString())
+                        + " new=" + (due == null ? "n/a" : due.toPlainString()));
+        rollup.recordChanges(sheetId, user, before);
+        return changed;
+    }
+
     /** The claim, locked, when it is PENDING and dated outside any closed period; else refused (404/409). */
     private Claim pending(String sheetId, long claimId) {
         Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)

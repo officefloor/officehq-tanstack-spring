@@ -24,7 +24,7 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The status log, oldest first: one line per status the claim has had,
    *  "<STATUS> by <user> on <date> due=<due>" (the sheet's today and the due as computed then). */
   log: string[] };
-export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
+export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
@@ -48,7 +48,8 @@ export function useSaveClaim(sheetId: string, personId: number) {
   });
 }
 
-/** Open, settle, void, approve or reject a claim; a change its status does not allow is refused
+/** Open, settle, void, approve, reject or re-settle a claim (only a steward re-settles, and only a
+ *  SETTLED claim outside any closed period); a change its status does not allow is refused
  *  (409), and the user who opened a claim settling or approving it, or a clerk approving or
  *  rejecting one, is refused (403); a rejection without a reason is refused (400). */
 export function useClaimAction(sheetId: string, claimId: number) {

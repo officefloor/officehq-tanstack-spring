@@ -84,9 +84,14 @@ public class Dues {
      * Never bound by a statement: it follows the sheet's today until the claim is settled.
      */
     public BigDecimal charge(String sheetId, Claim claim, BigDecimal base, LocalDate today) {
+        return claim.getStatus().isOpen() ? chargeAsOpen(sheetId, claim, base, today) : BigDecimal.ZERO.setScale(2);
+    }
+
+    /** The late {@link #charge} the claim would have on {@code today} were it OPEN. */
+    private BigDecimal chargeAsOpen(String sheetId, Claim claim, BigDecimal base, LocalDate today) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
         // a correction (a negative amount) has no late charge
-        if (base == null || today == null || !claim.getStatus().isOpen() || claim.isCorrection()) {
+        if (base == null || today == null || claim.isCorrection()) {
             return zero;
         }
         Sheet sheet = sheets.findById(sheetId).orElse(null);
@@ -110,6 +115,15 @@ public class Dues {
     public BigDecimal shown(String sheetId, Person person, Claim claim, LocalDate today) {
         BigDecimal figure = figure(sheetId, person, claim);
         return figure == null ? null : figure.add(charge(sheetId, claim, figure, today));
+    }
+
+    /**
+     * The due the claim would show on {@code today} as an OPEN claim bound by no statement: its
+     * {@link #live} due (today's rates, grades and floor) plus the late charge as of today. Null is n/a.
+     */
+    public BigDecimal asOpenUnbound(String sheetId, Person person, Claim claim, LocalDate today) {
+        BigDecimal live = live(sheetId, person, claim);
+        return live == null ? null : live.add(chargeAsOpen(sheetId, claim, live, today));
     }
 
     /** Whether the claim keeps a figure of its own, whatever the rates do. */
