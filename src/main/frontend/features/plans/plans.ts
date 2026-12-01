@@ -73,13 +73,18 @@ export function usePausePlan(sheet: string, planId: number) {
   });
 }
 
-/** Change the plan's amount on the sheet's today: claims generated from then on take it. A bad amount is
- *  refused. */
+/** Change the plan's amount on the sheet's today: claims generated from then on take it, and so do the
+ *  DRAFT claims it already generated (each edited as the claim form edits it). A bad amount is refused. */
 export function useChangePlanAmount(sheet: string, planId: number) {
   const [user] = useCurrentUser();
   const client = useQueryClient();
   return useSubmitMutation({
     mutationFn: (amount: string) => postJson<Plan>(`${sheetPath(sheet)}/plans/${planId}/amount`, { user, amount }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['plans', sheet] }),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ['plans', sheet] }),
+        client.invalidateQueries({ queryKey: ['people', sheet] }),
+        client.invalidateQueries({ queryKey: ['claims'] }),
+      ]),
   });
 }

@@ -204,6 +204,12 @@ public class ClaimService {
                 : access.termsFor(sheetId, person.gradeOn(created), created);
     }
 
+    /** The sheet's claim of this id, if any. */
+    @Transactional(readOnly = true)
+    public java.util.Optional<Claim> find(String sheetId, Long id) {
+        return claims.findByIdAndSheetId(id, sheetId);
+    }
+
     /** Save a DRAFT claim's editor; a missing date takes the sheet's today. Refused for any other status.
      *  A null `ref` keeps the claim's reference; a blank one removes it. */
     @Transactional

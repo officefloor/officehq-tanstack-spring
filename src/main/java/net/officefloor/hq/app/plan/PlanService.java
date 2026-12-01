@@ -6,6 +6,7 @@ import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -14,6 +15,7 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.ViewerGuard;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
@@ -135,28 +137,53 @@ public class PlanService {
                 changes.findByPlanIdOrderByIdAsc(planId));
     }
 
-    /** Change the plan's amount on the sheet's today: the claims generated from then on take it, those
-     *  already generated keep theirs. Refused for a bad amount. */
-    @Transactional
+    /** Change the plan's amount on the sheet's today: the claims generated from then on take it, and so
+     *  do the claims it already generated that are still DRAFT, each edited as the claim form edits it
+     *  (its date, note, corrected claim, reference and tags kept; writing CLAIM_EDITED). A draft the form
+     *  refuses to edit (locked by another user, in a closed period, with lines, ...) keeps its amount;
+     *  claims in any other status keep theirs. Refused for a bad amount. The plan's change is committed
+     *  first, then each draft is edited on its own, so a refused one rolls back alone. */
     public PlanCount changeAmount(String sheetId, String user, Long planId, String amount) {
-        viewers.requireEditor(sheetId, user);
-        LocalDate today = sheets.today(sheetId);
-        Plan plan = plans.findById(planId).filter(p -> p.getSheetId().equals(sheetId))
-                .orElseThrow(() -> new InvalidPlanException("No such plan: " + planId));
-        Person person = people.findByIdAndSheetId(plan.getPersonId(), sheetId)
-                .orElseThrow(() -> new PersonNotFoundException(sheetId, plan.getPersonId()));
-        if (amount == null || !AMOUNT.matcher(amount).matches()) {
-            throw new InvalidPlanException("Not an amount of 0.00 or more with up to two decimals: " + amount);
+        Plan changed = eachDate.execute(status -> {
+            viewers.requireEditor(sheetId, user);
+            LocalDate today = sheets.today(sheetId);
+            Plan plan = plans.findById(planId).filter(p -> p.getSheetId().equals(sheetId))
+                    .orElseThrow(() -> new InvalidPlanException("No such plan: " + planId));
+            Person person = people.findByIdAndSheetId(plan.getPersonId(), sheetId)
+                    .orElseThrow(() -> new PersonNotFoundException(sheetId, plan.getPersonId()));
+            if (amount == null || !AMOUNT.matcher(amount).matches()) {
+                throw new InvalidPlanException("Not an amount of 0.00 or more with up to two decimals: " + amount);
+            }
+            BigDecimal a = new BigDecimal(amount.trim()).setScale(2);
+            plan.changeAmount(a);
+            plans.saveAndFlush(plan);
+            changes.saveAndFlush(new PlanChange(sheetId, planId, today, a));
+            audit.change("PLAN_CHANGED", sheetId, user, "name=" + person.getName(), "start=" + plan.getStart(),
+                    "amount=" + a.toPlainString());
+            return plan;
+        });
+        String target = changed.getTargetSheetId() == null ? sheetId : changed.getTargetSheetId();
+        List<PlanClaim> generated = made.findByPlanIdIn(List.of(planId)).stream()
+                .sorted(Comparator.comparing(PlanClaim::getId)).toList();
+        for (PlanClaim c : generated) {
+            try {
+                eachDate.executeWithoutResult(status -> {
+                    Claim claim = claims.find(target, c.getClaimId()).orElse(null);
+                    if (claim == null || claim.getStatus() != ClaimStatus.DRAFT) {
+                        return; // not a draft any more: it keeps its amount
+                    }
+                    claims.update(target, user, claim.getId(), changed.getAmount(), claim.getDate(),
+                            claim.getNote() == null ? "" : claim.getNote(),
+                            claim.getCorrects() == null || claim.getCorrects().isBlank() ? null : claim.getCorrects(), null);
+                });
+            } catch (RuntimeException refused) {
+                // the claim form refuses this edit: the draft keeps its amount
+            }
         }
-        BigDecimal a = new BigDecimal(amount.trim()).setScale(2);
-        plan.changeAmount(a);
-        plans.saveAndFlush(plan);
-        changes.saveAndFlush(new PlanChange(sheetId, planId, today, a));
-        audit.change("PLAN_CHANGED", sheetId, user, "name=" + person.getName(), "start=" + plan.getStart(),
-                "amount=" + a.toPlainString());
+        LocalDate today = sheets.today(sheetId);
         List<PlanPause> mine = pauses.findByPlanId(planId);
-        int generated = made.findByPlanIdIn(List.of(planId)).size();
-        return new PlanCount(plan, generated, plan.nextDates(today, NEXT_DATES, d -> skipped(mine, d)),
+        return new PlanCount(changed, generated.size(),
+                changed.nextDates(today, NEXT_DATES, d -> skipped(mine, d)),
                 mine.stream().anyMatch(PlanPause::isOpen), changes.findByPlanIdOrderByIdAsc(planId));
     }
 
