@@ -5,7 +5,9 @@ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { usePeople } from '../people/usePeople';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { money, useClaimDue } from '../rates/useRates';
-import { claimed, heldIdsOf, useClaimAction, useClaims, useSaveClaim, type Claim, type ClaimAction } from './useClaims';
+import { useSettings } from '../access/useAccess';
+import { useSheetToday } from '../sheet/useSheet';
+import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useClaims, useSaveClaim, type Claim, type ClaimAction } from './useClaims';
 
 function ClaimedHead() {
   return <th>Claimed</th>;
@@ -51,6 +53,9 @@ function ClaimRow({
   // only a draft can be edited: pressing edit on any other claim is refused with the claim's error
   const [editRefused, setEditRefused] = useState(false);
   const period = periodOf(usePeriods(sheetId).data ?? [], c.date);
+  // due by its date plus the sheet's terms; overdue when OPEN and that is before the sheet's today
+  const terms = useSettings(sheetId).data?.terms ?? 14;
+  const today = useSheetToday(sheetId);
   return (
     <li data-testid={`claim-row-${c.id}`}>
       <span data-testid="claim-amount">{c.amount}</span>{' '}
@@ -59,6 +64,8 @@ function ClaimRow({
       <span data-testid="claim-note">{c.note}</span>{' '}
       <span data-testid="claim-due">{due}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
+      due by <span data-testid="claim-due-by">{dueBy(c, terms)}</span>{' '}
+      overdue <span data-testid="claim-overdue">{isOverdue(c, terms, today) ? 'yes' : 'no'}</span>{' '}
       #<span data-testid="claim-number">{c.number ?? ''}</span>{' '}
       opened by <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
       stated <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}

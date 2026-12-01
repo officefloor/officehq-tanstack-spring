@@ -35,6 +35,10 @@ public class Sheet {
     @Column(name = "floor_due", nullable = false, precision = 17, scale = 2)
     private BigDecimal floor = new BigDecimal("1.00");
 
+    /** The terms: a claim's due-by is its date plus this many days; 14 until changed. */
+    @Column(name = "terms_days", nullable = false)
+    private int terms = 14;
+
     protected Sheet() {
     }
 
@@ -79,5 +83,13 @@ public class Sheet {
 
     public void setFloor(BigDecimal floor) {
         this.floor = floor;
+    }
+
+    public int getTerms() {
+        return terms;
+    }
+
+    public void setTerms(int terms) {
+        this.terms = terms;
     }
 }

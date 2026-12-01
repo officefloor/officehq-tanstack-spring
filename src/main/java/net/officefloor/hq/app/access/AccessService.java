@@ -71,12 +71,18 @@ public class AccessService {
         return sheets.load(sheetId).getFloor();
     }
 
+    /** The sheet's terms: a claim's due-by is its date plus this many days. */
+    @Transactional(readOnly = true)
+    public int terms(String sheetId) {
+        return sheets.load(sheetId).getTerms();
+    }
+
     /**
      * Saves the settings given (already checked); a null one is left as it is. The clerk limit
      * blank is no limit. A floor change moves live dues, so its rollup lines follow it.
      */
     @Transactional
-    public void saveSettings(String sheetId, String by, String limit, String floor) {
+    public void saveSettings(String sheetId, String by, String limit, String floor, String terms) {
         Sheet sheet = sheets.lock(sheetId);
         if (limit != null) {
             String text = limit.strip();
@@ -92,6 +98,11 @@ public class AccessService {
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=floor value="
                     + value.toPlainString());
             rollup.recordChanges(sheetId, by, before);
+        }
+        if (terms != null) {
+            int value = Integer.parseInt(terms.strip());
+            sheet.setTerms(value);
+            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=terms value=" + value);
         }
     }
 
