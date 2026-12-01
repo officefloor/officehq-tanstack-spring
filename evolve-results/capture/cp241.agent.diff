@@ -1,0 +1,70 @@
+diff --git a/src/main/frontend/features/access/access.ts b/src/main/frontend/features/access/access.ts
+index f700c575..58249cfd 100644
+--- a/src/main/frontend/features/access/access.ts
++++ b/src/main/frontend/features/access/access.ts
+@@ -178,10 +178,12 @@ export const LIMIT = /^(\d{1,15}(\.\d{1,2})?)?$/;
+ 
+ const sheetPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}`;
+ 
+-/** The sheet's role assignments, by user name. */
++/** The sheet's role assignments, by user name. Under an as-of date, those in force at the end of that
++ *  day (the server answers so). */
+ export function useRoles(sheet: string) {
++  const [asOf] = useAsOfParam();
+   return useQuery({
+-    queryKey: ['roles', sheet],
++    queryKey: ['roles', sheet, asOf ?? ''],
+     queryFn: () => getJson<RoleAssignment[]>(`${sheetPath(sheet)}/roles`),
+   });
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonBulkService.java b/src/main/java/net/officefloor/hq/app/person/PersonBulkService.java
+index 2f0bdd63..1742aa36 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonBulkService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonBulkService.java
+@@ -48,8 +48,7 @@ public class PersonBulkService {
+                 Person current = people.findByIdAndSheetId(person.getId(), sheetId).orElseThrow(
+                         () -> new PersonNotFoundException(sheetId, person.getId()));
+                 service.update(sheetId, user, current.getId(), current.getVersion(), current.getName(), grade, from,
+-                        current.getTerms(),
+-                        current.getContact());
++                        false, current.getTerms(), null, current.getContact(), null);
+                 changed++;
+             } catch (RuntimeException e) {
+                 // refused: its transaction wrote nothing
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonImportService.java b/src/main/java/net/officefloor/hq/app/person/PersonImportService.java
+index adde38b0..a263f308 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonImportService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonImportService.java
+@@ -95,7 +95,7 @@ public class PersonImportService {
+             Integer terms = line.terms() != null ? line.terms() : existing.getTerms();
+             String contact = Person.contactOf(line.contact()) != null ? line.contact() : existing.getContact();
+             people.update(sheetId, user, existing.getId(), existing.getVersion(), existing.getName(),
+-                    line.grade(), null, terms, contact);
++                    line.grade(), null, line.terms() != null, terms, null, contact, null);
+             updated++;
+         }
+         return new Result(added, updated);
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index a2fabe2f..0e2209cd 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -166,7 +166,9 @@ public class PersonService {
+         if (termsGiven && termsFrom != null) {
+             termsChanged = person.setTermsFrom(termsFrom, terms);
+         } else if (termsGiven) {
+-            termsChanged = !java.util.Objects.equals(terms, person.getTerms());
++            // a change asked for: the terms given differ from those kept undated, or from those in force
++            termsChanged = !java.util.Objects.equals(terms, person.getTerms())
++                    || !java.util.Objects.equals(terms, person.termsOn(today));
+             person.setTerms(terms);
+         }
+         boolean contactChanged = !java.util.Objects.equals(Person.contactOf(contact), person.getContact());
+@@ -196,7 +198,7 @@ public class PersonService {
+         Person current = people.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+         return update(sheetId, user, id, current.getVersion(), current.getName(), grade, null,
+-                current.getTerms(), current.getContact(), null);
++                false, current.getTerms(), null, current.getContact(), null);
+     }
+ 
+     /** Retires the person from a date; a missing date takes the sheet's today. Once the sheet's today
