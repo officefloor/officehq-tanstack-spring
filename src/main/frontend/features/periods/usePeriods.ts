@@ -45,3 +45,15 @@ export function useClosePeriod(sheetId: string, name: string) {
     },
   });
 }
+
+/** Reopen a closed period, making its due-total live again; only a steward may (403), and one not
+ *  closed is refused (409). Claims are re-read too, since what they allow changes with it. */
+export function useReopenPeriod(sheetId: string, name: string) {
+  return useMutation({
+    mutationFn: () => postJson<Period>(`${periodsPath(sheetId)}/${encodeURIComponent(name)}/reopen`, {}),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId, 'claims'] });
+    },
+  });
+}

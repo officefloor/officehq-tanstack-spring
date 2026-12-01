@@ -43,4 +43,11 @@ public class PeriodController {
         String user = currentUser.require(session);
         return PeriodView.of(periods.close(sheetId, user, name));
     }
+
+    /** Reopen a closed period, by a steward only (403); unknown 404, not closed 409. */
+    @PostMapping("/{name}/reopen")
+    public PeriodView reopen(@PathVariable String sheetId, @PathVariable String name, HttpSession session) {
+        String user = currentUser.require(session);
+        return PeriodView.of(periods.reopen(sheetId, user, name));
+    }
 }

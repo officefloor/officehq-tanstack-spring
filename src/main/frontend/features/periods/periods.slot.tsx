@@ -4,7 +4,7 @@ import { SheetView } from '../../slots/defs/sheetView';
 import { countsLive, heldIdsOf, useClaims } from '../claims/useClaims';
 import { gradeOn, usePeople } from '../people/usePeople';
 import { hundredths, money, useClaimDue } from '../rates/useRates';
-import { useAddPeriod, useClosePeriod, usePeriods, type Period } from './usePeriods';
+import { useAddPeriod, useClosePeriod, usePeriods, useReopenPeriod, type Period } from './usePeriods';
 
 /**
  * A period's due-total in hundredths: the figures (as each claim row shows them) of the claims that
@@ -27,10 +27,12 @@ function usePeriodDueTotal(sheetId: string): (period: Period) => bigint {
       }, 0n);
 }
 
-/** One period's row: its dates, due-total (fixed once closed), closed yes/no and the close button. */
+/** One period's row: its dates, due-total (fixed once closed), closed yes/no and the close and reopen buttons. */
 function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Period; dueTotal: bigint }) {
   const close = useClosePeriod(sheetId, period.name);
   const closeOnce = useSubmitOnce(close);
+  const reopen = useReopenPeriod(sheetId, period.name);
+  const reopenOnce = useSubmitOnce(reopen);
   return (
     <tr data-testid={`period-row-${period.name}`}>
       <td data-testid="period-name">{period.name}</td>
@@ -43,13 +45,32 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
           type="button"
           data-testid="period-close"
           disabled={close.isPending}
-          onClick={() => closeOnce(undefined)}
+          onClick={() => {
+            reopen.reset();
+            closeOnce(undefined);
+          }}
         >
           Close
+        </button>{' '}
+        <button
+          type="button"
+          data-testid="period-reopen"
+          disabled={reopen.isPending}
+          onClick={() => {
+            close.reset();
+            reopenOnce(undefined);
+          }}
+        >
+          Reopen
         </button>
         {close.isError && (
           <p role="alert" data-testid="period-error">
             This period is already closed.
+          </p>
+        )}
+        {reopen.isError && (
+          <p role="alert" data-testid="period-error">
+            Only a steward may reopen a period, and only one that is closed.
           </p>
         )}
       </td>

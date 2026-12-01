@@ -5,6 +5,8 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.access.AccessService;
+import net.officefloor.hq.app.access.Role;
 import net.officefloor.hq.app.claims.Claim;
 import net.officefloor.hq.app.claims.ClaimRepository;
 import net.officefloor.hq.app.claims.Dues;
@@ -30,9 +32,11 @@ public class PeriodService {
     private final ClaimRepository claims;
     private final PersonRepository people;
     private final Dues dues;
+    private final AccessService access;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit,
-            ClaimRepository claims, PersonRepository people, Dues dues) {
+            ClaimRepository claims, PersonRepository people, Dues dues, AccessService access) {
+        this.access = access;
         this.periods = periods;
         this.sheets = sheets;
         this.audit = audit;
@@ -111,6 +115,27 @@ public class PeriodService {
         audit.recordOnCommit("PERIOD_CLOSED sheet=" + sheetId + " by=" + user + " period=" + closed.getName()
                 + " total=" + total.toPlainString());
         return closed;
+    }
+
+    /**
+     * Reopen a closed period, by a steward only (403 otherwise): its due-total is live again, the
+     * claims in it at their current figures. Unknown: 404; not closed: 409.
+     */
+    @Transactional
+    public Period reopen(String sheetId, String user, String name) {
+        sheets.lock(sheetId);
+        Period period = periods.findBySheetIdAndName(sheetId, name)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
+        if (access.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward may reopen a period");
+        }
+        if (!period.isClosed()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "period not closed");
+        }
+        period.reopen();
+        Period reopened = periods.saveAndFlush(period);
+        audit.recordOnCommit("PERIOD_REOPENED sheet=" + sheetId + " by=" + user + " period=" + reopened.getName());
+        return reopened;
     }
 
     private static LocalDate dateOf(String date) {
