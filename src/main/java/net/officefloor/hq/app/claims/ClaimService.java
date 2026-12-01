@@ -237,6 +237,65 @@ public class ClaimService {
     }
 
     /**
+     * Splits an amount off an OPEN claim: the claim keeps the rest of its amount and loses any figure
+     * a statement bound it to; a new OPEN claim of the same person with the split-off amount, the same
+     * date and note, the next number, opened by the user, its due-by fixed now from the terms in force
+     * on its date and split from the original's number, is listed as the person's newest. Not an
+     * amount with up to two decimals: 400; a user whose role may not open a claim: 403; not OPEN
+     * (or deferred), dated inside a closed period, or an amount not more than 0.00 and less than the
+     * claim's: 409.
+     */
+    @Transactional
+    public Claim split(String sheetId, String user, long claimId, String amountText) {
+        String text = amountText == null ? "" : amountText.strip();
+        BigDecimal amount;
+        try {
+            amount = new BigDecimal(text);
+            if (amount.scale() > 2) {
+                throw new NumberFormatException();
+            }
+            amount = amount.setScale(2, RoundingMode.UNNECESSARY);
+        } catch (NumberFormatException | ArithmeticException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not an amount: " + text);
+        }
+        // the new claim is opened by the user: only a role that may open a claim may split one
+        access.refuseUnlessAllowed(sheetId, user, "open", "split a claim");
+        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        refuseIfClosed(sheetId, claim.getDate());
+        LocalDate today = sheets.today(sheetId);
+        if (claim.getStatus() != ClaimStatus.OPEN || claim.isDeferredOn(today)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "only an OPEN claim that is not deferred can be split");
+        }
+        if (amount.signum() <= 0 || amount.compareTo(claim.getAmount()) >= 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "the amount split off must be more than 0.00 and less than the claim's amount");
+        }
+        Person person = personOf(sheetId, claim);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        claim.setAmount(claim.getAmount().subtract(amount));
+        claim.unbind();
+        Claim kept = claims.saveAndFlush(claim);
+
+        Claim part = new Claim(sheetId, person.getId(), amount, claim.getDate(), claim.getNote());
+        part.setDueBy(claim.getDate().plusDays(
+                settings.termsFor(sheetId, person.gradeOn(claim.getDate()), claim.getDate())));
+        part.setListed(claims.lastListed(sheetId) + 1);
+        part.setStatus(ClaimStatus.OPEN);
+        part.setOpenedBy(user);
+        part.setSplitFrom(kept.getNumber());
+        number(sheetId, part);
+        Claim added = claims.saveAndFlush(part);
+        logStatus(user, person, added);
+
+        record("CLAIM_SPLIT", user, person, kept, kept.getNumber(), " into=" + added.getNumber());
+        record("CLAIM_OPENED", user, person, added);
+        rollup.recordChanges(sheetId, user, before);
+        return added;
+    }
+
+    /**
      * A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet: it keeps its
      * number and date, loses any figure a statement bound it to (live again until its new person's
      * next statement), and is listed as its new person's newest claim. Not a steward: 403; settled,

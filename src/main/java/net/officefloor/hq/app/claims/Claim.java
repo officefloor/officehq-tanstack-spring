@@ -91,6 +91,10 @@ public class Claim {
     @Column(name = "proofs", nullable = false)
     private int proofs;
 
+    /** For a claim split off another: the number of the claim it was split from; else null. */
+    @Column(name = "split_from")
+    private String splitFrom;
+
     protected Claim() {
     }
 
@@ -104,6 +108,19 @@ public class Claim {
         this.amount = amount;
         this.date = date;
         this.note = note;
+    }
+
+    public String getSplitFrom() {
+        return splitFrom;
+    }
+
+    public void setSplitFrom(String splitFrom) {
+        this.splitFrom = splitFrom;
+    }
+
+    /** Keeps the claim's date and note with a new amount. */
+    public void setAmount(BigDecimal amount) {
+        this.amount = amount;
     }
 
     public String getCorrects() {

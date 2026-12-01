@@ -68,6 +68,14 @@ public class ClaimController {
         return claims.view(claims.defer(sheetId, user, claimId, request.until()));
     }
 
+    /** Split an amount off an OPEN claim into a new OPEN claim of the same person; refused otherwise. */
+    @PostMapping("/claims/{claimId}/split")
+    public ClaimView split(@PathVariable String sheetId, @PathVariable long claimId,
+            @RequestBody SplitRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return claims.view(claims.split(sheetId, user, claimId, request.amount()));
+    }
+
     /** Raise the claim's proofs count by one; a SETTLED or VOID claim, or one in a closed period, is refused (409). */
     @PostMapping("/claims/{claimId}/proof")
     public ClaimView addProof(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {

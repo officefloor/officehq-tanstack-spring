@@ -32,7 +32,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** How many proofs the claim has. */
   proofs: number;
   /** The status log as data, oldest first: each status the claim took and the sheet's today (yyyy-mm-dd) then. */
-  statuses: { status: ClaimStatus; on: string }[] };
+  statuses: { status: ClaimStatus; on: string }[];
+  /** For a claim split off another: the number of the claim it was split from; else null. */
+  splitFrom: string | null };
 export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
 
@@ -76,6 +78,19 @@ export function useClaimAction(sheetId: string, claimId: number) {
 export function useDeferClaim(sheetId: string, claimId: number) {
   return useMutation({
     mutationFn: (until: string) => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/defer`, { until }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
+
+/** Split an amount off an OPEN claim into a new OPEN claim of the same person (the next number,
+ *  opened by the signed-in user). A claim that is not OPEN (or is deferred), one dated inside a closed
+ *  period, or an amount not more than 0.00 and less than the claim's is refused (409); a role that
+ *  may not open a claim (403); an amount that is not a number with up to two decimals (400). */
+export function useSplitClaim(sheetId: string, claimId: number) {
+  return useMutation({
+    mutationFn: (amount: string) => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/split`, { amount }),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
     },

@@ -13,12 +13,13 @@ import java.util.List;
  * per status it has had: &lt;STATUS&gt; by &lt;user&gt; on &lt;date&gt; due=&lt;due&gt;; deferred whether it is
  * deferred on the sheet's today, deferredUntil the date it was last deferred until (null when never deferred);
  * proofs its proofs count; statuses its status log as data, oldest first: each status it took and
- * the sheet's today (yyyy-MM-dd) when it did.
+ * the sheet's today (yyyy-MM-dd) when it did; splitFrom the number of the claim it was split off, null
+ * for any other claim.
  */
 public record ClaimView(long id, long personId, String amount, String date, String note, String status,
         String number, String settledDue, String openedBy, boolean stated, String statedDue,
         String corrects, String dueBy, List<String> log, boolean deferred, String deferredUntil, int proofs,
-        List<StatusChange> statuses) {
+        List<StatusChange> statuses, String splitFrom) {
 
     /** One status a claim took, and the sheet's today (yyyy-MM-dd) when it did. */
     public record StatusChange(String status, String on) {
@@ -34,6 +35,7 @@ public record ClaimView(long id, long personId, String amount, String date, Stri
                 claim.getStatedDue() == null ? null : claim.getStatedDue().toPlainString(),
                 claim.getCorrects(), claim.getDueBy().toString(), log.stream().map(ClaimLogEntry::line).toList(),
                 deferred, claim.getDeferredUntil() == null ? null : claim.getDeferredUntil().toString(), claim.getProofs(),
-                log.stream().map(e -> new StatusChange(e.getStatus().name(), e.getOn().toString())).toList());
+                log.stream().map(e -> new StatusChange(e.getStatus().name(), e.getOn().toString())).toList(),
+                claim.getSplitFrom());
     }
 }

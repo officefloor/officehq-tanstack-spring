@@ -7,7 +7,7 @@ import { periodOf, usePeriods } from '../periods/usePeriods';
 import { money, useClaimDue } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
-import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useDeferClaim, useReassignClaim, useSaveClaim, type Claim, type ClaimAction } from './useClaims';
+import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useDeferClaim, useReassignClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
 
 function ClaimedHead() {
   return <th>Claimed</th>;
@@ -68,12 +68,16 @@ function ClaimRow({
   const [deferUntil, setDeferUntil] = useState('');
   const proof = useAddProof(sheetId, c.id);
   const proofOnce = useSubmitOnce(proof);
+  const split = useSplitClaim(sheetId, c.id);
+  const splitOnce = useSubmitOnce(split);
+  const [splitAmount, setSplitAmount] = useState('');
   const run = (action: ClaimAction) => {
     setEditRefused(false);
     setLastAction(action);
     reassign.reset();
     defer.reset();
     proof.reset();
+    split.reset();
     changeOnce({ action, reason: action === 'reject' ? reason : undefined }, {
       onSuccess: () => {
         if (action === 'reject') setReason('');
@@ -104,6 +108,7 @@ function ClaimRow({
       deferred <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
       until <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
       proofs <span data-testid="claim-proofs">{c.proofs}</span>{' '}
+      split from <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
       <button
         type="button"
         data-testid="claim-proof"
@@ -114,6 +119,7 @@ function ClaimRow({
           reassign.reset();
           defer.reset();
           proof.reset();
+          split.reset();
           proofOnce(undefined);
         }}
       >
@@ -128,6 +134,7 @@ function ClaimRow({
             reassign.reset();
             defer.reset();
             proof.reset();
+            split.reset();
             setEditRefused(false);
             onCancel();
           }}
@@ -143,6 +150,7 @@ function ClaimRow({
             reassign.reset();
             defer.reset();
             proof.reset();
+            split.reset();
             if (c.status !== 'DRAFT') {
               setEditRefused(true);
               return;
@@ -178,6 +186,7 @@ function ClaimRow({
           reassign.reset();
           defer.reset();
           proof.reset();
+          split.reset();
         }}
       />{' '}
       <button type="button" data-testid="claim-reject" disabled={change.isPending} onClick={() => run('reject')}>
@@ -193,6 +202,7 @@ function ClaimRow({
           reassign.reset();
           defer.reset();
           proof.reset();
+          split.reset();
         }}
       />{' '}
       <button
@@ -205,6 +215,7 @@ function ClaimRow({
           reassign.reset();
           defer.reset();
           proof.reset();
+          split.reset();
           deferOnce(deferUntil, { onSuccess: () => setDeferUntil('') });
         }}
       >
@@ -220,6 +231,7 @@ function ClaimRow({
           reassign.reset();
           defer.reset();
           proof.reset();
+          split.reset();
         }}
       >
         <option value="">move to…</option>
@@ -239,12 +251,50 @@ function ClaimRow({
           reassign.reset();
           defer.reset();
           proof.reset();
+          split.reset();
           if (moveTo === '') return;
           reassignOnce(Number(moveTo));
         }}
       >
         Move
       </button>
+      <input
+        data-testid="claim-split-amount"
+        placeholder="split off 0.00"
+        value={splitAmount}
+        onChange={(e) => {
+          setSplitAmount(e.target.value);
+          setEditRefused(false);
+          change.reset();
+          reassign.reset();
+          defer.reset();
+          proof.reset();
+          split.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-split"
+        disabled={split.isPending}
+        onClick={() => {
+          setEditRefused(false);
+          change.reset();
+          reassign.reset();
+          defer.reset();
+          proof.reset();
+          split.reset();
+          splitOnce(splitAmount, { onSuccess: () => setSplitAmount('') });
+        }}
+      >
+        Split
+      </button>
+      {split.isError && (
+        <p role="alert" data-testid="claim-error">
+          {split.error instanceof HttpError && split.error.status === 403
+            ? 'Your role may not open a claim, so it may not split one.'
+            : 'Only an open claim (not pending, deferred or settled) dated outside any closed period can be split, by an amount (up to two decimals) more than 0.00 and less than its own.'}
+        </p>
+      )}
       {proof.isError && (
         <p role="alert" data-testid="claim-error">
           Only a claim that is neither settled nor voided, dated outside any closed period, can take a proof.
