@@ -1,9 +1,15 @@
 package net.officefloor.hq.app.periods;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claims.Claim;
+import net.officefloor.hq.app.claims.ClaimRepository;
+import net.officefloor.hq.app.claims.Dues;
+import net.officefloor.hq.app.people.Person;
+import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -21,11 +27,18 @@ public class PeriodService {
     private final PeriodRepository periods;
     private final SheetService sheets;
     private final Audit audit;
+    private final ClaimRepository claims;
+    private final PersonRepository people;
+    private final Dues dues;
 
-    public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit) {
+    public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit,
+            ClaimRepository claims, PersonRepository people, Dues dues) {
         this.periods = periods;
         this.sheets = sheets;
         this.audit = audit;
+        this.claims = claims;
+        this.people = people;
+        this.dues = dues;
     }
 
     @Transactional(readOnly = true)
@@ -61,6 +74,38 @@ public class PeriodService {
         audit.recordOnCommit("PERIOD_ADDED sheet=" + sheetId + " by=" + user + " period=" + added.getName()
                 + " from=" + added.getFrom() + " to=" + added.getTo());
         return added;
+    }
+
+    /**
+     * Close the period: its due-total now (the figures of the claims that count dated inside it;
+     * n/a ones add nothing) is fixed and kept whatever the rates do later. Unknown: 404; already
+     * closed: 409.
+     */
+    @Transactional
+    public Period close(String sheetId, String user, String name) {
+        // locked, so no claim inside the period changes while its total is being fixed
+        sheets.lock(sheetId);
+        Period period = periods.findBySheetIdAndName(sheetId, name)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
+        if (period.isClosed()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "period already closed");
+        }
+        BigDecimal total = BigDecimal.ZERO.setScale(2);
+        for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+            if (!claim.counts() || !period.contains(claim.getDate())) {
+                continue;
+            }
+            Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId).orElse(null);
+            BigDecimal figure = person == null ? null : dues.figure(sheetId, person, claim);
+            if (figure != null) {
+                total = total.add(figure);
+            }
+        }
+        period.close(total);
+        Period closed = periods.saveAndFlush(period);
+        audit.recordOnCommit("PERIOD_CLOSED sheet=" + sheetId + " by=" + user + " period=" + closed.getName()
+                + " total=" + total.toPlainString());
+        return closed;
     }
 
     private static LocalDate dateOf(String date) {

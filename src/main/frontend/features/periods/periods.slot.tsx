@@ -3,8 +3,8 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetView } from '../../slots/defs/sheetView';
 import { counts, useClaims } from '../claims/useClaims';
 import { usePeople } from '../people/usePeople';
-import { claimDue, money, useRateOf } from '../rates/useRates';
-import { useAddPeriod, usePeriods, type Period } from './usePeriods';
+import { claimDue, hundredths, money, useRateOf } from '../rates/useRates';
+import { useAddPeriod, useClosePeriod, usePeriods, type Period } from './usePeriods';
 
 /**
  * A period's due-total in hundredths: the figures (as each claim row shows them) of the claims that
@@ -15,12 +15,44 @@ function usePeriodDueTotal(sheetId: string): (period: Period) => bigint {
   const claims = useClaims(sheetId).data ?? [];
   const rateOf = useRateOf(sheetId);
   return (period) =>
-    claims
+    period.closed && period.closedTotal !== null
+      ? hundredths(period.closedTotal)
+      : claims
       .filter((c) => counts(c) && period.from <= c.date && c.date <= period.to)
       .reduce((sum, c) => {
         const grade = people.find((p) => p.id === c.personId)?.grade ?? '';
         return sum + (claimDue(c, rateOf(grade, c.date)) ?? 0n);
       }, 0n);
+}
+
+/** One period's row: its dates, due-total (fixed once closed), closed yes/no and the close button. */
+function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Period; dueTotal: bigint }) {
+  const close = useClosePeriod(sheetId, period.name);
+  const closeOnce = useSubmitOnce(close);
+  return (
+    <tr data-testid={`period-row-${period.name}`}>
+      <td data-testid="period-name">{period.name}</td>
+      <td data-testid="period-from">{period.from}</td>
+      <td data-testid="period-to">{period.to}</td>
+      <td data-testid="period-due-total">{money(dueTotal)}</td>
+      <td data-testid="period-closed">{period.closed ? 'yes' : 'no'}</td>
+      <td>
+        <button
+          type="button"
+          data-testid="period-close"
+          disabled={close.isPending}
+          onClick={() => closeOnce(undefined)}
+        >
+          Close
+        </button>
+        {close.isError && (
+          <p role="alert" data-testid="period-error">
+            This period is already closed.
+          </p>
+        )}
+      </td>
+    </tr>
+  );
 }
 
 /** The sheet's periods with their due-totals, and the form that adds one. */
@@ -86,16 +118,13 @@ function Periods({ sheetId }: { sheetId: string }) {
             <th>From</th>
             <th>To</th>
             <th>Due</th>
+            <th>Closed</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
           {periods.map((p) => (
-            <tr key={p.id} data-testid={`period-row-${p.name}`}>
-              <td data-testid="period-name">{p.name}</td>
-              <td data-testid="period-from">{p.from}</td>
-              <td data-testid="period-to">{p.to}</td>
-              <td data-testid="period-due-total">{money(dueTotal(p))}</td>
-            </tr>
+            <PeriodRow key={p.id} sheetId={sheetId} period={p} dueTotal={dueTotal(p)} />
           ))}
         </tbody>
       </table>

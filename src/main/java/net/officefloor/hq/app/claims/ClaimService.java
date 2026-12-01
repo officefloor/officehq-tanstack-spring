@@ -8,6 +8,7 @@ import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
+import net.officefloor.hq.app.periods.PeriodRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -24,9 +25,11 @@ public class ClaimService {
     private final Audit audit;
     private final Dues dues;
     private final Rollup rollup;
+    private final PeriodRepository periods;
 
     public ClaimService(ClaimRepository claims, PersonRepository people,
-            SheetService sheets, Audit audit, Dues dues, Rollup rollup) {
+            SheetService sheets, Audit audit, Dues dues, Rollup rollup, PeriodRepository periods) {
+        this.periods = periods;
         this.claims = claims;
         this.people = people;
         this.sheets = sheets;
@@ -44,8 +47,10 @@ public class ClaimService {
     public Claim add(String sheetId, String user, long personId, ClaimRequest request) {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        LocalDate date = dateOf(sheetId, request);
+        refuseIfClosed(sheetId, date);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
-        Claim claim = new Claim(sheetId, personId, amountOf(request), dateOf(sheetId, request), noteOf(request));
+        Claim claim = new Claim(sheetId, personId, amountOf(request), date, noteOf(request));
         Claim added = claims.saveAndFlush(claim);
         record("CLAIM_ADDED", user, person, added);
         rollup.recordChanges(sheetId, user, before);
@@ -56,8 +61,11 @@ public class ClaimService {
     public Claim update(String sheetId, String user, long claimId, ClaimRequest request) {
         Claim claim = claims.findByIdAndSheetId(claimId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        LocalDate date = dateOf(sheetId, request);
+        refuseIfClosed(sheetId, claim.getDate());
+        refuseIfClosed(sheetId, date);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
-        claim.set(amountOf(request), dateOf(sheetId, request), noteOf(request));
+        claim.set(amountOf(request), date, noteOf(request));
         Claim edited = claims.saveAndFlush(claim);
         Person person = people.findByIdAndSheetId(edited.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -74,6 +82,7 @@ public class ClaimService {
     public Claim changeStatus(String sheetId, String user, long claimId, ClaimStatus next) {
         Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        refuseIfClosed(sheetId, claim.getDate());
         if (!claim.getStatus().canBecome(next)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim cannot become " + next);
@@ -111,6 +120,17 @@ public class ClaimService {
         record(event, user, person, changed, number, extra);
         rollup.recordChanges(sheetId, user, before);
         return changed;
+    }
+
+    /**
+     * Refuses (409) a change to a claim dated inside a closed period. The sheet is locked first so
+     * the check cannot race a period being closed.
+     */
+    private void refuseIfClosed(String sheetId, LocalDate date) {
+        sheets.lock(sheetId);
+        if (periods.closedOn(sheetId, date)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim's date is in a closed period");
+        }
     }
 
     /** The amount as the screen shows it (two decimals), the date as yyyy-mm-dd, and the number if any. */

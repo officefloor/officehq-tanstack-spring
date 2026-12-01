@@ -36,4 +36,11 @@ public class PeriodController {
         String user = currentUser.require(session);
         return PeriodView.of(periods.add(sheetId, user, request.name(), request.from(), request.to()));
     }
+
+    /** Close a period, fixing its due-total; an unknown period is 404, one already closed 409. */
+    @PostMapping("/{name}/close")
+    public PeriodView close(@PathVariable String sheetId, @PathVariable String name, HttpSession session) {
+        String user = currentUser.require(session);
+        return PeriodView.of(periods.close(sheetId, user, name));
+    }
 }

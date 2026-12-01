@@ -3,7 +3,11 @@ import { getJson, postJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 
 /** A period as the server reports it: a name unique on the sheet, from and to a date (yyyy-mm-dd), inclusive. */
-export type Period = { id: number; name: string; from: string; to: string };
+export type Period = { id: number; name: string; from: string; to: string;
+  /** Whether the period is closed: no claim dated inside it can then change. */
+  closed: boolean;
+  /** The due-total fixed when it was closed (two decimals); null while open. */
+  closedTotal: string | null };
 /** The period form: a blank from-date is the sheet's today. */
 export type PeriodInput = { name: string; from: string; to: string };
 
@@ -26,6 +30,18 @@ export function useAddPeriod(sheetId: string) {
     mutationFn: (input: PeriodInput) => postJson<Period>(periodsPath(sheetId), input),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+  });
+}
+
+/** Close a period, fixing its due-total; one already closed is refused (409). Claims are re-read
+ *  too, since what they allow changes with it. */
+export function useClosePeriod(sheetId: string, name: string) {
+  return useMutation({
+    mutationFn: () => postJson<Period>(`${periodsPath(sheetId)}/${encodeURIComponent(name)}/close`, {}),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId, 'claims'] });
     },
   });
 }

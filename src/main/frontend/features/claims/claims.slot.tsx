@@ -100,7 +100,8 @@ function ClaimRow({
       {change.isError && !(change.error instanceof HttpError && change.error.status === 403) && (
         <p role="alert" data-testid="claim-error">
           A {c.status} claim cannot be changed that way: a draft can be opened or voided, an open claim
-          settled or voided, and a settled or voided claim not at all.
+          settled or voided, and a settled or voided claim not at all; and no claim dated inside a closed
+          period can be changed.
         </p>
       )}
     </li>
@@ -183,7 +184,8 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
         </button>
         {save.isError && (
           <p role="alert" data-testid="claim-form-error">
-            Enter an amount of 0.00 or more with up to two decimals, and a date as yyyy-mm-dd.
+            Enter an amount of 0.00 or more with up to two decimals, and a date as yyyy-mm-dd outside any closed
+            period.
           </p>
         )}
       </form>

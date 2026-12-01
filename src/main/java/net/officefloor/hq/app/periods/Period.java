@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /** One of the sheet's periods: a name unique on the sheet, from and to a date, both inclusive. */
@@ -28,6 +29,14 @@ public class Period {
 
     @Column(name = "to_date", nullable = false)
     private LocalDate to;
+
+    /** Whether the period is closed: no claim dated inside it may then change. */
+    @Column(name = "closed", nullable = false)
+    private boolean closed;
+
+    /** The due-total fixed when the period was closed; null while open. */
+    @Column(name = "closed_total", precision = 17, scale = 2)
+    private BigDecimal closedTotal;
 
     protected Period() {
     }
@@ -57,6 +66,25 @@ public class Period {
 
     public LocalDate getTo() {
         return to;
+    }
+
+    public boolean isClosed() {
+        return closed;
+    }
+
+    public BigDecimal getClosedTotal() {
+        return closedTotal;
+    }
+
+    /** Close the period, fixing its due-total as {@code total}. */
+    public void close(BigDecimal total) {
+        this.closed = true;
+        this.closedTotal = total;
+    }
+
+    /** Whether the date falls inside this period (inclusive). */
+    public boolean contains(LocalDate date) {
+        return !date.isBefore(from) && !date.isAfter(to);
     }
 
     /** Whether this period shares at least one day with the dates from..to (inclusive). */
