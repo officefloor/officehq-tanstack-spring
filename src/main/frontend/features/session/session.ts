@@ -32,12 +32,16 @@ export function useSheet({ refetchOnMount = true }: { refetchOnMount?: boolean }
   });
 }
 
-/** The sheet's today (YYYY-MM-DD), or '' until the sheet is loaded. Use this — never `new Date()`
- *  — for any date decision or default date. */
+/** The today the screen's figures are worked out on (YYYY-MM-DD), or '' until the sheet is loaded:
+ *  the sheet's today, or the screen's preview date while one is set (not under an as-of view, whose
+ *  date is the loaded today). Use this — never `new Date()` — for any date decision on screen. */
 export function useSheetToday(): string {
   // Reading the today must not re-load the sheet (the picker owns loading it).
   const loaded = useSheet({ refetchOnMount: false });
-  return loaded.data?.today ?? '';
+  const [preview] = useSearchParam('preview', asString);
+  const [asOf] = useSearchParam('asof', asString);
+  const today = loaded.data?.today ?? '';
+  return today !== '' && preview !== '' && asOf === '' ? preview : today;
 }
 
 /** Change the open sheet's today; once saved, everything on the sheet is re-read. */

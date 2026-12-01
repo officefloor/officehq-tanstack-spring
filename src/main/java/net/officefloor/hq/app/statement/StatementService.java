@@ -151,7 +151,9 @@ public class StatementService {
         List<Claim> mine = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId);
         // OPEN claims dated within a hold (and not bound) do not count, so the statement neither totals nor binds them
         List<Claim> live = mine.stream().filter(c -> RollupService.countsLive(person, c, today)).toList();
-        BigDecimal dueTotal = rollup.dueTotal(sheetId, person, today, live);
+        // the due-total as the sheet shows it: the parts of others' claims shared with them included
+        RollupService.Figures shown = rollup.capture(sheetId).people().get(personId);
+        BigDecimal dueTotal = shown != null ? shown.dueTotal() : rollup.dueTotal(sheetId, person, today, live);
         Map<Long, BigDecimal> figures = new HashMap<>();
         for (Claim claim : live) {
             if (claim.getStatus().counts()) {

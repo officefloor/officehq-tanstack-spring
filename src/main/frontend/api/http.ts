@@ -19,9 +19,19 @@ export function setRequestAsOf(date: string): void {
   asOf = date;
 }
 
+/** The screen's preview date (YYYY-MM-DD), '' when none: sent with every request, so the server answers
+ *  what it reads as if the sheet's today were that date (changes still use the real today). Kept in
+ *  step with the `preview` search param by the preview control (features/session/Preview.tsx). */
+let preview = '';
+
+export function setRequestPreview(date: string): void {
+  preview = date;
+}
+
 async function send<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   if (asOf !== '') headers.set('X-As-Of', asOf);
+  if (preview !== '') headers.set('X-Preview', preview);
   const res = await fetch(path, { ...init, headers });
   if (!res.ok) {
     throw new HttpError(`${init?.method ?? 'GET'} ${path} -> ${res.status}`, res.status);

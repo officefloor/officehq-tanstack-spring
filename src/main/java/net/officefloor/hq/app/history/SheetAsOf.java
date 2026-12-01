@@ -132,13 +132,14 @@ public class SheetAsOf {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public <T> T atEndOfMany(Function<Rebuild, T> work) {
         TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
-        return work.apply((sheetId, date) -> {
+        // a sheet rebuilt as of a date reads that date as its today, whatever preview the screen has
+        return net.officefloor.hq.app.sheet.PreviewToday.suspended(() -> work.apply((sheetId, date) -> {
             entities.flush();
             entities.clear();
             Rows then = rows(sheetId, date);
             restore(sheetId, date, then);
             return then;
-        });
+        }));
     }
 
     /**
@@ -150,7 +151,7 @@ public class SheetAsOf {
         TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
         Rows then = rows(sheetId, date);
         restore(sheetId, date, then);
-        return work.apply(then);
+        return net.officefloor.hq.app.sheet.PreviewToday.suspended(() -> work.apply(then));
     }
 
     private Rows rows(String sheetId, LocalDate date) {

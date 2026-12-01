@@ -143,7 +143,9 @@ public class Sheet {
     }
 
     public LocalDate getToday() {
-        return today;
+        // a read answered on a user's preview date sees that date as the sheet's today
+        LocalDate preview = PreviewToday.of(id);
+        return preview != null ? preview : today;
     }
 
     public void setToday(LocalDate today) {
@@ -160,7 +162,7 @@ public class Sheet {
 
     /** The policy date in force: the one set, else the sheet's today. */
     public LocalDate policyDateInForce() {
-        return policyDate != null ? policyDate : today;
+        return policyDate != null ? policyDate : getToday();
     }
 
     public Integer getGraceDays() {
@@ -290,7 +292,7 @@ public class Sheet {
     /** Whether a claim opened now is numbered within its period: the setting is a date and the
      *  sheet's today is on or after it. */
     public boolean numbersByPeriod() {
-        return periodNumberingFrom != null && !today.isBefore(periodNumberingFrom);
+        return periodNumberingFrom != null && !getToday().isBefore(periodNumberingFrom);
     }
 
     public LocalDate getEntryDate() {
@@ -303,7 +305,7 @@ public class Sheet {
 
     /** The default date of a new claim: the entry date while set, else the sheet's today. */
     public LocalDate claimDefaultDate() {
-        return entryDate != null ? entryDate : today;
+        return entryDate != null ? entryDate : getToday();
     }
 
     /** The last sheet-wide claim number given out on this sheet (0 before any). */
