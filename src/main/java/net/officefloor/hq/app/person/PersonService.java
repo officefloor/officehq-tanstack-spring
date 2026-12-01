@@ -166,7 +166,9 @@ public class PersonService {
         if (termsGiven && termsFrom != null) {
             termsChanged = person.setTermsFrom(termsFrom, terms);
         } else if (termsGiven) {
-            termsChanged = !java.util.Objects.equals(terms, person.getTerms());
+            // a change asked for: the terms given differ from those kept undated, or from those in force
+            termsChanged = !java.util.Objects.equals(terms, person.getTerms())
+                    || !java.util.Objects.equals(terms, person.termsOn(today));
             person.setTerms(terms);
         }
         boolean contactChanged = !java.util.Objects.equals(Person.contactOf(contact), person.getContact());
@@ -196,7 +198,7 @@ public class PersonService {
         Person current = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
         return update(sheetId, user, id, current.getVersion(), current.getName(), grade, null,
-                current.getTerms(), current.getContact(), null);
+                false, current.getTerms(), null, current.getContact(), null);
     }
 
     /** Retires the person from a date; a missing date takes the sheet's today. Once the sheet's today

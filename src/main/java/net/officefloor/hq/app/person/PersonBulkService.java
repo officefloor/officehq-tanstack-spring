@@ -48,8 +48,7 @@ public class PersonBulkService {
                 Person current = people.findByIdAndSheetId(person.getId(), sheetId).orElseThrow(
                         () -> new PersonNotFoundException(sheetId, person.getId()));
                 service.update(sheetId, user, current.getId(), current.getVersion(), current.getName(), grade, from,
-                        current.getTerms(),
-                        current.getContact());
+                        false, current.getTerms(), null, current.getContact(), null);
                 changed++;
             } catch (RuntimeException e) {
                 // refused: its transaction wrote nothing

@@ -95,7 +95,7 @@ public class PersonImportService {
             Integer terms = line.terms() != null ? line.terms() : existing.getTerms();
             String contact = Person.contactOf(line.contact()) != null ? line.contact() : existing.getContact();
             people.update(sheetId, user, existing.getId(), existing.getVersion(), existing.getName(),
-                    line.grade(), null, terms, contact);
+                    line.grade(), null, line.terms() != null, terms, null, contact, null);
             updated++;
         }
         return new Result(added, updated);

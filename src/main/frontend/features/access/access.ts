@@ -178,10 +178,12 @@ export const LIMIT = /^(\d{1,15}(\.\d{1,2})?)?$/;
 
 const sheetPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}`;
 
-/** The sheet's role assignments, by user name. */
+/** The sheet's role assignments, by user name. Under an as-of date, those in force at the end of that
+ *  day (the server answers so). */
 export function useRoles(sheet: string) {
+  const [asOf] = useAsOfParam();
   return useQuery({
-    queryKey: ['roles', sheet],
+    queryKey: ['roles', sheet, asOf ?? ''],
     queryFn: () => getJson<RoleAssignment[]>(`${sheetPath(sheet)}/roles`),
   });
 }
