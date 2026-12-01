@@ -4,14 +4,14 @@ import { usePeople } from '../people/people';
 import { useSettings } from '../access/access';
 import { useSheetToday } from '../session/session';
 import { useRates } from '../rates/rates';
-import { fiscalYearOf, fixed, type Period, periodDue, useClosePeriod, useLockPeriod, usePeriods, useReopenPeriod, useSoftClosePeriod, useUnlockPeriod } from './periods';
+import { fiscalYearOf, fixed, type Period, periodClaimsCount, periodDue, useClosePeriod, useLockPeriod, usePeriods, useReopenPeriod, useSoftClosePeriod, useUnlockPeriod } from './periods';
 import { PeriodForm } from './PeriodForm';
 import { GeneratePeriods } from './GeneratePeriods';
 import { Rollover } from './Rollover';
 import { Fig } from '../locale/Fig';
 
-/** A period's row: its dates, its due-total (fixed once closed or soft-closed), whether it is closed (or soft), whether it is locked and the buttons that close, soft-close, reopen, lock and unlock it. */
-function PeriodRow({ sheet, period: p, due, fiscalStart }: { sheet: string; period: Period; due: string; fiscalStart: number | null }) {
+/** A period's row: its dates, its due-total (fixed once closed or soft-closed), its count of claims (VOID and DELETED left out), whether it is closed (or soft), whether it is locked and the buttons that close, soft-close, reopen, lock and unlock it. */
+function PeriodRow({ sheet, period: p, due, count, fiscalStart }: { sheet: string; period: Period; due: string; count: string; fiscalStart: number | null }) {
   const close = useClosePeriod(sheet, p.id);
   const reopen = useReopenPeriod(sheet, p.id);
   const soft = useSoftClosePeriod(sheet, p.id);
@@ -36,6 +36,9 @@ function PeriodRow({ sheet, period: p, due, fiscalStart }: { sheet: string; peri
       </td>
       <td>
         Due <span data-testid="period-due-total"><Fig>{fixed(p) ? p.closedTotal : due}</Fig></span>
+      </td>
+      <td>
+        Claims <span data-testid="period-claims-count"><Fig>{count}</Fig></span>
       </td>
       <td>
         Closed <span data-testid="period-closed"><Fig>{p.closed ? 'yes' : p.softClosed ? 'soft' : 'no'}</Fig></span>
@@ -152,6 +155,7 @@ function Periods({ sheet }: { sheet: string }) {
               key={p.id}
               sheet={sheet}
               period={p}
+              count={claims.data ? String(periodClaimsCount(p, claims.data)) : ''}
               fiscalStart={settings.data ? Number(settings.data.fiscalStartMonth ?? '1') : null}
               due={loaded ? periodDue(p, claims.data!, people.data!, rates.data, settings.data!.floor,
                 { terms: settings.data!.terms, today, pct: settings.data!.latePct, policy: settings.data!.policyDate }) : ''}

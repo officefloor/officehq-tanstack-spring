@@ -116,6 +116,15 @@ export function periodOf(periods: Period[] | undefined, date: string): Period | 
   return periods?.find((p) => p.from <= date && date <= p.to);
 }
 
+/** How many claims belong to a period (their due-by, fixed at creation, falls in it), VOID and DELETED claims left out. */
+export function periodClaimsCount(period: Period, claims: Claim[]): number {
+  return claims.filter((c) => {
+    if (c.status === 'VOID' || c.status === 'DELETED') return false;
+    const on = c.dueBy ?? c.date;
+    return period.from <= on && on <= period.to;
+  }).length;
+}
+
 /** A period's due-total (or, given a person, that person's share of it): the dues (as their rows show them now, late charges and all)
  *  of the claims whose due-by falls in it and that counted (OPEN, PENDING or SETTLED) at the end of its last day, by the status their
  *  log records then, added up; a claim whose figure is n/a adds nothing. */
