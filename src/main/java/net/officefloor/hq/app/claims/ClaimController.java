@@ -90,4 +90,12 @@ public class ClaimController {
         String user = currentUser.require(session);
         return bulk.open(sheetId, user, request.claimIds());
     }
+
+    /** Settle the selected claims, in list order; each that cannot be settled is refused and left as it is. */
+    @PostMapping("/claims/bulk-settle")
+    public BulkSettleResult bulkSettle(@PathVariable String sheetId, @Valid @RequestBody BulkOpenRequest request,
+            HttpSession session) {
+        String user = currentUser.require(session);
+        return bulk.settle(sheetId, user, request.claimIds());
+    }
 }

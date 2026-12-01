@@ -143,3 +143,18 @@ export function useBulkOpen(sheetId: string) {
     },
   });
 }
+
+export type BulkSettleResult = { settled: number; refused: number };
+
+/** Settle the selected claims together, in list order, each by the rules of settling one; the
+ *  server reports how many it settled (a clerk's over-limit settle, made PENDING, counts) and how
+ *  many it refused (left as they were). */
+export function useBulkSettle(sheetId: string) {
+  return useMutation({
+    mutationFn: (claimIds: number[]) =>
+      postJson<BulkSettleResult>(`${sheetPath(sheetId)}/claims/bulk-settle`, { claimIds }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
