@@ -30,7 +30,7 @@ public class Dues {
 
     /**
      * The claim's live due: its amount at the rate of its person's grade in force on the claim's
-     * date (a percent), rounded half to even to two decimals, and at least the sheet's floor; null
+     * date (a percent), rounded half to even to two decimals, and (unless a correction) at least the sheet's floor; null
      * (n/a) when no rate applies then.
      */
     public BigDecimal live(String sheetId, Person person, Claim claim) {
@@ -38,7 +38,8 @@ public class Dues {
                 .map(rate -> claim.getAmount().multiply(rate.getRate())
                         .divide(BigDecimal.valueOf(100))
                         .setScale(2, RoundingMode.HALF_EVEN))
-                .map(due -> due.max(floor(sheetId)))
+                // a correction (a negative amount) has no floor
+                .map(due -> claim.isCorrection() ? due : due.max(floor(sheetId)))
                 .orElse(null);
     }
 
@@ -64,7 +65,8 @@ public class Dues {
      */
     public BigDecimal charge(String sheetId, Claim claim, BigDecimal base, LocalDate today) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
-        if (base == null || today == null || claim.getStatus() != ClaimStatus.OPEN) {
+        // a correction (a negative amount) has no late charge
+        if (base == null || today == null || claim.getStatus() != ClaimStatus.OPEN || claim.isCorrection()) {
             return zero;
         }
         Sheet sheet = sheets.findById(sheetId).orElse(null);

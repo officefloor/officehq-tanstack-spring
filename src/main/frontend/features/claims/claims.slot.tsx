@@ -66,6 +66,7 @@ function ClaimRow({
       <span data-testid="claim-status">{c.status}</span>{' '}
       due by <span data-testid="claim-due-by">{dueBy(c, terms)}</span>{' '}
       overdue <span data-testid="claim-overdue">{isOverdue(c, terms, today) ? 'yes' : 'no'}</span>{' '}
+      corrects <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
       #<span data-testid="claim-number">{c.number ?? ''}</span>{' '}
       opened by <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
       stated <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
@@ -160,12 +161,14 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState('');
   const [note, setNote] = useState('');
+  const [corrects, setCorrects] = useState('');
 
   const resetForm = () => {
     setEditId(null);
     setAmount('');
     setDate('');
     setNote('');
+    setCorrects('');
   };
 
   const openEditor = (c: Claim) => {
@@ -174,13 +177,14 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
     setAmount(c.amount);
     setDate(c.date);
     setNote(c.note);
+    setCorrects(c.corrects === null ? '' : String(c.corrects));
   };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     // an amount that is not a number with up to two decimals, 0.00 or more, or a date that is
     // not a date, is refused (400): the form keeps its values and shows its error
-    submitOnce({ id: editId, input: { amount, date, note } }, { onSuccess: resetForm });
+    submitOnce({ id: editId, input: { amount, date, note, corrects } }, { onSuccess: resetForm });
   };
 
   const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {
@@ -210,6 +214,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
         <input data-testid="claim-form-amount" placeholder="0.00" value={amount} onChange={field(setAmount)} />{' '}
         <input data-testid="claim-form-date" placeholder="yyyy-mm-dd" value={date} onChange={field(setDate)} />{' '}
         <input data-testid="claim-form-note" placeholder="note" value={note} onChange={field(setNote)} />{' '}
+        <input data-testid="claim-form-corrects" placeholder="corrects #" value={corrects} onChange={field(setCorrects)} />{' '}
         <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
           {editId === null ? 'Add claim' : 'Save claim'}
         </button>
@@ -228,7 +233,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
           !(save.error instanceof HttpError && save.error.status === 422) &&
           !(save.error instanceof HttpError && save.error.status === 409 && editId !== null) && (
           <p role="alert" data-testid="claim-form-error">
-            Enter an amount of 0.00 or more with up to two decimals, and a date as yyyy-mm-dd outside any closed
+            Enter an amount with up to two decimals (a negative one only as a correction naming, by number, a settled claim of this person), and a date as yyyy-mm-dd outside any closed
             period.
           </p>
         )}

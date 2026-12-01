@@ -14,9 +14,11 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** Whether the person's last statement bound the claim (it counted then). */
   stated: boolean;
   /** The figure the last statement bound it to (two decimals); null when unbound, or n/a then. */
-  statedDue: string | null };
+  statedDue: string | null;
+  /** For a correction (a negative amount): the number of the settled claim it corrects; else null. */
+  corrects: number | null };
 export type ClaimAction = 'open' | 'settle' | 'void';
-export type ClaimInput = { amount: string; date: string; note: string };
+export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
 const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'];
@@ -69,15 +71,18 @@ export function heldIdsOf(people: ReadonlyArray<{ id: number; held: boolean }>):
 
 /** An amount as a whole number of cents (amounts always come with two decimals). */
 function cents(amount: string): number {
-  const [whole, frac = ''] = amount.split('.');
-  return Number(whole) * 100 + Number(frac.padEnd(2, '0').slice(0, 2));
+  const negative = amount.trim().startsWith('-');
+  const [whole, frac = ''] = amount.trim().replace(/^[-+]/, '').split('.');
+  const c = Number(whole || '0') * 100 + Number(frac.padEnd(2, '0').slice(0, 2) || '0');
+  return negative ? -c : c;
 }
 
 /** The sum of the amounts of these claims that count live (OPEN and SETTLED, less the OPEN claims
  *  of people on hold), with two decimals; summed in whole cents. */
 export function claimed(claims: Claim[], heldIds: ReadonlySet<number>): string {
   const total = claims.filter((c) => countsLive(c, heldIds)).reduce((sum, c) => sum + cents(c.amount), 0);
-  return `${Math.floor(total / 100)}.${String(total % 100).padStart(2, '0')}`;
+  const abs = Math.abs(total);
+  return `${total < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
 }
 
 /** A yyyy-MM-dd date plus a number of days, as yyyy-MM-dd. */

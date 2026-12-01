@@ -34,6 +34,6 @@ public class QuickAddService {
     public Claim add(String sheetId, String user, String name, String amount) {
         Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(name))
                 .orElseGet(() -> personService.add(sheetId, user, name, NEW_PERSON_GRADE));
-        return claims.add(sheetId, user, person.getId(), new ClaimRequest(amount, "", ""));
+        return claims.add(sheetId, user, person.getId(), new ClaimRequest(amount, "", "", null));
     }
 }

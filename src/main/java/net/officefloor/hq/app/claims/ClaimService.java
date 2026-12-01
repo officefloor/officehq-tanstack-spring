@@ -54,7 +54,10 @@ public class ClaimService {
         refuseIfRetired(person, date);
         refuseIfClosed(sheetId, date);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
-        Claim claim = new Claim(sheetId, personId, amountOf(request), date, noteOf(request));
+        BigDecimal amount = amountOf(request);
+        Long corrects = correctsOf(sheetId, personId, amount, request);
+        Claim claim = new Claim(sheetId, personId, amount, date, noteOf(request));
+        claim.setCorrects(corrects);
         Claim added = claims.saveAndFlush(claim);
         record("CLAIM_ADDED", user, person, added);
         rollup.recordChanges(sheetId, user, before);
@@ -76,8 +79,11 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         refuseIfRetired(person, date);
+        BigDecimal amount = amountOf(request);
+        Long corrects = correctsOf(sheetId, person.getId(), amount, request);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
-        claim.set(amountOf(request), date, noteOf(request));
+        claim.set(amount, date, noteOf(request));
+        claim.setCorrects(corrects);
         Claim edited = claims.saveAndFlush(claim);
         record("CLAIM_EDITED", user, person, edited);
         rollup.recordChanges(sheetId, user, before);
@@ -191,6 +197,32 @@ public class ClaimService {
         } catch (DateTimeParseException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date: " + date);
         }
+    }
+
+    /**
+     * For a correction (a negative amount): the number it corrects, which must name a SETTLED claim
+     * of the same person; otherwise the correction is refused (400). Any other claim corrects nothing.
+     */
+    private Long correctsOf(String sheetId, long personId, BigDecimal amount, ClaimRequest request) {
+        if (amount.signum() >= 0) {
+            return null;
+        }
+        String given = request.corrects() == null ? "" : request.corrects().strip();
+        long number;
+        try {
+            number = Long.parseLong(given);
+        } catch (NumberFormatException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "a negative amount is a correction: name the number of the settled claim it corrects");
+        }
+        boolean settled = claims.findBySheetIdOrderByIdDesc(sheetId).stream()
+                .anyMatch(c -> c.getPersonId() == personId && Long.valueOf(number).equals(c.getNumber())
+                        && c.getStatus() == ClaimStatus.SETTLED);
+        if (!settled) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "a correction must name a settled claim of the same person");
+        }
+        return number;
     }
 
     private static String noteOf(ClaimRequest request) {

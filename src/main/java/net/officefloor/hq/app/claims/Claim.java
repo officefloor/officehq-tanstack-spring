@@ -12,7 +12,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import net.officefloor.hq.app.people.Person;
 
-/** A claim a person makes on a sheet: an amount (two decimals, 0.00 or more), a date and a note. */
+/** A claim a person makes on a sheet: an amount (two decimals; negative only for a correction), a date and a note. */
 @Entity
 @Table(name = "claim")
 public class Claim {
@@ -60,6 +60,10 @@ public class Claim {
     @Column(name = "stated_due", precision = 17, scale = 2)
     private BigDecimal statedDue;
 
+    /** For a correction (a negative amount): the number of the SETTLED claim it corrects; else null. */
+    @Column(name = "corrects")
+    private Long corrects;
+
     protected Claim() {
     }
 
@@ -73,6 +77,19 @@ public class Claim {
         this.amount = amount;
         this.date = date;
         this.note = note;
+    }
+
+    public Long getCorrects() {
+        return corrects;
+    }
+
+    public void setCorrects(Long corrects) {
+        this.corrects = corrects;
+    }
+
+    /** Whether the claim is a correction: its amount is negative. */
+    public boolean isCorrection() {
+        return amount != null && amount.signum() < 0;
     }
 
     public Long getId() {

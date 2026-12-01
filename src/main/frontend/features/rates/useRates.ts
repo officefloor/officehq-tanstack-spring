@@ -57,13 +57,16 @@ export function useSetRate(sheetId: string) {
 
 /** A two-decimal number (an amount or a percent) as a whole number of hundredths. */
 export function hundredths(value: string): bigint {
-  const [whole, frac = ''] = value.split('.');
-  return BigInt(whole || '0') * 100n + BigInt(frac.padEnd(2, '0').slice(0, 2));
+  const negative = value.trim().startsWith('-');
+  const [whole, frac = ''] = value.trim().replace(/^[-+]/, '').split('.');
+  const h = BigInt(whole || '0') * 100n + BigInt(frac.padEnd(2, '0').slice(0, 2) || '0');
+  return negative ? -h : h;
 }
 
 /** Hundredths shown with two decimals. */
 export function money(h: bigint): string {
-  return `${h / 100n}.${String(h % 100n).padStart(2, '0')}`;
+  const abs = h < 0n ? -h : h;
+  return `${h < 0n ? '-' : ''}${abs / 100n}.${String(abs % 100n).padStart(2, '0')}`;
 }
 
 /**
@@ -106,13 +109,14 @@ function daysBetween(from: string, to: string): number {
  * follows the sheet's today; settling freezes it into the settled due.
  */
 export function lateCharge(
-  claim: { status: string; date: string },
+  claim: { status: string; date: string; amount: string },
   figure: bigint,
   latePct: bigint,
   terms: number,
   today: string,
 ): bigint {
-  if (claim.status !== 'OPEN' || latePct === 0n || today === '') return 0n;
+  // a correction (a negative amount) has no late charge
+  if (claim.status !== 'OPEN' || latePct === 0n || today === '' || claim.amount.trim().startsWith('-')) return 0n;
   const days = daysBetween(addDays(claim.date, terms), today);
   const periods = days > 0 ? Math.floor(days / 30) : 0;
   return periods === 0 ? 0n : percentOf(figure * BigInt(periods), latePct);
@@ -133,6 +137,8 @@ export function claimDue(claim: DueClaim, rate: string | null, floor: bigint): b
   if (claim.stated) return claim.statedDue === null ? null : hundredths(claim.statedDue);
   if (rate === null) return null;
   const due = dueOf(claim.amount, rate);
+  // a correction (a negative amount) has no floor
+  if (hundredths(claim.amount) < 0n) return due;
   return due < floor ? floor : due;
 }
 
