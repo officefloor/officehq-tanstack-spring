@@ -8,7 +8,6 @@ import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
-import net.officefloor.hq.app.rates.RateRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -21,17 +20,17 @@ public class ClaimService {
 
     private final ClaimRepository claims;
     private final PersonRepository people;
-    private final RateRepository rates;
     private final SheetService sheets;
     private final Audit audit;
+    private final Dues dues;
 
-    public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates,
-            SheetService sheets, Audit audit) {
+    public ClaimService(ClaimRepository claims, PersonRepository people,
+            SheetService sheets, Audit audit, Dues dues) {
         this.claims = claims;
         this.people = people;
-        this.rates = rates;
         this.sheets = sheets;
         this.audit = audit;
+        this.dues = dues;
     }
 
     @Transactional(readOnly = true)
@@ -91,7 +90,7 @@ public class ClaimService {
             claim.setNumber(null);
         } else if (next == ClaimStatus.SETTLED) {
             // settling fixes the due: the figure it has now, kept whatever the rates do later
-            claim.setSettledDue(dueNow(sheetId, person, claim));
+            claim.setSettledDue(dues.live(sheetId, person, claim));
         }
         Claim changed = claims.saveAndFlush(claim);
         String event = switch (next) {
@@ -122,18 +121,6 @@ public class ClaimService {
                 + " date=" + claim.getDate()
                 + (number == null ? "" : " number=" + number)
                 + extra);
-    }
-
-    /**
-     * The claim's due now: its amount at the rate of its person's grade in force on the claim's
-     * date (a percent), rounded half to even to two decimals; null (n/a) when no rate applies then.
-     */
-    private BigDecimal dueNow(String sheetId, Person person, Claim claim) {
-        return rates.findInForce(sheetId, person.getGrade(), claim.getDate())
-                .map(rate -> claim.getAmount().multiply(rate.getRate())
-                        .divide(BigDecimal.valueOf(100))
-                        .setScale(2, RoundingMode.HALF_EVEN))
-                .orElse(null);
     }
 
     /** The amount, already checked to be a number with up to two decimals, kept with two. */

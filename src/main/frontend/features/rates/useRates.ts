@@ -80,15 +80,22 @@ export function dueOf(amount: string, rate: string): bigint {
   return sign * (up ? q + 1n : q);
 }
 
+/** A claim's figures as the server keeps them. */
+type DueClaim = { amount: string; status: string; settledDue: string | null; stated: boolean; statedDue: string | null };
+
 /**
- * A claim's due in hundredths: a settled claim's is the figure fixed when it was settled; any
- * other claim's (and a settled one's whose grade had no rate then, so nothing was fixed) is live,
- * its amount at the rate given (null, n/a, with no rate).
+ * A claim's due in hundredths: a settled claim's is the figure fixed when it was settled; else a
+ * claim bound by its person's last statement shows the figure it was bound to (null: n/a then);
+ * any other claim's (and a settled one's whose grade had no rate then, so nothing was fixed) is
+ * live, its amount at the rate given (null, n/a, with no rate).
  */
-export function claimDue(
-  claim: { amount: string; status: string; settledDue: string | null },
-  rate: string | null,
-): bigint | null {
+export function claimDue(claim: DueClaim, rate: string | null): bigint | null {
   if (claim.status === 'SETTLED' && claim.settledDue !== null) return hundredths(claim.settledDue);
+  if (claim.stated) return claim.statedDue === null ? null : hundredths(claim.statedDue);
   return rate === null ? null : dueOf(claim.amount, rate);
+}
+
+/** Whether the claim keeps a figure of its own (settled, or bound by a statement), whatever the rates do. */
+export function keepsFigure(claim: DueClaim): boolean {
+  return (claim.status === 'SETTLED' && claim.settledDue !== null) || (claim.stated && claim.statedDue !== null);
 }

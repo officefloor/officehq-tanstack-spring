@@ -4,7 +4,7 @@ import { counts, useClaims } from '../claims/useClaims';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
 import { GRADES, usePeople, type Grade } from '../people/usePeople';
-import { claimDue, money, useRateOf, useRates, useSetRate } from './useRates';
+import { claimDue, keepsFigure, money, useRateOf, useRates, useSetRate } from './useRates';
 
 /**
  * Each grade's rate in force on the sheet's today (n/a when none applies), every rate set with its
@@ -131,7 +131,8 @@ function Rates({ sheetId }: { sheetId: string }) {
 /**
  * A person's due-total in hundredths: the sum of the already-rounded figures of their claims that
  * count (each as its claim row shows it; n/a ones add nothing), 0.00 with none. Null (n/a) when
- * their grade has no rate today — unless a settled claim keeps a figure, then the figures there are.
+ * their grade has no rate today — unless a claim keeps a figure (settled, or bound by a statement),
+ * then the figures there are.
  */
 function useDueTotals(sheetId: string): (personId: number) => bigint | null {
   const people = usePeople(sheetId).data ?? [];
@@ -141,7 +142,7 @@ function useDueTotals(sheetId: string): (personId: number) => bigint | null {
     const person = people.find((p) => p.id === personId);
     const grade = person?.grade ?? '';
     const mine = claims.filter((c) => c.personId === personId && counts(c));
-    const keptFigure = mine.some((c) => c.status === 'SETTLED' && c.settledDue !== null);
+    const keptFigure = mine.some(keepsFigure);
     if (rateOf(grade) === null && !keptFigure) return null;
     return mine.reduce((sum, c) => sum + (claimDue(c, rateOf(grade, c.date)) ?? 0n), 0n);
   };

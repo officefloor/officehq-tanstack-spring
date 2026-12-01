@@ -54,6 +54,7 @@ function ClaimRow({
       <span data-testid="claim-status">{c.status}</span>{' '}
       #<span data-testid="claim-number">{c.number ?? ''}</span>{' '}
       opened by <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
+      stated <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
       {editing ? (
         <button
           type="button"
