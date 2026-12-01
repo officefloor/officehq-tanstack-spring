@@ -20,7 +20,7 @@ function ClassicSummary({ sheet }: { sheet: string }) {
   const cuts = useCutTotals(sheet);
   const today = useSheetToday();
   const loaded = claims.data && people.data && rates.data && settings.data && today;
-  const late = settings.data ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap, cuts } : undefined;
+  const late = settings.data ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap, caps: settings.data.caps, cuts } : undefined;
   const total = loaded
     ? fromHundredths((people.data ?? []).reduce((sum, p) => sum + (personDueOf(p, claims.data!, people.data!, rates.data,
         settings.data!.floor, late!) ?? 0n), 0n))

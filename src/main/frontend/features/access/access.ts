@@ -3,18 +3,37 @@ import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, postJson, putJson } from '../../api/http';
 import { sheetData, useCurrentUser } from '../session/session';
 import { useAsOfParam } from '../session/AsOf';
+import type { CapStep } from '../claims/claims';
 
 /** A user's role on a sheet: a clerk (the default for any name) settles a claim only when its due
  *  is within the clerk limit; a steward settles anything; a viewer sees everything and may change
  *  nothing (the server refuses each change); a restricted user may do what a clerk does, but sees on
  *  the people list only the people of the crews they lead or belong to and themselves. */
 export const ROLES = ['clerk', 'steward', 'viewer', 'restricted'] as const;
+/** A version of the sheet's policy: its number (from 1, in the order made), the setting whose change
+ *  made it, and that change's from-date (null: none, it counts on every date). */
+export type PolicyVersion = { number: number; key: string; from: string | null };
+
+/** The policy version in force on a date (YYYY-MM-DD): the number of versions whose from-date is on or
+ *  before it (a version with no from-date always counts). */
+export function policyVersionOn(versions: PolicyVersion[] | undefined, date: string): number {
+  return (versions ?? []).filter((v) => v.from === null || v.from <= date).length;
+}
+
 export type RoleAssignment = { user: string; role: string };
 /** The sheet's settings: the clerk limit with two decimals (null for no limit), and the floor with
  *  two decimals: the least a claim's live due may be. */
 export type Settings = { clerkLimit: string | null; floor: string;
   /** The cap with two decimals ('' when blank: none): the most a person's due-total may be. */
   cap: string;
+  /** The cap's history, earliest from-date first: a person's cap is the one in force on the date of
+   *  their latest claim that counts. */
+  caps?: CapStep[];
+  /** The policy versions, in the order made: every change to the rounding mode, the floor, the cap, the
+   *  terms, the late percent or the clerk limit is a new one. */
+  policyVersions?: PolicyVersion[];
+  /** The current policy version: how many have been made (0 when none). */
+  policyVersion?: number;
   /** The proof threshold with two decimals ('' when blank: none): a claim due above it is settled or
    *  approved only with a proof. */
   proofThreshold: string;

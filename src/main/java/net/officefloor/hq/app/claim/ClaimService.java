@@ -431,7 +431,7 @@ public class ClaimService {
         }
         ClaimStatus to = next;
         if (next == ClaimStatus.SETTLED && !access.maySettle(sheetId, by,
-                person.gradeOn(sheets.today(sheetId)), dueNow)) {
+                person.gradeOn(sheets.today(sheetId)), claim.getDate(), dueNow)) {
             // above the clerk limit: it waits for a steward's approval
             to = ClaimStatus.PENDING;
         }

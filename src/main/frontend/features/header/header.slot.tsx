@@ -28,7 +28,7 @@ function Header({ sheet }: { sheet: string }) {
   const today = useSheetToday();
   const loaded = claims.data && people.data && rates.data && today && settings.data;
   const lateOn: Late | undefined = settings.data
-    ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap, cuts } : undefined;
+    ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap, caps: settings.data.caps, cuts } : undefined;
   const due = loaded ? dueTotal(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : '';
   const [user] = useCurrentUser();
   const me = loaded ? personNamed(people.data!, user) : undefined;

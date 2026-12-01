@@ -46,7 +46,7 @@ function useSorted(sheet: string, listed: Person[] | undefined, all: Person[] | 
   if (key === 'grade') return [...listed].sort((a, b) => cmp(a.grade, b.grade));
   if (!claims.data || !settings.data || !all) return listed;
   const s = settings.data;
-  const lateOn: Late = { terms: s.terms, today, pct: s.latePct, policy: s.policyDate, cap: s.cap, cuts };
+  const lateOn: Late = { terms: s.terms, today, pct: s.latePct, policy: s.policyDate, cap: s.cap, caps: s.caps, cuts };
   const due = new Map(listed.map((p) => [p.id, personDueOf(p, claims.data!, all, rates.data, s.floor, lateOn)]));
   return [...listed].sort((a, b) => {
     const x = due.get(a.id);

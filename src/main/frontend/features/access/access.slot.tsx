@@ -1063,6 +1063,7 @@ function Settings({ sheet }: { sheet: string }) {
             </span>
           ))}
         </fieldset>
+        Policy version <span data-testid="policy-version"><Fig>{settings.data?.policyVersion ?? ''}</Fig></span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>

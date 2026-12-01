@@ -4,10 +4,10 @@ import { PersonRow } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { type GradeSpan, type Person, usePeople } from '../people/people';
 import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../rates/rates';
-import { useDelegations, useRoles, useSettings } from '../access/access';
+import { policyVersionOn, useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, pendingLate, figure, type Late, live, overdue, overdueFigures, agedFigures, agedTotals, settledOpenFigures, settledOpenTotals, shareParts, withParts, outstanding, score, band, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useBulkVoid, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useShareClaim, useSplitClaim, useSettlePart, useRedateClaim, useSetDueBy, useWaiveClaim, useHoldClaim, useAssignReview, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, pendingLate, figure, type Late, live, overdue, overdueFigures, agedFigures, agedTotals, settledOpenFigures, settledOpenTotals, shareParts, withParts, outstanding, score, band, overdueTotals, dueTotal, personDue, personDueOf, personCap, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useBulkVoid, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useShareClaim, useSplitClaim, useSettlePart, useRedateClaim, useSetDueBy, useWaiveClaim, useHoldClaim, useAssignReview, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -283,6 +283,9 @@ function ClaimRow({
       <td data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</td>
       <td>
         Due <span data-testid="claim-due"><Fig>{figure(c, rates, grades, floor, { terms, today, pct: latePct, policy })}</Fig></span>
+      </td>
+      <td>
+        Policy <span data-testid="claim-policy"><Fig>{settings.data ? policyVersionOn(settings.data.policyVersions, c.date) : ''}</Fig></span>
       </td>
       <td>
         Stated <span data-testid="claim-stated"><Fig>{c.stated ? 'yes' : 'no'}</Fig></span>
@@ -951,11 +954,13 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const pct = rateOf(rates.data, grade, today);
   // the claim whose editor this user holds open (its lock), so the editor survives a re-load
   const editing = mine.find((c) => c.status === 'DRAFT' && c.lockedBy != null && c.lockedBy === user.trim());
-  const lateOn: Late = { terms, today, pct: latePct, policy, cap: settings?.cap, cuts };
+  const lateOn: Late = { terms, today, pct: latePct, policy, cap: settings?.cap, caps: settings?.caps, cuts };
   // the parts of shared claims: the holders' parts leave the claim's own person's figures for the holders'
   const sheetLive = live(claims.data ?? [], people.data, today);
   const parts = (which?: (c: Claim) => boolean) => shareParts(personId, sheetLive, people.data, rates.data, floor, lateOn, which);
   const due = withParts(personDue(counted, pct, rates.data, grades, floor, lateOn), parts());
+  // the cap in force on the date of the person's latest claim that counts
+  const cap = personCap(personId, mine, people.data, lateOn);
   const late = overdueFigures(counted, lateOn, pct, rates.data, grades, floor);
   const aged = agedFigures(counted, lateOn, pct, rates.data, grades, floor);
   const ownSplit = settledOpenFigures(counted, lateOn, pct, rates.data, grades, floor);
@@ -979,8 +984,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
       {/* the excess over the cap belongs to the due-total column */}
       {shown('due-total') && (
         <td>
-          Due <span data-testid="person-due-total"><Fig>{dueText(capped(due, lateOn.cap, cuts?.get(personId)))}</Fig></span>{' '}
-          Excess <span data-testid="person-excess"><Fig>{fromHundredths(excess(due, lateOn.cap, cuts?.get(personId)))}</Fig></span>
+          Due <span data-testid="person-due-total"><Fig>{dueText(capped(due, cap, cuts?.get(personId)))}</Fig></span>{' '}
+          Excess <span data-testid="person-excess"><Fig>{fromHundredths(excess(due, cap, cuts?.get(personId)))}</Fig></span>
         </td>
       )}
       <td>
@@ -1050,7 +1055,7 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
   const cuts = useCutTotals(sheet);
   const loaded = claims.data && people.data && rates.data && today && settings.data;
   const lateOn: Late | undefined = settings.data
-    ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap, cuts } : undefined;
+    ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap, caps: settings.data.caps, cuts } : undefined;
   const late = loaded ? overdueTotals(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : undefined;
   const split = loaded ? settledOpenTotals(claims.data!, people.data!, rates.data, settings.data!.floor, { ...lateOn!, today }) : undefined;
   const aged = loaded ? agedTotals(claims.data!, people.data!, rates.data, settings.data!.floor, { ...lateOn!, today }) : undefined;

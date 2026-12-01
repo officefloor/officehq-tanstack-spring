@@ -45,10 +45,28 @@ public class DatedSettings {
     public record Value(String text) {
     }
 
-    private final DatedSettingRepository repository;
+    /** The policy settings: versioned together, every change to one of them a new policy version. */
+    public static final java.util.Set<String> POLICY = java.util.Set.of(ROUNDING, FLOOR, CAP, TERMS, LATE_PCT,
+            CLERK_LIMIT);
 
-    public DatedSettings(DatedSettingRepository repository) {
+    private final DatedSettingRepository repository;
+    private final PolicyVersionRepository versions;
+
+    public DatedSettings(DatedSettingRepository repository, PolicyVersionRepository versions) {
         this.repository = repository;
+        this.versions = versions;
+    }
+
+    /** The sheet's current policy version: how many have been made (0 when none). */
+    @Transactional(readOnly = true)
+    public int policyVersion(String sheetId) {
+        return (int) versions.countBySheetId(sheetId);
+    }
+
+    /** The sheet's policy versions, in the order made. */
+    @Transactional(readOnly = true)
+    public java.util.List<PolicyVersion> policyVersions(String sheetId) {
+        return versions.findBySheetIdOrderByNumberAsc(sheetId);
     }
 
     /** The value recorded in force on the date; empty when the date is before every from-date. */
@@ -65,6 +83,10 @@ public class DatedSettings {
                 .orElseGet(() -> new DatedSetting(sheetId, key, from, value));
         s.setValue(value);
         repository.saveAndFlush(s);
+        if (POLICY.contains(key)) {
+            int number = policyVersion(sheetId) + 1;
+            versions.saveAndFlush(new PolicyVersion(sheetId, number, key, from, value));
+        }
     }
 
     public BigDecimal floor(String sheetId, LocalDate date) {

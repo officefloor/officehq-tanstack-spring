@@ -913,8 +913,23 @@ public class AccessService {
         return dated.cap(sheetId, sheet(sheetId).getToday());
     }
 
+    /** The cap's recorded values on the sheet, earliest from-date first. */
+    @Transactional(readOnly = true)
+    public List<DatedSettings.Step> capHistory(String sheetId) {
+        sheet(sheetId);
+        return dated.history(sheetId, DatedSettings.CAP);
+    }
+
+    /** The sheet's policy versions, in the order made: every change to a policy setting (the rounding
+     *  mode, the floor, the cap, the terms, the late percent or the clerk limit) is a new one. */
+    @Transactional(readOnly = true)
+    public List<net.officefloor.hq.app.setting.PolicyVersion> policyVersions(String sheetId) {
+        sheet(sheetId);
+        return dated.policyVersions(sheetId);
+    }
+
     /** Record the sheet's cap (null: none) from a date (null: the sheet's today); every due-total
-     *  (and so every total of them) follows the cap in force on the sheet's today. */
+     *  (and so every total of them) follows the cap in force on the date of the person's latest claim that counts. */
     @Transactional
     public BigDecimal setCap(String sheetId, String by, BigDecimal cap, LocalDate from) {
         viewers.requireEditor(sheetId, by);
@@ -1010,11 +1025,11 @@ public class AccessService {
 
     /** Whether the user may settle a claim of this due, whose person has `grade` (null: none), outright:
      *  a due of n/a (null) is within any limit, and a steward settles anything; a clerk's settle above
-     *  the limit in force (the grade's own on the sheet's today when set, else the sheet's) waits for
+     *  the limit in force on the claim's `date` (the grade's own then when set, else the sheet's) waits for
      *  approval. */
     @Transactional(readOnly = true)
-    public boolean maySettle(String sheetId, String user, String grade, BigDecimal due) {
-        BigDecimal limit = dated.clerkLimitFor(sheetId, grade, sheet(sheetId).getToday());
+    public boolean maySettle(String sheetId, String user, String grade, LocalDate date, BigDecimal due) {
+        BigDecimal limit = dated.clerkLimitFor(sheetId, grade, date == null ? sheet(sheetId).getToday() : date);
         if (limit == null || due == null || due.compareTo(limit) <= 0) {
             return true;
         }

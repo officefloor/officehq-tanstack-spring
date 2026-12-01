@@ -492,9 +492,34 @@ export type Late = { terms: string | undefined; today: string; pct: string | und
   policy?: string;
   /** The sheet's cap (two decimals; '', null or undefined when blank: none): the most a person's due-total may be. */
   cap?: string | null;
+  /** The cap's history, earliest from-date first (each value two decimals; null when blank: none); when
+   *  known, a person's cap is the one in force on the date of their latest claim that counts. */
+  caps?: CapStep[];
   /** Each person's cut total (in hundredths) by person id: the cap covers a person's due-total plus their
    *  cut total (none when not known: 0). */
   cuts?: Map<number, bigint> };
+
+/** A value of the cap from a date (YYYY-MM-DD) on: in force until the next one's from-date. */
+export type CapStep = { from: string; value: string | null };
+
+/** The cap in force on a date (two decimals; null or undefined when none): from the cap's history when
+ *  known (none before its first from-date), else the sheet's cap. */
+export function capOn(late: Late, date: string): string | null | undefined {
+  if (!late.caps) return late.cap;
+  let value: string | null = null;
+  for (const step of late.caps) {
+    if (step.from <= date) value = step.value;
+  }
+  return value;
+}
+
+/** A person's cap: the one in force on the date of their latest claim that counts in a live total among
+ *  `claims` (the sheet's today when none does). */
+export function personCap(personId: number, claims: Claim[], people: LivePerson[] | undefined, late: Late): string | null | undefined {
+  const date = live(claims.filter((c) => c.personId === personId && counts(c)), people, late.today)
+    .reduce((latest, c) => (c.date > latest ? c.date : latest), '');
+  return capOn(late, date || late.today);
+}
 
 /** A person's due-total (in hundredths; undefined is n/a) held to the sheet's cap less their cut total (in
  *  hundredths; not below 0): the cap covers the due-total plus the cut total. A due-total of n/a is not capped. */
@@ -721,10 +746,11 @@ export function withParts(own: bigint | undefined, parts: { given: bigint; held:
   return own - parts.given + parts.held;
 }
 
-/** A person's due-total as their row shows it, held to the sheet's cap less their cut total (in hundredths; undefined is n/a), from all the sheet's claims. */
+/** A person's due-total as their row shows it, held to their cap (see `personCap`) less their cut total (in hundredths; undefined is n/a), from all the sheet's claims. */
 export function personDueOf(p: Person, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string | undefined,
   late: Late): bigint | undefined {
-  return capped(uncappedDueOf(p, claims, people, rates, floor, late), late.cap, late.cuts?.get(p.id) ?? 0n);
+  return capped(uncappedDueOf(p, claims, people, rates, floor, late), personCap(p.id, claims, people, late),
+    late.cuts?.get(p.id) ?? 0n);
 }
 
 /** A person's due-total before the sheet's cap (in hundredths; undefined is n/a), from all the sheet's claims. */

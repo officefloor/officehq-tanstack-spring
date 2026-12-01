@@ -124,7 +124,8 @@ public class RollupService {
                 own = own == null ? holds : own.add(holds);
             }
             figures.put(person.getId(), new Figures(person.getName(), claimed,
-                    own == null ? null : capped(sheet(sheetId), own.setScale(2), cuts.get(person.getId())),
+                    own == null ? null : capped(sheet(sheetId), capDate(today, mine), own.setScale(2),
+                            cuts.get(person.getId())),
                     overdueTotal == null ? BigDecimal.ZERO.setScale(2) : overdueTotal));
         }
         return new Snapshot(figures);
@@ -291,7 +292,8 @@ public class RollupService {
      */
     public BigDecimal dueTotal(String sheetId, Person person, LocalDate today, List<Claim> mine) {
         BigDecimal sum = uncappedDueTotal(sheetId, person, today, mine);
-        return sum == null ? null : capped(sheet(sheetId), sum, cutTotals(sheetId).get(person.getId()));
+        return sum == null ? null
+                : capped(sheet(sheetId), capDate(today, mine), sum, cutTotals(sheetId).get(person.getId()));
     }
 
     /** Whether a claim is overdue on `today`: it is OPEN or PENDING, not deferred, and its due-by plus
@@ -346,10 +348,18 @@ public class RollupService {
         return any ? sum.setScale(2) : null;
     }
 
-    /** A person's due-total held to the sheet's cap less their cut total (null: none), not below 0.00:
-     *  the cap covers the due-total plus the cut total. Not held when no cap is set. */
-    private BigDecimal capped(Sheet sheet, BigDecimal dueTotal, BigDecimal cutTotal) {
-        BigDecimal cap = dated.cap(sheet.getId(), sheet.getToday());
+    /** The date whose cap holds a person's due-total: the date of their latest claim that counts among
+     *  `mine`; the sheet's `today` when none counts. */
+    static LocalDate capDate(LocalDate today, List<Claim> mine) {
+        return mine.stream().filter(c -> c.getStatus().counts()).map(Claim::getDate)
+                .max(java.util.Comparator.naturalOrder()).orElse(today);
+    }
+
+    /** A person's due-total held to the cap in force on `date` (see {@link #capDate}) less their cut
+     *  total (null: none), not below 0.00: the cap covers the due-total plus the cut total. Not held
+     *  when no cap is in force then. */
+    private BigDecimal capped(Sheet sheet, LocalDate date, BigDecimal dueTotal, BigDecimal cutTotal) {
+        BigDecimal cap = dated.cap(sheet.getId(), date);
         if (cap == null) {
             return dueTotal;
         }

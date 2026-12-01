@@ -12,6 +12,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import net.officefloor.hq.app.setting.DatedSettings;
+import net.officefloor.hq.app.setting.PolicyVersion;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -319,7 +321,17 @@ public class AccessController {
             String fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
             String escalateAfter, String reviewSla, String proofKinds, String defaultGrade,
             Map<String, String> gradeClerkLimit, String scoreMid, String scoreHigh, String scoreLog, String maxOpen,
-            String pendingSla) {
+            String pendingSla, List<CapStep> caps, List<PolicyVersionView> policyVersions, int policyVersion) {
+
+        /** A value of the cap (two decimals; null when blank: none) from a date on. */
+        public record CapStep(String from, String value) {
+        }
+
+        /** A policy version: its number, the setting it changed and its from-date (null: none, it counts
+         *  on every date). */
+        public record PolicyVersionView(int number, String key, String from) {
+        }
+
         static SettingsView of(BigDecimal clerkLimit, BigDecimal floor, int terms, BigDecimal latePct,
                 LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, BigDecimal cap,
                 BigDecimal proofThreshold, Integer graceDays, Map<Action, String> matrix,
@@ -328,7 +340,7 @@ public class AccessController {
                 int fiscalStartMonth, BigDecimal alertThreshold, String rounding, BigDecimal reviewThreshold,
                 Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade,
                 Map<String, BigDecimal> gradeClerkLimit, Integer scoreMid, Integer scoreHigh, boolean scoreLog, Integer maxOpen,
-                Integer pendingSla) {
+                Integer pendingSla, List<DatedSettings.Step> caps, List<PolicyVersion> versions) {
             Map<String, String> perms = new LinkedHashMap<>();
             matrix.forEach((action, roles) -> perms.put(action.key(), roles));
             Map<String, String> byGrade = new LinkedHashMap<>();
@@ -359,7 +371,12 @@ public class AccessController {
                     defaultGrade == null ? "" : defaultGrade, limitByGrade,
                     scoreMid == null ? "" : scoreMid.toString(), scoreHigh == null ? "" : scoreHigh.toString(),
                     scoreLog ? "on" : "", maxOpen == null ? "" : maxOpen.toString(),
-                    pendingSla == null ? "" : pendingSla.toString());
+                    pendingSla == null ? "" : pendingSla.toString(),
+                    caps.stream().map(c -> new CapStep(c.from().toString(),
+                            c.value() == null ? null : new BigDecimal(c.value()).setScale(2).toPlainString())).toList(),
+                    versions.stream().map(v -> new PolicyVersionView(v.getNumber(), v.getKey(),
+                            v.getFrom() == null ? null : v.getFrom().toString())).toList(),
+                    versions.size());
         }
     }
 
@@ -410,7 +427,7 @@ public class AccessController {
                 service.reviewSla(id), service.proofKinds(id),
                 service.defaultGradeSetting(id), service.gradeClerkLimit(id),
                 service.scoreMid(id), service.scoreHigh(id), service.scoreLog(id), service.maxOpen(id),
-                service.pendingSla(id));
+                service.pendingSla(id), service.capHistory(id), service.policyVersions(id));
     }
 
     @PutMapping("/settings")

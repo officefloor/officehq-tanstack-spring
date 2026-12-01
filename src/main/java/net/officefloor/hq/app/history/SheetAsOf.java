@@ -92,6 +92,7 @@ public class SheetAsOf {
         t.put("CLAIM_SHARE", bySheet);
         t.put("RATE", bySheet);
         t.put("DATED_SETTING", bySheet);
+        t.put("POLICY_VERSION", bySheet);
         t.put("SHEET_ROLE", bySheet);
         t.put("SHEET_PERMISSION", bySheet);
         t.put("STEWARD_DELEGATION", bySheet);
