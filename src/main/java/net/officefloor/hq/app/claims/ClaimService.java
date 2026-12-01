@@ -59,8 +59,13 @@ public class ClaimService {
 
     @Transactional
     public Claim update(String sheetId, String user, long claimId, ClaimRequest request) {
-        Claim claim = claims.findByIdAndSheetId(claimId, sheetId)
+        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        // only a draft can be edited: to change an open claim, void it and add a new one
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be edited; only a DRAFT can");
+        }
         LocalDate date = dateOf(sheetId, request);
         refuseIfClosed(sheetId, claim.getDate());
         refuseIfClosed(sheetId, date);
@@ -95,15 +100,13 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         Rollup.Snapshot before = rollup.snapshot(sheetId);
-        // the number this claim had, for the audit line of a void
+        // a voided claim keeps the number it had (never reused); its audit line carries it
         Long number = claim.getNumber();
         claim.setStatus(next);
         if (next == ClaimStatus.OPEN) {
             number = sheets.takeClaimNumber(sheetId);
             claim.setNumber(number);
             claim.setOpenedBy(user);
-        } else if (next == ClaimStatus.VOID) {
-            claim.setNumber(null);
         } else if (next == ClaimStatus.SETTLED) {
             // settling fixes the due: the figure it has now, kept whatever the rates do later
             claim.setSettledDue(dues.live(sheetId, person, claim));

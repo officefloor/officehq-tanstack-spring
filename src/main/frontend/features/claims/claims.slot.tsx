@@ -46,6 +46,8 @@ function ClaimRow({
 }) {
   const change = useClaimAction(sheetId, c.id);
   const changeOnce = useSubmitOnce(change);
+  // only a draft can be edited: pressing edit on any other claim is refused with the claim's error
+  const [editRefused, setEditRefused] = useState(false);
   const period = periodOf(usePeriods(sheetId).data ?? [], c.date);
   return (
     <li data-testid={`claim-row-${c.id}`}>
@@ -64,6 +66,7 @@ function ClaimRow({
           data-testid="claim-cancel"
           onClick={() => {
             change.reset();
+            setEditRefused(false);
             onCancel();
           }}
         >
@@ -75,6 +78,11 @@ function ClaimRow({
           data-testid="claim-edit"
           onClick={() => {
             change.reset();
+            if (c.status !== 'DRAFT') {
+              setEditRefused(true);
+              return;
+            }
+            setEditRefused(false);
             onEdit();
           }}
         >
@@ -87,11 +95,19 @@ function ClaimRow({
           type="button"
           data-testid={`claim-${action}`}
           disabled={change.isPending}
-          onClick={() => changeOnce(action)}
+          onClick={() => {
+            setEditRefused(false);
+            changeOnce(action);
+          }}
         >
           {label}
         </button>
       ))}
+      {editRefused && !change.isError && (
+        <p role="alert" data-testid="claim-error">
+          A {c.status} claim cannot be edited: only a draft can. To change an open claim, void it and add a new one.
+        </p>
+      )}
       {change.isError && change.error instanceof HttpError && change.error.status === 403 && (
         <p role="alert" data-testid="claim-error">
           You opened this claim, so someone else must settle it.
@@ -182,7 +198,13 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
         <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
           {editId === null ? 'Add claim' : 'Save claim'}
         </button>
-        {save.isError && (
+        {save.isError && save.error instanceof HttpError && save.error.status === 409 && editId !== null && (
+          <p role="alert" data-testid="claim-form-error">
+            Only a draft claim dated outside any closed period can be edited: to change an open claim, void it and
+            add a new one.
+          </p>
+        )}
+        {save.isError && !(save.error instanceof HttpError && save.error.status === 409 && editId !== null) && (
           <p role="alert" data-testid="claim-form-error">
             Enter an amount of 0.00 or more with up to two decimals, and a date as yyyy-mm-dd outside any closed
             period.

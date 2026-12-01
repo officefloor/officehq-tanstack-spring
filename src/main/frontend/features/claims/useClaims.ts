@@ -5,7 +5,7 @@ import { queryClient } from '../../query/queryClient';
 /** A claim as the server reports it; `amount` always has two decimals, `date` is yyyy-MM-dd. */
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
 export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;
-  /** The sheet's number, given when opened; null for a draft or a voided claim. */
+  /** The sheet's number, given when opened; null for a draft (a voided claim keeps the one it had). */
   number: number | null;
   /** The due fixed when the claim was settled (two decimals); null when not settled, or n/a. */
   settledDue: string | null;
