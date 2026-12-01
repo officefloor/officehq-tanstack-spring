@@ -1,0 +1,136 @@
+diff --git a/src/main/frontend/features/overdue/overdue.slot.tsx b/src/main/frontend/features/overdue/overdue.slot.tsx
+index 5514904e..a88d9cd0 100644
+--- a/src/main/frontend/features/overdue/overdue.slot.tsx
++++ b/src/main/frontend/features/overdue/overdue.slot.tsx
+@@ -1,6 +1,6 @@
+ import { countsLive, heldIdsOf, isOverdue, useClaims } from '../claims/useClaims';
+ import { gradeOn, usePeople } from '../people/usePeople';
+-import { money, useClaimDue } from '../rates/useRates';
++import { money, trimmedSum, useClaimDue } from '../rates/useRates';
+ import { useSheetToday } from '../sheet/useSheet';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+ import { SheetView } from '../../slots/defs/sheetView';
+@@ -45,14 +45,17 @@ function PersonOverdue({ sheetId, personId }: { sheetId: string; personId: numbe
+   );
+ }
+ 
+-/** The sheet's overdue count and overdue-total: everyone's added up. */
++/**
++ * The sheet's overdue count (everyone's added up) and overdue-total (everyone's added up, leaving
++ * out the single highest and lowest when there are three or more people).
++ */
+ export function useSheetOverdue(sheetId: string): Overdue {
+   const people = usePeople(sheetId).data ?? [];
+   const overdueOf = useOverdue(sheetId);
+   const all = people.map((p) => overdueOf(p.id));
+   return {
+     count: all.reduce((n, o) => n + o.count, 0),
+-    total: all.reduce((sum, o) => sum + o.total, 0n),
++    total: trimmedSum(all.map((o) => o.total)),
+   };
+ }
+ 
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 92f70bd1..ef9d61d4 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -6,7 +6,7 @@ import { SheetView } from '../../slots/defs/sheetView';
+ import { gradeOn, GRADES, usePeople, type Grade } from '../people/usePeople';
+ import { useSettings } from '../access/useAccess';
+ import { useSheetToday } from '../sheet/useSheet';
+-import { keepsFigure, useClaimDue, money, useRateOf, useRates, useSetRate } from './useRates';
++import { keepsFigure, useClaimDue, money, trimmedSum, useRateOf, useRates, useSetRate } from './useRates';
+ 
+ /**
+  * Each grade's rate in force on the sheet's today (n/a when none applies), every rate set with its
+@@ -228,11 +228,14 @@ function PersonDueTotal({ sheetId, personId }: { sheetId: string; personId: numb
+   );
+ }
+ 
+-/** The sheet's due-total: everyone's due-total added up, skipping those that are n/a. */
++/**
++ * The sheet's due-total: everyone's due-total added up, skipping those that are n/a, leaving out
++ * the single highest and lowest when three or more people have a figure.
++ */
+ export function useSheetDueTotal(sheetId: string): bigint {
+   const people = usePeople(sheetId).data ?? [];
+   const dueOfPerson = useDueTotals(sheetId);
+-  return people.reduce((sum, p) => sum + (dueOfPerson(p.id) ?? 0n), 0n);
++  return trimmedSum(people.map((p) => dueOfPerson(p.id)).filter((d): d is bigint => d !== null));
+ }
+ 
+ function SheetDueTotal({ sheetId }: { sheetId: string }) {
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index f988d427..69a976bd 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -71,6 +71,18 @@ export function money(h: bigint): string {
+   return `${h < 0n ? '-' : ''}${abs / 100n}.${String(abs % 100n).padStart(2, '0')}`;
+ }
+ 
++/**
++ * A sheet total of the people's figures: their sum, leaving out the single highest and the single
++ * lowest figure when there are three or more.
++ */
++export function trimmedSum(figures: bigint[]): bigint {
++  const sum = figures.reduce((a, b) => a + b, 0n);
++  if (figures.length < 3) return sum;
++  const max = figures.reduce((a, b) => (b > a ? b : a));
++  const min = figures.reduce((a, b) => (b < a ? b : a));
++  return sum - max - min;
++}
++
+ /**
+  * The due on an amount at a percent rate: amount × rate / 100, rounded to two decimals, in
+  * hundredths — half to even (1.025 → 1.02, 1.035 → 1.04), or half up (away from zero: 1.025 → 1.03)
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Rollup.java b/src/main/java/net/officefloor/hq/app/claims/Rollup.java
+index 562d1d39..21899724 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Rollup.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Rollup.java
+@@ -60,8 +60,8 @@ public class Rollup {
+         }
+         Map<Long, Figures> figures = new LinkedHashMap<>();
+         BigDecimal claimedTotal = BigDecimal.ZERO.setScale(2);
+-        BigDecimal dueTotal = BigDecimal.ZERO.setScale(2);
+-        BigDecimal overdueTotal = BigDecimal.ZERO.setScale(2);
++        List<BigDecimal> dueFigures = new ArrayList<>();
++        List<BigDecimal> overdueFigures = new ArrayList<>();
+         for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
+             // a person's OPEN claims dated within one of their holds (and unbound) count in no live total
+             List<Claim> theirs = byPerson.getOrDefault(person.getId(), List.<Claim>of()).stream()
+@@ -85,14 +85,32 @@ public class Rollup {
+                     }
+                 }
+             }
+-            overdueTotal = overdueTotal.add(overdue);
++            overdueFigures.add(overdue);
+             claimedTotal = claimedTotal.add(claimed);
+             if (due != null) {
+-                dueTotal = dueTotal.add(due);
++                dueFigures.add(due);
+             }
+             figures.put(person.getId(), new Figures(person.getName(), money(claimed), money(due), money(overdue)));
+         }
+-        return new Snapshot(figures, money(claimedTotal), money(dueTotal), money(overdueTotal));
++        return new Snapshot(figures, money(claimedTotal), money(trimmedSum(dueFigures)),
++                money(trimmedSum(overdueFigures)));
++    }
++
++    /**
++     * The sum of the people's figures, leaving out the single highest and the single lowest when
++     * there are three or more.
++     */
++    public static BigDecimal trimmedSum(List<BigDecimal> values) {
++        BigDecimal sum = BigDecimal.ZERO.setScale(2);
++        for (BigDecimal value : values) {
++            sum = sum.add(value);
++        }
++        if (values.size() >= 3) {
++            BigDecimal max = values.stream().max(BigDecimal::compareTo).orElseThrow();
++            BigDecimal min = values.stream().min(BigDecimal::compareTo).orElseThrow();
++            sum = sum.subtract(max).subtract(min);
++        }
++        return sum;
+     }
+ 
+     /** Records (on commit) the figures that moved since {@code before}. */
