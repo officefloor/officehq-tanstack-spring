@@ -1,0 +1,302 @@
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java b/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
+index 0599f06f..e6bb6349 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
+@@ -83,6 +83,7 @@ public class SheetAsOf {
+         t.put("PERIOD_PERSON_TOTAL", byPeriod);
+         t.put("PERIOD_PERSON_CARRIED", byPeriod);
+         t.put("PERIOD_PERSON_OPENING", byPeriod);
++        t.put("PERIOD_POOL_CUT", bySheet);
+         t.put("CLAIM_SEQUENCE", bySheet);
+         t.put("CLAIM_LOG", bySheet);
+         t.put("CLAIM_COMMENT", bySheet);
+diff --git a/src/main/java/net/officefloor/hq/app/period/Period.java b/src/main/java/net/officefloor/hq/app/period/Period.java
+index bcd42cc1..1e67daef 100644
+--- a/src/main/java/net/officefloor/hq/app/period/Period.java
++++ b/src/main/java/net/officefloor/hq/app/period/Period.java
+@@ -72,6 +72,11 @@ public class Period {
+     @Column(name = "carried", nullable = false)
+     private Map<Long, BigDecimal> closedPersonCarried = new HashMap<>();
+ 
++    /** Each pool member's cut, fixed when the period was closed or soft-closed; empty while open. */
++    @ElementCollection(fetch = FetchType.EAGER)
++    @CollectionTable(name = "period_pool_cut", joinColumns = @JoinColumn(name = "period_id"))
++    private java.util.List<PeriodPoolCut> closedPoolCuts = new java.util.ArrayList<>();
++
+     /** The most OPEN or PENDING claims a person may have in the period (a whole number of at least 1);
+      *  null for no cap. */
+     @Column(name = "claim_cap")
+@@ -165,6 +170,17 @@ public class Period {
+         return closedPersonCarried;
+     }
+ 
++    /** Each pool member's cut, fixed when the period was closed or soft-closed; empty while open. */
++    public java.util.List<PeriodPoolCut> getClosedPoolCuts() {
++        return closedPoolCuts;
++    }
++
++    /** Fix each pool member's cut as it stands now (replacing any fixed before); called on a close or soft-close. */
++    public void fixPoolCuts(java.util.List<PeriodPoolCut> cuts) {
++        closedPoolCuts.clear();
++        closedPoolCuts.addAll(cuts);
++    }
++
+     /** Close the period (a soft-closed one too), fixing each person's due-total for it (by person id)
+      *  and the period's due-total, their sum, afresh; refused when already closed. */
+     public void close(Map<Long, BigDecimal> personTotals, Map<Long, BigDecimal> personCarried) {
+@@ -213,6 +229,7 @@ public class Period {
+         closedTotal = null;
+         closedPersonTotals.clear();
+         closedPersonCarried.clear();
++        closedPoolCuts.clear();
+     }
+ 
+     /** Whether the period's dates share any day with from..to (inclusive). */
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodPoolCut.java b/src/main/java/net/officefloor/hq/app/period/PeriodPoolCut.java
+new file mode 100644
+index 00000000..b9060cda
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodPoolCut.java
+@@ -0,0 +1,45 @@
++package net.officefloor.hq.app.period;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Embeddable;
++import java.math.BigDecimal;
++
++/** A pool member's cut, fixed when its period was closed or soft-closed: the pool by name, the member by
++ *  its key within the pool (its person id, or 'pool-' and the name of the pool it is), and the cut. */
++@Embeddable
++public class PeriodPoolCut {
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "pool_name", nullable = false)
++    private String poolName;
++
++    @Column(name = "member_key", nullable = false)
++    private String memberKey;
++
++    @Column(nullable = false)
++    private BigDecimal cut;
++
++    protected PeriodPoolCut() {
++    }
++
++    public PeriodPoolCut(String sheetId, String poolName, String memberKey, BigDecimal cut) {
++        this.sheetId = sheetId;
++        this.poolName = poolName;
++        this.memberKey = memberKey;
++        this.cut = cut.setScale(2);
++    }
++
++    public String getPoolName() {
++        return poolName;
++    }
++
++    public String getMemberKey() {
++        return memberKey;
++    }
++
++    public BigDecimal getCut() {
++        return cut;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index f4c5bb34..f6d7de36 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -22,6 +22,8 @@ import net.officefloor.hq.app.claim.ClaimRepository;
+ import net.officefloor.hq.app.claim.ClaimStatus;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.pool.PoolCutHistory;
++import net.officefloor.hq.app.pool.PoolService;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.stereotype.Service;
+@@ -41,11 +43,14 @@ public class PeriodService {
+ 
+     private final ViewerGuard viewers;
+     private final PeriodOpeningRepository openings;
++    private final PoolService pools;
+ 
+     public PeriodService(PeriodRepository periods, SheetService sheets, ClaimRepository claims,
+             PersonRepository people, RollupService rollup, Audit audit, AccessService access,
+-            ClaimLogRepository log, ViewerGuard viewers, PeriodOpeningRepository openings) {
++            ClaimLogRepository log, ViewerGuard viewers, PeriodOpeningRepository openings,
++            PoolService pools) {
+         this.openings = openings;
++        this.pools = pools;
+         this.viewers = viewers;
+         this.log = log;
+         this.access = access;
+@@ -68,6 +73,7 @@ public class PeriodService {
+             throw new ActionRefusedException("Your role may not close the period " + period.getName());
+         }
+         period.close(personTotals(sheetId, period), personCarried(sheetId, period));
++        period.fixPoolCuts(poolCuts(sheetId));
+         periods.flush();
+         audit.change("PERIOD_CLOSED", sheetId, user, "period=" + period.getName(),
+                 "total=" + period.getClosedTotal().toPlainString());
+@@ -86,12 +92,26 @@ public class PeriodService {
+             throw new ActionRefusedException("Your role may not close the period " + period.getName());
+         }
+         period.softClose(personTotals(sheetId, period), personCarried(sheetId, period));
++        period.fixPoolCuts(poolCuts(sheetId));
+         periods.flush();
+         audit.change("PERIOD_SOFT_CLOSED", sheetId, user, "period=" + period.getName(),
+                 "total=" + period.getClosedTotal().toPlainString());
+         return period;
+     }
+ 
++    /** Every pool member's cut as it stands now (each member with a cut, in every pool and crew). */
++    private List<PeriodPoolCut> poolCuts(String sheetId) {
++        List<PeriodPoolCut> cuts = new java.util.ArrayList<>();
++        for (PoolService.Listed pool : pools.list(sheetId)) {
++            for (PoolService.Member m : pool.members()) {
++                if (m.cut() != null) {
++                    cuts.add(new PeriodPoolCut(sheetId, pool.name(), PoolCutHistory.key(m), m.cut()));
++                }
++            }
++        }
++        return cuts;
++    }
++
+     /** Whether the date falls in a soft-closed period of the sheet. */
+     @Transactional(readOnly = true)
+     public boolean inSoftClosed(String sheetId, LocalDate date) {
+@@ -114,6 +134,7 @@ public class PeriodService {
+                 .toList();
+         for (Period period : due) {
+             period.close(personTotals(sheetId, period), personCarried(sheetId, period));
++            period.fixPoolCuts(poolCuts(sheetId));
+             periods.flush();
+             audit.change("PERIOD_CLOSED", sheetId, user, "period=" + period.getName(),
+                     "total=" + period.getClosedTotal().toPlainString(), "auto=yes");
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolController.java b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+index d608428a..83e5a7e2 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolController.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+@@ -52,8 +52,9 @@ public class PoolController {
+         }
+     }
+ 
+-    /** The member's cut at the end of each period ended by the sheet's today, by period name in
+-     *  from-date order: two decimals, '' when there was none. */
++    /** The member's cut for each period ended by the sheet's today or closed (fixed at the close for a
++     *  closed or soft-closed period, else at the period's end), by period name in from-date order: two
++     *  decimals, '' when there was none. */
+     static Map<String, String> history(PoolService.Listed p, PoolService.Member m, PoolCutHistory.Listing listing) {
+         Map<String, java.math.BigDecimal> cuts = listing.cuts().getOrDefault(p.name(), Map.of())
+                 .getOrDefault(PoolCutHistory.key(m), Map.of());
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolCutHistory.java b/src/main/java/net/officefloor/hq/app/pool/PoolCutHistory.java
+index 059fcd08..55df67a1 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolCutHistory.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolCutHistory.java
+@@ -12,9 +12,11 @@ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.stereotype.Service;
+ 
+ /**
+- * The sheet's pools with each member's cut as it stood at the end of every period whose to-date is on
+- * or before the sheet's today: the pool, its members, the pot and the holds as they were then, with
+- * that day as the sheet's today (each worked out over the sheet rebuilt so, then thrown away).
++ * The sheet's pools with each member's cut for every period whose to-date is on or before the sheet's
++ * today, or that is closed or soft-closed. For a closed or soft-closed period, the cut fixed at the
++ * moment it was closed; for an open one, as it stood at the end of the period: the pool, its members,
++ * the pot and the holds as they were then, with that day as the sheet's today (each worked out over the
++ * sheet rebuilt so, then thrown away).
+  */
+ @Service
+ public class PoolCutHistory {
+@@ -25,7 +27,13 @@ public class PoolCutHistory {
+             Map<String, Map<String, Map<String, java.math.BigDecimal>>> cuts) {
+     }
+ 
+-    private record Now(List<PoolService.Listed> pools, List<Period> ended) {
++    /** A period listed: its name and to-date, and, when it is closed or soft-closed, each member's cut fixed
++     *  then (by pool name, then member key); null while open. */
++    private record Shown(String name, LocalDate to,
++            Map<String, Map<String, java.math.BigDecimal>> fixed) {
++    }
++
++    private record Now(List<PoolService.Listed> pools, List<Shown> ended) {
+     }
+ 
+     private final PoolService pools;
+@@ -50,16 +58,23 @@ public class PoolCutHistory {
+         synchronized (SheetAsOf.lockFor(sheetId)) {
+             Now now = asOf == null ? now(sheetId) : sheetAsOf.atEndOf(sheetId, asOf, then -> now(sheetId));
+             Map<String, Map<String, Map<String, java.math.BigDecimal>>> cuts = new HashMap<>();
+-            List<String> names = now.ended().stream().map(Period::getName).toList();
+-            for (Period period : now.ended()) {
+-                List<PoolService.Listed> then = sheetAsOf.atEndOf(sheetId, period.getTo(),
++            List<String> names = now.ended().stream().map(Shown::name).toList();
++            for (Shown period : now.ended()) {
++                if (period.fixed() != null) {
++                    period.fixed().forEach((pool, members) -> members.forEach((key, cut) -> cuts
++                            .computeIfAbsent(pool, k -> new HashMap<>())
++                            .computeIfAbsent(key, k -> new LinkedHashMap<>())
++                            .put(period.name(), cut)));
++                    continue;
++                }
++                List<PoolService.Listed> then = sheetAsOf.atEndOf(sheetId, period.to(),
+                         rows -> pools.list(sheetId));
+                 for (PoolService.Listed pool : then) {
+                     for (PoolService.Member m : pool.members()) {
+                         if (m.cut() != null) {
+                             cuts.computeIfAbsent(pool.name(), k -> new HashMap<>())
+                                     .computeIfAbsent(key(m), k -> new LinkedHashMap<>())
+-                                    .put(period.getName(), m.cut());
++                                    .put(period.name(), m.cut());
+                         }
+                     }
+                 }
+@@ -68,11 +83,24 @@ public class PoolCutHistory {
+         }
+     }
+ 
++    /** The period's cuts fixed when it was closed or soft-closed (by pool name, then member key); null while open. */
++    private static Map<String, Map<String, java.math.BigDecimal>> fixed(Period period) {
++        if (!period.isClosed() && !period.isSoftClosed()) {
++            return null;
++        }
++        Map<String, Map<String, java.math.BigDecimal>> fixed = new HashMap<>();
++        for (net.officefloor.hq.app.period.PeriodPoolCut cut : period.getClosedPoolCuts()) {
++            fixed.computeIfAbsent(cut.getPoolName(), k -> new HashMap<>()).put(cut.getMemberKey(), cut.getCut());
++        }
++        return fixed;
++    }
++
+     private Now now(String sheetId) {
+         LocalDate today = sheets.today(sheetId);
+         List<PoolService.Listed> listed = pools.list(sheetId);
+-        List<Period> ended = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+-                .filter(p -> p.getTo() != null && !p.getTo().isAfter(today)).toList();
++        List<Shown> ended = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
++                .filter(p -> p.isClosed() || p.isSoftClosed() || p.getTo() != null && !p.getTo().isAfter(today))
++                .map(p -> new Shown(p.getName(), p.getTo(), fixed(p))).toList();
+         return new Now(listed, ended);
+     }
+ }
+diff --git a/src/main/resources/db/migration/V114__period_pool_cut.sql b/src/main/resources/db/migration/V114__period_pool_cut.sql
+new file mode 100644
+index 00000000..5e1469ec
+--- /dev/null
++++ b/src/main/resources/db/migration/V114__period_pool_cut.sql
+@@ -0,0 +1,14 @@
++-- Each pool member's cut, fixed when the period was closed or soft-closed as it stood at that moment
++-- (one row per member with a cut then: the pool by name, the member by its key, its person id or
++-- 'pool-' and the name of the pool it is); removed again when the period is reopened. The period's
++-- per-period cut shows these while it is closed or soft-closed.
++CREATE TABLE period_pool_cut (
++    period_id  BIGINT         NOT NULL REFERENCES period (id),
++    sheet_id   VARCHAR(255)   NOT NULL,
++    pool_name  VARCHAR(255)   NOT NULL,
++    member_key VARCHAR(255)   NOT NULL,
++    cut        DECIMAL(19, 2) NOT NULL,
++    PRIMARY KEY (period_id, pool_name, member_key)
++);
++CREATE TRIGGER period_pool_cut_history AFTER INSERT, UPDATE, DELETE ON period_pool_cut FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
