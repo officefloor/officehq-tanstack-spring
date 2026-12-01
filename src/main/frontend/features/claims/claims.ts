@@ -913,19 +913,20 @@ export function band(value: bigint, mid: string | undefined, high: string | unde
   return 'LOW';
 }
 
-/** The sheet's settled-total and open-total (in hundredths): everyone's figures simply added up (not trimmed). */
+/** The sheet's settled-total and open-total (in hundredths): everyone's figures added up, each trimmed (the single
+ *  highest and lowest left out when three or more have one). */
 export function settledOpenTotals(claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
   lateOn: Late): { settled: bigint; open: bigint } {
   const counted = live(claims, people, lateOn.today);
-  let settled = 0n;
-  let open = 0n;
+  const settled: bigint[] = [];
+  const open: bigint[] = [];
   for (const p of people) {
     const f = settledOpenFigures(counted.filter((c) => c.personId === p.id), lateOn, rateOf(rates, p.grade, lateOn.today),
       rates, p.grades, floor);
-    settled += f.settled;
-    open += f.open;
+    settled.push(f.settled);
+    open.push(f.open);
   }
-  return { settled, open };
+  return { settled: trimmedSum(settled), open: trimmedSum(open) };
 }
 
 /** The sheet's age buckets (in hundredths): everyone's aged figures simply added up (not trimmed). */

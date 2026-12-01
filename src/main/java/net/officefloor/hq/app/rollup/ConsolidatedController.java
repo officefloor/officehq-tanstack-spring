@@ -14,7 +14,8 @@ public class ConsolidatedController {
 
     /** The figures as the screen shows them: due and overdue totals as two-decimal text. */
     public record ConsolidatedView(int people, String dueTotal, String overdueTotal,
-            java.util.Map<String, String> gradeDueTotals, java.util.Map<String, Integer> statusCounts, int overdueCount) {
+            java.util.Map<String, String> gradeDueTotals, java.util.Map<String, Integer> statusCounts, int overdueCount,
+            String settledTotal, String openTotal, String cutTotal) {
     }
 
     private final ConsolidatedService service;
@@ -34,7 +35,8 @@ public class ConsolidatedController {
                 c.gradeDueTotals().entrySet().stream().collect(java.util.stream.Collectors.toMap(
                         java.util.Map.Entry::getKey, e -> e.getValue().toPlainString(), (a, b) -> a,
                         java.util.LinkedHashMap::new)),
-                c.statusCounts(), c.overdueCount());
+                c.statusCounts(), c.overdueCount(), c.settledTotal().toPlainString(),
+                c.openTotal().toPlainString(), c.cutTotal().toPlainString());
     }
 
     /** Compare the sheet with another, by grade: {@code <grade> <this> <other>} per line; no lines

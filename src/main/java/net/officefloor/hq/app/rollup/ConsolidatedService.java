@@ -27,7 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
  * sheets naming it as their parent, and so on down), the number of people — each person once across
  * the tree: people whose names or aliases match (as names are compared) are one person — and the
  * due-total and overdue-total: every person's figure (as their sheet shows it) over the whole tree,
- * trimmed once (the single highest and lowest left out when three or more have one). A sheet with
+ * trimmed once (the single highest and lowest left out when three or more have one); likewise the
+ * settled-total, open-total and cut total (every person's, 0.00 when none). A sheet with
  * no children has its own figures.
  */
 @Service
@@ -42,7 +43,8 @@ public class ConsolidatedService {
      *  due-total adds nothing) added up over the tree, per status the number of claims in it, and the
      *  number of overdue claims that count (as each sheet's overdue count works them out) over the tree. */
     public record Consolidated(int people, BigDecimal dueTotal, BigDecimal overdueTotal,
-            Map<String, BigDecimal> gradeDueTotals, Map<String, Integer> statusCounts, int overdueCount) {
+            Map<String, BigDecimal> gradeDueTotals, Map<String, Integer> statusCounts, int overdueCount,
+            BigDecimal settledTotal, BigDecimal openTotal, BigDecimal cutTotal) {
     }
 
     /** The figures being added up over the sheets of a tree. */
@@ -51,6 +53,9 @@ public class ConsolidatedService {
         final List<Set<String>> people = new ArrayList<>();
         final List<BigDecimal> due = new ArrayList<>();
         final List<BigDecimal> overdue = new ArrayList<>();
+        final List<BigDecimal> settled = new ArrayList<>();
+        final List<BigDecimal> open = new ArrayList<>();
+        final List<BigDecimal> cut = new ArrayList<>();
         final Map<String, BigDecimal> grades = new LinkedHashMap<>();
         final Map<String, Integer> statuses = new LinkedHashMap<>();
         int overdueCount;
@@ -68,6 +73,15 @@ public class ConsolidatedService {
                 }
                 overdue.add(f.overdueTotal());
             });
+            // every person's settled-total, open-total and cut total (0.00 when none), trimmed once over the tree
+            Map<Long, RollupService.SettledOpen> split = rollup.settledOpen(id);
+            Map<Long, BigDecimal> cuts = rollup.cutTotals(id);
+            for (Long personId : snapshot.people().keySet()) {
+                RollupService.SettledOpen so = split.get(personId);
+                settled.add(so == null ? BigDecimal.ZERO.setScale(2) : so.settled());
+                open.add(so == null ? BigDecimal.ZERO.setScale(2) : so.open());
+                cut.add(cuts.getOrDefault(personId, BigDecimal.ZERO).setScale(2));
+            }
             LocalDate today = sheets.findById(id).map(Sheet::getToday).orElse(null);
             List<Claim> all = claims.findBySheetIdOrderByIdDesc(id);
             for (Person person : persons.findBySheetIdOrderByListPositionAscIdAsc(id)) {
@@ -99,7 +113,10 @@ public class ConsolidatedService {
             Map<String, BigDecimal> g = new LinkedHashMap<>();
             grades.forEach((k, v) -> g.put(k, v.setScale(2)));
             return new Consolidated(distinctPeople(), RollupService.Snapshot.trimmedSum(due).setScale(2),
-                    RollupService.Snapshot.trimmedSum(overdue).setScale(2), g, statuses, overdueCount);
+                    RollupService.Snapshot.trimmedSum(overdue).setScale(2), g, statuses, overdueCount,
+                    RollupService.Snapshot.trimmedSum(settled).setScale(2),
+                    RollupService.Snapshot.trimmedSum(open).setScale(2),
+                    RollupService.Snapshot.trimmedSum(cut).setScale(2));
         }
 
         /** The number of distinct people: those sharing a key, directly or through others, are one. */

@@ -4,6 +4,7 @@ import { useClaims } from '../claims/claims';
 import { usePeople } from '../people/people';
 import { useRates } from '../rates/rates';
 import { useSettings } from '../access/access';
+import { usePools } from '../pools/pools';
 import { useSheetToday } from '../session/session';
 import { useAsOfParam } from '../session/AsOf';
 
@@ -21,6 +22,10 @@ export type Consolidated = {
   statusCounts: Record<string, number>;
   /** How many overdue claims count over the tree (each sheet's overdue count, added up). */
   overdueCount: number;
+  /** Every person's settled-total, open-total and cut total over the tree, each trimmed once. */
+  settledTotal: string;
+  openTotal: string;
+  cutTotal: string;
 };
 
 /** The sheet's consolidated figures. They are re-read whenever what the open sheet itself reads
@@ -30,9 +35,10 @@ export function useConsolidated(sheet: string) {
   const people = usePeople(sheet);
   const rates = useRates(sheet);
   const settings = useSettings(sheet);
+  const pools = usePools(sheet);
   const today = useSheetToday();
   const [asOf] = useAsOfParam();
-  const version = [claims.dataUpdatedAt, people.dataUpdatedAt, rates.dataUpdatedAt, settings.dataUpdatedAt, today];
+  const version = [claims.dataUpdatedAt, people.dataUpdatedAt, rates.dataUpdatedAt, settings.dataUpdatedAt, pools.dataUpdatedAt, today];
   return useQuery({
     queryKey: ['consolidated', sheet, asOf ?? '', ...version],
     queryFn: () => getJson<Consolidated>(`/api/sheets/${encodeURIComponent(sheet)}/consolidated`),

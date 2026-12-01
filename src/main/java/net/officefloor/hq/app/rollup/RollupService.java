@@ -360,9 +360,35 @@ public class RollupService {
         return dueTotal.compareTo(max) > 0 ? max.setScale(2) : dueTotal;
     }
 
+    /** A person's settled-total and open-total: the due of their counting SETTLED claims (corrections
+     *  included) and of their counting OPEN and PENDING claims, each added up as their due-total adds it
+     *  (not held to the cap; 0.00 when none). */
+    public record SettledOpen(BigDecimal settled, BigDecimal open) {
+    }
+
+    /** Each person's settled-total and open-total by person id, in list order. */
+    public Map<Long, SettledOpen> settledOpen(String sheetId) {
+        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday)
+                .orElseThrow(() -> new SheetNotFoundException(sheetId));
+        List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
+        Map<Long, SettledOpen> result = new LinkedHashMap<>();
+        BigDecimal zero = BigDecimal.ZERO.setScale(2);
+        for (Person person : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
+            List<Claim> mine = all.stream().filter(c -> c.getPersonId().equals(person.getId()))
+                    .filter(c -> countsLive(person, c, today)).filter(c -> c.getStatus().counts()).toList();
+            BigDecimal settled = uncappedDueTotal(sheetId, person, today, mine.stream()
+                    .filter(c -> c.getStatus() == net.officefloor.hq.app.claim.ClaimStatus.SETTLED).toList());
+            BigDecimal open = uncappedDueTotal(sheetId, person, today,
+                    mine.stream().filter(c -> c.getStatus().isOutstanding()).toList());
+            result.put(person.getId(), new SettledOpen(settled == null ? zero : settled.setScale(2),
+                    open == null ? zero : open.setScale(2)));
+        }
+        return result;
+    }
+
     /** Each person's cut total by person id: their cuts across every pool (crews included) they are a
      *  member of; a pool showing no cut adds nothing. */
-    private Map<Long, BigDecimal> cutTotals(String sheetId) {
+    public Map<Long, BigDecimal> cutTotals(String sheetId) {
         Map<Long, BigDecimal> totals = new java.util.HashMap<>();
         for (PoolService.Listed pool : pools.list(sheetId)) {
             for (PoolService.Member m : pool.members()) {

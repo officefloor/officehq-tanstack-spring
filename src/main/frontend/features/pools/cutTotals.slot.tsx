@@ -2,6 +2,8 @@ import { PersonRow } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { amount, cutTotals, usePools } from './pools';
 import { Fig } from '../locale/Fig';
+import { usePeople } from '../people/people';
+import { trimmedSum } from '../claims/claims';
 
 /** A person's cut total. */
 function PersonCutTotal({ sheet, personId }: { sheet: string; personId: number }) {
@@ -14,14 +16,17 @@ function PersonCutTotal({ sheet, personId }: { sheet: string; personId: number }
   );
 }
 
-/** The sheet's cut total: everyone's cut totals added up. */
+/** The sheet's cut total: everyone's cut totals (0.00 when none) added up, trimmed (the single highest and lowest
+ *  left out when three or more have one). */
 function SheetCutTotal({ sheet }: { sheet: string }) {
   const pools = usePools(sheet);
-  let total = 0n;
-  for (const n of cutTotals(pools.data ?? []).values()) total += n;
+  const people = usePeople(sheet);
+  const loaded = pools.data && people.data;
+  const cuts = cutTotals(pools.data ?? []);
+  const total = loaded ? trimmedSum(people.data!.map((p) => cuts.get(p.id) ?? 0n)) : 0n;
   return (
     <section data-testid="rollup-cuts">
-      Cut total <strong data-testid="rollup-cut-total"><Fig>{pools.data ? amount(total) : ''}</Fig></strong>
+      Cut total <strong data-testid="rollup-cut-total"><Fig>{loaded ? amount(total) : ''}</Fig></strong>
     </section>
   );
 }
