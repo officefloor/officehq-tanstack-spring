@@ -46,7 +46,8 @@ public class AccessController {
                 sheet.getFloor().toPlainString(), sheet.getTerms(), sheet.getLatePct().setScale(2).toPlainString(),
                 sheet.getPolicyDate() == null ? null : sheet.getPolicyDate().toString(),
                 sheet.getPeriodNumberingFrom() == null ? null : sheet.getPeriodNumberingFrom().toString(),
-                sheet.getGradeTerms("A"), sheet.getGradeTerms("B"), sheet.getGradeTerms("C"));
+                sheet.getGradeTerms("A"), sheet.getGradeTerms("B"), sheet.getGradeTerms("C"),
+                sheet.getCap() == null ? null : sheet.getCap().setScale(2).toPlainString());
     }
 
     @PutMapping("/settings")
@@ -55,7 +56,7 @@ public class AccessController {
         String user = currentUser.require(session);
         access.saveSettings(sheetId, user, request.clerkLimit(), request.floor(), request.terms(),
                 request.latePct(), request.policyDate(), request.periodNumberingFrom(),
-                request.termsA(), request.termsB(), request.termsC());
+                request.termsA(), request.termsB(), request.termsC(), request.cap());
         return settings(sheetId, session);
     }
 }

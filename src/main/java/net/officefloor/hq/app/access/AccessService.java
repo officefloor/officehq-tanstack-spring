@@ -105,7 +105,7 @@ public class AccessService {
     @Transactional
     public void saveSettings(String sheetId, String by, String limit, String floor, String terms,
             String latePct, String policyDate, String periodNumberingFrom, String termsA, String termsB,
-            String termsC) {
+            String termsC, String cap) {
         // a date that is not a real date is refused (400) before anything is saved
         LocalDate policy = dateOrNull(policyDate);
         LocalDate numberingFrom = dateOrNull(periodNumberingFrom);
@@ -154,6 +154,16 @@ public class AccessService {
             sheet.setPeriodNumberingFrom(numberingFrom);
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by
                     + " key=period-numbering-from value=" + (numberingFrom == null ? "" : numberingFrom.toString()));
+        }
+        if (cap != null) {
+            // a person's due-total is at most the cap (blank: none), so its rollup lines follow it
+            String text = cap.strip();
+            BigDecimal value = text.isEmpty() ? null : new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
+            Rollup.Snapshot before = rollup.snapshot(sheetId);
+            sheet.setCap(value);
+            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=cap value="
+                    + (value == null ? "" : value.toPlainString()));
+            rollup.recordChanges(sheetId, by, before);
         }
     }
 

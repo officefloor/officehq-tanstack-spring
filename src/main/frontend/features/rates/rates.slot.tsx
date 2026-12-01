@@ -4,6 +4,7 @@ import { countsLive, heldIdsOf, useClaims } from '../claims/useClaims';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
 import { gradeOn, GRADES, usePeople, type Grade } from '../people/usePeople';
+import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
 import { keepsFigure, useClaimDue, money, useRateOf, useRates, useSetRate } from './useRates';
 
@@ -151,9 +152,9 @@ function Rates({ sheetId }: { sheetId: string }) {
  * count (each as its claim row shows it; n/a ones add nothing), 0.00 with none. Null (n/a) when
  * their grade in force today has no rate today — unless a claim keeps a figure (settled, or bound by a
  * statement), or has a due at another grade (the one the person had on its date), or is dated on or
- * before today and has a due (at a rate since ended): then the figures there are.
+ * before today and has a due (at a rate since ended): then the figures there are. Not capped.
  */
-export function useDueTotals(sheetId: string): (personId: number) => bigint | null {
+function useUncappedDueTotals(sheetId: string): (personId: number) => bigint | null {
   const people = usePeople(sheetId).data ?? [];
   const claims = useClaims(sheetId).data ?? [];
   const rateOf = useRateOf(sheetId);
@@ -176,14 +177,55 @@ export function useDueTotals(sheetId: string): (personId: number) => bigint | nu
   };
 }
 
-function DueTotalHead() {
-  return <th>Due</th>;
+/** The sheet's cap in hundredths: a person's due-total is at most it; null when none is set. */
+function useCap(sheetId: string): bigint | null {
+  const cap = useSettings(sheetId).data?.cap ?? null;
+  // the server gives it with two decimals
+  return cap === null ? null : BigInt(cap.replace('.', ''));
 }
 
-/** The person's due-total: the sum of their claims' rounded figures; n/a as above. */
+/**
+ * A person's due-total in hundredths, as everything that adds due-totals up uses it: the sum of
+ * their figures (see {@link useUncappedDueTotals}), at most the sheet's cap; n/a is not capped.
+ */
+export function useDueTotals(sheetId: string): (personId: number) => bigint | null {
+  const uncapped = useUncappedDueTotals(sheetId);
+  const cap = useCap(sheetId);
+  return (personId) => {
+    const due = uncapped(personId);
+    return due !== null && cap !== null && due > cap ? cap : due;
+  };
+}
+
+/** A person's excess in hundredths: how far the sum of their figures is above the cap; 0 otherwise (and for n/a). */
+export function useExcess(sheetId: string): (personId: number) => bigint {
+  const uncapped = useUncappedDueTotals(sheetId);
+  const cap = useCap(sheetId);
+  return (personId) => {
+    const due = uncapped(personId);
+    return due !== null && cap !== null && due > cap ? due - cap : 0n;
+  };
+}
+
+function DueTotalHead() {
+  return (
+    <>
+      <th>Due</th>
+      <th>Excess</th>
+    </>
+  );
+}
+
+/** The person's due-total (their claims' rounded figures added up, at most the cap; n/a as above) and their excess over the cap. */
 function PersonDueTotal({ sheetId, personId }: { sheetId: string; personId: number }) {
   const due = useDueTotals(sheetId)(personId);
-  return <td data-testid="person-due-total">{due === null ? 'n/a' : money(due)}</td>;
+  const excess = useExcess(sheetId)(personId);
+  return (
+    <>
+      <td data-testid="person-due-total">{due === null ? 'n/a' : money(due)}</td>
+      <td data-testid="person-excess">{money(excess)}</td>
+    </>
+  );
 }
 
 /** The sheet's due-total: everyone's due-total added up, skipping those that are n/a. */

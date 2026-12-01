@@ -123,7 +123,7 @@ public class Dues {
      * nothing), 0.00 with none. Null (n/a) when their grade in force on the sheet's today has no rate
      * then — unless a claim that counts keeps a figure of its own, or has a due at another grade
      * (the one the person had on its date), or is dated on or before today and has a due (at a rate
-     * that has since ended).
+     * that has since ended). At most the sheet's cap when one is set (n/a is not capped).
      */
     public BigDecimal total(String sheetId, Person person, List<Claim> theirs, LocalDate today) {
         List<Claim> counting = theirs.stream().filter(Claim::counts).toList();
@@ -141,6 +141,7 @@ public class Dues {
                 sum = sum.add(figure);
             }
         }
-        return sum;
+        BigDecimal cap = sheets.findById(sheetId).map(Sheet::getCap).orElse(null);
+        return cap != null && sum.compareTo(cap) > 0 ? cap.setScale(2) : sum;
     }
 }

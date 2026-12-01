@@ -11,12 +11,13 @@ export type RoleAssignment = { user: string; role: string };
  *  blank (the sheet's today); the period numbering from-date (yyyy-mm-dd: on or after it a claim
  *  opened is numbered within its period), null when blank (off); the terms of grade A, B and C
  *  (whole days), null when the grade has none of its own and uses the sheet's terms. A claim's
- *  due-by is fixed when it is created, from the terms of its person's grade on its date. */
+ *  due-by is fixed when it is created, from the terms of its person's grade on its date; the cap
+ *  (two decimals: a person's due-total is at most it), null when blank (none). */
 export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null;
-  periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null };
+  periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null };
 /** The settings to save: each one given is saved, one left out is unchanged. */
 export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string;
-  termsA?: string; termsB?: string; termsC?: string };
+  termsA?: string; termsB?: string; termsC?: string; cap?: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
 const rolesKey = (sheetId: string) => ['sheet', sheetId, 'roles'];

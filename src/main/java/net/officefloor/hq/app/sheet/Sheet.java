@@ -61,6 +61,10 @@ public class Sheet {
     @Column(name = "period_numbering_from")
     private LocalDate periodNumberingFrom;
 
+    /** The cap: a person's due-total is at most it (two decimals); null for no cap. */
+    @Column(name = "cap_due", precision = 17, scale = 2)
+    private BigDecimal cap;
+
     protected Sheet() {
     }
 
@@ -173,5 +177,13 @@ public class Sheet {
     /** Whether a claim opened now is numbered within its period: the setting is a date and today is on or after it. */
     public boolean numbersByPeriod() {
         return periodNumberingFrom != null && !today.isBefore(periodNumberingFrom);
+    }
+
+    public BigDecimal getCap() {
+        return cap;
+    }
+
+    public void setCap(BigDecimal cap) {
+        this.cap = cap;
     }
 }
