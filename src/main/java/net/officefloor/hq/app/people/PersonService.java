@@ -2,6 +2,7 @@ package net.officefloor.hq.app.people;
 
 import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
+import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,10 +18,12 @@ public class PersonService {
 
     private final PersonRepository people;
     private final SheetService sheets;
+    private final Audit audit;
 
-    public PersonService(PersonRepository people, SheetService sheets) {
+    public PersonService(PersonRepository people, SheetService sheets, Audit audit) {
         this.people = people;
         this.sheets = sheets;
+        this.audit = audit;
     }
 
     @Transactional(readOnly = true)
@@ -29,20 +32,29 @@ public class PersonService {
     }
 
     @Transactional
-    public Person add(String sheetId, String name, String grade) {
+    public Person add(String sheetId, String user, String name, String grade) {
         sheets.load(sheetId);
         requireFree(sheetId, name, null);
-        return save(new Person(sheetId, name, grade));
+        Person added = save(new Person(sheetId, name, grade));
+        record("PERSON_ADDED", user, added);
+        return added;
     }
 
     @Transactional
-    public Person update(String sheetId, long personId, String name, String grade) {
+    public Person update(String sheetId, String user, long personId, String name, String grade) {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         requireFree(sheetId, name, person.getId());
         person.setName(name);
         person.setGrade(grade);
-        return save(person);
+        Person edited = save(person);
+        record("PERSON_EDITED", user, edited);
+        return edited;
+    }
+
+    private void record(String event, String user, Person person) {
+        audit.recordOnCommit(event + " sheet=" + person.getSheetId() + " by=" + user
+                + " name=" + person.getName() + " grade=" + person.getGrade());
     }
 
     /** Refuses a name another person on the sheet (not {@code self}) already has. */

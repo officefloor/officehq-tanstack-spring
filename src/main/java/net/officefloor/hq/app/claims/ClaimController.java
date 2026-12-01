@@ -34,14 +34,14 @@ public class ClaimController {
     @PostMapping("/people/{personId}/claims")
     public ClaimView add(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody ClaimRequest request, HttpSession session) {
-        currentUser.require(session);
-        return ClaimView.of(claims.add(sheetId, personId, request));
+        String user = currentUser.require(session);
+        return ClaimView.of(claims.add(sheetId, user, personId, request));
     }
 
     @PutMapping("/claims/{claimId}")
     public ClaimView update(@PathVariable String sheetId, @PathVariable long claimId,
             @Valid @RequestBody ClaimRequest request, HttpSession session) {
-        currentUser.require(session);
-        return ClaimView.of(claims.update(sheetId, claimId, request));
+        String user = currentUser.require(session);
+        return ClaimView.of(claims.update(sheetId, user, claimId, request));
     }
 }

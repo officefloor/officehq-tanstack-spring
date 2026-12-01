@@ -34,14 +34,14 @@ public class PersonController {
     @PostMapping
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request,
             HttpSession session) {
-        currentUser.require(session);
-        return PersonView.of(people.add(sheetId, request.name(), request.grade()));
+        String user = currentUser.require(session);
+        return PersonView.of(people.add(sheetId, user, request.name(), request.grade()));
     }
 
     @PutMapping("/{personId}")
     public PersonView update(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody PersonRequest request, HttpSession session) {
-        currentUser.require(session);
-        return PersonView.of(people.update(sheetId, personId, request.name(), request.grade()));
+        String user = currentUser.require(session);
+        return PersonView.of(people.update(sheetId, user, personId, request.name(), request.grade()));
     }
 }
