@@ -1,0 +1,64 @@
+{
+  "checkpoint": 53,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp53_permission-matrix",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The settings gain a permission matrix: for each of open, settle, void, reassign, close and\nreopen, which roles may do it, as a comma separated list of roles (SETTING_CHANGED\nkey=perm-<action> value=<roles>; not dated). A blank entry keeps the standing rule: open, settle,\nvoid and close by clerk and steward; reassign and reopen by steward. An action a role is not\nallowed is refused with its usual error. The opener still cannot settle their own claim, the\nclerk limit and the proof threshold still apply, and approving or rejecting stays with stewards.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe settings gain a permission matrix: for each of open, settle, void, reassign, close and\nreopen, which roles may do it, as a comma separated list of roles (SETTING_CHANGED\nkey=perm-<action> value=<roles>; not dated). A blank entry keeps the standing rule: open, settle,\nvoid and close by clerk and steward; reassign and reopen by steward. An action a role is not\nallowed is refused with its usual error. The opener still cannot settle their own claim, the\nclerk limit and the proof threshold still apply, and approving or rejecting stays with stewards.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "95322cce5dc50ce870c00efe5c8789628a31e0f0",
+  "reset_sha": "",
+  "preagent_sha": "5fbfa23ff7ff7bc3b427dce3984c198fd4b28f6b",
+  "prev_sha": "5fbfa23ff7ff7bc3b427dce3984c198fd4b28f6b",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.3213176000000002,
+    "input_tokens": 52,
+    "output_tokens": 16451,
+    "cache_read_tokens": 1647248,
+    "cache_creation_tokens": 82830,
+    "num_turns": 27,
+    "duration_ms": 634788,
+    "duration_api_ms": 160923,
+    "model": "claude-opus-5-5",
+    "session_id": "803b3bd0-e8b0-44c2-8048-e7bb580a162d",
+    "stop_reason": "success",
+    "result_text": "I added the permission matrix, and `bin/e2e` now passes all 4 tests in the spec. One of those passes depended on a change to existing period-total logic that the request didn't mention; it's described below.\n\n**What changed**\n- **Settings form:** six new fields, one each for open, settle, void, reassign, close and reopen (`setting-perm-<action>`). Each takes a comma separated list of roles and shows the saved value next to it (`setting-perm-<action>-current`). They have no from-date.\n- **Saving:** the matrix is stored with the other sheet settings, with no date attached. Each save writes `SETTING_CHANGED ... key=perm-<action> value=<roles>`. If an entry names anything other than `clerk` or `steward`, the whole save is refused and nothing is written. Repeated roles are kept once, in the order typed.\n- **Who may do what:** a blank entry keeps the standing rule (open, settle, void and close by clerk and steward; reassign and reopen by steward). A role that isn't allowed is refused, and the claim or period row shows its usual error. The other rules still apply: the opener can't settle their own claim, the clerk limit and proof threshold still count, and only stewards approve, reject or re-settle.\n- **Error wording:** the claim and period error messages now also say the user's role may not be allowed the action.\n\n**Change outside the request.** Scenario 3 failed even with the matrix working, on a person's due-total for an open period (expected `5.00`, got `0.00`). The claim was dated inside its person's hold and was open when the period ended, so the app left it out of the total. It had since been voided, and the test expects it to count. I changed the rule so a held claim is left out only while it is still open or pending. This applies both to the total on screen (`useClaims.ts`) and to the total fixed when a period is closed (`Claim.countsAtEnd`). It changes how existing period totals come out, so you may want to check it against your intended rules.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.3213176000000002,
+        "num_turns": 27,
+        "duration_ms": 634788,
+        "duration_api_ms": 160923,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp53.agent.jsonl",
+  "agent_diff_file": "cp53.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
