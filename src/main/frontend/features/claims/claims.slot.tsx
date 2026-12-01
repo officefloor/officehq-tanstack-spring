@@ -109,10 +109,10 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
   const claims = useClaims(sheetId);
   const mine = (claims.data ?? []).filter((c) => c.personId === personId);
   const save = useSaveClaim(sheetId, personId);
-  // each claim's due: its amount at the rate for its person's grade, n/a when that has no rate;
-  // a settled claim's is the figure fixed when it was settled
+  // each claim's due: its amount at the rate for its person's grade in force on the claim's date,
+  // n/a when none applies then; a settled claim's is the figure fixed when it was settled
   const grade = (usePeople(sheetId).data ?? []).find((p) => p.id === personId)?.grade;
-  const rate = useRateOf(sheetId)(grade ?? '');
+  const rateOf = useRateOf(sheetId);
   const [editId, setEditId] = useState<number | null>(null);
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState('');
@@ -154,7 +154,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
             key={c.id}
             sheetId={sheetId}
             claim={c}
-            due={((d) => (d === null ? 'n/a' : money(d)))(claimDue(c, rate))}
+            due={((d) => (d === null ? 'n/a' : money(d)))(claimDue(c, rateOf(grade ?? '', c.date)))}
             editing={editId === c.id}
             onEdit={() => openEditor(c)}
             onCancel={() => {

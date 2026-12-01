@@ -2,13 +2,20 @@ package net.officefloor.hq.app.rates;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
-/** The sheet's rate for each grade. Setting a grade's rate replaces the one it had. */
+/**
+ * The sheet's rates for each grade, each from a from-date (or from the beginning of time). Setting
+ * a grade's rate for a from-date it already has replaces that rate.
+ */
 @Service
 public class RateService {
 
@@ -28,14 +35,29 @@ public class RateService {
     }
 
     @Transactional
-    public Rate set(String sheetId, String user, String grade, String percent) {
-        sheets.load(sheetId);
+    public Rate set(String sheetId, String user, String grade, String percent, String fromDate) {
         BigDecimal value = new BigDecimal(percent.strip()).setScale(2, RoundingMode.UNNECESSARY);
-        Rate rate = rates.findById(new Rate.Key(sheetId, grade)).orElseGet(() -> new Rate(sheetId, grade, value));
+        LocalDate from = fromOf(fromDate);
+        sheets.load(sheetId);
+        Rate rate = rates.findExact(sheetId, grade, from).orElseGet(() -> new Rate(sheetId, grade, from, value));
         rate.setRate(value);
         Rate saved = rates.saveAndFlush(rate);
         audit.recordOnCommit("RATE_SET sheet=" + sheetId + " by=" + user
-                + " grade=" + saved.getGrade() + " rate=" + saved.getRate().toPlainString());
+                + " grade=" + saved.getGrade() + " rate=" + saved.getRate().toPlainString()
+                + (from == null ? "" : " from=" + from));
         return saved;
+    }
+
+    /** The from-date given, or null (from the beginning of time) when blank; anything else is refused (400). */
+    private static LocalDate fromOf(String fromDate) {
+        String date = fromDate == null ? "" : fromDate.strip();
+        if (date.isEmpty()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(date);
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date: " + date);
+        }
     }
 }

@@ -2,10 +2,15 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { getJson, putJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 import type { Grade } from '../people/usePeople';
+import { useSheetToday } from '../sheet/useSheet';
 
-/** A grade's rate as the server reports it: a percent, always with two decimals. */
-export type Rate = { grade: Grade; rate: string };
-export type RateInput = { grade: Grade; rate: string };
+/**
+ * A grade's rate as the server reports it: a percent, always with two decimals, applying from its
+ * from-date (yyyy-mm-dd; null when it applies from the beginning of time).
+ */
+export type Rate = { grade: Grade; rate: string; from: string | null };
+/** The rate form: a blank from-date sets the rate that applies from the beginning of time. */
+export type RateInput = { grade: Grade; rate: string; from: string };
 
 const ratesPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/rates`;
 const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'];
@@ -15,13 +20,30 @@ export function useRates(sheetId: string) {
   return useQuery({ queryKey: ratesKey(sheetId), queryFn: () => getJson<Rate[]>(ratesPath(sheetId)) });
 }
 
-/** The rate (a two-decimal percent) for a grade, or null when the grade has none. */
-export function useRateOf(sheetId: string): (grade: string) => string | null {
-  const rates = useRates(sheetId).data ?? [];
-  return (grade) => rates.find((r) => r.grade === grade)?.rate ?? null;
+/**
+ * The grade's rate in force on a date: the one whose from-date is the latest on or before it, a
+ * rate with no from-date applying from the beginning of time; undefined when none applies.
+ */
+export function rateInForce(rates: Rate[], grade: string, date: string): Rate | undefined {
+  let best: Rate | undefined;
+  for (const r of rates) {
+    if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
+    if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
+  }
+  return best;
 }
 
-/** Set a grade's rate, replacing the one it had. */
+/**
+ * The rate (a two-decimal percent) for a grade in force on a date — the sheet's today when none
+ * is given — or null when no rate applies then.
+ */
+export function useRateOf(sheetId: string): (grade: string, date?: string) => string | null {
+  const rates = useRates(sheetId).data ?? [];
+  const today = useSheetToday(sheetId);
+  return (grade, date) => rateInForce(rates, grade, date ?? today)?.rate ?? null;
+}
+
+/** Set a grade's rate from a from-date, replacing the one it had for that from-date. */
 export function useSetRate(sheetId: string) {
   return useMutation({
     mutationFn: (input: RateInput) => putJson<Rate>(ratesPath(sheetId), input),

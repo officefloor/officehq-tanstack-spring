@@ -3,20 +3,34 @@ import { claimed, useClaims } from '../claims/useClaims';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
 import { GRADES, usePeople, type Grade } from '../people/usePeople';
-import { dueOf, money, useRateOf, useSetRate } from './useRates';
+import { dueOf, money, useRateOf, useRates, useSetRate } from './useRates';
 
-/** The sheet's rate for each grade (n/a when none is set), and the form that sets one. */
+/**
+ * Each grade's rate in force on the sheet's today (n/a when none applies), every rate set with its
+ * from-date, and the form that sets one.
+ */
 function Rates({ sheetId }: { sheetId: string }) {
   const rateOf = useRateOf(sheetId);
+  const all = useRates(sheetId).data ?? [];
   const save = useSetRate(sheetId);
   const [grade, setGrade] = useState<Grade>('A');
   const [rate, setRate] = useState('');
+  const [from, setFrom] = useState('');
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     save.reset();
-    // a rate that is not a percent of 0.00 or more with up to two decimals is refused (400)
-    save.mutate({ grade, rate }, { onSuccess: () => setRate('') });
+    // a rate that is not a percent of 0.00 or more with up to two decimals, or a from-date that
+    // is not a date, is refused (400); a blank from-date sets the rate from the beginning of time
+    save.mutate(
+      { grade, rate, from },
+      {
+        onSuccess: () => {
+          setRate('');
+          setFrom('');
+        },
+      },
+    );
   };
 
   return (
@@ -52,38 +66,68 @@ function Rates({ sheetId }: { sheetId: string }) {
             }}
           />
         </label>{' '}
+        <label>
+          From{' '}
+          <input
+            data-testid="rate-form-from"
+            placeholder="yyyy-mm-dd (blank: always)"
+            value={from}
+            onChange={(e) => {
+              setFrom(e.target.value);
+              save.reset();
+            }}
+          />
+        </label>{' '}
         <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
           Set rate
         </button>
         {save.isError && (
           <p role="alert" data-testid="rate-form-error">
-            Choose a grade and enter a rate of 0.00 or more with up to two decimals.
+            Choose a grade, enter a rate of 0.00 or more with up to two decimals, and a from-date as yyyy-mm-dd or blank.
           </p>
         )}
       </form>
-      <table data-testid="rate-list">
+      <table data-testid="rate-current">
         <thead>
           <tr>
             <th>Grade</th>
-            <th>Rate %</th>
+            <th>Rate % today</th>
           </tr>
         </thead>
         <tbody>
           {GRADES.map((g) => (
-            <tr key={g} data-testid={`rate-row-${g}-start`}>
-              <td data-testid="rate-grade">{g}</td>
-              <td data-testid="rate-pct">
-                <span data-testid={`rate-current-${g}`}>{rateOf(g) ?? 'n/a'}</span>
-              </td>
+            <tr key={g}>
+              <td>{g}</td>
+              <td data-testid={`rate-current-${g}`}>{rateOf(g) ?? 'n/a'}</td>
             </tr>
           ))}
+        </tbody>
+      </table>
+      <table data-testid="rate-list">
+        <thead>
+          <tr>
+            <th>Grade</th>
+            <th>From</th>
+            <th>Rate %</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[...all]
+            .sort((a, b) => a.grade.localeCompare(b.grade) || (a.from ?? '').localeCompare(b.from ?? ''))
+            .map((r) => (
+              <tr key={`${r.grade}-${r.from ?? 'start'}`} data-testid={`rate-row-${r.grade}-${r.from ?? 'start'}`}>
+                <td data-testid="rate-grade">{r.grade}</td>
+                <td data-testid="rate-from">{r.from ?? 'start'}</td>
+                <td data-testid="rate-pct">{r.rate}</td>
+              </tr>
+            ))}
         </tbody>
       </table>
     </section>
   );
 }
 
-/** A person's due-total in hundredths: their claimed at their grade's rate; null with no rate. */
+/** A person's due-total in hundredths: their claimed at their grade's rate in force on the sheet's today; null with none. */
 function useDueTotals(sheetId: string): (personId: number) => bigint | null {
   const people = usePeople(sheetId).data ?? [];
   const claims = useClaims(sheetId).data ?? [];
@@ -100,7 +144,7 @@ function DueTotalHead() {
   return <th>Due</th>;
 }
 
-/** The person's due-total: their claimed times their grade's rate / 100; n/a with no rate. */
+/** The person's due-total: their claimed times their grade's rate in force today / 100; n/a with none. */
 function PersonDueTotal({ sheetId, personId }: { sheetId: string; personId: number }) {
   const due = useDueTotals(sheetId)(personId);
   return <td data-testid="person-due-total">{due === null ? 'n/a' : money(due)}</td>;

@@ -8,7 +8,6 @@ import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
-import net.officefloor.hq.app.rates.Rate;
 import net.officefloor.hq.app.rates.RateRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -120,11 +119,11 @@ public class ClaimService {
     }
 
     /**
-     * The claim's due now: its amount at the rate of its person's grade (a percent), rounded half
-     * up to two decimals; null (n/a) when that grade has no rate.
+     * The claim's due now: its amount at the rate of its person's grade in force on the claim's
+     * date (a percent), rounded half up to two decimals; null (n/a) when no rate applies then.
      */
     private BigDecimal dueNow(String sheetId, Person person, Claim claim) {
-        return rates.findById(new Rate.Key(sheetId, person.getGrade()))
+        return rates.findInForce(sheetId, person.getGrade(), claim.getDate())
                 .map(rate -> claim.getAmount().multiply(rate.getRate())
                         .divide(BigDecimal.valueOf(100))
                         .setScale(2, RoundingMode.HALF_UP))

@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** List the sheet's rates and set a grade's rate. Signed-in only. */
+/** List the sheet's rates and set a grade's rate (from a date). Signed-in only. */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/rates")
 public class RateController {
@@ -34,6 +34,6 @@ public class RateController {
     public RateView set(@PathVariable String sheetId, @Valid @RequestBody RateRequest request,
             HttpSession session) {
         String user = currentUser.require(session);
-        return RateView.of(rates.set(sheetId, user, request.grade(), request.rate()));
+        return RateView.of(rates.set(sheetId, user, request.grade(), request.rate(), request.from()));
     }
 }

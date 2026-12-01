@@ -2,32 +2,33 @@ package net.officefloor.hq.app.rates;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
-import java.io.Serializable;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
-/** The sheet's rate for one grade: a percent with two decimals, 0.00 or more. */
+/**
+ * One of the sheet's rates for a grade: a percent with two decimals, 0.00 or more, applying from
+ * its from-date (null: from the beginning of time).
+ */
 @Entity
 @Table(name = "rate")
-@IdClass(Rate.Key.class)
 public class Rate {
 
-    /** A rate is identified by its sheet and grade. */
-    public record Key(String sheetId, String grade) implements Serializable {
-        public Key() {
-            this(null, null);
-        }
-    }
-
     @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
     @Column(name = "sheet_id", nullable = false)
     private String sheetId;
 
-    @Id
     @Column(name = "grade", nullable = false)
     private String grade;
+
+    @Column(name = "from_date")
+    private LocalDate from;
 
     @Column(name = "rate", nullable = false, precision = 7, scale = 2)
     private BigDecimal rate;
@@ -35,10 +36,15 @@ public class Rate {
     protected Rate() {
     }
 
-    public Rate(String sheetId, String grade, BigDecimal rate) {
+    public Rate(String sheetId, String grade, LocalDate from, BigDecimal rate) {
         this.sheetId = sheetId;
         this.grade = grade;
+        this.from = from;
         this.rate = rate;
+    }
+
+    public Long getId() {
+        return id;
     }
 
     public String getSheetId() {
@@ -49,11 +55,20 @@ public class Rate {
         return grade;
     }
 
+    public LocalDate getFrom() {
+        return from;
+    }
+
     public BigDecimal getRate() {
         return rate;
     }
 
     public void setRate(BigDecimal rate) {
         this.rate = rate;
+    }
+
+    /** Whether this rate applies on the date: it has no from-date, or its from-date is on or before it. */
+    public boolean appliesOn(LocalDate date) {
+        return from == null || !from.isAfter(date);
     }
 }
