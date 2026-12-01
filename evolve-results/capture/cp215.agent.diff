@@ -1,0 +1,124 @@
+diff --git a/src/main/frontend/features/sheetCompare/sheetCompare.slot.tsx b/src/main/frontend/features/sheetCompare/sheetCompare.slot.tsx
+new file mode 100644
+index 00000000..1bf63bb7
+--- /dev/null
++++ b/src/main/frontend/features/sheetCompare/sheetCompare.slot.tsx
+@@ -0,0 +1,46 @@
++import { useState } from 'react';
++import { SheetBody } from '../../slots/defs/sheetBody';
++import { useSheetCompare } from './sheetCompare';
++
++/** Compare this sheet with another, by grade: `<grade> <this sheet's due-total> <the other's>`. */
++function SheetCompare({ sheet }: { sheet: string }) {
++  const compare = useSheetCompare(sheet);
++  const [other, setOther] = useState('');
++  return (
++    <section data-testid="sheet-compare-panel">
++      <h2>Compare with another sheet</h2>
++      <form
++        onSubmit={(e) => {
++          e.preventDefault();
++          compare.reset();
++          compare.mutate(other);
++        }}
++      >
++        <label>
++          Sheet{' '}
++          <input
++            data-testid="compare-sheet"
++            value={other}
++            onChange={(e) => {
++              setOther(e.target.value);
++              compare.reset();
++            }}
++          />
++        </label>{' '}
++        <button type="submit" data-testid="compare" disabled={compare.isPending}>
++          Compare
++        </button>
++        {compare.isError && <p data-testid="compare-error">Could not compare.</p>}
++      </form>
++      <ol data-testid="compare-lines">
++        {(compare.data ?? []).map((line, i) => (
++          <li key={i} data-testid="compare-line">
++            {line}
++          </li>
++        ))}
++      </ol>
++    </section>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: 41, Component: SheetCompare });
+diff --git a/src/main/frontend/features/sheetCompare/sheetCompare.ts b/src/main/frontend/features/sheetCompare/sheetCompare.ts
+new file mode 100644
+index 00000000..b9540a6c
+--- /dev/null
++++ b/src/main/frontend/features/sheetCompare/sheetCompare.ts
+@@ -0,0 +1,14 @@
++import { useMutation } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++
++/**
++ * Compare the sheet with another by grade: one line per grade, `<grade> <this> <other>`, each the
++ * grade's summary due-total (0.00 for a grade the other sheet has no one on). A sheet that does
++ * not exist gives no lines. Run on demand, so every press re-reads the store.
++ */
++export function useSheetCompare(sheet: string) {
++  return useMutation({
++    mutationFn: (other: string) =>
++      getJson<string[]>(`/api/sheets/${encodeURIComponent(sheet)}/compare?other=${encodeURIComponent(other)}`),
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/ConsolidatedController.java b/src/main/java/net/officefloor/hq/app/rollup/ConsolidatedController.java
+index d2cd998b..edf93c5c 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/ConsolidatedController.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/ConsolidatedController.java
+@@ -36,4 +36,13 @@ public class ConsolidatedController {
+                         java.util.LinkedHashMap::new)),
+                 c.statusCounts());
+     }
++
++    /** Compare the sheet with another, by grade: {@code <grade> <this> <other>} per line; no lines
++     *  when the other sheet does not exist. */
++    @GetMapping("/{id}/compare")
++    public java.util.List<String> compare(@PathVariable String id,
++            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "") String other) {
++        String o = other.trim();
++        return o.isEmpty() ? java.util.List.of() : service.compare(id.trim(), o);
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/ConsolidatedService.java b/src/main/java/net/officefloor/hq/app/rollup/ConsolidatedService.java
+index 6ceb0b9b..fcaa217e 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/ConsolidatedService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/ConsolidatedService.java
+@@ -186,6 +186,29 @@ public class ConsolidatedService {
+         return tally.result();
+     }
+ 
++    /**
++     * Compare a sheet with another: one line per grade, {@code <grade> <this> <other>}, each the
++     * grade's due-total as the sheet's own summary shows it (that sheet alone, retired people left
++     * out); 0.00 for a grade the other sheet has no one on. A sheet that does not exist gives no lines.
++     */
++    @Transactional(readOnly = true)
++    public List<String> compare(String sheetId, String otherId) {
++        if (sheets.findById(sheetId).isEmpty() || sheets.findById(otherId).isEmpty()) {
++            return List.of();
++        }
++        Tally mine = new Tally();
++        mine.add(sheetId);
++        Tally theirs = new Tally();
++        theirs.add(otherId);
++        Map<String, BigDecimal> a = mine.result().gradeDueTotals();
++        Map<String, BigDecimal> b = theirs.result().gradeDueTotals();
++        List<String> lines = new ArrayList<>();
++        for (String g : GRADES) {
++            lines.add(g + " " + a.get(g).toPlainString() + " " + b.get(g).toPlainString());
++        }
++        return lines;
++    }
++
+     /** The sheet and every sheet below it, each once (a loop of parents is not followed round). */
+     private Set<String> sheetAndDescendants(String sheetId) {
+         Set<String> seen = new LinkedHashSet<>();
