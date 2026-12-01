@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
-import { getJson, putJson } from '../../api/http';
+import { getJson, postJson, putJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 
 /** A grade's rate: a percent with two decimals ("12.50"), from a date (YYYY-MM-DD; null when it
@@ -41,6 +41,17 @@ export function useSetRate(sheet: string) {
   return useSubmitMutation({
     mutationFn: ({ grade, pct, from, to }: RateFields) =>
       putJson<Rate>(`${ratesPath(sheet)}/${grade}`, { user, pct, from, to }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['rates', sheet] }),
+  });
+}
+
+/** Withdraw the newest version of a grade's rate from a date (null: from the start); a steward only. */
+export function useWithdrawRate(sheet: string) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: ({ grade, from }: { grade: string; from: string | null }) =>
+      postJson<void>(`${ratesPath(sheet)}/${grade}/${from ?? 'start'}/withdraw`, { user }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['rates', sheet] }),
   });
 }

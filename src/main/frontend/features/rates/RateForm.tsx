@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { BASE_GRADES as GRADES, useGradeCodes } from '../grades/grades';
 import { DATE } from '../claims/claims';
-import { PCT, useSetRate } from './rates';
+import { PCT, useSetRate, useWithdrawRate } from './rates';
 
-/** The form to set a grade's rate. */
-export function RateForm({ sheet }: { sheet: string }) {
+/** The form to set a grade's rate; its error also reports a refused withdrawal (`withdraw`). */
+export function RateForm({ sheet, withdraw }: { sheet: string; withdraw?: ReturnType<typeof useWithdrawRate> }) {
   const grades = useGradeCodes(sheet);
   const save = useSetRate(sheet);
   const [grade, setGrade] = useState<string>(GRADES[0]);
@@ -15,6 +15,7 @@ export function RateForm({ sheet }: { sheet: string }) {
   const changed = () => {
     setInvalid(false);
     save.reset();
+    withdraw?.reset();
   };
   return (
     <form
@@ -92,9 +93,9 @@ export function RateForm({ sheet }: { sheet: string }) {
       <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
         Set rate
       </button>
-      {(invalid || save.isError) && (
+      {(invalid || save.isError || withdraw?.isError) && (
         <p data-testid="rate-form-error">
-          {invalid ? 'A rate is a percent of 0.00 or more, with up to two decimals; a from-date and a to-date are YYYY-MM-DD or blank, the to-date not before the from-date.' : 'Could not set the rate.'}
+          {withdraw?.isError && !invalid && !save.isError ? 'Could not withdraw the rate: only a steward may.' : invalid ? 'A rate is a percent of 0.00 or more, with up to two decimals; a from-date and a to-date are YYYY-MM-DD or blank, the to-date not before the from-date.' : 'Could not set the rate.'}
         </p>
       )}
     </form>

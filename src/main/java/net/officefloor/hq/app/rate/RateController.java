@@ -10,6 +10,8 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -95,6 +97,29 @@ public class RateController {
             @Valid @RequestBody RateRequest request) {
         return RateView.of(service.set(sheetId.trim(), request.user(), grade, request.fromValue(), request.toValue(),
                 request.pctValue()));
+    }
+
+    /** Withdraw the newest version of a grade's rate from a date (`start`: from the beginning of
+     *  time); a steward only. */
+    public record WithdrawRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
+    @PostMapping("/{grade:[A-Z]{1,3}}/{from}/withdraw")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void withdraw(@PathVariable String sheetId, @PathVariable String grade, @PathVariable String from,
+            @Valid @RequestBody WithdrawRequest request) {
+        String user = request.user();
+        LocalDate date;
+        if ("start".equals(from.trim())) {
+            date = null;
+        } else {
+            try {
+                date = LocalDate.parse(from.trim());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + from);
+            }
+        }
+        service.withdraw(sheetId.trim(), user.trim(), grade, date);
     }
 
     /** A rate preview: how many claims would show a different due, and the sum of the differences

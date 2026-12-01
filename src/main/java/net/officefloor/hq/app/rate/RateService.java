@@ -32,11 +32,14 @@ public class RateService {
     private final RateLookup lookup;
     private final RateVersionRepository versions;
     private final net.officefloor.hq.app.grade.GradeService grades;
+    private final net.officefloor.hq.app.access.AccessService access;
 
     public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, ViewerGuard viewers,
             PersonRepository people, ClaimRepository claims, RateLookup lookup,
             RateVersionRepository versions,
-            net.officefloor.hq.app.grade.GradeService grades) {
+            net.officefloor.hq.app.grade.GradeService grades,
+            net.officefloor.hq.app.access.AccessService access) {
+        this.access = access;
         this.grades = grades;
         this.versions = versions;
         this.lookup = lookup;
@@ -115,6 +118,39 @@ public class RateService {
         audit.change("RATE_SET", sheetId, user, fields.toArray(String[]::new));
         rollup.record(sheetId, user, before);
         return rate;
+    }
+
+    /** Withdraw the newest version of the grade's rate with this from-date (null: from the beginning
+     *  of time): the version before it, when there is one, applies again; with none, the rate is
+     *  removed. Refused for anyone but a steward, and when the grade has no rate with that from-date. */
+    @Transactional
+    public void withdraw(String sheetId, String user, String grade, LocalDate from) {
+        viewers.requireNotArchived(sheetId);
+        sheets.today(sheetId); // refuses a sheet never loaded
+        if (access.roleOf(sheetId, user) != net.officefloor.hq.app.access.Role.steward) {
+            throw new net.officefloor.hq.app.access.ActionRefusedException("Only a steward may withdraw a rate");
+        }
+        Rate rate = rates.findExact(sheetId, grade, from)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such rate"));
+        RollupService.Snapshot before = rollup.capture(sheetId);
+        List<RateVersion> older = versions.findByRateIdOrderByVersionAsc(rate.getId());
+        if (older.isEmpty()) {
+            rates.delete(rate);
+        } else {
+            RateVersion previous = older.get(older.size() - 1);
+            rate.setVersion(previous.getVersion());
+            rate.setPct(previous.getPct());
+            rate.setTo(previous.getTo());
+            versions.delete(previous);
+            rates.save(rate);
+        }
+        rates.flush();
+        List<String> fields = new ArrayList<>(List.of("grade=" + grade));
+        if (from != null) {
+            fields.add("from=" + from);
+        }
+        audit.change("RATE_WITHDRAWN", sheetId, user, fields.toArray(String[]::new));
+        rollup.record(sheetId, user, before);
     }
 
     /** What a candidate rate would change: how many claims would show a different due, and the sum of

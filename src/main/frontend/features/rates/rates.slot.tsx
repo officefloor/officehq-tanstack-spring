@@ -1,7 +1,7 @@
 import { useGradeCodes } from '../grades/grades';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { useSheetToday } from '../session/session';
-import { NA, rateOf, useRates } from './rates';
+import { NA, rateOf, useRates, useWithdrawRate } from './rates';
 import { RateForm } from './RateForm';
 import { RatePreview } from './RatePreview';
 import { Fig } from '../locale/Fig';
@@ -13,13 +13,14 @@ function Rates({ sheet }: { sheet: string }) {
   const grades = useGradeCodes(sheet);
   const rates = useRates(sheet);
   const today = useSheetToday();
+  const withdraw = useWithdrawRate(sheet);
   // the rate calendar: each month (YYYY-MM) of the calendar year of the sheet's today
   const year = today.slice(0, 4);
   const months = year === '' ? [] : Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
   return (
     <section data-testid="rates">
       <h2>Rates</h2>
-      <RateForm sheet={sheet} />
+      <RateForm sheet={sheet} withdraw={withdraw} />
       <RatePreview sheet={sheet} />
       {rates.isError && <p data-testid="rates-error">Could not load the rates.</p>}
       <table data-testid="rates-current">
@@ -66,6 +67,19 @@ function Rates({ sheet }: { sheet: string }) {
               <td data-testid="rate-pct"><Fig>{r.pct}</Fig></td>
               <td>
                 v<span data-testid="rate-version"><Fig>{r.version}</Fig></span>
+              </td>
+              <td>
+                <button
+                  type="button"
+                  data-testid="rate-withdraw"
+                  disabled={withdraw.isPending}
+                  onClick={() => {
+                    withdraw.reset();
+                    withdraw.mutate({ grade: r.grade, from: r.from });
+                  }}
+                >
+                  Withdraw
+                </button>
               </td>
             </tr>
           ))}
