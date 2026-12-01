@@ -142,6 +142,13 @@ public class ClaimService {
     public Claim changeStatus(String sheetId, String user, long claimId, ClaimStatus next) {
         Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        // the permission matrix: who may open, settle or void
+        switch (next) {
+            case OPEN -> access.refuseUnlessAllowed(sheetId, user, "open", "open a claim");
+            case SETTLED -> access.refuseUnlessAllowed(sheetId, user, "settle", "settle a claim");
+            case VOID -> access.refuseUnlessAllowed(sheetId, user, "void", "void a claim");
+            default -> { }
+        }
         refuseIfClosed(sheetId, claim.getDate());
         if (!claim.getStatus().canBecome(next)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -238,7 +245,7 @@ public class ClaimService {
      */
     @Transactional
     public Claim reassign(String sheetId, String user, long claimId, long toPersonId) {
-        access.refuseUnlessSteward(sheetId, user, "reassign a claim");
+        access.refuseUnlessAllowed(sheetId, user, "reassign", "reassign a claim");
         Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         refuseIfClosed(sheetId, claim.getDate());

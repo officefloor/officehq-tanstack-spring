@@ -139,13 +139,14 @@ export function statusAt(claim: Claim, day: string): ClaimStatus | null {
 
 /** Whether the claim counts toward a period's total ending on `end`: by the status it had at the end
  *  of that day it counted (OPEN, PENDING or SETTLED); it is not deferred on the sheet's today; and it
- *  was not then an OPEN or PENDING claim, unbound by a statement, dated within one of its person's holds. */
+ *  was not then, and is not still, an OPEN or PENDING claim, unbound by a statement, dated within one of its
+ *  person's holds. */
 export function countsAtEnd(claim: Claim, end: string, heldIds: HeldIds): boolean {
   const status = statusAt(claim, end);
   if (status === null) return false;
   const asThen = { status };
   return (isOpen(asThen) || status === 'SETTLED') && !claim.deferred
-    && !(isOpen(asThen) && !claim.stated && isHeldOn(heldIds.get(claim.personId), claim.date));
+    && !(isOpen(asThen) && isOpen(claim) && !claim.stated && isHeldOn(heldIds.get(claim.personId), claim.date));
 }
 
 /** Whether one of these holds covers the date (yyyy-mm-dd). */

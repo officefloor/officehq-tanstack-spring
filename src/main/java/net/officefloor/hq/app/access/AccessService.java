@@ -4,7 +4,12 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claims.Rollup;
 import net.officefloor.hq.app.sheet.Sheet;
@@ -22,6 +27,9 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @Service
 public class AccessService {
+
+    /** The actions the permission matrix covers, in the order the screen shows them. */
+    public static final List<String> ACTIONS = List.of("open", "settle", "void", "reassign", "close", "reopen");
 
     private final SheetRoleRepository roles;
     private final SheetService sheets;
@@ -104,6 +112,14 @@ public class AccessService {
         LocalDate termsCFrom = dateOrNull(r.termsCFrom());
         LocalDate capFrom = dateOrNull(r.capFrom());
         LocalDate proofThresholdFrom = dateOrNull(r.proofThresholdFrom());
+        // a permission naming anything but clerk or steward is refused (400) before anything is saved
+        Map<String, String> perms = new LinkedHashMap<>();
+        putPerm(perms, "open", r.permOpen());
+        putPerm(perms, "settle", r.permSettle());
+        putPerm(perms, "void", r.permVoid());
+        putPerm(perms, "reassign", r.permReassign());
+        putPerm(perms, "close", r.permClose());
+        putPerm(perms, "reopen", r.permReopen());
         Sheet sheet = sheets.lock(sheetId);
         if (r.clerkLimit() != null) {
             String text = r.clerkLimit().strip();
@@ -158,6 +174,69 @@ public class AccessService {
             record(sheet, by, SheetSettings.PROOF_THRESHOLD, proofThresholdFrom,
                     value == null ? null : value.toPlainString());
         }
+        // the permission matrix: not dated, so its audit line never carries a from-date
+        for (Map.Entry<String, String> e : perms.entrySet()) {
+            String key = SheetSettings.PERM + e.getKey();
+            String value = e.getValue().isEmpty() ? null : e.getValue();
+            settings.recordUndated(sheetId, key, value);
+            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=" + key + " value="
+                    + e.getValue());
+        }
+    }
+
+    /**
+     * Puts the action's permission given (null: left out) as it is to be kept: its roles, outer
+     * spaces dropped and each named once, joined by commas; "" when blank. A role other than clerk
+     * or steward is refused (400).
+     */
+    private static void putPerm(Map<String, String> perms, String action, String text) {
+        if (text == null) {
+            return;
+        }
+        List<String> named = new ArrayList<>();
+        for (String part : text.split(",", -1)) {
+            String label = part.strip();
+            if (label.isEmpty() && text.isBlank()) {
+                continue;
+            }
+            if (Role.of(label) == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "no such role: " + label);
+            }
+            if (!named.contains(label)) {
+                named.add(label);
+            }
+        }
+        perms.put(action, String.join(",", named));
+    }
+
+    /**
+     * The roles that may take the action: those the permission matrix names for it, or when its
+     * entry is blank the standing rule (open, settle, void and close by clerk and steward; reassign
+     * and reopen by steward).
+     */
+    @Transactional(readOnly = true)
+    public Set<Role> rolesFor(String sheetId, String action) {
+        String value = settings.undatedValue(sheetId, SheetSettings.PERM + action);
+        if (value == null || value.isBlank()) {
+            return action.equals("reassign") || action.equals("reopen") ? EnumSet.of(Role.STEWARD)
+                    : EnumSet.allOf(Role.class);
+        }
+        Set<Role> allowed = EnumSet.noneOf(Role.class);
+        for (String part : value.split(",")) {
+            Role role = Role.of(part);
+            if (role != null) {
+                allowed.add(role);
+            }
+        }
+        return allowed;
+    }
+
+    /** Refuses (403) a user whose role the permission matrix does not allow the action. */
+    public void refuseUnlessAllowed(String sheetId, String user, String action, String what) {
+        Role role = roleOf(sheetId, user);
+        if (!rolesFor(sheetId, action).contains(role)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "a " + role.label() + " may not " + what);
+        }
     }
 
     private void saveGradeTerms(Sheet sheet, String by, String grade, String terms, LocalDate from) {
@@ -200,8 +279,19 @@ public class AccessService {
                 settings.gradeTermsOn(sheetId, "C", today), cap == null ? null : cap.toPlainString(),
                 proofThreshold == null ? null : proofThreshold.toPlainString(),
                 settings.recorded(sheetId).stream()
+                        .filter(r -> !r.getKey().startsWith(SheetSettings.PERM))
                         .map(r -> new SettingsView.Recorded(r.getKey(), r.getFrom().toString(), r.getValue()))
-                        .toList());
+                        .toList(),
+                permsView(sheetId));
+    }
+
+    private Map<String, String> permsView(String sheetId) {
+        Map<String, String> perms = new LinkedHashMap<>();
+        for (String action : ACTIONS) {
+            String value = settings.undatedValue(sheetId, SheetSettings.PERM + action);
+            perms.put(action, value == null ? "" : value);
+        }
+        return perms;
     }
 
     /** The sheet, made if it was never used. */

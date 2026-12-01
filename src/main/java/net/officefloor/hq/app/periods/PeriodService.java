@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
-import net.officefloor.hq.app.access.Role;
 import net.officefloor.hq.app.claims.Claim;
 import net.officefloor.hq.app.claims.ClaimLogEntry;
 import net.officefloor.hq.app.claims.ClaimLogRepository;
@@ -121,6 +120,7 @@ public class PeriodService {
         sheets.lock(sheetId);
         Period period = periods.findBySheetIdAndName(sheetId, name)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
+        access.refuseUnlessAllowed(sheetId, user, "close", "close a period");
         if (period.isClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "period already closed");
         }
@@ -171,9 +171,7 @@ public class PeriodService {
         sheets.lock(sheetId);
         Period period = periods.findBySheetIdAndName(sheetId, name)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
-        if (access.roleOf(sheetId, user) != Role.STEWARD) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward may reopen a period");
-        }
+        access.refuseUnlessAllowed(sheetId, user, "reopen", "reopen a period");
         if (!period.isClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "period not closed");
         }

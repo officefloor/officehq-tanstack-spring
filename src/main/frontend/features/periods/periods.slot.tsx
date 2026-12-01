@@ -107,12 +107,12 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
         </button>
         {close.isError && (
           <p role="alert" data-testid="period-error">
-            This period is already closed.
+            Your role may not close a period, or this period is already closed.
           </p>
         )}
         {reopen.isError && (
           <p role="alert" data-testid="period-error">
-            Only a steward may reopen a period, and only one that is closed.
+            Your role may not reopen a period, or this period is not closed.
           </p>
         )}
       </td>

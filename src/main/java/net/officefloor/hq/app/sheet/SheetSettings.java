@@ -25,6 +25,11 @@ public class SheetSettings {
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
 
+    /** The prefix of the permission matrix keys: perm-open, perm-settle, ... (not dated). */
+    public static final String PERM = "perm-";
+    /** The from-date an undated setting is recorded from: it holds on every date. */
+    public static final LocalDate UNDATED = LocalDate.of(1, 1, 1);
+
     public static final BigDecimal START_FLOOR = new BigDecimal("1.00");
     public static final BigDecimal START_LATE_PCT = new BigDecimal("0.00");
     public static final int START_TERMS = 14;
@@ -49,6 +54,16 @@ public class SheetSettings {
                 .orElseGet(() -> new SheetSetting(sheetId, key, from, value));
         row.setValue(value);
         settings.saveAndFlush(row);
+    }
+
+    /** Records the undated setting's value (null: blank), replacing the one recorded before. */
+    public void recordUndated(String sheetId, String key, String value) {
+        record(sheetId, key, UNDATED, value);
+    }
+
+    /** The undated setting's value; null when none is recorded (or it is blank). */
+    public String undatedValue(String sheetId, String key) {
+        return settings.findBySheetIdAndKeyAndFrom(sheetId, key, UNDATED).map(SheetSetting::getValue).orElse(null);
     }
 
     /** Every value recorded on the sheet, by key, then from-date. */

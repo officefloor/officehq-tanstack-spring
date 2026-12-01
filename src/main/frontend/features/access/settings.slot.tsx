@@ -2,15 +2,17 @@ import { useRef, useState, type FormEvent } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetView } from '../../slots/defs/sheetView';
 import { GRADES } from '../people/usePeople';
-import { useSaveSettings, useSettings, type SettingsInput } from './useAccess';
+import { PERM_ACTIONS, useSaveSettings, useSettings, type PermAction, type SettingsInput } from './useAccess';
 
 type Key = keyof SettingsInput;
 /** The settings that carry a figure: each is saved from a from-date. */
 type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold';
 const fromKey = (key: Dated) => `${key}From` as Key;
 const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'termsB', 'termsC', 'cap', 'proofThreshold'];
+/** The permission matrix's field for the action: permOpen, permSettle, ... (not dated). */
+const permKey = (action: PermAction) => `perm${action[0].toUpperCase()}${action.slice(1)}` as Key;
 const EMPTY = Object.fromEntries(
-  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom'].map((k) => [k, '']),
+  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
 ) as Record<Key, string>;
 
 /**
@@ -135,6 +137,17 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
           from {field('proofThresholdFrom', 'setting-proof-threshold-from', 'yyyy-mm-dd (blank: today)')}
         </label>{' '}
         now <span data-testid="setting-proof-threshold-current">{current?.proofThreshold ?? ''}</span>{' '}
+        <fieldset data-testid="settings-perms">
+          <legend>Who may (roles, comma separated; blank: open, settle, void and close by clerk and steward, reassign and reopen by steward)</legend>
+          {PERM_ACTIONS.map((a) => (
+            <span key={a}>
+              <label>
+                {a} {field(permKey(a), `setting-perm-${a}`, 'clerk,steward')}
+              </label>{' '}
+              now <span data-testid={`setting-perm-${a}-current`}>{current?.perms?.[a] ?? ''}</span>{' '}
+            </span>
+          ))}
+        </fieldset>
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
@@ -143,7 +156,7 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
             Enter a clerk limit of 0.00 or more with up to two decimals (blank: no limit), a floor
             of 0.00 or more with up to two decimals, terms of a whole number of days, grade terms of a whole number of days or blank, and a late percent
             of 0.00 or more with up to two decimals, a policy date of yyyy-mm-dd (blank: the sheet's today), and a period numbering
-            from-date of yyyy-mm-dd (blank: off), and a cap of 0.00 or more with up to two decimals (blank: none), and a proof threshold of 0.00 or more with up to two decimals (blank: none);
+            from-date of yyyy-mm-dd (blank: off), and a cap of 0.00 or more with up to two decimals (blank: none), and a proof threshold of 0.00 or more with up to two decimals (blank: none), and each permission a comma separated list of the roles clerk and steward (blank: the standing rule);
             each from-date a yyyy-mm-dd date (blank: the sheet's today).
           </p>
         )}

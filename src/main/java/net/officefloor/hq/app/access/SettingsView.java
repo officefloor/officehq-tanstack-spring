@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.access;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * The sheet's settings as the screen sees them: the clerk limit (two decimals), null for none; the
@@ -11,10 +12,12 @@ import java.util.List;
  * proof threshold (two decimals), null for none. Each is
  * the value in force on the sheet's today. {@code recorded} is every dated value recorded, by key
  * and from-date (oldest first), so the screen can tell the value in force on a claim's date.
+ * {@code perms} is the permission matrix as entered, by action (open, settle, void, reassign,
+ * close, reopen): the roles that may take it, "" when blank (the standing rule).
  */
 public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
         String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap,
-        String proofThreshold, List<Recorded> recorded) {
+        String proofThreshold, List<Recorded> recorded, Map<String, String> perms) {
 
     /** One recorded value of a dated setting: its key, from-date (yyyy-MM-dd) and value (null: blank). */
     public record Recorded(String key, String from, String value) {

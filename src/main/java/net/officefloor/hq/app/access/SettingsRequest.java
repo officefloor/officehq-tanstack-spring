@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.access;
 
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 /**
  * The settings form: each setting given is saved, one left out (null) is unchanged. The clerk
@@ -9,6 +10,8 @@ import jakarta.validation.constraints.Pattern;
  * not be blank; the late percent is 0.00 or more with up to two decimals and may not be blank; the policy date is a yyyy-MM-dd date (blank: the sheet's today); the period numbering from-date is a
  * yyyy-MM-dd date (blank: off); the terms of grade A, B or C are a whole number of days, 0 or more
  * (blank: the grade uses the sheet's terms); the cap is 0.00 or more with up to two decimals (blank: none).
+ * Each permission (perm-open, perm-settle, perm-void, perm-reassign, perm-close, perm-reopen) is a
+ * comma separated list of roles (clerk, steward) that may take that action; blank: the standing rule.
  * Each figure setting (the clerk limit, the floor, the terms, each grade's terms, the late percent,
  * the cap, the proof threshold: 0.00 or more with up to two decimals, blank: none) has a from-date: a yyyy-MM-dd date it is recorded from (blank: the sheet's today).
  */
@@ -32,5 +35,11 @@ public record SettingsRequest(
         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String termsCFrom,
         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String capFrom,
         @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String proofThreshold,
-        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String proofThresholdFrom) {
+        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String proofThresholdFrom,
+        @Size(max = 200) String permOpen,
+        @Size(max = 200) String permSettle,
+        @Size(max = 200) String permVoid,
+        @Size(max = 200) String permReassign,
+        @Size(max = 200) String permClose,
+        @Size(max = 200) String permReopen) {
 }
