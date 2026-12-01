@@ -1,0 +1,144 @@
+diff --git a/src/main/frontend/features/consolidated/consolidated.ts b/src/main/frontend/features/consolidated/consolidated.ts
+index db2de327..a412c303 100644
+--- a/src/main/frontend/features/consolidated/consolidated.ts
++++ b/src/main/frontend/features/consolidated/consolidated.ts
+@@ -19,6 +19,8 @@ export type Consolidated = {
+   gradeDueTotals: Record<string, string>;
+   /** Per status, how many claims are in it over the tree. */
+   statusCounts: Record<string, number>;
++  /** How many overdue claims count over the tree (each sheet's overdue count, added up). */
++  overdueCount: number;
+ };
+ 
+ /** The sheet's consolidated figures. They are re-read whenever what the open sheet itself reads
+diff --git a/src/main/frontend/features/dashboard/dashboard.slot.tsx b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+index 093a7e8d..972e9c3d 100644
+--- a/src/main/frontend/features/dashboard/dashboard.slot.tsx
++++ b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+@@ -1,34 +1,25 @@
+ import { SheetBody } from '../../slots/defs/sheetBody';
+-import { type Late, overdueTotals, useClaims } from '../claims/claims';
+-import { usePeople } from '../people/people';
+-import { useMyRole, useSettings } from '../access/access';
+-import { useSheetToday } from '../session/session';
+-import { useRates } from '../rates/rates';
++import { useMyRole } from '../access/access';
++import { useConsolidated } from '../consolidated/consolidated';
+ import { Fig } from '../locale/Fig';
+ 
+-/** The steward's dashboard: over the sheet, how many claims are PENDING (waiting for a steward's
+- *  approval), how many are in REVIEW, and how many overdue claims count (as the sheet's overdue count
+- *  works them out). Shown only to a user who is a steward (by role or by a delegation holding the
+- *  sheet's today); anyone else sees the cells empty. Under an as-of date, every figure, and the role,
+- *  are as they stood then. */
++/** The steward's dashboard: over the sheet and all its descendants (the sheets naming it as their
++ *  parent, and theirs, on down), how many claims are PENDING (waiting for a steward's approval), how
++ *  many are in REVIEW, and how many overdue claims count (as each sheet's overdue count works them
++ *  out). Shown only to a user who is a steward of the open sheet (by role or by a delegation holding
++ *  the sheet's today); anyone else sees the cells empty. Under an as-of date, every figure, and the
++ *  role, are as they stood then. */
+ function StewardDashboard({ sheet }: { sheet: string }) {
+   const role = useMyRole(sheet);
+-  const claims = useClaims(sheet);
+-  const people = usePeople(sheet);
+-  const rates = useRates(sheet);
+-  const settings = useSettings(sheet);
+-  const today = useSheetToday();
++  const tree = useConsolidated(sheet);
+   const steward = role.data?.role === 'steward';
+-  const loaded = steward && claims.data && people.data && rates.data && today && settings.data;
+-  const lateOn: Late | undefined = settings.data
+-    ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap } : undefined;
+-  const late = loaded ? overdueTotals(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : undefined;
+-  const count = (status: string) => (loaded ? claims.data!.filter((c) => c.status === status).length : '');
++  const data = steward && tree.data && !tree.isPlaceholderData ? tree.data : undefined;
++  const count = (status: string) => (data ? (data.statusCounts[status] ?? 0) : '');
+   return (
+     <section data-testid="steward-dashboard">
+       Pending <strong data-testid="dash-pending-count"><Fig>{count('PENDING')}</Fig></strong>{' '}
+       In review <strong data-testid="dash-review-count"><Fig>{count('REVIEW')}</Fig></strong>{' '}
+-      Overdue <strong data-testid="dash-overdue-count"><Fig>{late ? late.count : ''}</Fig></strong>
++      Overdue <strong data-testid="dash-overdue-count"><Fig>{data ? data.overdueCount : ''}</Fig></strong>
+       {role.isError && <p data-testid="dash-error">Could not load your role.</p>}
+     </section>
+   );
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/ConsolidatedController.java b/src/main/java/net/officefloor/hq/app/rollup/ConsolidatedController.java
+index edf93c5c..dc6ca227 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/ConsolidatedController.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/ConsolidatedController.java
+@@ -14,7 +14,7 @@ public class ConsolidatedController {
+ 
+     /** The figures as the screen shows them: due and overdue totals as two-decimal text. */
+     public record ConsolidatedView(int people, String dueTotal, String overdueTotal,
+-            java.util.Map<String, String> gradeDueTotals, java.util.Map<String, Integer> statusCounts) {
++            java.util.Map<String, String> gradeDueTotals, java.util.Map<String, Integer> statusCounts, int overdueCount) {
+     }
+ 
+     private final ConsolidatedService service;
+@@ -34,7 +34,7 @@ public class ConsolidatedController {
+                 c.gradeDueTotals().entrySet().stream().collect(java.util.stream.Collectors.toMap(
+                         java.util.Map.Entry::getKey, e -> e.getValue().toPlainString(), (a, b) -> a,
+                         java.util.LinkedHashMap::new)),
+-                c.statusCounts());
++                c.statusCounts(), c.overdueCount());
+     }
+ 
+     /** Compare the sheet with another, by grade: {@code <grade> <this> <other>} per line; no lines
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/ConsolidatedService.java b/src/main/java/net/officefloor/hq/app/rollup/ConsolidatedService.java
+index fcaa217e..07e6f605 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/ConsolidatedService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/ConsolidatedService.java
+@@ -39,9 +39,10 @@ public class ConsolidatedService {
+             ClaimStatus.PENDING, ClaimStatus.SETTLED, ClaimStatus.VOID, ClaimStatus.REVIEW);
+ 
+     /** Also, per grade, the due-totals of the people on it today (retired people left out; an n/a
+-     *  due-total adds nothing) added up over the tree, and per status the number of claims in it. */
++     *  due-total adds nothing) added up over the tree, per status the number of claims in it, and the
++     *  number of overdue claims that count (as each sheet's overdue count works them out) over the tree. */
+     public record Consolidated(int people, BigDecimal dueTotal, BigDecimal overdueTotal,
+-            Map<String, BigDecimal> gradeDueTotals, Map<String, Integer> statusCounts) {
++            Map<String, BigDecimal> gradeDueTotals, Map<String, Integer> statusCounts, int overdueCount) {
+     }
+ 
+     /** The figures being added up over the sheets of a tree. */
+@@ -52,6 +53,7 @@ public class ConsolidatedService {
+         final List<BigDecimal> overdue = new ArrayList<>();
+         final Map<String, BigDecimal> grades = new LinkedHashMap<>();
+         final Map<String, Integer> statuses = new LinkedHashMap<>();
++        int overdueCount;
+ 
+         Tally() {
+             GRADES.forEach(g -> grades.put(g, BigDecimal.ZERO.setScale(2)));
+@@ -67,7 +69,14 @@ public class ConsolidatedService {
+                 overdue.add(f.overdueTotal());
+             });
+             LocalDate today = sheets.findById(id).map(Sheet::getToday).orElse(null);
++            List<Claim> all = claims.findBySheetIdOrderByIdDesc(id);
+             for (Person person : persons.findBySheetIdOrderByListPositionAscIdAsc(id)) {
++                if (today != null) {
++                    overdueCount += (int) all.stream().filter(c -> c.getPersonId().equals(person.getId()))
++                            .filter(c -> RollupService.countsLive(person, c, today))
++                            .filter(c -> c.getStatus().counts())
++                            .filter(c -> rollup.overdue(id, person, c, today)).count();
++                }
+                 if (snapshot.people().containsKey(person.getId())) {
+                     people.add(person.keys());
+                 }
+@@ -81,7 +90,7 @@ public class ConsolidatedService {
+                 }
+                 grades.merge(grade, f.dueTotal(), BigDecimal::add);
+             }
+-            for (Claim claim : claims.findBySheetIdOrderByIdDesc(id)) {
++            for (Claim claim : all) {
+                 statuses.computeIfPresent(claim.getStatus().name(), (k, n) -> n + 1);
+             }
+         }
+@@ -90,7 +99,7 @@ public class ConsolidatedService {
+             Map<String, BigDecimal> g = new LinkedHashMap<>();
+             grades.forEach((k, v) -> g.put(k, v.setScale(2)));
+             return new Consolidated(distinctPeople(), RollupService.Snapshot.trimmedSum(due).setScale(2),
+-                    RollupService.Snapshot.trimmedSum(overdue).setScale(2), g, statuses);
++                    RollupService.Snapshot.trimmedSum(overdue).setScale(2), g, statuses, overdueCount);
+         }
+ 
+         /** The number of distinct people: those sharing a key, directly or through others, are one. */
