@@ -40,6 +40,23 @@ public class SheetService {
         }
     }
 
+    /** Whether the sheet is archived (a sheet never loaded is not). */
+    @Transactional(readOnly = true)
+    public boolean isArchived(String id) {
+        return sheets.findById(id).map(Sheet::isArchived).orElse(false);
+    }
+
+    /** Archives the sheet (locked while it is); one already archived is refused (423). */
+    @Transactional
+    public Sheet archive(String id) {
+        Sheet sheet = lock(id);
+        if (sheet.isArchived()) {
+            throw new ResponseStatusException(HttpStatus.LOCKED, "the sheet is already archived");
+        }
+        sheet.archive();
+        return sheets.saveAndFlush(sheet);
+    }
+
     /** The sheet's today: the date every date decision and default date on it uses. */
     public LocalDate today(String id) {
         return load(id).getToday();

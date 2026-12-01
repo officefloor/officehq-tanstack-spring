@@ -3,8 +3,11 @@ import { getJson, postJson, putJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 
-/** A sheet as the server reports it; `today` (yyyy-MM-dd) is the sheet's own date. */
-export type Sheet = { id: string; today: string };
+/**
+ * A sheet as the server reports it; `today` (yyyy-MM-dd) is the sheet's own date. An archived
+ * sheet stays visible and refuses every change.
+ */
+export type Sheet = { id: string; today: string; archived: boolean };
 
 /** The active sheet id, kept in the URL (`?sheet=`); '' when none is loaded. */
 export function useActiveSheet(): [string, (id: string | undefined) => void] {
@@ -52,6 +55,22 @@ export function useSheetToday(sheetId: string): string {
 export function useSetToday(sheetId: string) {
   return useMutation({
     mutationFn: (today: string) => putJson<Sheet>(`${sheetPath(sheetId)}/today`, { today }),
+    onSuccess: async (sheet) => {
+      queryClient.setQueryData(['sheet', sheetId, 'info'], sheet);
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
+
+/** Whether the sheet is archived; undefined until it has been read. */
+export function useSheetArchived(sheetId: string): boolean | undefined {
+  return useSheetInfo(sheetId).data?.archived;
+}
+
+/** Archive the sheet (a steward only); the sheet is re-read once it takes. */
+export function useArchiveSheet(sheetId: string) {
+  return useMutation({
+    mutationFn: () => postJson<Sheet>(`${sheetPath(sheetId)}/archive`, {}),
     onSuccess: async (sheet) => {
       queryClient.setQueryData(['sheet', sheetId, 'info'], sheet);
       await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });

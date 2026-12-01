@@ -1,17 +1,25 @@
 import { useState, type FormEvent } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetView } from '../../slots/defs/sheetView';
-import { useSetToday, useSheetToday } from './useSheet';
+import { useArchiveSheet, useSetToday, useSheetArchived, useSheetToday } from './useSheet';
 
-/** The sheet's today, shown and changeable. Every date on the sheet is reckoned from it. */
+/**
+ * The sheet's today, shown and changeable — every date on the sheet is reckoned from it — and
+ * whether the sheet is archived, with the button a steward archives it by. Both share the sheet's
+ * error, which each clears when it is taken.
+ */
 function SheetToday({ sheetId }: { sheetId: string }) {
   const today = useSheetToday(sheetId);
   const [date, setDate] = useState('');
   const save = useSetToday(sheetId);
   const submitOnce = useSubmitOnce(save);
+  const archived = useSheetArchived(sheetId);
+  const archive = useArchiveSheet(sheetId);
+  const archiveOnce = useSubmitOnce(archive);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    archive.reset();
     submitOnce(date.trim());
   };
 
@@ -29,15 +37,35 @@ function SheetToday({ sheetId }: { sheetId: string }) {
           onChange={(e) => {
             setDate(e.target.value);
             save.reset();
+            archive.reset();
           }}
         />
       </label>{' '}
       <button type="submit" data-testid="sheet-today-save" disabled={save.isPending}>
         Set
+      </button>{' '}
+      <span>
+        Archived: <strong data-testid="sheet-archived">{archived === undefined ? '' : archived ? 'yes' : 'no'}</strong>
+      </span>{' '}
+      <button
+        type="button"
+        data-testid="sheet-archive"
+        disabled={archive.isPending}
+        onClick={() => {
+          save.reset();
+          archiveOnce(undefined);
+        }}
+      >
+        Archive
       </button>
       {save.isError && (
         <p role="alert" data-testid="sheet-error">
-          Enter a date as yyyy-mm-dd.
+          {archived ? 'The sheet is archived: nothing on it may change.' : 'Enter a date as yyyy-mm-dd.'}
+        </p>
+      )}
+      {archive.isError && (
+        <p role="alert" data-testid="sheet-error">
+          {archived ? 'The sheet is already archived.' : 'Only a steward may archive the sheet.'}
         </p>
       )}
     </form>

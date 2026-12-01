@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.officefloor.hq.app.session.CurrentUser;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -17,6 +18,9 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
+ * An archived sheet refuses (423) every change anyone asks of it, the same way: everything on it
+ * stays visible, nothing is written and nothing audited.
+ *
  * A viewer sees everything and changes nothing: every change a viewer asks of a sheet (a POST, PUT,
  * PATCH or DELETE under {@code /api/sheets/<id>/}) is refused (403) before it reaches its handler,
  * so nothing is written and nothing audited. Loading a sheet is not a change. A bulk button is let
@@ -33,9 +37,11 @@ public class ViewerGuard implements WebMvcConfigurer, HandlerInterceptor {
 
     private final AccessService access;
     private final CurrentUser currentUser;
+    private final SheetService sheets;
 
-    public ViewerGuard(AccessService access, CurrentUser currentUser) {
+    public ViewerGuard(AccessService access, CurrentUser currentUser, SheetService sheets) {
         this.access = access;
+        this.sheets = sheets;
         this.currentUser = currentUser;
     }
 
@@ -60,6 +66,9 @@ public class ViewerGuard implements WebMvcConfigurer, HandlerInterceptor {
             return true; // the handler refuses one not signed in
         }
         String sheetId = URLDecoder.decode(m.group(1), StandardCharsets.UTF_8);
+        if (sheets.isArchived(sheetId)) {
+            throw new ResponseStatusException(HttpStatus.LOCKED, "the sheet is archived: nothing may change");
+        }
         if (access.isViewer(sheetId, user)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "a viewer may not change anything");
         }

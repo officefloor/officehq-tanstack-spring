@@ -419,6 +419,23 @@ public class AccessService {
         return roleOf(sheetId, user) == Role.VIEWER;
     }
 
+    /** Whether the sheet is archived: every change to it is refused. */
+    public boolean isArchived(String sheetId) {
+        return sheets.isArchived(sheetId);
+    }
+
+    /**
+     * A steward archives the sheet: everything stays visible and every change after is refused.
+     * Anyone else is refused (403); a sheet already archived is refused (409).
+     */
+    @Transactional
+    public Sheet archive(String sheetId, String by) {
+        refuseUnlessSteward(sheetId, by, "archive the sheet");
+        Sheet archived = sheets.archive(sheetId);
+        audit.recordOnCommit("SHEET_ARCHIVED sheet=" + sheetId + " by=" + by);
+        return archived;
+    }
+
     /** Refuses (403) a user who is not a steward of the sheet. */
     public void refuseUnlessSteward(String sheetId, String user, String what) {
         if (roleOf(sheetId, user) != Role.STEWARD) {

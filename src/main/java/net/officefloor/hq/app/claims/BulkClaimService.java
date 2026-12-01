@@ -44,7 +44,8 @@ public class BulkClaimService {
     private int[] apply(String sheetId, String user, List<Long> claimIds, ClaimStatus next) {
         Set<Long> selected = new LinkedHashSet<>(claimIds);
         // a viewer changes nothing: the press goes through with every selected claim refused
-        if (access.isViewer(sheetId, user)) {
+        // so does anyone on an archived sheet
+        if (access.isViewer(sheetId, user) || access.isArchived(sheetId)) {
             return new int[] {0, selected.size()};
         }
         List<Claim> ordered = repository.findBySheetIdOrderByListedDescIdDesc(sheetId).stream()
