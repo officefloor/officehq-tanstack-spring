@@ -165,10 +165,14 @@ function PersonDueTotal({ sheetId, personId }: { sheetId: string; personId: numb
 }
 
 /** The sheet's due-total: everyone's due-total added up, skipping those that are n/a. */
-function SheetDueTotal({ sheetId }: { sheetId: string }) {
+export function useSheetDueTotal(sheetId: string): bigint {
   const people = usePeople(sheetId).data ?? [];
   const dueOfPerson = useDueTotals(sheetId);
-  const total = people.reduce((sum, p) => sum + (dueOfPerson(p.id) ?? 0n), 0n);
+  return people.reduce((sum, p) => sum + (dueOfPerson(p.id) ?? 0n), 0n);
+}
+
+function SheetDueTotal({ sheetId }: { sheetId: string }) {
+  const total = useSheetDueTotal(sheetId);
   return (
     <p>
       Due total: <strong data-testid="rollup-due-total">{money(total)}</strong>

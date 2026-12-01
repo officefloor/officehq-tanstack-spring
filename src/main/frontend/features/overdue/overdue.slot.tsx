@@ -46,12 +46,18 @@ function PersonOverdue({ sheetId, personId }: { sheetId: string; personId: numbe
 }
 
 /** The sheet's overdue count and overdue-total: everyone's added up. */
-function SheetOverdue({ sheetId }: { sheetId: string }) {
+export function useSheetOverdue(sheetId: string): Overdue {
   const people = usePeople(sheetId).data ?? [];
   const overdueOf = useOverdue(sheetId);
   const all = people.map((p) => overdueOf(p.id));
-  const count = all.reduce((n, o) => n + o.count, 0);
-  const total = all.reduce((sum, o) => sum + o.total, 0n);
+  return {
+    count: all.reduce((n, o) => n + o.count, 0),
+    total: all.reduce((sum, o) => sum + o.total, 0n),
+  };
+}
+
+function SheetOverdue({ sheetId }: { sheetId: string }) {
+  const { count, total } = useSheetOverdue(sheetId);
   return (
     <p>
       Overdue: <strong data-testid="rollup-overdue-count">{count}</strong>, total{' '}

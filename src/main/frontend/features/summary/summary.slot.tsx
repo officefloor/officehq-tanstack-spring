@@ -7,7 +7,13 @@ import { useDueTotals } from '../rates/rates.slot';
 import { money } from '../rates/useRates';
 
 /** Every status the summary counts; one no claim has counts 0. */
-const STATUSES: string[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
+export const STATUSES: string[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
+
+/** How many of the sheet's claims have each status. */
+export function useStatusCounts(sheetId: string): (status: string) => number {
+  const claims = useClaims(sheetId).data ?? [];
+  return (status) => claims.filter((c) => c.status === status).length;
+}
 
 /**
  * The sheet's summary, worked out from the same figures the lists show. Per grade: how many people
@@ -17,7 +23,7 @@ const STATUSES: string[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
  */
 function Summary({ sheetId }: { sheetId: string }) {
   const people = usePeople(sheetId).data ?? [];
-  const claims = useClaims(sheetId).data ?? [];
+  const countOf = useStatusCounts(sheetId);
   const periods = usePeriods(sheetId).data ?? [];
   const dueOfPerson = useDueTotals(sheetId);
   const dueOfPeriod = usePeriodDueTotal(sheetId);
@@ -74,7 +80,7 @@ function Summary({ sheetId }: { sheetId: string }) {
           {STATUSES.map((s) => (
             <tr key={s}>
               <td>{s}</td>
-              <td data-testid={`summary-status-${s}-count`}>{claims.filter((c) => c.status === s).length}</td>
+              <td data-testid={`summary-status-${s}-count`}>{countOf(s)}</td>
             </tr>
           ))}
         </tbody>
