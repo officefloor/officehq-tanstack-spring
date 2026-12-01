@@ -17,7 +17,10 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The figure the last statement bound it to (two decimals); null when unbound, or n/a then. */
   statedDue: string | null;
   /** For a correction (a negative amount): the number of the settled claim it corrects; else null. */
-  corrects: string | null };
+  corrects: string | null;
+  /** The due-by (yyyy-MM-dd), fixed when the claim was created: its date plus the terms of its
+   *  person's grade on that date; later changes to the terms or the claim's date leave it. */
+  dueBy: string };
 export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
 
@@ -106,20 +109,14 @@ export function claimed(claims: Claim[], heldIds: ReadonlySet<number>): string {
   return `${total < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
 }
 
-/** A yyyy-MM-dd date plus a number of days, as yyyy-MM-dd. */
-export function addDays(date: string, days: number): string {
-  const [y, m, d] = date.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
-}
-
-/** A claim's due-by: its date plus the sheet's terms (days). */
-export function dueBy(claim: Claim, terms: number): string {
-  return addDays(claim.date, terms);
+/** A claim's due-by: fixed when it was created. */
+export function dueBy(claim: Claim): string {
+  return claim.dueBy;
 }
 
 /** Whether a claim is overdue: it is OPEN or PENDING and its due-by is before the sheet's today. */
-export function isOverdue(claim: Claim, terms: number, today: string): boolean {
-  return isOpen(claim) && today !== '' && dueBy(claim, terms) < today;
+export function isOverdue(claim: Claim, today: string): boolean {
+  return isOpen(claim) && today !== '' && dueBy(claim) < today;
 }
 
 export type BulkOpenResult = { opened: number; refused: number };

@@ -60,6 +60,9 @@ public class ClaimService {
         String corrects = correctsOf(sheetId, personId, amount, request);
         Claim claim = new Claim(sheetId, personId, amount, date, noteOf(request));
         claim.setCorrects(corrects);
+        // the due-by is fixed now: the claim's date plus the terms of the person's grade on that date
+        Sheet sheet = sheets.load(sheetId);
+        claim.setDueBy(date.plusDays(sheet.termsFor(person.gradeOn(date))));
         claim.setListed(claims.lastListed(sheetId) + 1);
         Claim added = claims.saveAndFlush(claim);
         record("CLAIM_ADDED", user, person, added);

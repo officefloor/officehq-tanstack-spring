@@ -2,10 +2,9 @@ package net.officefloor.hq.app.access;
 
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
-import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.session.CurrentUser;
+import net.officefloor.hq.app.sheet.Sheet;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -42,8 +41,12 @@ public class AccessController {
     @GetMapping("/settings")
     public SettingsView settings(@PathVariable String sheetId, HttpSession session) {
         currentUser.require(session);
-        return view(access.clerkLimit(sheetId), access.floor(sheetId), access.terms(sheetId),
-                access.latePct(sheetId), access.policyDate(sheetId), access.periodNumberingFrom(sheetId));
+        Sheet sheet = access.sheet(sheetId);
+        return new SettingsView(sheet.getClerkLimit() == null ? null : sheet.getClerkLimit().toPlainString(),
+                sheet.getFloor().toPlainString(), sheet.getTerms(), sheet.getLatePct().setScale(2).toPlainString(),
+                sheet.getPolicyDate() == null ? null : sheet.getPolicyDate().toString(),
+                sheet.getPeriodNumberingFrom() == null ? null : sheet.getPeriodNumberingFrom().toString(),
+                sheet.getGradeTerms("A"), sheet.getGradeTerms("B"), sheet.getGradeTerms("C"));
     }
 
     @PutMapping("/settings")
@@ -51,15 +54,8 @@ public class AccessController {
             HttpSession session) {
         String user = currentUser.require(session);
         access.saveSettings(sheetId, user, request.clerkLimit(), request.floor(), request.terms(),
-                request.latePct(), request.policyDate(), request.periodNumberingFrom());
+                request.latePct(), request.policyDate(), request.periodNumberingFrom(),
+                request.termsA(), request.termsB(), request.termsC());
         return settings(sheetId, session);
-    }
-
-    private static SettingsView view(BigDecimal limit, BigDecimal floor, int terms, BigDecimal latePct,
-            LocalDate policyDate, LocalDate periodNumberingFrom) {
-        return new SettingsView(limit == null ? null : limit.toPlainString(), floor.toPlainString(), terms,
-                latePct.setScale(2).toPlainString(),
-                policyDate == null ? null : policyDate.toString(),
-                periodNumberingFrom == null ? null : periodNumberingFrom.toString());
     }
 }

@@ -4,7 +4,7 @@ import { queryClient } from '../../query/queryClient';
 import type { Grade } from '../people/usePeople';
 import { useSheetToday } from '../sheet/useSheet';
 import { useSettings } from '../access/useAccess';
-import { addDays, isOpen, useClaims } from '../claims/useClaims';
+import { isOpen, useClaims } from '../claims/useClaims';
 
 /**
  * A grade's rate as the server reports it: a percent, always with two decimals, applying from its
@@ -105,21 +105,20 @@ function daysBetween(from: string, to: string): number {
 
 /**
  * A claim's late charge in hundredths: for an OPEN or PENDING claim overdue on the sheet's today (its due-by,
- * its date plus the terms, before today), the late percent (hundredths) of its figure for every
+ * fixed when it was created, before today), the late percent (hundredths) of its figure for every
  * full 30 days it is overdue, rounded like a due; 0 otherwise. Never bound by a statement — it
  * follows the sheet's today; settling freezes it into the settled due.
  */
 export function lateCharge(
-  claim: { status: string; date: string; amount: string },
+  claim: { status: string; dueBy: string; amount: string },
   figure: bigint,
   latePct: bigint,
-  terms: number,
   today: string,
   halfUp = false,
 ): bigint {
   // a correction (a negative amount) has no late charge
   if (!isOpen(claim) || latePct === 0n || today === '' || claim.amount.trim().startsWith('-')) return 0n;
-  const days = daysBetween(addDays(claim.date, terms), today);
+  const days = daysBetween(claim.dueBy, today);
   const periods = days > 0 ? Math.floor(days / 30) : 0;
   return periods === 0 ? 0n : percentOf(figure * BigInt(periods), latePct, halfUp);
 }
@@ -162,7 +161,7 @@ export function roundsHalfUp(claim: RoundedClaim, policyDate: string, corrected?
  * the rate in force on its date and the sheet's floor) plus its {@link lateCharge} on the sheet's
  * today, each rounded as {@link roundsHalfUp} says; null (n/a) when it has no figure.
  */
-export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim, grade: string) => bigint | null {
+export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim & { dueBy: string }, grade: string) => bigint | null {
   const rateOf = useRateOf(sheetId);
   const settings = useSettings(sheetId).data;
   const today = useSheetToday(sheetId);
@@ -174,11 +173,10 @@ export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim, g
       : claims.find((c) => c.personId === claim.personId && c.number === claim.corrects)?.date;
   const floorH = hundredths(settings?.floor ?? '1.00');
   const lateH = hundredths(settings?.latePct ?? '0.00');
-  const terms = settings?.terms ?? 14;
   return (claim, grade) => {
     const halfUp = roundsHalfUp(claim, policyDate, correctedDate(claim));
     const figure = claimDue(claim, rateOf(grade, claim.date), floorH, halfUp);
-    return figure === null ? null : figure + lateCharge(claim, figure, lateH, terms, today, halfUp);
+    return figure === null ? null : figure + lateCharge(claim, figure, lateH, today, halfUp);
   };
 }
 

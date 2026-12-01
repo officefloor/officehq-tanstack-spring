@@ -1,12 +1,13 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetView } from '../../slots/defs/sheetView';
+import { GRADES } from '../people/usePeople';
 import { useSaveSettings, useSettings, type SettingsInput } from './useAccess';
 
 type Key = keyof SettingsInput;
 
 /**
- * The sheet's settings: the clerk limit, the floor, the terms, the late percent and the rounding policy date and the period numbering from-date in force, and the form that changes them.
+ * The sheet's settings: the clerk limit, the floor, the terms (the sheet's, and each grade's own), the late percent and the rounding policy date and the period numbering from-date in force, and the form that changes them.
  * Saving saves the settings whose fields were entered (focused or changed) since the last save;
  * the others are left as they are.
  */
@@ -14,7 +15,7 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
   const current = useSettings(sheetId).data;
   const save = useSaveSettings(sheetId);
   const submitOnce = useSubmitOnce(save);
-  const [values, setValues] = useState<Record<Key, string>>({ clerkLimit: '', floor: '', terms: '', latePct: '', policyDate: '', periodNumberingFrom: '' });
+  const [values, setValues] = useState<Record<Key, string>>({ clerkLimit: '', floor: '', terms: '', latePct: '', policyDate: '', periodNumberingFrom: '', termsA: '', termsB: '', termsC: '' });
   const [touched, setTouched] = useState<Set<Key>>(new Set());
   // the values as now entered, for a save that answers after fields were entered again
   const latest = useRef(values);
@@ -71,6 +72,17 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
           Terms (days) {field('terms', 'setting-terms', '14')}
         </label>{' '}
         now <span data-testid="setting-terms-current">{current?.terms ?? ''}</span>{' '}
+        {GRADES.map((g) => {
+          const key = `terms${g}` as const;
+          return (
+            <span key={g}>
+              <label>
+                Terms grade {g} (days) {field(key, `setting-terms-${g}`, 'blank: the sheet\'s terms')}
+              </label>{' '}
+              now <span data-testid={`setting-terms-${g}-current`}>{current?.[key] ?? ''}</span>{' '}
+            </span>
+          );
+        })}
         <label>
           Late percent {field('latePct', 'setting-late-pct', '0.00')}
         </label>{' '}
@@ -89,7 +101,7 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
         {save.isError && (
           <p role="alert" data-testid="settings-error">
             Enter a clerk limit of 0.00 or more with up to two decimals (blank: no limit), a floor
-            of 0.00 or more with up to two decimals, terms of a whole number of days, and a late percent
+            of 0.00 or more with up to two decimals, terms of a whole number of days, grade terms of a whole number of days or blank, and a late percent
             of 0.00 or more with up to two decimals, a policy date of yyyy-mm-dd (blank: the sheet's today), and a period numbering
             from-date of yyyy-mm-dd (blank: off).
           </p>

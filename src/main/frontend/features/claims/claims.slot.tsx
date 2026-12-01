@@ -5,7 +5,6 @@ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { gradeOn, usePeople } from '../people/usePeople';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { money, useClaimDue } from '../rates/useRates';
-import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
 import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useClaims, useReassignClaim, useSaveClaim, type Claim, type ClaimAction } from './useClaims';
@@ -55,8 +54,7 @@ function ClaimRow({
   // only a draft can be edited: pressing edit on any other claim is refused with the claim's error
   const [editRefused, setEditRefused] = useState(false);
   const period = periodOf(usePeriods(sheetId).data ?? [], c.date);
-  // due by its date plus the sheet's terms; overdue when OPEN and that is before the sheet's today
-  const terms = useSettings(sheetId).data?.terms ?? 14;
+  // due by the date fixed when it was created; overdue when OPEN and that is before the sheet's today
   const today = useSheetToday(sheetId);
   const selected = useClaimSelection(sheetId).has(c.id);
   const [reason, setReason] = useState('');
@@ -88,8 +86,8 @@ function ClaimRow({
       <span data-testid="claim-note">{c.note}</span>{' '}
       <span data-testid="claim-due">{due}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
-      due by <span data-testid="claim-due-by">{dueBy(c, terms)}</span>{' '}
-      overdue <span data-testid="claim-overdue">{isOverdue(c, terms, today) ? 'yes' : 'no'}</span>{' '}
+      due by <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
+      overdue <span data-testid="claim-overdue">{isOverdue(c, today) ? 'yes' : 'no'}</span>{' '}
       corrects <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
       #<span data-testid="claim-number">{c.number ?? ''}</span>{' '}
       opened by <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}

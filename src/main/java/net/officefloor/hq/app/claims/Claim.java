@@ -33,6 +33,10 @@ public class Claim {
     @Column(name = "claim_date", nullable = false)
     private LocalDate date;
 
+    /** The claim's due-by: fixed when it is created, its date plus the terms of its person's grade then. */
+    @Column(name = "due_by", nullable = false)
+    private LocalDate dueBy;
+
     @Column(name = "note", nullable = false)
     private String note;
 
@@ -139,6 +143,14 @@ public class Claim {
 
     public LocalDate getDate() {
         return date;
+    }
+
+    public LocalDate getDueBy() {
+        return dueBy;
+    }
+
+    public void setDueBy(LocalDate dueBy) {
+        this.dueBy = dueBy;
     }
 
     public String getNote() {

@@ -9,11 +9,14 @@ export type RoleAssignment = { user: string; role: string };
  *  an overdue claim gains it of its figure for every full 30 days overdue); the policy date
  *  (yyyy-mm-dd: a claim dated before it rounds half up, on or after it half to even), null when
  *  blank (the sheet's today); the period numbering from-date (yyyy-mm-dd: on or after it a claim
- *  opened is numbered within its period), null when blank (off). */
+ *  opened is numbered within its period), null when blank (off); the terms of grade A, B and C
+ *  (whole days), null when the grade has none of its own and uses the sheet's terms. A claim's
+ *  due-by is fixed when it is created, from the terms of its person's grade on its date. */
 export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null;
-  periodNumberingFrom: string | null };
+  periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null };
 /** The settings to save: each one given is saved, one left out is unchanged. */
-export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string };
+export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string;
+  termsA?: string; termsB?: string; termsC?: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
 const rolesKey = (sheetId: string) => ['sheet', sheetId, 'roles'];
@@ -44,7 +47,8 @@ export function useSettings(sheetId: string) {
  * a floor that is not a number with up to two decimals, or terms that are not a whole number of
  * days, or a late percent that is not a number with up to two decimals, or a policy date that is
  * neither blank nor a yyyy-mm-dd date, or a period numbering from-date that is neither blank nor a
- * yyyy-mm-dd date, is refused (400).
+ * yyyy-mm-dd date, or a grade's terms that are neither blank nor a whole number of days, is
+ * refused (400).
  */
 export function useSaveSettings(sheetId: string) {
   return useMutation({

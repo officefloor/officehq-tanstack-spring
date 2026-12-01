@@ -16,7 +16,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Who may do what on a sheet: each user name's role (clerk unless set otherwise) and the sheet's
- * clerk limit, the highest due a clerk may settle (none: no limit).
+ * settings (the clerk limit, the highest due a clerk may settle, none: no limit; the floor; the
+ * terms, the sheet's and each grade's; ...).
  */
 @Service
 public class AccessService {
@@ -103,7 +104,8 @@ public class AccessService {
      */
     @Transactional
     public void saveSettings(String sheetId, String by, String limit, String floor, String terms,
-            String latePct, String policyDate, String periodNumberingFrom) {
+            String latePct, String policyDate, String periodNumberingFrom, String termsA, String termsB,
+            String termsC) {
         // a date that is not a real date is refused (400) before anything is saved
         LocalDate policy = dateOrNull(policyDate);
         LocalDate numberingFrom = dateOrNull(periodNumberingFrom);
@@ -128,6 +130,11 @@ public class AccessService {
             sheet.setTerms(value);
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=terms value=" + value);
         }
+        // a grade's own terms (blank: none, the grade uses the sheet's terms); claims already
+        // made keep the due-by fixed when they were created
+        saveGradeTerms(sheet, by, "A", termsA);
+        saveGradeTerms(sheet, by, "B", termsB);
+        saveGradeTerms(sheet, by, "C", termsC);
         if (latePct != null) {
             BigDecimal value = new BigDecimal(latePct.strip()).setScale(2, RoundingMode.UNNECESSARY);
             Rollup.Snapshot before = rollup.snapshot(sheetId);
@@ -148,6 +155,23 @@ public class AccessService {
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by
                     + " key=period-numbering-from value=" + (numberingFrom == null ? "" : numberingFrom.toString()));
         }
+    }
+
+    private void saveGradeTerms(Sheet sheet, String by, String grade, String terms) {
+        if (terms == null) {
+            return;
+        }
+        String text = terms.strip();
+        Integer value = text.isEmpty() ? null : Integer.valueOf(text);
+        sheet.setGradeTerms(grade, value);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet.getId() + " by=" + by + " key=terms-" + grade
+                + " value=" + (value == null ? "" : value.toString()));
+    }
+
+    /** The sheet, made if it was never used. */
+    @Transactional(readOnly = true)
+    public Sheet sheet(String sheetId) {
+        return sheets.load(sheetId);
     }
 
     /** The date given, null when absent or blank; one that is not a real yyyy-MM-dd date is refused (400). */

@@ -79,7 +79,7 @@ public class Dues {
 
     /**
      * The claim's late charge on the sheet's {@code today}: for an OPEN or PENDING claim overdue (its due-by,
-     * its date plus the sheet's terms, before today), the sheet's late percent of {@code base}
+     * fixed when it was created, before today), the sheet's late percent of {@code base}
      * for every full 30 days it is overdue, rounded to two decimals as {@link #rounding} says; 0.00 otherwise.
      * Never bound by a statement: it follows the sheet's today until the claim is settled.
      */
@@ -93,7 +93,7 @@ public class Dues {
         if (sheet == null || sheet.getLatePct().signum() == 0) {
             return zero;
         }
-        LocalDate dueBy = claim.getDate().plusDays(sheet.getTerms());
+        LocalDate dueBy = claim.getDueBy();
         long periods = dueBy.isBefore(today) ? ChronoUnit.DAYS.between(dueBy, today) / 30 : 0;
         if (periods == 0) {
             return zero;
