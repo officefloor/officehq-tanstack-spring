@@ -226,3 +226,18 @@ export function useGenerateQuarters(sheet: string) {
     onSuccess: () => client.invalidateQueries({ queryKey: ['periods', sheet] }),
   });
 }
+
+/** Roll a fiscal year over: generate the next fiscal year's twelve periods and carry each person's open
+ *  figure at the end of the old year into the new year's first period; the server refuses anyone but a
+ *  steward and a year with no periods. */
+export function useRollover(sheet: string) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (year: string) => postJson<{ made: number }>(`${periodsPath(sheet)}/rollover`, { user, year }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ['periods', sheet] });
+      client.invalidateQueries({ queryKey: ['openings', sheet] });
+    },
+  });
+}

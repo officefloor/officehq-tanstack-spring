@@ -7,6 +7,7 @@ import { useRates } from '../rates/rates';
 import { fiscalYearOf, fixed, type Period, periodDue, useClosePeriod, useLockPeriod, usePeriods, useReopenPeriod, useSoftClosePeriod, useUnlockPeriod } from './periods';
 import { PeriodForm } from './PeriodForm';
 import { GeneratePeriods } from './GeneratePeriods';
+import { Rollover } from './Rollover';
 import { Fig } from '../locale/Fig';
 
 /** A period's row: its dates, its due-total (fixed once closed or soft-closed), whether it is closed (or soft), whether it is locked and the buttons that close, soft-close, reopen, lock and unlock it. */
@@ -142,6 +143,7 @@ function Periods({ sheet }: { sheet: string }) {
       <h2>Periods</h2>
       <PeriodForm sheet={sheet} />
       <GeneratePeriods sheet={sheet} />
+      <Rollover sheet={sheet} />
       {periods.isError && <p data-testid="periods-error">Could not load the periods.</p>}
       <table data-testid="periods-list">
         <tbody>

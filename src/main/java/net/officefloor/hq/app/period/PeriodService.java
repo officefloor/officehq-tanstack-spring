@@ -377,6 +377,79 @@ public class PeriodService {
         return generate(sheetId, user, from, from.plusMonths(12).minusDays(1));
     }
 
+    /** Roll fiscal year FY`year` over: generate the next fiscal year's twelve monthly periods exactly as
+     *  {@link #generateFiscalYear} does, then add each person's open figure at the end of the old year's last
+     *  period (the dues of their claims that count, belonging to a period of the old year and OPEN or PENDING
+     *  at that period's end) to their opening balance for the new year's first period. Refused for anyone but
+     *  a steward, a bad year and a year with no periods. Returns how many periods were made. */
+    @Transactional
+    public int rollover(String sheetId, String user, int year) {
+        viewers.requireEditor(sheetId, user);
+        sheets.today(sheetId); // refuses a sheet never loaded
+        if (access.roleOf(sheetId, user.trim()) != Role.steward) {
+            throw new PeriodLockRefusedException("Only a steward may roll the year over");
+        }
+        if (year < 1 || year > 9998) {
+            throw new InvalidPeriodException("No fiscal year " + year);
+        }
+        LocalDate oldFrom = LocalDate.of(year, sheets.fiscalStartMonth(sheetId), 1);
+        LocalDate newFrom = oldFrom.plusMonths(12);
+        LocalDate oldTo = newFrom.minusDays(1);
+        List<Period> oldYear = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .filter(p -> !p.getFrom().isBefore(oldFrom) && !p.getTo().isAfter(oldTo)).toList();
+        if (oldYear.isEmpty()) {
+            throw new InvalidPeriodException("The fiscal year FY" + year + " has no periods");
+        }
+        Period last = oldYear.stream().max(java.util.Comparator.comparing(Period::getTo)).orElseThrow();
+        Map<Long, BigDecimal> open = personOpenAt(sheetId, oldYear, last.getTo());
+
+        int made = generateFiscalYear(sheetId, user, newFrom.getYear());
+        Period first = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .filter(p -> p.contains(newFrom)).findFirst()
+                .orElseThrow(() -> new InvalidPeriodException("The new fiscal year's first month overlaps another period"));
+        for (Person person : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
+            BigDecimal amount = open.get(person.getId());
+            if (amount == null || amount.signum() == 0) {
+                continue;
+            }
+            PeriodOpening opening = openings.findById(new PeriodOpening.Key(first.getId(), person.getId()))
+                    .orElseGet(() -> new PeriodOpening(first.getId(), person.getId()));
+            opening.add(amount);
+            openings.saveAndFlush(opening);
+            audit.change("OPENING_SET", sheetId, user, "name=" + person.getName(),
+                    "period=" + first.getName(), "amount=" + amount.setScale(2).toPlainString());
+        }
+        audit.change("ROLLOVER", sheetId, user, "fy=FY" + year, "periods=" + made);
+        return made;
+    }
+
+    /** Each person's open figure at the end of `day` (by person id): the dues (as their rows show them now) of
+     *  their claims that belong to one of the periods and were OPEN or PENDING then, added up; a claim whose
+     *  figure is n/a adds nothing. */
+    private Map<Long, BigDecimal> personOpenAt(String sheetId, List<Period> within, LocalDate day) {
+        Map<Long, Person> byId = people.findBySheetIdOrderByListPositionAscIdAsc(sheetId).stream()
+                .collect(Collectors.toMap(Person::getId, Function.identity()));
+        Map<Long, BigDecimal> sums = new HashMap<>();
+        LocalDate today = sheets.today(sheetId);
+        Map<Long, ClaimStatus> asOfEnd = statusesAt(sheetId, day);
+        for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+            ClaimStatus then = asOfEnd.get(claim.getId());
+            if (then == null || !then.isOutstanding()
+                    || within.stream().noneMatch(p -> p.contains(claim.getPeriodDate()))) {
+                continue;
+            }
+            Person person = byId.get(claim.getPersonId());
+            if (person == null || !RollupService.countsLive(person, claim, today)) {
+                continue;
+            }
+            BigDecimal figure = claim.getSettledDue() != null ? claim.getSettledDue() : rollup.due(sheetId, person, claim);
+            if (figure != null) {
+                sums.merge(claim.getPersonId(), figure, BigDecimal::add);
+            }
+        }
+        return sums;
+    }
+
     /** Generate the four calendar quarters of `year` as periods named yyyy-Q1 to yyyy-Q4, each from the first
      *  day of its first month to the last day of its third month; a quarter whose name is taken or whose days
      *  overlap a period on the sheet is left out, as the period form would refuse it. Returns how many were made. */
