@@ -1,24 +1,26 @@
 import { useState, type FormEvent } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetView } from '../../slots/defs/sheetView';
-import { counts, useClaims } from '../claims/useClaims';
+import { countsLive, heldIdsOf, useClaims } from '../claims/useClaims';
 import { usePeople } from '../people/usePeople';
 import { claimDue, hundredths, money, useRateOf } from '../rates/useRates';
 import { useAddPeriod, useClosePeriod, usePeriods, type Period } from './usePeriods';
 
 /**
  * A period's due-total in hundredths: the figures (as each claim row shows them) of the claims that
- * count whose date falls in the period; n/a ones add nothing.
+ * count live (not the OPEN claims of people on hold) whose date falls in the period; n/a ones add
+ * nothing.
  */
 function usePeriodDueTotal(sheetId: string): (period: Period) => bigint {
   const people = usePeople(sheetId).data ?? [];
   const claims = useClaims(sheetId).data ?? [];
   const rateOf = useRateOf(sheetId);
+  const heldIds = heldIdsOf(people);
   return (period) =>
     period.closed && period.closedTotal !== null
       ? hundredths(period.closedTotal)
       : claims
-      .filter((c) => counts(c) && period.from <= c.date && c.date <= period.to)
+      .filter((c) => countsLive(c, heldIds) && period.from <= c.date && c.date <= period.to)
       .reduce((sum, c) => {
         const grade = people.find((p) => p.id === c.personId)?.grade ?? '';
         return sum + (claimDue(c, rateOf(grade, c.date)) ?? 0n);

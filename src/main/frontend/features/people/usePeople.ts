@@ -16,6 +16,8 @@ export type Person = {
   version: number;
   retired: boolean;
   retiredFrom: string | null;
+  /** Whether the person is on hold: their OPEN claims then count in no live total. */
+  held: boolean;
 };
 export type PersonInput = { name: string; grade: Grade };
 
@@ -61,6 +63,17 @@ export function useRetirePerson(sheetId: string, personId: number) {
   return useMutation({
     mutationFn: (date: string) => postJson<Person>(`${peoplePath(sheetId)}/${personId}/retire`, { date }),
     onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    },
+  });
+}
+
+/** Put the person on hold (true) or take them off it (false); asking for the state they are
+ *  already in is refused (409). */
+export function useHoldPerson(sheetId: string, personId: number) {
+  return useMutation({
+    mutationFn: (held: boolean) => postJson<Person>(`${peoplePath(sheetId)}/${personId}/hold`, { held }),
+    onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
     },
   });

@@ -89,6 +89,28 @@ public class PersonService {
         return retired;
     }
 
+    /**
+     * Puts the person on hold ({@code held} true) or takes them off it. While held their OPEN
+     * claims count in no live total, so the figures that move are recorded. Asking for the state
+     * the person is already in is refused (409).
+     */
+    @Transactional
+    public Person hold(String sheetId, String user, long personId, boolean held) {
+        Person person = people.lockByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        if (person.isHeld() == held) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    held ? "the person is already on hold" : "the person is not on hold");
+        }
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        person.setHeld(held);
+        Person saved = save(person);
+        audit.recordOnCommit((held ? "PERSON_HELD" : "PERSON_RELEASED") + " sheet=" + sheetId
+                + " by=" + user + " name=" + saved.getName());
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
     private LocalDate retireDateOf(String sheetId, String date) {
         String d = date == null ? "" : date.strip();
         if (d.isEmpty()) {

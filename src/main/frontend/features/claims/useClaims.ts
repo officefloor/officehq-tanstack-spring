@@ -55,15 +55,27 @@ export function counts(claim: Claim): boolean {
   return claim.status === 'OPEN' || claim.status === 'SETTLED';
 }
 
+/** Whether a claim counts toward the live totals (claimed, due-total, the sheet's totals, an open
+ *  period's total): it counts, and it is not an OPEN claim of a person on hold. `heldIds` are the
+ *  ids of the people on hold. */
+export function countsLive(claim: Claim, heldIds: ReadonlySet<number>): boolean {
+  return counts(claim) && !(claim.status === 'OPEN' && heldIds.has(claim.personId));
+}
+
+/** The ids of the people on hold. */
+export function heldIdsOf(people: ReadonlyArray<{ id: number; held: boolean }>): Set<number> {
+  return new Set(people.filter((p) => p.held).map((p) => p.id));
+}
+
 /** An amount as a whole number of cents (amounts always come with two decimals). */
 function cents(amount: string): number {
   const [whole, frac = ''] = amount.split('.');
   return Number(whole) * 100 + Number(frac.padEnd(2, '0').slice(0, 2));
 }
 
-/** The sum of the amounts of these claims that count (OPEN and SETTLED), with two decimals;
- *  summed in whole cents. */
-export function claimed(claims: Claim[]): string {
-  const total = claims.filter(counts).reduce((sum, c) => sum + cents(c.amount), 0);
+/** The sum of the amounts of these claims that count live (OPEN and SETTLED, less the OPEN claims
+ *  of people on hold), with two decimals; summed in whole cents. */
+export function claimed(claims: Claim[], heldIds: ReadonlySet<number>): string {
+  const total = claims.filter((c) => countsLive(c, heldIds)).reduce((sum, c) => sum + cents(c.amount), 0);
   return `${Math.floor(total / 100)}.${String(total % 100).padStart(2, '0')}`;
 }

@@ -36,6 +36,10 @@ public class Person {
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
 
+    /** Whether the person is on hold: their OPEN claims then count in no live total. */
+    @Column(name = "held", nullable = false)
+    private boolean held;
+
     /** Moves on with every save: an edit of an older version is refused. */
     @Version
     @Column(name = "version", nullable = false)
@@ -106,6 +110,14 @@ public class Person {
     /** True when a claim on {@code date} is after the person's retirement date. */
     public boolean isRetiredOn(LocalDate date) {
         return retiredFrom != null && date.isAfter(retiredFrom);
+    }
+
+    public boolean isHeld() {
+        return held;
+    }
+
+    public void setHeld(boolean held) {
+        this.held = held;
     }
 
     public long getVersion() {

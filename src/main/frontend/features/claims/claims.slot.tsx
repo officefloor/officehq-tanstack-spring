@@ -5,17 +5,19 @@ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { usePeople } from '../people/usePeople';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { claimDue, money, useRateOf } from '../rates/useRates';
-import { claimed, useClaimAction, useClaims, useSaveClaim, type Claim, type ClaimAction } from './useClaims';
+import { claimed, heldIdsOf, useClaimAction, useClaims, useSaveClaim, type Claim, type ClaimAction } from './useClaims';
 
 function ClaimedHead() {
   return <th>Claimed</th>;
 }
 
-/** The person's claimed: the sum of their OPEN and SETTLED claims' amounts. */
+/** The person's claimed: the sum of their OPEN and SETTLED claims' amounts (only the SETTLED ones
+ *  while they are on hold). */
 function PersonClaimed({ sheetId, personId }: { sheetId: string; personId: number }) {
   const claims = useClaims(sheetId);
+  const heldIds = heldIdsOf(usePeople(sheetId).data ?? []);
   const mine = (claims.data ?? []).filter((c) => c.personId === personId);
-  return <td data-testid="person-claimed">{claimed(mine)}</td>;
+  return <td data-testid="person-claimed">{claimed(mine, heldIds)}</td>;
 }
 
 const ACTIONS: { action: ClaimAction; label: string }[] = [

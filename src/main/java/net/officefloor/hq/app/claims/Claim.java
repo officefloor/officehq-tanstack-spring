@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import net.officefloor.hq.app.people.Person;
 
 /** A claim a person makes on a sheet: an amount (two decimals, 0.00 or more), a date and a note. */
 @Entity
@@ -153,5 +154,13 @@ public class Claim {
     /** Whether the claim counts toward every total: only OPEN and SETTLED claims do. */
     public boolean counts() {
         return status == ClaimStatus.OPEN || status == ClaimStatus.SETTLED;
+    }
+
+    /**
+     * Whether the claim counts toward the live totals (claimed, due-total, the sheet's totals, an
+     * open period's total): it counts, and it is not an OPEN claim of a person on hold.
+     */
+    public boolean countsLive(Person person) {
+        return counts() && !(status == ClaimStatus.OPEN && person != null && person.isHeld());
     }
 }

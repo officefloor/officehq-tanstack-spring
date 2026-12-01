@@ -77,7 +77,8 @@ public class PeriodService {
     }
 
     /**
-     * Close the period: its due-total now (the figures of the claims that count dated inside it;
+     * Close the period: its due-total now (the figures of the claims that count dated inside it,
+     * less the OPEN claims of people on hold;
      * n/a ones add nothing) is fixed and kept whatever the rates do later. Unknown: 404; already
      * closed: 409.
      */
@@ -96,6 +97,9 @@ public class PeriodService {
                 continue;
             }
             Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId).orElse(null);
+            if (!claim.countsLive(person)) {
+                continue;   // an OPEN claim of a person on hold
+            }
             BigDecimal figure = person == null ? null : dues.figure(sheetId, person, claim);
             if (figure != null) {
                 total = total.add(figure);

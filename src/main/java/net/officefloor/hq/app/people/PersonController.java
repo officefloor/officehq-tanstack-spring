@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** List, add, edit and retire the people on a sheet. Signed-in only. */
+/** List, add, edit, retire and hold the people on a sheet. Signed-in only. */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/people")
 public class PersonController {
@@ -51,5 +51,13 @@ public class PersonController {
             @RequestBody RetireRequest request, HttpSession session) {
         String user = currentUser.require(session);
         return PersonView.of(people.retire(sheetId, user, personId, request.date()));
+    }
+
+    /** Put the person on hold, or take them off it; asking for the state they are in is 409. */
+    @PostMapping("/{personId}/hold")
+    public PersonView hold(@PathVariable String sheetId, @PathVariable long personId,
+            @Valid @RequestBody HoldRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return PersonView.of(people.hold(sheetId, user, personId, request.held()));
     }
 }

@@ -1,12 +1,14 @@
 import { SheetView } from '../../slots/defs/sheetView';
-import { claimed, useClaims } from './useClaims';
+import { usePeople } from '../people/usePeople';
+import { claimed, heldIdsOf, useClaims } from './useClaims';
 
 /** The sheet's claimed-total: everyone's claimed added up. */
 function ClaimedTotal({ sheetId }: { sheetId: string }) {
   const claims = useClaims(sheetId);
+  const heldIds = heldIdsOf(usePeople(sheetId).data ?? []);
   return (
     <p>
-      Claimed total: <strong data-testid="rollup-claimed-total">{claimed(claims.data ?? [])}</strong>
+      Claimed total: <strong data-testid="rollup-claimed-total">{claimed(claims.data ?? [], heldIds)}</strong>
     </p>
   );
 }

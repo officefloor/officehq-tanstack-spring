@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
-import { counts, useClaims } from '../claims/useClaims';
+import { countsLive, heldIdsOf, useClaims } from '../claims/useClaims';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
 import { GRADES, usePeople, type Grade } from '../people/usePeople';
@@ -141,7 +141,9 @@ function useDueTotals(sheetId: string): (personId: number) => bigint | null {
   return (personId) => {
     const person = people.find((p) => p.id === personId);
     const grade = person?.grade ?? '';
-    const mine = claims.filter((c) => c.personId === personId && counts(c));
+    // a held person's OPEN claims count in no live total
+    const heldIds = heldIdsOf(person ? [person] : []);
+    const mine = claims.filter((c) => c.personId === personId && countsLive(c, heldIds));
     const keptFigure = mine.some(keepsFigure);
     if (rateOf(grade) === null && !keptFigure) return null;
     return mine.reduce((sum, c) => sum + (claimDue(c, rateOf(grade, c.date)) ?? 0n), 0n);
