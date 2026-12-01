@@ -1,0 +1,42 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { getJson, putJson } from '../../api/http';
+import { queryClient } from '../../query/queryClient';
+
+/** A user's role on the sheet: a name with none set is a clerk. */
+export type RoleAssignment = { user: string; role: string };
+/** The sheet's settings: the clerk limit (two decimals), null for no limit. */
+export type Settings = { clerkLimit: string | null };
+
+const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
+const rolesKey = (sheetId: string) => ['sheet', sheetId, 'roles'];
+const settingsKey = (sheetId: string) => ['sheet', sheetId, 'settings'];
+
+/** The roles set on the sheet, by user name, under ['sheet', id, 'roles']. */
+export function useRoles(sheetId: string) {
+  return useQuery({ queryKey: rolesKey(sheetId), queryFn: () => getJson<RoleAssignment[]>(`${sheetPath(sheetId)}/roles`) });
+}
+
+/** Give a user a role; a role other than clerk or steward, or a blank name, is refused (400). */
+export function useSetRole(sheetId: string) {
+  return useMutation({
+    mutationFn: (input: RoleAssignment) => putJson<RoleAssignment>(`${sheetPath(sheetId)}/roles`, input),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: rolesKey(sheetId) });
+    },
+  });
+}
+
+/** The sheet's settings, under ['sheet', id, 'settings']. */
+export function useSettings(sheetId: string) {
+  return useQuery({ queryKey: settingsKey(sheetId), queryFn: () => getJson<Settings>(`${sheetPath(sheetId)}/settings`) });
+}
+
+/** Save the settings; a clerk limit that is not blank or a number with up to two decimals is refused (400). */
+export function useSaveSettings(sheetId: string) {
+  return useMutation({
+    mutationFn: (input: { clerkLimit: string }) => putJson<Settings>(`${sheetPath(sheetId)}/settings`, input),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
+    },
+  });
+}

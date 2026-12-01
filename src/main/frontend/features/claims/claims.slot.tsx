@@ -115,7 +115,13 @@ function ClaimRow({
           You opened this claim, so someone else must settle it.
         </p>
       )}
-      {change.isError && !(change.error instanceof HttpError && change.error.status === 403) && (
+      {change.isError && change.error instanceof HttpError && change.error.status === 422 && (
+        <p role="alert" data-testid="claim-error">
+          This claim's due is above the clerk limit: only a steward can settle it.
+        </p>
+      )}
+      {change.isError &&
+        !(change.error instanceof HttpError && (change.error.status === 403 || change.error.status === 422)) && (
         <p role="alert" data-testid="claim-error">
           A {c.status} claim cannot be changed that way: a draft can be opened or voided, an open claim
           settled or voided, and a settled or voided claim not at all; and no claim dated inside a closed

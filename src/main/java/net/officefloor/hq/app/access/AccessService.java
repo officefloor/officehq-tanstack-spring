@@ -1,0 +1,91 @@
+package net.officefloor.hq.app.access;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
+import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.sheet.Sheet;
+import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * Who may do what on a sheet: each user name's role (clerk unless set otherwise) and the sheet's
+ * clerk limit, the highest due a clerk may settle (none: no limit).
+ */
+@Service
+public class AccessService {
+
+    private final SheetRoleRepository roles;
+    private final SheetService sheets;
+    private final Audit audit;
+
+    public AccessService(SheetRoleRepository roles, SheetService sheets, Audit audit) {
+        this.roles = roles;
+        this.sheets = sheets;
+        this.audit = audit;
+    }
+
+    @Transactional(readOnly = true)
+    public List<SheetRole> roles(String sheetId) {
+        return roles.findBySheetIdOrderByUserAsc(sheetId);
+    }
+
+    /** The user's role on the sheet: clerk unless set otherwise. */
+    @Transactional(readOnly = true)
+    public Role roleOf(String sheetId, String user) {
+        return roles.findBySheetIdAndUser(sheetId, user).map(SheetRole::getRole).orElse(Role.CLERK);
+    }
+
+    /** Give the user a role; a role other than clerk or steward is refused (400). */
+    @Transactional
+    public SheetRole setRole(String sheetId, String by, String user, String roleLabel) {
+        Role role = Role.of(roleLabel);
+        if (role == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "no such role: " + roleLabel);
+        }
+        String name = user.strip();
+        // locked, so two users setting the same name's role at once never make two rows
+        sheets.lock(sheetId);
+        SheetRole row = roles.findBySheetIdAndUser(sheetId, name).orElseGet(() -> new SheetRole(sheetId, name, role));
+        row.setRole(role);
+        SheetRole saved = roles.saveAndFlush(row);
+        audit.recordOnCommit("ROLE_SET sheet=" + sheetId + " by=" + by + " user=" + name + " role=" + role.label());
+        return saved;
+    }
+
+    /** The sheet's clerk limit, or null when there is none. */
+    @Transactional(readOnly = true)
+    public BigDecimal clerkLimit(String sheetId) {
+        return sheets.load(sheetId).getClerkLimit();
+    }
+
+    /** Set the clerk limit (already checked to be blank or a number with up to two decimals). */
+    @Transactional
+    public BigDecimal setClerkLimit(String sheetId, String by, String limit) {
+        String text = limit == null ? "" : limit.strip();
+        BigDecimal value = text.isEmpty() ? null : new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
+        Sheet sheet = sheets.lock(sheetId);
+        sheet.setClerkLimit(value);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=clerk-limit value="
+                + (value == null ? "" : value.toPlainString()));
+        return value;
+    }
+
+    /**
+     * Refuses (422) a clerk settling a claim whose due is above the sheet's clerk limit. A steward
+     * settles anything; a due of n/a (null) is within any limit.
+     */
+    public void refuseIfOverLimit(String sheetId, String user, BigDecimal due) {
+        if (due == null || roleOf(sheetId, user) == Role.STEWARD) {
+            return;
+        }
+        BigDecimal limit = clerkLimit(sheetId);
+        if (limit != null && due.compareTo(limit) > 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "a clerk may settle a claim only when its due is at or below " + limit.toPlainString());
+        }
+    }
+}

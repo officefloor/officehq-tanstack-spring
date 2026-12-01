@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.periods.PeriodRepository;
@@ -26,9 +27,11 @@ public class ClaimService {
     private final Dues dues;
     private final Rollup rollup;
     private final PeriodRepository periods;
+    private final AccessService access;
 
-    public ClaimService(ClaimRepository claims, PersonRepository people,
-            SheetService sheets, Audit audit, Dues dues, Rollup rollup, PeriodRepository periods) {
+    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
+            Dues dues, Rollup rollup, PeriodRepository periods, AccessService access) {
+        this.access = access;
         this.periods = periods;
         this.claims = claims;
         this.people = people;
@@ -83,7 +86,8 @@ public class ClaimService {
 
     /**
      * Moves the claim to {@code next} when its status allows it; otherwise refuses (409) and
-     * changes nothing. Opening records who opened it; that user's settle is refused (403).
+     * changes nothing. Opening records who opened it; that user's settle is refused (403), and so
+     * is (422) a clerk's settle of a claim whose due is above the sheet's clerk limit.
      */
     @Transactional
     public Claim changeStatus(String sheetId, String user, long claimId, ClaimStatus next) {
@@ -101,6 +105,12 @@ public class ClaimService {
         }
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        // the due settling would fix; a clerk may settle it only within the sheet's clerk limit
+        BigDecimal due = null;
+        if (next == ClaimStatus.SETTLED) {
+            due = dues.live(sheetId, person, claim);
+            access.refuseIfOverLimit(sheetId, user, due);
+        }
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         // a voided claim keeps the number it had (never reused); its audit line carries it
         Long number = claim.getNumber();
@@ -111,7 +121,7 @@ public class ClaimService {
             claim.setOpenedBy(user);
         } else if (next == ClaimStatus.SETTLED) {
             // settling fixes the due: the figure it has now, kept whatever the rates do later
-            claim.setSettledDue(dues.live(sheetId, person, claim));
+            claim.setSettledDue(due);
         }
         Claim changed = claims.saveAndFlush(claim);
         String event = switch (next) {
