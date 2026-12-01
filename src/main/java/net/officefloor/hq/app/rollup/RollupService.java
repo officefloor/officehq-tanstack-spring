@@ -132,9 +132,12 @@ public class RollupService {
 
     /**
      * The parts of the sheet's shared claims: for each counting claim (as its own person's due-total
-     * counts it) with holders, each holder's part — the claim's due times their share divided by 100,
-     * rounded half to even — is added to `held` under the holder, and the parts added up to `given` under
-     * the claim's own person. A claim whose due is n/a has no parts.
+     * counts it) with holders, each holder's part — the claim's amount times their share divided by 100,
+     * times the rate of the holder's own grade in force on the claim's date divided by 100, rounded like
+     * the claim (0.00 when that grade has no rate, which leaves an n/a due-total n/a); a settled claim's
+     * parts stay frozen at its frozen due times the share divided by 100, rounded half to even — is added
+     * to `held` under the holder, and the parts added up to `given` under the claim's own person. A claim
+     * whose due is n/a has no parts.
      */
     private void shareParts(String sheetId, LocalDate today, List<Person> everyone, List<Claim> all,
             Map<Long, BigDecimal> given, Map<Long, BigDecimal> held) {
@@ -157,7 +160,20 @@ public class RollupService {
             if (due == null) {
                 continue;
             }
-            BigDecimal part = share.partOf(due);
+            Person holder = byId.get(share.getPersonId());
+            BigDecimal part;
+            if (claim.getSettledDue() != null) {
+                // a settled claim keeps its parts frozen: its frozen due times the share divided by 100
+                part = share.partOf(due);
+            } else {
+                BigDecimal pct = rates.findInForce(sheetId, holder.gradeOn(claim.getDate()), claim.getDate(),
+                        claim.getAddedMark()).map(r -> r.getPct()).orElse(null);
+                if (pct == null) {
+                    // the holder's grade has no rate on the claim's date: their part is 0.00
+                    continue;
+                }
+                part = share.partAt(claim.getAmount(), pct, rounding(sheet(sheetId), claim));
+            }
             given.merge(owner.getId(), part, BigDecimal::add);
             held.merge(share.getPersonId(), part, BigDecimal::add);
         }

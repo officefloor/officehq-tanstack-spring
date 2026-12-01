@@ -663,9 +663,23 @@ export function partOf(due: bigint, share: string): bigint {
   return q;
 }
 
+/** A holder's part of a live claim (in hundredths, from the amount in hundredths): the amount times the share divided
+ *  by 100, times the rate of the holder's grade divided by 100, rounded to two decimals as the claim rounds. */
+export function partAt(amount: bigint, share: string, pct: string, halfUp: boolean): bigint {
+  if (amount < 0n) return -partAt(-amount, share, pct, halfUp);
+  const exact = amount * hundredths(share) * hundredths(pct);
+  const d = 100000000n;
+  const q = exact / d;
+  const r = exact % d;
+  return 2n * r > d || (2n * r === d && (halfUp || q % 2n === 1n)) ? q + 1n : q;
+}
+
 /** A person's share parts (in hundredths) over the counting claims of `liveClaims` (the sheet's claims that may count
  *  live) that `which` takes: `given` is the holders' parts of the person's own claims, `held` the person's parts of
- *  others' claims, and `holds` whether they hold any part at all. A claim whose due is n/a has no parts. */
+ *  others' claims, and `holds` whether they hold any part at all. A holder's part is the claim's amount times their
+ *  share / 100 times the rate of their own grade in force on the claim's date / 100, rounded like the claim (0.00, and
+ *  not held, when that grade has no rate); a settled claim keeps its frozen parts (its frozen due times the share / 100).
+ *  A claim whose due is n/a has no parts. */
 export function shareParts(personId: number, liveClaims: Claim[], people: Person[] | undefined, rates: Rate[] | undefined,
   floor: string | undefined, late: Late, which: (c: Claim) => boolean = () => true): { given: bigint; held: bigint; holds: boolean } {
   const parts = { given: 0n, held: 0n, holds: false };
@@ -678,8 +692,18 @@ export function shareParts(personId: number, liveClaims: Claim[], people: Person
     const due = countedDue(c, rates, owner.grades, floor, late);
     if (due === undefined) continue;
     for (const s of shares) {
-      if (!people?.some((p) => p.id === s.personId)) continue;
-      const part = partOf(due, s.share);
+      const holder = people?.find((p) => p.id === s.personId);
+      if (!holder) continue;
+      let part: bigint;
+      if (c.settledDue !== null) {
+        // a settled claim keeps its parts frozen: its frozen due times the share divided by 100
+        part = partOf(due, s.share);
+      } else {
+        const pct = rateOf(rates, gradeOn(holder.grades, c.date), c.date, false, c.addedMark);
+        // the holder's grade has no rate on the claim's date: their part is 0.00 (an n/a total stays n/a)
+        if (pct === undefined) continue;
+        part = partAt(hundredths(c.amount), s.share, pct, roundsHalfUp(c, late));
+      }
       if (c.personId === personId) parts.given += part;
       if (s.personId === personId) {
         parts.held += part;

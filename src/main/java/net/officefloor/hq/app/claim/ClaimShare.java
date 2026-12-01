@@ -56,4 +56,10 @@ public class ClaimShare {
     public BigDecimal partOf(BigDecimal due) {
         return due.multiply(share).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
     }
+
+    /** The holder's part of a live claim: the amount times the share divided by 100, times the rate of
+     *  the holder's grade divided by 100, rounded to two decimals by `mode` (as the claim rounds). */
+    public BigDecimal partAt(BigDecimal amount, BigDecimal pct, RoundingMode mode) {
+        return amount.multiply(share).multiply(pct).movePointLeft(4).setScale(2, mode);
+    }
 }
