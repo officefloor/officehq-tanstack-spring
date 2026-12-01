@@ -91,6 +91,14 @@ public class ClaimController {
         return claims.view(claims.reassign(sheetId, user, claimId, request.personId()));
     }
 
+    /** A steward re-dates an OPEN or PENDING claim; refused otherwise (400/403/409/422). */
+    @PostMapping("/claims/{claimId}/redate")
+    public ClaimView redate(@PathVariable String sheetId, @PathVariable long claimId,
+            @RequestBody RedateRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return claims.view(claims.redate(sheetId, user, claimId, request.date()));
+    }
+
     /** A steward approves a PENDING claim (it becomes SETTLED). */
     @PostMapping("/claims/{claimId}/approve")
     public ClaimView approve(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {

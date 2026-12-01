@@ -38,10 +38,12 @@ public class ClaimService {
     private final ClaimLogRepository log;
     private final SheetSettings settings;
     private final PersonWatchRepository watches;
+    private final RetiredNumberRepository retired;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
             Dues dues, Rollup rollup, PeriodRepository periods, AccessService access, ClaimLogRepository log,
-            SheetSettings settings, PersonWatchRepository watches) {
+            SheetSettings settings, PersonWatchRepository watches, RetiredNumberRepository retired) {
+        this.retired = retired;
         this.watches = watches;
         this.settings = settings;
         this.log = log;
@@ -352,6 +354,52 @@ public class ClaimService {
     }
 
     /**
+     * A steward re-dates an OPEN or PENDING claim: its due-by stays as it was fixed, a figure a
+     * statement bound it to stays bound, and its period follows the new date. While period
+     * numbering is on, a claim whose period changes takes the next number of its new period's
+     * series; its old number is retired, never given again. Not a date: 400; not a steward: 403;
+     * not OPEN or PENDING, or dated (now or newly) inside a closed period: 409; a new date after
+     * the person's retirement: 422.
+     */
+    @Transactional
+    public Claim redate(String sheetId, String user, long claimId, String dateText) {
+        String text = dateText == null ? "" : dateText.strip();
+        LocalDate date;
+        try {
+            date = LocalDate.parse(text);
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date: " + text);
+        }
+        access.refuseUnlessSteward(sheetId, user, "re-date a claim");
+        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (!claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be re-dated; only an OPEN or PENDING one can");
+        }
+        refuseIfClosed(sheetId, claim.getDate());
+        refuseIfClosed(sheetId, date);
+        Person person = personOf(sheetId, claim);
+        refuseIfRetired(person, date);
+        LocalDate old = claim.getDate();
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        Sheet sheet = sheets.lock(sheetId);
+        if (sheet.numbersByPeriod() && !seriesOf(sheetId, old).equals(seriesOf(sheetId, date))) {
+            if (claim.getNumberSeries() != null && claim.getNumberSeq() != null) {
+                retired.save(new RetiredNumber(sheetId, claim.getNumberSeries(), claim.getNumberSeq()));
+            }
+            claim.redate(date);
+            number(sheetId, claim);
+        } else {
+            claim.redate(date);
+        }
+        Claim redated = claims.saveAndFlush(claim);
+        record("CLAIM_REDATED", user, person, redated, redated.getNumber(), " old=" + old + " new=" + date);
+        rollup.recordChanges(sheetId, user, before);
+        return redated;
+    }
+
+    /**
      * A steward approves a PENDING claim: it becomes SETTLED, its due (live figure and late
      * charge) frozen now. Not PENDING: 409; not a steward, or the user who opened it: 403.
      */
@@ -512,14 +560,20 @@ public class ClaimService {
     private void number(String sheetId, Claim claim) {
         Sheet sheet = sheets.lock(sheetId);
         if (sheet.numbersByPeriod()) {
-            String series = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
-                    .filter(p -> p.contains(claim.getDate()))
-                    .map(Period::getName)
-                    .findFirst().orElse("X");
-            claim.setNumber(series, claims.lastInSeries(sheetId, series) + 1);
+            String series = seriesOf(sheetId, claim.getDate());
+            long last = Math.max(claims.lastInSeries(sheetId, series), retired.lastInSeries(sheetId, series));
+            claim.setNumber(series, last + 1);
         } else {
             claim.setNumber(sheets.takeClaimNumber(sheetId));
         }
+    }
+
+    /** The numbering series of a date: the name of the period containing it, else X. */
+    private String seriesOf(String sheetId, LocalDate date) {
+        return periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .filter(p -> p.contains(date))
+                .map(Period::getName)
+                .findFirst().orElse("X");
     }
 
     /** Refuses (422) a claim dated after the person's retirement date. */

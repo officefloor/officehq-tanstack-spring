@@ -7,7 +7,7 @@ import { periodOf, usePeriods } from '../periods/usePeriods';
 import { money, useClaimDue } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
-import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useDeferClaim, useReassignClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
+import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useDeferClaim, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
 
 function ClaimedHead() {
   return <th>Claimed</th>;
@@ -71,6 +71,9 @@ function ClaimRow({
   const split = useSplitClaim(sheetId, c.id);
   const splitOnce = useSubmitOnce(split);
   const [splitAmount, setSplitAmount] = useState('');
+  const redate = useRedateClaim(sheetId, c.id);
+  const redateOnce = useSubmitOnce(redate);
+  const [newDate, setNewDate] = useState('');
   const run = (action: ClaimAction) => {
     setEditRefused(false);
     setLastAction(action);
@@ -78,6 +81,7 @@ function ClaimRow({
     defer.reset();
     proof.reset();
     split.reset();
+    redate.reset();
     changeOnce({ action, reason: action === 'reject' ? reason : undefined }, {
       onSuccess: () => {
         if (action === 'reject') setReason('');
@@ -120,6 +124,7 @@ function ClaimRow({
           defer.reset();
           proof.reset();
           split.reset();
+          redate.reset();
           proofOnce(undefined);
         }}
       >
@@ -135,6 +140,7 @@ function ClaimRow({
             defer.reset();
             proof.reset();
             split.reset();
+            redate.reset();
             setEditRefused(false);
             onCancel();
           }}
@@ -151,6 +157,7 @@ function ClaimRow({
             defer.reset();
             proof.reset();
             split.reset();
+            redate.reset();
             if (c.status !== 'DRAFT') {
               setEditRefused(true);
               return;
@@ -187,6 +194,7 @@ function ClaimRow({
           defer.reset();
           proof.reset();
           split.reset();
+          redate.reset();
         }}
       />{' '}
       <button type="button" data-testid="claim-reject" disabled={change.isPending} onClick={() => run('reject')}>
@@ -203,6 +211,7 @@ function ClaimRow({
           defer.reset();
           proof.reset();
           split.reset();
+          redate.reset();
         }}
       />{' '}
       <button
@@ -216,6 +225,7 @@ function ClaimRow({
           defer.reset();
           proof.reset();
           split.reset();
+          redate.reset();
           deferOnce(deferUntil, { onSuccess: () => setDeferUntil('') });
         }}
       >
@@ -232,6 +242,7 @@ function ClaimRow({
           defer.reset();
           proof.reset();
           split.reset();
+          redate.reset();
         }}
       >
         <option value="">move to…</option>
@@ -252,6 +263,7 @@ function ClaimRow({
           defer.reset();
           proof.reset();
           split.reset();
+          redate.reset();
           if (moveTo === '') return;
           reassignOnce(Number(moveTo));
         }}
@@ -270,6 +282,7 @@ function ClaimRow({
           defer.reset();
           proof.reset();
           split.reset();
+          redate.reset();
         }}
       />{' '}
       <button
@@ -283,11 +296,53 @@ function ClaimRow({
           defer.reset();
           proof.reset();
           split.reset();
+          redate.reset();
           splitOnce(splitAmount, { onSuccess: () => setSplitAmount('') });
         }}
       >
         Split
       </button>
+      <input
+        data-testid="claim-date-new"
+        placeholder="new date yyyy-mm-dd"
+        value={newDate}
+        onChange={(e) => {
+          setNewDate(e.target.value);
+          setEditRefused(false);
+          change.reset();
+          reassign.reset();
+          defer.reset();
+          proof.reset();
+          split.reset();
+          redate.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-redate"
+        disabled={redate.isPending}
+        onClick={() => {
+          setEditRefused(false);
+          change.reset();
+          reassign.reset();
+          defer.reset();
+          proof.reset();
+          split.reset();
+          redate.reset();
+          redateOnce(newDate, { onSuccess: () => setNewDate('') });
+        }}
+      >
+        Re-date
+      </button>
+      {redate.isError && (
+        <p role="alert" data-testid="claim-error">
+          {redate.error instanceof HttpError && redate.error.status === 403
+            ? 'Only a steward can re-date a claim.'
+            : redate.error instanceof HttpError && redate.error.status === 422
+              ? "The new date is after the person's retirement date."
+              : 'Only an open or pending claim dated outside any closed period can be re-dated, to a date (yyyy-mm-dd) outside any closed period.'}
+        </p>
+      )}
       {split.isError && (
         <p role="alert" data-testid="claim-error">
           {split.error instanceof HttpError && split.error.status === 403

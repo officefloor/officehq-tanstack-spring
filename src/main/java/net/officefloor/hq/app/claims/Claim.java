@@ -209,6 +209,20 @@ public class Claim {
         this.numberSeq = seq;
     }
 
+    /** With period numbering: the series the number was taken from; else null. */
+    public String getNumberSeries() {
+        return numberSeries;
+    }
+
+    public Long getNumberSeq() {
+        return numberSeq;
+    }
+
+    /** Moves the claim to another date, keeping its due-by and any figure a statement bound it to. */
+    public void redate(LocalDate date) {
+        this.date = date;
+    }
+
     public BigDecimal getSettledDue() {
         return settledDue;
     }

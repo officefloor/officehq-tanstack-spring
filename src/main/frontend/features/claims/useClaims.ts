@@ -103,6 +103,17 @@ export function useSplitClaim(sheetId: string, claimId: number) {
   });
 }
 
+/** A steward re-dates an OPEN or PENDING claim; anyone else (403), another status or a closed
+ *  period old or new (409), a date after the person's retirement (422) or not a date (400) is refused. */
+export function useRedateClaim(sheetId: string, claimId: number) {
+  return useMutation({
+    mutationFn: (date: string) => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/redate`, { date }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
+
 /** Raise the claim's proofs count by one; a SETTLED or VOID claim, or one dated inside a closed
  *  period, is refused (409). */
 export function useAddProof(sheetId: string, claimId: number) {
