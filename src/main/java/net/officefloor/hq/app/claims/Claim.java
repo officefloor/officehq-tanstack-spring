@@ -189,16 +189,21 @@ public class Claim {
         this.statedDue = null;
     }
 
-    /** Whether the claim counts toward every total: only OPEN and SETTLED claims do. */
+    /** Whether the claim counts toward every total: only OPEN, PENDING and SETTLED claims do. */
     public boolean counts() {
-        return status == ClaimStatus.OPEN || status == ClaimStatus.SETTLED;
+        return status.isOpen() || status == ClaimStatus.SETTLED;
+    }
+
+    /** Whether the figure the last statement bound it to holds: it is bound and not PENDING (then live). */
+    public boolean boundNow() {
+        return stated && status != ClaimStatus.PENDING;
     }
 
     /**
      * Whether the claim counts toward the live totals (claimed, due-total, the sheet's totals, an
-     * open period's total): it counts, and it is not an OPEN claim of a person on hold.
+     * open period's total): it counts, and it is not an OPEN or PENDING claim of a person on hold.
      */
     public boolean countsLive(Person person) {
-        return counts() && !(status == ClaimStatus.OPEN && person != null && person.isHeld());
+        return counts() && !(status.isOpen() && person != null && person.isHeld());
     }
 }

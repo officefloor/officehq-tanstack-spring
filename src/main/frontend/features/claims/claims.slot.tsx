@@ -27,6 +27,7 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
   { action: 'open', label: 'Open' },
   { action: 'settle', label: 'Settle' },
   { action: 'void', label: 'Void' },
+  { action: 'approve', label: 'Approve' },
 ];
 
 /**
@@ -58,6 +59,15 @@ function ClaimRow({
   const terms = useSettings(sheetId).data?.terms ?? 14;
   const today = useSheetToday(sheetId);
   const selected = useClaimSelection(sheetId).has(c.id);
+  const [reason, setReason] = useState('');
+  const run = (action: ClaimAction) => {
+    setEditRefused(false);
+    changeOnce({ action, reason: action === 'reject' ? reason : undefined }, {
+      onSuccess: () => {
+        if (action === 'reject') setReason('');
+      },
+    });
+  };
   return (
     <li data-testid={`claim-row-${c.id}`}>
       <input
@@ -114,14 +124,23 @@ function ClaimRow({
           type="button"
           data-testid={`claim-${action}`}
           disabled={change.isPending}
-          onClick={() => {
-            setEditRefused(false);
-            changeOnce(action);
-          }}
+          onClick={() => run(action)}
         >
           {label}
         </button>
-      ))}
+      ))}{' '}
+      <input
+        data-testid="claim-reject-reason"
+        placeholder="reason"
+        value={reason}
+        onChange={(e) => {
+          setReason(e.target.value);
+          change.reset();
+        }}
+      />{' '}
+      <button type="button" data-testid="claim-reject" disabled={change.isPending} onClick={() => run('reject')}>
+        Reject
+      </button>
       {editRefused && !change.isError && (
         <p role="alert" data-testid="claim-error">
           A {c.status} claim cannot be edited: only a draft can. To change an open claim, void it and add a new one.
@@ -129,7 +148,8 @@ function ClaimRow({
       )}
       {change.isError && change.error instanceof HttpError && change.error.status === 403 && (
         <p role="alert" data-testid="claim-error">
-          You opened this claim, so someone else must settle it.
+          Only a steward can approve or reject a pending claim, and whoever opened a claim cannot settle or
+          approve it.
         </p>
       )}
       {change.isError && change.error instanceof HttpError && change.error.status === 422 && (
@@ -141,8 +161,8 @@ function ClaimRow({
         !(change.error instanceof HttpError && (change.error.status === 403 || change.error.status === 422)) && (
         <p role="alert" data-testid="claim-error">
           A {c.status} claim cannot be changed that way: a draft can be opened or voided, an open claim
-          settled or voided, and a settled or voided claim not at all; and no claim dated inside a closed
-          period can be changed.
+          settled or voided, a pending claim approved, rejected (with a reason) or voided, and a settled or
+          voided claim not at all; and no claim dated inside a closed period can be changed.
         </p>
       )}
     </li>

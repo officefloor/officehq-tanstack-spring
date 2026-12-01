@@ -60,6 +60,21 @@ public class ClaimController {
         return ClaimView.of(claims.changeStatus(sheetId, user, claimId, next));
     }
 
+    /** A steward approves a PENDING claim (it becomes SETTLED). */
+    @PostMapping("/claims/{claimId}/approve")
+    public ClaimView approve(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {
+        String user = currentUser.require(session);
+        return ClaimView.of(claims.approve(sheetId, user, claimId));
+    }
+
+    /** A steward rejects a PENDING claim with a reason (it is OPEN again). */
+    @PostMapping("/claims/{claimId}/reject")
+    public ClaimView reject(@PathVariable String sheetId, @PathVariable long claimId,
+            @RequestBody RejectRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return ClaimView.of(claims.reject(sheetId, user, claimId, request.reason()));
+    }
+
     /** Open the selected claims, in list order; each that cannot be opened is refused and left as it is. */
     @PostMapping("/claims/bulk-open")
     public BulkOpenResult bulkOpen(@PathVariable String sheetId, @Valid @RequestBody BulkOpenRequest request,

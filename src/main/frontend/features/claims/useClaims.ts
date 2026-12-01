@@ -3,7 +3,7 @@ import { getJson, postJson, putJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 
 /** A claim as the server reports it; `amount` always has two decimals, `date` is yyyy-MM-dd. */
-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
 export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;
   /** The number given when opened: the sheet's next ("1", "2", ...), or with period numbering
    *  "<period>-<n>" / "X-<n>"; null for a draft (a voided claim keeps the one it had). */
@@ -18,7 +18,7 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   statedDue: string | null;
   /** For a correction (a negative amount): the number of the settled claim it corrects; else null. */
   corrects: string | null };
-export type ClaimAction = 'open' | 'settle' | 'void';
+export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
@@ -42,27 +42,34 @@ export function useSaveClaim(sheetId: string, personId: number) {
   });
 }
 
-/** Open, settle or void a claim; a change its status does not allow is refused (409), and the
- *  user who opened a claim settling it is refused (403). */
+/** Open, settle, void, approve or reject a claim; a change its status does not allow is refused
+ *  (409), and the user who opened a claim settling or approving it, or a clerk approving or
+ *  rejecting one, is refused (403); a rejection without a reason is refused (400). */
 export function useClaimAction(sheetId: string, claimId: number) {
   return useMutation({
-    mutationFn: (action: ClaimAction) => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/${action}`, {}),
+    mutationFn: ({ action, reason }: { action: ClaimAction; reason?: string }) =>
+      postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/${action}`, action === 'reject' ? { reason: reason ?? '' } : {}),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
 }
 
-/** Whether a claim counts toward claimed, due-total and every total: only OPEN and SETTLED do. */
+/** Whether a claim is open in every total: OPEN or PENDING. */
+export function isOpen(claim: { status: string }): boolean {
+  return claim.status === 'OPEN' || claim.status === 'PENDING';
+}
+
+/** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED do. */
 export function counts(claim: Claim): boolean {
-  return claim.status === 'OPEN' || claim.status === 'SETTLED';
+  return isOpen(claim) || claim.status === 'SETTLED';
 }
 
 /** Whether a claim counts toward the live totals (claimed, due-total, the sheet's totals, an open
- *  period's total): it counts, and it is not an OPEN claim of a person on hold. `heldIds` are the
+ *  period's total): it counts, and it is not an OPEN or PENDING claim of a person on hold. `heldIds` are the
  *  ids of the people on hold. */
 export function countsLive(claim: Claim, heldIds: ReadonlySet<number>): boolean {
-  return counts(claim) && !(claim.status === 'OPEN' && heldIds.has(claim.personId));
+  return counts(claim) && !(isOpen(claim) && heldIds.has(claim.personId));
 }
 
 /** The ids of the people on hold. */
@@ -97,9 +104,9 @@ export function dueBy(claim: Claim, terms: number): string {
   return addDays(claim.date, terms);
 }
 
-/** Whether a claim is overdue: it is OPEN and its due-by is before the sheet's today. */
+/** Whether a claim is overdue: it is OPEN or PENDING and its due-by is before the sheet's today. */
 export function isOverdue(claim: Claim, terms: number, today: string): boolean {
-  return claim.status === 'OPEN' && today !== '' && dueBy(claim, terms) < today;
+  return isOpen(claim) && today !== '' && dueBy(claim, terms) < today;
 }
 
 export type BulkOpenResult = { opened: number; refused: number };

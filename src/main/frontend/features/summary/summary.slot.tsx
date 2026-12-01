@@ -6,7 +6,7 @@ import { GRADES, usePeople } from '../people/usePeople';
 import { useDueTotals } from '../rates/rates.slot';
 import { money } from '../rates/useRates';
 
-/** Every status the summary counts; one no claim has (PENDING) counts 0. */
+/** Every status the summary counts; one no claim has counts 0. */
 const STATUSES: string[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
 
 /**

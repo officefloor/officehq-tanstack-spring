@@ -4,7 +4,7 @@ import { queryClient } from '../../query/queryClient';
 import type { Grade } from '../people/usePeople';
 import { useSheetToday } from '../sheet/useSheet';
 import { useSettings } from '../access/useAccess';
-import { addDays, useClaims } from '../claims/useClaims';
+import { addDays, isOpen, useClaims } from '../claims/useClaims';
 
 /**
  * A grade's rate as the server reports it: a percent, always with two decimals, applying from its
@@ -104,7 +104,7 @@ function daysBetween(from: string, to: string): number {
 }
 
 /**
- * A claim's late charge in hundredths: for an OPEN claim overdue on the sheet's today (its due-by,
+ * A claim's late charge in hundredths: for an OPEN or PENDING claim overdue on the sheet's today (its due-by,
  * its date plus the terms, before today), the late percent (hundredths) of its figure for every
  * full 30 days it is overdue, rounded like a due; 0 otherwise. Never bound by a statement — it
  * follows the sheet's today; settling freezes it into the settled due.
@@ -118,7 +118,7 @@ export function lateCharge(
   halfUp = false,
 ): bigint {
   // a correction (a negative amount) has no late charge
-  if (claim.status !== 'OPEN' || latePct === 0n || today === '' || claim.amount.trim().startsWith('-')) return 0n;
+  if (!isOpen(claim) || latePct === 0n || today === '' || claim.amount.trim().startsWith('-')) return 0n;
   const days = daysBetween(addDays(claim.date, terms), today);
   const periods = days > 0 ? Math.floor(days / 30) : 0;
   return periods === 0 ? 0n : percentOf(figure * BigInt(periods), latePct, halfUp);
@@ -129,14 +129,14 @@ type DueClaim = { amount: string; status: string; settledDue: string | null; sta
 
 /**
  * A claim's due in hundredths: a settled claim's is the figure fixed when it was settled; else a
- * claim bound by its person's last statement shows the figure it was bound to (null: n/a then);
+ * claim bound by its person's last statement (unless PENDING) shows the figure it was bound to (null: n/a then);
  * any other claim's (and a settled one's whose grade had no rate then, so nothing was fixed) is
  * live, its amount at the rate given but at least the sheet's floor (hundredths) — null, n/a,
  * with no rate.
  */
 export function claimDue(claim: DueClaim, rate: string | null, floor: bigint, halfUp = false): bigint | null {
   if (claim.status === 'SETTLED' && claim.settledDue !== null) return hundredths(claim.settledDue);
-  if (claim.stated) return claim.statedDue === null ? null : hundredths(claim.statedDue);
+  if (boundNow(claim)) return claim.statedDue === null ? null : hundredths(claim.statedDue);
   if (rate === null) return null;
   const due = dueOf(claim.amount, rate, halfUp);
   // a correction (a negative amount) has no floor
@@ -182,7 +182,12 @@ export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim, g
   };
 }
 
+/** Whether the figure the last statement bound the claim to holds: it is bound and not PENDING (then live). */
+export function boundNow(claim: DueClaim): boolean {
+  return claim.stated && claim.status !== 'PENDING';
+}
+
 /** Whether the claim keeps a figure of its own (settled, or bound by a statement), whatever the rates do. */
 export function keepsFigure(claim: DueClaim): boolean {
-  return (claim.status === 'SETTLED' && claim.settledDue !== null) || (claim.stated && claim.statedDue !== null);
+  return (claim.status === 'SETTLED' && claim.settledDue !== null) || (boundNow(claim) && claim.statedDue !== null);
 }

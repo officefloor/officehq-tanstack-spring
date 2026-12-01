@@ -65,20 +65,20 @@ public class Dues {
 
     /**
      * The figure the claim shows: a settled claim's fixed due; else the figure its person's last
-     * statement bound it to; else its live due. Null is n/a.
+     * statement bound it to (unless PENDING: then live); else its live due. Null is n/a.
      */
     public BigDecimal figure(String sheetId, Person person, Claim claim) {
         if (claim.getStatus() == ClaimStatus.SETTLED && claim.getSettledDue() != null) {
             return claim.getSettledDue();
         }
-        if (claim.isStated()) {
+        if (claim.boundNow()) {
             return claim.getStatedDue();
         }
         return live(sheetId, person, claim);
     }
 
     /**
-     * The claim's late charge on the sheet's {@code today}: for an OPEN claim overdue (its due-by,
+     * The claim's late charge on the sheet's {@code today}: for an OPEN or PENDING claim overdue (its due-by,
      * its date plus the sheet's terms, before today), the sheet's late percent of {@code base}
      * for every full 30 days it is overdue, rounded to two decimals as {@link #rounding} says; 0.00 otherwise.
      * Never bound by a statement: it follows the sheet's today until the claim is settled.
@@ -86,7 +86,7 @@ public class Dues {
     public BigDecimal charge(String sheetId, Claim claim, BigDecimal base, LocalDate today) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
         // a correction (a negative amount) has no late charge
-        if (base == null || today == null || claim.getStatus() != ClaimStatus.OPEN || claim.isCorrection()) {
+        if (base == null || today == null || !claim.getStatus().isOpen() || claim.isCorrection()) {
             return zero;
         }
         Sheet sheet = sheets.findById(sheetId).orElse(null);
@@ -115,7 +115,7 @@ public class Dues {
     /** Whether the claim keeps a figure of its own, whatever the rates do. */
     private static boolean keepsFigure(Claim claim) {
         return (claim.getStatus() == ClaimStatus.SETTLED && claim.getSettledDue() != null)
-                || (claim.isStated() && claim.getStatedDue() != null);
+                || (claim.boundNow() && claim.getStatedDue() != null);
     }
 
     /**

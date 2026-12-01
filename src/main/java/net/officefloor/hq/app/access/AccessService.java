@@ -167,13 +167,29 @@ public class AccessService {
      * settles anything; a due of n/a (null) is within any limit.
      */
     public void refuseIfOverLimit(String sheetId, String user, BigDecimal due) {
+        if (isOverLimit(sheetId, user, due)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "a clerk may settle a claim only when its due is at or below "
+                            + clerkLimit(sheetId).toPlainString());
+        }
+    }
+
+    /**
+     * Whether the user is a clerk settling a claim whose due is above the sheet's clerk limit. A
+     * steward settles anything; a due of n/a (null) is within any limit.
+     */
+    public boolean isOverLimit(String sheetId, String user, BigDecimal due) {
         if (due == null || roleOf(sheetId, user) == Role.STEWARD) {
-            return;
+            return false;
         }
         BigDecimal limit = clerkLimit(sheetId);
-        if (limit != null && due.compareTo(limit) > 0) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "a clerk may settle a claim only when its due is at or below " + limit.toPlainString());
+        return limit != null && due.compareTo(limit) > 0;
+    }
+
+    /** Refuses (403) a user who is not a steward of the sheet. */
+    public void refuseUnlessSteward(String sheetId, String user, String what) {
+        if (roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward may " + what);
         }
     }
 }
