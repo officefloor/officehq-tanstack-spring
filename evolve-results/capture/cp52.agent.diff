@@ -1,0 +1,273 @@
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 3dfd200b..8dc14207 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -30,7 +30,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
+   /** The date (yyyy-MM-dd) the claim was last deferred until; null when never deferred. */
+   deferredUntil: string | null;
+   /** How many proofs the claim has. */
+-  proofs: number };
++  proofs: number;
++  /** The status log as data, oldest first: each status the claim took and the sheet's today (yyyy-mm-dd) then. */
++  statuses: { status: ClaimStatus; on: string }[] };
+ export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
+ export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
+ 
+@@ -126,6 +128,26 @@ export function countsLive(claim: Claim, heldIds: HeldIds): boolean {
+   return counts(claim) && !claim.deferred && !(isOpen(claim) && !claim.stated && isHeldOn(heldIds.get(claim.personId), claim.date));
+ }
+ 
++/** The status the claim had at the end of the day (yyyy-mm-dd), by its status log: that of the last
++ *  change made on or before it; null when it was not yet added then (with no log at all: as it is now). */
++export function statusAt(claim: Claim, day: string): ClaimStatus | null {
++  if (!claim.statuses || claim.statuses.length === 0) return claim.status;
++  let at: ClaimStatus | null = null;
++  for (const s of claim.statuses) if (s.on <= day) at = s.status;
++  return at;
++}
++
++/** Whether the claim counts toward a period's total ending on `end`: by the status it had at the end
++ *  of that day it counted (OPEN, PENDING or SETTLED); it is not deferred on the sheet's today; and it
++ *  was not then an OPEN or PENDING claim, unbound by a statement, dated within one of its person's holds. */
++export function countsAtEnd(claim: Claim, end: string, heldIds: HeldIds): boolean {
++  const status = statusAt(claim, end);
++  if (status === null) return false;
++  const asThen = { status };
++  return (isOpen(asThen) || status === 'SETTLED') && !claim.deferred
++    && !(isOpen(asThen) && !claim.stated && isHeldOn(heldIds.get(claim.personId), claim.date));
++}
++
+ /** Whether one of these holds covers the date (yyyy-mm-dd). */
+ function isHeldOn(holds: ReadonlyArray<HoldSpan> | undefined, date: string): boolean {
+   return (holds ?? []).some((h) => h.from <= date && (h.to === null || date <= h.to));
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index a5436264..9cb0b412 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -2,15 +2,16 @@ import { useState, type FormEvent } from 'react';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+ import { SheetView } from '../../slots/defs/sheetView';
+-import { countsLive, heldIdsOf, useClaims } from '../claims/useClaims';
++import { countsAtEnd, heldIdsOf, useClaims } from '../claims/useClaims';
+ import { gradeOn, usePeople } from '../people/usePeople';
+ import { hundredths, money, useClaimDue } from '../rates/useRates';
+ import { useAddPeriod, useClosePeriod, usePeriods, useReopenPeriod, type Period } from './usePeriods';
+ 
+ /**
+  * A person's due-total for a period in hundredths. While the period is open: the figures (as each
+- * claim row shows them) of their claims that count live (not the OPEN claims of people on hold)
+- * whose date falls in the period; n/a ones add nothing. Once closed: the figure fixed then (0.00
++ * claim row shows them now) of their claims whose date falls in the period and that counted by the
++ * status they had at the end of its last day, as their status logs record it (not deferred claims,
++ * nor the unbound OPEN claims of people on hold); n/a ones add nothing. Once closed: the figure fixed then (0.00
+  * for a person added since).
+  */
+ export function usePersonPeriodDueTotal(sheetId: string): (period: Period, personId: number) => bigint {
+@@ -26,7 +27,7 @@ export function usePersonPeriodDueTotal(sheetId: string): (period: Period, perso
+     const person = people.find((p) => p.id === personId);
+     return claims
+       .filter(
+-        (c) => c.personId === personId && countsLive(c, heldIds) && period.from <= c.date && c.date <= period.to,
++        (c) => c.personId === personId && countsAtEnd(c, period.to, heldIds) && period.from <= c.date && c.date <= period.to,
+       )
+       .reduce((sum, c) => sum + (dueOfClaim(c, gradeOn(person, c.date)) ?? 0n), 0n);
+   };
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Claim.java b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+index d7cb9a46..9f90dbc9 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+@@ -272,4 +272,17 @@ public class Claim {
+         return counts() && !isDeferredOn(today)
+                 && !(status.isOpen() && !stated && person != null && person.isHeldOn(date));
+     }
++
++    /**
++     * Whether the claim counts toward a period's total, taken by {@code statusAtEnd}, the status it
++     * had at the end of the period's last day (null: not yet added then): that status counts (OPEN,
++     * PENDING or SETTLED), the claim is not deferred on the sheet's {@code today}, and it is not, as
++     * it was then, an OPEN or PENDING claim, unbound by a statement, dated within one of its
++     * person's holds.
++     */
++    public boolean countsAtEnd(ClaimStatus statusAtEnd, Person person, LocalDate today) {
++        return statusAtEnd != null && (statusAtEnd.isOpen() || statusAtEnd == ClaimStatus.SETTLED)
++                && !isDeferredOn(today)
++                && !(statusAtEnd.isOpen() && !stated && person != null && person.isHeldOn(date));
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimLogEntry.java b/src/main/java/net/officefloor/hq/app/claims/ClaimLogEntry.java
+index e2752796..aa70b626 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimLogEntry.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimLogEntry.java
+@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
+ import jakarta.persistence.Table;
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
++import java.util.List;
+ 
+ /**
+  * One line of a claim's status log: a status it took, who made the change, the sheet's today then,
+@@ -58,6 +59,33 @@ public class ClaimLogEntry {
+         return claimId;
+     }
+ 
++    public ClaimStatus getStatus() {
++        return status;
++    }
++
++    /** The sheet's today when the change was made. */
++    public LocalDate getOn() {
++        return on;
++    }
++
++    /**
++     * The status a claim had at the end of {@code day}, by its log (oldest first): the status of the
++     * last change made on or before it; null when the claim was not yet added then. A claim with no
++     * log at all is taken as it is now ({@code current}).
++     */
++    public static ClaimStatus statusAt(List<ClaimLogEntry> log, LocalDate day, ClaimStatus current) {
++        if (log == null || log.isEmpty()) {
++            return current;
++        }
++        ClaimStatus at = null;
++        for (ClaimLogEntry e : log) {
++            if (!e.on.isAfter(day)) {
++                at = e.status;
++            }
++        }
++        return at;
++    }
++
+     /** The line as the screen shows it: &lt;STATUS&gt; by &lt;user&gt; on &lt;date&gt; due=&lt;due&gt; (n/a when none). */
+     public String line() {
+         return status.name() + " by " + by + " on " + on + " due=" + (due == null ? "n/a" : due.toPlainString());
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 1fc4984b..d6471235 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -59,9 +59,8 @@ public class ClaimService {
+     /** The sheet's claims as the screen sees them, newest first, each with its status log. */
+     @Transactional(readOnly = true)
+     public List<ClaimView> views(String sheetId) {
+-        Map<Long, List<String>> lines = log.findBySheetIdOrderByIdAsc(sheetId).stream()
+-                .collect(Collectors.groupingBy(ClaimLogEntry::getClaimId,
+-                        Collectors.mapping(ClaimLogEntry::line, Collectors.toList())));
++        Map<Long, List<ClaimLogEntry>> lines = log.findBySheetIdOrderByIdAsc(sheetId).stream()
++                .collect(Collectors.groupingBy(ClaimLogEntry::getClaimId));
+         LocalDate today = sheets.today(sheetId);
+         return list(sheetId).stream()
+                 .map(c -> ClaimView.of(c, lines.getOrDefault(c.getId(), List.of()), today)).toList();
+@@ -70,7 +69,7 @@ public class ClaimService {
+     /** The claim as the screen sees it, with its status log. */
+     @Transactional(readOnly = true)
+     public ClaimView view(Claim claim) {
+-        return ClaimView.of(claim, log.findByClaimIdOrderByIdAsc(claim.getId()).stream().map(ClaimLogEntry::line).toList(),
++        return ClaimView.of(claim, log.findByClaimIdOrderByIdAsc(claim.getId()),
+                 sheets.today(claim.getSheetId()));
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimView.java b/src/main/java/net/officefloor/hq/app/claims/ClaimView.java
+index 94b925a3..4713e4d9 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimView.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimView.java
+@@ -12,13 +12,19 @@ import java.util.List;
+  * due-by (yyyy-MM-dd) fixed when the claim was created; log its status log, oldest first, one line
+  * per status it has had: &lt;STATUS&gt; by &lt;user&gt; on &lt;date&gt; due=&lt;due&gt;; deferred whether it is
+  * deferred on the sheet's today, deferredUntil the date it was last deferred until (null when never deferred);
+- * proofs its proofs count.
++ * proofs its proofs count; statuses its status log as data, oldest first: each status it took and
++ * the sheet's today (yyyy-MM-dd) when it did.
+  */
+ public record ClaimView(long id, long personId, String amount, String date, String note, String status,
+         String number, String settledDue, String openedBy, boolean stated, String statedDue,
+-        String corrects, String dueBy, List<String> log, boolean deferred, String deferredUntil, int proofs) {
++        String corrects, String dueBy, List<String> log, boolean deferred, String deferredUntil, int proofs,
++        List<StatusChange> statuses) {
+ 
+-    public static ClaimView of(Claim claim, List<String> log, LocalDate today) {
++    /** One status a claim took, and the sheet's today (yyyy-MM-dd) when it did. */
++    public record StatusChange(String status, String on) {
++    }
++
++    public static ClaimView of(Claim claim, List<ClaimLogEntry> log, LocalDate today) {
+         boolean deferred = claim.isDeferredOn(today);
+         return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
+                 claim.getDate().toString(), claim.getNote(),
+@@ -26,7 +32,8 @@ public record ClaimView(long id, long personId, String amount, String date, Stri
+                 claim.getSettledDue() == null ? null : claim.getSettledDue().toPlainString(),
+                 claim.getOpenedBy(), claim.isStated(),
+                 claim.getStatedDue() == null ? null : claim.getStatedDue().toPlainString(),
+-                claim.getCorrects(), claim.getDueBy().toString(), List.copyOf(log),
+-                deferred, claim.getDeferredUntil() == null ? null : claim.getDeferredUntil().toString(), claim.getProofs());
++                claim.getCorrects(), claim.getDueBy().toString(), log.stream().map(ClaimLogEntry::line).toList(),
++                deferred, claim.getDeferredUntil() == null ? null : claim.getDeferredUntil().toString(), claim.getProofs(),
++                log.stream().map(e -> new StatusChange(e.getStatus().name(), e.getOn().toString())).toList());
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+index 36624716..39783704 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+@@ -7,11 +7,15 @@ import java.util.HashMap;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
++import java.util.stream.Collectors;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.access.AccessService;
+ import net.officefloor.hq.app.access.Role;
+ import net.officefloor.hq.app.claims.Claim;
++import net.officefloor.hq.app.claims.ClaimLogEntry;
++import net.officefloor.hq.app.claims.ClaimLogRepository;
+ import net.officefloor.hq.app.claims.ClaimRepository;
++import net.officefloor.hq.app.claims.ClaimStatus;
+ import net.officefloor.hq.app.claims.Dues;
+ import net.officefloor.hq.app.people.Person;
+ import net.officefloor.hq.app.people.PersonRepository;
+@@ -37,10 +41,12 @@ public class PeriodService {
+     private final Dues dues;
+     private final AccessService access;
+     private final PeriodPersonTotalRepository personTotals;
++    private final ClaimLogRepository log;
+ 
+     public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit,
+             ClaimRepository claims, PersonRepository people, Dues dues, AccessService access,
+-            PeriodPersonTotalRepository personTotals) {
++            PeriodPersonTotalRepository personTotals, ClaimLogRepository log) {
++        this.log = log;
+         this.access = access;
+         this.personTotals = personTotals;
+         this.periods = periods;
+@@ -103,8 +109,9 @@ public class PeriodService {
+     }
+ 
+     /**
+-     * Close the period: its due-total now (the figures of the claims that count dated inside it,
+-     * less the unbound OPEN claims dated within their person's holds;
++     * Close the period: its due-total now (the figures shown now of the claims dated inside it that
++     * counted by the status they had at the end of its last day, as their status logs record it,
++     * less deferred claims and the unbound OPEN claims dated within their person's holds;
+      * n/a ones add nothing) is fixed and kept whatever the rates do later. Unknown: 404; already
+      * closed: 409.
+      */
+@@ -126,13 +133,17 @@ public class PeriodService {
+             byPerson.put(person.getId(), BigDecimal.ZERO.setScale(2));
+             persons.put(person.getId(), person);
+         }
++        // each claim counts by the status it had at the end of the period's last day, by its log
++        Map<Long, List<ClaimLogEntry>> logs = log.findBySheetIdOrderByIdAsc(sheetId).stream()
++                .collect(Collectors.groupingBy(ClaimLogEntry::getClaimId));
+         for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+-            if (!claim.counts() || !period.contains(claim.getDate())) {
++            if (!period.contains(claim.getDate())) {
+                 continue;
+             }
+             Person person = persons.get(claim.getPersonId());
+-            if (person == null || !claim.countsLive(person, today)) {
+-                continue;   // an unbound OPEN claim dated within a hold
++            ClaimStatus atEnd = ClaimLogEntry.statusAt(logs.get(claim.getId()), period.getTo(), claim.getStatus());
++            if (person == null || !claim.countsAtEnd(atEnd, person, today)) {
++                continue;   // not counting then, deferred, or an unbound OPEN claim dated within a hold
+             }
+             BigDecimal figure = dues.shown(sheetId, person, claim, today);
+             if (figure != null) {
