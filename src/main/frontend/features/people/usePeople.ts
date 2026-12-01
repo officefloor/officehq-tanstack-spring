@@ -26,6 +26,8 @@ export type Person = {
   holds: Hold[];
   /** The names of the person's patrons, sorted. */
   patrons: string[];
+  /** Whether the signed-in user watches the person. */
+  watched: boolean;
 };
 /** A hold on a person from `from` to `to` (null: open ended), both inclusive (yyyy-mm-dd). */
 export type Hold = { from: string; to: string | null };
@@ -112,6 +114,16 @@ export function useHoldPerson(sheetId: string, personId: number) {
 export function useAddPatron(sheetId: string, personId: number) {
   return useMutation({
     mutationFn: (patronId: number) => postJson<Person>(`${peoplePath(sheetId)}/${personId}/patrons`, { patronId }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    },
+  });
+}
+
+/** Start (true) or stop (false) watching the person as the signed-in user. */
+export function useWatchPerson(sheetId: string, personId: number) {
+  return useMutation({
+    mutationFn: (on: boolean) => postJson<Person>(`${peoplePath(sheetId)}/${personId}/watch`, { on }),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
     },

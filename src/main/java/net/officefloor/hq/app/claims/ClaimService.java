@@ -11,6 +11,8 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
+import net.officefloor.hq.app.people.PersonWatch;
+import net.officefloor.hq.app.people.PersonWatchRepository;
 import net.officefloor.hq.app.periods.Period;
 import net.officefloor.hq.app.periods.PeriodRepository;
 import net.officefloor.hq.app.sheet.Sheet;
@@ -35,10 +37,12 @@ public class ClaimService {
     private final AccessService access;
     private final ClaimLogRepository log;
     private final SheetSettings settings;
+    private final PersonWatchRepository watches;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
             Dues dues, Rollup rollup, PeriodRepository periods, AccessService access, ClaimLogRepository log,
-            SheetSettings settings) {
+            SheetSettings settings, PersonWatchRepository watches) {
+        this.watches = watches;
         this.settings = settings;
         this.log = log;
         this.access = access;
@@ -198,6 +202,9 @@ public class ClaimService {
         };
         String extra = next == ClaimStatus.SETTLED ? dueField(changed) : "";
         record(event, user, person, changed, number, extra);
+        if (next == ClaimStatus.SETTLED) {
+            notifyWatchers(user, person, changed);
+        }
         rollup.recordChanges(sheetId, user, before);
         return changed;
     }
@@ -350,6 +357,7 @@ public class ClaimService {
         Claim changed = claims.saveAndFlush(claim);
         logStatus(user, person, changed);
         record("CLAIM_APPROVED", user, person, changed, changed.getNumber(), dueField(changed));
+        notifyWatchers(user, person, changed);
         rollup.recordChanges(sheetId, user, before);
         return changed;
     }
@@ -401,6 +409,7 @@ public class ClaimService {
         record("CLAIM_RESETTLED", user, person, changed, changed.getNumber(),
                 " old=" + (old == null ? "n/a" : old.toPlainString())
                         + " new=" + (due == null ? "n/a" : due.toPlainString()));
+        notifyWatchers(user, person, changed);
         rollup.recordChanges(sheetId, user, before);
         return changed;
     }
@@ -497,6 +506,15 @@ public class ClaimService {
         sheets.lock(sheetId);
         if (periods.closedOn(sheetId, date)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim's date is in a closed period");
+        }
+    }
+
+    /** One NOTIFY line per user watching the person, in the order they started watching. */
+    private void notifyWatchers(String user, Person person, Claim claim) {
+        for (PersonWatch watch : watches.findByPersonIdOrderByIdAsc(person.getId())) {
+            audit.recordOnCommit("NOTIFY sheet=" + claim.getSheetId() + " by=" + user
+                    + " user=" + watch.getUserName() + " person=" + person.getName()
+                    + " number=" + claim.getNumber());
         }
     }
 

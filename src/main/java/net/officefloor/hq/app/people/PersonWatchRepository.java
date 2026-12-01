@@ -1,0 +1,15 @@
+package net.officefloor.hq.app.people;
+
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface PersonWatchRepository extends JpaRepository<PersonWatch, Long> {
+
+    /** The users watching the person, in the order they started watching. */
+    List<PersonWatch> findByPersonIdOrderByIdAsc(Long personId);
+
+    List<PersonWatch> findBySheetIdAndUserName(String sheetId, String userName);
+
+    Optional<PersonWatch> findByPersonIdAndUserName(Long personId, String userName);
+}

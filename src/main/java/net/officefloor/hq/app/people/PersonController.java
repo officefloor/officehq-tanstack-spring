@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.officefloor.hq.app.session.CurrentUser;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -14,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** List, add, edit, retire, hold and name patrons of the people on a sheet. Signed-in only. */
+/** List, add, edit, retire, hold, watch and name patrons of the people on a sheet. Signed-in only. */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/people")
 public class PersonController {
@@ -29,25 +30,28 @@ public class PersonController {
 
     @GetMapping
     public List<PersonView> list(@PathVariable String sheetId, HttpSession session) {
-        currentUser.require(session);
+        String user = currentUser.require(session);
         Map<Long, List<String>> patrons = people.patronNames(sheetId);
+        Set<Long> watched = people.watchedBy(sheetId, user);
         LocalDate today = people.today(sheetId);
         return people.list(sheetId).stream()
-                .map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of()))).toList();
+                .map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of()),
+                        watched.contains(p.getId())))
+                .toList();
     }
 
     @PostMapping
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request,
             HttpSession session) {
         String user = currentUser.require(session);
-        return view(sheetId, people.add(sheetId, user, request.name(), request.grade()));
+        return view(sheetId, user, people.add(sheetId, user, request.name(), request.grade()));
     }
 
     @PutMapping("/{personId}")
     public PersonView update(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody PersonRequest request, HttpSession session) {
         String user = currentUser.require(session);
-        return view(sheetId, people.update(sheetId, user, personId, request.version(),
+        return view(sheetId, user, people.update(sheetId, user, personId, request.version(),
                 request.name(), request.grade(), request.gradeFrom()));
     }
 
@@ -55,7 +59,7 @@ public class PersonController {
     public PersonView retire(@PathVariable String sheetId, @PathVariable long personId,
             @RequestBody RetireRequest request, HttpSession session) {
         String user = currentUser.require(session);
-        return view(sheetId, people.retire(sheetId, user, personId, request.date()));
+        return view(sheetId, user, people.retire(sheetId, user, personId, request.date()));
     }
 
     /** Add a hold on the person from a date (blank: the sheet's today) to an optional to-date. */
@@ -63,7 +67,7 @@ public class PersonController {
     public PersonView hold(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody HoldRequest request, HttpSession session) {
         String user = currentUser.require(session);
-        return view(sheetId, people.hold(sheetId, user, personId, request.from(), request.to()));
+        return view(sheetId, user, people.hold(sheetId, user, personId, request.from(), request.to()));
     }
 
     /**
@@ -74,10 +78,20 @@ public class PersonController {
     public PersonView addPatron(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody PatronRequest request, HttpSession session) {
         String user = currentUser.require(session);
-        return view(sheetId, people.addPatron(sheetId, user, personId, request.patronId()));
+        return view(sheetId, user, people.addPatron(sheetId, user, personId, request.patronId()));
     }
 
-    private PersonView view(String sheetId, Person person) {
-        return PersonView.of(person, people.today(sheetId), people.patronNames(sheetId).getOrDefault(person.getId(), List.of()));
+    /** Start or stop watching the person as the signed-in user. */
+    @PostMapping("/{personId}/watch")
+    public PersonView watch(@PathVariable String sheetId, @PathVariable long personId,
+            @Valid @RequestBody WatchRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return view(sheetId, user, people.watch(sheetId, user, personId, request.on()));
+    }
+
+    private PersonView view(String sheetId, String user, Person person) {
+        return PersonView.of(person, people.today(sheetId),
+                people.patronNames(sheetId).getOrDefault(person.getId(), List.of()),
+                people.watchedBy(sheetId, user).contains(person.getId()));
     }
 }

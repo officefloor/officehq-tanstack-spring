@@ -6,10 +6,12 @@ import java.util.List;
 /**
  * A person as the screen sees it: the grade in force on the sheet's today, the version an editor
  * sends back when it saves, the date they are retired from (null while not retired), whether they
- * have any hold, their holds, the names of their patrons (sorted), and every grade recorded with its from-date.
+ * have any hold, their holds, the names of their patrons (sorted), every grade recorded with its from-date,
+ * and whether the signed-in user watches them.
  */
 public record PersonView(long id, String name, String grade, long version, boolean retired,
-        String retiredFrom, boolean held, List<HoldView> holds, List<String> patrons, List<GradeView> grades) {
+        String retiredFrom, boolean held, List<HoldView> holds, List<String> patrons, List<GradeView> grades,
+        boolean watched) {
 
     /** A hold on the person, from {@code from} to {@code to} (null: open ended), both inclusive. */
     public record HoldView(String from, String to) {
@@ -19,7 +21,7 @@ public record PersonView(long id, String name, String grade, long version, boole
     public record GradeView(String from, String grade) {
     }
 
-    static PersonView of(Person person, LocalDate today, List<String> patrons) {
+    static PersonView of(Person person, LocalDate today, List<String> patrons, boolean watched) {
         return new PersonView(person.getId(), person.getName(), person.gradeOn(today), person.getVersion(),
                 person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
                 person.isHeld(),
@@ -29,6 +31,7 @@ public record PersonView(long id, String name, String grade, long version, boole
                 patrons,
                 person.getGrades().stream()
                         .map(g -> new GradeView(g.getFrom() == null ? null : g.getFrom().toString(), g.getGrade()))
-                        .toList());
+                        .toList(),
+                watched);
     }
 }

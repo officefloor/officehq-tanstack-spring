@@ -7,6 +7,8 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claims.Rollup;
@@ -31,10 +33,12 @@ public class PersonService {
     private final Audit audit;
     private final Rollup rollup;
     private final PersonPatronRepository patrons;
+    private final PersonWatchRepository watches;
 
     public PersonService(PersonRepository people, SheetService sheets, Audit audit, Rollup rollup,
-            PersonPatronRepository patrons) {
+            PersonPatronRepository patrons, PersonWatchRepository watches) {
         this.people = people;
+        this.watches = watches;
         this.patrons = patrons;
         this.sheets = sheets;
         this.audit = audit;
@@ -175,6 +179,33 @@ public class PersonService {
         // backing is shown, not part of the rollup: no figure there moves
         audit.recordOnCommit("PATRON_ADDED sheet=" + sheetId + " by=" + user
                 + " name=" + person.getName() + " patron=" + patron.getName());
+        return person;
+    }
+
+    /** The ids of the people on the sheet the user watches. */
+    @Transactional(readOnly = true)
+    public Set<Long> watchedBy(String sheetId, String user) {
+        return watches.findBySheetIdAndUserName(sheetId, user).stream()
+                .map(PersonWatch::getPersonId).collect(Collectors.toSet());
+    }
+
+    /**
+     * Starts ({@code on}) or stops watching the person as the user. Asking for what already holds
+     * changes nothing and records nothing.
+     */
+    @Transactional
+    public Person watch(String sheetId, String user, long personId, boolean on) {
+        Person person = people.lockByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        var existing = watches.findByPersonIdAndUserName(person.getId(), user);
+        if (on && existing.isEmpty()) {
+            watches.saveAndFlush(new PersonWatch(sheetId, person.getId(), user));
+            audit.recordOnCommit("PERSON_WATCHED sheet=" + sheetId + " by=" + user + " name=" + person.getName());
+        } else if (!on && existing.isPresent()) {
+            watches.delete(existing.get());
+            watches.flush();
+            audit.recordOnCommit("PERSON_UNWATCHED sheet=" + sheetId + " by=" + user + " name=" + person.getName());
+        }
         return person;
     }
 
