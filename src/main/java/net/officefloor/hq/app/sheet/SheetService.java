@@ -3,6 +3,7 @@ package net.officefloor.hq.app.sheet;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import net.officefloor.hq.app.claims.Rollup;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -18,9 +19,11 @@ import org.springframework.web.server.ResponseStatusException;
 public class SheetService {
 
     private final SheetRepository sheets;
+    private final Rollup rollup;
 
-    public SheetService(SheetRepository sheets) {
+    public SheetService(SheetRepository sheets, Rollup rollup) {
         this.sheets = sheets;
+        this.rollup = rollup;
     }
 
     /** The sheet with this id, made (empty, today = the real date) when never loaded before. */
@@ -51,9 +54,12 @@ public class SheetService {
         return number;
     }
 
-    /** Change the sheet's today; a date that is not a real yyyy-MM-dd date is refused (400). */
+    /**
+     * Change the sheet's today; a date that is not a real yyyy-MM-dd date is refused (400). The
+     * figures that move with it are recorded (by {@code user}); the change has no audit line of its own.
+     */
     @Transactional
-    public Sheet setToday(String id, String today) {
+    public Sheet setToday(String id, String user, String today) {
         LocalDate date;
         try {
             date = LocalDate.parse(today.trim());
@@ -61,7 +67,10 @@ public class SheetService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date: " + today);
         }
         Sheet sheet = load(id);
+        Rollup.Snapshot before = rollup.snapshot(id);
         sheet.setToday(date);
-        return sheets.saveAndFlush(sheet);
+        Sheet saved = sheets.saveAndFlush(sheet);
+        rollup.recordChanges(id, user, before);
+        return saved;
     }
 }

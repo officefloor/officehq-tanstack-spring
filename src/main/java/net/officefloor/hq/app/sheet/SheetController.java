@@ -39,7 +39,7 @@ public class SheetController {
     @PutMapping("/{id}/today")
     public SheetView setToday(@PathVariable String id, @Valid @RequestBody SetTodayRequest request,
             HttpSession session) {
-        currentUser.require(session);
-        return SheetView.of(sheets.setToday(id, request.today()));
+        String user = currentUser.require(session);
+        return SheetView.of(sheets.setToday(id, user, request.today()));
     }
 }

@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claims.Rollup;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -22,11 +23,13 @@ public class RateService {
     private final RateRepository rates;
     private final SheetService sheets;
     private final Audit audit;
+    private final Rollup rollup;
 
-    public RateService(RateRepository rates, SheetService sheets, Audit audit) {
+    public RateService(RateRepository rates, SheetService sheets, Audit audit, Rollup rollup) {
         this.rates = rates;
         this.sheets = sheets;
         this.audit = audit;
+        this.rollup = rollup;
     }
 
     @Transactional(readOnly = true)
@@ -39,12 +42,14 @@ public class RateService {
         BigDecimal value = new BigDecimal(percent.strip()).setScale(2, RoundingMode.UNNECESSARY);
         LocalDate from = fromOf(fromDate);
         sheets.load(sheetId);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
         Rate rate = rates.findExact(sheetId, grade, from).orElseGet(() -> new Rate(sheetId, grade, from, value));
         rate.setRate(value);
         Rate saved = rates.saveAndFlush(rate);
         audit.recordOnCommit("RATE_SET sheet=" + sheetId + " by=" + user
                 + " grade=" + saved.getGrade() + " rate=" + saved.getRate().toPlainString()
                 + (from == null ? "" : " from=" + from));
+        rollup.recordChanges(sheetId, user, before);
         return saved;
     }
 

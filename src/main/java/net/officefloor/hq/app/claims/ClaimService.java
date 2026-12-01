@@ -23,14 +23,16 @@ public class ClaimService {
     private final SheetService sheets;
     private final Audit audit;
     private final Dues dues;
+    private final Rollup rollup;
 
     public ClaimService(ClaimRepository claims, PersonRepository people,
-            SheetService sheets, Audit audit, Dues dues) {
+            SheetService sheets, Audit audit, Dues dues, Rollup rollup) {
         this.claims = claims;
         this.people = people;
         this.sheets = sheets;
         this.audit = audit;
         this.dues = dues;
+        this.rollup = rollup;
     }
 
     @Transactional(readOnly = true)
@@ -42,9 +44,11 @@ public class ClaimService {
     public Claim add(String sheetId, String user, long personId, ClaimRequest request) {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = new Claim(sheetId, personId, amountOf(request), dateOf(sheetId, request), noteOf(request));
         Claim added = claims.saveAndFlush(claim);
         record("CLAIM_ADDED", user, person, added);
+        rollup.recordChanges(sheetId, user, before);
         return added;
     }
 
@@ -52,11 +56,13 @@ public class ClaimService {
     public Claim update(String sheetId, String user, long claimId, ClaimRequest request) {
         Claim claim = claims.findByIdAndSheetId(claimId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
         claim.set(amountOf(request), dateOf(sheetId, request), noteOf(request));
         Claim edited = claims.saveAndFlush(claim);
         Person person = people.findByIdAndSheetId(edited.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         record("CLAIM_EDITED", user, person, edited);
+        rollup.recordChanges(sheetId, user, before);
         return edited;
     }
 
@@ -79,6 +85,7 @@ public class ClaimService {
         }
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
         // the number this claim had, for the audit line of a void
         Long number = claim.getNumber();
         claim.setStatus(next);
@@ -102,6 +109,7 @@ public class ClaimService {
                 ? " due=" + (changed.getSettledDue() == null ? "n/a" : changed.getSettledDue().toPlainString())
                 : "";
         record(event, user, person, changed, number, extra);
+        rollup.recordChanges(sheetId, user, before);
         return changed;
     }
 

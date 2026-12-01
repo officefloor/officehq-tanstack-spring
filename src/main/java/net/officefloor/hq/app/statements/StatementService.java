@@ -10,6 +10,7 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claims.Claim;
 import net.officefloor.hq.app.claims.ClaimRepository;
 import net.officefloor.hq.app.claims.Dues;
+import net.officefloor.hq.app.claims.Rollup;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -32,15 +33,17 @@ public class StatementService {
     private final SheetService sheets;
     private final Dues dues;
     private final Audit audit;
+    private final Rollup rollup;
 
     public StatementService(StatementRepository statements, PersonRepository people, ClaimRepository claims,
-            SheetService sheets, Dues dues, Audit audit) {
+            SheetService sheets, Dues dues, Audit audit, Rollup rollup) {
         this.statements = statements;
         this.people = people;
         this.claims = claims;
         this.sheets = sheets;
         this.dues = dues;
         this.audit = audit;
+        this.rollup = rollup;
     }
 
     /** Each person's statement summary, for those who have had one taken. */
@@ -62,6 +65,7 @@ public class StatementService {
         Person person = people.lockByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate today = sheets.today(sheetId);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
         List<Claim> theirs = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId);
         BigDecimal total = dues.total(sheetId, person, theirs, today);
         int bound = 0;
@@ -80,6 +84,7 @@ public class StatementService {
                 + " name=" + person.getName()
                 + " due-total=" + (total == null ? "n/a" : total.toPlainString())
                 + " claims=" + bound);
+        rollup.recordChanges(sheetId, user, before);
         long count = statements.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .filter(s -> s.getPersonId().equals(personId)).count();
         return summaryOf(taken, count);

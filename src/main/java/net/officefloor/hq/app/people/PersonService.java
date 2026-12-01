@@ -3,6 +3,7 @@ package net.officefloor.hq.app.people;
 import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claims.Rollup;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -22,11 +23,13 @@ public class PersonService {
     private final PersonRepository people;
     private final SheetService sheets;
     private final Audit audit;
+    private final Rollup rollup;
 
-    public PersonService(PersonRepository people, SheetService sheets, Audit audit) {
+    public PersonService(PersonRepository people, SheetService sheets, Audit audit, Rollup rollup) {
         this.people = people;
         this.sheets = sheets;
         this.audit = audit;
+        this.rollup = rollup;
     }
 
     @Transactional(readOnly = true)
@@ -38,8 +41,10 @@ public class PersonService {
     public Person add(String sheetId, String user, String name, String grade) {
         sheets.load(sheetId);
         requireFree(sheetId, name, null);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
         Person added = save(new Person(sheetId, name, grade));
         record("PERSON_ADDED", user, added);
+        rollup.recordChanges(sheetId, user, before);
         return added;
     }
 
@@ -56,10 +61,12 @@ public class PersonService {
             throw stale();
         }
         requireFree(sheetId, name, person.getId());
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
         person.setName(name);
         person.setGrade(grade);
         Person edited = save(person);
         record("PERSON_EDITED", user, edited);
+        rollup.recordChanges(sheetId, user, before);
         return edited;
     }
 
