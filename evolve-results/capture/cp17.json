@@ -1,0 +1,64 @@
+{
+  "checkpoint": 17,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp17_periods",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has periods, added on the screen: a name (unique on the sheet) and a from and to date,\ninclusive, no two periods overlapping; a bad period is refused with an error on the period form.\nA claim belongs to the period whose dates contain its date, or to none. Show each claim's period,\nand for each period its due-total: the due of the claims that count whose date falls in it.\nAdding a period writes PERIOD_ADDED period=<name> from=<date> to=<date>.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has periods, added on the screen: a name (unique on the sheet) and a from and to date,\ninclusive, no two periods overlapping; a bad period is refused with an error on the period form.\nA claim belongs to the period whose dates contain its date, or to none. Show each claim's period,\nand for each period its due-total: the due of the claims that count whose date falls in it.\nAdding a period writes PERIOD_ADDED period=<name> from=<date> to=<date>.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "0bed51563ce376921df3750720e9b1658a665f06",
+  "reset_sha": "",
+  "preagent_sha": "6394264bcf5b79401dcd843f783f8b25c8405368",
+  "prev_sha": "6394264bcf5b79401dcd843f783f8b25c8405368",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7626814000000001,
+    "input_tokens": 34,
+    "output_tokens": 10152,
+    "cache_read_tokens": 649247,
+    "cache_creation_tokens": 53707,
+    "num_turns": 18,
+    "duration_ms": 201856,
+    "duration_api_ms": 87040,
+    "model": "claude-opus-5-5",
+    "session_id": "0f16e287-8111-43b7-837f-d66b1157fa8c",
+    "stop_reason": "success",
+    "result_text": "Periods are in and all 4 Playwright tests pass with `bin/e2e`.\n\n**Data:** a new migration `V14__period.sql` adds a `period` table. Each period has a sheet, a name, and from and to dates. The database rejects a period whose from-date is after its to-date, and a unique index stops two periods on a sheet having the same name.\n\n**Server** (new `periods` package with the usual controller, service, repository and entity):\n- `GET` and `POST /api/sheets/{sheetId}/periods` list and add periods.\n- Adding a period is refused if a date is not a valid date, if the from-date is after the to-date, if the name is already used on the sheet, or if the dates overlap another period. Dates count as inclusive at both ends.\n- While a period is being added, the sheet is locked, so two people adding periods at the same moment can't create an overlap. I added a small `lock` method to `SheetService` for this.\n- A successful add writes `PERIOD_ADDED sheet=\u2026 by=\u2026 period=<name> from=<date> to=<date>` to the audit file. A refused add writes nothing.\n\n**Screen:**\n- A new Periods panel, placed just after Rates, has the form, an error that shows on any refusal (`period-form-error`), and one row per period (`period-row-<name>`). Each row shows the period's dates and its `period-due-total`.\n- The due-total adds up the claims that count and whose date falls inside the period. It works each claim out the same way the person's due-total already does. A claim with no rate adds nothing.\n- Each claim row now shows its period's name in `claim-period`, or blank if no period contains its date.\n\nTwo choices go slightly beyond the request:\n- **Name matching:** names have leading and trailing spaces trimmed, but otherwise must match exactly, including upper and lower case. That's because the name goes straight into the row's `data-testid`. People names, by contrast, ignore case.\n- **Blank from-date:** if the from-date is left blank, it defaults to the sheet's today, following the rule in `AGENTS.md`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7626814000000001,
+        "num_turns": 18,
+        "duration_ms": 201856,
+        "duration_api_ms": 87040,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp17.agent.jsonl",
+  "agent_diff_file": "cp17.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
