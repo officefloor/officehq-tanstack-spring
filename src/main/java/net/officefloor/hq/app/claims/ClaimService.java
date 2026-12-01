@@ -18,6 +18,7 @@ import net.officefloor.hq.app.periods.PeriodRepository;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.sheet.SheetSettings;
+import net.officefloor.hq.app.sheet.TodayListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,7 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /** The claims people make on each sheet: added to a person, edited, listed newest first. */
 @Service
-public class ClaimService {
+public class ClaimService implements TodayListener {
 
     private final ClaimRepository claims;
     private final PersonRepository people;
@@ -130,6 +131,7 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim cannot be edited; only a DRAFT can");
         }
+        refuseIfLockedByOther(sheetId, user, claim);
         LocalDate date = dateOf(sheetId, request);
         refuseIfClosed(sheetId, claim.getDate());
         refuseIfClosed(sheetId, date);
@@ -141,10 +143,58 @@ public class ClaimService {
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         claim.set(amount, date, noteOf(request));
         claim.setCorrects(corrects);
+        // saving the editor releases its lock
+        claim.unlock();
         Claim edited = claims.saveAndFlush(claim);
         record("CLAIM_EDITED", user, person, edited);
         rollup.recordChanges(sheetId, user, before);
         return edited;
+    }
+
+    /**
+     * Opens the claim's editor for the user: locks the claim for everyone else until the editor is
+     * saved or cancelled, or the sheet's today changes. A claim that cannot be edited (not a draft,
+     * or dated inside a closed period), or one another user's editor locks, is refused (409) and
+     * takes no lock. The user's own lock is simply taken again.
+     */
+    @Transactional
+    public Claim lock(String sheetId, String user, long claimId) {
+        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be edited; only a DRAFT can");
+        }
+        refuseIfClosed(sheetId, claim.getDate());
+        refuseIfLockedByOther(sheetId, user, claim);
+        claim.lock(user, sheets.today(sheetId));
+        return claims.saveAndFlush(claim);
+    }
+
+    /** Cancels the user's editor on the claim: releases their lock (another user's lock is left). */
+    @Transactional
+    public Claim unlock(String sheetId, String user, long claimId) {
+        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (user.equals(claim.lockHolderOn(sheets.today(sheetId)))) {
+            claim.unlock();
+            return claims.saveAndFlush(claim);
+        }
+        return claim;
+    }
+
+    /** A claim another user's open editor locks refuses this user's edit (423). */
+    private void refuseIfLockedByOther(String sheetId, String user, Claim claim) {
+        String holder = claim.lockHolderOn(sheets.today(sheetId));
+        if (holder != null && !holder.equals(user)) {
+            throw new ResponseStatusException(HttpStatus.LOCKED, "the claim is being edited by " + holder);
+        }
+    }
+
+    /** A new today releases every edit lock on the sheet. */
+    @Override
+    public void todayChanged(String sheetId, String user, LocalDate today) {
+        claims.unlockAll(sheetId);
     }
 
     /**

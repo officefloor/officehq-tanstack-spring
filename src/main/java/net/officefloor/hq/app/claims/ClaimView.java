@@ -14,12 +14,12 @@ import java.util.List;
  * deferred on the sheet's today, deferredUntil the date it was last deferred until (null when never deferred);
  * proofs its proofs count; statuses its status log as data, oldest first: each status it took and
  * the sheet's today (yyyy-MM-dd) when it did; splitFrom the number of the claim it was split off, null
- * for any other claim.
+ * for any other claim; lockedBy the user whose open editor locks the claim, null when unlocked.
  */
 public record ClaimView(long id, long personId, String amount, String date, String note, String status,
         String number, String settledDue, String openedBy, boolean stated, String statedDue,
         String corrects, String dueBy, List<String> log, boolean deferred, String deferredUntil, int proofs,
-        List<StatusChange> statuses, String splitFrom) {
+        List<StatusChange> statuses, String splitFrom, String lockedBy) {
 
     /** One status a claim took, and the sheet's today (yyyy-MM-dd) when it did. */
     public record StatusChange(String status, String on) {
@@ -36,6 +36,6 @@ public record ClaimView(long id, long personId, String amount, String date, Stri
                 claim.getCorrects(), claim.getDueBy().toString(), log.stream().map(ClaimLogEntry::line).toList(),
                 deferred, claim.getDeferredUntil() == null ? null : claim.getDeferredUntil().toString(), claim.getProofs(),
                 log.stream().map(e -> new StatusChange(e.getStatus().name(), e.getOn().toString())).toList(),
-                claim.getSplitFrom());
+                claim.getSplitFrom(), claim.lockHolderOn(today));
     }
 }

@@ -325,4 +325,27 @@ public class Claim {
     public boolean keepsSettledDue() {
         return settledDue != null && (status == ClaimStatus.SETTLED || status == ClaimStatus.VOID);
     }
+
+    /** The user whose open editor locks the claim for everyone else; null when unlocked. */
+    @Column(name = "locked_by")
+    private String lockedBy;
+
+    /** The sheet's today when the lock was taken: the lock holds only while that is still today. */
+    @Column(name = "locked_on")
+    private LocalDate lockedOn;
+
+    /** The user holding the claim's edit lock on the sheet's {@code today}; null when none does. */
+    public String lockHolderOn(LocalDate today) {
+        return lockedBy != null && today.equals(lockedOn) ? lockedBy : null;
+    }
+
+    public void lock(String user, LocalDate today) {
+        this.lockedBy = user;
+        this.lockedOn = today;
+    }
+
+    public void unlock() {
+        this.lockedBy = null;
+        this.lockedOn = null;
+    }
 }

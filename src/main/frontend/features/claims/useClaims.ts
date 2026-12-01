@@ -34,7 +34,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The status log as data, oldest first: each status the claim took and the sheet's today (yyyy-mm-dd) then. */
   statuses: { status: ClaimStatus; on: string }[];
   /** For a claim split off another: the number of the claim it was split from; else null. */
-  splitFrom: string | null };
+  splitFrom: string | null;
+  /** The user whose open editor locks the claim for everyone else; null when unlocked. */
+  lockedBy: string | null };
 export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
 
@@ -60,6 +62,28 @@ export function useSaveClaim(sheetId: string, personId: number) {
         ? postJson<Claim>(`${sheetPath(sheetId)}/people/${personId}/claims`, input)
         : putJson<Claim>(`${sheetPath(sheetId)}/claims/${id}`, input),
     onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+  });
+}
+
+/** Open a claim's editor: locks the claim for everyone else until the editor is saved or
+ *  cancelled, or the sheet's today changes. A claim that cannot be edited (not a draft, or dated
+ *  inside a closed period) is refused (409), one another user's editor locks (423), a viewer (403). */
+export function useLockClaim(sheetId: string, claimId: number) {
+  return useMutation({
+    mutationFn: () => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/lock`, {}),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+  });
+}
+
+/** Cancel a claim's editor: releases the signed-in user's lock on it. */
+export function useUnlockClaim(sheetId: string) {
+  return useMutation({
+    mutationFn: (claimId: number) => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/unlock`, {}),
+    onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });

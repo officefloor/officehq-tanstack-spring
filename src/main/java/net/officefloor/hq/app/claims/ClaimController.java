@@ -47,6 +47,24 @@ public class ClaimController {
         return claims.view(claims.update(sheetId, user, claimId, request));
     }
 
+    /**
+     * Open the claim's editor: locks it for everyone else until it is saved or cancelled, or the
+     * sheet's today changes. A claim that cannot be edited (not a draft, or dated inside a closed
+     * period) refused (409); one locked by another user is refused (423).
+     */
+    @PostMapping("/claims/{claimId}/lock")
+    public ClaimView lock(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {
+        String user = currentUser.require(session);
+        return claims.view(claims.lock(sheetId, user, claimId));
+    }
+
+    /** Cancel the claim's editor: releases the user's own lock on it (another user's is left). */
+    @PostMapping("/claims/{claimId}/unlock")
+    public ClaimView unlock(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {
+        String user = currentUser.require(session);
+        return claims.view(claims.unlock(sheetId, user, claimId));
+    }
+
     /** Move a claim to another status: open, settle or void; a change not allowed is refused (409). */
     @PostMapping("/claims/{claimId}/{action:open|settle|void}")
     public ClaimView changeStatus(@PathVariable String sheetId, @PathVariable long claimId,

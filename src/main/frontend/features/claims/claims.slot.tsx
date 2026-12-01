@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { HttpError } from '../../api/http';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
@@ -6,8 +6,10 @@ import { gradeOn, usePeople } from '../people/usePeople';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { money, useClaimDue } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
+import { useSession } from '../session/useSession';
+import { useRoles } from '../access/useAccess';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
-import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useDeferClaim, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
+import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useLockClaim, useUnlockClaim, useDeferClaim, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
 
 function ClaimedHead() {
   return <th>Claimed</th>;
@@ -21,6 +23,10 @@ function PersonClaimed({ sheetId, personId }: { sheetId: string; personId: numbe
   const mine = (claims.data ?? []).filter((c) => c.personId === personId);
   return <td data-testid="person-claimed">{claimed(mine, heldIds)}</td>;
 }
+
+const LOCKED = 'Another user is editing this claim: it is locked until they save or cancel.';
+const NOT_EDITABLE =
+  'Only a draft claim dated outside any closed period can be edited. To change an open claim, void it and add a new one.';
 
 const ACTIONS: { action: ClaimAction; label: string }[] = [
   { action: 'open', label: 'Open' },
@@ -41,6 +47,7 @@ function ClaimRow({
   editing,
   onEdit,
   onCancel,
+  onEditRefused,
 }: {
   sheetId: string;
   claim: Claim;
@@ -48,11 +55,19 @@ function ClaimRow({
   editing: boolean;
   onEdit: () => void;
   onCancel: () => void;
+  /** The server refused the lock of an editor opened at once: close it. */
+  onEditRefused: () => void;
 }) {
   const change = useClaimAction(sheetId, c.id);
   const changeOnce = useSubmitOnce(change);
-  // only a draft can be edited: pressing edit on any other claim is refused with the claim's error
+  // only a draft dated outside any closed period, not locked by another user's open editor, can be
+  // edited: pressing edit on any other claim is refused with the claim's error and takes no lock
   const [editRefused, setEditRefused] = useState(false);
+  const [editRefusal, setEditRefusal] = useState('');
+  const lock = useLockClaim(sheetId, c.id);
+  const lockOnce = useSubmitOnce(lock);
+  const me = useSession().data?.user ?? null;
+  const myRole = (useRoles(sheetId).data ?? []).find((r) => r.user === me)?.role.toLowerCase();
   const period = periodOf(usePeriods(sheetId).data ?? [], c.date);
   // due by the date fixed when it was created; overdue when OPEN and that is before the sheet's today
   const today = useSheetToday(sheetId);
@@ -158,12 +173,35 @@ function ClaimRow({
             proof.reset();
             split.reset();
             redate.reset();
-            if (c.status !== 'DRAFT') {
+            setEditRefused(false);
+            lock.reset();
+            // what the screen already knows is refused at once, taking no lock
+            const lockedByOther = c.lockedBy !== null && c.lockedBy !== me;
+            if (c.status !== 'DRAFT' || period?.closed || lockedByOther) {
+              setEditRefusal(lockedByOther && c.status === 'DRAFT' && !period?.closed ? LOCKED : NOT_EDITABLE);
               setEditRefused(true);
               return;
             }
-            setEditRefused(false);
-            onEdit();
+            // otherwise the editor opens at once and the server takes the lock; a viewer's press
+            // waits for the server, which refuses it
+            const viewer = myRole === 'viewer';
+            if (!viewer) onEdit();
+            lockOnce(undefined, {
+              onSuccess: () => {
+                if (viewer) onEdit();
+              },
+              onError: (error) => {
+                setEditRefusal(
+                  error instanceof HttpError && error.status === 403
+                    ? 'Your role may not edit a claim.'
+                    : error instanceof HttpError && error.status === 423
+                      ? LOCKED
+                      : NOT_EDITABLE,
+                );
+                setEditRefused(true);
+                if (!viewer) onEditRefused();
+              },
+            });
           }}
         >
           Edit
@@ -372,7 +410,7 @@ function ClaimRow({
       )}
       {editRefused && !change.isError && (
         <p role="alert" data-testid="claim-error">
-          A {c.status} claim cannot be edited: only a draft can. To change an open claim, void it and add a new one.
+          {editRefusal}
         </p>
       )}
       {change.isError && lastAction === 'resettle' && (
@@ -432,6 +470,11 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
   const [date, setDate] = useState('');
   const [note, setNote] = useState('');
   const [corrects, setCorrects] = useState('');
+  const unlock = useUnlockClaim(sheetId);
+  const me = useSession().data?.user ?? null;
+  const restored = useRef(false);
+  const editIdRef = useRef<number | null>(null);
+  editIdRef.current = editId;
 
   const resetForm = () => {
     setEditId(null);
@@ -442,6 +485,8 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
   };
 
   const openEditor = (c: Claim) => {
+    // opening another claim's editor cancels the one open before: its lock is released
+    if (editId !== null && editId !== c.id) unlock.mutate(editId);
     save.reset();
     setEditId(c.id);
     setAmount(c.amount);
@@ -449,6 +494,16 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
     setNote(c.note);
     setCorrects(c.corrects ?? '');
   };
+
+  // the editor is the lock: a claim this user's editor still locks (the sheet was re-loaded) opens
+  // in the form again, so it can be saved or cancelled
+  useEffect(() => {
+    if (restored.current || !claims.data || me === null) return;
+    restored.current = true;
+    const held = mine.find((c) => c.lockedBy === me);
+    if (held) openEditor(held);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [claims.data, me]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -475,7 +530,11 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
             onEdit={() => openEditor(c)}
             onCancel={() => {
               save.reset();
+              unlock.mutate(c.id);
               resetForm();
+            }}
+            onEditRefused={() => {
+              if (editIdRef.current === c.id) resetForm();
             }}
           />
         ))}
@@ -494,6 +553,11 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
             add a new one.
           </p>
         )}
+        {save.isError && save.error instanceof HttpError && save.error.status === 423 && editId !== null && (
+          <p role="alert" data-testid="claim-form-error">
+            Another user is editing this claim: it is locked until they save or cancel.
+          </p>
+        )}
         {save.isError && save.error instanceof HttpError && save.error.status === 422 && (
           <p role="alert" data-testid="claim-form-error">
             The claim is dated after the person's retirement date.
@@ -501,6 +565,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
         )}
         {save.isError &&
           !(save.error instanceof HttpError && save.error.status === 422) &&
+          !(save.error instanceof HttpError && save.error.status === 423 && editId !== null) &&
           !(save.error instanceof HttpError && save.error.status === 409 && editId !== null) && (
           <p role="alert" data-testid="claim-form-error">
             Enter an amount with up to two decimals (a negative one only as a correction naming, by number, a settled claim of this person), and a date as yyyy-mm-dd outside any closed
