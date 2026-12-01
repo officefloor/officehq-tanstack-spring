@@ -73,14 +73,14 @@ public class PeriodService implements TodayListener {
     public List<PeriodView> views(String sheetId) {
         List<Period> all = periods.findBySheetIdOrderByFromAsc(sheetId);
         List<PeriodPersonTotal> fixed = personTotals.findByPeriodIdIn(
-                all.stream().filter(Period::isClosed).map(Period::getId).toList());
+                all.stream().filter(Period::isFixed).map(Period::getId).toList());
         return all.stream().map(p -> PeriodView.of(p, fixed)).toList();
     }
 
     /** The period as the screen sees it, with its people's fixed figures when closed. */
     @Transactional(readOnly = true)
     public PeriodView view(Period period) {
-        return PeriodView.of(period, period.isClosed()
+        return PeriodView.of(period, period.isFixed()
                 ? personTotals.findByPeriodIdIn(List.of(period.getId())) : List.of());
     }
 
@@ -165,7 +165,24 @@ public class PeriodService implements TodayListener {
         if (period.isClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "period already closed");
         }
-        return fix(sheetId, user, period, false);
+        return fix(sheetId, user, period, false, false);
+    }
+
+    /**
+     * Soft-close the period: its due-total and every person's figure for it are fixed now, as a
+     * close fixes them, but claims dated inside it may still be added and changed. Governed by the
+     * close rule. Unknown: 404; already closed or soft-closed: 409.
+     */
+    @Transactional
+    public Period softClose(String sheetId, String user, String name) {
+        sheets.lock(sheetId);
+        Period period = periods.findBySheetIdAndName(sheetId, name)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
+        access.refuseUnlessAllowed(sheetId, user, "close", "close a period");
+        if (period.isFixed()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "period already closed");
+        }
+        return fix(sheetId, user, period, false, true);
     }
 
     /**
@@ -189,11 +206,14 @@ public class PeriodService implements TodayListener {
                 .sorted(Comparator.comparing(Period::getTo))
                 .toList();
         for (Period period : due) {
-            fix(sheetId, user, period, true);
+            fix(sheetId, user, period, true, false);
         }
     }
 
-    private Period fix(String sheetId, String user, Period period, boolean auto) {
+    private Period fix(String sheetId, String user, Period period, boolean auto, boolean soft) {
+        // a soft-closed period being closed has its figures fixed afresh
+        personTotals.deleteByPeriod(period.getId());
+        personTotals.flush();
         // each person's figure for the period, fixed for every person on the sheet now; the
         // period's total is the sum of them
         LocalDate today = sheets.today(sheetId);
@@ -225,15 +245,19 @@ public class PeriodService implements TodayListener {
             total = total.add(e.getValue());
             personTotals.save(new PeriodPersonTotal(period.getId(), e.getKey(), e.getValue()));
         }
-        period.close(total);
+        if (soft) {
+            period.softClose(total);
+        } else {
+            period.close(total);
+        }
         Period closed = periods.saveAndFlush(period);
-        audit.recordOnCommit("PERIOD_CLOSED sheet=" + sheetId + " by=" + user + " period=" + closed.getName()
+        audit.recordOnCommit((soft ? "PERIOD_SOFT_CLOSED" : "PERIOD_CLOSED") + " sheet=" + sheetId + " by=" + user + " period=" + closed.getName()
                 + " total=" + total.toPlainString() + (auto ? " auto=yes" : ""));
         return closed;
     }
 
     /**
-     * Reopen a closed period, by a steward only (403 otherwise): its due-total is live again, the
+     * Reopen a closed or soft-closed period, by a steward only (403 otherwise): its due-total is live again, the
      * claims in it at their current figures. Unknown: 404; not closed: 409.
      */
     @Transactional
@@ -242,7 +266,7 @@ public class PeriodService implements TodayListener {
         Period period = periods.findBySheetIdAndName(sheetId, name)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
         access.refuseUnlessAllowed(sheetId, user, "reopen", "reopen a period");
-        if (!period.isClosed()) {
+        if (!period.isFixed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "period not closed");
         }
         period.reopen();

@@ -52,6 +52,13 @@ public class PeriodController {
         return periods.view(periods.close(sheetId, user, name));
     }
 
+    /** Soft-close a period, fixing its figures; unknown 404, already closed or soft-closed 409. */
+    @PostMapping("/{name}/soft-close")
+    public PeriodView softClose(@PathVariable String sheetId, @PathVariable String name, HttpSession session) {
+        String user = currentUser.require(session);
+        return periods.view(periods.softClose(sheetId, user, name));
+    }
+
     /** Reopen a closed period, by a steward only (403); unknown 404, not closed 409. */
     @PostMapping("/{name}/reopen")
     public PeriodView reopen(@PathVariable String sheetId, @PathVariable String name, HttpSession session) {

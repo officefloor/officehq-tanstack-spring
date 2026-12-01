@@ -5,14 +5,14 @@ import { SheetView } from '../../slots/defs/sheetView';
 import { countsAtEnd, heldIdsOf, useClaims } from '../claims/useClaims';
 import { gradeOn, usePeople } from '../people/usePeople';
 import { hundredths, money, useClaimDue } from '../rates/useRates';
-import { useAddPeriod, useClosePeriod, useGeneratePeriods, usePeriods, useReopenPeriod, type Period } from './usePeriods';
+import { useAddPeriod, useClosePeriod, useGeneratePeriods, usePeriods, useReopenPeriod, useSoftClosePeriod, type Period } from './usePeriods';
 
 /**
  * A person's due-total for a period in hundredths. While the period is open: the figures (as each
  * claim row shows them now) of their claims whose date falls in the period and that counted by the
  * status they had at the end of its last day, as their status logs record it (not deferred claims,
- * nor the unbound OPEN claims of people on hold); n/a ones add nothing. Once closed: the figure fixed then (0.00
- * for a person added since).
+ * nor the unbound OPEN claims of people on hold); n/a ones add nothing. Once closed or soft-closed: the figure
+ * fixed then (0.00 for a person added since).
  */
 export function usePersonPeriodDueTotal(sheetId: string): (period: Period, personId: number) => bigint {
   const people = usePeople(sheetId).data ?? [];
@@ -20,7 +20,7 @@ export function usePersonPeriodDueTotal(sheetId: string): (period: Period, perso
   const dueOfClaim = useClaimDue(sheetId);
   const heldIds = heldIdsOf(people);
   return (period, personId) => {
-    if (period.closed && period.personTotals) {
+    if ((period.closed || period.soft) && period.personTotals) {
       const fixed = period.personTotals[String(personId)];
       return fixed === undefined ? 0n : hundredths(fixed);
     }
@@ -38,7 +38,7 @@ export function usePeriodDueTotal(sheetId: string): (period: Period) => bigint {
   const people = usePeople(sheetId).data ?? [];
   const personDue = usePersonPeriodDueTotal(sheetId);
   return (period) =>
-    period.closed && period.closedTotal !== null
+    (period.closed || period.soft) && period.closedTotal !== null
       ? hundredths(period.closedTotal)
       : people.reduce((sum, p) => sum + personDue(period, p.id), 0n);
 }
@@ -69,10 +69,12 @@ function PersonPeriods({ sheetId, personId }: { sheetId: string; personId: numbe
   );
 }
 
-/** One period's row: its dates, due-total (fixed once closed), closed yes/no and the close and reopen buttons. */
+/** One period's row: its dates, due-total (fixed once closed), closed yes/soft/no and the close, soft-close and reopen buttons. */
 function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Period; dueTotal: bigint }) {
   const close = useClosePeriod(sheetId, period.name);
   const closeOnce = useSubmitOnce(close);
+  const softClose = useSoftClosePeriod(sheetId, period.name);
+  const softCloseOnce = useSubmitOnce(softClose);
   const reopen = useReopenPeriod(sheetId, period.name);
   const reopenOnce = useSubmitOnce(reopen);
   return (
@@ -81,7 +83,7 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
       <td data-testid="period-from">{period.from}</td>
       <td data-testid="period-to">{period.to}</td>
       <td data-testid="period-due-total">{money(dueTotal)}</td>
-      <td data-testid="period-closed">{period.closed ? 'yes' : 'no'}</td>
+      <td data-testid="period-closed">{period.closed ? 'yes' : period.soft ? 'soft' : 'no'}</td>
       <td>
         <button
           type="button"
@@ -89,6 +91,7 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
           disabled={close.isPending}
           onClick={() => {
             reopen.reset();
+            softClose.reset();
             closeOnce(undefined);
           }}
         >
@@ -96,10 +99,23 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
         </button>{' '}
         <button
           type="button"
+          data-testid="period-soft-close"
+          disabled={softClose.isPending}
+          onClick={() => {
+            close.reset();
+            reopen.reset();
+            softCloseOnce(undefined);
+          }}
+        >
+          Soft-close
+        </button>{' '}
+        <button
+          type="button"
           data-testid="period-reopen"
           disabled={reopen.isPending}
           onClick={() => {
             close.reset();
+            softClose.reset();
             reopenOnce(undefined);
           }}
         >
@@ -108,6 +124,11 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
         {close.isError && (
           <p role="alert" data-testid="period-error">
             Your role may not close a period, or this period is already closed.
+          </p>
+        )}
+        {softClose.isError && (
+          <p role="alert" data-testid="period-error">
+            Your role may not close a period, or this period is already closed or soft-closed.
           </p>
         )}
         {reopen.isError && (

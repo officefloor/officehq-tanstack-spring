@@ -6,9 +6,11 @@ import { queryClient } from '../../query/queryClient';
 export type Period = { id: number; name: string; from: string; to: string;
   /** Whether the period is closed: no claim dated inside it can then change. */
   closed: boolean;
-  /** The due-total fixed when it was closed (two decimals); null while open. */
+  /** Whether the period is soft-closed: its figures are fixed, but claims inside it can still change. */
+  soft: boolean;
+  /** The due-total fixed when it was closed or soft-closed (two decimals); null while open. */
   closedTotal: string | null;
-  /** Each person's due-total for it fixed when it was closed, by person id (one not in it: 0.00); null while open. */
+  /** Each person's due-total for it fixed when it was closed or soft-closed, by person id (one not in it: 0.00); null while open. */
   personTotals: Record<string, string> | null };
 /** The period form: a blank from-date is the sheet's today. */
 export type PeriodInput = { name: string; from: string; to: string };
@@ -60,7 +62,19 @@ export function useClosePeriod(sheetId: string, name: string) {
   });
 }
 
-/** Reopen a closed period, making its due-total live again; only a steward may (403), and one not
+/** Soft-close a period, fixing its figures while claims inside it can still change; one already
+ *  closed or soft-closed is refused (409). */
+export function useSoftClosePeriod(sheetId: string, name: string) {
+  return useMutation({
+    mutationFn: () => postJson<Period>(`${periodsPath(sheetId)}/${encodeURIComponent(name)}/soft-close`, {}),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId, 'claims'] });
+    },
+  });
+}
+
+/** Reopen a closed or soft-closed period, making its due-total live again; only a steward may (403), and one not
  *  closed is refused (409). Claims are re-read too, since what they allow changes with it. */
 export function useReopenPeriod(sheetId: string, name: string) {
   return useMutation({

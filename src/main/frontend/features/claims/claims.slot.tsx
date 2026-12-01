@@ -128,6 +128,7 @@ function ClaimRow({
       until <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
       proofs <span data-testid="claim-proofs">{c.proofs}</span>{' '}
       split from <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
+      late entry <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
       <button
         type="button"
         data-testid="claim-proof"

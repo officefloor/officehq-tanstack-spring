@@ -115,9 +115,14 @@ public class ClaimService implements TodayListener {
         // the due-by is fixed now: the claim's date plus the terms in force for the person on that date
         claim.setDueBy(dueByOf(sheetId, person, date));
         claim.setListed(claims.lastListed(sheetId) + 1);
+        // added while its period is soft-closed: a late entry
+        claim.setLateEntry(periods.softClosedOn(sheetId, date));
         Claim added = claims.saveAndFlush(claim);
         logStatus(user, person, added);
         record("CLAIM_ADDED", user, person, added);
+        if (added.isLateEntry()) {
+            record("LATE_ENTRY", user, person, added);
+        }
         rollup.recordChanges(sheetId, user, before);
         return added;
     }
