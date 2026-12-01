@@ -164,6 +164,8 @@ public class ClaimService {
         BigDecimal due = null;
         if (next == ClaimStatus.SETTLED) {
             due = dues.shown(sheetId, person, claim, sheets.today(sheetId));
+            // a claim above the proof threshold needs a proof first, before the clerk limit is considered
+            refuseIfUnproven(sheetId, claim, due);
             if (access.isOverLimit(sheetId, user, due)) {
                 next = ClaimStatus.PENDING;
             }
@@ -276,6 +278,7 @@ public class ClaimService {
         }
         Person person = personOf(sheetId, claim);
         BigDecimal due = dues.shown(sheetId, person, claim, sheets.today(sheetId));
+        refuseIfUnproven(sheetId, claim, due);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         claim.setStatus(ClaimStatus.SETTLED);
         claim.setSettledDue(due);
@@ -335,6 +338,41 @@ public class ClaimService {
                         + " new=" + (due == null ? "n/a" : due.toPlainString()));
         rollup.recordChanges(sheetId, user, before);
         return changed;
+    }
+
+    /**
+     * Raises the claim's proofs count by one. A SETTLED or VOID claim, or one dated inside a closed
+     * period, is refused (409).
+     */
+    @Transactional
+    public Claim addProof(String sheetId, String user, long claimId) {
+        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        refuseIfClosed(sheetId, claim.getDate());
+        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot take a proof");
+        }
+        Person person = personOf(sheetId, claim);
+        claim.addProof();
+        Claim proven = claims.saveAndFlush(claim);
+        record("CLAIM_PROOF_ADDED", user, person, proven, proven.getNumber(), " proofs=" + proven.getProofs());
+        return proven;
+    }
+
+    /**
+     * Refuses (422) settling or approving a claim with no proofs whose due is above the proof
+     * threshold in force on its date (none: no threshold; a due of n/a is within it).
+     */
+    private void refuseIfUnproven(String sheetId, Claim claim, BigDecimal due) {
+        if (claim.getProofs() > 0 || due == null) {
+            return;
+        }
+        BigDecimal threshold = settings.proofThresholdOn(sheetId, claim.getDate());
+        if (threshold != null && due.compareTo(threshold) > 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "a claim whose due is above " + threshold.toPlainString() + " needs a proof first");
+        }
     }
 
     /** The claim, locked, when it is PENDING and dated outside any closed period; else refused (404/409). */

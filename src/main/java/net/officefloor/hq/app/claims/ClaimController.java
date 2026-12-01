@@ -68,6 +68,13 @@ public class ClaimController {
         return claims.view(claims.defer(sheetId, user, claimId, request.until()));
     }
 
+    /** Raise the claim's proofs count by one; a SETTLED or VOID claim, or one in a closed period, is refused (409). */
+    @PostMapping("/claims/{claimId}/proof")
+    public ClaimView addProof(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {
+        String user = currentUser.require(session);
+        return claims.view(claims.addProof(sheetId, user, claimId));
+    }
+
     /** A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. */
     @PostMapping("/claims/{claimId}/reassign")
     public ClaimView reassign(@PathVariable String sheetId, @PathVariable long claimId,

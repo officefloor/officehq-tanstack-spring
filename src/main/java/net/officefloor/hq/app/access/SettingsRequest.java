@@ -10,7 +10,7 @@ import jakarta.validation.constraints.Pattern;
  * yyyy-MM-dd date (blank: off); the terms of grade A, B or C are a whole number of days, 0 or more
  * (blank: the grade uses the sheet's terms); the cap is 0.00 or more with up to two decimals (blank: none).
  * Each figure setting (the clerk limit, the floor, the terms, each grade's terms, the late percent,
- * the cap) has a from-date: a yyyy-MM-dd date it is recorded from (blank: the sheet's today).
+ * the cap, the proof threshold: 0.00 or more with up to two decimals, blank: none) has a from-date: a yyyy-MM-dd date it is recorded from (blank: the sheet's today).
  */
 public record SettingsRequest(
         @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String clerkLimit,
@@ -30,5 +30,7 @@ public record SettingsRequest(
         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String termsAFrom,
         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String termsBFrom,
         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String termsCFrom,
-        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String capFrom) {
+        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String capFrom,
+        @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String proofThreshold,
+        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String proofThresholdFrom) {
 }

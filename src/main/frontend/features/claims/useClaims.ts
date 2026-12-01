@@ -27,8 +27,10 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** Whether the claim is deferred on the sheet's today: OPEN and deferred until a date after it.
    *  A deferred claim counts in no total, is not overdue and cannot be settled. */
   deferred: boolean;
-  /** The date (yyyy-MM-dd) the claim is deferred until while it is deferred; null otherwise. */
-  deferredUntil: string | null };
+  /** The date (yyyy-MM-dd) the claim was last deferred until; null when never deferred. */
+  deferredUntil: string | null;
+  /** How many proofs the claim has. */
+  proofs: number };
 export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
 
@@ -74,6 +76,17 @@ export function useDeferClaim(sheetId: string, claimId: number) {
     mutationFn: (until: string) => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/defer`, { until }),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
+
+/** Raise the claim's proofs count by one; a SETTLED or VOID claim, or one dated inside a closed
+ *  period, is refused (409). */
+export function useAddProof(sheetId: string, claimId: number) {
+  return useMutation({
+    mutationFn: () => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/proof`, {}),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
 }

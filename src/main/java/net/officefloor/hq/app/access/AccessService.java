@@ -103,6 +103,7 @@ public class AccessService {
         LocalDate termsBFrom = dateOrNull(r.termsBFrom());
         LocalDate termsCFrom = dateOrNull(r.termsCFrom());
         LocalDate capFrom = dateOrNull(r.capFrom());
+        LocalDate proofThresholdFrom = dateOrNull(r.proofThresholdFrom());
         Sheet sheet = sheets.lock(sheetId);
         if (r.clerkLimit() != null) {
             String text = r.clerkLimit().strip();
@@ -150,6 +151,13 @@ public class AccessService {
             record(sheet, by, SheetSettings.CAP, capFrom, value == null ? null : value.toPlainString());
             rollup.recordChanges(sheetId, by, before);
         }
+        if (r.proofThreshold() != null) {
+            // a claim whose due is above it needs a proof to be settled or approved (blank: none)
+            String text = r.proofThreshold().strip();
+            BigDecimal value = text.isEmpty() ? null : new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
+            record(sheet, by, SheetSettings.PROOF_THRESHOLD, proofThresholdFrom,
+                    value == null ? null : value.toPlainString());
+        }
     }
 
     private void saveGradeTerms(Sheet sheet, String by, String grade, String terms, LocalDate from) {
@@ -182,6 +190,7 @@ public class AccessService {
         LocalDate today = sheet.getToday();
         BigDecimal limit = settings.clerkLimitOn(sheetId, today);
         BigDecimal cap = settings.capOn(sheetId, today);
+        BigDecimal proofThreshold = settings.proofThresholdOn(sheetId, today);
         return new SettingsView(limit == null ? null : limit.toPlainString(),
                 settings.floorOn(sheetId, today).toPlainString(), settings.termsOn(sheetId, today),
                 settings.latePctOn(sheetId, today).toPlainString(),
@@ -189,6 +198,7 @@ public class AccessService {
                 sheet.getPeriodNumberingFrom() == null ? null : sheet.getPeriodNumberingFrom().toString(),
                 settings.gradeTermsOn(sheetId, "A", today), settings.gradeTermsOn(sheetId, "B", today),
                 settings.gradeTermsOn(sheetId, "C", today), cap == null ? null : cap.toPlainString(),
+                proofThreshold == null ? null : proofThreshold.toPlainString(),
                 settings.recorded(sheetId).stream()
                         .map(r -> new SettingsView.Recorded(r.getKey(), r.getFrom().toString(), r.getValue()))
                         .toList());

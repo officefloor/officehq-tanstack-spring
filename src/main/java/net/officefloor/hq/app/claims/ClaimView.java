@@ -11,11 +11,12 @@ import java.util.List;
  * the number of the settled claim a correction corrects, null for any other claim; dueBy the
  * due-by (yyyy-MM-dd) fixed when the claim was created; log its status log, oldest first, one line
  * per status it has had: &lt;STATUS&gt; by &lt;user&gt; on &lt;date&gt; due=&lt;due&gt;; deferred whether it is
- * deferred on the sheet's today, deferredUntil the date it is deferred until then (null when not deferred).
+ * deferred on the sheet's today, deferredUntil the date it was last deferred until (null when never deferred);
+ * proofs its proofs count.
  */
 public record ClaimView(long id, long personId, String amount, String date, String note, String status,
         String number, String settledDue, String openedBy, boolean stated, String statedDue,
-        String corrects, String dueBy, List<String> log, boolean deferred, String deferredUntil) {
+        String corrects, String dueBy, List<String> log, boolean deferred, String deferredUntil, int proofs) {
 
     public static ClaimView of(Claim claim, List<String> log, LocalDate today) {
         boolean deferred = claim.isDeferredOn(today);
@@ -26,6 +27,6 @@ public record ClaimView(long id, long personId, String amount, String date, Stri
                 claim.getOpenedBy(), claim.isStated(),
                 claim.getStatedDue() == null ? null : claim.getStatedDue().toPlainString(),
                 claim.getCorrects(), claim.getDueBy().toString(), List.copyOf(log),
-                deferred, deferred ? claim.getDeferredUntil().toString() : null);
+                deferred, claim.getDeferredUntil() == null ? null : claim.getDeferredUntil().toString(), claim.getProofs());
     }
 }

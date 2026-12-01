@@ -87,6 +87,10 @@ public class Claim {
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
 
+    /** How many proofs the claim has: raised by one at a time. */
+    @Column(name = "proofs", nullable = false)
+    private int proofs;
+
     protected Claim() {
     }
 
@@ -229,6 +233,15 @@ public class Claim {
 
     public void setDeferredUntil(LocalDate deferredUntil) {
         this.deferredUntil = deferredUntil;
+    }
+
+    public int getProofs() {
+        return proofs;
+    }
+
+    /** Raises the proofs count by one. */
+    public void addProof() {
+        proofs++;
     }
 
     /**

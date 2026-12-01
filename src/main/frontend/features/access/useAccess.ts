@@ -15,6 +15,7 @@ export type RoleAssignment = { user: string; role: string };
  *  (two decimals: a person's due-total is at most it), null when blank (none). */
 export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null;
   periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null;
+  proofThreshold: string | null;
   recorded: RecordedSetting[] };
 /** One recorded value of a dated setting (key: clerk-limit, floor, terms, terms-A/B/C, late-pct,
  *  cap): in force from its from-date until a later one; null value: blank. The values shown above
@@ -35,9 +36,9 @@ export function settingOn(settings: Settings | undefined, key: string, date: str
  *  from its from-date (yyyy-mm-dd; blank: the sheet's today), keeping the values recorded from
  *  other dates. The settings shown are those in force on the sheet's today. */
 export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string;
-  termsA?: string; termsB?: string; termsC?: string; cap?: string;
+  termsA?: string; termsB?: string; termsC?: string; cap?: string; proofThreshold?: string;
   clerkLimitFrom?: string; floorFrom?: string; termsFrom?: string; latePctFrom?: string;
-  termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string };
+  termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string; proofThresholdFrom?: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
 const rolesKey = (sheetId: string) => ['sheet', sheetId, 'roles'];

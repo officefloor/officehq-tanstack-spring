@@ -7,7 +7,7 @@ import { periodOf, usePeriods } from '../periods/usePeriods';
 import { money, useClaimDue } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
-import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useClaims, useDeferClaim, useReassignClaim, useSaveClaim, type Claim, type ClaimAction } from './useClaims';
+import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useDeferClaim, useReassignClaim, useSaveClaim, type Claim, type ClaimAction } from './useClaims';
 
 function ClaimedHead() {
   return <th>Claimed</th>;
@@ -66,11 +66,14 @@ function ClaimRow({
   const defer = useDeferClaim(sheetId, c.id);
   const deferOnce = useSubmitOnce(defer);
   const [deferUntil, setDeferUntil] = useState('');
+  const proof = useAddProof(sheetId, c.id);
+  const proofOnce = useSubmitOnce(proof);
   const run = (action: ClaimAction) => {
     setEditRefused(false);
     setLastAction(action);
     reassign.reset();
     defer.reset();
+    proof.reset();
     changeOnce({ action, reason: action === 'reject' ? reason : undefined }, {
       onSuccess: () => {
         if (action === 'reject') setReason('');
@@ -99,7 +102,23 @@ function ClaimRow({
       opened by <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
       stated <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
       deferred <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
-      until <span data-testid="claim-deferred-until">{c.deferred ? (c.deferredUntil ?? '') : ''}</span>{' '}
+      until <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
+      proofs <span data-testid="claim-proofs">{c.proofs}</span>{' '}
+      <button
+        type="button"
+        data-testid="claim-proof"
+        disabled={proof.isPending}
+        onClick={() => {
+          setEditRefused(false);
+          change.reset();
+          reassign.reset();
+          defer.reset();
+          proof.reset();
+          proofOnce(undefined);
+        }}
+      >
+        Add proof
+      </button>{' '}
       {editing ? (
         <button
           type="button"
@@ -108,6 +127,7 @@ function ClaimRow({
             change.reset();
             reassign.reset();
             defer.reset();
+            proof.reset();
             setEditRefused(false);
             onCancel();
           }}
@@ -122,6 +142,7 @@ function ClaimRow({
             change.reset();
             reassign.reset();
             defer.reset();
+            proof.reset();
             if (c.status !== 'DRAFT') {
               setEditRefused(true);
               return;
@@ -156,6 +177,7 @@ function ClaimRow({
           change.reset();
           reassign.reset();
           defer.reset();
+          proof.reset();
         }}
       />{' '}
       <button type="button" data-testid="claim-reject" disabled={change.isPending} onClick={() => run('reject')}>
@@ -170,6 +192,7 @@ function ClaimRow({
           change.reset();
           reassign.reset();
           defer.reset();
+          proof.reset();
         }}
       />{' '}
       <button
@@ -181,6 +204,7 @@ function ClaimRow({
           change.reset();
           reassign.reset();
           defer.reset();
+          proof.reset();
           deferOnce(deferUntil, { onSuccess: () => setDeferUntil('') });
         }}
       >
@@ -195,6 +219,7 @@ function ClaimRow({
           change.reset();
           reassign.reset();
           defer.reset();
+          proof.reset();
         }}
       >
         <option value="">move to…</option>
@@ -213,12 +238,18 @@ function ClaimRow({
           change.reset();
           reassign.reset();
           defer.reset();
+          proof.reset();
           if (moveTo === '') return;
           reassignOnce(Number(moveTo));
         }}
       >
         Move
       </button>
+      {proof.isError && (
+        <p role="alert" data-testid="claim-error">
+          Only a claim that is neither settled nor voided, dated outside any closed period, can take a proof.
+        </p>
+      )}
       {defer.isError && (
         <p role="alert" data-testid="claim-error">
           Only an open claim dated outside any closed period can be deferred, and only to a date (yyyy-mm-dd) after
@@ -252,7 +283,7 @@ function ClaimRow({
       )}
       {change.isError && lastAction !== 'resettle' && change.error instanceof HttpError && change.error.status === 422 && (
         <p role="alert" data-testid="claim-error">
-          This claim's due is above the clerk limit: only a steward can settle it.
+          This claim's due is above the proof threshold: add a proof before settling or approving it.
         </p>
       )}
       {change.isError && lastAction !== 'resettle' &&

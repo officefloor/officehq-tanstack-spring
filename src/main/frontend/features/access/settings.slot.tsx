@@ -6,9 +6,9 @@ import { useSaveSettings, useSettings, type SettingsInput } from './useAccess';
 
 type Key = keyof SettingsInput;
 /** The settings that carry a figure: each is saved from a from-date. */
-type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap';
+type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold';
 const fromKey = (key: Dated) => `${key}From` as Key;
-const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'termsB', 'termsC', 'cap'];
+const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'termsB', 'termsC', 'cap', 'proofThreshold'];
 const EMPTY = Object.fromEntries(
   [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom'].map((k) => [k, '']),
 ) as Record<Key, string>;
@@ -128,6 +128,13 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
           from {field('capFrom', 'setting-cap-from', 'yyyy-mm-dd (blank: today)')}
         </label>{' '}
         now <span data-testid="setting-cap-current">{current?.cap ?? ''}</span>{' '}
+        <label>
+          Proof threshold {field('proofThreshold', 'setting-proof-threshold', '0.00 (blank: none)')}
+        </label>{' '}
+        <label>
+          from {field('proofThresholdFrom', 'setting-proof-threshold-from', 'yyyy-mm-dd (blank: today)')}
+        </label>{' '}
+        now <span data-testid="setting-proof-threshold-current">{current?.proofThreshold ?? ''}</span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
@@ -136,7 +143,7 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
             Enter a clerk limit of 0.00 or more with up to two decimals (blank: no limit), a floor
             of 0.00 or more with up to two decimals, terms of a whole number of days, grade terms of a whole number of days or blank, and a late percent
             of 0.00 or more with up to two decimals, a policy date of yyyy-mm-dd (blank: the sheet's today), and a period numbering
-            from-date of yyyy-mm-dd (blank: off), and a cap of 0.00 or more with up to two decimals (blank: none);
+            from-date of yyyy-mm-dd (blank: off), and a cap of 0.00 or more with up to two decimals (blank: none), and a proof threshold of 0.00 or more with up to two decimals (blank: none);
             each from-date a yyyy-mm-dd date (blank: the sheet's today).
           </p>
         )}
