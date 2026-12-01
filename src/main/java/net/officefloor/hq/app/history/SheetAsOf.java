@@ -79,6 +79,7 @@ public class SheetAsOf {
         t.put("PERSON_WATCH", bySheet);
         t.put("PERSON_SNAPSHOT", bySheet);
         t.put("HOLIDAY", bySheet);
+        t.put("RETIRED_GRADE", bySheet);
         t.put("SHEET_TAG", bySheet);
         t.put("PERIOD_PERSON_TOTAL", byPeriod);
         t.put("PERIOD_PERSON_CARRIED", byPeriod);

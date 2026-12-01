@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.SheetTag;
+import net.officefloor.hq.app.grade.GradeService;
 import net.officefloor.hq.app.claim.SheetTagRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetNotFoundException;
@@ -34,9 +35,11 @@ public class PersonService {
     private final ViewerGuard viewers;
     private final AccessService access;
     private final SheetTagRepository sheetTags;
+    private final GradeService grades;
 
     public PersonService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches, PersonSnapshotRepository snapshots, SheetRepository sheets, Audit audit, RollupService rollup,
-            SheetService sheetService, ViewerGuard viewers, SheetTagRepository sheetTags, AccessService access) {
+            SheetService sheetService, ViewerGuard viewers, SheetTagRepository sheetTags, AccessService access, GradeService grades) {
+        this.grades = grades;
         this.access = access;
         this.sheetTags = sheetTags;
         this.viewers = viewers;
@@ -82,6 +85,7 @@ public class PersonService {
         requireSheet(sheetId);
         requireNameFree(sheetId, name, null);
         requireContactFree(sheetId, contact, null);
+        grades.requireChoosable(sheetId, grade);
         RollupService.Snapshot before = rollup.capture(sheetId);
         Person fresh = new Person(sheetId, name, grade);
         if (termsFrom == null) {
@@ -148,9 +152,14 @@ public class PersonService {
             throw new DuplicatePersonNameException(sheetId, name.trim());
         }
         requireContactFree(sheetId, contact, id);
+        boolean gradeChosen = gradeFrom != null || !grade.equals(person.gradeOn(today));
+        if (gradeChosen) {
+            // a grade recorded is a choice of it; leaving the grade in force as it is, undated, is not
+            grades.requireChoosable(sheetId, grade);
+        }
         RollupService.Snapshot before = rollup.capture(sheetId);
         person.setName(name);
-        if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
+        if (gradeChosen) {
             person.setGradeFrom(gradeFrom == null ? today : gradeFrom, grade);
         }
         boolean termsChanged = false;

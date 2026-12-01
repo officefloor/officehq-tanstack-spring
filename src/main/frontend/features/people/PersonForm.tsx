@@ -8,6 +8,8 @@ const CHANGED_MEANWHILE = 412;
 
 /** The status the server refuses a contact already given to someone else on the sheet with. */
 const CONTACT_TAKEN = 422;
+/** The status the server refuses a retired grade chosen for a person with. */
+const GRADE_RETIRED = 410;
 
 /** A person's own terms as entered: a whole number of days, or blank for none. */
 const TERMS = /^\s*(\d{1,5})?\s*$/;
@@ -207,7 +209,9 @@ export function PersonForm({ sheet, editing, refusal, onRefused }: { sheet: stri
                   ? 'That contact is already given to someone else on this sheet.'
                   : save.error instanceof HttpError && save.error.status === CHANGED_MEANWHILE
                     ? 'Someone else has saved this person since you opened the editor; it now shows their values. Open the editor again to change them.'
-                    : 'Could not save the person.'}
+                    : save.error instanceof HttpError && save.error.status === GRADE_RETIRED
+                      ? 'That grade is retired: it cannot be chosen.'
+                      : 'Could not save the person.'}
         </p>
       )}
     </form>

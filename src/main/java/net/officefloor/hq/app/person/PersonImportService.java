@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.access.ViewerGuard;
+import net.officefloor.hq.app.grade.GradeService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
  * person added as the person form adds them — or, when the name matches a person on the sheet (by name
  * or alias, as names are compared), that person updated as the person editor saves them: the grade
  * recorded from the sheet's today, and the terms and contact set when the line gives them. Every line
- * is checked first (a blank grade is the sheet's default grade) by the form's rules, and a name, person or contact repeated within the import is
+ * is checked first (a blank grade is the sheet's default grade, A while that grade is retired) by the form's rules, and a name, person or contact repeated within the import is
  * refused; when any line fails nothing is imported, otherwise every line is applied, in order.
  */
 @Service
@@ -36,9 +37,11 @@ public class PersonImportService {
     private final PersonRepository repository;
     private final ViewerGuard viewers;
     private final AccessService access;
+    private final GradeService grades;
 
     public PersonImportService(PersonService people, PersonRepository repository, ViewerGuard viewers,
-            AccessService access) {
+            AccessService access, GradeService grades) {
+        this.grades = grades;
         this.access = access;
         this.people = people;
         this.repository = repository;
@@ -49,7 +52,7 @@ public class PersonImportService {
     @Transactional
     public Result importPeople(String sheetId, String user, String text) {
         viewers.requireEditor(sheetId, user);
-        String defaultGrade = access.defaultGrade(sheetId);
+        String defaultGrade = grades.choosableDefault(sheetId, access.defaultGrade(sheetId));
         List<Line> lines = new ArrayList<>();
         Set<String> names = new HashSet<>();
         Set<String> contacts = new HashSet<>();
