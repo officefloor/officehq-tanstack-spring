@@ -1,0 +1,75 @@
+diff --git a/src/main/frontend/features/access/access.ts b/src/main/frontend/features/access/access.ts
+index 8b01a32e..f700c575 100644
+--- a/src/main/frontend/features/access/access.ts
++++ b/src/main/frontend/features/access/access.ts
+@@ -112,10 +112,10 @@ export type SettingsFields = { cap?: string; proofThreshold?: string; noteThresh
+   from?: Record<string, string> };
+ 
+ /** The actions the permission matrix governs, and the roles that take each by the standing rule. */
+-export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
++export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen', 'today'] as const;
+ export const PERM_STANDING: Record<string, string> = {
+   open: 'clerk,steward,restricted', settle: 'clerk,steward,restricted', void: 'clerk,steward,restricted', close: 'clerk,steward,restricted',
+-  reassign: 'steward', reopen: 'steward',
++  reassign: 'steward', reopen: 'steward', today: 'clerk,steward,restricted',
+ };
+ 
+ /** A permission matrix entry as entered: a comma separated list of roles, or blank for the standing rule. */
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index f9e843ae..7c185a8c 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -87,7 +87,7 @@ public class AccessController {
+             Map<@Pattern(regexp = "[ABC]") String, @NotNull @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String> gradeProofThreshold,
+             Map<@Pattern(regexp = "floor|late-pct|terms|terms-[ABC]|grace-[ABC]|clerk-limit|clerk-limit-[ABC]|cap|proof-threshold|proof-threshold-[ABC]|note-threshold|rounding|review-threshold") String,
+                     @NotNull @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String> from,
+-            Map<@Pattern(regexp = "open|settle|void|reassign|close|reopen") String,
++            Map<@Pattern(regexp = "open|settle|void|reassign|close|reopen|today") String,
+                     @NotNull @Size(max = 200) String> permissions,
+             @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String pot,
+             @Size(max = 255) String parent,
+diff --git a/src/main/java/net/officefloor/hq/app/access/Action.java b/src/main/java/net/officefloor/hq/app/access/Action.java
+index 8226bce8..0a53c7b9 100644
+--- a/src/main/java/net/officefloor/hq/app/access/Action.java
++++ b/src/main/java/net/officefloor/hq/app/access/Action.java
+@@ -10,7 +10,9 @@ public enum Action {
+     void_("void", EnumSet.of(Role.clerk, Role.steward, Role.restricted)),
+     reassign(EnumSet.of(Role.steward)),
+     close(EnumSet.of(Role.clerk, Role.steward, Role.restricted)),
+-    reopen(EnumSet.of(Role.steward));
++    reopen(EnumSet.of(Role.steward)),
++    /** Change the sheet's today: anyone but a viewer by the standing rule. */
++    today(EnumSet.of(Role.clerk, Role.steward, Role.restricted));
+ 
+     private final String key;
+     private final Set<Role> standing;
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 8528e915..ade4adfd 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -33,11 +33,14 @@ public class SheetService {
+     private final PersonSnapshotRepository snapshots;
+     /** Lazy: the period service itself uses this one. */
+     private final PeriodService periodService;
++    /** Lazy: the permission matrix decides who may change the sheet's today. */
++    private final net.officefloor.hq.app.access.AccessService access;
+ 
+     public SheetService(SheetRepository sheets, RollupService rollup, PeriodRepository periods,
+             ClaimSequenceRepository sequences, ViewerGuard viewers, Delegations delegations, Audit audit,
+             @Lazy PeriodService periodService, ClaimRepository claims,
+-            PersonSnapshotRepository snapshots) {
++            PersonSnapshotRepository snapshots, @Lazy net.officefloor.hq.app.access.AccessService access) {
++        this.access = access;
+         this.snapshots = snapshots;
+         this.claims = claims;
+         this.delegations = delegations;
+@@ -217,6 +220,9 @@ public class SheetService {
+     public Sheet setToday(String id, String user, LocalDate today) {
+         viewers.requireEditor(id, user);
+         Sheet sheet = sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id));
++        if (!access.may(id, user.trim(), net.officefloor.hq.app.access.Action.today)) {
++            throw new net.officefloor.hq.app.access.ActionRefusedException("Your role may not change the sheet's today");
++        }
+         RollupService.Snapshot before = rollup.capture(id);
+         boolean changed = !today.equals(sheet.getToday());
+         // while the score log is on: each person's score as it stood on the day being left
