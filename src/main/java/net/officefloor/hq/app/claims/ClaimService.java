@@ -120,13 +120,13 @@ public class ClaimService {
 
     /**
      * The claim's due now: its amount at the rate of its person's grade in force on the claim's
-     * date (a percent), rounded half up to two decimals; null (n/a) when no rate applies then.
+     * date (a percent), rounded half to even to two decimals; null (n/a) when no rate applies then.
      */
     private BigDecimal dueNow(String sheetId, Person person, Claim claim) {
         return rates.findInForce(sheetId, person.getGrade(), claim.getDate())
                 .map(rate -> claim.getAmount().multiply(rate.getRate())
                         .divide(BigDecimal.valueOf(100))
-                        .setScale(2, RoundingMode.HALF_UP))
+                        .setScale(2, RoundingMode.HALF_EVEN))
                 .orElse(null);
     }
 

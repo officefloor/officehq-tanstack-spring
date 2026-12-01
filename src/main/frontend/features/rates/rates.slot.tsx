@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react';
-import { claimed, useClaims } from '../claims/useClaims';
+import { counts, useClaims } from '../claims/useClaims';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
 import { GRADES, usePeople, type Grade } from '../people/usePeople';
-import { dueOf, money, useRateOf, useRates, useSetRate } from './useRates';
+import { claimDue, money, useRateOf, useRates, useSetRate } from './useRates';
 
 /**
  * Each grade's rate in force on the sheet's today (n/a when none applies), every rate set with its
@@ -127,16 +127,22 @@ function Rates({ sheetId }: { sheetId: string }) {
   );
 }
 
-/** A person's due-total in hundredths: their claimed at their grade's rate in force on the sheet's today; null with none. */
+/**
+ * A person's due-total in hundredths: the sum of the already-rounded figures of their claims that
+ * count (each as its claim row shows it; n/a ones add nothing), 0.00 with none. Null (n/a) when
+ * their grade has no rate today — unless a settled claim keeps a figure, then the figures there are.
+ */
 function useDueTotals(sheetId: string): (personId: number) => bigint | null {
   const people = usePeople(sheetId).data ?? [];
   const claims = useClaims(sheetId).data ?? [];
   const rateOf = useRateOf(sheetId);
   return (personId) => {
     const person = people.find((p) => p.id === personId);
-    const rate = person ? rateOf(person.grade) : null;
-    if (rate === null) return null;
-    return dueOf(claimed(claims.filter((c) => c.personId === personId)), rate);
+    const grade = person?.grade ?? '';
+    const mine = claims.filter((c) => c.personId === personId && counts(c));
+    const keptFigure = mine.some((c) => c.status === 'SETTLED' && c.settledDue !== null);
+    if (rateOf(grade) === null && !keptFigure) return null;
+    return mine.reduce((sum, c) => sum + (claimDue(c, rateOf(grade, c.date)) ?? 0n), 0n);
   };
 }
 
@@ -144,7 +150,7 @@ function DueTotalHead() {
   return <th>Due</th>;
 }
 
-/** The person's due-total: their claimed times their grade's rate in force today / 100; n/a with none. */
+/** The person's due-total: the sum of their claims' rounded figures; n/a as above. */
 function PersonDueTotal({ sheetId, personId }: { sheetId: string; personId: number }) {
   const due = useDueTotals(sheetId)(personId);
   return <td data-testid="person-due-total">{due === null ? 'n/a' : money(due)}</td>;

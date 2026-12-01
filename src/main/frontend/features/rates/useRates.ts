@@ -65,8 +65,8 @@ export function money(h: bigint): string {
 }
 
 /**
- * The due on an amount at a percent rate: amount × rate / 100, rounded half up (away from zero)
- * to two decimals, in hundredths. Worked in whole numbers: amount and rate are each in
+ * The due on an amount at a percent rate: amount × rate / 100, rounded half to even (1.025 → 1.02,
+ * 1.035 → 1.04) to two decimals, in hundredths. Worked in whole numbers: amount and rate are each in
  * hundredths, so their product divided by 100 (the percent) and by 100 (the rate's hundredths)
  * is the due in hundredths.
  */
@@ -74,7 +74,10 @@ export function dueOf(amount: string, rate: string): bigint {
   const product = hundredths(amount) * hundredths(rate);
   const sign = product < 0n ? -1n : 1n;
   const abs = product * sign;
-  return sign * ((abs + 5000n) / 10000n);
+  const q = abs / 10000n;
+  const r = abs % 10000n;
+  const up = r > 5000n || (r === 5000n && q % 2n === 1n);
+  return sign * (up ? q + 1n : q);
 }
 
 /**
