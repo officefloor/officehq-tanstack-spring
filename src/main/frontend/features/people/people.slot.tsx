@@ -3,6 +3,7 @@ import { HttpError } from '../../api/http';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
+import { QuickAddBar } from './QuickAddBar';
 import { freshPerson, GRADES, isStale, usePeople, useSavePerson, type Grade, type Person } from './usePeople';
 
 /** The people on the sheet: a form to add one or edit one, and the list in the order added. */
@@ -117,6 +118,7 @@ function People({ sheetId }: { sheetId: string }) {
           </p>
         )}
       </form>
+      <QuickAddBar sheetId={sheetId} />
       <table data-testid="people-list">
         <thead>
           <tr>

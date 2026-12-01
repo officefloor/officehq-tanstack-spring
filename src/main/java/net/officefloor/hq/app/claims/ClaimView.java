@@ -9,7 +9,7 @@ package net.officefloor.hq.app.claims;
 public record ClaimView(long id, long personId, String amount, String date, String note, String status,
         Long number, String settledDue, String openedBy, boolean stated, String statedDue) {
 
-    static ClaimView of(Claim claim) {
+    public static ClaimView of(Claim claim) {
         return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
                 claim.getDate().toString(), claim.getNote(),
                 claim.getStatus().name(), claim.getNumber(),
