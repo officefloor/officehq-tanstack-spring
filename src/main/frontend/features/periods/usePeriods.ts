@@ -36,6 +36,18 @@ export function useAddPeriod(sheetId: string) {
   });
 }
 
+/** Generate one period per calendar month between two dates (blank from: the sheet's today); a
+ *  to-date before the from-date is refused (400). Reports how many were made. */
+export function useGeneratePeriods(sheetId: string) {
+  return useMutation({
+    mutationFn: (input: { from: string; to: string }) =>
+      postJson<{ made: number }>(`${periodsPath(sheetId)}/generate`, input),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+  });
+}
+
 /** Close a period, fixing its due-total; one already closed is refused (409). Claims are re-read
  *  too, since what they allow changes with it. */
 export function useClosePeriod(sheetId: string, name: string) {

@@ -5,7 +5,7 @@ import { SheetView } from '../../slots/defs/sheetView';
 import { countsAtEnd, heldIdsOf, useClaims } from '../claims/useClaims';
 import { gradeOn, usePeople } from '../people/usePeople';
 import { hundredths, money, useClaimDue } from '../rates/useRates';
-import { useAddPeriod, useClosePeriod, usePeriods, useReopenPeriod, type Period } from './usePeriods';
+import { useAddPeriod, useClosePeriod, useGeneratePeriods, usePeriods, useReopenPeriod, type Period } from './usePeriods';
 
 /**
  * A person's due-total for a period in hundredths. While the period is open: the figures (as each
@@ -120,6 +120,55 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
   );
 }
 
+/** Generates one period per calendar month between two dates and shows how many were made. The
+ *  count is cleared as soon as the button is pressed again. */
+function GeneratePeriods({ sheetId }: { sheetId: string }) {
+  const generate = useGeneratePeriods(sheetId);
+  const generateOnce = useSubmitOnce(generate);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const input = (testid: string, label: string, value: string, set: (v: string) => void, placeholder: string) => (
+    <label>
+      {label}{' '}
+      <input
+        data-testid={testid}
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => {
+          set(e.target.value);
+          generate.reset();
+        }}
+      />
+    </label>
+  );
+  return (
+    <form
+      data-testid="period-generate-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        generateOnce({ from, to });
+      }}
+    >
+      {input('period-generate-from', 'Months from', from, setFrom, 'yyyy-mm-dd (blank: today)')}{' '}
+      {input('period-generate-to', 'to', to, setTo, 'yyyy-mm-dd')}{' '}
+      <button type="submit" data-testid="period-generate" disabled={generate.isPending}>
+        Generate monthly periods
+      </button>
+      {generate.isSuccess && (
+        <>
+          {' '}
+          Made <strong data-testid="period-generated">{generate.data.made}</strong>
+        </>
+      )}
+      {generate.isError && (
+        <p role="alert" data-testid="period-generate-error">
+          Enter a from and to date (yyyy-mm-dd, to on or after from).
+        </p>
+      )}
+    </form>
+  );
+}
+
 /** The sheet's periods with their due-totals, and the form that adds one. */
 function Periods({ sheetId }: { sheetId: string }) {
   const periods = usePeriods(sheetId).data ?? [];
@@ -176,6 +225,7 @@ function Periods({ sheetId }: { sheetId: string }) {
           </p>
         )}
       </form>
+      <GeneratePeriods sheetId={sheetId} />
       <table data-testid="period-list">
         <thead>
           <tr>

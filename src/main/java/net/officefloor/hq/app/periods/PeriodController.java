@@ -37,6 +37,14 @@ public class PeriodController {
         return periods.view(periods.add(sheetId, user, request.name(), request.from(), request.to()));
     }
 
+    /** Generate one period per calendar month between two dates; a to-date before the from-date is 400. */
+    @PostMapping("/generate")
+    public PeriodGenerateResult generate(@PathVariable String sheetId, @RequestBody PeriodGenerateRequest request,
+            HttpSession session) {
+        String user = currentUser.require(session);
+        return new PeriodGenerateResult(periods.generate(sheetId, user, request.from(), request.to()));
+    }
+
     /** Close a period, fixing its due-total; an unknown period is 404, one already closed 409. */
     @PostMapping("/{name}/close")
     public PeriodView close(@PathVariable String sheetId, @PathVariable String name, HttpSession session) {

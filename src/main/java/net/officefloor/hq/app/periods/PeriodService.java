@@ -2,6 +2,7 @@ package net.officefloor.hq.app.periods;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -110,6 +111,40 @@ public class PeriodService implements TodayListener {
         audit.recordOnCommit("PERIOD_ADDED sheet=" + sheetId + " by=" + user + " period=" + added.getName()
                 + " from=" + added.getFrom() + " to=" + added.getTo());
         return added;
+    }
+
+    /**
+     * Make one period per calendar month from the from-date's month to the to-date's month, each
+     * from the first to the last day of its month and named yyyy-mm. A month whose name is already
+     * a period, or whose days overlap a period on the sheet, is left out. A to-date before the
+     * from-date is refused (400). Returns how many were made.
+     */
+    @Transactional
+    public int generate(String sheetId, String user, String fromDate, String toDate) {
+        LocalDate from = fromDate == null || fromDate.isBlank() ? sheets.today(sheetId) : dateOf(fromDate);
+        if (toDate == null || toDate.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "to-date required");
+        }
+        LocalDate to = dateOf(toDate);
+        if (to.isBefore(from)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "to-date before from-date");
+        }
+        sheets.lock(sheetId);
+        List<Period> existing = periods.findBySheetIdOrderByFromAsc(sheetId);
+        int made = 0;
+        for (YearMonth month = YearMonth.from(from); !month.isAfter(YearMonth.from(to)); month = month.plusMonths(1)) {
+            String name = month.toString();
+            LocalDate first = month.atDay(1);
+            LocalDate last = month.atEndOfMonth();
+            if (existing.stream().anyMatch(p -> p.getName().equals(name) || p.overlaps(first, last))) {
+                continue;
+            }
+            Period added = periods.saveAndFlush(new Period(sheetId, name, first, last));
+            audit.recordOnCommit("PERIOD_ADDED sheet=" + sheetId + " by=" + user + " period=" + added.getName()
+                    + " from=" + added.getFrom() + " to=" + added.getTo());
+            made++;
+        }
+        return made;
     }
 
     /**
