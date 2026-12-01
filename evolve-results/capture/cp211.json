@@ -1,0 +1,64 @@
+{
+  "checkpoint": 211,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp211_score-lines",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet gains a score log switch (settings, on or blank, not dated; SETTING_CHANGED key=score-log value=on). While it is on, changing the sheet's today writes, before the SNAPSHOT\nlines, one line SCORE name=<name> score=<score> per person in list order, with the score as it\nstood on the day being left.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet gains a score log switch (settings, on or blank, not dated; SETTING_CHANGED key=score-log value=on). While it is on, changing the sheet's today writes, before the SNAPSHOT\nlines, one line SCORE name=<name> score=<score> per person in list order, with the score as it\nstood on the day being left.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "18355f80189963568d8ad474c719e122570400a6",
+  "reset_sha": "",
+  "preagent_sha": "b0b84bf7c7d3b41ce4a22b318435b97224cdb485",
+  "prev_sha": "b0b84bf7c7d3b41ce4a22b318435b97224cdb485",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.890374,
+    "input_tokens": 48,
+    "output_tokens": 10393,
+    "cache_read_tokens": 1085210,
+    "cache_creation_tokens": 58160,
+    "num_turns": 24,
+    "duration_ms": 504242,
+    "duration_api_ms": 95924,
+    "model": "claude-opus-5-5",
+    "session_id": "7640ce03-407c-416b-8fae-cb3afd4af816",
+    "stop_reason": "success",
+    "result_text": "The score log switch is in, and all 4 tests in `bin/e2e` pass.\n\n**What it does**\n- The settings panel has a new \"Score log\" field (`setting-score-log`), with the value in force shown in `setting-score-log-current`. It takes `on`, or blank for off. Anything else is refused with the settings error. It isn't dated.\n- Saving it writes `SETTING_CHANGED \u2026 key=score-log value=on`, or `value=` when blank.\n- While it's on, changing the sheet's today first writes one `SCORE \u2026 name=<name> score=<score>` line per person, in list order, then the existing `SNAPSHOT` lines. Re-saving the same day writes nothing, as with snapshots.\n\n**One thing to know:** scores were only ever calculated in the browser, so I added a server-side copy of the formula in `RollupService.scores(...)`. That is the person's settled amount \u00f7 100, minus 5 for each overdue claim, rounded half to even. It uses the day being left, read before today moves forward. The test confirms the two give the same numbers in these scenarios, but if the screen's score rule changes later, this copy has to change with it.\n\n**Files changed**\n- `V111__score_log.sql` (new) adds a `score_log` column, off by default.\n- `Sheet.java` stores the switch and copies it when a sheet is cloned. `SheetAsOf.java` resets it to off when going back to before a sheet was started.\n- `AccessService.java` and `AccessController.java` read and save the setting through the existing settings endpoint.\n- `SheetService.setToday` writes the `SCORE` lines.\n- `access.ts` and `access.slot.tsx` add the field to the screen.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.890374,
+        "num_turns": 24,
+        "duration_ms": 504242,
+        "duration_api_ms": 95924,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp211.agent.jsonl",
+  "agent_diff_file": "cp211.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

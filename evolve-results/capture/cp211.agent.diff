@@ -1,0 +1,332 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index 20e3a817..5e0c5d2a 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -172,6 +172,7 @@ function Settings({ sheet }: { sheet: string }) {
+   const [reviewSla, setReviewSla] = useState<string | null>(null);
+   const [scoreMid, setScoreMid] = useState<string | null>(null);
+   const [scoreHigh, setScoreHigh] = useState<string | null>(null);
++  const [scoreLog, setScoreLog] = useState<string | null>(null);
+   const [proofKinds, setProofKinds] = useState<string | null>(null);
+   const [defaultGrade, setDefaultGrade] = useState<string | null>(null);
+   const [pot, setPot] = useState<string | null>(null);
+@@ -404,6 +405,14 @@ function Settings({ sheet }: { sheet: string }) {
+             }
+             fields.scoreHigh = value;
+           }
++          if (scoreLog !== null) {
++            const value = scoreLog.trim();
++            if (value !== '' && value !== 'on') {
++              setInvalid('The score log is on, or blank for off.');
++              return;
++            }
++            fields.scoreLog = value;
++          }
+           if (proofKinds !== null) {
+             const value = proofKinds.trim();
+             if (!PROOF_KINDS_LIST.test(value)) {
+@@ -530,6 +539,7 @@ function Settings({ sheet }: { sheet: string }) {
+               setReviewSla(saved(fields.reviewSla));
+               setScoreMid(saved(fields.scoreMid));
+               setScoreHigh(saved(fields.scoreHigh));
++              setScoreLog(saved(fields.scoreLog));
+               setProofKinds(saved(fields.proofKinds));
+               setDefaultGrade(saved(fields.defaultGrade));
+               setPot(saved(fields.pot));
+@@ -886,6 +896,20 @@ function Settings({ sheet }: { sheet: string }) {
+           />
+         </label>{' '}
+         In force <span data-testid="setting-score-high-current"><Fig>{settings.data?.scoreHigh ?? ''}</Fig></span>{' '}
++        <label>
++          Score log{' '}
++          <input
++            data-testid="setting-score-log"
++            placeholder="on (blank: off)"
++            size={3}
++            value={scoreLog ?? settings.data?.scoreLog ?? ''}
++            onInput={typed(setScoreLog)}
++            onChange={typed(setScoreLog)}
++            // entered once focused: filling it with the value it already shows (even blank) still sets it
++            onFocus={entered(setScoreLog)}
++          />
++        </label>{' '}
++        In force <span data-testid="setting-score-log-current">{settings.data?.scoreLog ?? ''}</span>{' '}
+         <label>
+           Proof kinds{' '}
+           <input
+diff --git a/src/main/frontend/features/access/access.ts b/src/main/frontend/features/access/access.ts
+index f0cdd630..8c31dabf 100644
+--- a/src/main/frontend/features/access/access.ts
++++ b/src/main/frontend/features/access/access.ts
+@@ -55,6 +55,9 @@ export type Settings = { clerkLimit: string | null; floor: string;
+   /** The high score threshold, a whole number ('' when blank). Not dated. While both are set each
+    *  person shows a band. */
+   scoreHigh?: string;
++  /** The score log switch: 'on', or '' when blank (off). While on, changing the sheet's today logs
++   *  each person's score on the day being left. Not dated. */
++  scoreLog?: string;
+   /** The proof kinds, comma separated ('' when blank: none): a claim above the proof threshold needs
+    *  at least one proof of each before it is settled or approved. Not dated. */
+   proofKinds?: string;
+@@ -88,7 +91,7 @@ export type Settings = { clerkLimit: string | null; floor: string;
+   permissions: Record<string, string> };
+ /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
+  *  cleared (the grade then uses the sheet's terms). */
+-export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string; rounding?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; escalateAfter?: string; reviewSla?: string; scoreMid?: string; scoreHigh?: string; proofKinds?: string; defaultGrade?: string; pot?: string; alertThreshold?: string; parent?: string; fiscalStartMonth?: string;
++export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string; rounding?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; escalateAfter?: string; reviewSla?: string; scoreMid?: string; scoreHigh?: string; scoreLog?: string; proofKinds?: string; defaultGrade?: string; pot?: string; alertThreshold?: string; parent?: string; fiscalStartMonth?: string;
+   gradeTerms?: Record<string, string>;
+   /** Grace days to save, by grade (blank: none). */
+   gradeGrace?: Record<string, string>;
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index fa192d4d..9f2e6104 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -98,6 +98,7 @@ public class AccessController {
+             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String reviewSla,
+             @Pattern(regexp = "\\s*(-?\\d{1,9})?\\s*") String scoreMid,
+             @Pattern(regexp = "\\s*(-?\\d{1,9})?\\s*") String scoreHigh,
++            @Pattern(regexp = "\\s*(on)?\\s*") String scoreLog,
+             @Size(max = 100) String proofKinds,
+             @Pattern(regexp = "\\s*([ABCabc])?\\s*") String defaultGrade,
+             Map<@Pattern(regexp = "[ABC]") String, @NotNull @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String> gradeClerkLimit) {
+@@ -127,6 +128,11 @@ public class AccessController {
+             return scoreHigh == null || scoreHigh.isBlank() ? null : Integer.valueOf(scoreHigh.trim());
+         }
+ 
++        /** Whether the score log switch entered is on (blank: off). */
++        boolean scoreLogValue() {
++            return scoreLog != null && !scoreLog.isBlank();
++        }
++
+         /** The escalation gap entered; null when blank (off). */
+         Integer escalateAfterValue() {
+             return escalateAfter == null || escalateAfter.isBlank() ? null : Integer.valueOf(escalateAfter.trim());
+@@ -300,7 +306,7 @@ public class AccessController {
+             Map<String, String> gradeGrace, Map<String, String> gradeProofThreshold, String pot, String parent,
+             String fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
+             String escalateAfter, String reviewSla, String proofKinds, String defaultGrade,
+-            Map<String, String> gradeClerkLimit, String scoreMid, String scoreHigh) {
++            Map<String, String> gradeClerkLimit, String scoreMid, String scoreHigh, String scoreLog) {
+         static SettingsView of(BigDecimal clerkLimit, BigDecimal floor, int terms, BigDecimal latePct,
+                 LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, BigDecimal cap,
+                 BigDecimal proofThreshold, Integer graceDays, Map<Action, String> matrix,
+@@ -308,7 +314,7 @@ public class AccessController {
+                 Map<String, BigDecimal> gradeProofThreshold, BigDecimal pot, String parent,
+                 int fiscalStartMonth, BigDecimal alertThreshold, String rounding, BigDecimal reviewThreshold,
+                 Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade,
+-                Map<String, BigDecimal> gradeClerkLimit, Integer scoreMid, Integer scoreHigh) {
++                Map<String, BigDecimal> gradeClerkLimit, Integer scoreMid, Integer scoreHigh, boolean scoreLog) {
+             Map<String, String> perms = new LinkedHashMap<>();
+             matrix.forEach((action, roles) -> perms.put(action.key(), roles));
+             Map<String, String> byGrade = new LinkedHashMap<>();
+@@ -337,7 +343,8 @@ public class AccessController {
+                     reviewSla == null ? "" : reviewSla.toString(),
+                     proofKinds == null ? "" : proofKinds,
+                     defaultGrade == null ? "" : defaultGrade, limitByGrade,
+-                    scoreMid == null ? "" : scoreMid.toString(), scoreHigh == null ? "" : scoreHigh.toString());
++                    scoreMid == null ? "" : scoreMid.toString(), scoreHigh == null ? "" : scoreHigh.toString(),
++                    scoreLog ? "on" : "");
+         }
+     }
+ 
+@@ -387,7 +394,7 @@ public class AccessController {
+                 service.rounding(id), service.reviewThreshold(id), service.escalateAfter(id),
+                 service.reviewSla(id), service.proofKinds(id),
+                 service.defaultGradeSetting(id), service.gradeClerkLimit(id),
+-                service.scoreMid(id), service.scoreHigh(id));
++                service.scoreMid(id), service.scoreHigh(id), service.scoreLog(id));
+     }
+ 
+     @PutMapping("/settings")
+@@ -412,6 +419,7 @@ public class AccessController {
+                 request.reviewSla() != null, request.reviewSlaValue(),
+                 request.scoreMid() != null, request.scoreMidValue(),
+                 request.scoreHigh() != null, request.scoreHighValue(),
++                request.scoreLog() != null, request.scoreLogValue(),
+                 request.proofKinds() != null, request.proofKinds(),
+                 request.defaultGrade() != null, request.defaultGrade(), request.gradeClerkLimitValue());
+         return settings(id);
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 66f1fc88..c04027bc 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -193,7 +193,7 @@ public class AccessService {
+             BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
+             BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter,
+             boolean setReviewSla, Integer reviewSla, boolean setScoreMid, Integer scoreMid,
+-            boolean setScoreHigh, Integer scoreHigh, boolean setProofKinds, String proofKinds,
++            boolean setScoreHigh, Integer scoreHigh, boolean setScoreLog, boolean scoreLog, boolean setProofKinds, String proofKinds,
+             boolean setDefaultGrade, String defaultGrade, Map<String, BigDecimal> clerkLimitByGrade) {
+         viewers.requireEditor(sheetId, by);
+         sheet(sheetId);
+@@ -264,6 +264,9 @@ public class AccessService {
+         if (setScoreHigh) {
+             setScoreHigh(sheetId, by, scoreHigh);
+         }
++        if (setScoreLog) {
++            setScoreLog(sheetId, by, scoreLog);
++        }
+         if (setProofKinds) {
+             setProofKinds(sheetId, by, proofKinds);
+         }
+@@ -695,6 +698,23 @@ public class AccessService {
+         return value;
+     }
+ 
++    /** Whether the sheet's score log switch is on. */
++    @Transactional(readOnly = true)
++    public boolean scoreLog(String sheetId) {
++        return sheet(sheetId).isScoreLog();
++    }
++
++    /** Turn the sheet's score log switch on or off (blank). Not dated. */
++    @Transactional
++    public boolean setScoreLog(String sheetId, String by, boolean on) {
++        viewers.requireEditor(sheetId, by);
++        Sheet sheet = sheet(sheetId);
++        sheet.setScoreLog(on);
++        sheets.flush();
++        audit.change("SETTING_CHANGED", sheetId, by, "key=score-log", "value=" + (on ? "on" : ""));
++        return on;
++    }
++
+     /** The sheet's default grade as set; null when blank (A). */
+     @Transactional(readOnly = true)
+     public String defaultGradeSetting(String sheetId) {
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java b/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
+index c310b496..b10ee7b5 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
+@@ -173,7 +173,7 @@ public class SheetAsOf {
+         if (sheet.isEmpty()) {
+             // the sheet had not been started by then: it stands as a new one
+             jdbc.update("UPDATE sheet SET last_claim_number = 0, policy_date = NULL, period_numbering_from = NULL,"
+-                    + " grace_days = NULL, escalate_after = NULL, review_sla = NULL, score_mid = NULL, score_high = NULL, proof_kinds = NULL, alert_threshold = NULL, fiscal_start_month = 1, archived = FALSE, last_settle_batch = 0 WHERE id = ?", sheetId);
++                    + " grace_days = NULL, escalate_after = NULL, review_sla = NULL, score_mid = NULL, score_high = NULL, score_log = FALSE, proof_kinds = NULL, alert_threshold = NULL, fiscal_start_month = 1, archived = FALSE, last_settle_batch = 0 WHERE id = ?", sheetId);
+         }
+         for (Map<String, Object> row : sheet) {
+             update("SHEET", row);
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index e8d2b327..e0ab7797 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -107,6 +107,32 @@ public class RollupService {
+         return new Snapshot(figures);
+     }
+ 
++    /** A person's score, by name: their settled figures (the due of their counting SETTLED claims,
++     *  added up as their due-total adds it, not held to the cap) divided by 100, minus 5 for every
++     *  overdue claim of theirs that counts, rounded half to even to a whole number. */
++    public record Score(String name, BigDecimal score) {
++    }
++
++    /** Each person's score on the sheet's today, in list order, as the current transaction sees it. */
++    public List<Score> scores(String sheetId) {
++        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday)
++                .orElseThrow(() -> new SheetNotFoundException(sheetId));
++        List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
++        List<Score> scores = new java.util.ArrayList<>();
++        for (Person person : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
++            List<Claim> mine = all.stream().filter(c -> c.getPersonId().equals(person.getId()))
++                    .filter(c -> countsLive(person, c, today)).filter(c -> c.getStatus().counts()).toList();
++            List<Claim> settled = mine.stream()
++                    .filter(c -> c.getStatus() == net.officefloor.hq.app.claim.ClaimStatus.SETTLED).toList();
++            BigDecimal settledTotal = uncappedDueTotal(sheetId, person, today, settled);
++            long late = mine.stream().filter(c -> overdue(sheetId, person, c, today)).count();
++            BigDecimal raw = (settledTotal == null ? BigDecimal.ZERO : settledTotal)
++                    .subtract(BigDecimal.valueOf(500L * late)).divide(BigDecimal.valueOf(100));
++            scores.add(new Score(person.getName(), raw.setScale(0, java.math.RoundingMode.HALF_EVEN)));
++        }
++        return scores;
++    }
++
+     /**
+      * Record what moved since `before`: a ROLLUP line per person whose claimed, due-total or
+      * overdue-total changed (a person new since then counts as changed), then a TOTALS line when any
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index f90ddbfd..a4b6851e 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -74,6 +74,10 @@ public class Sheet {
+     @Column(name = "score_high")
+     private Integer scoreHigh;
+ 
++    /** The score log switch: while on, changing today logs each person's score. Off by default. Not dated. */
++    @Column(name = "score_log", nullable = false)
++    private boolean scoreLog;
++
+     /** The proof kinds, comma separated: while set, a claim above the proof threshold needs at least
+      *  one proof of each before it is settled or approved; null when none. Not dated. */
+     @Column(name = "proof_kinds", length = 100)
+@@ -195,6 +199,14 @@ public class Sheet {
+         this.scoreHigh = scoreHigh;
+     }
+ 
++    public boolean isScoreLog() {
++        return scoreLog;
++    }
++
++    public void setScoreLog(boolean scoreLog) {
++        this.scoreLog = scoreLog;
++    }
++
+     public String getProofKinds() {
+         return proofKinds;
+     }
+@@ -322,6 +334,7 @@ public class Sheet {
+         s.reviewSla = reviewSla;
+         s.scoreMid = scoreMid;
+         s.scoreHigh = scoreHigh;
++        s.scoreLog = scoreLog;
+         s.proofKinds = proofKinds;
+         s.defaultGrade = defaultGrade;
+         s.fiscalStartMonth = fiscalStartMonth;
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 38ce91c0..08e7f938 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -1,6 +1,7 @@
+ package net.officefloor.hq.app.sheet;
+ 
+ import net.officefloor.hq.app.Audit;
++import java.util.List;
+ import net.officefloor.hq.app.claim.ClaimRepository;
+ import net.officefloor.hq.app.person.PersonSnapshot;
+ import net.officefloor.hq.app.person.PersonSnapshotRepository;
+@@ -192,7 +193,8 @@ public class SheetService {
+                 .orElseThrow(() -> new SheetNotFoundException(id));
+     }
+ 
+-    /** Change the sheet's today: a SNAPSHOT line per person (kept as their snapshot line too) (in list order) with their due-total
++    /** Change the sheet's today: (while the score log is on) a SCORE line per person (in list order) with their score on the
++     *  day being left, then a SNAPSHOT line per person (kept as their snapshot line too) (in list order) with their due-total
+      *  on the day being left, then the periods its grace days close and then the figures it moves. */
+     @Transactional
+     public Sheet setToday(String id, String user, LocalDate today) {
+@@ -200,10 +202,13 @@ public class SheetService {
+         Sheet sheet = sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id));
+         RollupService.Snapshot before = rollup.capture(id);
+         boolean changed = !today.equals(sheet.getToday());
++        // while the score log is on: each person's score as it stood on the day being left
++        List<RollupService.Score> scores = changed && sheet.isScoreLog() ? rollup.scores(id) : List.of();
+         LocalDate left = sheet.getToday();
+         sheet.setToday(today);
+         sheets.flush();
+         if (changed) {
++            scores.forEach(s -> audit.change("SCORE", id, user, "name=" + s.name(), "score=" + s.score().toPlainString()));
+             // taken once the day is left: a snapshot is not part of the sheet as it stood on that day
+             before.people().forEach((personId, f) -> {
+                 String dueTotal = f.dueTotal() == null ? "n/a" : f.dueTotal().setScale(2).toPlainString();
+diff --git a/src/main/resources/db/migration/V111__score_log.sql b/src/main/resources/db/migration/V111__score_log.sql
+new file mode 100644
+index 00000000..67f7e019
+--- /dev/null
++++ b/src/main/resources/db/migration/V111__score_log.sql
+@@ -0,0 +1,7 @@
++-- The score log switch: while on, changing the sheet's today writes a SCORE line per person (in list
++-- order) with their score on the day being left, before the SNAPSHOT lines. Off by default. Not dated.
++ALTER TABLE sheet ADD COLUMN score_log BOOLEAN DEFAULT FALSE NOT NULL;
++-- Altering a table re-creates its history trigger against the table being rebuilt (see V71/V85).
++DROP TRIGGER sheet_history;
++CREATE TRIGGER sheet_history AFTER INSERT, UPDATE, DELETE ON sheet FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.RowHistoryTrigger';
