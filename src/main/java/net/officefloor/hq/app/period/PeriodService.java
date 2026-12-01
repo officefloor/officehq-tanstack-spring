@@ -22,6 +22,8 @@ import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.pool.PoolCutHistory;
+import net.officefloor.hq.app.pool.PoolService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
@@ -41,11 +43,14 @@ public class PeriodService {
 
     private final ViewerGuard viewers;
     private final PeriodOpeningRepository openings;
+    private final PoolService pools;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, ClaimRepository claims,
             PersonRepository people, RollupService rollup, Audit audit, AccessService access,
-            ClaimLogRepository log, ViewerGuard viewers, PeriodOpeningRepository openings) {
+            ClaimLogRepository log, ViewerGuard viewers, PeriodOpeningRepository openings,
+            PoolService pools) {
         this.openings = openings;
+        this.pools = pools;
         this.viewers = viewers;
         this.log = log;
         this.access = access;
@@ -68,6 +73,7 @@ public class PeriodService {
             throw new ActionRefusedException("Your role may not close the period " + period.getName());
         }
         period.close(personTotals(sheetId, period), personCarried(sheetId, period));
+        period.fixPoolCuts(poolCuts(sheetId));
         periods.flush();
         audit.change("PERIOD_CLOSED", sheetId, user, "period=" + period.getName(),
                 "total=" + period.getClosedTotal().toPlainString());
@@ -86,10 +92,24 @@ public class PeriodService {
             throw new ActionRefusedException("Your role may not close the period " + period.getName());
         }
         period.softClose(personTotals(sheetId, period), personCarried(sheetId, period));
+        period.fixPoolCuts(poolCuts(sheetId));
         periods.flush();
         audit.change("PERIOD_SOFT_CLOSED", sheetId, user, "period=" + period.getName(),
                 "total=" + period.getClosedTotal().toPlainString());
         return period;
+    }
+
+    /** Every pool member's cut as it stands now (each member with a cut, in every pool and crew). */
+    private List<PeriodPoolCut> poolCuts(String sheetId) {
+        List<PeriodPoolCut> cuts = new java.util.ArrayList<>();
+        for (PoolService.Listed pool : pools.list(sheetId)) {
+            for (PoolService.Member m : pool.members()) {
+                if (m.cut() != null) {
+                    cuts.add(new PeriodPoolCut(sheetId, pool.name(), PoolCutHistory.key(m), m.cut()));
+                }
+            }
+        }
+        return cuts;
     }
 
     /** Whether the date falls in a soft-closed period of the sheet. */
@@ -114,6 +134,7 @@ public class PeriodService {
                 .toList();
         for (Period period : due) {
             period.close(personTotals(sheetId, period), personCarried(sheetId, period));
+            period.fixPoolCuts(poolCuts(sheetId));
             periods.flush();
             audit.change("PERIOD_CLOSED", sheetId, user, "period=" + period.getName(),
                     "total=" + period.getClosedTotal().toPlainString(), "auto=yes");

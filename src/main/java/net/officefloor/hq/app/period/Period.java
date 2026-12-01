@@ -72,6 +72,11 @@ public class Period {
     @Column(name = "carried", nullable = false)
     private Map<Long, BigDecimal> closedPersonCarried = new HashMap<>();
 
+    /** Each pool member's cut, fixed when the period was closed or soft-closed; empty while open. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_pool_cut", joinColumns = @JoinColumn(name = "period_id"))
+    private java.util.List<PeriodPoolCut> closedPoolCuts = new java.util.ArrayList<>();
+
     /** The most OPEN or PENDING claims a person may have in the period (a whole number of at least 1);
      *  null for no cap. */
     @Column(name = "claim_cap")
@@ -165,6 +170,17 @@ public class Period {
         return closedPersonCarried;
     }
 
+    /** Each pool member's cut, fixed when the period was closed or soft-closed; empty while open. */
+    public java.util.List<PeriodPoolCut> getClosedPoolCuts() {
+        return closedPoolCuts;
+    }
+
+    /** Fix each pool member's cut as it stands now (replacing any fixed before); called on a close or soft-close. */
+    public void fixPoolCuts(java.util.List<PeriodPoolCut> cuts) {
+        closedPoolCuts.clear();
+        closedPoolCuts.addAll(cuts);
+    }
+
     /** Close the period (a soft-closed one too), fixing each person's due-total for it (by person id)
      *  and the period's due-total, their sum, afresh; refused when already closed. */
     public void close(Map<Long, BigDecimal> personTotals, Map<Long, BigDecimal> personCarried) {
@@ -213,6 +229,7 @@ public class Period {
         closedTotal = null;
         closedPersonTotals.clear();
         closedPersonCarried.clear();
+        closedPoolCuts.clear();
     }
 
     /** Whether the period's dates share any day with from..to (inclusive). */

@@ -12,9 +12,11 @@ import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 
 /**
- * The sheet's pools with each member's cut as it stood at the end of every period whose to-date is on
- * or before the sheet's today: the pool, its members, the pot and the holds as they were then, with
- * that day as the sheet's today (each worked out over the sheet rebuilt so, then thrown away).
+ * The sheet's pools with each member's cut for every period whose to-date is on or before the sheet's
+ * today, or that is closed or soft-closed. For a closed or soft-closed period, the cut fixed at the
+ * moment it was closed; for an open one, as it stood at the end of the period: the pool, its members,
+ * the pot and the holds as they were then, with that day as the sheet's today (each worked out over the
+ * sheet rebuilt so, then thrown away).
  */
 @Service
 public class PoolCutHistory {
@@ -25,7 +27,13 @@ public class PoolCutHistory {
             Map<String, Map<String, Map<String, java.math.BigDecimal>>> cuts) {
     }
 
-    private record Now(List<PoolService.Listed> pools, List<Period> ended) {
+    /** A period listed: its name and to-date, and, when it is closed or soft-closed, each member's cut fixed
+     *  then (by pool name, then member key); null while open. */
+    private record Shown(String name, LocalDate to,
+            Map<String, Map<String, java.math.BigDecimal>> fixed) {
+    }
+
+    private record Now(List<PoolService.Listed> pools, List<Shown> ended) {
     }
 
     private final PoolService pools;
@@ -50,16 +58,23 @@ public class PoolCutHistory {
         synchronized (SheetAsOf.lockFor(sheetId)) {
             Now now = asOf == null ? now(sheetId) : sheetAsOf.atEndOf(sheetId, asOf, then -> now(sheetId));
             Map<String, Map<String, Map<String, java.math.BigDecimal>>> cuts = new HashMap<>();
-            List<String> names = now.ended().stream().map(Period::getName).toList();
-            for (Period period : now.ended()) {
-                List<PoolService.Listed> then = sheetAsOf.atEndOf(sheetId, period.getTo(),
+            List<String> names = now.ended().stream().map(Shown::name).toList();
+            for (Shown period : now.ended()) {
+                if (period.fixed() != null) {
+                    period.fixed().forEach((pool, members) -> members.forEach((key, cut) -> cuts
+                            .computeIfAbsent(pool, k -> new HashMap<>())
+                            .computeIfAbsent(key, k -> new LinkedHashMap<>())
+                            .put(period.name(), cut)));
+                    continue;
+                }
+                List<PoolService.Listed> then = sheetAsOf.atEndOf(sheetId, period.to(),
                         rows -> pools.list(sheetId));
                 for (PoolService.Listed pool : then) {
                     for (PoolService.Member m : pool.members()) {
                         if (m.cut() != null) {
                             cuts.computeIfAbsent(pool.name(), k -> new HashMap<>())
                                     .computeIfAbsent(key(m), k -> new LinkedHashMap<>())
-                                    .put(period.getName(), m.cut());
+                                    .put(period.name(), m.cut());
                         }
                     }
                 }
@@ -68,11 +83,24 @@ public class PoolCutHistory {
         }
     }
 
+    /** The period's cuts fixed when it was closed or soft-closed (by pool name, then member key); null while open. */
+    private static Map<String, Map<String, java.math.BigDecimal>> fixed(Period period) {
+        if (!period.isClosed() && !period.isSoftClosed()) {
+            return null;
+        }
+        Map<String, Map<String, java.math.BigDecimal>> fixed = new HashMap<>();
+        for (net.officefloor.hq.app.period.PeriodPoolCut cut : period.getClosedPoolCuts()) {
+            fixed.computeIfAbsent(cut.getPoolName(), k -> new HashMap<>()).put(cut.getMemberKey(), cut.getCut());
+        }
+        return fixed;
+    }
+
     private Now now(String sheetId) {
         LocalDate today = sheets.today(sheetId);
         List<PoolService.Listed> listed = pools.list(sheetId);
-        List<Period> ended = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
-                .filter(p -> p.getTo() != null && !p.getTo().isAfter(today)).toList();
+        List<Shown> ended = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .filter(p -> p.isClosed() || p.isSoftClosed() || p.getTo() != null && !p.getTo().isAfter(today))
+                .map(p -> new Shown(p.getName(), p.getTo(), fixed(p))).toList();
         return new Now(listed, ended);
     }
 }

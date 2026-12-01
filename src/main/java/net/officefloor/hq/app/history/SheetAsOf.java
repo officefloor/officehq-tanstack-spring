@@ -83,6 +83,7 @@ public class SheetAsOf {
         t.put("PERIOD_PERSON_TOTAL", byPeriod);
         t.put("PERIOD_PERSON_CARRIED", byPeriod);
         t.put("PERIOD_PERSON_OPENING", byPeriod);
+        t.put("PERIOD_POOL_CUT", bySheet);
         t.put("CLAIM_SEQUENCE", bySheet);
         t.put("CLAIM_LOG", bySheet);
         t.put("CLAIM_COMMENT", bySheet);

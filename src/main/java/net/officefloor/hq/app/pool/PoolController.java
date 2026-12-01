@@ -52,8 +52,9 @@ public class PoolController {
         }
     }
 
-    /** The member's cut at the end of each period ended by the sheet's today, by period name in
-     *  from-date order: two decimals, '' when there was none. */
+    /** The member's cut for each period ended by the sheet's today or closed (fixed at the close for a
+     *  closed or soft-closed period, else at the period's end), by period name in from-date order: two
+     *  decimals, '' when there was none. */
     static Map<String, String> history(PoolService.Listed p, PoolService.Member m, PoolCutHistory.Listing listing) {
         Map<String, java.math.BigDecimal> cuts = listing.cuts().getOrDefault(p.name(), Map.of())
                 .getOrDefault(PoolCutHistory.key(m), Map.of());
