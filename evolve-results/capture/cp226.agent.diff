@@ -1,0 +1,397 @@
+diff --git a/src/main/frontend/api/http.ts b/src/main/frontend/api/http.ts
+index 8356deb1..213af1c7 100644
+--- a/src/main/frontend/api/http.ts
++++ b/src/main/frontend/api/http.ts
+@@ -19,9 +19,19 @@ export function setRequestAsOf(date: string): void {
+   asOf = date;
+ }
+ 
++/** The screen's preview date (YYYY-MM-DD), '' when none: sent with every request, so the server answers
++ *  what it reads as if the sheet's today were that date (changes still use the real today). Kept in
++ *  step with the `preview` search param by the preview control (features/session/Preview.tsx). */
++let preview = '';
++
++export function setRequestPreview(date: string): void {
++  preview = date;
++}
++
+ async function send<T>(path: string, init?: RequestInit): Promise<T> {
+   const headers = new Headers(init?.headers);
+   if (asOf !== '') headers.set('X-As-Of', asOf);
++  if (preview !== '') headers.set('X-Preview', preview);
+   const res = await fetch(path, { ...init, headers });
+   if (!res.ok) {
+     throw new HttpError(`${init?.method ?? 'GET'} ${path} -> ${res.status}`, res.status);
+diff --git a/src/main/frontend/features/session/Preview.tsx b/src/main/frontend/features/session/Preview.tsx
+new file mode 100644
+index 00000000..33bed8fa
+--- /dev/null
++++ b/src/main/frontend/features/session/Preview.tsx
+@@ -0,0 +1,60 @@
++import { useState } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { setRequestPreview } from '../../api/http';
++import { asString, useSearchParam } from '../../url/useSearchParam';
++import { useSheetParam } from './session';
++
++const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
++
++/** The screen's preview date: '' when none. It belongs to this user's screen (the URL), not the sheet. */
++export const usePreviewParam = () => useSearchParam('preview', asString);
++
++/** Start every request off with the preview date the screen opened with (its URL); from then on the
++ *  preview control keeps them in step as it sets and clears it. Call before any request is made. */
++export function usePreviewRequests(): void {
++  const [preview] = usePreviewParam();
++  useState(() => setRequestPreview(preview));
++}
++
++/** Set or clear the preview date: while one is set, every figure on the screen is worked out as if the
++ *  sheet's today were that date, over the sheet's current records (the server answers its reads so);
++ *  every change still uses the sheet's real today. */
++export function Preview() {
++  const [preview, setPreview] = usePreviewParam();
++  const [sheet] = useSheetParam();
++  const [input, setInput] = useState('');
++  const client = useQueryClient();
++  const apply = (date: string) => {
++    setRequestPreview(date);
++    setPreview(date === '' ? undefined : date);
++    // re-load the sheet, which re-reads everything kept under it
++    void client.resetQueries({ queryKey: ['sheet', sheet], exact: true });
++  };
++  return (
++    <form
++      data-testid="preview-form"
++      onSubmit={(e) => {
++        e.preventDefault();
++        const date = input.trim();
++        if (ISO_DATE.test(date) && !Number.isNaN(Date.parse(date))) apply(date);
++      }}
++    >
++      Preview: <strong data-testid="sheet-preview">{preview}</strong>{' '}
++      <label>
++        Preview as if today were{' '}
++        <input
++          data-testid="preview-date"
++          placeholder="YYYY-MM-DD"
++          value={input}
++          onChange={(e) => setInput(e.target.value)}
++        />
++      </label>{' '}
++      <button type="submit" data-testid="preview-set">
++        Set
++      </button>{' '}
++      <button type="button" data-testid="preview-clear" onClick={() => apply('')}>
++        Clear
++      </button>
++    </form>
++  );
++}
+diff --git a/src/main/frontend/features/session/SheetPicker.tsx b/src/main/frontend/features/session/SheetPicker.tsx
+index ae4c6188..bd3f7e74 100644
+--- a/src/main/frontend/features/session/SheetPicker.tsx
++++ b/src/main/frontend/features/session/SheetPicker.tsx
+@@ -2,6 +2,7 @@ import { useState } from 'react';
+ import { useSheet, useSheetDataReady, useSheetParam } from './session';
+ import { SheetToday } from './SheetToday';
+ import { AsOf, useAsOfRequests } from './AsOf';
++import { Preview, usePreviewRequests } from './Preview';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ 
+ /** Choose a sheet by typing its id and loading it; the active sheet id shows once loaded. */
+@@ -9,6 +10,7 @@ export function SheetPicker() {
+   const [sheet, setSheet] = useSheetParam();
+   const [input, setInput] = useState(sheet);
+   useAsOfRequests(); // before the sheet is loaded: every request carries the screen's as-of date
++  usePreviewRequests(); // ... and its preview date
+   const loaded = useSheet();
+   // the sheet shows as loaded only once its screens have read what they show
+   const ready = useSheetDataReady(sheet);
+@@ -37,6 +39,7 @@ export function SheetPicker() {
+           </p>
+           <SheetToday key={loaded.data.id} view={loaded.data} />
+           <AsOf />
++          <Preview />
+           <SheetBody.Slot sheet={loaded.data.id} />
+         </>
+       )}
+diff --git a/src/main/frontend/features/session/session.ts b/src/main/frontend/features/session/session.ts
+index 26845bc3..a9d1e186 100644
+--- a/src/main/frontend/features/session/session.ts
++++ b/src/main/frontend/features/session/session.ts
+@@ -32,12 +32,16 @@ export function useSheet({ refetchOnMount = true }: { refetchOnMount?: boolean }
+   });
+ }
+ 
+-/** The sheet's today (YYYY-MM-DD), or '' until the sheet is loaded. Use this — never `new Date()`
+- *  — for any date decision or default date. */
++/** The today the screen's figures are worked out on (YYYY-MM-DD), or '' until the sheet is loaded:
++ *  the sheet's today, or the screen's preview date while one is set (not under an as-of view, whose
++ *  date is the loaded today). Use this — never `new Date()` — for any date decision on screen. */
+ export function useSheetToday(): string {
+   // Reading the today must not re-load the sheet (the picker owns loading it).
+   const loaded = useSheet({ refetchOnMount: false });
+-  return loaded.data?.today ?? '';
++  const [preview] = useSearchParam('preview', asString);
++  const [asOf] = useSearchParam('asof', asString);
++  const today = loaded.data?.today ?? '';
++  return today !== '' && preview !== '' && asOf === '' ? preview : today;
+ }
+ 
+ /** Change the open sheet's today; once saved, everything on the sheet is re-read. */
+diff --git a/src/main/java/net/officefloor/hq/app/history/PreviewFilter.java b/src/main/java/net/officefloor/hq/app/history/PreviewFilter.java
+new file mode 100644
+index 00000000..55ab8923
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/history/PreviewFilter.java
+@@ -0,0 +1,74 @@
++package net.officefloor.hq.app.history;
++
++import jakarta.servlet.FilterChain;
++import jakarta.servlet.ServletException;
++import jakarta.servlet.http.HttpServletRequest;
++import jakarta.servlet.http.HttpServletResponse;
++import java.io.IOException;
++import java.io.UncheckedIOException;
++import java.net.URLDecoder;
++import java.nio.charset.StandardCharsets;
++import java.time.LocalDate;
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
++import org.springframework.stereotype.Component;
++import org.springframework.web.filter.OncePerRequestFilter;
++
++/**
++ * The preview date of a signed-in user's screen. A read (GET) carrying a preview date ({@value #HEADER},
++ * YYYY-MM-DD) is answered over the sheet's current records as if its today were that date (see
++ * {@link SheetPreview}), so every figure it reports is worked out on that date. Everything else — every
++ * change, and loading the sheet (which answers the sheet's real today) — passes through untouched and
++ * uses the sheet's real today. Under an as-of view (see {@link AsOfFilter}) the as-of date rules instead.
++ */
++@Component
++public class PreviewFilter extends OncePerRequestFilter {
++
++    /** The request header carrying the preview date. */
++    public static final String HEADER = "X-Preview";
++
++    private static final Pattern SHEET_PATH = Pattern.compile("^/api/sheets/([^/]+)(/.*)?$");
++
++    private final SheetPreview preview;
++
++    public PreviewFilter(SheetPreview preview) {
++        this.preview = preview;
++    }
++
++    @Override
++    protected boolean shouldNotFilter(HttpServletRequest request) {
++        return !"GET".equals(request.getMethod())
++                || !request.getRequestURI().startsWith(request.getContextPath() + "/api/sheets/");
++    }
++
++    @Override
++    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
++            throws ServletException, IOException {
++        LocalDate date = AsOfFilter.asOf(request.getHeader(HEADER));
++        Matcher path = SHEET_PATH.matcher(request.getRequestURI().substring(request.getContextPath().length()));
++        if (date == null || AsOfFilter.asOf(request.getHeader(AsOfFilter.HEADER)) != null || !path.matches()) {
++            chain.doFilter(request, response);
++            return;
++        }
++        String sheetId = URLDecoder.decode(path.group(1), StandardCharsets.UTF_8).trim();
++        try {
++            previewed(request, response, chain, sheetId, date);
++        } catch (UncheckedIOException e) {
++            throw e.getCause();
++        }
++    }
++
++    private void previewed(HttpServletRequest request, HttpServletResponse response, FilterChain chain,
++            String sheetId, LocalDate date) {
++        preview.on(sheetId, date, () -> {
++            try {
++                chain.doFilter(request, response);
++            } catch (IOException e) {
++                throw new UncheckedIOException(e);
++            } catch (ServletException e) {
++                throw new IllegalStateException(e);
++            }
++            return null;
++        });
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java b/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
+index ffce9fb8..8e824a7d 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetAsOf.java
+@@ -132,13 +132,14 @@ public class SheetAsOf {
+     @Transactional(propagation = Propagation.REQUIRES_NEW)
+     public <T> T atEndOfMany(Function<Rebuild, T> work) {
+         TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+-        return work.apply((sheetId, date) -> {
++        // a sheet rebuilt as of a date reads that date as its today, whatever preview the screen has
++        return net.officefloor.hq.app.sheet.PreviewToday.suspended(() -> work.apply((sheetId, date) -> {
+             entities.flush();
+             entities.clear();
+             Rows then = rows(sheetId, date);
+             restore(sheetId, date, then);
+             return then;
+-        });
++        }));
+     }
+ 
+     /**
+@@ -150,7 +151,7 @@ public class SheetAsOf {
+         TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+         Rows then = rows(sheetId, date);
+         restore(sheetId, date, then);
+-        return work.apply(then);
++        return net.officefloor.hq.app.sheet.PreviewToday.suspended(() -> work.apply(then));
+     }
+ 
+     private Rows rows(String sheetId, LocalDate date) {
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetPreview.java b/src/main/java/net/officefloor/hq/app/history/SheetPreview.java
+new file mode 100644
+index 00000000..6042a5d3
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/history/SheetPreview.java
+@@ -0,0 +1,26 @@
++package net.officefloor.hq.app.history;
++
++import java.time.LocalDate;
++import java.util.function.Supplier;
++import net.officefloor.hq.app.sheet.PreviewToday;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Propagation;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.transaction.interceptor.TransactionAspectSupport;
++
++/**
++ * A sheet's current records seen as if its today were another date (a user's preview): the work reads the
++ * sheet's today as the date (see {@link PreviewToday}; nothing is stored, so none of what a change of the
++ * sheet's today does happens — no snapshots, scores or auto-closing), in a transaction of its own that is
++ * then rolled back, so nothing the work might write on that date is ever kept.
++ */
++@Service
++public class SheetPreview {
++
++    /** Run `work` over the sheet with `date` as its today, then throw that away; what `work` returns is kept. */
++    @Transactional(propagation = Propagation.REQUIRES_NEW)
++    public <T> T on(String sheetId, LocalDate date, Supplier<T> work) {
++        TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
++        return PreviewToday.during(sheetId, date, work);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/PreviewToday.java b/src/main/java/net/officefloor/hq/app/sheet/PreviewToday.java
+new file mode 100644
+index 00000000..ef6c7a27
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/sheet/PreviewToday.java
+@@ -0,0 +1,50 @@
++package net.officefloor.hq.app.sheet;
++
++import java.time.LocalDate;
++import java.util.function.Supplier;
++
++/**
++ * The preview date a read is answered on (see {@link net.officefloor.hq.app.history.PreviewFilter}): while
++ * one is in force on the current thread for a sheet, that sheet's today reads as the date. Nothing is
++ * stored: the sheet's real today is untouched, and none of what a change of today does happens.
++ */
++public final class PreviewToday {
++
++    private record InForce(String sheetId, LocalDate date) {
++    }
++
++    private static final ThreadLocal<InForce> IN_FORCE = new ThreadLocal<>();
++
++    private PreviewToday() {
++    }
++
++    /** The preview date in force for the sheet on this thread; null when none. */
++    public static LocalDate of(String sheetId) {
++        InForce p = IN_FORCE.get();
++        return p != null && p.sheetId().equals(sheetId) ? p.date() : null;
++    }
++
++    /** Run `work` with the sheet's today read as `date` (null: as it is); what was in force before is put back. */
++    public static <T> T during(String sheetId, LocalDate date, Supplier<T> work) {
++        InForce was = IN_FORCE.get();
++        if (date == null) {
++            IN_FORCE.remove();
++        } else {
++            IN_FORCE.set(new InForce(sheetId, date));
++        }
++        try {
++            return work.get();
++        } finally {
++            if (was == null) {
++                IN_FORCE.remove();
++            } else {
++                IN_FORCE.set(was);
++            }
++        }
++    }
++
++    /** Run `work` with no preview in force (a sheet rebuilt as of a date reads that date as its today). */
++    public static <T> T suspended(Supplier<T> work) {
++        return during(null, null, work);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index f0b605e9..863a658c 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -143,7 +143,9 @@ public class Sheet {
+     }
+ 
+     public LocalDate getToday() {
+-        return today;
++        // a read answered on a user's preview date sees that date as the sheet's today
++        LocalDate preview = PreviewToday.of(id);
++        return preview != null ? preview : today;
+     }
+ 
+     public void setToday(LocalDate today) {
+@@ -160,7 +162,7 @@ public class Sheet {
+ 
+     /** The policy date in force: the one set, else the sheet's today. */
+     public LocalDate policyDateInForce() {
+-        return policyDate != null ? policyDate : today;
++        return policyDate != null ? policyDate : getToday();
+     }
+ 
+     public Integer getGraceDays() {
+@@ -290,7 +292,7 @@ public class Sheet {
+     /** Whether a claim opened now is numbered within its period: the setting is a date and the
+      *  sheet's today is on or after it. */
+     public boolean numbersByPeriod() {
+-        return periodNumberingFrom != null && !today.isBefore(periodNumberingFrom);
++        return periodNumberingFrom != null && !getToday().isBefore(periodNumberingFrom);
+     }
+ 
+     public LocalDate getEntryDate() {
+@@ -303,7 +305,7 @@ public class Sheet {
+ 
+     /** The default date of a new claim: the entry date while set, else the sheet's today. */
+     public LocalDate claimDefaultDate() {
+-        return entryDate != null ? entryDate : today;
++        return entryDate != null ? entryDate : getToday();
+     }
+ 
+     /** The last sheet-wide claim number given out on this sheet (0 before any). */
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 8a2f975b..e4dc2312 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -151,7 +151,9 @@ public class StatementService {
+         List<Claim> mine = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId);
+         // OPEN claims dated within a hold (and not bound) do not count, so the statement neither totals nor binds them
+         List<Claim> live = mine.stream().filter(c -> RollupService.countsLive(person, c, today)).toList();
+-        BigDecimal dueTotal = rollup.dueTotal(sheetId, person, today, live);
++        // the due-total as the sheet shows it: the parts of others' claims shared with them included
++        RollupService.Figures shown = rollup.capture(sheetId).people().get(personId);
++        BigDecimal dueTotal = shown != null ? shown.dueTotal() : rollup.dueTotal(sheetId, person, today, live);
+         Map<Long, BigDecimal> figures = new HashMap<>();
+         for (Claim claim : live) {
+             if (claim.getStatus().counts()) {
