@@ -1,4 +1,5 @@
 import { SheetView } from '../../slots/defs/sheetView';
+import { useIsActive } from '../active/active.slot';
 import { useClaims } from '../claims/useClaims';
 import { usePeriodDueTotal } from '../periods/periods.slot';
 import { usePeriods } from '../periods/usePeriods';
@@ -18,7 +19,7 @@ export function useStatusCounts(sheetId: string): (status: string) => number {
 /**
  * The sheet's summary, worked out from the same figures the lists show. Per grade: how many people
  * are on it today (retired people left out, whether or not they are listed) and their due-totals
- * added up (n/a ones add nothing). Per period: its due-total, as its row shows it. Per status: how
+ * added up (n/a ones add nothing), and how many of them are active. Per period: its due-total, as its row shows it. Per status: how
  * many of the sheet's claims have it.
  */
 function Summary({ sheetId }: { sheetId: string }) {
@@ -27,6 +28,7 @@ function Summary({ sheetId }: { sheetId: string }) {
   const periods = usePeriods(sheetId).data ?? [];
   const dueOfPerson = useDueTotals(sheetId);
   const dueOfPeriod = usePeriodDueTotal(sheetId);
+  const isActive = useIsActive(sheetId);
   const active = people.filter((p) => !p.retired);
   return (
     <section data-testid="summary">
@@ -37,6 +39,7 @@ function Summary({ sheetId }: { sheetId: string }) {
             <th>Grade</th>
             <th>People</th>
             <th>Due total</th>
+            <th>Active</th>
           </tr>
         </thead>
         <tbody>
@@ -48,6 +51,7 @@ function Summary({ sheetId }: { sheetId: string }) {
                 <td>{g}</td>
                 <td data-testid={`summary-grade-${g}-count`}>{onGrade.length}</td>
                 <td data-testid={`summary-grade-${g}-due-total`}>{money(due)}</td>
+                <td data-testid={`summary-grade-${g}-active`}>{onGrade.filter((p) => isActive(p.id)).length}</td>
               </tr>
             );
           })}
