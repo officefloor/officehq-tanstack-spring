@@ -1,0 +1,95 @@
+diff --git a/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java b/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java
+index 9b26d416..47d3c942 100644
+--- a/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java
++++ b/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java
+@@ -14,7 +14,8 @@ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+ /** A steward merges a grade into another: everyone whose grade in force today is the merged grade
+- *  is given the other from the sheet's today, each as their editor's save would. */
++ *  is given the other from the sheet's today, each as their editor's save would; then every grade
++ *  record of theirs on the merged grade, whatever its date, becomes the other grade. */
+ @Service
+ public class GradeMergeService {
+ 
+@@ -63,6 +64,11 @@ public class GradeMergeService {
+         for (Long id : moving) {
+             people.regrade(sheetId, user, id, i);
+         }
++        // retroactive: every grade record of theirs on the merged grade becomes the other grade
++        for (Long id : moving) {
++            repository.findByIdAndSheetId(id, sheetId).ifPresent(p -> p.replaceGrade(f, i));
++        }
++        repository.flush();
+         // the merge as a whole, from before it: what changed across everyone moved
+         rollup.record(sheetId, user, before);
+         return moving.size();
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index f869917c..17f6e814 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -287,6 +287,26 @@ public class Person {
+         grades.add(new PersonGrade(from, grade));
+     }
+ 
++    /** Every grade record held on `from` becomes `into`, whatever its date (a retroactive grade merge);
++     *  whether any record changed. */
++    public boolean replaceGrade(String from, String into) {
++        List<PersonGrade> kept = new ArrayList<>();
++        boolean changed = false;
++        for (PersonGrade g : grades) {
++            if (from.equals(g.getGrade())) {
++                kept.add(new PersonGrade(g.getFrom(), into));
++                changed = true;
++            } else {
++                kept.add(g);
++            }
++        }
++        if (changed) {
++            grades.clear();
++            grades.addAll(kept);
++        }
++        return changed;
++    }
++
+     public LocalDate getRetiredFrom() {
+         return retiredFrom;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/ConsolidatedService.java b/src/main/java/net/officefloor/hq/app/rollup/ConsolidatedService.java
+index d6aaad61..599bb349 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/ConsolidatedService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/ConsolidatedService.java
+@@ -143,8 +143,11 @@ public class ConsolidatedService {
+     private final PersonRepository persons;
+     private final ClaimRepository claims;
+ 
++    private final net.officefloor.hq.app.grade.GradeService gradeService;
++
+     public ConsolidatedService(RollupService rollup, SheetRepository sheets, SheetAsOf sheetAsOf,
+-            PersonRepository persons, ClaimRepository claims) {
++            PersonRepository persons, ClaimRepository claims, net.officefloor.hq.app.grade.GradeService gradeService) {
++        this.gradeService = gradeService;
+         this.persons = persons;
+         this.claims = claims;
+         this.rollup = rollup;
+@@ -198,7 +201,7 @@ public class ConsolidatedService {
+     /**
+      * Compare a sheet with another: one line per grade, {@code <grade> <this> <other>}, each the
+      * grade's due-total as the sheet's own summary shows it (that sheet alone, retired people left
+-     * out); 0.00 for a grade the other sheet has no one on. A sheet that does not exist gives no lines.
++     * out); 0.00 for a grade a sheet has no one on. Every grade of either sheet is listed. A sheet that does not exist gives no lines.
+      */
+     @Transactional(readOnly = true)
+     public List<String> compare(String sheetId, String otherId) {
+@@ -212,8 +215,10 @@ public class ConsolidatedService {
+         Map<String, BigDecimal> a = mine.result().gradeDueTotals();
+         Map<String, BigDecimal> b = theirs.result().gradeDueTotals();
+         List<String> lines = new ArrayList<>();
+-        // A, B and C, then every other grade either sheet has someone on
++        // A, B and C, then the grades added to either sheet, then every other grade either sheet has someone on
+         Set<String> all = new LinkedHashSet<>(GRADES);
++        all.addAll(gradeService.grades(sheetId));
++        all.addAll(gradeService.grades(otherId));
+         all.addAll(a.keySet());
+         all.addAll(b.keySet());
+         BigDecimal zero = BigDecimal.ZERO.setScale(2);
