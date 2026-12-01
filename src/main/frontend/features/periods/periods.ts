@@ -241,3 +241,18 @@ export function useRollover(sheet: string) {
     },
   });
 }
+
+/** Undo the sheet's last rollover: its generated periods are removed and the opening balances it set taken
+ *  back; the server refuses anyone but the steward who made it, a later day, and a generated period a claim
+ *  now belongs to. */
+export function useRolloverUndo(sheet: string) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: () => postJson<void>(`${periodsPath(sheet)}/rollover/undo`, { user }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ['periods', sheet] });
+      client.invalidateQueries({ queryKey: ['openings', sheet] });
+    },
+  });
+}

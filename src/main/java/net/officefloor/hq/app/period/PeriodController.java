@@ -108,6 +108,14 @@ public class PeriodController {
                 Integer.parseInt(request.year().trim())));
     }
 
+    /** Undo the sheet's last rollover; refused for anyone but the steward who made it, on a later day, or
+     *  when a claim belongs to a period it generated. */
+    @PostMapping("/rollover/undo")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void undoRollover(@PathVariable String sheetId, @Valid @RequestBody CloseRequest request) {
+        service.undoRollover(sheetId.trim(), request.user());
+    }
+
     /** Generate the four calendar quarters of a year (yyyy-Q1 to yyyy-Q4), leaving out any taken or overlapping. */
     @PostMapping("/generate-quarters")
     public GenerateView generateQuarters(@PathVariable String sheetId,
