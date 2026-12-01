@@ -1,0 +1,204 @@
+diff --git a/src/main/frontend/features/periods/Rollover.tsx b/src/main/frontend/features/periods/Rollover.tsx
+new file mode 100644
+index 00000000..ac145e81
+--- /dev/null
++++ b/src/main/frontend/features/periods/Rollover.tsx
+@@ -0,0 +1,53 @@
++import { useState } from 'react';
++import { FISCAL_YEAR, useRollover } from './periods';
++import { Fig } from '../locale/Fig';
++
++/** The year-end rollover: a fiscal year entry and a button, with how many periods the last rollover made. */
++export function Rollover({ sheet }: { sheet: string }) {
++  const rollover = useRollover(sheet);
++  const [year, setYear] = useState('');
++  const [invalid, setInvalid] = useState(false);
++  const made = rollover.isSuccess ? String(rollover.data.made) : '';
++  return (
++    <form
++      data-testid="rollover-form"
++      onSubmit={(e) => {
++        e.preventDefault();
++        setInvalid(false);
++        rollover.reset();
++        const y = year.trim();
++        if (!FISCAL_YEAR.test(y)) {
++          setInvalid(true);
++          return;
++        }
++        rollover.mutate(y);
++      }}
++    >
++      <label>
++        Roll over fiscal year FY{' '}
++        <input
++          data-testid="rollover-year"
++          placeholder="YYYY"
++          size={6}
++          value={year}
++          onChange={(e) => {
++            setYear(e.target.value);
++            setInvalid(false);
++            rollover.reset();
++          }}
++        />
++      </label>{' '}
++      <button type="submit" data-testid="rollover" disabled={rollover.isPending}>
++        Roll year over
++      </button>{' '}
++      Made: <span data-testid="rollover-made"><Fig>{made}</Fig></span>
++      {(invalid || rollover.isError) && (
++        <p data-testid="rollover-error">
++          {invalid
++            ? 'Rolling a year over needs its year (YYYY).'
++            : 'Could not roll the year over: only a steward may, and the year must have periods.'}
++        </p>
++      )}
++    </form>
++  );
++}
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 9e652840..54806147 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -7,6 +7,7 @@ import { useRates } from '../rates/rates';
+ import { fiscalYearOf, fixed, type Period, periodDue, useClosePeriod, useLockPeriod, usePeriods, useReopenPeriod, useSoftClosePeriod, useUnlockPeriod } from './periods';
+ import { PeriodForm } from './PeriodForm';
+ import { GeneratePeriods } from './GeneratePeriods';
++import { Rollover } from './Rollover';
+ import { Fig } from '../locale/Fig';
+ 
+ /** A period's row: its dates, its due-total (fixed once closed or soft-closed), whether it is closed (or soft), whether it is locked and the buttons that close, soft-close, reopen, lock and unlock it. */
+@@ -142,6 +143,7 @@ function Periods({ sheet }: { sheet: string }) {
+       <h2>Periods</h2>
+       <PeriodForm sheet={sheet} />
+       <GeneratePeriods sheet={sheet} />
++      <Rollover sheet={sheet} />
+       {periods.isError && <p data-testid="periods-error">Could not load the periods.</p>}
+       <table data-testid="periods-list">
+         <tbody>
+diff --git a/src/main/frontend/features/periods/periods.ts b/src/main/frontend/features/periods/periods.ts
+index 226aab1a..26df5acf 100644
+--- a/src/main/frontend/features/periods/periods.ts
++++ b/src/main/frontend/features/periods/periods.ts
+@@ -226,3 +226,18 @@ export function useGenerateQuarters(sheet: string) {
+     onSuccess: () => client.invalidateQueries({ queryKey: ['periods', sheet] }),
+   });
+ }
++
++/** Roll a fiscal year over: generate the next fiscal year's twelve periods and carry each person's open
++ *  figure at the end of the old year into the new year's first period; the server refuses anyone but a
++ *  steward and a year with no periods. */
++export function useRollover(sheet: string) {
++  const [user] = useCurrentUser();
++  const client = useQueryClient();
++  return useSubmitMutation({
++    mutationFn: (year: string) => postJson<{ made: number }>(`${periodsPath(sheet)}/rollover`, { user, year }),
++    onSuccess: () => {
++      client.invalidateQueries({ queryKey: ['periods', sheet] });
++      client.invalidateQueries({ queryKey: ['openings', sheet] });
++    },
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodController.java b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+index a8e45c49..4b69d060 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+@@ -101,6 +101,13 @@ public class PeriodController {
+                 Integer.parseInt(request.year().trim())));
+     }
+ 
++    /** Roll a fiscal year over: generate the next one's periods and carry each person's open figure into it. */
++    @PostMapping("/rollover")
++    public GenerateView rollover(@PathVariable String sheetId, @Valid @RequestBody GenerateFiscalYearRequest request) {
++        return new GenerateView(service.rollover(sheetId.trim(), request.user(),
++                Integer.parseInt(request.year().trim())));
++    }
++
+     /** Generate the four calendar quarters of a year (yyyy-Q1 to yyyy-Q4), leaving out any taken or overlapping. */
+     @PostMapping("/generate-quarters")
+     public GenerateView generateQuarters(@PathVariable String sheetId,
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index 91053230..f4c5bb34 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -377,6 +377,79 @@ public class PeriodService {
+         return generate(sheetId, user, from, from.plusMonths(12).minusDays(1));
+     }
+ 
++    /** Roll fiscal year FY`year` over: generate the next fiscal year's twelve monthly periods exactly as
++     *  {@link #generateFiscalYear} does, then add each person's open figure at the end of the old year's last
++     *  period (the dues of their claims that count, belonging to a period of the old year and OPEN or PENDING
++     *  at that period's end) to their opening balance for the new year's first period. Refused for anyone but
++     *  a steward, a bad year and a year with no periods. Returns how many periods were made. */
++    @Transactional
++    public int rollover(String sheetId, String user, int year) {
++        viewers.requireEditor(sheetId, user);
++        sheets.today(sheetId); // refuses a sheet never loaded
++        if (access.roleOf(sheetId, user.trim()) != Role.steward) {
++            throw new PeriodLockRefusedException("Only a steward may roll the year over");
++        }
++        if (year < 1 || year > 9998) {
++            throw new InvalidPeriodException("No fiscal year " + year);
++        }
++        LocalDate oldFrom = LocalDate.of(year, sheets.fiscalStartMonth(sheetId), 1);
++        LocalDate newFrom = oldFrom.plusMonths(12);
++        LocalDate oldTo = newFrom.minusDays(1);
++        List<Period> oldYear = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
++                .filter(p -> !p.getFrom().isBefore(oldFrom) && !p.getTo().isAfter(oldTo)).toList();
++        if (oldYear.isEmpty()) {
++            throw new InvalidPeriodException("The fiscal year FY" + year + " has no periods");
++        }
++        Period last = oldYear.stream().max(java.util.Comparator.comparing(Period::getTo)).orElseThrow();
++        Map<Long, BigDecimal> open = personOpenAt(sheetId, oldYear, last.getTo());
++
++        int made = generateFiscalYear(sheetId, user, newFrom.getYear());
++        Period first = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
++                .filter(p -> p.contains(newFrom)).findFirst()
++                .orElseThrow(() -> new InvalidPeriodException("The new fiscal year's first month overlaps another period"));
++        for (Person person : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
++            BigDecimal amount = open.get(person.getId());
++            if (amount == null || amount.signum() == 0) {
++                continue;
++            }
++            PeriodOpening opening = openings.findById(new PeriodOpening.Key(first.getId(), person.getId()))
++                    .orElseGet(() -> new PeriodOpening(first.getId(), person.getId()));
++            opening.add(amount);
++            openings.saveAndFlush(opening);
++            audit.change("OPENING_SET", sheetId, user, "name=" + person.getName(),
++                    "period=" + first.getName(), "amount=" + amount.setScale(2).toPlainString());
++        }
++        audit.change("ROLLOVER", sheetId, user, "fy=FY" + year, "periods=" + made);
++        return made;
++    }
++
++    /** Each person's open figure at the end of `day` (by person id): the dues (as their rows show them now) of
++     *  their claims that belong to one of the periods and were OPEN or PENDING then, added up; a claim whose
++     *  figure is n/a adds nothing. */
++    private Map<Long, BigDecimal> personOpenAt(String sheetId, List<Period> within, LocalDate day) {
++        Map<Long, Person> byId = people.findBySheetIdOrderByListPositionAscIdAsc(sheetId).stream()
++                .collect(Collectors.toMap(Person::getId, Function.identity()));
++        Map<Long, BigDecimal> sums = new HashMap<>();
++        LocalDate today = sheets.today(sheetId);
++        Map<Long, ClaimStatus> asOfEnd = statusesAt(sheetId, day);
++        for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
++            ClaimStatus then = asOfEnd.get(claim.getId());
++            if (then == null || !then.isOutstanding()
++                    || within.stream().noneMatch(p -> p.contains(claim.getPeriodDate()))) {
++                continue;
++            }
++            Person person = byId.get(claim.getPersonId());
++            if (person == null || !RollupService.countsLive(person, claim, today)) {
++                continue;
++            }
++            BigDecimal figure = claim.getSettledDue() != null ? claim.getSettledDue() : rollup.due(sheetId, person, claim);
++            if (figure != null) {
++                sums.merge(claim.getPersonId(), figure, BigDecimal::add);
++            }
++        }
++        return sums;
++    }
++
+     /** Generate the four calendar quarters of `year` as periods named yyyy-Q1 to yyyy-Q4, each from the first
+      *  day of its first month to the last day of its third month; a quarter whose name is taken or whose days
+      *  overlap a period on the sheet is left out, as the period form would refuse it. Returns how many were made. */
