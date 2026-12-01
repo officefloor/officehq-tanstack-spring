@@ -3,7 +3,9 @@ import { getJson, postJson, putJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 
 /** A claim as the server reports it; `amount` always has two decimals, `date` is yyyy-MM-dd. */
-export type Claim = { id: number; personId: number; amount: string; date: string; note: string };
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus };
+export type ClaimAction = 'open' | 'settle' | 'void';
 export type ClaimInput = { amount: string; date: string; note: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
@@ -27,14 +29,30 @@ export function useSaveClaim(sheetId: string, personId: number) {
   });
 }
 
+/** Open, settle or void a claim; a change its status does not allow is refused (409). */
+export function useClaimAction(sheetId: string, claimId: number) {
+  return useMutation({
+    mutationFn: (action: ClaimAction) => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/${action}`, {}),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+  });
+}
+
+/** Whether a claim counts toward claimed, due-total and every total: only OPEN and SETTLED do. */
+export function counts(claim: Claim): boolean {
+  return claim.status === 'OPEN' || claim.status === 'SETTLED';
+}
+
 /** An amount as a whole number of cents (amounts always come with two decimals). */
 function cents(amount: string): number {
   const [whole, frac = ''] = amount.split('.');
   return Number(whole) * 100 + Number(frac.padEnd(2, '0').slice(0, 2));
 }
 
-/** The sum of these claims' amounts, with two decimals; summed in whole cents. */
+/** The sum of the amounts of these claims that count (OPEN and SETTLED), with two decimals;
+ *  summed in whole cents. */
 export function claimed(claims: Claim[]): string {
-  const total = claims.reduce((sum, c) => sum + cents(c.amount), 0);
+  const total = claims.filter(counts).reduce((sum, c) => sum + cents(c.amount), 0);
   return `${Math.floor(total / 100)}.${String(total % 100).padStart(2, '0')}`;
 }

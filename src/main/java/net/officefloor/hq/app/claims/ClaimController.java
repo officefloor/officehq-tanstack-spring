@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** List the sheet's claims, add one to a person, and edit one. Signed-in only. */
+/** List the sheet's claims, add one to a person, edit one, and change its status. Signed-in only. */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}")
 public class ClaimController {
@@ -43,5 +43,18 @@ public class ClaimController {
             @Valid @RequestBody ClaimRequest request, HttpSession session) {
         String user = currentUser.require(session);
         return ClaimView.of(claims.update(sheetId, user, claimId, request));
+    }
+
+    /** Move a claim to another status: open, settle or void; a change not allowed is refused (409). */
+    @PostMapping("/claims/{claimId}/{action:open|settle|void}")
+    public ClaimView changeStatus(@PathVariable String sheetId, @PathVariable long claimId,
+            @PathVariable String action, HttpSession session) {
+        String user = currentUser.require(session);
+        ClaimStatus next = switch (action) {
+            case "open" -> ClaimStatus.OPEN;
+            case "settle" -> ClaimStatus.SETTLED;
+            default -> ClaimStatus.VOID;
+        };
+        return ClaimView.of(claims.changeStatus(sheetId, user, claimId, next));
     }
 }

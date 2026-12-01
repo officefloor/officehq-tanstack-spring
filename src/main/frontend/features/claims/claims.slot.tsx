@@ -2,17 +2,98 @@ import { useState, type FormEvent } from 'react';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { usePeople } from '../people/usePeople';
 import { dueOf, money, useRateOf } from '../rates/useRates';
-import { claimed, useClaims, useSaveClaim, type Claim } from './useClaims';
+import { claimed, useClaimAction, useClaims, useSaveClaim, type Claim, type ClaimAction } from './useClaims';
 
 function ClaimedHead() {
   return <th>Claimed</th>;
 }
 
-/** The person's claimed: the sum of their claims' amounts. */
+/** The person's claimed: the sum of their OPEN and SETTLED claims' amounts. */
 function PersonClaimed({ sheetId, personId }: { sheetId: string; personId: number }) {
   const claims = useClaims(sheetId);
   const mine = (claims.data ?? []).filter((c) => c.personId === personId);
   return <td data-testid="person-claimed">{claimed(mine)}</td>;
+}
+
+const ACTIONS: { action: ClaimAction; label: string }[] = [
+  { action: 'open', label: 'Open' },
+  { action: 'settle', label: 'Settle' },
+  { action: 'void', label: 'Void' },
+];
+
+/**
+ * One claim: its values, its status, its edit (or cancel) button and the buttons that open, settle
+ * or void it. A change its status does not allow is refused with the claim's error, which is
+ * cleared by the next action on the row.
+ */
+function ClaimRow({
+  sheetId,
+  claim: c,
+  due,
+  editing,
+  onEdit,
+  onCancel,
+}: {
+  sheetId: string;
+  claim: Claim;
+  due: string;
+  editing: boolean;
+  onEdit: () => void;
+  onCancel: () => void;
+}) {
+  const change = useClaimAction(sheetId, c.id);
+  return (
+    <li data-testid={`claim-row-${c.id}`}>
+      <span data-testid="claim-amount">{c.amount}</span>{' '}
+      <span data-testid="claim-date">{c.date}</span>{' '}
+      <span data-testid="claim-note">{c.note}</span>{' '}
+      <span data-testid="claim-due">{due}</span>{' '}
+      <span data-testid="claim-status">{c.status}</span>{' '}
+      {editing ? (
+        <button
+          type="button"
+          data-testid="claim-cancel"
+          onClick={() => {
+            change.reset();
+            onCancel();
+          }}
+        >
+          Cancel
+        </button>
+      ) : (
+        <button
+          type="button"
+          data-testid="claim-edit"
+          onClick={() => {
+            change.reset();
+            onEdit();
+          }}
+        >
+          Edit
+        </button>
+      )}{' '}
+      {ACTIONS.map(({ action, label }) => (
+        <button
+          key={action}
+          type="button"
+          data-testid={`claim-${action}`}
+          disabled={change.isPending}
+          onClick={() => {
+            change.reset();
+            change.mutate(action);
+          }}
+        >
+          {label}
+        </button>
+      ))}
+      {change.isError && (
+        <p role="alert" data-testid="claim-error">
+          A {c.status} claim cannot be changed that way: a draft can be opened or voided, an open claim
+          settled or voided, and a settled or voided claim not at all.
+        </p>
+      )}
+    </li>
+  );
 }
 
 function ClaimsHead() {
@@ -67,28 +148,18 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
     <td data-testid="person-claims">
       <ul data-testid="claim-list">
         {mine.map((c) => (
-          <li key={c.id} data-testid={`claim-row-${c.id}`}>
-            <span data-testid="claim-amount">{c.amount}</span>{' '}
-            <span data-testid="claim-date">{c.date}</span>{' '}
-            <span data-testid="claim-note">{c.note}</span>{' '}
-            <span data-testid="claim-due">{rate === null ? 'n/a' : money(dueOf(c.amount, rate))}</span>{' '}
-            {editId === c.id ? (
-              <button
-                type="button"
-                data-testid="claim-cancel"
-                onClick={() => {
-                  save.reset();
-                  resetForm();
-                }}
-              >
-                Cancel
-              </button>
-            ) : (
-              <button type="button" data-testid="claim-edit" onClick={() => openEditor(c)}>
-                Edit
-              </button>
-            )}
-          </li>
+          <ClaimRow
+            key={c.id}
+            sheetId={sheetId}
+            claim={c}
+            due={rate === null ? 'n/a' : money(dueOf(c.amount, rate))}
+            editing={editId === c.id}
+            onEdit={() => openEditor(c)}
+            onCancel={() => {
+              save.reset();
+              resetForm();
+            }}
+          />
         ))}
       </ul>
       <form data-testid="claim-form" onSubmit={submit}>

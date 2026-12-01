@@ -57,6 +57,31 @@ public class ClaimService {
         return edited;
     }
 
+    /**
+     * Moves the claim to {@code next} when its status allows it; otherwise refuses (409) and
+     * changes nothing.
+     */
+    @Transactional
+    public Claim changeStatus(String sheetId, String user, long claimId, ClaimStatus next) {
+        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (!claim.getStatus().canBecome(next)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot become " + next);
+        }
+        claim.setStatus(next);
+        Claim changed = claims.saveAndFlush(claim);
+        Person person = people.findByIdAndSheetId(changed.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        String event = switch (next) {
+            case OPEN -> "CLAIM_OPENED";
+            case SETTLED -> "CLAIM_SETTLED";
+            default -> "CLAIM_VOIDED";
+        };
+        record(event, user, person, changed);
+        return changed;
+    }
+
     /** The amount as the screen shows it (two decimals) and the date as yyyy-mm-dd. */
     private void record(String event, String user, Person person, Claim claim) {
         audit.recordOnCommit(event + " sheet=" + claim.getSheetId() + " by=" + user
