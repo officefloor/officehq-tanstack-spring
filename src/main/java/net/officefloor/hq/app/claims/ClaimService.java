@@ -8,6 +8,8 @@ import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
+import net.officefloor.hq.app.rates.Rate;
+import net.officefloor.hq.app.rates.RateRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -20,12 +22,15 @@ public class ClaimService {
 
     private final ClaimRepository claims;
     private final PersonRepository people;
+    private final RateRepository rates;
     private final SheetService sheets;
     private final Audit audit;
 
-    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit) {
+    public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates,
+            SheetService sheets, Audit audit) {
         this.claims = claims;
         this.people = people;
+        this.rates = rates;
         this.sheets = sheets;
         this.audit = audit;
     }
@@ -69,6 +74,8 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim cannot become " + next);
         }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         // the number this claim had, for the audit line of a void
         Long number = claim.getNumber();
         claim.setStatus(next);
@@ -77,31 +84,51 @@ public class ClaimService {
             claim.setNumber(number);
         } else if (next == ClaimStatus.VOID) {
             claim.setNumber(null);
+        } else if (next == ClaimStatus.SETTLED) {
+            // settling fixes the due: the figure it has now, kept whatever the rates do later
+            claim.setSettledDue(dueNow(sheetId, person, claim));
         }
         Claim changed = claims.saveAndFlush(claim);
-        Person person = people.findByIdAndSheetId(changed.getPersonId(), sheetId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         String event = switch (next) {
             case OPEN -> "CLAIM_OPENED";
             case SETTLED -> "CLAIM_SETTLED";
             default -> "CLAIM_VOIDED";
         };
-        record(event, user, person, changed, number);
+        String extra = next == ClaimStatus.SETTLED
+                ? " due=" + (changed.getSettledDue() == null ? "n/a" : changed.getSettledDue().toPlainString())
+                : "";
+        record(event, user, person, changed, number, extra);
         return changed;
     }
 
     /** The amount as the screen shows it (two decimals), the date as yyyy-mm-dd, and the number if any. */
     private void record(String event, String user, Person person, Claim claim) {
-        record(event, user, person, claim, claim.getNumber());
+        record(event, user, person, claim, claim.getNumber(), "");
     }
 
-    /** As above, ending with number=<number> when the claim has (or had) a number. */
-    private void record(String event, String user, Person person, Claim claim, Long number) {
+    /**
+     * As above, with number=<number> when the claim has (or had) a number, then {@code extra}
+     * (any further fields, each with its leading space).
+     */
+    private void record(String event, String user, Person person, Claim claim, Long number, String extra) {
         audit.recordOnCommit(event + " sheet=" + claim.getSheetId() + " by=" + user
                 + " person=" + person.getName()
                 + " amount=" + claim.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString()
                 + " date=" + claim.getDate()
-                + (number == null ? "" : " number=" + number));
+                + (number == null ? "" : " number=" + number)
+                + extra);
+    }
+
+    /**
+     * The claim's due now: its amount at the rate of its person's grade (a percent), rounded half
+     * up to two decimals; null (n/a) when that grade has no rate.
+     */
+    private BigDecimal dueNow(String sheetId, Person person, Claim claim) {
+        return rates.findById(new Rate.Key(sheetId, person.getGrade()))
+                .map(rate -> claim.getAmount().multiply(rate.getRate())
+                        .divide(BigDecimal.valueOf(100))
+                        .setScale(2, RoundingMode.HALF_UP))
+                .orElse(null);
     }
 
     /** The amount, already checked to be a number with up to two decimals, kept with two. */

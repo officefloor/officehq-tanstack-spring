@@ -54,3 +54,16 @@ export function dueOf(amount: string, rate: string): bigint {
   const abs = product * sign;
   return sign * ((abs + 5000n) / 10000n);
 }
+
+/**
+ * A claim's due in hundredths: a settled claim's is the figure fixed when it was settled; any
+ * other claim's (and a settled one's whose grade had no rate then, so nothing was fixed) is live,
+ * its amount at the rate given (null, n/a, with no rate).
+ */
+export function claimDue(
+  claim: { amount: string; status: string; settledDue: string | null },
+  rate: string | null,
+): bigint | null {
+  if (claim.status === 'SETTLED' && claim.settledDue !== null) return hundredths(claim.settledDue);
+  return rate === null ? null : dueOf(claim.amount, rate);
+}

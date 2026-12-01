@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { usePeople } from '../people/usePeople';
-import { dueOf, money, useRateOf } from '../rates/useRates';
+import { claimDue, money, useRateOf } from '../rates/useRates';
 import { claimed, useClaimAction, useClaims, useSaveClaim, type Claim, type ClaimAction } from './useClaims';
 
 function ClaimedHead() {
@@ -109,7 +109,8 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
   const claims = useClaims(sheetId);
   const mine = (claims.data ?? []).filter((c) => c.personId === personId);
   const save = useSaveClaim(sheetId, personId);
-  // each claim's due: its amount at the rate for its person's grade; n/a when that has no rate
+  // each claim's due: its amount at the rate for its person's grade, n/a when that has no rate;
+  // a settled claim's is the figure fixed when it was settled
   const grade = (usePeople(sheetId).data ?? []).find((p) => p.id === personId)?.grade;
   const rate = useRateOf(sheetId)(grade ?? '');
   const [editId, setEditId] = useState<number | null>(null);
@@ -153,7 +154,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
             key={c.id}
             sheetId={sheetId}
             claim={c}
-            due={rate === null ? 'n/a' : money(dueOf(c.amount, rate))}
+            due={((d) => (d === null ? 'n/a' : money(d)))(claimDue(c, rate))}
             editing={editId === c.id}
             onEdit={() => openEditor(c)}
             onCancel={() => {
