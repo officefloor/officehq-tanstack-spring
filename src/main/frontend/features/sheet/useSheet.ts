@@ -1,9 +1,10 @@
-import { useMutation } from '@tanstack/react-query';
-import { postJson } from '../../api/http';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { getJson, postJson, putJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 
-export type Sheet = { id: string };
+/** A sheet as the server reports it; `today` (yyyy-MM-dd) is the sheet's own date. */
+export type Sheet = { id: string; today: string };
 
 /** The active sheet id, kept in the URL (`?sheet=`); '' when none is loaded. */
 export function useActiveSheet(): [string, (id: string | undefined) => void] {
@@ -22,6 +23,38 @@ export function useLoadSheet() {
     onSuccess: async (sheet) => {
       await queryClient.invalidateQueries({ queryKey: ['sheet', sheet.id] });
       setActive(sheet.id);
+    },
+  });
+}
+
+const sheetPath = (id: string) => `/api/sheets/${encodeURIComponent(id)}`;
+
+/** The sheet itself (id and today), under ['sheet', id, 'info']. */
+export function useSheetInfo(sheetId: string) {
+  return useQuery({
+    queryKey: ['sheet', sheetId, 'info'],
+    queryFn: () => getJson<Sheet>(sheetPath(sheetId)),
+  });
+}
+
+/**
+ * The sheet's today — the date every date decision and default date on the sheet uses, never the
+ * real clock. '' until it has been read.
+ */
+export function useSheetToday(sheetId: string): string {
+  return useSheetInfo(sheetId).data?.today ?? '';
+}
+
+/**
+ * Change the sheet's today. Everything on the sheet may depend on the date, so the whole sheet is
+ * re-read once it takes.
+ */
+export function useSetToday(sheetId: string) {
+  return useMutation({
+    mutationFn: (today: string) => putJson<Sheet>(`${sheetPath(sheetId)}/today`, { today }),
+    onSuccess: async (sheet) => {
+      queryClient.setQueryData(['sheet', sheetId, 'info'], sheet);
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
     },
   });
 }

@@ -1,10 +1,19 @@
 package net.officefloor.hq.app.sheet;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
-/** Loads sheets: a sheet id never used before starts an empty sheet. */
+/**
+ * Loads sheets: a sheet id never used before starts an empty sheet. Also keeps each sheet's
+ * today — the date every feature uses for date decisions and default dates, never the real clock
+ * (ask {@link #today(String)}).
+ */
 @Service
 public class SheetService {
 
@@ -14,14 +23,32 @@ public class SheetService {
         this.sheets = sheets;
     }
 
-    /** The sheet with this id, made (empty) when it has never been loaded before. */
+    /** The sheet with this id, made (empty, today = the real date) when never loaded before. */
     public Sheet load(String id) {
         try {
-            return sheets.findById(id).orElseGet(() -> sheets.saveAndFlush(new Sheet(id, Instant.now())));
+            return sheets.findById(id).orElseGet(() -> sheets.saveAndFlush(new Sheet(id, Instant.now(), LocalDate.now())));
         } catch (DataIntegrityViolationException raced) {
             // another user made it at the same moment: it exists now
             return sheets.findById(id).orElseThrow(() -> raced);
         }
     }
 
+    /** The sheet's today: the date every date decision and default date on it uses. */
+    public LocalDate today(String id) {
+        return load(id).getToday();
+    }
+
+    /** Change the sheet's today; a date that is not a real yyyy-MM-dd date is refused (400). */
+    @Transactional
+    public Sheet setToday(String id, String today) {
+        LocalDate date;
+        try {
+            date = LocalDate.parse(today.trim());
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date: " + today);
+        }
+        Sheet sheet = load(id);
+        sheet.setToday(date);
+        return sheets.saveAndFlush(sheet);
+    }
 }
