@@ -1,0 +1,99 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index e879d3fa..ea164534 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -1,9 +1,9 @@
+ import { useState, type FormEvent } from 'react';
+-import { claimed, useClaims } from '../claims/useClaims';
++import { counts, useClaims } from '../claims/useClaims';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+ import { SheetView } from '../../slots/defs/sheetView';
+ import { GRADES, usePeople, type Grade } from '../people/usePeople';
+-import { dueOf, money, useRateOf, useRates, useSetRate } from './useRates';
++import { claimDue, money, useRateOf, useRates, useSetRate } from './useRates';
+ 
+ /**
+  * Each grade's rate in force on the sheet's today (n/a when none applies), every rate set with its
+@@ -127,16 +127,22 @@ function Rates({ sheetId }: { sheetId: string }) {
+   );
+ }
+ 
+-/** A person's due-total in hundredths: their claimed at their grade's rate in force on the sheet's today; null with none. */
++/**
++ * A person's due-total in hundredths: the sum of the already-rounded figures of their claims that
++ * count (each as its claim row shows it; n/a ones add nothing), 0.00 with none. Null (n/a) when
++ * their grade has no rate today — unless a settled claim keeps a figure, then the figures there are.
++ */
+ function useDueTotals(sheetId: string): (personId: number) => bigint | null {
+   const people = usePeople(sheetId).data ?? [];
+   const claims = useClaims(sheetId).data ?? [];
+   const rateOf = useRateOf(sheetId);
+   return (personId) => {
+     const person = people.find((p) => p.id === personId);
+-    const rate = person ? rateOf(person.grade) : null;
+-    if (rate === null) return null;
+-    return dueOf(claimed(claims.filter((c) => c.personId === personId)), rate);
++    const grade = person?.grade ?? '';
++    const mine = claims.filter((c) => c.personId === personId && counts(c));
++    const keptFigure = mine.some((c) => c.status === 'SETTLED' && c.settledDue !== null);
++    if (rateOf(grade) === null && !keptFigure) return null;
++    return mine.reduce((sum, c) => sum + (claimDue(c, rateOf(grade, c.date)) ?? 0n), 0n);
+   };
+ }
+ 
+@@ -144,7 +150,7 @@ function DueTotalHead() {
+   return <th>Due</th>;
+ }
+ 
+-/** The person's due-total: their claimed times their grade's rate in force today / 100; n/a with none. */
++/** The person's due-total: the sum of their claims' rounded figures; n/a as above. */
+ function PersonDueTotal({ sheetId, personId }: { sheetId: string; personId: number }) {
+   const due = useDueTotals(sheetId)(personId);
+   return <td data-testid="person-due-total">{due === null ? 'n/a' : money(due)}</td>;
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index da7ff852..38d9e1da 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -65,8 +65,8 @@ export function money(h: bigint): string {
+ }
+ 
+ /**
+- * The due on an amount at a percent rate: amount × rate / 100, rounded half up (away from zero)
+- * to two decimals, in hundredths. Worked in whole numbers: amount and rate are each in
++ * The due on an amount at a percent rate: amount × rate / 100, rounded half to even (1.025 → 1.02,
++ * 1.035 → 1.04) to two decimals, in hundredths. Worked in whole numbers: amount and rate are each in
+  * hundredths, so their product divided by 100 (the percent) and by 100 (the rate's hundredths)
+  * is the due in hundredths.
+  */
+@@ -74,7 +74,10 @@ export function dueOf(amount: string, rate: string): bigint {
+   const product = hundredths(amount) * hundredths(rate);
+   const sign = product < 0n ? -1n : 1n;
+   const abs = product * sign;
+-  return sign * ((abs + 5000n) / 10000n);
++  const q = abs / 10000n;
++  const r = abs % 10000n;
++  const up = r > 5000n || (r === 5000n && q % 2n === 1n);
++  return sign * (up ? q + 1n : q);
+ }
+ 
+ /**
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 66c045a5..54e82d6a 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -120,13 +120,13 @@ public class ClaimService {
+ 
+     /**
+      * The claim's due now: its amount at the rate of its person's grade in force on the claim's
+-     * date (a percent), rounded half up to two decimals; null (n/a) when no rate applies then.
++     * date (a percent), rounded half to even to two decimals; null (n/a) when no rate applies then.
+      */
+     private BigDecimal dueNow(String sheetId, Person person, Claim claim) {
+         return rates.findInForce(sheetId, person.getGrade(), claim.getDate())
+                 .map(rate -> claim.getAmount().multiply(rate.getRate())
+                         .divide(BigDecimal.valueOf(100))
+-                        .setScale(2, RoundingMode.HALF_UP))
++                        .setScale(2, RoundingMode.HALF_EVEN))
+                 .orElse(null);
+     }
+ 
