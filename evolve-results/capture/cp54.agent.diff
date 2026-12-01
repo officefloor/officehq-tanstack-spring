@@ -1,0 +1,386 @@
+diff --git a/src/main/frontend/features/access/roles.slot.tsx b/src/main/frontend/features/access/roles.slot.tsx
+index 176d4f3a..5105eda6 100644
+--- a/src/main/frontend/features/access/roles.slot.tsx
++++ b/src/main/frontend/features/access/roles.slot.tsx
+@@ -3,7 +3,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { SheetView } from '../../slots/defs/sheetView';
+ import { useRoles, useSetRole } from './useAccess';
+ 
+-/** The roles set on the sheet, and the form that gives a user name a role (clerk or steward). */
++/** The roles set on the sheet, and the form that gives a user name a role (clerk, steward or viewer). */
+ function Roles({ sheetId }: { sheetId: string }) {
+   const roles = useRoles(sheetId).data ?? [];
+   const save = useSetRole(sheetId);
+@@ -37,13 +37,13 @@ function Roles({ sheetId }: { sheetId: string }) {
+       <p>Anyone not listed is a clerk.</p>
+       <form data-testid="role-form" onSubmit={submit}>
+         {field('role-form-user', 'User', user, setUser)}{' '}
+-        {field('role-form-role', 'Role', role, setRole, 'clerk or steward')}{' '}
++        {field('role-form-role', 'Role', role, setRole, 'clerk, steward or viewer')}{' '}
+         <button type="submit" data-testid="role-form-submit" disabled={save.isPending}>
+           Set role
+         </button>
+         {save.isError && (
+           <p role="alert" data-testid="role-form-error">
+-            Enter a user name and a role: clerk or steward.
++            Enter a user name and a role: clerk, steward or viewer.
+           </p>
+         )}
+       </form>
+diff --git a/src/main/frontend/features/hold/hold.slot.tsx b/src/main/frontend/features/hold/hold.slot.tsx
+index 3e9d88f9..66a41612 100644
+--- a/src/main/frontend/features/hold/hold.slot.tsx
++++ b/src/main/frontend/features/hold/hold.slot.tsx
+@@ -3,6 +3,7 @@ import { HttpError } from '../../api/http';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+ import { useHoldPerson, usePeople } from '../people/usePeople';
++import { usePersonRowAction } from '../people/usePersonRowAction';
+ 
+ function HoldHead() {
+   return <th>Hold</th>;
+@@ -18,6 +19,7 @@ function PersonHold({ sheetId, personId }: { sheetId: string; personId: number }
+   const person = (usePeople(sheetId).data ?? []).find((p) => p.id === personId);
+   const hold = useHoldPerson(sheetId, personId);
+   const holdOnce = useSubmitOnce(hold);
++  const touchRow = usePersonRowAction(sheetId, personId, hold.reset);
+   const [from, setFrom] = useState('');
+   const [to, setTo] = useState('');
+   const field = (set: (v: string) => void) => (e: ChangeEvent<HTMLInputElement>) => {
+@@ -40,14 +42,15 @@ function PersonHold({ sheetId, personId }: { sheetId: string; personId: number }
+         type="button"
+         data-testid="person-hold-toggle"
+         disabled={hold.isPending || person === undefined}
+-        onClick={() =>
++        onClick={() => {
++          touchRow();
+           holdOnce({ from: from.trim(), to: to.trim() }, {
+             onSuccess: () => {
+               setFrom('');
+               setTo('');
+             },
+-          })
+-        }
++          });
++        }}
+       >
+         Hold
+       </button>
+diff --git a/src/main/frontend/features/people/usePersonRowAction.ts b/src/main/frontend/features/people/usePersonRowAction.ts
+new file mode 100644
+index 00000000..530673bc
+--- /dev/null
++++ b/src/main/frontend/features/people/usePersonRowAction.ts
+@@ -0,0 +1,26 @@
++import { useEffect, useRef } from 'react';
++
++/** Each person row's error resets, keyed by sheet and person. */
++const rows = new Map<string, Set<() => void>>();
++
++/**
++ * Joins a person-row control to the row's other actions: the returned function, called when the
++ * control's action is taken, clears every row control's old error first (the row shows one error
++ * at a time, so an action never leaves another action's error showing).
++ */
++export function usePersonRowAction(sheetId: string, personId: number, reset: () => void): () => void {
++  const key = `${sheetId}\u0000${personId}`;
++  const latest = useRef(reset);
++  latest.current = reset;
++  useEffect(() => {
++    const own = () => latest.current();
++    let set = rows.get(key);
++    if (!set) rows.set(key, (set = new Set()));
++    set.add(own);
++    return () => {
++      set.delete(own);
++      if (set.size === 0) rows.delete(key);
++    };
++  }, [key]);
++  return () => rows.get(key)?.forEach((r) => r());
++}
+diff --git a/src/main/frontend/features/retire/retire.slot.tsx b/src/main/frontend/features/retire/retire.slot.tsx
+index 8c95c9ff..3a3caf6c 100644
+--- a/src/main/frontend/features/retire/retire.slot.tsx
++++ b/src/main/frontend/features/retire/retire.slot.tsx
+@@ -2,6 +2,7 @@ import { useState } from 'react';
+ import { HttpError } from '../../api/http';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
++import { usePersonRowAction } from '../people/usePersonRowAction';
+ import { usePeople, useRetirePerson } from '../people/usePeople';
+ 
+ function RetiredHead() {
+@@ -17,6 +18,7 @@ function PersonRetired({ sheetId, personId }: { sheetId: string; personId: numbe
+   const person = (usePeople(sheetId).data ?? []).find((p) => p.id === personId);
+   const retire = useRetirePerson(sheetId, personId);
+   const retireOnce = useSubmitOnce(retire);
++  const touchRow = usePersonRowAction(sheetId, personId, retire.reset);
+   const [date, setDate] = useState('');
+   return (
+     <td data-testid="person-retirement">
+@@ -35,7 +37,10 @@ function PersonRetired({ sheetId, personId }: { sheetId: string; personId: numbe
+         type="button"
+         data-testid="person-retire"
+         disabled={retire.isPending}
+-        onClick={() => retireOnce(date.trim(), { onSuccess: () => setDate('') })}
++        onClick={() => {
++          touchRow();
++          retireOnce(date.trim(), { onSuccess: () => setDate('') });
++        }}
+       >
+         Retire
+       </button>
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index 60ab4482..259e2663 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -1,5 +1,6 @@
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
++import { usePersonRowAction } from '../people/usePersonRowAction';
+ import { useStatements, useTakeStatement } from './useStatements';
+ 
+ function StatementHead() {
+@@ -15,6 +16,7 @@ function PersonStatements({ sheetId, personId }: { sheetId: string; personId: nu
+   const summary = (useStatements(sheetId).data ?? []).find((s) => s.personId === personId);
+   const take = useTakeStatement(sheetId, personId);
+   const takeOnce = useSubmitOnce(take);
++  const touchRow = usePersonRowAction(sheetId, personId, take.reset);
+   return (
+     <td data-testid="person-statements">
+       <span data-testid="person-statement-count">{summary?.count ?? 0}</span>{' '}
+@@ -24,7 +26,10 @@ function PersonStatements({ sheetId, personId }: { sheetId: string; personId: nu
+         type="button"
+         data-testid="person-statement"
+         disabled={take.isPending}
+-        onClick={() => takeOnce(undefined)}
++        onClick={() => {
++          touchRow();
++          takeOnce(undefined);
++        }}
+       >
+         Statement
+       </button>
+diff --git a/src/main/java/db/migration/V38__role_viewer.java b/src/main/java/db/migration/V38__role_viewer.java
+new file mode 100644
+index 00000000..2481e50e
+--- /dev/null
++++ b/src/main/java/db/migration/V38__role_viewer.java
+@@ -0,0 +1,37 @@
++package db.migration;
++
++import java.sql.ResultSet;
++import java.sql.Statement;
++import java.util.ArrayList;
++import java.util.List;
++import org.flywaydb.core.api.migration.BaseJavaMigration;
++import org.flywaydb.core.api.migration.Context;
++
++/**
++ * A third role, viewer, may be given. The original check on a role (clerk or steward) was created
++ * unnamed, so it is found by its clause and replaced by a named one that also allows viewer.
++ */
++public class V38__role_viewer extends BaseJavaMigration {
++
++    @Override
++    public void migrate(Context context) throws Exception {
++        List<String> names = new ArrayList<>();
++        try (Statement st = context.getConnection().createStatement();
++                ResultSet rs = st.executeQuery("SELECT tc.CONSTRAINT_NAME FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc"
++                        + " JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS cc"
++                        + " ON cc.CONSTRAINT_SCHEMA = tc.CONSTRAINT_SCHEMA AND cc.CONSTRAINT_NAME = tc.CONSTRAINT_NAME"
++                        + " WHERE tc.TABLE_SCHEMA = SCHEMA() AND tc.TABLE_NAME = 'SHEET_ROLE'"
++                        + " AND tc.CONSTRAINT_TYPE = 'CHECK' AND UPPER(cc.CHECK_CLAUSE) LIKE '%ROLE%'")) {
++            while (rs.next()) {
++                names.add(rs.getString(1));
++            }
++        }
++        try (Statement st = context.getConnection().createStatement()) {
++            for (String name : names) {
++                st.execute("ALTER TABLE sheet_role DROP CONSTRAINT \"" + name + "\"");
++            }
++            st.execute("ALTER TABLE sheet_role ADD CONSTRAINT sheet_role_known"
++                    + " CHECK (role IN ('clerk', 'steward', 'viewer'))");
++        }
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 3b61799d..45058764 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -57,7 +57,7 @@ public class AccessService {
+         return roles.findBySheetIdAndUser(sheetId, user).map(SheetRole::getRole).orElse(Role.CLERK);
+     }
+ 
+-    /** Give the user a role; a role other than clerk or steward is refused (400). */
++    /** Give the user a role; a role other than clerk, steward or viewer is refused (400). */
+     @Transactional
+     public SheetRole setRole(String sheetId, String by, String user, String roleLabel) {
+         Role role = Role.of(roleLabel);
+@@ -199,7 +199,7 @@ public class AccessService {
+             if (label.isEmpty() && text.isBlank()) {
+                 continue;
+             }
+-            if (Role.of(label) == null) {
++            if (Role.of(label) == null || Role.of(label) == Role.VIEWER) {
+                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "no such role: " + label);
+             }
+             if (!named.contains(label)) {
+@@ -219,12 +219,13 @@ public class AccessService {
+         String value = settings.undatedValue(sheetId, SheetSettings.PERM + action);
+         if (value == null || value.isBlank()) {
+             return action.equals("reassign") || action.equals("reopen") ? EnumSet.of(Role.STEWARD)
+-                    : EnumSet.allOf(Role.class);
++                    : EnumSet.of(Role.CLERK, Role.STEWARD);
+         }
+         Set<Role> allowed = EnumSet.noneOf(Role.class);
+         for (String part : value.split(",")) {
+             Role role = Role.of(part);
+-            if (role != null) {
++            // a viewer changes nothing, whatever the matrix names
++            if (role != null && role != Role.VIEWER) {
+                 allowed.add(role);
+             }
+         }
+@@ -336,6 +337,12 @@ public class AccessService {
+         return limit != null && due.compareTo(limit) > 0;
+     }
+ 
++    /** Whether the user is a viewer of the sheet: one who sees everything and changes nothing. */
++    @Transactional(readOnly = true)
++    public boolean isViewer(String sheetId, String user) {
++        return roleOf(sheetId, user) == Role.VIEWER;
++    }
++
+     /** Refuses (403) a user who is not a steward of the sheet. */
+     public void refuseUnlessSteward(String sheetId, String user, String what) {
+         if (roleOf(sheetId, user) != Role.STEWARD) {
+diff --git a/src/main/java/net/officefloor/hq/app/access/Role.java b/src/main/java/net/officefloor/hq/app/access/Role.java
+index fe6960a0..9104f9ae 100644
+--- a/src/main/java/net/officefloor/hq/app/access/Role.java
++++ b/src/main/java/net/officefloor/hq/app/access/Role.java
+@@ -1,8 +1,11 @@
+ package net.officefloor.hq.app.access;
+ 
+-/** A user's role on a sheet: a clerk (the default for any name) or a steward. */
++/**
++ * A user's role on a sheet: a clerk (the default for any name), a steward, or a viewer (sees
++ * everything, changes nothing).
++ */
+ public enum Role {
+-    CLERK, STEWARD;
++    CLERK, STEWARD, VIEWER;
+ 
+     /** The role as the screen and audit show it: lower case. */
+     public String label() {
+diff --git a/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java b/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java
+new file mode 100644
+index 00000000..4ddca74d
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java
+@@ -0,0 +1,68 @@
++package net.officefloor.hq.app.access;
++
++import jakarta.servlet.http.HttpServletRequest;
++import jakarta.servlet.http.HttpServletResponse;
++import jakarta.servlet.http.HttpSession;
++import java.net.URLDecoder;
++import java.nio.charset.StandardCharsets;
++import java.util.Set;
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
++import net.officefloor.hq.app.session.CurrentUser;
++import org.springframework.context.annotation.Configuration;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.server.ResponseStatusException;
++import org.springframework.web.servlet.HandlerInterceptor;
++import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
++import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
++
++/**
++ * A viewer sees everything and changes nothing: every change a viewer asks of a sheet (a POST, PUT,
++ * PATCH or DELETE under {@code /api/sheets/<id>/}) is refused (403) before it reaches its handler,
++ * so nothing is written and nothing audited. Loading a sheet is not a change. A bulk button is let
++ * through: it takes each selected item exactly as its own button would, so a viewer's bulk press
++ * goes through with every selected item refused and nothing done.
++ */
++@Configuration
++public class ViewerGuard implements WebMvcConfigurer, HandlerInterceptor {
++
++    private static final Pattern SHEET_PATH = Pattern.compile("^/api/sheets/([^/]+)(/.*)$");
++    private static final Set<String> CHANGES = Set.of("POST", "PUT", "PATCH", "DELETE");
++    /** The bulk buttons: each selected item is refused on its own, so the press goes through. */
++    private static final Set<String> BULK = Set.of("/claims/bulk-open", "/claims/bulk-settle");
++
++    private final AccessService access;
++    private final CurrentUser currentUser;
++
++    public ViewerGuard(AccessService access, CurrentUser currentUser) {
++        this.access = access;
++        this.currentUser = currentUser;
++    }
++
++    @Override
++    public void addInterceptors(InterceptorRegistry registry) {
++        registry.addInterceptor(this).addPathPatterns("/api/sheets/**");
++    }
++
++    @Override
++    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
++        if (!CHANGES.contains(request.getMethod())) {
++            return true;
++        }
++        String path = request.getRequestURI().substring(request.getContextPath().length());
++        Matcher m = SHEET_PATH.matcher(path);
++        if (!m.matches() || BULK.contains(m.group(2))) {
++            return true;
++        }
++        HttpSession session = request.getSession(false);
++        String user = session == null ? null : currentUser.find(session);
++        if (user == null) {
++            return true; // the handler refuses one not signed in
++        }
++        String sheetId = URLDecoder.decode(m.group(1), StandardCharsets.UTF_8);
++        if (access.isViewer(sheetId, user)) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "a viewer may not change anything");
++        }
++        return true;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/BulkClaimService.java b/src/main/java/net/officefloor/hq/app/claims/BulkClaimService.java
+index a55658ef..a7f4b1e3 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/BulkClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/BulkClaimService.java
+@@ -4,6 +4,7 @@ import java.util.Comparator;
+ import java.util.LinkedHashSet;
+ import java.util.List;
+ import java.util.Set;
++import net.officefloor.hq.app.access.AccessService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+@@ -17,10 +18,12 @@ public class BulkClaimService {
+ 
+     private final ClaimService claims;
+     private final ClaimRepository repository;
++    private final AccessService access;
+ 
+-    public BulkClaimService(ClaimService claims, ClaimRepository repository) {
++    public BulkClaimService(ClaimService claims, ClaimRepository repository, AccessService access) {
+         this.claims = claims;
+         this.repository = repository;
++        this.access = access;
+     }
+ 
+     public BulkOpenResult open(String sheetId, String user, List<Long> claimIds) {
+@@ -40,6 +43,10 @@ public class BulkClaimService {
+     /** Moves each selected claim to {@code next} in list order: how many went through, how many were refused. */
+     private int[] apply(String sheetId, String user, List<Long> claimIds, ClaimStatus next) {
+         Set<Long> selected = new LinkedHashSet<>(claimIds);
++        // a viewer changes nothing: the press goes through with every selected claim refused
++        if (access.isViewer(sheetId, user)) {
++            return new int[] {0, selected.size()};
++        }
+         List<Claim> ordered = repository.findBySheetIdOrderByListedDescIdDesc(sheetId).stream()
+                 .filter(c -> selected.contains(c.getId()))
+                 .sorted(Comparator.comparing(Claim::getPersonId)
