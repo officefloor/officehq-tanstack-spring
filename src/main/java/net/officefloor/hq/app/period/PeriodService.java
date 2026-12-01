@@ -455,6 +455,17 @@ public class PeriodService {
         }
         rollovers.saveAndFlush(new Rollover(sheetId, user.trim(), sheets.today(sheetId), year, generated, added));
         audit.change("ROLLOVER", sheetId, user, "fy=FY" + year, "periods=" + made);
+        // every period of the old year still open is soft-closed, in start-date order, as a soft close would
+        for (Period period : oldYear) {
+            if (period.isClosed() || period.isSoftClosed()) {
+                continue;
+            }
+            period.softClose(personTotals(sheetId, period), personCarried(sheetId, period));
+            period.fixPoolCuts(poolCuts(sheetId));
+            periods.flush();
+            audit.change("PERIOD_SOFT_CLOSED", sheetId, user, "period=" + period.getName(),
+                    "total=" + period.getClosedTotal().toPlainString());
+        }
         return made;
     }
 
