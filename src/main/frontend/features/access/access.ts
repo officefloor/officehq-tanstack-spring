@@ -50,6 +50,11 @@ export type Settings = { clerkLimit: string | null; floor: string;
   /** The review SLA in days ('' when blank: none): a REVIEW claim whose review day plus these days
    *  is before the sheet's today is review-late. Not dated. */
   reviewSla?: string;
+  /** The mid score threshold, a whole number ('' when blank). Not dated. */
+  scoreMid?: string;
+  /** The high score threshold, a whole number ('' when blank). Not dated. While both are set each
+   *  person shows a band. */
+  scoreHigh?: string;
   /** The proof kinds, comma separated ('' when blank: none): a claim above the proof threshold needs
    *  at least one proof of each before it is settled or approved. Not dated. */
   proofKinds?: string;
@@ -83,7 +88,7 @@ export type Settings = { clerkLimit: string | null; floor: string;
   permissions: Record<string, string> };
 /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
  *  cleared (the grade then uses the sheet's terms). */
-export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string; rounding?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; escalateAfter?: string; reviewSla?: string; proofKinds?: string; defaultGrade?: string; pot?: string; alertThreshold?: string; parent?: string; fiscalStartMonth?: string;
+export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string; rounding?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; escalateAfter?: string; reviewSla?: string; scoreMid?: string; scoreHigh?: string; proofKinds?: string; defaultGrade?: string; pot?: string; alertThreshold?: string; parent?: string; fiscalStartMonth?: string;
   gradeTerms?: Record<string, string>;
   /** Grace days to save, by grade (blank: none). */
   gradeGrace?: Record<string, string>;
@@ -121,6 +126,8 @@ export const FISCAL_START_MONTH = /^(0?[1-9]|1[0-2])$/;
 
 /** Grace days as entered: a whole number of days, 0 or more, or blank for off. */
 export const GRACE_DAYS = /^(\d{1,5})?$/;
+/** A score threshold: a whole number (may be negative), or blank. */
+export const SCORE = /^(-?\d{1,9})?$/;
 
 /** A period numbering from-date as entered: a date (YYYY-MM-DD), or blank for off. */
 export const PERIOD_NUMBERING_FROM = /^(\d{4}-\d{2}-\d{2})?$/;

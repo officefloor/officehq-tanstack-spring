@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { GRADES } from '../people/people';
-import { ALERT_THRESHOLD, CAP, FISCAL_START_MONTH, FROM_DATE, FLOOR, GRACE_DAYS, GRADE_TERMS, LATE_PCT, NOTE_THRESHOLD, POT, ROUNDING, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, PROOF_KINDS_LIST, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, DELEGATE_DATE, useDelegate, useDelegations, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+import { ALERT_THRESHOLD, CAP, FISCAL_START_MONTH, FROM_DATE, FLOOR, GRACE_DAYS, SCORE, GRADE_TERMS, LATE_PCT, NOTE_THRESHOLD, POT, ROUNDING, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, PROOF_KINDS_LIST, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, DELEGATE_DATE, useDelegate, useDelegations, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
 import { Fig } from '../locale/Fig';
 
 /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
@@ -170,6 +170,8 @@ function Settings({ sheet }: { sheet: string }) {
   const [graceDays, setGraceDays] = useState<string | null>(null);
   const [escalateAfter, setEscalateAfter] = useState<string | null>(null);
   const [reviewSla, setReviewSla] = useState<string | null>(null);
+  const [scoreMid, setScoreMid] = useState<string | null>(null);
+  const [scoreHigh, setScoreHigh] = useState<string | null>(null);
   const [proofKinds, setProofKinds] = useState<string | null>(null);
   const [defaultGrade, setDefaultGrade] = useState<string | null>(null);
   const [pot, setPot] = useState<string | null>(null);
@@ -386,6 +388,22 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.reviewSla = value;
           }
+          if (scoreMid !== null) {
+            const value = scoreMid.trim();
+            if (!SCORE.test(value)) {
+              setInvalid('A mid score threshold is a whole number, or blank.');
+              return;
+            }
+            fields.scoreMid = value;
+          }
+          if (scoreHigh !== null) {
+            const value = scoreHigh.trim();
+            if (!SCORE.test(value)) {
+              setInvalid('A high score threshold is a whole number, or blank.');
+              return;
+            }
+            fields.scoreHigh = value;
+          }
           if (proofKinds !== null) {
             const value = proofKinds.trim();
             if (!PROOF_KINDS_LIST.test(value)) {
@@ -510,6 +528,8 @@ function Settings({ sheet }: { sheet: string }) {
               setGraceDays(saved(fields.graceDays));
               setEscalateAfter(saved(fields.escalateAfter));
               setReviewSla(saved(fields.reviewSla));
+              setScoreMid(saved(fields.scoreMid));
+              setScoreHigh(saved(fields.scoreHigh));
               setProofKinds(saved(fields.proofKinds));
               setDefaultGrade(saved(fields.defaultGrade));
               setPot(saved(fields.pot));
@@ -838,6 +858,34 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         In force <span data-testid="setting-review-sla-current"><Fig>{settings.data?.reviewSla ?? ''}</Fig></span>{' '}
+        <label>
+          Score mid{' '}
+          <input
+            data-testid="setting-score-mid"
+            placeholder="whole number (blank: none)"
+            size={5}
+            value={scoreMid ?? settings.data?.scoreMid ?? ''}
+            onInput={typed(setScoreMid)}
+            onChange={typed(setScoreMid)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setScoreMid)}
+          />
+        </label>{' '}
+        In force <span data-testid="setting-score-mid-current"><Fig>{settings.data?.scoreMid ?? ''}</Fig></span>{' '}
+        <label>
+          Score high{' '}
+          <input
+            data-testid="setting-score-high"
+            placeholder="whole number (blank: none)"
+            size={5}
+            value={scoreHigh ?? settings.data?.scoreHigh ?? ''}
+            onInput={typed(setScoreHigh)}
+            onChange={typed(setScoreHigh)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setScoreHigh)}
+          />
+        </label>{' '}
+        In force <span data-testid="setting-score-high-current"><Fig>{settings.data?.scoreHigh ?? ''}</Fig></span>{' '}
         <label>
           Proof kinds{' '}
           <input

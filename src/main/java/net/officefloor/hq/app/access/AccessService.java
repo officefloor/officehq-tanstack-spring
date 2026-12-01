@@ -192,7 +192,8 @@ public class AccessService {
             boolean setParent, String parent, Integer fiscalStartMonth, boolean setAlertThreshold,
             BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
             BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter,
-            boolean setReviewSla, Integer reviewSla, boolean setProofKinds, String proofKinds,
+            boolean setReviewSla, Integer reviewSla, boolean setScoreMid, Integer scoreMid,
+            boolean setScoreHigh, Integer scoreHigh, boolean setProofKinds, String proofKinds,
             boolean setDefaultGrade, String defaultGrade, Map<String, BigDecimal> clerkLimitByGrade) {
         viewers.requireEditor(sheetId, by);
         sheet(sheetId);
@@ -256,6 +257,12 @@ public class AccessService {
         }
         if (setReviewSla) {
             setReviewSla(sheetId, by, reviewSla);
+        }
+        if (setScoreMid) {
+            setScoreMid(sheetId, by, scoreMid);
+        }
+        if (setScoreHigh) {
+            setScoreHigh(sheetId, by, scoreHigh);
         }
         if (setProofKinds) {
             setProofKinds(sheetId, by, proofKinds);
@@ -652,6 +659,40 @@ public class AccessService {
         sheets.flush();
         audit.change("SETTING_CHANGED", sheetId, by, "key=review-sla", "value=" + (days == null ? "" : days));
         return days;
+    }
+
+    /** The sheet's mid score threshold; null when blank. */
+    @Transactional(readOnly = true)
+    public Integer scoreMid(String sheetId) {
+        return sheet(sheetId).getScoreMid();
+    }
+
+    /** Change the sheet's mid score threshold (null: blank). Not dated. */
+    @Transactional
+    public Integer setScoreMid(String sheetId, String by, Integer value) {
+        viewers.requireEditor(sheetId, by);
+        Sheet sheet = sheet(sheetId);
+        sheet.setScoreMid(value);
+        sheets.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=score-mid", "value=" + (value == null ? "" : value));
+        return value;
+    }
+
+    /** The sheet's high score threshold; null when blank. */
+    @Transactional(readOnly = true)
+    public Integer scoreHigh(String sheetId) {
+        return sheet(sheetId).getScoreHigh();
+    }
+
+    /** Change the sheet's high score threshold (null: blank). Not dated. */
+    @Transactional
+    public Integer setScoreHigh(String sheetId, String by, Integer value) {
+        viewers.requireEditor(sheetId, by);
+        Sheet sheet = sheet(sheetId);
+        sheet.setScoreHigh(value);
+        sheets.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=score-high", "value=" + (value == null ? "" : value));
+        return value;
     }
 
     /** The sheet's default grade as set; null when blank (A). */

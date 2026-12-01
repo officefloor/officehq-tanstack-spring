@@ -763,6 +763,19 @@ export function score(settled: bigint, overdueCount: number): bigint {
   return q;
 }
 
+/**
+ * A person's score band from the sheet's score thresholds: HIGH at or above the high one, MID at or
+ * above the mid one, else LOW; '' while either threshold is blank.
+ */
+export function band(value: bigint, mid: string | undefined, high: string | undefined): string {
+  const m = mid?.trim() ?? '';
+  const h = high?.trim() ?? '';
+  if (m === '' || h === '') return '';
+  if (value >= BigInt(h)) return 'HIGH';
+  if (value >= BigInt(m)) return 'MID';
+  return 'LOW';
+}
+
 /** The sheet's settled-total and open-total (in hundredths): everyone's figures simply added up (not trimmed). */
 export function settledOpenTotals(claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
   lateOn: Late): { settled: bigint; open: bigint } {

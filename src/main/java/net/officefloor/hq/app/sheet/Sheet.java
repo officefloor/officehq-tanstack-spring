@@ -66,6 +66,14 @@ public class Sheet {
     @Column(name = "review_sla")
     private Integer reviewSla;
 
+    /** The mid score threshold; null when blank. Not dated. */
+    @Column(name = "score_mid")
+    private Integer scoreMid;
+
+    /** The high score threshold; null when blank. Not dated. */
+    @Column(name = "score_high")
+    private Integer scoreHigh;
+
     /** The proof kinds, comma separated: while set, a claim above the proof threshold needs at least
      *  one proof of each before it is settled or approved; null when none. Not dated. */
     @Column(name = "proof_kinds", length = 100)
@@ -169,6 +177,22 @@ public class Sheet {
 
     public void setReviewSla(Integer reviewSla) {
         this.reviewSla = reviewSla;
+    }
+
+    public Integer getScoreMid() {
+        return scoreMid;
+    }
+
+    public void setScoreMid(Integer scoreMid) {
+        this.scoreMid = scoreMid;
+    }
+
+    public Integer getScoreHigh() {
+        return scoreHigh;
+    }
+
+    public void setScoreHigh(Integer scoreHigh) {
+        this.scoreHigh = scoreHigh;
     }
 
     public String getProofKinds() {
@@ -296,6 +320,8 @@ public class Sheet {
         s.graceDays = graceDays;
         s.escalateAfter = escalateAfter;
         s.reviewSla = reviewSla;
+        s.scoreMid = scoreMid;
+        s.scoreHigh = scoreHigh;
         s.proofKinds = proofKinds;
         s.defaultGrade = defaultGrade;
         s.fiscalStartMonth = fiscalStartMonth;
