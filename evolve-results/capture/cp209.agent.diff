@@ -1,0 +1,49 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 5c2344a9..c860ba86 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -7,7 +7,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
+ import { useDelegations, useRoles, useSettings } from '../access/access';
+ import { HttpError } from '../../api/http';
+ import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
+-import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, agedTotals, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useBulkVoid, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useSplitClaim, useSettlePart, useRedateClaim, useWaiveClaim, useHoldClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
++import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, agedTotals, settledOpenFigures, settledOpenTotals, score, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useBulkVoid, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useSplitClaim, useSettlePart, useRedateClaim, useWaiveClaim, useHoldClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
+ import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
+ import { periodOf, usePeriods } from '../periods/periods';
+ import { ClaimForm } from './ClaimForm';
+@@ -832,7 +832,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+       )}
+       <td>
+         Settled <span data-testid="person-settled-total"><Fig>{fromHundredths(split.settled)}</Fig></span>{' '}
+-        Open <span data-testid="person-open-total"><Fig>{fromHundredths(split.open)}</Fig></span>
++        Open <span data-testid="person-open-total"><Fig>{fromHundredths(split.open)}</Fig></span>{' '}
++        Score <span data-testid="person-score"><Fig>{score(split.settled, late.count).toString()}</Fig></span>
+       </td>
+       {(shown('overdue-count') || shown('overdue-total')) && (
+         <td>
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index a1526998..db17d209 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -748,6 +748,21 @@ export function settledOpenFigures(mine: Claim[], lateOn: Late, pct: string | un
+   return { settled: sum(counting.filter((c) => c.status === 'SETTLED')), open: sum(counting.filter(outstanding)) };
+ }
+ 
++/**
++ * A person's score: their settled figures (in hundredths, see {@link settledOpenFigures}) divided by 100, minus 5 for
++ * every overdue claim of theirs that counts, rounded half to even to a whole number.
++ */
++export function score(settled: bigint, overdueCount: number): bigint {
++  // settled is in hundredths, so the score before rounding is (settled - 50000 * count) / 10000
++  const n = settled - 50000n * BigInt(overdueCount);
++  const d = 10000n;
++  let q = n / d; // truncates toward zero
++  const r = n - q * d;
++  const twice = 2n * (r < 0n ? -r : r);
++  if (twice > d || (twice === d && q % 2n !== 0n)) q += n < 0n ? -1n : 1n;
++  return q;
++}
++
+ /** The sheet's settled-total and open-total (in hundredths): everyone's figures simply added up (not trimmed). */
+ export function settledOpenTotals(claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
+   lateOn: Late): { settled: bigint; open: bigint } {
