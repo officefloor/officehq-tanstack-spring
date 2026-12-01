@@ -204,7 +204,14 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
             add a new one.
           </p>
         )}
-        {save.isError && !(save.error instanceof HttpError && save.error.status === 409 && editId !== null) && (
+        {save.isError && save.error instanceof HttpError && save.error.status === 422 && (
+          <p role="alert" data-testid="claim-form-error">
+            The claim is dated after the person's retirement date.
+          </p>
+        )}
+        {save.isError &&
+          !(save.error instanceof HttpError && save.error.status === 422) &&
+          !(save.error instanceof HttpError && save.error.status === 409 && editId !== null) && (
           <p role="alert" data-testid="claim-form-error">
             Enter an amount of 0.00 or more with up to two decimals, and a date as yyyy-mm-dd outside any closed
             period.

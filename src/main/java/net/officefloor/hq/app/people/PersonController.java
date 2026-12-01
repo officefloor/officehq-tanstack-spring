@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** List, add and edit the people on a sheet. Signed-in only. */
+/** List, add, edit and retire the people on a sheet. Signed-in only. */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/people")
 public class PersonController {
@@ -44,5 +44,12 @@ public class PersonController {
         String user = currentUser.require(session);
         return PersonView.of(people.update(sheetId, user, personId, request.version(),
                 request.name(), request.grade()));
+    }
+
+    @PostMapping("/{personId}/retire")
+    public PersonView retire(@PathVariable String sheetId, @PathVariable long personId,
+            @RequestBody RetireRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return PersonView.of(people.retire(sheetId, user, personId, request.date()));
     }
 }

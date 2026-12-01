@@ -3,12 +3,18 @@ import { HttpError } from '../../api/http';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
+import { useShowRetired } from '../retire/useShowRetired';
 import { QuickAddBar } from './QuickAddBar';
 import { freshPerson, GRADES, isStale, usePeople, useSavePerson, type Grade, type Person } from './usePeople';
 
-/** The people on the sheet: a form to add one or edit one, and the list in the order added. */
+/**
+ * The people on the sheet: a form to add one or edit one, and the list in the order added. Retired
+ * people have no row unless "show retired" is on.
+ */
 function People({ sheetId }: { sheetId: string }) {
   const people = usePeople(sheetId);
+  const [showRetired, setShowRetired] = useShowRetired();
+  const listed = (people.data ?? []).filter((p) => showRetired || !p.retired);
   const save = useSavePerson(sheetId);
   const submitOnce = useSubmitOnce(save);
   const [editId, setEditId] = useState<number | null>(null);
@@ -119,6 +125,15 @@ function People({ sheetId }: { sheetId: string }) {
         )}
       </form>
       <QuickAddBar sheetId={sheetId} />
+      <label>
+        <input
+          type="checkbox"
+          data-testid="show-retired"
+          checked={showRetired}
+          onChange={(e) => setShowRetired(e.target.checked || undefined)}
+        />{' '}
+        Show retired
+      </label>
       <table data-testid="people-list">
         <thead>
           <tr>
@@ -129,7 +144,7 @@ function People({ sheetId }: { sheetId: string }) {
           </tr>
         </thead>
         <tbody>
-          {(people.data ?? []).map((p) => (
+          {listed.map((p) => (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>

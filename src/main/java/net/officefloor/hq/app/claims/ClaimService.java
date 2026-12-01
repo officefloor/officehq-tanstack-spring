@@ -48,6 +48,7 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate date = dateOf(sheetId, request);
+        refuseIfRetired(person, date);
         refuseIfClosed(sheetId, date);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = new Claim(sheetId, personId, amountOf(request), date, noteOf(request));
@@ -69,11 +70,12 @@ public class ClaimService {
         LocalDate date = dateOf(sheetId, request);
         refuseIfClosed(sheetId, claim.getDate());
         refuseIfClosed(sheetId, date);
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        refuseIfRetired(person, date);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         claim.set(amountOf(request), date, noteOf(request));
         Claim edited = claims.saveAndFlush(claim);
-        Person person = people.findByIdAndSheetId(edited.getPersonId(), sheetId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         record("CLAIM_EDITED", user, person, edited);
         rollup.recordChanges(sheetId, user, before);
         return edited;
@@ -123,6 +125,14 @@ public class ClaimService {
         record(event, user, person, changed, number, extra);
         rollup.recordChanges(sheetId, user, before);
         return changed;
+    }
+
+    /** Refuses (422) a claim dated after the person's retirement date. */
+    private static void refuseIfRetired(Person person, LocalDate date) {
+        if (person.isRetiredOn(date)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "the claim is dated after the person's retirement on " + person.getRetiredFrom());
+        }
     }
 
     /**

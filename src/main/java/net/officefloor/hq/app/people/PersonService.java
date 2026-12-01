@@ -1,5 +1,7 @@
 package net.officefloor.hq.app.people;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
 import net.officefloor.hq.app.Audit;
@@ -68,6 +70,35 @@ public class PersonService {
         record("PERSON_EDITED", user, edited);
         rollup.recordChanges(sheetId, user, before);
         return edited;
+    }
+
+    /**
+     * Retires the person from the date given (the sheet's today when blank); a date that is not
+     * yyyy-mm-dd is refused (400). They count as retired at once, whatever the date.
+     */
+    @Transactional
+    public Person retire(String sheetId, String user, long personId, String date) {
+        Person person = people.lockByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        LocalDate from = retireDateOf(sheetId, date);
+        // a retired person's claims keep counting: no figure moves, so there is no ROLLUP line
+        person.retireFrom(from);
+        Person retired = save(person);
+        audit.recordOnCommit("PERSON_RETIRED sheet=" + sheetId + " by=" + user
+                + " name=" + retired.getName() + " from=" + from);
+        return retired;
+    }
+
+    private LocalDate retireDateOf(String sheetId, String date) {
+        String d = date == null ? "" : date.strip();
+        if (d.isEmpty()) {
+            return sheets.today(sheetId);
+        }
+        try {
+            return LocalDate.parse(d);
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date: " + d);
+        }
     }
 
     private void record(String event, String user, Person person) {

@@ -5,8 +5,18 @@ import { queryClient } from '../../query/queryClient';
 export type Grade = 'A' | 'B' | 'C';
 export const GRADES: Grade[] = ['A', 'B', 'C'];
 
-/** A person on the sheet as the server reports it; `version` moves on with every save. */
-export type Person = { id: number; name: string; grade: Grade; version: number };
+/**
+ * A person on the sheet as the server reports it; `version` moves on with every save. A person
+ * with a retirement date (`retiredFrom`) counts as retired at once, whatever the date.
+ */
+export type Person = {
+  id: number;
+  name: string;
+  grade: Grade;
+  version: number;
+  retired: boolean;
+  retiredFrom: string | null;
+};
 export type PersonInput = { name: string; grade: Grade };
 
 const peoplePath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/people`;
@@ -40,6 +50,16 @@ export function useSavePerson(sheetId: string) {
       id === null
         ? postJson<Person>(peoplePath(sheetId), input)
         : putJson<Person>(`${peoplePath(sheetId)}/${id}`, { ...input, version }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    },
+  });
+}
+
+/** Retire the person from a date (blank: the sheet's today). */
+export function useRetirePerson(sheetId: string, personId: number) {
+  return useMutation({
+    mutationFn: (date: string) => postJson<Person>(`${peoplePath(sheetId)}/${personId}/retire`, { date }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
     },
