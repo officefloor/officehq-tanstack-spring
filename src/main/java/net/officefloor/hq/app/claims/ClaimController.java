@@ -1,0 +1,47 @@
+package net.officefloor.hq.app.claims;
+
+import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
+import java.util.List;
+import net.officefloor.hq.app.session.CurrentUser;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** List the sheet's claims, add one to a person, and edit one. Signed-in only. */
+@RestController
+@RequestMapping("/api/sheets/{sheetId}")
+public class ClaimController {
+
+    private final ClaimService claims;
+    private final CurrentUser currentUser;
+
+    public ClaimController(ClaimService claims, CurrentUser currentUser) {
+        this.claims = claims;
+        this.currentUser = currentUser;
+    }
+
+    @GetMapping("/claims")
+    public List<ClaimView> list(@PathVariable String sheetId, HttpSession session) {
+        currentUser.require(session);
+        return claims.list(sheetId).stream().map(ClaimView::of).toList();
+    }
+
+    @PostMapping("/people/{personId}/claims")
+    public ClaimView add(@PathVariable String sheetId, @PathVariable long personId,
+            @Valid @RequestBody ClaimRequest request, HttpSession session) {
+        currentUser.require(session);
+        return ClaimView.of(claims.add(sheetId, personId, request));
+    }
+
+    @PutMapping("/claims/{claimId}")
+    public ClaimView update(@PathVariable String sheetId, @PathVariable long claimId,
+            @Valid @RequestBody ClaimRequest request, HttpSession session) {
+        currentUser.require(session);
+        return ClaimView.of(claims.update(sheetId, claimId, request));
+    }
+}

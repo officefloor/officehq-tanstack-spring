@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { HttpError } from '../../api/http';
+import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
 import { GRADES, usePeople, useSavePerson, type Grade, type Person } from './usePeople';
 
@@ -96,6 +97,7 @@ function People({ sheetId }: { sheetId: string }) {
             <th>Name</th>
             <th>Grade</th>
             <th />
+            <PersonHead.Slot sheetId={sheetId} />
           </tr>
         </thead>
         <tbody>
@@ -108,6 +110,7 @@ function People({ sheetId }: { sheetId: string }) {
                   Edit
                 </button>
               </td>
+              <PersonRow.Slot sheetId={sheetId} personId={p.id} />
             </tr>
           ))}
         </tbody>
