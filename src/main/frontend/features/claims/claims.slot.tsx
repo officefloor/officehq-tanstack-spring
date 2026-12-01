@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+import { usePeople } from '../people/usePeople';
+import { dueOf, money, useRateOf } from '../rates/useRates';
 import { claimed, useClaims, useSaveClaim, type Claim } from './useClaims';
 
 function ClaimedHead() {
@@ -25,6 +27,9 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
   const claims = useClaims(sheetId);
   const mine = (claims.data ?? []).filter((c) => c.personId === personId);
   const save = useSaveClaim(sheetId, personId);
+  // each claim's due: its amount at the rate for its person's grade; n/a when that has no rate
+  const grade = (usePeople(sheetId).data ?? []).find((p) => p.id === personId)?.grade;
+  const rate = useRateOf(sheetId)(grade ?? '');
   const [editId, setEditId] = useState<number | null>(null);
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState('');
@@ -66,6 +71,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
             <span data-testid="claim-amount">{c.amount}</span>{' '}
             <span data-testid="claim-date">{c.date}</span>{' '}
             <span data-testid="claim-note">{c.note}</span>{' '}
+            <span data-testid="claim-due">{rate === null ? 'n/a' : money(dueOf(c.amount, rate))}</span>{' '}
             {editId === c.id ? (
               <button
                 type="button"

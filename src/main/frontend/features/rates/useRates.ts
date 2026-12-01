@@ -1,0 +1,56 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { getJson, putJson } from '../../api/http';
+import { queryClient } from '../../query/queryClient';
+import type { Grade } from '../people/usePeople';
+
+/** A grade's rate as the server reports it: a percent, always with two decimals. */
+export type Rate = { grade: Grade; rate: string };
+export type RateInput = { grade: Grade; rate: string };
+
+const ratesPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/rates`;
+const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'];
+
+/** The sheet's rates, one per grade that has one, under ['sheet', id, 'rates']. */
+export function useRates(sheetId: string) {
+  return useQuery({ queryKey: ratesKey(sheetId), queryFn: () => getJson<Rate[]>(ratesPath(sheetId)) });
+}
+
+/** The rate (a two-decimal percent) for a grade, or null when the grade has none. */
+export function useRateOf(sheetId: string): (grade: string) => string | null {
+  const rates = useRates(sheetId).data ?? [];
+  return (grade) => rates.find((r) => r.grade === grade)?.rate ?? null;
+}
+
+/** Set a grade's rate, replacing the one it had. */
+export function useSetRate(sheetId: string) {
+  return useMutation({
+    mutationFn: (input: RateInput) => putJson<Rate>(ratesPath(sheetId), input),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ratesKey(sheetId) });
+    },
+  });
+}
+
+/** A two-decimal number (an amount or a percent) as a whole number of hundredths. */
+export function hundredths(value: string): bigint {
+  const [whole, frac = ''] = value.split('.');
+  return BigInt(whole || '0') * 100n + BigInt(frac.padEnd(2, '0').slice(0, 2));
+}
+
+/** Hundredths shown with two decimals. */
+export function money(h: bigint): string {
+  return `${h / 100n}.${String(h % 100n).padStart(2, '0')}`;
+}
+
+/**
+ * The due on an amount at a percent rate: amount × rate / 100, rounded half up (away from zero)
+ * to two decimals, in hundredths. Worked in whole numbers: amount and rate are each in
+ * hundredths, so their product divided by 100 (the percent) and by 100 (the rate's hundredths)
+ * is the due in hundredths.
+ */
+export function dueOf(amount: string, rate: string): bigint {
+  const product = hundredths(amount) * hundredths(rate);
+  const sign = product < 0n ? -1n : 1n;
+  const abs = product * sign;
+  return sign * ((abs + 5000n) / 10000n);
+}
