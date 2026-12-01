@@ -45,7 +45,13 @@ function PlanRow({ sheet, plan: p }: { sheet: string; plan: Plan }) {
           every <span data-testid="plan-every"><Fig>{p.every}</Fig></span> days from{' '}
         </>
       )}
-      <span data-testid="plan-start">{p.start}</span> to <span data-testid="plan-end">{p.end}</span>, made{' '}
+      <span data-testid="plan-start">{p.start}</span> to <span data-testid="plan-end">{p.end}</span>
+      {p.sheet && (
+        <>
+          {' '}on sheet <span data-testid="plan-sheet">{p.sheet}</span>
+        </>
+      )}
+      , made{' '}
       <span data-testid="plan-generated"><Fig>{p.generated}</Fig></span>; next{' '}
       <span data-testid="plan-next-dates">{p.nextDates.join(', ')}</span>; paused{' '}
       <span data-testid="plan-paused">{p.paused ? 'yes' : 'no'}</span>{' '}
@@ -99,6 +105,7 @@ function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
   const [every, setEvery] = useState('');
   const [day, setDay] = useState('');
   const [end, setEnd] = useState('');
+  const [target, setTarget] = useState('');
   const [invalid, setInvalid] = useState(false);
   const changed = () => {
     setInvalid(false);
@@ -131,7 +138,7 @@ function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
         onSubmit={(e) => {
           e.preventDefault();
           acted();
-          const f = { amount: amount.trim(), start: start.trim(), every: every.trim(), day: day.trim(), end: end.trim() };
+          const f = { amount: amount.trim(), start: start.trim(), every: every.trim(), day: day.trim(), end: end.trim(), sheet: target.trim() };
           const monthly = f.day !== '';
           if (
             !AMOUNT.test(f.amount) ||
@@ -153,6 +160,7 @@ function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
               setEvery('');
               setDay('');
               setEnd('');
+              setTarget('');
             },
           });
         }}
@@ -162,6 +170,7 @@ function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
         {field('plan-form-every', every, setEvery, 'Every N days', 5)}{' '}
         {field('plan-form-day', day, setDay, 'or monthly on day 1-31', 5)}{' '}
         {field('plan-form-end', end, setEnd, 'End YYYY-MM-DD', 12)}{' '}
+        {field('plan-form-sheet', target, setTarget, 'On descendant sheet (this one)', 14)}{' '}
         <button type="submit" data-testid="plan-form-submit" disabled={add.isPending}>
           Add plan
         </button>
@@ -169,7 +178,7 @@ function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
           <p data-testid="plan-error">
             {invalid
               ? 'A plan needs an amount of 0.00 or more with up to two decimals, either every 1 or more whole days or monthly on a day from 1 to 31, and an end (YYYY-MM-DD) not before its start.'
-              : 'Could not add the plan.'}
+              : 'Could not add the plan (a sheet it names must be a descendant of this one).'}
           </p>
         )}
       </form>

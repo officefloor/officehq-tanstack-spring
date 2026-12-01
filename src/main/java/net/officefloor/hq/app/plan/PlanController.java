@@ -20,18 +20,19 @@ public class PlanController {
     /** A plan to add, by the signed-in user; bad values are refused by the service. */
     public record PlanRequest(@NotBlank @Size(max = 200) String user, @Size(max = 40) String amount,
             @Size(max = 40) String start, @Size(max = 40) String every, @Size(max = 40) String end,
-            @Size(max = 40) String day) {
+            @Size(max = 40) String day, @Size(max = 200) String sheet) {
     }
 
     /** A plan: its person, amount with two decimals, dates, interval and how many claims it has made. */
     public record PlanView(Long id, Long personId, String amount, String start, Integer every, String end,
-            int generated, Integer day, List<String> nextDates, boolean paused, List<ChangeView> changes) {
+            int generated, Integer day, List<String> nextDates, boolean paused, List<ChangeView> changes,
+            String sheet) {
         static PlanView of(PlanService.PlanCount c) {
             Plan p = c.plan();
             return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(),
                     p.getStart().toString(), p.getEvery(), p.getEnd().toString(), c.generated(),
                     p.getDay(), c.nextDates().stream().map(Object::toString).toList(), c.paused(),
-                    c.changes().stream().map(ChangeView::of).toList());
+                    c.changes().stream().map(ChangeView::of).toList(), p.getTargetSheetId());
         }
     }
 
@@ -70,7 +71,7 @@ public class PlanController {
     public PlanView add(@PathVariable String sheetId, @PathVariable Long personId,
             @Valid @RequestBody PlanRequest request) {
         Plan plan = service.add(sheetId.trim(), request.user(), personId, request.amount(), request.start(),
-                request.every(), request.day(), request.end());
+                request.every(), request.day(), request.end(), request.sheet());
         return PlanView.of(new PlanService.PlanCount(plan, 0,
                 service.nextDates(sheetId.trim(), plan), false, List.of()));
     }

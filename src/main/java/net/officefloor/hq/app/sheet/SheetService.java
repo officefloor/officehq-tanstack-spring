@@ -179,6 +179,23 @@ public class SheetService {
         return tree;
     }
 
+    /** Whether the sheet exists and has `ancestorId` among its ancestors (a loop of parents is not
+     *  followed round; a sheet is not its own descendant). */
+    @Transactional(readOnly = true)
+    public boolean isDescendant(String id, String ancestorId) {
+        if (id.equals(ancestorId) || !sheets.existsById(id)) {
+            return false;
+        }
+        java.util.Set<String> seen = new java.util.HashSet<>(java.util.List.of(id));
+        for (String p = sheets.findById(id).map(Sheet::getParentId).orElse(null); p != null && seen.add(p);
+                p = sheets.findById(p).map(Sheet::getParentId).orElse(null)) {
+            if (p.equals(ancestorId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Whether the sheet numbers claims by period now (its numbering from-date is on or before its today). */
     @Transactional(readOnly = true)
     public boolean numbersByPeriod(String id) {

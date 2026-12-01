@@ -171,7 +171,7 @@ public class PlanService {
 
     @Transactional
     public Plan add(String sheetId, String user, Long personId, String amount, String start, String every,
-            String day, String end) {
+            String day, String end, String sheet) {
         viewers.requireEditor(sheetId, user);
         LocalDate today = sheets.today(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
@@ -199,12 +199,20 @@ public class PlanService {
         if (to.isBefore(from)) {
             throw new InvalidPlanException("A plan's end is not before its start");
         }
+        String target = sheet == null || sheet.isBlank() ? null : sheet.trim();
+        if (target != null && !sheets.isDescendant(target, sheetId)) {
+            throw new InvalidPlanException("Not a descendant of this sheet: " + target);
+        }
         BigDecimal a = new BigDecimal(amount.trim()).setScale(2);
         Integer n = monthly ? null : Integer.valueOf(every.trim());
         Integer d = monthly ? Integer.valueOf(day.trim()) : null;
-        Plan plan = plans.saveAndFlush(new Plan(sheetId, personId, a, from, n, d, to));
-        audit.change("PLAN_ADDED", sheetId, user, "name=" + person.getName(), "amount=" + a.toPlainString(),
-                "start=" + from, monthly ? "day=" + d : "every=" + n, "end=" + to);
+        Plan plan = plans.saveAndFlush(new Plan(sheetId, personId, a, from, n, d, to, target));
+        List<String> fields = new ArrayList<>(List.of("name=" + person.getName(), "amount=" + a.toPlainString(),
+                "start=" + from, monthly ? "day=" + d : "every=" + n, "end=" + to));
+        if (target != null) {
+            fields.add("sheet=" + target);
+        }
+        audit.change("PLAN_ADDED", sheetId, user, fields.toArray(String[]::new));
         return plan;
     }
 
@@ -234,12 +242,25 @@ public class PlanService {
         // each claim is made by the claim form's rules (a viewer, or an archived sheet, is refused there):
         // a date it refuses is skipped, so such a press makes nothing
         int count = 0;
+        Map<Long, Long> targetPerson = new HashMap<>();
         for (Map.Entry<Plan, LocalDate> next : due) {
             Plan plan = next.getKey();
             LocalDate on = next.getValue();
+            String target = plan.getTargetSheetId() == null ? sheetId : plan.getTargetSheetId();
+            Long personId = plan.getPersonId();
+            if (plan.getTargetSheetId() != null) {
+                // the person of the same name on the descendant sheet: none there, no claim
+                personId = targetPerson.computeIfAbsent(plan.getId(), k -> people.findById(plan.getPersonId())
+                        .flatMap(p -> people.findBySheetIdAndNameKey(target, Person.keyOf(p.getName())))
+                        .map(Person::getId).orElse(-1L));
+                if (personId < 0) {
+                    continue;
+                }
+            }
+            Long forPerson = personId;
             try {
                 eachDate.executeWithoutResult(status -> {
-                    Claim claim = claims.add(sheetId, user, plan.getPersonId(), plan.getAmount(), on, "",
+                    Claim claim = claims.add(target, user, forPerson, plan.getAmount(), on, "",
                             null, null);
                     made.saveAndFlush(new PlanClaim(sheetId, plan.getId(), on, claim.getId()));
                 });

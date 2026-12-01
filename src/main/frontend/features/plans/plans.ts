@@ -20,9 +20,11 @@ export type Plan = {
   paused: boolean;
   /** The plan's amount changes, oldest first: the day each was made and the new amount. */
   changes: { on: string; amount: string }[];
+  /** The descendant sheet its claims are generated on (for the person of the same name), or null. */
+  sheet: string | null;
 };
 
-export type PlanFields = { amount: string; start: string; every: string; day: string; end: string };
+export type PlanFields = { amount: string; start: string; every: string; day: string; end: string; sheet: string };
 
 const sheetPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}`;
 
