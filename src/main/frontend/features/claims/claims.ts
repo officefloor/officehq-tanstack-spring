@@ -477,20 +477,24 @@ export type Late = { terms: string | undefined; today: string; pct: string | und
   /** The sheet's policy date as set ('' or undefined when blank: the sheet's today is in force). */
   policy?: string;
   /** The sheet's cap (two decimals; '', null or undefined when blank: none): the most a person's due-total may be. */
-  cap?: string | null };
+  cap?: string | null;
+  /** Each person's cut total (in hundredths) by person id: the cap covers a person's due-total plus their
+   *  cut total (none when not known: 0). */
+  cuts?: Map<number, bigint> };
 
-/** A person's due-total (in hundredths; undefined is n/a) held to the sheet's cap: at most the cap when one is
- *  set. A due-total of n/a is not capped. */
-export function capped(due: bigint | undefined, cap: string | null | undefined): bigint | undefined {
+/** A person's due-total (in hundredths; undefined is n/a) held to the sheet's cap less their cut total (in
+ *  hundredths; not below 0): the cap covers the due-total plus the cut total. A due-total of n/a is not capped. */
+export function capped(due: bigint | undefined, cap: string | null | undefined, cut: bigint = 0n): bigint | undefined {
   if (due === undefined || cap === undefined || cap === null || cap.trim() === '') return due;
-  const max = hundredths(cap);
+  let max = hundredths(cap) - cut;
+  if (max < 0n) max = 0n;
   return due > max ? max : due;
 }
 
-/** How far a person's due-total (in hundredths; undefined is n/a) is above the sheet's cap: 0 when it is not, when no
- *  cap is set or when it is n/a. */
-export function excess(due: bigint | undefined, cap: string | null | undefined): bigint {
-  const held = capped(due, cap);
+/** How far a person's due-total (in hundredths; undefined is n/a) is above the sheet's cap less their cut total (see
+ *  `capped`): 0 when it is not, when no cap is set or when it is n/a. */
+export function excess(due: bigint | undefined, cap: string | null | undefined, cut: bigint = 0n): bigint {
+  const held = capped(due, cap, cut);
   return due === undefined || held === undefined ? 0n : due - held;
 }
 
@@ -672,10 +676,10 @@ export function withParts(own: bigint | undefined, parts: { given: bigint; held:
   return own - parts.given + parts.held;
 }
 
-/** A person's due-total as their row shows it, held to the sheet's cap (in hundredths; undefined is n/a), from all the sheet's claims. */
+/** A person's due-total as their row shows it, held to the sheet's cap less their cut total (in hundredths; undefined is n/a), from all the sheet's claims. */
 export function personDueOf(p: Person, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string | undefined,
   late: Late): bigint | undefined {
-  return capped(uncappedDueOf(p, claims, people, rates, floor, late), late.cap);
+  return capped(uncappedDueOf(p, claims, people, rates, floor, late), late.cap, late.cuts?.get(p.id) ?? 0n);
 }
 
 /** A person's due-total before the sheet's cap (in hundredths; undefined is n/a), from all the sheet's claims. */

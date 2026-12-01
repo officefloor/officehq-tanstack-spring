@@ -345,11 +345,14 @@ public class AccessService {
     public BigDecimal setPot(String sheetId, String by, BigDecimal pot) {
         viewers.requireEditor(sheetId, by);
         Sheet sheet = sheet(sheetId);
+        // the cuts follow the pot, and the cap covers each person's due-total plus their cut total
+        RollupService.Snapshot before = rollup.capture(sheetId);
         BigDecimal value = pot == null ? null : pot.setScale(2);
         sheet.setPot(value);
         sheets.flush();
         audit.change("SETTING_CHANGED", sheetId, by, "key=pot",
                 "value=" + (value == null ? "" : value.toPlainString()));
+        rollup.record(sheetId, by, before);
         return value;
     }
 

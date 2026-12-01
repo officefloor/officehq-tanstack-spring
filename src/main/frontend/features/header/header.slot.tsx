@@ -6,6 +6,7 @@ import { useCurrentUser, useSheetToday } from '../session/session';
 import { NA, fromHundredths, hundredths, rateOf, useRates } from '../rates/rates';
 import { useCrews } from '../crews/crews';
 import { Fig } from '../locale/Fig';
+import { useCutTotals } from '../pools/pools';
 
 /** Every status a claim can be in, as the summary counts them. */
 const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'];
@@ -23,10 +24,11 @@ function Header({ sheet }: { sheet: string }) {
   const people = usePeople(sheet);
   const rates = useRates(sheet);
   const settings = useSettings(sheet);
+  const cuts = useCutTotals(sheet);
   const today = useSheetToday();
   const loaded = claims.data && people.data && rates.data && today && settings.data;
   const lateOn: Late | undefined = settings.data
-    ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap } : undefined;
+    ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap, cuts } : undefined;
   const due = loaded ? dueTotal(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : '';
   const [user] = useCurrentUser();
   const me = loaded ? personNamed(people.data!, user) : undefined;

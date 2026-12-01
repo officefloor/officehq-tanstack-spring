@@ -1,5 +1,7 @@
 package net.officefloor.hq.app.pool;
 
+import net.officefloor.hq.app.rollup.RollupService;
+import org.springframework.context.annotation.Lazy;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -76,10 +78,12 @@ public class PoolService {
     private final SheetService sheets;
     private final ViewerGuard viewers;
     private final Audit audit;
+    private final RollupService rollup;
 
     public PoolService(PoolRepository pools, PoolMemberRepository members, CrewRepository crews,
             CrewMemberRepository crewMembers, PersonRepository people, SheetService sheets, ViewerGuard viewers,
-            Audit audit) {
+            Audit audit, @Lazy RollupService rollup) {
+        this.rollup = rollup;
         this.pools = pools;
         this.members = members;
         this.crews = crews;
@@ -338,6 +342,8 @@ public class PoolService {
         if (inner != null) {
             checkNesting(sheetId, pool, inner);
         }
+        // the cuts follow the members, and the cap covers each person's due-total plus their cut total
+        RollupService.Snapshot before = rollup.capture(sheetId);
         PoolMember member = person != null ? new PoolMember(sheetId, pool.getId(), personId, s)
                 : PoolMember.ofPool(sheetId, pool.getId(), inner.getId(), s);
         member.setDates(fromDate, toDate);
@@ -354,6 +360,7 @@ public class PoolService {
             fields.add("to=" + toDate);
         }
         audit.change("POOL_MEMBER_ADDED", sheetId, user, fields.toArray(String[]::new));
+        rollup.record(sheetId, user, before);
         return member;
     }
 

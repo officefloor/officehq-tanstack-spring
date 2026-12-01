@@ -4,6 +4,7 @@ import { type Late, personDueOf, useClaims } from '../claims/claims';
 import { fromHundredths, NA, useRates } from '../rates/rates';
 import { useSheetToday } from '../session/session';
 import { gradeOn, type Person, usePeople } from './people';
+import { useCutTotals } from '../pools/pools';
 
 /** A CSV field: wrapped in double quotes (any quote inside doubled) when it holds a comma, a quote or a line break. */
 export function csvField(value: string): string {
@@ -27,11 +28,12 @@ function ExportPeople({ sheet }: { sheet: string }) {
   const claims = useClaims(sheet);
   const rates = useRates(sheet);
   const settings = useSettings(sheet).data;
+  const cuts = useCutTotals(sheet);
   const today = useSheetToday();
   const loaded = people.data && claims.data && rates.data && settings && today;
   const download = () => {
     if (!loaded) return;
-    const late: Late = { terms: settings.terms, today, pct: settings.latePct, policy: settings.policyDate, cap: settings.cap };
+    const late: Late = { terms: settings.terms, today, pct: settings.latePct, policy: settings.policyDate, cap: settings.cap, cuts };
     const due = (p: Person) => {
       const d = personDueOf(p, claims.data!, people.data!, rates.data, settings.floor, late);
       return d === undefined ? NA : fromHundredths(d);

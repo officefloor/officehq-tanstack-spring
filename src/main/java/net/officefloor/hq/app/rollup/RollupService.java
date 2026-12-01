@@ -20,6 +20,8 @@ import net.officefloor.hq.app.setting.DatedSettings;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetNotFoundException;
 import net.officefloor.hq.app.sheet.SheetRepository;
+import net.officefloor.hq.app.pool.PoolService;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 /**
@@ -75,10 +77,13 @@ public class RollupService {
     private final Audit audit;
     private final DatedSettings dated;
     private final ClaimShareRepository shares;
+    private final PoolService pools;
 
     public RollupService(PersonRepository people, ClaimRepository claims, RateLookup rates,
-            SheetRepository sheets, Audit audit, DatedSettings dated, ClaimShareRepository shares) {
+            SheetRepository sheets, Audit audit, DatedSettings dated, ClaimShareRepository shares,
+            @Lazy PoolService pools) {
         this.shares = shares;
+        this.pools = pools;
         this.dated = dated;
         this.people = people;
         this.claims = claims;
@@ -97,6 +102,7 @@ public class RollupService {
         Map<Long, BigDecimal> given = new java.util.HashMap<>();
         Map<Long, BigDecimal> held = new java.util.HashMap<>();
         shareParts(sheetId, today, everyone, all, given, held);
+        Map<Long, BigDecimal> cuts = cutTotals(sheetId);
         for (Person person : everyone) {
             List<Claim> mine = all.stream().filter(c -> c.getPersonId().equals(person.getId()))
                     .filter(c -> countsLive(person, c, today)).toList();
@@ -118,7 +124,7 @@ public class RollupService {
                 own = own == null ? holds : own.add(holds);
             }
             figures.put(person.getId(), new Figures(person.getName(), claimed,
-                    own == null ? null : capped(sheet(sheetId), own.setScale(2)),
+                    own == null ? null : capped(sheet(sheetId), own.setScale(2), cuts.get(person.getId())),
                     overdueTotal == null ? BigDecimal.ZERO.setScale(2) : overdueTotal));
         }
         return new Snapshot(figures);
@@ -269,7 +275,7 @@ public class RollupService {
      */
     public BigDecimal dueTotal(String sheetId, Person person, LocalDate today, List<Claim> mine) {
         BigDecimal sum = uncappedDueTotal(sheetId, person, today, mine);
-        return sum == null ? null : capped(sheet(sheetId), sum);
+        return sum == null ? null : capped(sheet(sheetId), sum, cutTotals(sheetId).get(person.getId()));
     }
 
     /** Whether a claim is overdue on `today`: it is OPEN or PENDING, not deferred, and its due-by plus
@@ -324,10 +330,32 @@ public class RollupService {
         return any ? sum.setScale(2) : null;
     }
 
-    /** A due-total held to the sheet's cap: at most the cap when one is set. */
-    private BigDecimal capped(Sheet sheet, BigDecimal dueTotal) {
+    /** A person's due-total held to the sheet's cap less their cut total (null: none), not below 0.00:
+     *  the cap covers the due-total plus the cut total. Not held when no cap is set. */
+    private BigDecimal capped(Sheet sheet, BigDecimal dueTotal, BigDecimal cutTotal) {
         BigDecimal cap = dated.cap(sheet.getId(), sheet.getToday());
-        return cap != null && dueTotal.compareTo(cap) > 0 ? cap.setScale(2) : dueTotal;
+        if (cap == null) {
+            return dueTotal;
+        }
+        BigDecimal max = cutTotal == null ? cap : cap.subtract(cutTotal);
+        if (max.signum() < 0) {
+            max = BigDecimal.ZERO;
+        }
+        return dueTotal.compareTo(max) > 0 ? max.setScale(2) : dueTotal;
+    }
+
+    /** Each person's cut total by person id: their cuts across every pool (crews included) they are a
+     *  member of; a pool showing no cut adds nothing. */
+    private Map<Long, BigDecimal> cutTotals(String sheetId) {
+        Map<Long, BigDecimal> totals = new java.util.HashMap<>();
+        for (PoolService.Listed pool : pools.list(sheetId)) {
+            for (PoolService.Member m : pool.members()) {
+                if (m.personId() != null && m.cut() != null) {
+                    totals.merge(m.personId(), m.cut(), BigDecimal::add);
+                }
+            }
+        }
+        return totals;
     }
 
     /**

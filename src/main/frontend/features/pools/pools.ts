@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSubmitMutation } from '../../api/useSubmitMutation';
 import { getJson, postJson } from '../../api/http';
@@ -32,6 +33,34 @@ export function validShare(share: string): boolean {
   return n > 0 && n <= 100;
 }
 
+/** A two-decimal amount as hundredths. */
+function hundredths(amount: string): bigint {
+  const negative = amount.startsWith('-');
+  const [whole, frac = ''] = (negative ? amount.slice(1) : amount).split('.');
+  const n = BigInt(whole || '0') * 100n + BigInt((frac + '00').slice(0, 2));
+  return negative ? -n : n;
+}
+
+/** Hundredths as a two-decimal amount. */
+export function amount(n: bigint): string {
+  const negative = n < 0n;
+  const abs = negative ? -n : n;
+  return `${negative ? '-' : ''}${abs / 100n}.${String(abs % 100n).padStart(2, '0')}`;
+}
+
+/** Each person's cut total in hundredths: their cuts across every pool they are a member of (a pool
+ *  showing no cut adds nothing). A pool that is a member of another is not a person, so adds nothing. */
+export function cutTotals(pools: Pool[]): Map<number, bigint> {
+  const totals = new Map<number, bigint>();
+  for (const pool of pools) {
+    for (const m of pool.members) {
+      if (m.personId === null || m.cut === '') continue;
+      totals.set(m.personId, (totals.get(m.personId) ?? 0n) + hundredths(m.cut));
+    }
+  }
+  return totals;
+}
+
 const poolsPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}/pools`;
 
 /** The sheet's pools, in the order they were added. */
@@ -40,6 +69,12 @@ export function usePools(sheet: string) {
     queryKey: ['pools', sheet],
     queryFn: () => getJson<Pool[]>(poolsPath(sheet)),
   });
+}
+
+/** Each person's cut total in hundredths by person id (see `cutTotals`); undefined while the pools load. */
+export function useCutTotals(sheet: string): Map<number, bigint> | undefined {
+  const pools = usePools(sheet);
+  return useMemo(() => (pools.data ? cutTotals(pools.data) : undefined), [pools.data]);
 }
 
 /** Add a pool (its name trimmed); a blank name, one the sheet already has, or a crew's name is refused. */

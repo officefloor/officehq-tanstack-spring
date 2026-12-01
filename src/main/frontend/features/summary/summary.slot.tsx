@@ -7,6 +7,7 @@ import { fromHundredths, hundredths, useRates } from '../rates/rates';
 import { fixed, periodDue, usePeriods } from '../periods/periods';
 import { useVoidReasons } from '../voidReasons/voidReasons';
 import { Fig } from '../locale/Fig';
+import { useCutTotals } from '../pools/pools';
 
 /** Every status a claim can be in, as the summary lists them. */
 const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'];
@@ -23,9 +24,10 @@ function Summary({ sheet }: { sheet: string }) {
   const tags = useTags(sheet);
   const voidReasons = useVoidReasons(sheet);
   const settings = useSettings(sheet);
+  const cuts = useCutTotals(sheet);
   const today = useSheetToday();
   const loaded = claims.data && people.data && rates.data && settings.data && today;
-  const late = settings.data ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap } : undefined;
+  const late = settings.data ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap, cuts } : undefined;
   return (
     <section data-testid="summary">
       <h2>Summary</h2>

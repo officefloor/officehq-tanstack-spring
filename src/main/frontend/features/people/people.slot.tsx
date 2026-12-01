@@ -15,6 +15,7 @@ import { useCurrentUser } from '../session/session';
 import { useSheetToday } from '../session/session';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 import { Fig } from '../locale/Fig';
+import { useCutTotals } from '../pools/pools';
 
 /** The keys the people list can be sorted by on this user's screen; `added` is list order. */
 const SORT_KEYS = ['added', 'name', 'grade', 'due-total'] as const;
@@ -39,12 +40,13 @@ function useSorted(sheet: string, listed: Person[] | undefined, all: Person[] | 
   const rates = useRates(sheet);
   const settings = useSettings(sheet);
   const today = useSheetToday();
+  const cuts = useCutTotals(sheet);
   if (!listed || key === 'added') return listed;
   if (key === 'name') return [...listed].sort((a, b) => cmp(nameKey(a.name), nameKey(b.name)));
   if (key === 'grade') return [...listed].sort((a, b) => cmp(a.grade, b.grade));
   if (!claims.data || !settings.data || !all) return listed;
   const s = settings.data;
-  const lateOn: Late = { terms: s.terms, today, pct: s.latePct, policy: s.policyDate, cap: s.cap };
+  const lateOn: Late = { terms: s.terms, today, pct: s.latePct, policy: s.policyDate, cap: s.cap, cuts };
   const due = new Map(listed.map((p) => [p.id, personDueOf(p, claims.data!, all, rates.data, s.floor, lateOn)]));
   return [...listed].sort((a, b) => {
     const x = due.get(a.id);

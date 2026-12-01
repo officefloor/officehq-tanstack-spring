@@ -13,6 +13,7 @@ import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
 import { useVoidReasons } from '../voidReasons/voidReasons';
 import { Fig } from '../locale/Fig';
+import { useCutTotals } from '../pools/pools';
 
 /** A claim's row: its fields, its due (fixed once settled, bound when stated, else live at the grade's rate in force on its date), its status and the buttons that change it. */
 function ClaimRow({
@@ -889,6 +890,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const people = usePeople(sheet);
   const rates = useRates(sheet);
   const settings = useSettings(sheet).data;
+  const cuts = useCutTotals(sheet);
   const floor = settings?.floor;
   const terms = settings?.terms;
   const latePct = settings?.latePct;
@@ -906,7 +908,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const pct = rateOf(rates.data, grade, today);
   // the claim whose editor this user holds open (its lock), so the editor survives a re-load
   const editing = mine.find((c) => c.status === 'DRAFT' && c.lockedBy != null && c.lockedBy === user.trim());
-  const lateOn: Late = { terms, today, pct: latePct, policy, cap: settings?.cap };
+  const lateOn: Late = { terms, today, pct: latePct, policy, cap: settings?.cap, cuts };
   // the parts of shared claims: the holders' parts leave the claim's own person's figures for the holders'
   const sheetLive = live(claims.data ?? [], people.data, today);
   const parts = (which?: (c: Claim) => boolean) => shareParts(personId, sheetLive, people.data, rates.data, floor, lateOn, which);
@@ -934,8 +936,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
       {/* the excess over the cap belongs to the due-total column */}
       {shown('due-total') && (
         <td>
-          Due <span data-testid="person-due-total"><Fig>{dueText(capped(due, lateOn.cap))}</Fig></span>{' '}
-          Excess <span data-testid="person-excess"><Fig>{fromHundredths(excess(due, lateOn.cap))}</Fig></span>
+          Due <span data-testid="person-due-total"><Fig>{dueText(capped(due, lateOn.cap, cuts?.get(personId)))}</Fig></span>{' '}
+          Excess <span data-testid="person-excess"><Fig>{fromHundredths(excess(due, lateOn.cap, cuts?.get(personId)))}</Fig></span>
         </td>
       )}
       <td>
@@ -1000,9 +1002,10 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
   const rates = useRates(sheet);
   const today = useSheetToday();
   const settings = useSettings(sheet);
+  const cuts = useCutTotals(sheet);
   const loaded = claims.data && people.data && rates.data && today && settings.data;
   const lateOn: Late | undefined = settings.data
-    ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap } : undefined;
+    ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap, cuts } : undefined;
   const late = loaded ? overdueTotals(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : undefined;
   const split = loaded ? settledOpenTotals(claims.data!, people.data!, rates.data, settings.data!.floor, { ...lateOn!, today }) : undefined;
   const aged = loaded ? agedTotals(claims.data!, people.data!, rates.data, settings.data!.floor, { ...lateOn!, today }) : undefined;

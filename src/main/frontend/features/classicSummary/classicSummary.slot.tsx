@@ -6,6 +6,7 @@ import { useSheetToday } from '../session/session';
 import { fromHundredths, useRates } from '../rates/rates';
 import { fixed, periodDueNow, usePeriods } from '../periods/periods';
 import { Fig } from '../locale/Fig';
+import { useCutTotals } from '../pools/pools';
 
 /** The classic summary, shown beside the summary: per period, its due-total counting each claim by its status now
  *  (OPEN, PENDING and SETTLED count; a closed period shows the figure fixed when it closed), and the sheet's
@@ -16,9 +17,10 @@ function ClassicSummary({ sheet }: { sheet: string }) {
   const rates = useRates(sheet);
   const periods = usePeriods(sheet);
   const settings = useSettings(sheet);
+  const cuts = useCutTotals(sheet);
   const today = useSheetToday();
   const loaded = claims.data && people.data && rates.data && settings.data && today;
-  const late = settings.data ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap } : undefined;
+  const late = settings.data ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap, cuts } : undefined;
   const total = loaded
     ? fromHundredths((people.data ?? []).reduce((sum, p) => sum + (personDueOf(p, claims.data!, people.data!, rates.data,
         settings.data!.floor, late!) ?? 0n), 0n))
