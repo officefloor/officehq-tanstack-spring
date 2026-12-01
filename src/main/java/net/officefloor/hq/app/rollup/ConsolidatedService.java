@@ -39,9 +39,10 @@ public class ConsolidatedService {
             ClaimStatus.PENDING, ClaimStatus.SETTLED, ClaimStatus.VOID, ClaimStatus.REVIEW);
 
     /** Also, per grade, the due-totals of the people on it today (retired people left out; an n/a
-     *  due-total adds nothing) added up over the tree, and per status the number of claims in it. */
+     *  due-total adds nothing) added up over the tree, per status the number of claims in it, and the
+     *  number of overdue claims that count (as each sheet's overdue count works them out) over the tree. */
     public record Consolidated(int people, BigDecimal dueTotal, BigDecimal overdueTotal,
-            Map<String, BigDecimal> gradeDueTotals, Map<String, Integer> statusCounts) {
+            Map<String, BigDecimal> gradeDueTotals, Map<String, Integer> statusCounts, int overdueCount) {
     }
 
     /** The figures being added up over the sheets of a tree. */
@@ -52,6 +53,7 @@ public class ConsolidatedService {
         final List<BigDecimal> overdue = new ArrayList<>();
         final Map<String, BigDecimal> grades = new LinkedHashMap<>();
         final Map<String, Integer> statuses = new LinkedHashMap<>();
+        int overdueCount;
 
         Tally() {
             GRADES.forEach(g -> grades.put(g, BigDecimal.ZERO.setScale(2)));
@@ -67,7 +69,14 @@ public class ConsolidatedService {
                 overdue.add(f.overdueTotal());
             });
             LocalDate today = sheets.findById(id).map(Sheet::getToday).orElse(null);
+            List<Claim> all = claims.findBySheetIdOrderByIdDesc(id);
             for (Person person : persons.findBySheetIdOrderByListPositionAscIdAsc(id)) {
+                if (today != null) {
+                    overdueCount += (int) all.stream().filter(c -> c.getPersonId().equals(person.getId()))
+                            .filter(c -> RollupService.countsLive(person, c, today))
+                            .filter(c -> c.getStatus().counts())
+                            .filter(c -> rollup.overdue(id, person, c, today)).count();
+                }
                 if (snapshot.people().containsKey(person.getId())) {
                     people.add(person.keys());
                 }
@@ -81,7 +90,7 @@ public class ConsolidatedService {
                 }
                 grades.merge(grade, f.dueTotal(), BigDecimal::add);
             }
-            for (Claim claim : claims.findBySheetIdOrderByIdDesc(id)) {
+            for (Claim claim : all) {
                 statuses.computeIfPresent(claim.getStatus().name(), (k, n) -> n + 1);
             }
         }
@@ -90,7 +99,7 @@ public class ConsolidatedService {
             Map<String, BigDecimal> g = new LinkedHashMap<>();
             grades.forEach((k, v) -> g.put(k, v.setScale(2)));
             return new Consolidated(distinctPeople(), RollupService.Snapshot.trimmedSum(due).setScale(2),
-                    RollupService.Snapshot.trimmedSum(overdue).setScale(2), g, statuses);
+                    RollupService.Snapshot.trimmedSum(overdue).setScale(2), g, statuses, overdueCount);
         }
 
         /** The number of distinct people: those sharing a key, directly or through others, are one. */

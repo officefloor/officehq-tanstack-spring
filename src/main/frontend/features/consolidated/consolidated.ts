@@ -19,6 +19,8 @@ export type Consolidated = {
   gradeDueTotals: Record<string, string>;
   /** Per status, how many claims are in it over the tree. */
   statusCounts: Record<string, number>;
+  /** How many overdue claims count over the tree (each sheet's overdue count, added up). */
+  overdueCount: number;
 };
 
 /** The sheet's consolidated figures. They are re-read whenever what the open sheet itself reads
