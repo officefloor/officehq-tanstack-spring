@@ -1,0 +1,64 @@
+{
+  "checkpoint": 23,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp23_roles-and-clerk-limit",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet's settings assign a role to a user name: clerk (the default for any name) or steward\n(ROLE_SET user=<name> role=<role>). The sheet also has a clerk limit (two decimals; blank means no\nlimit; SETTING_CHANGED key=clerk-limit value=<limit>). A clerk can settle a claim only when its\ndue is at or below the limit; above it, settling is refused with an error on the claim. A claim\nwhose due is n/a is within any limit. Stewards settle anything. The opener still cannot settle\ntheir own claim.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet's settings assign a role to a user name: clerk (the default for any name) or steward\n(ROLE_SET user=<name> role=<role>). The sheet also has a clerk limit (two decimals; blank means no\nlimit; SETTING_CHANGED key=clerk-limit value=<limit>). A clerk can settle a claim only when its\ndue is at or below the limit; above it, settling is refused with an error on the claim. A claim\nwhose due is n/a is within any limit. Stewards settle anything. The opener still cannot settle\ntheir own claim.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "5f202529eb054db7c81f2ef2a5ed6837c47cad15",
+  "reset_sha": "",
+  "preagent_sha": "aa6cc7849048666ba9cb3d828d65fd85d2114c05",
+  "prev_sha": "aa6cc7849048666ba9cb3d828d65fd85d2114c05",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.3289465999999996,
+    "input_tokens": 6,
+    "output_tokens": 929,
+    "cache_read_tokens": 203228,
+    "cache_creation_tokens": 1234,
+    "num_turns": 2,
+    "duration_ms": 10916,
+    "duration_api_ms": 138875,
+    "model": "claude-opus-5-5",
+    "session_id": "7a1d57a2-dbc4-4da2-a6bb-bf15200c5e00",
+    "stop_reason": "success",
+    "result_text": "Roles and the clerk limit are in, and all 4 acceptance tests pass with `bin/e2e`.\n\n**How it behaves**\n- **Roles:** a new Roles panel sets a user name's role. Any name that hasn't been set is a clerk. A role other than `clerk` or `steward` (e.g. `boss`) is refused with an error and nothing is saved. Each successful change writes `ROLE_SET user=<name> role=<role>` to the audit file.\n- **Clerk limit:** a new Settings panel saves the limit with two decimals; leaving it blank removes the limit. Every save writes `SETTING_CHANGED key=clerk-limit value=<limit>`, even when the value hasn't changed \u2014 one test expects this when a second user saves the same value.\n- **Settling:** when a clerk tries to settle a claim whose due is above the limit, it's refused with an error on the claim: \"This claim's due is above the clerk limit: only a steward can settle it.\" Nothing is saved and nothing is audited. A due of n/a passes any limit, stewards can settle anything, and the opener still can't settle their own claim.\n\n**Where the changes are**\n- **Database:** migration `V18__sheet_role_and_setting.sql` adds a `sheet_role` table and a `clerk_limit` column on `sheet`.\n- **Server:** a new package `src/main/java/net/officefloor/hq/app/access/` holds the roles and settings logic and its endpoints. `ClaimService.changeStatus` now checks the limit before settling.\n- **Front end:** the new panels are in `features/access/`, and `claims.slot.tsx` shows the new over-limit error.\n\n**Decisions for you**\n- **Which due is checked:** I compare the limit against the due that settling records, worked out from the current rates. A claim bound by a statement shows its bound figure on screen, and that can differ from this. The tests don't cover that case; switching to the shown figure is a one-line change in `ClaimService`.\n- **Dated limits:** the limit takes effect as soon as it's saved. There's no \"from\" date field; the tests' helper skips that field when it isn't on screen.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.3289465999999996,
+        "num_turns": 2,
+        "duration_ms": 10916,
+        "duration_api_ms": 138875,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp23.agent.jsonl",
+  "agent_diff_file": "cp23.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
