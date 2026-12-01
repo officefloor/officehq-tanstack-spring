@@ -1,0 +1,184 @@
+diff --git a/src/main/frontend/features/access/access.ts b/src/main/frontend/features/access/access.ts
+index b292d89e..1782e9cf 100644
+--- a/src/main/frontend/features/access/access.ts
++++ b/src/main/frontend/features/access/access.ts
+@@ -6,8 +6,9 @@ import { useAsOfParam } from '../session/AsOf';
+ 
+ /** A user's role on a sheet: a clerk (the default for any name) settles a claim only when its due
+  *  is within the clerk limit; a steward settles anything; a viewer sees everything and may change
+- *  nothing (the server refuses each change). */
+-export const ROLES = ['clerk', 'steward', 'viewer'] as const;
++ *  nothing (the server refuses each change); a restricted user may do what a clerk does, but sees on
++ *  the people list only the people of the crews they lead or belong to and themselves. */
++export const ROLES = ['clerk', 'steward', 'viewer', 'restricted'] as const;
+ export type RoleAssignment = { user: string; role: string };
+ /** The sheet's settings: the clerk limit with two decimals (null for no limit), and the floor with
+  *  two decimals: the least a claim's live due may be. */
+@@ -99,7 +100,7 @@ export type SettingsFields = { cap?: string; proofThreshold?: string; noteThresh
+ /** The actions the permission matrix governs, and the roles that take each by the standing rule. */
+ export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
+ export const PERM_STANDING: Record<string, string> = {
+-  open: 'clerk,steward', settle: 'clerk,steward', void: 'clerk,steward', close: 'clerk,steward',
++  open: 'clerk,steward,restricted', settle: 'clerk,steward,restricted', void: 'clerk,steward,restricted', close: 'clerk,steward,restricted',
+   reassign: 'steward', reopen: 'steward',
+ };
+ 
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+index 80b618bd..d7d8db6b 100644
+--- a/src/main/frontend/features/header/header.slot.tsx
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -1,6 +1,6 @@
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { type ClaimStatus, type Late, dueTotal, live, overdueFigures, overdueTotals, personDueOf, useClaims } from '../claims/claims';
+-import { type Person, usePeople } from '../people/people';
++import { personNamed, usePeople } from '../people/people';
+ import { useSettings } from '../access/access';
+ import { useCurrentUser, useSheetToday } from '../session/session';
+ import { NA, fromHundredths, hundredths, rateOf, useRates } from '../rates/rates';
+@@ -10,16 +10,6 @@ import { Fig } from '../locale/Fig';
+ /** Every status a claim can be in, as the summary counts them. */
+ const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'];
+ 
+-/** The key a name is compared by: trimmed and lower-cased (as the server compares names). */
+-const keyOf = (name: string) => name.trim().toLowerCase();
+-
+-/** The person on the sheet who has the user's name, by name or alias, as names are compared; undefined when none. */
+-function personNamed(people: Person[], user: string): Person | undefined {
+-  const key = keyOf(user);
+-  if (key === '') return undefined;
+-  return people.find((p) => keyOf(p.name) === key || p.aliases.some((a) => keyOf(a) === key));
+-}
+-
+ /** The sheet's header counters, always shown at the top of the sheet: how many people are on it
+  *  (retired people included), how many claims are in each status (as the summary counts them), and
+  *  the sheet's due-total and overdue-total (as the sheet's totals work them out). Alongside, the
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index d3ba1c81..58bc2199 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -3,13 +3,15 @@ import { useColumnShown } from './columns';
+ import { ColumnChooser } from './ColumnChooser';
+ import { PersonRow } from '../../slots/defs/personRow';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+-import { type Person, nameWithGrade, useEditingPerson, usePeople, useShowRetired } from './people';
++import { type Person, nameWithGrade, personNamed, useEditingPerson, usePeople, useShowRetired } from './people';
+ import { PersonForm } from './PersonForm';
+ import { QuickAdd } from './QuickAdd';
+ 
+ import { type Late, personDueOf, useClaims } from '../claims/claims';
+ import { useRates } from '../rates/rates';
+-import { useSettings } from '../access/access';
++import { useMyRole, useSettings } from '../access/access';
++import { useCrews } from '../crews/crews';
++import { useCurrentUser } from '../session/session';
+ import { useSheetToday } from '../session/session';
+ import { asString, useSearchParam } from '../../url/useSearchParam';
+ import { Fig } from '../locale/Fig';
+@@ -52,6 +54,31 @@ function useSorted(sheet: string, listed: Person[] | undefined, all: Person[] |
+   });
+ }
+ 
++/** Which people the signed-in user may see on the list: everyone, unless the user is restricted —
++ *  then only the person with the user's name and the leads and members of the crews that person
++ *  leads or belongs to (no one when there is no such person). Undefined until the user's role (and,
++ *  for a restricted user, the crews) has arrived, so no row shows that should not. */
++function useVisible(sheet: string, people: Person[] | undefined): ((p: Person) => boolean) | undefined {
++  const [user] = useCurrentUser();
++  const role = useMyRole(sheet);
++  const crews = useCrews(sheet);
++  if (user === '') return () => true;
++  if (role.isError) return () => true;
++  if (!role.data) return undefined;
++  if (role.data.role !== 'restricted') return () => true;
++  if (!people || !crews.data) return undefined;
++  const me = personNamed(people, user);
++  if (!me) return () => false;
++  const ids = new Set<number>([me.id]);
++  for (const c of crews.data) {
++    if (c.leadId === me.id || c.members.some((m) => m.personId === me.id)) {
++      if (c.leadId != null) ids.add(c.leadId);
++      c.members.forEach((m) => ids.add(m.personId));
++    }
++  }
++  return (p) => ids.has(p.id);
++}
++
+ /** The sheet's people, in list order, with the form to add or edit one. */
+ function People({ sheet }: { sheet: string }) {
+   const people = usePeople(sheet);
+@@ -66,7 +93,9 @@ function People({ sheet }: { sheet: string }) {
+   // a retired person has no row at all unless "show retired" is on
+   const [sortBy, setSortBy] = useSortBy();
+   const shown = useColumnShown();
+-  const listed = useSorted(sheet, people.data?.filter((p) => showRetired || !p.retired), people.data, sortBy);
++  const visible = useVisible(sheet, people.data);
++  const listed = useSorted(sheet, visible && people.data?.filter((p) => visible(p) && (showRetired || !p.retired)),
++    people.data, sortBy);
+   return (
+     <section data-testid="people">
+       <h2>People</h2>
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 2d5dcfea..20e75938 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -315,3 +315,12 @@ export function useBulkRetire(sheet: string) {
+       ]),
+   });
+ }
++
++/** The person on the sheet who has the user's name, by name or alias, as names are compared
++ *  (trimmed, lower-cased); undefined when none. */
++export function personNamed(people: Person[], user: string): Person | undefined {
++  const key = user.trim().toLowerCase();
++  if (key === '') return undefined;
++  const keyOf = (name: string) => name.trim().toLowerCase();
++  return people.find((p) => keyOf(p.name) === key || p.aliases.some((a) => keyOf(a) === key));
++}
+diff --git a/src/main/java/net/officefloor/hq/app/access/Action.java b/src/main/java/net/officefloor/hq/app/access/Action.java
+index c80625e4..8226bce8 100644
+--- a/src/main/java/net/officefloor/hq/app/access/Action.java
++++ b/src/main/java/net/officefloor/hq/app/access/Action.java
+@@ -5,11 +5,11 @@ import java.util.Set;
+ 
+ /** An action the permission matrix governs, with the roles that may take it by the standing rule. */
+ public enum Action {
+-    open(EnumSet.of(Role.clerk, Role.steward)),
+-    settle(EnumSet.of(Role.clerk, Role.steward)),
+-    void_("void", EnumSet.of(Role.clerk, Role.steward)),
++    open(EnumSet.of(Role.clerk, Role.steward, Role.restricted)),
++    settle(EnumSet.of(Role.clerk, Role.steward, Role.restricted)),
++    void_("void", EnumSet.of(Role.clerk, Role.steward, Role.restricted)),
+     reassign(EnumSet.of(Role.steward)),
+-    close(EnumSet.of(Role.clerk, Role.steward)),
++    close(EnumSet.of(Role.clerk, Role.steward, Role.restricted)),
+     reopen(EnumSet.of(Role.steward));
+ 
+     private final String key;
+diff --git a/src/main/java/net/officefloor/hq/app/access/Role.java b/src/main/java/net/officefloor/hq/app/access/Role.java
+index a649221e..89f31474 100644
+--- a/src/main/java/net/officefloor/hq/app/access/Role.java
++++ b/src/main/java/net/officefloor/hq/app/access/Role.java
+@@ -1,9 +1,11 @@
+ package net.officefloor.hq.app.access;
+ 
+ /** A user's role on a sheet: a clerk (the default) settles a claim only within the clerk limit;
+- *  a steward settles any; a viewer sees everything and may change nothing. */
++ *  a steward settles any; a viewer sees everything and may change nothing; a restricted user may do
++ *  what a clerk does, but sees on the people list only the people of the crews they lead or belong to
++ *  (by the person with the user's name) and that person. */
+ public enum Role {
+-    clerk, steward, viewer;
++    clerk, steward, viewer, restricted;
+ 
+     /** The role named exactly, or null when there is none by that name. */
+     public static Role parse(String name) {
+diff --git a/src/main/resources/db/migration/V109__restricted_role.sql b/src/main/resources/db/migration/V109__restricted_role.sql
+new file mode 100644
+index 00000000..1c134d89
+--- /dev/null
++++ b/src/main/resources/db/migration/V109__restricted_role.sql
+@@ -0,0 +1,4 @@
++-- A fourth role, restricted: sees on the people list only the people of the crews they lead or
++-- belong to (by a person with the user's name) and that person; may otherwise do what a clerk does.
++ALTER TABLE sheet_role DROP CONSTRAINT sheet_role_role_check;
++ALTER TABLE sheet_role ADD CONSTRAINT sheet_role_role_check CHECK (role IN ('clerk', 'steward', 'viewer', 'restricted'));
