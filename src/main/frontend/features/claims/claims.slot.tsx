@@ -986,6 +986,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
       <td>
         Settled <span data-testid="person-settled-total"><Fig>{fromHundredths(split.settled)}</Fig></span>{' '}
         Open <span data-testid="person-open-total"><Fig>{fromHundredths(split.open)}</Fig></span>{' '}
+        Claims open <span data-testid="person-claims-OPEN-count"><Fig>{mine.filter((c) => c.status === 'OPEN').length}</Fig></span>{' '}
+        settled <span data-testid="person-claims-SETTLED-count"><Fig>{mine.filter((c) => c.status === 'SETTLED').length}</Fig></span>{' '}
         Score <span data-testid="person-score"><Fig>{personScore.toString()}</Fig></span>{' '}
         Band <span data-testid="person-band">{band(personScore, settings?.scoreMid, settings?.scoreHigh)}</span>
       </td>
