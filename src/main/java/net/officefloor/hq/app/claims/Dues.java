@@ -9,6 +9,7 @@ import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.rates.RateRepository;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
+import net.officefloor.hq.app.sheet.SheetSettings;
 import org.springframework.stereotype.Component;
 
 /** The figures claims and people show: each claim's due and a person's due-total. */
@@ -18,8 +19,10 @@ public class Dues {
     private final RateRepository rates;
     private final SheetRepository sheets;
     private final ClaimRepository claims;
+    private final SheetSettings settings;
 
-    public Dues(RateRepository rates, SheetRepository sheets, ClaimRepository claims) {
+    public Dues(RateRepository rates, SheetRepository sheets, ClaimRepository claims, SheetSettings settings) {
+        this.settings = settings;
         this.rates = rates;
         this.sheets = sheets;
         this.claims = claims;
@@ -43,14 +46,11 @@ public class Dues {
         return date.isBefore(policy) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
     }
 
-    /** The sheet's floor: no live due is below it (1.00 for a sheet not yet stored). */
-    private BigDecimal floor(String sheetId) {
-        return sheets.findById(sheetId).map(Sheet::getFloor).orElse(new BigDecimal("1.00"));
-    }
 
     /**
      * The claim's live due: its amount at the rate of its person's grade in force on the claim's
-     * date (a percent), rounded to two decimals as {@link #rounding} says, and (unless a correction) at least the sheet's floor; null
+     * date (a percent), rounded to two decimals as {@link #rounding} says, and (unless a correction) at least the floor in force on
+     * the claim's date; null
      * (n/a) when no rate applies then.
      */
     public BigDecimal live(String sheetId, Person person, Claim claim) {
@@ -59,7 +59,7 @@ public class Dues {
                         .divide(BigDecimal.valueOf(100))
                         .setScale(2, rounding(sheetId, claim)))
                 // a correction (a negative amount) has no floor
-                .map(due -> claim.isCorrection() ? due : due.max(floor(sheetId)))
+                .map(due -> claim.isCorrection() ? due : due.max(settings.floorOn(sheetId, claim.getDate())))
                 .orElse(null);
     }
 
@@ -79,7 +79,7 @@ public class Dues {
 
     /**
      * The claim's late charge on the sheet's {@code today}: for an OPEN or PENDING claim overdue (its due-by,
-     * fixed when it was created, before today), the sheet's late percent of {@code base}
+     * fixed when it was created, before today), the late percent in force on the claim's date of {@code base}
      * for every full 30 days it is overdue, rounded to two decimals as {@link #rounding} says; 0.00 otherwise.
      * Never bound by a statement: it follows the sheet's today until the claim is settled.
      */
@@ -94,8 +94,9 @@ public class Dues {
         if (base == null || today == null || claim.isCorrection()) {
             return zero;
         }
-        Sheet sheet = sheets.findById(sheetId).orElse(null);
-        if (sheet == null || sheet.getLatePct().signum() == 0) {
+        // the late percent in force on the claim's date
+        BigDecimal latePct = settings.latePctOn(sheetId, claim.getDate());
+        if (latePct.signum() == 0) {
             return zero;
         }
         LocalDate dueBy = claim.getDueBy();
@@ -103,7 +104,7 @@ public class Dues {
         if (periods == 0) {
             return zero;
         }
-        return base.multiply(sheet.getLatePct()).multiply(BigDecimal.valueOf(periods))
+        return base.multiply(latePct).multiply(BigDecimal.valueOf(periods))
                 .divide(BigDecimal.valueOf(100))
                 .setScale(2, rounding(sheetId, claim));
     }
@@ -155,7 +156,8 @@ public class Dues {
                 sum = sum.add(figure);
             }
         }
-        BigDecimal cap = sheets.findById(sheetId).map(Sheet::getCap).orElse(null);
+        // the cap in force on the sheet's today
+        BigDecimal cap = settings.capOn(sheetId, today);
         return cap != null && sum.compareTo(cap) > 0 ? cap.setScale(2) : sum;
     }
 }

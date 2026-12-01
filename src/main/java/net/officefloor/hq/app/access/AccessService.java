@@ -9,6 +9,7 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claims.Rollup;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.sheet.SheetSettings;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,8 +27,11 @@ public class AccessService {
     private final SheetService sheets;
     private final Audit audit;
     private final Rollup rollup;
+    private final SheetSettings settings;
 
-    public AccessService(SheetRoleRepository roles, SheetService sheets, Audit audit, Rollup rollup) {
+    public AccessService(SheetRoleRepository roles, SheetService sheets, Audit audit, Rollup rollup,
+            SheetSettings settings) {
+        this.settings = settings;
         this.rollup = rollup;
         this.roles = roles;
         this.sheets = sheets;
@@ -62,28 +66,10 @@ public class AccessService {
         return saved;
     }
 
-    /** The sheet's clerk limit, or null when there is none. */
+    /** The sheet's clerk limit in force on its today, or null when there is none. */
     @Transactional(readOnly = true)
     public BigDecimal clerkLimit(String sheetId) {
-        return sheets.load(sheetId).getClerkLimit();
-    }
-
-    /** The sheet's floor: no claim's live due is below it. */
-    @Transactional(readOnly = true)
-    public BigDecimal floor(String sheetId) {
-        return sheets.load(sheetId).getFloor();
-    }
-
-    /** The sheet's terms: a claim's due-by is its date plus this many days. */
-    @Transactional(readOnly = true)
-    public int terms(String sheetId) {
-        return sheets.load(sheetId).getTerms();
-    }
-
-    /** The sheet's late percent: an overdue claim gains it of its figure per full 30 days overdue. */
-    @Transactional(readOnly = true)
-    public BigDecimal latePct(String sheetId) {
-        return sheets.load(sheetId).getLatePct();
+        return settings.clerkLimitOn(sheetId, sheets.today(sheetId));
     }
 
     /** The sheet's rounding policy date, or null when blank (then the sheet's today). */
@@ -99,83 +85,113 @@ public class AccessService {
     }
 
     /**
-     * Saves the settings given (already checked); a null one is left as it is. The clerk limit
-     * blank is no limit. A floor or late percent change moves dues, so its rollup lines follow it.
+     * Saves the settings given (already checked); a null one is left as it is. A figure setting is
+     * recorded from its from-date (blank: the sheet's today), keeping the values recorded from other
+     * dates; its audit line carries the from-date when one was given. The clerk limit blank is no
+     * limit. A floor, late percent or cap change moves dues, so its rollup lines follow it.
      */
     @Transactional
-    public void saveSettings(String sheetId, String by, String limit, String floor, String terms,
-            String latePct, String policyDate, String periodNumberingFrom, String termsA, String termsB,
-            String termsC, String cap) {
+    public void saveSettings(String sheetId, String by, SettingsRequest r) {
         // a date that is not a real date is refused (400) before anything is saved
-        LocalDate policy = dateOrNull(policyDate);
-        LocalDate numberingFrom = dateOrNull(periodNumberingFrom);
+        LocalDate policy = dateOrNull(r.policyDate());
+        LocalDate numberingFrom = dateOrNull(r.periodNumberingFrom());
+        LocalDate limitFrom = dateOrNull(r.clerkLimitFrom());
+        LocalDate floorFrom = dateOrNull(r.floorFrom());
+        LocalDate termsFrom = dateOrNull(r.termsFrom());
+        LocalDate latePctFrom = dateOrNull(r.latePctFrom());
+        LocalDate termsAFrom = dateOrNull(r.termsAFrom());
+        LocalDate termsBFrom = dateOrNull(r.termsBFrom());
+        LocalDate termsCFrom = dateOrNull(r.termsCFrom());
+        LocalDate capFrom = dateOrNull(r.capFrom());
         Sheet sheet = sheets.lock(sheetId);
-        if (limit != null) {
-            String text = limit.strip();
+        if (r.clerkLimit() != null) {
+            String text = r.clerkLimit().strip();
             BigDecimal value = text.isEmpty() ? null : new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
-            sheet.setClerkLimit(value);
-            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=clerk-limit value="
-                    + (value == null ? "" : value.toPlainString()));
+            record(sheet, by, SheetSettings.CLERK_LIMIT, limitFrom, value == null ? null : value.toPlainString());
         }
-        if (floor != null) {
-            BigDecimal value = new BigDecimal(floor.strip()).setScale(2, RoundingMode.UNNECESSARY);
+        if (r.floor() != null) {
+            BigDecimal value = new BigDecimal(r.floor().strip()).setScale(2, RoundingMode.UNNECESSARY);
             Rollup.Snapshot before = rollup.snapshot(sheetId);
-            sheet.setFloor(value);
-            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=floor value="
-                    + value.toPlainString());
+            record(sheet, by, SheetSettings.FLOOR, floorFrom, value.toPlainString());
             rollup.recordChanges(sheetId, by, before);
         }
-        if (terms != null) {
-            int value = Integer.parseInt(terms.strip());
-            sheet.setTerms(value);
-            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=terms value=" + value);
+        if (r.terms() != null) {
+            int value = Integer.parseInt(r.terms().strip());
+            record(sheet, by, SheetSettings.TERMS, termsFrom, Integer.toString(value));
         }
         // a grade's own terms (blank: none, the grade uses the sheet's terms); claims already
         // made keep the due-by fixed when they were created
-        saveGradeTerms(sheet, by, "A", termsA);
-        saveGradeTerms(sheet, by, "B", termsB);
-        saveGradeTerms(sheet, by, "C", termsC);
-        if (latePct != null) {
-            BigDecimal value = new BigDecimal(latePct.strip()).setScale(2, RoundingMode.UNNECESSARY);
+        saveGradeTerms(sheet, by, "A", r.termsA(), termsAFrom);
+        saveGradeTerms(sheet, by, "B", r.termsB(), termsBFrom);
+        saveGradeTerms(sheet, by, "C", r.termsC(), termsCFrom);
+        if (r.latePct() != null) {
+            BigDecimal value = new BigDecimal(r.latePct().strip()).setScale(2, RoundingMode.UNNECESSARY);
             Rollup.Snapshot before = rollup.snapshot(sheetId);
-            sheet.setLatePct(value);
-            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=late-pct value="
-                    + value.toPlainString());
+            record(sheet, by, SheetSettings.LATE_PCT, latePctFrom, value.toPlainString());
             rollup.recordChanges(sheetId, by, before);
         }
-        if (policyDate != null) {
+        if (r.policyDate() != null) {
             Rollup.Snapshot before = rollup.snapshot(sheetId);
             sheet.setPolicyDate(policy);
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=policy-date value="
                     + (policy == null ? "" : policy.toString()));
             rollup.recordChanges(sheetId, by, before);
         }
-        if (periodNumberingFrom != null) {
+        if (r.periodNumberingFrom() != null) {
             sheet.setPeriodNumberingFrom(numberingFrom);
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by
                     + " key=period-numbering-from value=" + (numberingFrom == null ? "" : numberingFrom.toString()));
         }
-        if (cap != null) {
+        if (r.cap() != null) {
             // a person's due-total is at most the cap (blank: none), so its rollup lines follow it
-            String text = cap.strip();
+            String text = r.cap().strip();
             BigDecimal value = text.isEmpty() ? null : new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
             Rollup.Snapshot before = rollup.snapshot(sheetId);
-            sheet.setCap(value);
-            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=cap value="
-                    + (value == null ? "" : value.toPlainString()));
+            record(sheet, by, SheetSettings.CAP, capFrom, value == null ? null : value.toPlainString());
             rollup.recordChanges(sheetId, by, before);
         }
     }
 
-    private void saveGradeTerms(Sheet sheet, String by, String grade, String terms) {
+    private void saveGradeTerms(Sheet sheet, String by, String grade, String terms, LocalDate from) {
         if (terms == null) {
             return;
         }
         String text = terms.strip();
         Integer value = text.isEmpty() ? null : Integer.valueOf(text);
-        sheet.setGradeTerms(grade, value);
-        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet.getId() + " by=" + by + " key=terms-" + grade
-                + " value=" + (value == null ? "" : value.toString()));
+        record(sheet, by, SheetSettings.gradeTermsKey(grade), from, value == null ? null : value.toString());
+    }
+
+    /**
+     * Records the setting's value (null: blank) from the from-date given, or the sheet's today when
+     * none was, and its audit line: with from=&lt;date&gt; at its end when one was given.
+     */
+    private void record(Sheet sheet, String by, String key, LocalDate from, String value) {
+        settings.record(sheet.getId(), key, from == null ? sheet.getToday() : from, value);
+        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheet.getId() + " by=" + by + " key=" + key
+                + " value=" + (value == null ? "" : value) + (from == null ? "" : " from=" + from));
+    }
+
+    /**
+     * The settings as the screen shows them: each figure setting's value in force on the sheet's
+     * today (the floor, the late percent and the terms the starting value when none is recorded on
+     * or before it; the others none).
+     */
+    @Transactional(readOnly = true)
+    public SettingsView settingsView(String sheetId) {
+        Sheet sheet = sheets.load(sheetId);
+        LocalDate today = sheet.getToday();
+        BigDecimal limit = settings.clerkLimitOn(sheetId, today);
+        BigDecimal cap = settings.capOn(sheetId, today);
+        return new SettingsView(limit == null ? null : limit.toPlainString(),
+                settings.floorOn(sheetId, today).toPlainString(), settings.termsOn(sheetId, today),
+                settings.latePctOn(sheetId, today).toPlainString(),
+                sheet.getPolicyDate() == null ? null : sheet.getPolicyDate().toString(),
+                sheet.getPeriodNumberingFrom() == null ? null : sheet.getPeriodNumberingFrom().toString(),
+                settings.gradeTermsOn(sheetId, "A", today), settings.gradeTermsOn(sheetId, "B", today),
+                settings.gradeTermsOn(sheetId, "C", today), cap == null ? null : cap.toPlainString(),
+                settings.recorded(sheetId).stream()
+                        .map(r -> new SettingsView.Recorded(r.getKey(), r.getFrom().toString(), r.getValue()))
+                        .toList());
     }
 
     /** The sheet, made if it was never used. */

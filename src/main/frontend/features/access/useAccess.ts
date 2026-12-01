@@ -14,10 +14,30 @@ export type RoleAssignment = { user: string; role: string };
  *  due-by is fixed when it is created, from the terms of its person's grade on its date; the cap
  *  (two decimals: a person's due-total is at most it), null when blank (none). */
 export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null;
-  periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null };
-/** The settings to save: each one given is saved, one left out is unchanged. */
+  periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null;
+  recorded: RecordedSetting[] };
+/** One recorded value of a dated setting (key: clerk-limit, floor, terms, terms-A/B/C, late-pct,
+ *  cap): in force from its from-date until a later one; null value: blank. The values shown above
+ *  are those in force on the sheet's today. */
+export type RecordedSetting = { key: string; from: string; value: string | null };
+
+/** The value of the dated setting in force on the date: the one recorded with the latest from-date
+ *  on or before it; `start` (the sheet's starting value, or null for none) before every from-date. */
+export function settingOn(settings: Settings | undefined, key: string, date: string, start: string | null): string | null {
+  let found: RecordedSetting | undefined;
+  for (const r of settings?.recorded ?? []) {
+    if (r.key === key && r.from <= date && (found === undefined || r.from > found.from)) found = r;
+  }
+  return found === undefined ? start : found.value;
+}
+/** The settings to save: each one given is saved, one left out is unchanged. A figure setting (the
+ *  clerk limit, the floor, the terms, each grade's terms, the late percent, the cap) is recorded
+ *  from its from-date (yyyy-mm-dd; blank: the sheet's today), keeping the values recorded from
+ *  other dates. The settings shown are those in force on the sheet's today. */
 export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string;
-  termsA?: string; termsB?: string; termsC?: string; cap?: string };
+  termsA?: string; termsB?: string; termsC?: string; cap?: string;
+  clerkLimitFrom?: string; floorFrom?: string; termsFrom?: string; latePctFrom?: string;
+  termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
 const rolesKey = (sheetId: string) => ['sheet', sheetId, 'roles'];
@@ -55,7 +75,8 @@ export function useSaveSettings(sheetId: string) {
   return useMutation({
     mutationFn: (input: SettingsInput) => putJson<Settings>(`${sheetPath(sheetId)}/settings`, input),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
+      // a dated floor, late percent or cap moves dues: everything on the sheet is re-read
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
     },
   });
 }

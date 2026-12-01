@@ -5,17 +5,25 @@ import { GRADES } from '../people/usePeople';
 import { useSaveSettings, useSettings, type SettingsInput } from './useAccess';
 
 type Key = keyof SettingsInput;
+/** The settings that carry a figure: each is saved from a from-date. */
+type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap';
+const fromKey = (key: Dated) => `${key}From` as Key;
+const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'termsB', 'termsC', 'cap'];
+const EMPTY = Object.fromEntries(
+  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom'].map((k) => [k, '']),
+) as Record<Key, string>;
 
 /**
  * The sheet's settings: the clerk limit, the floor, the terms (the sheet's, and each grade's own), the late percent and the rounding policy date and the period numbering from-date in force, the cap, and the form that changes them.
  * Saving saves the settings whose fields were entered (focused or changed) since the last save;
- * the others are left as they are.
+ * the others are left as they are. A setting that carries a figure is saved from its from-date
+ * (blank: the sheet's today); each shows the value in force on the sheet's today.
  */
 function SheetSettings({ sheetId }: { sheetId: string }) {
   const current = useSettings(sheetId).data;
   const save = useSaveSettings(sheetId);
   const submitOnce = useSubmitOnce(save);
-  const [values, setValues] = useState<Record<Key, string>>({ clerkLimit: '', floor: '', terms: '', latePct: '', policyDate: '', periodNumberingFrom: '', termsA: '', termsB: '', termsC: '', cap: '' });
+  const [values, setValues] = useState<Record<Key, string>>(EMPTY);
   const [touched, setTouched] = useState<Set<Key>>(new Set());
   // the values as now entered, for a save that answers after fields were entered again
   const latest = useRef(values);
@@ -26,7 +34,9 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const input: SettingsInput = {};
-    for (const key of touched) input[key] = values[key];
+    for (const key of touched) if (!key.endsWith('From') || key === 'periodNumberingFrom') input[key] = values[key];
+    // a dated setting saved goes with its from-date (blank: the sheet's today)
+    for (const key of DATED) if (input[key] !== undefined) input[fromKey(key)] = values[fromKey(key)];
     // once saved, only fields entered again are saved next time (a field entered again while the
     // save was on its way stays entered); a refused save keeps them
     submitOnce(input, {
@@ -36,6 +46,7 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
           for (const key of Object.keys(input) as Key[]) {
             if (latest.current[key] === input[key]) left.delete(key);
           }
+          for (const key of DATED) if (input[key] !== undefined) left.delete(fromKey(key));
           return left;
         }),
     });
@@ -63,13 +74,22 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
         <label>
           Clerk limit {field('clerkLimit', 'setting-clerk-limit', '0.00 (blank: no limit)')}
         </label>{' '}
+        <label>
+          from {field('clerkLimitFrom', 'setting-clerk-limit-from', 'yyyy-mm-dd (blank: today)')}
+        </label>{' '}
         now <span data-testid="setting-clerk-limit-current">{current?.clerkLimit ?? ''}</span>{' '}
         <label>
           Floor {field('floor', 'setting-floor', '1.00')}
         </label>{' '}
+        <label>
+          from {field('floorFrom', 'setting-floor-from', 'yyyy-mm-dd (blank: today)')}
+        </label>{' '}
         now <span data-testid="setting-floor-current">{current?.floor ?? ''}</span>{' '}
         <label>
           Terms (days) {field('terms', 'setting-terms', '14')}
+        </label>{' '}
+        <label>
+          from {field('termsFrom', 'setting-terms-from', 'yyyy-mm-dd (blank: today)')}
         </label>{' '}
         now <span data-testid="setting-terms-current">{current?.terms ?? ''}</span>{' '}
         {GRADES.map((g) => {
@@ -79,12 +99,18 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
               <label>
                 Terms grade {g} (days) {field(key, `setting-terms-${g}`, 'blank: the sheet\'s terms')}
               </label>{' '}
+              <label>
+                from {field(`terms${g}From`, `setting-terms-${g}-from`, 'yyyy-mm-dd (blank: today)')}
+              </label>{' '}
               now <span data-testid={`setting-terms-${g}-current`}>{current?.[key] ?? ''}</span>{' '}
             </span>
           );
         })}
         <label>
           Late percent {field('latePct', 'setting-late-pct', '0.00')}
+        </label>{' '}
+        <label>
+          from {field('latePctFrom', 'setting-late-pct-from', 'yyyy-mm-dd (blank: today)')}
         </label>{' '}
         now <span data-testid="setting-late-pct-current">{current?.latePct ?? ''}</span>{' '}
         <label>
@@ -98,6 +124,9 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
         <label>
           Cap {field('cap', 'setting-cap', '0.00 (blank: none)')}
         </label>{' '}
+        <label>
+          from {field('capFrom', 'setting-cap-from', 'yyyy-mm-dd (blank: today)')}
+        </label>{' '}
         now <span data-testid="setting-cap-current">{current?.cap ?? ''}</span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
@@ -107,7 +136,8 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
             Enter a clerk limit of 0.00 or more with up to two decimals (blank: no limit), a floor
             of 0.00 or more with up to two decimals, terms of a whole number of days, grade terms of a whole number of days or blank, and a late percent
             of 0.00 or more with up to two decimals, a policy date of yyyy-mm-dd (blank: the sheet's today), and a period numbering
-            from-date of yyyy-mm-dd (blank: off), and a cap of 0.00 or more with up to two decimals (blank: none).
+            from-date of yyyy-mm-dd (blank: off), and a cap of 0.00 or more with up to two decimals (blank: none);
+            each from-date a yyyy-mm-dd date (blank: the sheet's today).
           </p>
         )}
       </form>

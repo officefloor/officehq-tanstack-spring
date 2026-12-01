@@ -1,0 +1,123 @@
+package net.officefloor.hq.app.sheet;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.stereotype.Component;
+
+/**
+ * The sheet's dated settings: each figure setting (the clerk limit, the floor, the late percent,
+ * the terms, the sheet's and each grade's, the cap) is recorded from a from-date. The value in
+ * force on a date is the one with the latest from-date on or before it; before every from-date the
+ * sheet's starting value (floor 1.00, late percent 0.00, terms 14 days), or none for a key without
+ * one. A claim's floor, late percent and terms are those in force on its date; the clerk limit and
+ * the cap those in force on the sheet's today.
+ */
+@Component
+public class SheetSettings {
+
+    public static final String CLERK_LIMIT = "clerk-limit";
+    public static final String FLOOR = "floor";
+    public static final String TERMS = "terms";
+    public static final String LATE_PCT = "late-pct";
+    public static final String CAP = "cap";
+
+    public static final BigDecimal START_FLOOR = new BigDecimal("1.00");
+    public static final BigDecimal START_LATE_PCT = new BigDecimal("0.00");
+    public static final int START_TERMS = 14;
+
+    private final SheetSettingRepository settings;
+
+    public SheetSettings(SheetSettingRepository settings) {
+        this.settings = settings;
+    }
+
+    /** The key of a grade's own terms (A, B or C). */
+    public static String gradeTermsKey(String grade) {
+        return TERMS + "-" + grade;
+    }
+
+    /**
+     * Records the value from the date, keeping the values recorded from other dates; one already
+     * recorded from that date is replaced. A null value is a blank one.
+     */
+    public void record(String sheetId, String key, LocalDate from, String value) {
+        SheetSetting row = settings.findBySheetIdAndKeyAndFrom(sheetId, key, from)
+                .orElseGet(() -> new SheetSetting(sheetId, key, from, value));
+        row.setValue(value);
+        settings.saveAndFlush(row);
+    }
+
+    /** Every value recorded on the sheet, by key, then from-date. */
+    public List<SheetSetting> recorded(String sheetId) {
+        return settings.findBySheetId(sheetId).stream()
+                .sorted(Comparator.comparing(SheetSetting::getKey).thenComparing(SheetSetting::getFrom))
+                .toList();
+    }
+
+    /** The record of the key in force on the date, if any is (its value may be blank: null). */
+    public Optional<SheetSetting> recordOn(String sheetId, String key, LocalDate date) {
+        return recordOn(settings.findBySheetId(sheetId), key, date);
+    }
+
+    private static Optional<SheetSetting> recordOn(List<SheetSetting> all, String key, LocalDate date) {
+        if (date == null) {
+            return Optional.empty();
+        }
+        return all.stream()
+                .filter(s -> s.getKey().equals(key) && !s.getFrom().isAfter(date))
+                .max(Comparator.comparing(SheetSetting::getFrom));
+    }
+
+    /** The value of the key in force on the date; null when none is (or it is blank). */
+    public String valueOn(String sheetId, String key, LocalDate date) {
+        return recordOn(sheetId, key, date).map(SheetSetting::getValue).orElse(null);
+    }
+
+    private BigDecimal moneyOn(String sheetId, String key, LocalDate date) {
+        String value = valueOn(sheetId, key, date);
+        return value == null ? null : new BigDecimal(value).setScale(2);
+    }
+
+    /** The floor in force on the date: no live due of a claim dated then is below it. */
+    public BigDecimal floorOn(String sheetId, LocalDate date) {
+        BigDecimal value = moneyOn(sheetId, FLOOR, date);
+        return value == null ? START_FLOOR : value;
+    }
+
+    /** The late percent in force on the date. */
+    public BigDecimal latePctOn(String sheetId, LocalDate date) {
+        BigDecimal value = moneyOn(sheetId, LATE_PCT, date);
+        return value == null ? START_LATE_PCT : value;
+    }
+
+    /** The sheet's terms in force on the date. */
+    public int termsOn(String sheetId, LocalDate date) {
+        String value = valueOn(sheetId, TERMS, date);
+        return value == null ? START_TERMS : Integer.parseInt(value);
+    }
+
+    /** The grade's own terms in force on the date; null when it has none then (the sheet's terms). */
+    public Integer gradeTermsOn(String sheetId, String grade, LocalDate date) {
+        String value = valueOn(sheetId, gradeTermsKey(grade), date);
+        return value == null ? null : Integer.valueOf(value);
+    }
+
+    /** The terms in force for the grade on the date: its own, else the sheet's. */
+    public int termsFor(String sheetId, String grade, LocalDate date) {
+        Integer own = grade == null ? null : gradeTermsOn(sheetId, grade, date);
+        return own == null ? termsOn(sheetId, date) : own;
+    }
+
+    /** The clerk limit in force on the date; null for no limit. */
+    public BigDecimal clerkLimitOn(String sheetId, LocalDate date) {
+        return moneyOn(sheetId, CLERK_LIMIT, date);
+    }
+
+    /** The cap in force on the date; null for no cap. */
+    public BigDecimal capOn(String sheetId, LocalDate date) {
+        return moneyOn(sheetId, CAP, date);
+    }
+}

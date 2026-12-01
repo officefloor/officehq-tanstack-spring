@@ -3,7 +3,7 @@ import { getJson, putJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 import type { Grade } from '../people/usePeople';
 import { useSheetToday } from '../sheet/useSheet';
-import { useSettings } from '../access/useAccess';
+import { settingOn, useSettings } from '../access/useAccess';
 import { isOpen, useClaims } from '../claims/useClaims';
 
 /**
@@ -160,7 +160,7 @@ export function roundsHalfUp(claim: RoundedClaim, policyDate: string, corrected?
 
 /**
  * A claim's due as its row shows it, given its person's grade: its figure (as {@link claimDue}, at
- * the rate in force on its date and the sheet's floor) plus its {@link lateCharge} on the sheet's
+ * the rate and the floor in force on its date) plus its {@link lateCharge} (at the late percent in force on its date) on the sheet's
  * today, each rounded as {@link roundsHalfUp} says; null (n/a) when it has no figure.
  */
 export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim & { dueBy: string }, grade: string) => bigint | null {
@@ -173,9 +173,10 @@ export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim & 
     claim.corrects == null
       ? undefined
       : claims.find((c) => c.personId === claim.personId && c.number === claim.corrects)?.date;
-  const floorH = hundredths(settings?.floor ?? '1.00');
-  const lateH = hundredths(settings?.latePct ?? '0.00');
   return (claim, grade) => {
+    // the floor and late percent in force on the claim's date
+    const floorH = hundredths(settingOn(settings, 'floor', claim.date, '1.00') ?? '1.00');
+    const lateH = hundredths(settingOn(settings, 'late-pct', claim.date, '0.00') ?? '0.00');
     const halfUp = roundsHalfUp(claim, policyDate, correctedDate(claim));
     const figure = claimDue(claim, rateOf(grade, claim.date), floorH, halfUp);
     return figure === null ? null : figure + lateCharge(claim, figure, lateH, today, halfUp);
