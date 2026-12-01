@@ -1,0 +1,64 @@
+{
+  "checkpoint": 214,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp214_max-open-claims",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has a maximum of open claims per person (settings, a whole number, blank means none, not\ndated; SETTING_CHANGED key=max-open value=<n>). Opening a claim, alone or by the bulk button or a\npaste, is refused when the person already has that many OPEN or PENDING claims.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has a maximum of open claims per person (settings, a whole number, blank means none, not\ndated; SETTING_CHANGED key=max-open value=<n>). Opening a claim, alone or by the bulk button or a\npaste, is refused when the person already has that many OPEN or PENDING claims.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "a11c5a33d73ce5c2e9ec905fcac4b41b6ffc670e",
+  "reset_sha": "",
+  "preagent_sha": "5982805524623f3b8af1721f577b20d7ceebfe6e",
+  "prev_sha": "5982805524623f3b8af1721f577b20d7ceebfe6e",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.9435310000000001,
+    "input_tokens": 54,
+    "output_tokens": 9852,
+    "cache_read_tokens": 1332615,
+    "cache_creation_tokens": 59969,
+    "num_turns": 28,
+    "duration_ms": 372909,
+    "duration_api_ms": 95416,
+    "model": "claude-opus-5-5",
+    "session_id": "6001395d-4a5a-4d0d-9161-0484add0edfa",
+    "stop_reason": "success",
+    "result_text": "I've added the per-person maximum of open claims, and all 4 tests in `bin/e2e` pass.\n\n**How it behaves**\n- There's a new \"Max open claims per person\" setting (`setting-max-open`, with `setting-max-open-current` showing the value in force). It takes a whole number, blank means no limit, and it isn't dated.\n- Saving it writes `SETTING_CHANGED sheet=<id> by=<user> key=max-open value=<n>` to the audit file, with an empty value when cleared.\n- Opening a claim is refused when its person already has that many OPEN or PENDING claims. The check sits in `ClaimService.changeStatus`, beside the existing per-period cap. A single open, the bulk button and a paste all go through that method, so all three are covered:\n  - **Single open:** shows the existing claim error.\n  - **Bulk:** the over-limit claim counts as refused and the rest still open.\n  - **Paste:** the whole paste is refused and nothing is written.\n\n**Changes**\n- **Database:** migration `V113__sheet_max_open.sql` adds a `max_open` column to the sheet and re-creates the sheet's history trigger, as the earlier V110 migration does.\n- **Server:**\n  - `Sheet` has a new `maxOpen` field.\n  - `AccessService` / `AccessController` read, validate, save and audit the setting.\n  - A new `MaxOpenReachedException` returns HTTP 409, the same way the period cap's refusal does.\n- **Front end:** the input, its validation and the in-force display are in `access.slot.tsx` and `access.ts`, following the existing `review-sla` setting.\n\nTwo things I added that the request didn't mention, to match how the other undated settings work: cloning a sheet copies the limit, and the sheet as-of rebuild in `SheetAsOf` resets it to blank along with the other settings.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.9435310000000001,
+        "num_turns": 28,
+        "duration_ms": 372909,
+        "duration_api_ms": 95416,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp214.agent.jsonl",
+  "agent_diff_file": "cp214.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
