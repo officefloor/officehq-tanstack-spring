@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetView } from '../../slots/defs/sheetView';
 import { useSetToday, useSheetToday } from './useSheet';
 
@@ -7,11 +8,11 @@ function SheetToday({ sheetId }: { sheetId: string }) {
   const today = useSheetToday(sheetId);
   const [date, setDate] = useState('');
   const save = useSetToday(sheetId);
+  const submitOnce = useSubmitOnce(save);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    save.reset();
-    save.mutate(date.trim());
+    submitOnce(date.trim());
   };
 
   return (

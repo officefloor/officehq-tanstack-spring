@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { HttpError } from '../../api/http';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { usePeople } from '../people/usePeople';
@@ -43,6 +44,7 @@ function ClaimRow({
   onCancel: () => void;
 }) {
   const change = useClaimAction(sheetId, c.id);
+  const changeOnce = useSubmitOnce(change);
   return (
     <li data-testid={`claim-row-${c.id}`}>
       <span data-testid="claim-amount">{c.amount}</span>{' '}
@@ -81,10 +83,7 @@ function ClaimRow({
           type="button"
           data-testid={`claim-${action}`}
           disabled={change.isPending}
-          onClick={() => {
-            change.reset();
-            change.mutate(action);
-          }}
+          onClick={() => changeOnce(action)}
         >
           {label}
         </button>
@@ -116,6 +115,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
   const claims = useClaims(sheetId);
   const mine = (claims.data ?? []).filter((c) => c.personId === personId);
   const save = useSaveClaim(sheetId, personId);
+  const submitOnce = useSubmitOnce(save);
   // each claim's due: its amount at the rate for its person's grade in force on the claim's date,
   // n/a when none applies then; a settled claim's is the figure fixed when it was settled
   const grade = (usePeople(sheetId).data ?? []).find((p) => p.id === personId)?.grade;
@@ -142,10 +142,9 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    save.reset();
     // an amount that is not a number with up to two decimals, 0.00 or more, or a date that is
     // not a date, is refused (400): the form keeps its values and shows its error
-    save.mutate({ id: editId, input: { amount, date, note } }, { onSuccess: resetForm });
+    submitOnce({ id: editId, input: { amount, date, note } }, { onSuccess: resetForm });
   };
 
   const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {

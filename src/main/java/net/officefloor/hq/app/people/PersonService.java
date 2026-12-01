@@ -5,6 +5,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -12,6 +13,8 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * The people kept on each sheet, in the order they were added. A person's name is unique on the
  * sheet (without regard to case or surrounding spaces): a name already in use is refused (409).
+ * An edit names the version of the person it loaded: once someone else has saved the person since,
+ * it is refused (412).
  */
 @Service
 public class PersonService {
@@ -41,9 +44,17 @@ public class PersonService {
     }
 
     @Transactional
-    public Person update(String sheetId, String user, long personId, String name, String grade) {
+    public Person update(String sheetId, String user, long personId, Long version, String name,
+            String grade) {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        if (version == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "version required");
+        }
+        if (person.getVersion() != version) {
+            // someone else saved the person after this editor loaded it
+            throw stale();
+        }
         requireFree(sheetId, name, person.getId());
         person.setName(name);
         person.setGrade(grade);
@@ -69,10 +80,18 @@ public class PersonService {
     private Person save(Person person) {
         try {
             return people.saveAndFlush(person);
+        } catch (ObjectOptimisticLockingFailureException raced) {
+            // another user saved the person at the same moment: the version check refused it
+            throw stale();
         } catch (DataIntegrityViolationException raced) {
             // another user took the name at the same moment: the unique index refused it
             throw nameInUse();
         }
+    }
+
+    private static ResponseStatusException stale() {
+        return new ResponseStatusException(HttpStatus.PRECONDITION_FAILED,
+                "the person was changed by someone else");
     }
 
     private static ResponseStatusException nameInUse() {

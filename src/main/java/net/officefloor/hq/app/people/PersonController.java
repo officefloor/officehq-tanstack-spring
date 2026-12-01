@@ -42,6 +42,7 @@ public class PersonController {
     public PersonView update(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody PersonRequest request, HttpSession session) {
         String user = currentUser.require(session);
-        return PersonView.of(people.update(sheetId, user, personId, request.name(), request.grade()));
+        return PersonView.of(people.update(sheetId, user, personId, request.version(),
+                request.name(), request.grade()));
     }
 }

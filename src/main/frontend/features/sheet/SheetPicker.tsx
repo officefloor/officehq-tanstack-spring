@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { useActiveSheet, useLoadSheet } from './useSheet';
 
 /** Type a sheet id and load it; the active sheet id shows beside it. */
@@ -6,11 +7,11 @@ export function SheetPicker() {
   const [active] = useActiveSheet();
   const [id, setId] = useState('');
   const load = useLoadSheet();
+  const submitOnce = useSubmitOnce(load);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    load.reset();
-    load.mutate(id.trim());
+    submitOnce(id.trim());
   };
 
   return (

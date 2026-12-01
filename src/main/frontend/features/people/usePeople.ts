@@ -1,12 +1,12 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { getJson, postJson, putJson } from '../../api/http';
+import { getJson, HttpError, postJson, putJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 
 export type Grade = 'A' | 'B' | 'C';
 export const GRADES: Grade[] = ['A', 'B', 'C'];
 
-/** A person on the sheet as the server reports it. */
-export type Person = { id: number; name: string; grade: Grade };
+/** A person on the sheet as the server reports it; `version` moves on with every save. */
+export type Person = { id: number; name: string; grade: Grade; version: number };
 export type PersonInput = { name: string; grade: Grade };
 
 const peoplePath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/people`;
@@ -17,13 +17,29 @@ export function usePeople(sheetId: string) {
   return useQuery({ queryKey: peopleKey(sheetId), queryFn: () => getJson<Person[]>(peoplePath(sheetId)) });
 }
 
-/** Add a person (editId null) or save an existing one. */
+/** The person as the store holds them now: the sheet's people are re-read first. */
+export async function freshPerson(sheetId: string, id: number): Promise<Person | undefined> {
+  await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+  const all = await queryClient.fetchQuery({
+    queryKey: peopleKey(sheetId),
+    queryFn: () => getJson<Person[]>(peoplePath(sheetId)),
+  });
+  return all.find((p) => p.id === id);
+}
+
+/** An edit refused because someone else saved the person after the editor loaded it. */
+export const isStale = (error: unknown) => error instanceof HttpError && error.status === 412;
+
+/**
+ * Add a person (id null) or save an existing one. A save sends the version the editor loaded and
+ * is refused (412) once someone else has saved the person since.
+ */
 export function useSavePerson(sheetId: string) {
   return useMutation({
-    mutationFn: ({ id, input }: { id: number | null; input: PersonInput }) =>
+    mutationFn: ({ id, version, input }: { id: number | null; version: number | null; input: PersonInput }) =>
       id === null
         ? postJson<Person>(peoplePath(sheetId), input)
-        : putJson<Person>(`${peoplePath(sheetId)}/${id}`, input),
+        : putJson<Person>(`${peoplePath(sheetId)}/${id}`, { ...input, version }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
     },

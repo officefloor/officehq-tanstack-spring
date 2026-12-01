@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { counts, useClaims } from '../claims/useClaims';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
@@ -13,16 +14,16 @@ function Rates({ sheetId }: { sheetId: string }) {
   const rateOf = useRateOf(sheetId);
   const all = useRates(sheetId).data ?? [];
   const save = useSetRate(sheetId);
+  const submitOnce = useSubmitOnce(save);
   const [grade, setGrade] = useState<Grade>('A');
   const [rate, setRate] = useState('');
   const [from, setFrom] = useState('');
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    save.reset();
     // a rate that is not a percent of 0.00 or more with up to two decimals, or a from-date that
     // is not a date, is refused (400); a blank from-date sets the rate from the beginning of time
-    save.mutate(
+    submitOnce(
       { grade, rate, from },
       {
         onSuccess: () => {

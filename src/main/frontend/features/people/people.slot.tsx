@@ -1,36 +1,60 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { HttpError } from '../../api/http';
+import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
-import { GRADES, usePeople, useSavePerson, type Grade, type Person } from './usePeople';
+import { freshPerson, GRADES, isStale, usePeople, useSavePerson, type Grade, type Person } from './usePeople';
 
 /** The people on the sheet: a form to add one or edit one, and the list in the order added. */
 function People({ sheetId }: { sheetId: string }) {
   const people = usePeople(sheetId);
   const save = useSavePerson(sheetId);
+  const submitOnce = useSubmitOnce(save);
   const [editId, setEditId] = useState<number | null>(null);
+  // the version of the person the editor loaded: the save is refused if it is no longer current
+  const [version, setVersion] = useState<number | null>(null);
+  // the person being edited as of now, for an answer that arrives after the editor has moved on
+  const editing = useRef<number | null>(null);
   const [name, setName] = useState('');
   const [grade, setGrade] = useState<Grade>('A');
 
   const resetForm = () => {
+    editing.current = null;
     setEditId(null);
+    setVersion(null);
     setName('');
     setGrade('A');
   };
 
   const openEditor = (p: Person) => {
     save.reset();
+    editing.current = p.id;
     setEditId(p.id);
+    setVersion(p.version);
     setName(p.name);
     setGrade(p.grade);
   };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    save.reset();
     // an empty name (400) or a name already on the sheet (409) is refused by the server: the form
-    // keeps its values and shows its error
-    save.mutate({ id: editId, input: { name, grade } }, { onSuccess: resetForm });
+    // keeps its values and shows its error. A save of a person someone else has saved since the
+    // editor loaded it (412) is refused too: the form then shows the person as now stored.
+    const id = editId;
+    submitOnce(
+      { id, version, input: { name, grade } },
+      {
+        onSuccess: resetForm,
+        onError: async (error) => {
+          if (id === null || !isStale(error)) return;
+          const current = await freshPerson(sheetId, id).catch(() => undefined);
+          if (!current || editing.current !== id) return;
+          setVersion(current.version);
+          setName(current.name);
+          setGrade(current.grade);
+        },
+      },
+    );
   };
 
   return (
@@ -85,9 +109,11 @@ function People({ sheetId }: { sheetId: string }) {
         )}
         {save.isError && (
           <p role="alert" data-testid="person-form-error">
-            {save.error instanceof HttpError && save.error.status === 409
-              ? 'That name is already in use on this sheet.'
-              : 'Enter a name and a grade (A, B or C).'}
+            {isStale(save.error)
+              ? 'Someone else saved this person after you opened it: the form now shows their values.'
+              : save.error instanceof HttpError && save.error.status === 409
+                ? 'That name is already in use on this sheet.'
+                : 'Enter a name and a grade (A, B or C).'}
           </p>
         )}
       </form>

@@ -1,15 +1,16 @@
 import { useState, type FormEvent } from 'react';
+import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { useSignIn } from './useSession';
 
 /** The sign-in form: type a name and sign in. */
 export function SignIn() {
   const [name, setName] = useState('');
   const signIn = useSignIn();
+  const submitOnce = useSubmitOnce(signIn);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    signIn.reset();
-    signIn.mutate(name.trim());
+    submitOnce(name.trim());
   };
 
   return (
