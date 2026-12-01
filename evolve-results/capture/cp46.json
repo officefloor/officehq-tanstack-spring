@@ -1,0 +1,64 @@
+{
+  "checkpoint": 46,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp46_re-settle",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can re-settle a SETTLED claim (anyone else, or any other status, or a claim in a closed\nperiod, is refused with an error on the claim). Re-settling freezes the claim again at the figure\nit would have today as an open claim bound by no statement: today's rates, grades, floor and late\ncharge. The status log gains a SETTLED line for it, and CLAIM_RESETTLED is written, naming the\nclaim like every claim line, ending old=<previous figure> new=<new figure>.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can re-settle a SETTLED claim (anyone else, or any other status, or a claim in a closed\nperiod, is refused with an error on the claim). Re-settling freezes the claim again at the figure\nit would have today as an open claim bound by no statement: today's rates, grades, floor and late\ncharge. The status log gains a SETTLED line for it, and CLAIM_RESETTLED is written, naming the\nclaim like every claim line, ending old=<previous figure> new=<new figure>.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "9750af90885857c549a8a0fd3a6ce7f9eb9b899a",
+  "reset_sha": "",
+  "preagent_sha": "aef03f883ee96889e4016dee0ab200071d99513b",
+  "prev_sha": "aef03f883ee96889e4016dee0ab200071d99513b",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7463554000000001,
+    "input_tokens": 6,
+    "output_tokens": 730,
+    "cache_read_tokens": 130612,
+    "cache_creation_tokens": 1405,
+    "num_turns": 2,
+    "duration_ms": 7686,
+    "duration_api_ms": 66944,
+    "model": "claude-opus-5-5",
+    "session_id": "201a6c39-b5c3-46ce-89ae-27d6aadaa347",
+    "stop_reason": "success",
+    "result_text": "A steward can now re-settle a settled claim, and all 4 acceptance tests pass in `bin/e2e`.\n\n**What re-settling does:**\n- The claim's settled figure is replaced by what it would be today as an open claim with no statement holding it: current rates, grades and floor, plus any late charge as of today.\n- The status log gets a new `SETTLED` line showing the new figure.\n- The audit file gets a `CLAIM_RESETTLED` line, followed by the usual rollup and totals lines, ending `old=<previous figure> new=<new figure>`.\n- It's still recorded when the figure doesn't change (one scenario has `old=0.50 new=0.50`).\n\n**What is refused:** anyone who isn't a steward, any claim that isn't `SETTLED`, and any claim dated inside a closed period. A refusal shows an error on the claim's row and writes nothing.\n\n**Where the changes are:**\n- **Calculation (`Dues.java`):** a new `asOpenUnbound` method works out the figure. The late-charge calculation can now be run as if the claim were open; the existing `charge` behaves exactly as before.\n- **Server (`ClaimService.resettle` and `ClaimController`):** the checks, the save, the log line and the audit line, behind a new endpoint, `POST /api/sheets/{sheetId}/claims/{claimId}/resettle`.\n- **Screen (`claims.slot.tsx`, `useClaims.ts`):** a \"Re-settle\" button on each claim row, with its own error message, separate from the other claim actions'.\n\nIf no rate applies on the claim's date, the new figure is stored as empty and the audit line shows `new=n/a`. No test covers that case.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7463554000000001,
+        "num_turns": 2,
+        "duration_ms": 7686,
+        "duration_api_ms": 66944,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp46.agent.jsonl",
+  "agent_diff_file": "cp46.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
