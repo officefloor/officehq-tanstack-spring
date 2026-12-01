@@ -749,7 +749,7 @@ export function settledOpenFigures(mine: Claim[], lateOn: Late, pct: string | un
 }
 
 /**
- * A person's score: their settled figures (in hundredths, see {@link settledOpenFigures}) divided by 100, minus 5 for
+ * A person's score: their settled figures (in hundredths, see {@link settledOpenFigures}; corrections left out) divided by 100, minus 5 for
  * every overdue claim of theirs that counts, rounded half to even to a whole number.
  */
 export function score(settled: bigint, overdueCount: number): bigint {

@@ -815,7 +815,9 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const late = overdueFigures(counted, lateOn, pct, rates.data, grades, floor);
   const aged = agedFigures(counted, lateOn, pct, rates.data, grades, floor);
   const split = settledOpenFigures(counted, lateOn, pct, rates.data, grades, floor);
-  const personScore = score(split.settled, late.count);
+  // the score's settled figures leave out corrections: only SETTLED claims that correct nothing count
+  const scoreSplit = settledOpenFigures(counted.filter((c) => !c.corrects), lateOn, pct, rates.data, grades, floor);
+  const personScore = score(scoreSplit.settled, late.count);
   const shown = useColumnShown();
   return (
     <>

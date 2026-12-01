@@ -107,7 +107,7 @@ public class RollupService {
         return new Snapshot(figures);
     }
 
-    /** A person's score, by name: their settled figures (the due of their counting SETTLED claims,
+    /** A person's score, by name: their settled figures (the due of their counting SETTLED claims that correct nothing,
      *  added up as their due-total adds it, not held to the cap) divided by 100, minus 5 for every
      *  overdue claim of theirs that counts, rounded half to even to a whole number. */
     public record Score(String name, BigDecimal score) {
@@ -123,7 +123,8 @@ public class RollupService {
             List<Claim> mine = all.stream().filter(c -> c.getPersonId().equals(person.getId()))
                     .filter(c -> countsLive(person, c, today)).filter(c -> c.getStatus().counts()).toList();
             List<Claim> settled = mine.stream()
-                    .filter(c -> c.getStatus() == net.officefloor.hq.app.claim.ClaimStatus.SETTLED).toList();
+                    .filter(c -> c.getStatus() == net.officefloor.hq.app.claim.ClaimStatus.SETTLED)
+                    .filter(c -> !c.isCorrection()).toList();
             BigDecimal settledTotal = uncappedDueTotal(sheetId, person, today, settled);
             long late = mine.stream().filter(c -> overdue(sheetId, person, c, today)).count();
             BigDecimal raw = (settledTotal == null ? BigDecimal.ZERO : settledTotal)
