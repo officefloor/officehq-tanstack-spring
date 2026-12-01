@@ -143,8 +143,11 @@ public class ConsolidatedService {
     private final PersonRepository persons;
     private final ClaimRepository claims;
 
+    private final net.officefloor.hq.app.grade.GradeService gradeService;
+
     public ConsolidatedService(RollupService rollup, SheetRepository sheets, SheetAsOf sheetAsOf,
-            PersonRepository persons, ClaimRepository claims) {
+            PersonRepository persons, ClaimRepository claims, net.officefloor.hq.app.grade.GradeService gradeService) {
+        this.gradeService = gradeService;
         this.persons = persons;
         this.claims = claims;
         this.rollup = rollup;
@@ -198,7 +201,7 @@ public class ConsolidatedService {
     /**
      * Compare a sheet with another: one line per grade, {@code <grade> <this> <other>}, each the
      * grade's due-total as the sheet's own summary shows it (that sheet alone, retired people left
-     * out); 0.00 for a grade the other sheet has no one on. A sheet that does not exist gives no lines.
+     * out); 0.00 for a grade a sheet has no one on. Every grade of either sheet is listed. A sheet that does not exist gives no lines.
      */
     @Transactional(readOnly = true)
     public List<String> compare(String sheetId, String otherId) {
@@ -212,8 +215,10 @@ public class ConsolidatedService {
         Map<String, BigDecimal> a = mine.result().gradeDueTotals();
         Map<String, BigDecimal> b = theirs.result().gradeDueTotals();
         List<String> lines = new ArrayList<>();
-        // A, B and C, then every other grade either sheet has someone on
+        // A, B and C, then the grades added to either sheet, then every other grade either sheet has someone on
         Set<String> all = new LinkedHashSet<>(GRADES);
+        all.addAll(gradeService.grades(sheetId));
+        all.addAll(gradeService.grades(otherId));
         all.addAll(a.keySet());
         all.addAll(b.keySet());
         BigDecimal zero = BigDecimal.ZERO.setScale(2);

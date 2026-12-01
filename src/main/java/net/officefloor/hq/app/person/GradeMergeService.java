@@ -14,7 +14,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** A steward merges a grade into another: everyone whose grade in force today is the merged grade
- *  is given the other from the sheet's today, each as their editor's save would. */
+ *  is given the other from the sheet's today, each as their editor's save would; then every grade
+ *  record of theirs on the merged grade, whatever its date, becomes the other grade. */
 @Service
 public class GradeMergeService {
 
@@ -63,6 +64,11 @@ public class GradeMergeService {
         for (Long id : moving) {
             people.regrade(sheetId, user, id, i);
         }
+        // retroactive: every grade record of theirs on the merged grade becomes the other grade
+        for (Long id : moving) {
+            repository.findByIdAndSheetId(id, sheetId).ifPresent(p -> p.replaceGrade(f, i));
+        }
+        repository.flush();
         // the merge as a whole, from before it: what changed across everyone moved
         rollup.record(sheetId, user, before);
         return moving.size();

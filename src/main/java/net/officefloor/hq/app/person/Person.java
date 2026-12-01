@@ -287,6 +287,26 @@ public class Person {
         grades.add(new PersonGrade(from, grade));
     }
 
+    /** Every grade record held on `from` becomes `into`, whatever its date (a retroactive grade merge);
+     *  whether any record changed. */
+    public boolean replaceGrade(String from, String into) {
+        List<PersonGrade> kept = new ArrayList<>();
+        boolean changed = false;
+        for (PersonGrade g : grades) {
+            if (from.equals(g.getGrade())) {
+                kept.add(new PersonGrade(g.getFrom(), into));
+                changed = true;
+            } else {
+                kept.add(g);
+            }
+        }
+        if (changed) {
+            grades.clear();
+            grades.addAll(kept);
+        }
+        return changed;
+    }
+
     public LocalDate getRetiredFrom() {
         return retiredFrom;
     }
