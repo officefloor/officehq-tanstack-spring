@@ -17,10 +17,30 @@ public class Dues {
 
     private final RateRepository rates;
     private final SheetRepository sheets;
+    private final ClaimRepository claims;
 
-    public Dues(RateRepository rates, SheetRepository sheets) {
+    public Dues(RateRepository rates, SheetRepository sheets, ClaimRepository claims) {
         this.rates = rates;
         this.sheets = sheets;
+        this.claims = claims;
+    }
+
+    /**
+     * How the claim's live figures round: half up when the claim is dated before the sheet's policy
+     * date (its today when blank), half to even on or after it. A correction rounds by the date of
+     * the claim it corrects.
+     */
+    public RoundingMode rounding(String sheetId, Claim claim) {
+        LocalDate policy = sheets.findById(sheetId).map(Sheet::policyDateInForce).orElse(null);
+        if (policy == null) {
+            return RoundingMode.HALF_EVEN;
+        }
+        LocalDate date = claim.getDate();
+        if (claim.getCorrects() != null) {
+            date = claims.findBySheetIdAndPersonIdAndNumber(sheetId, claim.getPersonId(), claim.getCorrects())
+                    .stream().findFirst().map(Claim::getDate).orElse(date);
+        }
+        return date.isBefore(policy) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
     }
 
     /** The sheet's floor: no live due is below it (1.00 for a sheet not yet stored). */
@@ -30,14 +50,14 @@ public class Dues {
 
     /**
      * The claim's live due: its amount at the rate of its person's grade in force on the claim's
-     * date (a percent), rounded half to even to two decimals, and (unless a correction) at least the sheet's floor; null
+     * date (a percent), rounded to two decimals as {@link #rounding} says, and (unless a correction) at least the sheet's floor; null
      * (n/a) when no rate applies then.
      */
     public BigDecimal live(String sheetId, Person person, Claim claim) {
         return rates.findInForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
                 .map(rate -> claim.getAmount().multiply(rate.getRate())
                         .divide(BigDecimal.valueOf(100))
-                        .setScale(2, RoundingMode.HALF_EVEN))
+                        .setScale(2, rounding(sheetId, claim)))
                 // a correction (a negative amount) has no floor
                 .map(due -> claim.isCorrection() ? due : due.max(floor(sheetId)))
                 .orElse(null);
@@ -60,7 +80,7 @@ public class Dues {
     /**
      * The claim's late charge on the sheet's {@code today}: for an OPEN claim overdue (its due-by,
      * its date plus the sheet's terms, before today), the sheet's late percent of {@code base}
-     * for every full 30 days it is overdue, rounded half to even to two decimals; 0.00 otherwise.
+     * for every full 30 days it is overdue, rounded to two decimals as {@link #rounding} says; 0.00 otherwise.
      * Never bound by a statement: it follows the sheet's today until the claim is settled.
      */
     public BigDecimal charge(String sheetId, Claim claim, BigDecimal base, LocalDate today) {
@@ -80,7 +100,7 @@ public class Dues {
         }
         return base.multiply(sheet.getLatePct()).multiply(BigDecimal.valueOf(periods))
                 .divide(BigDecimal.valueOf(100))
-                .setScale(2, RoundingMode.HALF_EVEN);
+                .setScale(2, rounding(sheetId, claim));
     }
 
     /**

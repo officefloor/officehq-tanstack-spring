@@ -4,7 +4,7 @@ import { queryClient } from '../../query/queryClient';
 import type { Grade } from '../people/usePeople';
 import { useSheetToday } from '../sheet/useSheet';
 import { useSettings } from '../access/useAccess';
-import { addDays } from '../claims/useClaims';
+import { addDays, useClaims } from '../claims/useClaims';
 
 /**
  * A grade's rate as the server reports it: a percent, always with two decimals, applying from its
@@ -70,26 +70,27 @@ export function money(h: bigint): string {
 }
 
 /**
- * The due on an amount at a percent rate: amount × rate / 100, rounded half to even (1.025 → 1.02,
- * 1.035 → 1.04) to two decimals, in hundredths. Worked in whole numbers: amount and rate are each in
+ * The due on an amount at a percent rate: amount × rate / 100, rounded to two decimals, in
+ * hundredths — half to even (1.025 → 1.02, 1.035 → 1.04), or half up (away from zero: 1.025 → 1.03)
+ * when `halfUp`. Worked in whole numbers: amount and rate are each in
  * hundredths, so their product divided by 100 (the percent) and by 100 (the rate's hundredths)
  * is the due in hundredths.
  */
-export function dueOf(amount: string, rate: string): bigint {
-  return percentOf(hundredths(amount), hundredths(rate));
+export function dueOf(amount: string, rate: string, halfUp = false): bigint {
+  return percentOf(hundredths(amount), hundredths(rate), halfUp);
 }
 
 /**
- * A percent (in hundredths) of a figure (in hundredths), rounded half to even to hundredths:
- * their product divided by 100 (the percent) and by 100 (the percent's hundredths).
+ * A percent (in hundredths) of a figure (in hundredths), rounded half to even (half up, away from
+ * zero, when `halfUp`) to hundredths: their product divided by 100 (the percent) and by 100 (the percent's hundredths).
  */
-function percentOf(figure: bigint, pct: bigint): bigint {
+function percentOf(figure: bigint, pct: bigint, halfUp: boolean): bigint {
   const product = figure * pct;
   const sign = product < 0n ? -1n : 1n;
   const abs = product * sign;
   const q = abs / 10000n;
   const r = abs % 10000n;
-  const up = r > 5000n || (r === 5000n && q % 2n === 1n);
+  const up = r > 5000n || (r === 5000n && (halfUp || q % 2n === 1n));
   return sign * (up ? q + 1n : q);
 }
 
@@ -114,12 +115,13 @@ export function lateCharge(
   latePct: bigint,
   terms: number,
   today: string,
+  halfUp = false,
 ): bigint {
   // a correction (a negative amount) has no late charge
   if (claim.status !== 'OPEN' || latePct === 0n || today === '' || claim.amount.trim().startsWith('-')) return 0n;
   const days = daysBetween(addDays(claim.date, terms), today);
   const periods = days > 0 ? Math.floor(days / 30) : 0;
-  return periods === 0 ? 0n : percentOf(figure * BigInt(periods), latePct);
+  return periods === 0 ? 0n : percentOf(figure * BigInt(periods), latePct, halfUp);
 }
 
 /** A claim's figures as the server keeps them. */
@@ -132,31 +134,51 @@ type DueClaim = { amount: string; status: string; settledDue: string | null; sta
  * live, its amount at the rate given but at least the sheet's floor (hundredths) — null, n/a,
  * with no rate.
  */
-export function claimDue(claim: DueClaim, rate: string | null, floor: bigint): bigint | null {
+export function claimDue(claim: DueClaim, rate: string | null, floor: bigint, halfUp = false): bigint | null {
   if (claim.status === 'SETTLED' && claim.settledDue !== null) return hundredths(claim.settledDue);
   if (claim.stated) return claim.statedDue === null ? null : hundredths(claim.statedDue);
   if (rate === null) return null;
-  const due = dueOf(claim.amount, rate);
+  const due = dueOf(claim.amount, rate, halfUp);
   // a correction (a negative amount) has no floor
   if (hundredths(claim.amount) < 0n) return due;
   return due < floor ? floor : due;
 }
 
+/** A claim as its rounding needs it: its date, and for a correction its person and the number it corrects. */
+type RoundedClaim = { date: string; personId?: number; corrects?: number | null };
+
+/**
+ * Whether the claim's live figures round half up: it is dated before the sheet's policy date (its
+ * today when blank); else they round half to even. A correction rounds by the date of the claim it
+ * corrects (`corrected`, when known).
+ */
+export function roundsHalfUp(claim: RoundedClaim, policyDate: string, corrected?: string): boolean {
+  const date = claim.corrects != null && corrected !== undefined ? corrected : claim.date;
+  return policyDate !== '' && date < policyDate;
+}
+
 /**
  * A claim's due as its row shows it, given its person's grade: its figure (as {@link claimDue}, at
  * the rate in force on its date and the sheet's floor) plus its {@link lateCharge} on the sheet's
- * today; null (n/a) when it has no figure.
+ * today, each rounded as {@link roundsHalfUp} says; null (n/a) when it has no figure.
  */
-export function useClaimDue(sheetId: string): (claim: DueClaim & { date: string }, grade: string) => bigint | null {
+export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim, grade: string) => bigint | null {
   const rateOf = useRateOf(sheetId);
   const settings = useSettings(sheetId).data;
   const today = useSheetToday(sheetId);
+  const claims = useClaims(sheetId).data ?? [];
+  const policyDate = settings?.policyDate ?? today;
+  const correctedDate = (claim: RoundedClaim) =>
+    claim.corrects == null
+      ? undefined
+      : claims.find((c) => c.personId === claim.personId && c.number === claim.corrects)?.date;
   const floorH = hundredths(settings?.floor ?? '1.00');
   const lateH = hundredths(settings?.latePct ?? '0.00');
   const terms = settings?.terms ?? 14;
   return (claim, grade) => {
-    const figure = claimDue(claim, rateOf(grade, claim.date), floorH);
-    return figure === null ? null : figure + lateCharge(claim, figure, lateH, terms, today);
+    const halfUp = roundsHalfUp(claim, policyDate, correctedDate(claim));
+    const figure = claimDue(claim, rateOf(grade, claim.date), floorH, halfUp);
+    return figure === null ? null : figure + lateCharge(claim, figure, lateH, terms, today, halfUp);
   };
 }
 

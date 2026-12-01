@@ -2,6 +2,8 @@ package net.officefloor.hq.app.access;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claims.Rollup;
@@ -83,13 +85,28 @@ public class AccessService {
         return sheets.load(sheetId).getLatePct();
     }
 
+    /** The sheet's rounding policy date, or null when blank (then the sheet's today). */
+    @Transactional(readOnly = true)
+    public LocalDate policyDate(String sheetId) {
+        return sheets.load(sheetId).getPolicyDate();
+    }
+
     /**
      * Saves the settings given (already checked); a null one is left as it is. The clerk limit
      * blank is no limit. A floor or late percent change moves dues, so its rollup lines follow it.
      */
     @Transactional
     public void saveSettings(String sheetId, String by, String limit, String floor, String terms,
-            String latePct) {
+            String latePct, String policyDate) {
+        // a policy date that is not a real date is refused (400) before anything is saved
+        LocalDate policy = null;
+        if (policyDate != null && !policyDate.isBlank()) {
+            try {
+                policy = LocalDate.parse(policyDate.strip());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date: " + policyDate.strip());
+            }
+        }
         Sheet sheet = sheets.lock(sheetId);
         if (limit != null) {
             String text = limit.strip();
@@ -117,6 +134,13 @@ public class AccessService {
             sheet.setLatePct(value);
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=late-pct value="
                     + value.toPlainString());
+            rollup.recordChanges(sheetId, by, before);
+        }
+        if (policyDate != null) {
+            Rollup.Snapshot before = rollup.snapshot(sheetId);
+            sheet.setPolicyDate(policy);
+            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=policy-date value="
+                    + (policy == null ? "" : policy.toString()));
             rollup.recordChanges(sheetId, by, before);
         }
     }

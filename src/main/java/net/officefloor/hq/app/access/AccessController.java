@@ -3,6 +3,7 @@ package net.officefloor.hq.app.access;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.session.CurrentUser;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,7 +43,7 @@ public class AccessController {
     public SettingsView settings(@PathVariable String sheetId, HttpSession session) {
         currentUser.require(session);
         return view(access.clerkLimit(sheetId), access.floor(sheetId), access.terms(sheetId),
-                access.latePct(sheetId));
+                access.latePct(sheetId), access.policyDate(sheetId));
     }
 
     @PutMapping("/settings")
@@ -50,12 +51,14 @@ public class AccessController {
             HttpSession session) {
         String user = currentUser.require(session);
         access.saveSettings(sheetId, user, request.clerkLimit(), request.floor(), request.terms(),
-                request.latePct());
+                request.latePct(), request.policyDate());
         return settings(sheetId, session);
     }
 
-    private static SettingsView view(BigDecimal limit, BigDecimal floor, int terms, BigDecimal latePct) {
+    private static SettingsView view(BigDecimal limit, BigDecimal floor, int terms, BigDecimal latePct,
+            LocalDate policyDate) {
         return new SettingsView(limit == null ? null : limit.toPlainString(), floor.toPlainString(), terms,
-                latePct.setScale(2).toPlainString());
+                latePct.setScale(2).toPlainString(),
+                policyDate == null ? null : policyDate.toString());
     }
 }
