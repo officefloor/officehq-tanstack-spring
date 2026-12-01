@@ -170,6 +170,7 @@ function Settings({ sheet }: { sheet: string }) {
   const [graceDays, setGraceDays] = useState<string | null>(null);
   const [escalateAfter, setEscalateAfter] = useState<string | null>(null);
   const [reviewSla, setReviewSla] = useState<string | null>(null);
+  const [maxOpen, setMaxOpen] = useState<string | null>(null);
   const [scoreMid, setScoreMid] = useState<string | null>(null);
   const [scoreHigh, setScoreHigh] = useState<string | null>(null);
   const [scoreLog, setScoreLog] = useState<string | null>(null);
@@ -389,6 +390,14 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.reviewSla = value;
           }
+          if (maxOpen !== null) {
+            const value = maxOpen.trim();
+            if (!GRACE_DAYS.test(value)) {
+              setInvalid('A maximum of open claims is a whole number, 0 or more, or blank for none.');
+              return;
+            }
+            fields.maxOpen = value;
+          }
           if (scoreMid !== null) {
             const value = scoreMid.trim();
             if (!SCORE.test(value)) {
@@ -537,6 +546,7 @@ function Settings({ sheet }: { sheet: string }) {
               setGraceDays(saved(fields.graceDays));
               setEscalateAfter(saved(fields.escalateAfter));
               setReviewSla(saved(fields.reviewSla));
+              setMaxOpen(saved(fields.maxOpen));
               setScoreMid(saved(fields.scoreMid));
               setScoreHigh(saved(fields.scoreHigh));
               setScoreLog(saved(fields.scoreLog));
@@ -868,6 +878,20 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         In force <span data-testid="setting-review-sla-current"><Fig>{settings.data?.reviewSla ?? ''}</Fig></span>{' '}
+        <label>
+          Max open claims per person{' '}
+          <input
+            data-testid="setting-max-open"
+            placeholder="count (blank: none)"
+            size={5}
+            value={maxOpen ?? settings.data?.maxOpen ?? ''}
+            onInput={typed(setMaxOpen)}
+            onChange={typed(setMaxOpen)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setMaxOpen)}
+          />
+        </label>{' '}
+        In force <span data-testid="setting-max-open-current"><Fig>{settings.data?.maxOpen ?? ''}</Fig></span>{' '}
         <label>
           Score mid{' '}
           <input

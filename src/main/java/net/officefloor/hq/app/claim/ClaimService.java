@@ -386,6 +386,8 @@ public class ClaimService {
         if (next == ClaimStatus.OPEN) {
             // its period may cap how many OPEN or PENDING claims its person has in it
             periods.requireUnderCap(sheetId, claim);
+            // the sheet may cap how many OPEN or PENDING claims a person has at all
+            requireUnderMaxOpen(sheetId, claim);
         }
         // a SETTLED claim is voided only by a steward, within 7 days of its settlement
         BigDecimal reversed = null;
@@ -1278,4 +1280,20 @@ public class ClaimService {
         return liveDue(sheetId, person, claim);
     }
 
+
+    /** Refuse opening the claim when the sheet has a maximum of open claims per person and its person
+     *  already has that many OPEN or PENDING claims. */
+    private void requireUnderMaxOpen(String sheetId, Claim claim) {
+        Integer max = sheets.find(sheetId).getMaxOpen();
+        if (max == null) {
+            return;
+        }
+        long held = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, claim.getPersonId()).stream()
+                .filter(c -> !c.getId().equals(claim.getId()) && c.getStatus().isOutstanding())
+                .count();
+        if (held >= max) {
+            throw new MaxOpenReachedException("The person already has " + held
+                    + " open claims, the sheet's maximum");
+        }
+    }
 }

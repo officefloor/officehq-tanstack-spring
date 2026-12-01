@@ -192,7 +192,7 @@ public class AccessService {
             boolean setParent, String parent, Integer fiscalStartMonth, boolean setAlertThreshold,
             BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
             BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter,
-            boolean setReviewSla, Integer reviewSla, boolean setScoreMid, Integer scoreMid,
+            boolean setReviewSla, Integer reviewSla, boolean setMaxOpen, Integer maxOpen, boolean setScoreMid, Integer scoreMid,
             boolean setScoreHigh, Integer scoreHigh, boolean setScoreLog, boolean scoreLog, boolean setProofKinds, String proofKinds,
             boolean setDefaultGrade, String defaultGrade, Map<String, BigDecimal> clerkLimitByGrade) {
         viewers.requireEditor(sheetId, by);
@@ -257,6 +257,9 @@ public class AccessService {
         }
         if (setReviewSla) {
             setReviewSla(sheetId, by, reviewSla);
+        }
+        if (setMaxOpen) {
+            setMaxOpen(sheetId, by, maxOpen);
         }
         if (setScoreMid) {
             setScoreMid(sheetId, by, scoreMid);
@@ -662,6 +665,24 @@ public class AccessService {
         sheets.flush();
         audit.change("SETTING_CHANGED", sheetId, by, "key=review-sla", "value=" + (days == null ? "" : days));
         return days;
+    }
+
+    /** The most OPEN or PENDING claims a person may have on the sheet; null when blank (none). */
+    @Transactional(readOnly = true)
+    public Integer maxOpen(String sheetId) {
+        return sheet(sheetId).getMaxOpen();
+    }
+
+    /** Change the most OPEN or PENDING claims a person may have (null: blank, none). Not dated. Opening
+     *  a claim whose person already has that many is refused. */
+    @Transactional
+    public Integer setMaxOpen(String sheetId, String by, Integer count) {
+        viewers.requireEditor(sheetId, by);
+        Sheet sheet = sheet(sheetId);
+        sheet.setMaxOpen(count);
+        sheets.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=max-open", "value=" + (count == null ? "" : count));
+        return count;
     }
 
     /** The sheet's mid score threshold; null when blank. */

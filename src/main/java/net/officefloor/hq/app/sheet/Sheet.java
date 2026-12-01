@@ -66,6 +66,10 @@ public class Sheet {
     @Column(name = "review_sla")
     private Integer reviewSla;
 
+    /** The most OPEN or PENDING claims a person may have; null when none. Not dated. */
+    @Column(name = "max_open")
+    private Integer maxOpen;
+
     /** The mid score threshold; null when blank. Not dated. */
     @Column(name = "score_mid")
     private Integer scoreMid;
@@ -181,6 +185,14 @@ public class Sheet {
 
     public void setReviewSla(Integer reviewSla) {
         this.reviewSla = reviewSla;
+    }
+
+    public Integer getMaxOpen() {
+        return maxOpen;
+    }
+
+    public void setMaxOpen(Integer maxOpen) {
+        this.maxOpen = maxOpen;
     }
 
     public Integer getScoreMid() {
@@ -332,6 +344,7 @@ public class Sheet {
         s.graceDays = graceDays;
         s.escalateAfter = escalateAfter;
         s.reviewSla = reviewSla;
+        s.maxOpen = maxOpen;
         s.scoreMid = scoreMid;
         s.scoreHigh = scoreHigh;
         s.scoreLog = scoreLog;
