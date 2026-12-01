@@ -38,22 +38,28 @@ public class RateService {
     }
 
     @Transactional
-    public Rate set(String sheetId, String user, String grade, String percent, String fromDate) {
+    public Rate set(String sheetId, String user, String grade, String percent, String fromDate, String toDate) {
         BigDecimal value = new BigDecimal(percent.strip()).setScale(2, RoundingMode.UNNECESSARY);
         LocalDate from = fromOf(fromDate);
+        LocalDate to = fromOf(toDate);
+        if (to != null && from != null && to.isBefore(from)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "to-date before from-date");
+        }
         sheets.load(sheetId);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         Rate rate = rates.findExact(sheetId, grade, from).orElseGet(() -> new Rate(sheetId, grade, from, value));
         rate.setRate(value);
+        rate.setTo(to);
         Rate saved = rates.saveAndFlush(rate);
         audit.recordOnCommit("RATE_SET sheet=" + sheetId + " by=" + user
                 + " grade=" + saved.getGrade() + " rate=" + saved.getRate().toPlainString()
-                + (from == null ? "" : " from=" + from));
+                + (from == null ? "" : " from=" + from)
+                + (to == null ? "" : " to=" + to));
         rollup.recordChanges(sheetId, user, before);
         return saved;
     }
 
-    /** The from-date given, or null (from the beginning of time) when blank; anything else is refused (400). */
+    /** The date given, or null (from-date: the beginning of time; to-date: none) when blank; anything else is refused (400). */
     private static LocalDate fromOf(String fromDate) {
         String date = fromDate == null ? "" : fromDate.strip();
         if (date.isEmpty()) {

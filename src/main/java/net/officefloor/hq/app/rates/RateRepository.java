@@ -21,11 +21,13 @@ public interface RateRepository extends JpaRepository<Rate, Long> {
 
     /**
      * The grade's rate in force on a date: the one whose from-date is the latest on or before it,
-     * a rate with no from-date applying from the beginning of time; empty when none applies.
+     * a rate with no from-date applying from the beginning of time; empty when none applies, or when
+     * that rate's to-date is before the date (an earlier rate does not take over again).
      */
     default Optional<Rate> findInForce(String sheetId, String grade, LocalDate date) {
         return findBySheetIdAndGrade(sheetId, grade).stream()
                 .filter(r -> r.appliesOn(date))
-                .max(Comparator.comparing(Rate::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())));
+                .max(Comparator.comparing(Rate::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .filter(r -> !r.endedBy(date));
     }
 }

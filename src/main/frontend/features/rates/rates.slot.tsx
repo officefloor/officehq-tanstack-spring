@@ -4,11 +4,12 @@ import { countsLive, heldIdsOf, useClaims } from '../claims/useClaims';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
 import { gradeOn, GRADES, usePeople, type Grade } from '../people/usePeople';
+import { useSheetToday } from '../sheet/useSheet';
 import { keepsFigure, useClaimDue, money, useRateOf, useRates, useSetRate } from './useRates';
 
 /**
  * Each grade's rate in force on the sheet's today (n/a when none applies), every rate set with its
- * from-date, and the form that sets one.
+ * from-date and to-date, and the form that sets one.
  */
 function Rates({ sheetId }: { sheetId: string }) {
   const rateOf = useRateOf(sheetId);
@@ -18,17 +19,20 @@ function Rates({ sheetId }: { sheetId: string }) {
   const [grade, setGrade] = useState<Grade>('A');
   const [rate, setRate] = useState('');
   const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     // a rate that is not a percent of 0.00 or more with up to two decimals, or a from-date that
-    // is not a date, is refused (400); a blank from-date sets the rate from the beginning of time
+    // is not a date, or a to-date that is not a date or is before the from-date, is refused (400);
+    // a blank from-date sets the rate from the beginning of time, a blank to-date sets no end
     submitOnce(
-      { grade, rate, from },
+      { grade, rate, from, to },
       {
         onSuccess: () => {
           setRate('');
           setFrom('');
+          setTo('');
         },
       },
     );
@@ -79,12 +83,24 @@ function Rates({ sheetId }: { sheetId: string }) {
             }}
           />
         </label>{' '}
+        <label>
+          To{' '}
+          <input
+            data-testid="rate-form-to"
+            placeholder="yyyy-mm-dd (blank: no end)"
+            value={to}
+            onChange={(e) => {
+              setTo(e.target.value);
+              save.reset();
+            }}
+          />
+        </label>{' '}
         <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
           Set rate
         </button>
         {save.isError && (
           <p role="alert" data-testid="rate-form-error">
-            Choose a grade, enter a rate of 0.00 or more with up to two decimals, and a from-date as yyyy-mm-dd or blank.
+            Choose a grade, enter a rate of 0.00 or more with up to two decimals, a from-date as yyyy-mm-dd or blank, and a to-date as yyyy-mm-dd (not before the from-date) or blank.
           </p>
         )}
       </form>
@@ -109,6 +125,7 @@ function Rates({ sheetId }: { sheetId: string }) {
           <tr>
             <th>Grade</th>
             <th>From</th>
+            <th>To</th>
             <th>Rate %</th>
           </tr>
         </thead>
@@ -119,6 +136,7 @@ function Rates({ sheetId }: { sheetId: string }) {
               <tr key={`${r.grade}-${r.from ?? 'start'}`} data-testid={`rate-row-${r.grade}-${r.from ?? 'start'}`}>
                 <td data-testid="rate-grade">{r.grade}</td>
                 <td data-testid="rate-from">{r.from ?? 'start'}</td>
+                <td data-testid="rate-to">{r.to ?? ''}</td>
                 <td data-testid="rate-pct">{r.rate}</td>
               </tr>
             ))}
@@ -132,14 +150,15 @@ function Rates({ sheetId }: { sheetId: string }) {
  * A person's due-total in hundredths: the sum of the already-rounded figures of their claims that
  * count (each as its claim row shows it; n/a ones add nothing), 0.00 with none. Null (n/a) when
  * their grade in force today has no rate today — unless a claim keeps a figure (settled, or bound by a
- * statement), or has a due at another grade (the one the person had on its date): then the figures
- * there are.
+ * statement), or has a due at another grade (the one the person had on its date), or is dated on or
+ * before today and has a due (at a rate since ended): then the figures there are.
  */
 export function useDueTotals(sheetId: string): (personId: number) => bigint | null {
   const people = usePeople(sheetId).data ?? [];
   const claims = useClaims(sheetId).data ?? [];
   const rateOf = useRateOf(sheetId);
   const dueOfClaim = useClaimDue(sheetId);
+  const today = useSheetToday(sheetId);
   return (personId) => {
     const person = people.find((p) => p.id === personId);
     const grade = person?.grade ?? '';
@@ -147,7 +166,10 @@ export function useDueTotals(sheetId: string): (personId: number) => bigint | nu
     const heldIds = heldIdsOf(person ? [person] : []);
     const mine = claims.filter((c) => c.personId === personId && countsLive(c, heldIds));
     const keptFigure = mine.some(
-      (c) => keepsFigure(c) || (gradeOn(person, c.date) !== grade && dueOfClaim(c, gradeOn(person, c.date)) !== null),
+      (c) =>
+        keepsFigure(c) ||
+        (gradeOn(person, c.date) !== grade && dueOfClaim(c, gradeOn(person, c.date)) !== null) ||
+        (c.date <= today && dueOfClaim(c, gradeOn(person, c.date)) !== null),
     );
     if (rateOf(grade) === null && !keptFigure) return null;
     return mine.reduce((sum, c) => sum + (dueOfClaim(c, gradeOn(person, c.date)) ?? 0n), 0n);

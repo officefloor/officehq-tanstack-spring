@@ -34,6 +34,6 @@ public class RateController {
     public RateView set(@PathVariable String sheetId, @Valid @RequestBody RateRequest request,
             HttpSession session) {
         String user = currentUser.require(session);
-        return RateView.of(rates.set(sheetId, user, request.grade(), request.rate(), request.from()));
+        return RateView.of(rates.set(sheetId, user, request.grade(), request.rate(), request.from(), request.to()));
     }
 }

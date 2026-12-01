@@ -8,11 +8,12 @@ import { isOpen, useClaims } from '../claims/useClaims';
 
 /**
  * A grade's rate as the server reports it: a percent, always with two decimals, applying from its
- * from-date (yyyy-mm-dd; null when it applies from the beginning of time).
+ * from-date (yyyy-mm-dd; null when it applies from the beginning of time) through its to-date
+ * (yyyy-mm-dd; null when it has none).
  */
-export type Rate = { grade: Grade; rate: string; from: string | null };
+export type Rate = { grade: Grade; rate: string; from: string | null; to: string | null };
 /** The rate form: a blank from-date sets the rate that applies from the beginning of time. */
-export type RateInput = { grade: Grade; rate: string; from: string };
+export type RateInput = { grade: Grade; rate: string; from: string; to: string };
 
 const ratesPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/rates`;
 const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'];
@@ -24,7 +25,8 @@ export function useRates(sheetId: string) {
 
 /**
  * The grade's rate in force on a date: the one whose from-date is the latest on or before it, a
- * rate with no from-date applying from the beginning of time; undefined when none applies.
+ * rate with no from-date applying from the beginning of time; undefined when none applies, or when
+ * that rate's to-date is before the date (an earlier rate does not take over again).
  */
 export function rateInForce(rates: Rate[], grade: string, date: string): Rate | undefined {
   let best: Rate | undefined;
@@ -32,7 +34,7 @@ export function rateInForce(rates: Rate[], grade: string, date: string): Rate | 
     if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
     if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
   }
-  return best;
+  return best !== undefined && best.to !== null && best.to < date ? undefined : best;
 }
 
 /**

@@ -11,7 +11,7 @@ import java.time.LocalDate;
 
 /**
  * One of the sheet's rates for a grade: a percent with two decimals, 0.00 or more, applying from
- * its from-date (null: from the beginning of time).
+ * its from-date (null: from the beginning of time) through its to-date (null: with no end).
  */
 @Entity
 @Table(name = "rate")
@@ -29,6 +29,9 @@ public class Rate {
 
     @Column(name = "from_date")
     private LocalDate from;
+
+    @Column(name = "to_date")
+    private LocalDate to;
 
     @Column(name = "rate", nullable = false, precision = 7, scale = 2)
     private BigDecimal rate;
@@ -57,6 +60,19 @@ public class Rate {
 
     public LocalDate getFrom() {
         return from;
+    }
+
+    public LocalDate getTo() {
+        return to;
+    }
+
+    public void setTo(LocalDate to) {
+        this.to = to;
+    }
+
+    /** Whether the date is after this rate's to-date (it has ended by then); never when it has none. */
+    public boolean endedBy(LocalDate date) {
+        return to != null && date.isAfter(to);
     }
 
     public BigDecimal getRate() {

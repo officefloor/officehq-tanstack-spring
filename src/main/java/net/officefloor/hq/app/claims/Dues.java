@@ -122,14 +122,16 @@ public class Dues {
      * The person's due-total: the sum of the dues shown (figures and late charges) of their claims that count (n/a ones add
      * nothing), 0.00 with none. Null (n/a) when their grade in force on the sheet's today has no rate
      * then — unless a claim that counts keeps a figure of its own, or has a due at another grade
-     * (the one the person had on its date).
+     * (the one the person had on its date), or is dated on or before today and has a due (at a rate
+     * that has since ended).
      */
     public BigDecimal total(String sheetId, Person person, List<Claim> theirs, LocalDate today) {
         List<Claim> counting = theirs.stream().filter(Claim::counts).toList();
         String gradeToday = person.gradeOn(today);
         boolean rateToday = rates.findInForce(sheetId, gradeToday, today).isPresent();
         if (!rateToday && counting.stream().noneMatch(claim -> keepsFigure(claim)
-                || (!gradeToday.equals(person.gradeOn(claim.getDate())) && live(sheetId, person, claim) != null))) {
+                || (!gradeToday.equals(person.gradeOn(claim.getDate())) && live(sheetId, person, claim) != null)
+                || (!claim.getDate().isAfter(today) && live(sheetId, person, claim) != null))) {
             return null;
         }
         BigDecimal sum = BigDecimal.ZERO.setScale(2);
