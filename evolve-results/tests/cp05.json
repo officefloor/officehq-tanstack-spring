@@ -1,0 +1,32 @@
+{
+  "checkpoint": 5,
+  "checkpoint_id": "cp05_claims",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 5,
+  "branch": "evolve/202611221-ts/just-solve/chain5",
+  "commit_sha": "13a3f463543909205bd93857980675b9345f5c5c",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-11-29T20:34:59",
+  "seconds": 421,
+  "build_log_file": "cp05.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 0,
+    "results": {},
+    "detail": [],
+    "error": "serve failed: app did not become ready at http://localhost:3007/actuator/health on both attempts \u2014 the app under test is broken",
+    "gate_invalid": false,
+    "app_broken": true,
+    "gate_attempts": 2,
+    "seed_contract": null
+  }
+}

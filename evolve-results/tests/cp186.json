@@ -1,0 +1,66 @@
+{
+  "checkpoint": 186,
+  "checkpoint_id": "cp186_quarterly-periods",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 5,
+  "branch": "evolve/202611221-ts/just-solve/chain5",
+  "commit_sha": "330ce9e2b78ff1ed605eefeb377d8bc0fbcdd159",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-11-30T20:22:43",
+  "seconds": 270,
+  "build_log_file": "cp186.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp186_quarterly-periods.spec.ts::quarterly periods": true,
+      "cp186_quarterly-periods.spec.ts::quarterly periods scenario 1": true,
+      "cp186_quarterly-periods.spec.ts::quarterly periods scenario 2": true,
+      "cp186_quarterly-periods.spec.ts::quarterly periods scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp186_quarterly-periods.spec.ts::quarterly periods",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 17256,
+        "failure": ""
+      },
+      {
+        "test_id": "cp186_quarterly-periods.spec.ts::quarterly periods scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 94778,
+        "failure": ""
+      },
+      {
+        "test_id": "cp186_quarterly-periods.spec.ts::quarterly periods scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 29322,
+        "failure": ""
+      },
+      {
+        "test_id": "cp186_quarterly-periods.spec.ts::quarterly periods scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 42135,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

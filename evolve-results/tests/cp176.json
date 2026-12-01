@@ -1,0 +1,78 @@
+{
+  "checkpoint": 176,
+  "checkpoint_id": "cp176_statement-binds-late-charge",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 5,
+  "branch": "evolve/202611221-ts/just-solve/chain5",
+  "commit_sha": "2da6eb34d95ff6ff8897a63de6eec779f0491c4f",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-11-30T17:30:14",
+  "seconds": 214,
+  "build_log_file": "cp176.test.log",
+  "replaced_tests": [
+    "cp161_as-of-exports.spec.ts::as of exports scenario 3",
+    "cp174_late-charge-waiver.spec.ts::late charge waiver",
+    "cp24_floor.spec.ts::floor",
+    "cp26_late-charge.spec.ts::late charge",
+    "cp40_hold-interval.spec.ts::hold interval scenario 3",
+    "cp46_re-settle.spec.ts::re settle",
+    "cp52_period-status-as-of-end.spec.ts::period status as of end scenario 2",
+    "cp56_late-per-boundary.spec.ts::late per boundary",
+    "cp64_floor-after-late.spec.ts::floor after late",
+    "cp84_business-day-terms.spec.ts::business day terms scenario 2",
+    "cp88_compound-late-charge.spec.ts::compound late charge"
+  ],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp176_statement-binds-late-charge.spec.ts::statement binds late charge": true,
+      "cp176_statement-binds-late-charge.spec.ts::statement binds late charge scenario 1": true,
+      "cp176_statement-binds-late-charge.spec.ts::statement binds late charge scenario 2": false,
+      "cp176_statement-binds-late-charge.spec.ts::statement binds late charge scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp176_statement-binds-late-charge.spec.ts::statement binds late charge",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 19014,
+        "failure": ""
+      },
+      {
+        "test_id": "cp176_statement-binds-late-charge.spec.ts::statement binds late charge scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 32240,
+        "failure": ""
+      },
+      {
+        "test_id": "cp176_statement-binds-late-charge.spec.ts::statement binds late charge scenario 2",
+        "category": "functionality",
+        "passed": false,
+        "duration_ms": 28106,
+        "failure": "Error: \u001b[31mTimed out 5000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('rate-current-A')\nExpected string: \u001b[32m\"n/a\"\u001b[39m\nReceived string: \u001b[31m\"20.00\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('rate-current-A')\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">20.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"20.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">20.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"20.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">20.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"20.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">20.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"20.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">20.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"20.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">20.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"20.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">20.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"20.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">20.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"20.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">20.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"20.00\"\u001b[22m\n\n\n  926 |     await expect(pg_wes.getByTestId(\"my-overdue-total\")).toHaveText(\"\");\n  927 |     await expect(pg_wes.getByTestId(\"my-crew-due-total\")).toHaveText(\"\");\n> 928 |     await expect(pg_wes.getByTestId(\"rate-current-A\")).toHaveText(\"n/a\");\n      |                                                        ^\n  929 |     await expect(pg_wes.getByTestId(\"rate-current-B\")).toHaveText(\"n/a\");\n  930 |     await expect(pg_wes.getByTestId(\"rate-current-C\")).toHaveText(\"n/a\");\n  931 |     await expect(pg_wes.getByTestId(\"summary-grade-A-count\")).toHaveText(\"0\");\n\n    at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp176_statement-binds-late-charge.spec.ts:928:56 | Error: \u001b[31mTimed out 5000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('rate-current-A')\nExpected string: \u001b[32m\"n/a\"\u001b[39m\nReceived string: \u001b[31m\"20.00\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('rate-current-A')\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">20.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"20.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">20.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"20.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">20.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"20.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">20.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"20.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">20.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"20.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">20.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"20.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">20.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"20.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">20.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"20.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">20.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"20.00\"\u001b[22m\n"
+      },
+      {
+        "test_id": "cp176_statement-binds-late-charge.spec.ts::statement binds late charge scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 28510,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

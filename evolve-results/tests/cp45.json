@@ -1,0 +1,32 @@
+{
+  "checkpoint": 45,
+  "checkpoint_id": "cp45_bulk-settle",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 5,
+  "branch": "evolve/202611221-ts/just-solve/chain5",
+  "commit_sha": "dab34449134a3fc9a31cfa5a4cd863b3163120ea",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-11-29T22:20:18",
+  "seconds": 427,
+  "build_log_file": "cp45.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 0,
+    "results": {},
+    "detail": [],
+    "error": "serve failed: app did not become ready at http://localhost:3007/actuator/health on both attempts \u2014 the app under test is broken",
+    "gate_invalid": false,
+    "app_broken": true,
+    "gate_attempts": 2,
+    "seed_contract": null
+  }
+}

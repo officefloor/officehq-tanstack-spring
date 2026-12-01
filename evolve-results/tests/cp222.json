@@ -1,0 +1,66 @@
+{
+  "checkpoint": 222,
+  "checkpoint_id": "cp222_dashboard-over-tree",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 5,
+  "branch": "evolve/202611221-ts/just-solve/chain5",
+  "commit_sha": "3362c334655772c3987a65e972e1ecef03d4e877",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-01T21:44:35",
+  "seconds": 247,
+  "build_log_file": "cp222.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp222_dashboard-over-tree.spec.ts::dashboard over tree": true,
+      "cp222_dashboard-over-tree.spec.ts::dashboard over tree scenario 1": true,
+      "cp222_dashboard-over-tree.spec.ts::dashboard over tree scenario 2": true,
+      "cp222_dashboard-over-tree.spec.ts::dashboard over tree scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp222_dashboard-over-tree.spec.ts::dashboard over tree",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 35837,
+        "failure": ""
+      },
+      {
+        "test_id": "cp222_dashboard-over-tree.spec.ts::dashboard over tree scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 46192,
+        "failure": ""
+      },
+      {
+        "test_id": "cp222_dashboard-over-tree.spec.ts::dashboard over tree scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 51016,
+        "failure": ""
+      },
+      {
+        "test_id": "cp222_dashboard-over-tree.spec.ts::dashboard over tree scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 40506,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

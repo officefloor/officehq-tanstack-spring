@@ -1,0 +1,66 @@
+{
+  "checkpoint": 178,
+  "checkpoint_id": "cp178_steward-dashboard",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 5,
+  "branch": "evolve/202611221-ts/just-solve/chain5",
+  "commit_sha": "cbb243fc80547658b90ded43eb94262c08e9a809",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-11-30T17:37:39",
+  "seconds": 178,
+  "build_log_file": "cp178.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp178_steward-dashboard.spec.ts::steward dashboard": true,
+      "cp178_steward-dashboard.spec.ts::steward dashboard scenario 1": false,
+      "cp178_steward-dashboard.spec.ts::steward dashboard scenario 2": true,
+      "cp178_steward-dashboard.spec.ts::steward dashboard scenario 3": false
+    },
+    "detail": [
+      {
+        "test_id": "cp178_steward-dashboard.spec.ts::steward dashboard",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16737,
+        "failure": ""
+      },
+      {
+        "test_id": "cp178_steward-dashboard.spec.ts::steward dashboard scenario 1",
+        "category": "functionality",
+        "passed": false,
+        "duration_ms": 27119,
+        "failure": "Error: \u001b[31mTimed out 5000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('rate-current-A')\nExpected string: \u001b[32m\"n/a\"\u001b[39m\nReceived string: \u001b[31m\"5.00\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('rate-current-A')\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">5.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"5.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">5.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"5.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">5.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"5.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">5.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"5.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">5.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"5.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">5.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"5.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">5.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"5.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">5.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"5.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">5.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"5.00\"\u001b[22m\n\n\n  214 |     await expect(pg_wes.getByTestId(\"my-overdue-total\")).toHaveText(\"\");\n  215 |     await expect(pg_wes.getByTestId(\"my-crew-due-total\")).toHaveText(\"\");\n> 216 |     await expect(pg_wes.getByTestId(\"rate-current-A\")).toHaveText(\"n/a\");\n      |                                                        ^\n  217 |     await expect(pg_wes.getByTestId(\"rate-current-B\")).toHaveText(\"n/a\");\n  218 |     await expect(pg_wes.getByTestId(\"rate-current-C\")).toHaveText(\"n/a\");\n  219 |     await expect(pg_wes.getByTestId(\"summary-grade-A-count\")).toHaveText(\"0\");\n\n    at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp178_steward-dashboard.spec.ts:216:56 | Error: \u001b[31mTimed out 5000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('rate-current-A')\nExpected string: \u001b[32m\"n/a\"\u001b[39m\nReceived string: \u001b[31m\"5.00\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('rate-current-A')\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">5.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"5.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">5.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"5.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">5.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"5.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">5.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"5.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">5.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"5.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">5.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"5.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">5.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"5.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">5.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"5.00\"\u001b[22m\n\u001b[2m  -   locator resolved to <td data-testid=\"rate-current-A\">5.00</td>\u001b[22m\n\u001b[2m  -   unexpected value \"5.00\"\u001b[22m\n"
+      },
+      {
+        "test_id": "cp178_steward-dashboard.spec.ts::steward dashboard scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 19719,
+        "failure": ""
+      },
+      {
+        "test_id": "cp178_steward-dashboard.spec.ts::steward dashboard scenario 3",
+        "category": "functionality",
+        "passed": false,
+        "duration_ms": 28645,
+        "failure": "Error: \u001b[31mTimed out 5000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('person-row-9').getByTestId('person-statement-line-line')\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 1\u001b[39m\n\n\u001b[2m  Array [\u001b[22m\n\u001b[2m    \"2026-03-10 0.00\",\u001b[22m\n\u001b[32m-   \"2026-05-04 0.00\",\u001b[39m\n\u001b[2m    \"2026-04-02 0.00\",\u001b[22m\n\u001b[31m+   \"2026-05-04 0.00\",\u001b[39m\n\u001b[2m  ]\u001b[22m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('person-row-9').getByTestId('person-statement-line-line')\u001b[22m\n\u001b[2m  -   locator resolved to 3 elements\u001b[22m\n\u001b[2m  -   locator resolved to 3 elements\u001b[22m\n\u001b[2m  -   locator resolved to 3 elements\u001b[22m\n\u001b[2m  -   locator resolved to 3 elements\u001b[22m\n\u001b[2m  -   locator resolved to 3 elements\u001b[22m\n\u001b[2m  -   locator resolved to 3 elements\u001b[22m\n\u001b[2m  -   locator resolved to 3 elements\u001b[22m\n\u001b[2m  -   locator resolved to 3 elements\u001b[22m\n\u001b[2m  -   locator resolved to 3 elements\u001b[22m\n\n\n  1334 |     await expect(pg_uma.getByTestId(\"person-row-\" + p_ada).getByTestId(\"person-tags\")).toHaveText(\"\");\n  1335 |     await expect(pg_uma.getByTestId(\"person-row-\" + p_ada).getByTestId(\"person-snapshot-line\")).toHaveText([\"2026-03-10 0.00\", \"2026-04-07 0.00\", \"2026-05-04 2.00\"]);\n> 1336 |     await expect(pg_uma.getByTestId(\"person-row-\" + p_ada).getByTestId(\"person-statement-line-line\")).toHaveText([\"2026-03-10 0.00\", \"2026-05-04 0.00\", \"2026-04-02 0.00\"]);\n       |                                                                                                       ^\n  1337 |     await expect(pg_uma.getByTestId(\"person-row-\" + p_ada).getByTestId(\"person-period-P1-due-total\")).toHaveText(\"0.00\");\n  1338 |     await expect(pg_uma.getByTestId(\"person-row-\" + p_ada).getByTestId(\"person-period-P2-due-total\")).toHaveText(\"0.00\");\n  1339 |     await expect(pg_uma.getByTestId(\"person-row-\" + p_ada).getByTestId(\"person-period-P1-carried\")).toHaveText(\"0.00\");\n\n    at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp178_steward-dashboard.spec.ts:1336:103 | Error: \u001b[31mTimed out 5000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('person-row-9').getByTestId('person-statement-line-line')\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 1\u001b[39m\n\n\u001b[2m  Array [\u001b[22m\n\u001b[2m    \"2026-03-10 0.00\",\u001b[22m\n\u001b[32m-   \"2026-05-04 0.00\",\u001b[39m\n\u001b[2m    \"2026-04-02 0.00\",\u001b[22m\n\u001b[31m+   \"2026-05-04 0.00\",\u001b[39m\n\u001b[2m  ]\u001b[22m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('person-row-9').getByTestId('person-statement-line-line')\u001b[22m\n\u001b[2m  -   locator resolved to 3 elements\u001b[22m\n\u001b[2m  -   locator resolved to 3 elements\u001b[22m\n\u001b[2m  -   locator resolved to 3 elements\u001b[22m\n\u001b[2m  -   locator resolved to 3 elements\u001b[22m\n\u001b[2m  -   locator resolved to 3 elements\u001b[22m\n\u001b[2m  -   locator resolved to 3 elements\u001b[22m\n\u001b[2m  -   locator resolved to 3 elements\u001b[22m\n\u001b[2m  -   locator resolved to 3 elements\u001b[22m\n\u001b[2m  -   locator resolved to 3 elements\u001b[22m\n"
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

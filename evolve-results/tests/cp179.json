@@ -1,0 +1,66 @@
+{
+  "checkpoint": 179,
+  "checkpoint_id": "cp179_flags",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 5,
+  "branch": "evolve/202611221-ts/just-solve/chain5",
+  "commit_sha": "c0f1cb58cb7d2f9738210080821e00dd5cae0795",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-11-30T17:40:36",
+  "seconds": 264,
+  "build_log_file": "cp179.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp179_flags.spec.ts::flags": true,
+      "cp179_flags.spec.ts::flags scenario 1": true,
+      "cp179_flags.spec.ts::flags scenario 2": true,
+      "cp179_flags.spec.ts::flags scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp179_flags.spec.ts::flags",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 34421,
+        "failure": ""
+      },
+      {
+        "test_id": "cp179_flags.spec.ts::flags scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 53207,
+        "failure": ""
+      },
+      {
+        "test_id": "cp179_flags.spec.ts::flags scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 22889,
+        "failure": ""
+      },
+      {
+        "test_id": "cp179_flags.spec.ts::flags scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 40947,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

@@ -1,0 +1,38 @@
+$ bin/build  (attempt 1)
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp193-0dz0jh6h
+
+$ npm ci --silent (cwd e2e)
+
+$ npx playwright install chromium (cwd e2e)
+
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit 1)
+
+Running 4 tests using 1 worker
+
+  ✘  1 [chromium] › cp193_sheet-age-buckets.spec.ts:6:7 › sheet age buckets › sheet age buckets (0ms)
+  ✓  2 [chromium] › cp193_sheet-age-buckets.spec.ts:97:7 › sheet age buckets › sheet age buckets scenario 1 (48.8s)
+  ✓  3 [chromium] › cp193_sheet-age-buckets.spec.ts:582:7 › sheet age buckets › sheet age buckets scenario 2 (21.7s)
+  ✓  4 [chromium] › cp193_sheet-age-buckets.spec.ts:1193:7 › sheet age buckets › sheet age buckets scenario 3 (16.4s)
+
+
+  1) [chromium] › cp193_sheet-age-buckets.spec.ts:6:7 › sheet age buckets › sheet age buckets ──────
+
+    Error: worker process exited unexpectedly (code=null, signal=SIGSEGV)
+
+  1 failed
+    [chromium] › cp193_sheet-age-buckets.spec.ts:6:7 › sheet age buckets › sheet age buckets ───────
+  3 passed (1.6m)
+
+[gate attempt 1] playwright worker crashed during cp193_sheet-age-buckets.spec.ts::sheet age buckets
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 2, exit 0)
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › cp193_sheet-age-buckets.spec.ts:6:7 › sheet age buckets › sheet age buckets (18.6s)
+  ✓  2 [chromium] › cp193_sheet-age-buckets.spec.ts:97:7 › sheet age buckets › sheet age buckets scenario 1 (44.8s)
+  ✓  3 [chromium] › cp193_sheet-age-buckets.spec.ts:582:7 › sheet age buckets › sheet age buckets scenario 2 (46.1s)
+  ✓  4 [chromium] › cp193_sheet-age-buckets.spec.ts:1193:7 › sheet age buckets › sheet age buckets scenario 3 (28.7s)
+
+  Slow test file: [chromium] › cp193_sheet-age-buckets.spec.ts (2.3m)
+  Consider splitting slow test files to speed up parallel execution
+  4 passed (2.3m)

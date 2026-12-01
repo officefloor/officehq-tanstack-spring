@@ -1,0 +1,66 @@
+{
+  "checkpoint": 245,
+  "checkpoint_id": "cp245_rate-withdraw",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 5,
+  "branch": "evolve/202611221-ts/just-solve/chain5",
+  "commit_sha": "18a1819f1cca96207fa00e10260eea4d980421e5",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-02T04:13:07",
+  "seconds": 163,
+  "build_log_file": "cp245.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp245_rate-withdraw.spec.ts::rate withdraw": true,
+      "cp245_rate-withdraw.spec.ts::rate withdraw scenario 1": true,
+      "cp245_rate-withdraw.spec.ts::rate withdraw scenario 2": true,
+      "cp245_rate-withdraw.spec.ts::rate withdraw scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp245_rate-withdraw.spec.ts::rate withdraw",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16631,
+        "failure": ""
+      },
+      {
+        "test_id": "cp245_rate-withdraw.spec.ts::rate withdraw scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 25719,
+        "failure": ""
+      },
+      {
+        "test_id": "cp245_rate-withdraw.spec.ts::rate withdraw scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 21610,
+        "failure": ""
+      },
+      {
+        "test_id": "cp245_rate-withdraw.spec.ts::rate withdraw scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 34389,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}
