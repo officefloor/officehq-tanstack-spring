@@ -1,0 +1,249 @@
+diff --git a/src/main/frontend/features/claims/bulkOpen.slot.tsx b/src/main/frontend/features/claims/bulkOpen.slot.tsx
+new file mode 100644
+index 00000000..6e0931e2
+--- /dev/null
++++ b/src/main/frontend/features/claims/bulkOpen.slot.tsx
+@@ -0,0 +1,40 @@
++import { useSubmitOnce } from '../../query/useSubmitOnce';
++import { SheetView } from '../../slots/defs/sheetView';
++import { clearClaimSelection, useClaimSelection } from './useClaimSelection';
++import { useBulkOpen } from './useClaims';
++
++/**
++ * Opens every selected claim with one button and shows how many were opened and how many refused.
++ * The counts are cleared as soon as the button is pressed again.
++ */
++function BulkOpen({ sheetId }: { sheetId: string }) {
++  const selection = useClaimSelection(sheetId);
++  const bulk = useBulkOpen(sheetId);
++  const openOnce = useSubmitOnce(bulk);
++  return (
++    <section data-testid="bulk-open-bar">
++      <button
++        type="button"
++        data-testid="bulk-open"
++        disabled={bulk.isPending}
++        onClick={() => openOnce([...selection], { onSuccess: () => clearClaimSelection(sheetId) })}
++      >
++        Open selected ({selection.size})
++      </button>
++      {bulk.isSuccess && (
++        <>
++          {' '}
++          Opened <strong data-testid="bulk-opened">{bulk.data.opened}</strong>, refused{' '}
++          <strong data-testid="bulk-refused">{bulk.data.refused}</strong>
++        </>
++      )}
++      {bulk.isError && (
++        <p role="alert" data-testid="bulk-open-error">
++          The selected claims could not be opened.
++        </p>
++      )}
++    </section>
++  );
++}
++
++export const contribution = SheetView.fill({ order: 12, Component: BulkOpen });
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index d90c519c..626099d6 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -7,6 +7,7 @@ import { periodOf, usePeriods } from '../periods/usePeriods';
+ import { money, useClaimDue } from '../rates/useRates';
+ import { useSettings } from '../access/useAccess';
+ import { useSheetToday } from '../sheet/useSheet';
++import { selectClaim, useClaimSelection } from './useClaimSelection';
+ import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useClaims, useSaveClaim, type Claim, type ClaimAction } from './useClaims';
+ 
+ function ClaimedHead() {
+@@ -56,8 +57,16 @@ function ClaimRow({
+   // due by its date plus the sheet's terms; overdue when OPEN and that is before the sheet's today
+   const terms = useSettings(sheetId).data?.terms ?? 14;
+   const today = useSheetToday(sheetId);
++  const selected = useClaimSelection(sheetId).has(c.id);
+   return (
+     <li data-testid={`claim-row-${c.id}`}>
++      <input
++        type="checkbox"
++        data-testid="claim-select"
++        aria-label="Select claim"
++        checked={selected}
++        onChange={(e) => selectClaim(sheetId, c.id, e.target.checked)}
++      />{' '}
+       <span data-testid="claim-amount">{c.amount}</span>{' '}
+       <span data-testid="claim-date">{c.date}</span>{' '}
+       <span data-testid="claim-period">{period?.name ?? ''}</span>{' '}
+diff --git a/src/main/frontend/features/claims/useClaimSelection.ts b/src/main/frontend/features/claims/useClaimSelection.ts
+new file mode 100644
+index 00000000..4c863ed7
+--- /dev/null
++++ b/src/main/frontend/features/claims/useClaimSelection.ts
+@@ -0,0 +1,39 @@
++import { useSyncExternalStore } from 'react';
++
++/**
++ * The claims selected (by their checkboxes) for a bulk action, kept per sheet in the page. Shared
++ * by every claim row and the bulk bar; never stored on the server.
++ */
++const selected = new Map<string, ReadonlySet<number>>();
++const listeners = new Set<() => void>();
++const EMPTY: ReadonlySet<number> = new Set();
++
++function subscribe(listener: () => void) {
++  listeners.add(listener);
++  return () => {
++    listeners.delete(listener);
++  };
++}
++
++function set(sheetId: string, next: ReadonlySet<number>) {
++  selected.set(sheetId, next);
++  listeners.forEach((l) => l());
++}
++
++/** The sheet's selected claim ids. */
++export function useClaimSelection(sheetId: string): ReadonlySet<number> {
++  return useSyncExternalStore(subscribe, () => selected.get(sheetId) ?? EMPTY);
++}
++
++/** Select or unselect one claim. */
++export function selectClaim(sheetId: string, claimId: number, on: boolean) {
++  const next = new Set(selected.get(sheetId) ?? EMPTY);
++  if (on) next.add(claimId);
++  else next.delete(claimId);
++  set(sheetId, next);
++}
++
++/** Unselect every claim on the sheet. */
++export function clearClaimSelection(sheetId: string) {
++  set(sheetId, EMPTY);
++}
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 597c10a2..bf394850 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -100,3 +100,16 @@ export function dueBy(claim: Claim, terms: number): string {
+ export function isOverdue(claim: Claim, terms: number, today: string): boolean {
+   return claim.status === 'OPEN' && today !== '' && dueBy(claim, terms) < today;
+ }
++
++export type BulkOpenResult = { opened: number; refused: number };
++
++/** Open the selected claims together, in list order; the server reports how many it opened and
++ *  how many it refused (left as they were). */
++export function useBulkOpen(sheetId: string) {
++  return useMutation({
++    mutationFn: (claimIds: number[]) => postJson<BulkOpenResult>(`${sheetPath(sheetId)}/claims/bulk-open`, { claimIds }),
++    onSettled: async () => {
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
++    },
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/BulkClaimService.java b/src/main/java/net/officefloor/hq/app/claims/BulkClaimService.java
+new file mode 100644
+index 00000000..78f67d3e
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claims/BulkClaimService.java
+@@ -0,0 +1,46 @@
++package net.officefloor.hq.app.claims;
++
++import java.util.Comparator;
++import java.util.LinkedHashSet;
++import java.util.List;
++import java.util.Set;
++import org.springframework.stereotype.Service;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Opens several claims at once. Each selected claim is opened in its own transaction, exactly as
++ * its own open button would, in list order (people in the order added, each person's claims newest
++ * first) so they are numbered in that order; one that cannot be opened is refused and left as it is.
++ */
++@Service
++public class BulkClaimService {
++
++    private final ClaimService claims;
++    private final ClaimRepository repository;
++
++    public BulkClaimService(ClaimService claims, ClaimRepository repository) {
++        this.claims = claims;
++        this.repository = repository;
++    }
++
++    public BulkOpenResult open(String sheetId, String user, List<Long> claimIds) {
++        Set<Long> selected = new LinkedHashSet<>(claimIds);
++        List<Claim> ordered = repository.findBySheetIdOrderByIdDesc(sheetId).stream()
++                .filter(c -> selected.contains(c.getId()))
++                .sorted(Comparator.comparing(Claim::getPersonId)
++                        .thenComparing(Claim::getId, Comparator.reverseOrder()))
++                .toList();
++        // a selected id not on this sheet cannot be opened
++        int refused = selected.size() - ordered.size();
++        int opened = 0;
++        for (Claim claim : ordered) {
++            try {
++                claims.changeStatus(sheetId, user, claim.getId(), ClaimStatus.OPEN);
++                opened++;
++            } catch (ResponseStatusException e) {
++                refused++;
++            }
++        }
++        return new BulkOpenResult(opened, refused);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/BulkOpenRequest.java b/src/main/java/net/officefloor/hq/app/claims/BulkOpenRequest.java
+new file mode 100644
+index 00000000..29f154fc
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claims/BulkOpenRequest.java
+@@ -0,0 +1,8 @@
++package net.officefloor.hq.app.claims;
++
++import jakarta.validation.constraints.NotNull;
++import java.util.List;
++
++/** The claims selected to be opened together, by id. */
++public record BulkOpenRequest(@NotNull List<@NotNull Long> claimIds) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/BulkOpenResult.java b/src/main/java/net/officefloor/hq/app/claims/BulkOpenResult.java
+new file mode 100644
+index 00000000..6bf6728a
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claims/BulkOpenResult.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.claims;
++
++/** How many of the selected claims were opened, and how many were refused. */
++public record BulkOpenResult(int opened, int refused) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+index 8c4905c6..319dacdf 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+@@ -18,10 +18,12 @@ import org.springframework.web.bind.annotation.RestController;
+ public class ClaimController {
+ 
+     private final ClaimService claims;
++    private final BulkClaimService bulk;
+     private final CurrentUser currentUser;
+ 
+-    public ClaimController(ClaimService claims, CurrentUser currentUser) {
++    public ClaimController(ClaimService claims, BulkClaimService bulk, CurrentUser currentUser) {
+         this.claims = claims;
++        this.bulk = bulk;
+         this.currentUser = currentUser;
+     }
+ 
+@@ -57,4 +59,12 @@ public class ClaimController {
+         };
+         return ClaimView.of(claims.changeStatus(sheetId, user, claimId, next));
+     }
++
++    /** Open the selected claims, in list order; each that cannot be opened is refused and left as it is. */
++    @PostMapping("/claims/bulk-open")
++    public BulkOpenResult bulkOpen(@PathVariable String sheetId, @Valid @RequestBody BulkOpenRequest request,
++            HttpSession session) {
++        String user = currentUser.require(session);
++        return bulk.open(sheetId, user, request.claimIds());
++    }
+ }

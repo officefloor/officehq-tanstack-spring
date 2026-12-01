@@ -1,0 +1,64 @@
+{
+  "checkpoint": 34,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp34_bulk-open",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Claims can be selected (a checkbox on each) and opened together with one button. Each selected\nclaim that can be opened is opened and numbered in list order (the list order of people, newest\nclaim first within a person); each that cannot is left as it is. Show how many were opened and\nhow many were refused.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nClaims can be selected (a checkbox on each) and opened together with one button. Each selected\nclaim that can be opened is opened and numbered in list order (the list order of people, newest\nclaim first within a person); each that cannot is left as it is. Show how many were opened and\nhow many were refused.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "64a4d9119a15b700456fb5eda00e12654bb47688",
+  "reset_sha": "",
+  "preagent_sha": "745e9eda04634f5cb5686931ae6700e5b660027d",
+  "prev_sha": "745e9eda04634f5cb5686931ae6700e5b660027d",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6405468000000001,
+    "input_tokens": 32,
+    "output_tokens": 7325,
+    "cache_read_tokens": 595794,
+    "cache_creation_tokens": 46845,
+    "num_turns": 16,
+    "duration_ms": 324914,
+    "duration_api_ms": 70409,
+    "model": "claude-opus-5-5",
+    "session_id": "67d4cbde-dc96-4879-8ad1-4529756ea465",
+    "stop_reason": "success",
+    "result_text": "Claims can now be selected and opened together with one button. All 4 acceptance tests pass with `bin/e2e`. The first run crashed while npm was installing packages, before any code ran; a straight re-run passed.\n\n**How it behaves**\n- Each claim row has a checkbox (`claim-select`). An \"Open selected\" button (`bulk-open`) sits just below the People section.\n- The selected claims are opened in list order: people in the order they were added, newest claim first within each person. They get their numbers in that order.\n- Each claim is opened exactly as its own Open button would open it, so it writes the same `CLAIM_OPENED` / `ROLLUP` / `TOTALS` audit lines, in the same order. A claim that can't be opened (already open, or dated in a closed period, for example) is left as it is, counted as refused, and writes nothing to the audit file.\n- When it finishes, the screen shows the counts in `bulk-opened` and `bulk-refused` and clears the selection. The old counts disappear as soon as the button is pressed again.\n\n**What changed**\n- **Server:** a new endpoint, `POST /api/sheets/{sheetId}/claims/bulk-open`, which takes the selected claim ids and returns the two counts. The work is in a new `BulkClaimService`, with small request and result records next to it in `claims/`, and the endpoint is added to `ClaimController`.\n- **Front end:**\n  - `useClaimSelection.ts` holds which claims are selected on each sheet. Nothing about the selection is saved on the server.\n  - `bulkOpen.slot.tsx` is the button and counts.\n  - `useBulkOpen` is added to `useClaims.ts`.\n  - The checkbox is added to the claim row in `claims.slot.tsx`.\n\nThe stored data didn't need any change.\n\n**One design choice:** the claims are not opened as one all-or-nothing step. Each one is saved separately, so if the server failed partway through, the claims already opened would stay open. That is what lets refused claims be skipped without undoing the rest.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6405468000000001,
+        "num_turns": 16,
+        "duration_ms": 324914,
+        "duration_api_ms": 70409,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp34.agent.jsonl",
+  "agent_diff_file": "cp34.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
