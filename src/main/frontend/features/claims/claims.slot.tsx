@@ -7,7 +7,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, agedTotals, settledOpenFigures, settledOpenTotals, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useBulkVoid, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useSplitClaim, useSettlePart, useRedateClaim, useWaiveClaim, useHoldClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, agedTotals, settledOpenFigures, settledOpenTotals, score, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useBulkVoid, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useSplitClaim, useSettlePart, useRedateClaim, useWaiveClaim, useHoldClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -832,7 +832,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
       )}
       <td>
         Settled <span data-testid="person-settled-total"><Fig>{fromHundredths(split.settled)}</Fig></span>{' '}
-        Open <span data-testid="person-open-total"><Fig>{fromHundredths(split.open)}</Fig></span>
+        Open <span data-testid="person-open-total"><Fig>{fromHundredths(split.open)}</Fig></span>{' '}
+        Score <span data-testid="person-score"><Fig>{score(split.settled, late.count).toString()}</Fig></span>
       </td>
       {(shown('overdue-count') || shown('overdue-total')) && (
         <td>

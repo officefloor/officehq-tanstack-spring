@@ -748,6 +748,21 @@ export function settledOpenFigures(mine: Claim[], lateOn: Late, pct: string | un
   return { settled: sum(counting.filter((c) => c.status === 'SETTLED')), open: sum(counting.filter(outstanding)) };
 }
 
+/**
+ * A person's score: their settled figures (in hundredths, see {@link settledOpenFigures}) divided by 100, minus 5 for
+ * every overdue claim of theirs that counts, rounded half to even to a whole number.
+ */
+export function score(settled: bigint, overdueCount: number): bigint {
+  // settled is in hundredths, so the score before rounding is (settled - 50000 * count) / 10000
+  const n = settled - 50000n * BigInt(overdueCount);
+  const d = 10000n;
+  let q = n / d; // truncates toward zero
+  const r = n - q * d;
+  const twice = 2n * (r < 0n ? -r : r);
+  if (twice > d || (twice === d && q % 2n !== 0n)) q += n < 0n ? -1n : 1n;
+  return q;
+}
+
 /** The sheet's settled-total and open-total (in hundredths): everyone's figures simply added up (not trimmed). */
 export function settledOpenTotals(claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string,
   lateOn: Late): { settled: bigint; open: bigint } {
