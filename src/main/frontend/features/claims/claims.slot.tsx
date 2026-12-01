@@ -3,6 +3,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { HttpError } from '../../api/http';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { usePeople } from '../people/usePeople';
+import { periodOf, usePeriods } from '../periods/usePeriods';
 import { claimDue, money, useRateOf } from '../rates/useRates';
 import { claimed, useClaimAction, useClaims, useSaveClaim, type Claim, type ClaimAction } from './useClaims';
 
@@ -45,10 +46,12 @@ function ClaimRow({
 }) {
   const change = useClaimAction(sheetId, c.id);
   const changeOnce = useSubmitOnce(change);
+  const period = periodOf(usePeriods(sheetId).data ?? [], c.date);
   return (
     <li data-testid={`claim-row-${c.id}`}>
       <span data-testid="claim-amount">{c.amount}</span>{' '}
       <span data-testid="claim-date">{c.date}</span>{' '}
+      <span data-testid="claim-period">{period?.name ?? ''}</span>{' '}
       <span data-testid="claim-note">{c.note}</span>{' '}
       <span data-testid="claim-due">{due}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}

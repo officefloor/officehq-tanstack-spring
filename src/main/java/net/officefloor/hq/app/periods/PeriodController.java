@@ -1,0 +1,39 @@
+package net.officefloor.hq.app.periods;
+
+import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
+import java.util.List;
+import net.officefloor.hq.app.session.CurrentUser;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** List the sheet's periods and add one. Signed-in only. */
+@RestController
+@RequestMapping("/api/sheets/{sheetId}/periods")
+public class PeriodController {
+
+    private final PeriodService periods;
+    private final CurrentUser currentUser;
+
+    public PeriodController(PeriodService periods, CurrentUser currentUser) {
+        this.periods = periods;
+        this.currentUser = currentUser;
+    }
+
+    @GetMapping
+    public List<PeriodView> list(@PathVariable String sheetId, HttpSession session) {
+        currentUser.require(session);
+        return periods.list(sheetId).stream().map(PeriodView::of).toList();
+    }
+
+    @PostMapping
+    public PeriodView add(@PathVariable String sheetId, @Valid @RequestBody PeriodRequest request,
+            HttpSession session) {
+        String user = currentUser.require(session);
+        return PeriodView.of(periods.add(sheetId, user, request.name(), request.from(), request.to()));
+    }
+}

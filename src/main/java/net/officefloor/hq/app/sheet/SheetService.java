@@ -41,6 +41,13 @@ public class SheetService {
         return load(id).getToday();
     }
 
+    /** Loads the sheet and locks it until the caller's transaction ends, so changes to it are made one at a time. */
+    @Transactional
+    public Sheet lock(String id) {
+        load(id);
+        return sheets.lockById(id).orElseThrow();
+    }
+
     /**
      * Takes the sheet's next claim number (1 for the first, then 2, ...), with the sheet locked
      * until the caller's transaction ends so two claims opened at once never share a number.
