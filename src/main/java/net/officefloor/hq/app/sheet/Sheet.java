@@ -22,6 +22,10 @@ public class Sheet {
     @Column(name = "today", nullable = false)
     private LocalDate today;
 
+    /** The last claim number given on this sheet (0 when none yet); numbers are never reused. */
+    @Column(name = "last_claim_number", nullable = false)
+    private long lastClaimNumber;
+
     protected Sheet() {
     }
 
@@ -45,5 +49,10 @@ public class Sheet {
 
     public void setToday(LocalDate today) {
         this.today = today;
+    }
+
+    /** Takes the sheet's next claim number: one more than the last one given. */
+    public long takeClaimNumber() {
+        return ++lastClaimNumber;
     }
 }

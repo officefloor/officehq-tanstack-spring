@@ -4,7 +4,9 @@ import { queryClient } from '../../query/queryClient';
 
 /** A claim as the server reports it; `amount` always has two decimals, `date` is yyyy-MM-dd. */
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
-export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus };
+export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;
+  /** The sheet's number, given when opened; null for a draft or a voided claim. */
+  number: number | null };
 export type ClaimAction = 'open' | 'settle' | 'void';
 export type ClaimInput = { amount: string; date: string; note: string };
 

@@ -69,7 +69,15 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim cannot become " + next);
         }
+        // the number this claim had, for the audit line of a void
+        Long number = claim.getNumber();
         claim.setStatus(next);
+        if (next == ClaimStatus.OPEN) {
+            number = sheets.takeClaimNumber(sheetId);
+            claim.setNumber(number);
+        } else if (next == ClaimStatus.VOID) {
+            claim.setNumber(null);
+        }
         Claim changed = claims.saveAndFlush(claim);
         Person person = people.findByIdAndSheetId(changed.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -78,16 +86,22 @@ public class ClaimService {
             case SETTLED -> "CLAIM_SETTLED";
             default -> "CLAIM_VOIDED";
         };
-        record(event, user, person, changed);
+        record(event, user, person, changed, number);
         return changed;
     }
 
-    /** The amount as the screen shows it (two decimals) and the date as yyyy-mm-dd. */
+    /** The amount as the screen shows it (two decimals), the date as yyyy-mm-dd, and the number if any. */
     private void record(String event, String user, Person person, Claim claim) {
+        record(event, user, person, claim, claim.getNumber());
+    }
+
+    /** As above, ending with number=<number> when the claim has (or had) a number. */
+    private void record(String event, String user, Person person, Claim claim, Long number) {
         audit.recordOnCommit(event + " sheet=" + claim.getSheetId() + " by=" + user
                 + " person=" + person.getName()
                 + " amount=" + claim.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString()
-                + " date=" + claim.getDate());
+                + " date=" + claim.getDate()
+                + (number == null ? "" : " number=" + number));
     }
 
     /** The amount, already checked to be a number with up to two decimals, kept with two. */

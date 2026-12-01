@@ -38,6 +38,19 @@ public class SheetService {
         return load(id).getToday();
     }
 
+    /**
+     * Takes the sheet's next claim number (1 for the first, then 2, ...), with the sheet locked
+     * until the caller's transaction ends so two claims opened at once never share a number.
+     */
+    @Transactional
+    public long takeClaimNumber(String id) {
+        load(id);
+        Sheet sheet = sheets.lockById(id).orElseThrow();
+        long number = sheet.takeClaimNumber();
+        sheets.saveAndFlush(sheet);
+        return number;
+    }
+
     /** Change the sheet's today; a date that is not a real yyyy-MM-dd date is refused (400). */
     @Transactional
     public Sheet setToday(String id, String today) {

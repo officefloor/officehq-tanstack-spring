@@ -49,6 +49,7 @@ function ClaimRow({
       <span data-testid="claim-note">{c.note}</span>{' '}
       <span data-testid="claim-due">{due}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
+      #<span data-testid="claim-number">{c.number ?? ''}</span>{' '}
       {editing ? (
         <button
           type="button"
