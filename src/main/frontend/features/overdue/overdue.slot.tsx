@@ -1,6 +1,6 @@
 import { countsLive, heldIdsOf, isOverdue, useClaims } from '../claims/useClaims';
 import { gradeOn, usePeople } from '../people/usePeople';
-import { money, useClaimDue } from '../rates/useRates';
+import { money, trimmedSum, useClaimDue } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
@@ -45,14 +45,17 @@ function PersonOverdue({ sheetId, personId }: { sheetId: string; personId: numbe
   );
 }
 
-/** The sheet's overdue count and overdue-total: everyone's added up. */
+/**
+ * The sheet's overdue count (everyone's added up) and overdue-total (everyone's added up, leaving
+ * out the single highest and lowest when there are three or more people).
+ */
 export function useSheetOverdue(sheetId: string): Overdue {
   const people = usePeople(sheetId).data ?? [];
   const overdueOf = useOverdue(sheetId);
   const all = people.map((p) => overdueOf(p.id));
   return {
     count: all.reduce((n, o) => n + o.count, 0),
-    total: all.reduce((sum, o) => sum + o.total, 0n),
+    total: trimmedSum(all.map((o) => o.total)),
   };
 }
 

@@ -72,6 +72,18 @@ export function money(h: bigint): string {
 }
 
 /**
+ * A sheet total of the people's figures: their sum, leaving out the single highest and the single
+ * lowest figure when there are three or more.
+ */
+export function trimmedSum(figures: bigint[]): bigint {
+  const sum = figures.reduce((a, b) => a + b, 0n);
+  if (figures.length < 3) return sum;
+  const max = figures.reduce((a, b) => (b > a ? b : a));
+  const min = figures.reduce((a, b) => (b < a ? b : a));
+  return sum - max - min;
+}
+
+/**
  * The due on an amount at a percent rate: amount × rate / 100, rounded to two decimals, in
  * hundredths — half to even (1.025 → 1.02, 1.035 → 1.04), or half up (away from zero: 1.025 → 1.03)
  * when `halfUp`. Worked in whole numbers: amount and rate are each in

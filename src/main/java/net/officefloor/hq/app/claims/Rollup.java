@@ -60,8 +60,8 @@ public class Rollup {
         }
         Map<Long, Figures> figures = new LinkedHashMap<>();
         BigDecimal claimedTotal = BigDecimal.ZERO.setScale(2);
-        BigDecimal dueTotal = BigDecimal.ZERO.setScale(2);
-        BigDecimal overdueTotal = BigDecimal.ZERO.setScale(2);
+        List<BigDecimal> dueFigures = new ArrayList<>();
+        List<BigDecimal> overdueFigures = new ArrayList<>();
         for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
             // a person's OPEN claims dated within one of their holds (and unbound) count in no live total
             List<Claim> theirs = byPerson.getOrDefault(person.getId(), List.<Claim>of()).stream()
@@ -85,14 +85,32 @@ public class Rollup {
                     }
                 }
             }
-            overdueTotal = overdueTotal.add(overdue);
+            overdueFigures.add(overdue);
             claimedTotal = claimedTotal.add(claimed);
             if (due != null) {
-                dueTotal = dueTotal.add(due);
+                dueFigures.add(due);
             }
             figures.put(person.getId(), new Figures(person.getName(), money(claimed), money(due), money(overdue)));
         }
-        return new Snapshot(figures, money(claimedTotal), money(dueTotal), money(overdueTotal));
+        return new Snapshot(figures, money(claimedTotal), money(trimmedSum(dueFigures)),
+                money(trimmedSum(overdueFigures)));
+    }
+
+    /**
+     * The sum of the people's figures, leaving out the single highest and the single lowest when
+     * there are three or more.
+     */
+    public static BigDecimal trimmedSum(List<BigDecimal> values) {
+        BigDecimal sum = BigDecimal.ZERO.setScale(2);
+        for (BigDecimal value : values) {
+            sum = sum.add(value);
+        }
+        if (values.size() >= 3) {
+            BigDecimal max = values.stream().max(BigDecimal::compareTo).orElseThrow();
+            BigDecimal min = values.stream().min(BigDecimal::compareTo).orElseThrow();
+            sum = sum.subtract(max).subtract(min);
+        }
+        return sum;
     }
 
     /** Records (on commit) the figures that moved since {@code before}. */

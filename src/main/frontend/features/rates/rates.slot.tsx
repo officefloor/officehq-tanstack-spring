@@ -6,7 +6,7 @@ import { SheetView } from '../../slots/defs/sheetView';
 import { gradeOn, GRADES, usePeople, type Grade } from '../people/usePeople';
 import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
-import { keepsFigure, useClaimDue, money, useRateOf, useRates, useSetRate } from './useRates';
+import { keepsFigure, useClaimDue, money, trimmedSum, useRateOf, useRates, useSetRate } from './useRates';
 
 /**
  * Each grade's rate in force on the sheet's today (n/a when none applies), every rate set with its
@@ -228,11 +228,14 @@ function PersonDueTotal({ sheetId, personId }: { sheetId: string; personId: numb
   );
 }
 
-/** The sheet's due-total: everyone's due-total added up, skipping those that are n/a. */
+/**
+ * The sheet's due-total: everyone's due-total added up, skipping those that are n/a, leaving out
+ * the single highest and lowest when three or more people have a figure.
+ */
 export function useSheetDueTotal(sheetId: string): bigint {
   const people = usePeople(sheetId).data ?? [];
   const dueOfPerson = useDueTotals(sheetId);
-  return people.reduce((sum, p) => sum + (dueOfPerson(p.id) ?? 0n), 0n);
+  return trimmedSum(people.map((p) => dueOfPerson(p.id)).filter((d): d is bigint => d !== null));
 }
 
 function SheetDueTotal({ sheetId }: { sheetId: string }) {
