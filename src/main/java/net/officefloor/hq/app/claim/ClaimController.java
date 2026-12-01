@@ -100,7 +100,21 @@ public class ClaimController {
             boolean lateEntry, String reminded, Integer grace, String ref,
             List<String> tags, String voidReason, List<String> comments, String editedBy, Integer batch,
             List<String> lines, String rounding, Long addedMark, String reviewDay, boolean waived,
-            int proofsReceipt, int proofsPhoto, boolean held) {
+            int proofsReceipt, int proofsPhoto, boolean held, List<Share> shares) {
+
+        /** A share of the claim: the holder (another person on the sheet, by id and name) and their percent
+         *  (two decimals) of the claim's due. */
+        public record Share(Long personId, String name, String share) {
+        }
+
+        /** The view with the claim's shares, in the order they were added. */
+        public ClaimView withShares(List<Share> of) {
+            return new ClaimView(id, personId, amount, date, note, status, number, settledDue, openedBy, stated,
+                    statedDue, corrects, roundsBy, dueBy, log, floor, latePct, deferred, deferredUntil, proofs,
+                    lateSteps, splitFrom, lockedBy, lateEntry, reminded, grace, ref, tags, voidReason, comments,
+                    editedBy, batch, lines, rounding, addedMark, reviewDay, waived, proofsReceipt, proofsPhoto, held,
+                    of);
+        }
 
         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
         public record LateStep(String from, String pct) {
@@ -157,7 +171,7 @@ public class ClaimController {
                             : dated.rounding(claim.getSheetId(), RollupService.roundingDate(claim, others)),
                     claim.getAddedMark(),
                     claim.getReviewDay() == null ? null : claim.getReviewDay().toString(), claim.isWaived(),
-                    claim.getProofs(ProofKind.RECEIPT), claim.getProofs(ProofKind.PHOTO), claim.isHeld());
+                    claim.getProofs(ProofKind.RECEIPT), claim.getProofs(ProofKind.PHOTO), claim.isHeld(), List.of());
         }
     }
 
@@ -241,7 +255,8 @@ public class ClaimController {
     private ClaimView view(Claim claim) {
         return ClaimView.of(claim, List.of(), service.log(claim.getSheetId(), claim.getId()), dated,
                 service.today(claim.getSheetId()), service.graces(claim.getSheetId(), List.of(claim)).get(claim.getId()),
-                service.comments(claim.getSheetId(), claim.getId()), service.lines(claim.getSheetId(), claim.getId()));
+                service.comments(claim.getSheetId(), claim.getId()), service.lines(claim.getSheetId(), claim.getId()))
+                .withShares(service.shares(claim.getSheetId()).getOrDefault(claim.getId(), List.of()));
     }
 
     /** Every tag ever used on the sheet, sorted. */
@@ -259,10 +274,12 @@ public class ClaimController {
         Map<Long, Integer> graces = service.graces(sheetId.trim(), all);
         Map<Long, List<String>> comments = service.comments(sheetId.trim());
         Map<Long, List<String>> lines = service.lines(sheetId.trim());
+        Map<Long, List<ClaimView.Share>> shares = service.shares(sheetId.trim());
         return all.stream()
                 .map(c -> ClaimView.of(c, all, logs.getOrDefault(c.getId(), List.of()), dated, today,
                         graces.get(c.getId()), comments.getOrDefault(c.getId(), List.of()),
-                        lines.getOrDefault(c.getId(), List.of()))).toList();
+                        lines.getOrDefault(c.getId(), List.of()))
+                        .withShares(shares.getOrDefault(c.getId(), List.of()))).toList();
     }
 
     /** The claim's timeline: its audit lines, newest first, as the file holds them. */
@@ -420,6 +437,25 @@ public class ClaimController {
     public ClaimView hold(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody StatusRequest request) {
         return view(service.toggleHold(sheetId.trim(), request.user(), id));
+    }
+
+    /** A share of a claim, given by the signed-in user: the person to hold it and their percent of the
+     *  claim's due (a number with up to two decimals). */
+    public record ShareRequest(@NotBlank @Size(max = 200) String user, @NotNull Long personId,
+            @NotNull @Pattern(regexp = "\\s*\\d{1,3}(\\.\\d{1,2})?\\s*") String share) {
+
+        BigDecimal shareValue() {
+            return new BigDecimal(share.trim()).setScale(2);
+        }
+    }
+
+    /** Share a claim with another person on the sheet; refused for the claim's own person, a person
+     *  already holding a share, a share not more than 0.00, shares totalling more than 100.00, or a
+     *  SETTLED, VOID or DELETED claim. */
+    @PostMapping("/claims/{id}/share")
+    public ClaimView share(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody ShareRequest request) {
+        return view(service.share(sheetId.trim(), request.user(), id, request.personId(), request.shareValue()));
     }
 
     /** Raise a claim's proofs count by one; refused for a SETTLED or VOID claim or one in a closed period. */

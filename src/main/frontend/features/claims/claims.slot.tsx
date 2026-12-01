@@ -7,7 +7,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, agedTotals, settledOpenFigures, settledOpenTotals, score, band, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useBulkVoid, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useSplitClaim, useSettlePart, useRedateClaim, useWaiveClaim, useHoldClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, agedTotals, settledOpenFigures, settledOpenTotals, shareParts, withParts, outstanding, score, band, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useBulkVoid, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useShareClaim, useSplitClaim, useSettlePart, useRedateClaim, useWaiveClaim, useHoldClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -70,6 +70,11 @@ function ClaimRow({
   const [moveTo, setMoveTo] = useState('');
   // a reassign with no person chosen is refused on the row
   const [noTarget, setNoTarget] = useState(false);
+  const shareClaim = useShareClaim(sheet, c.id);
+  const [shareWith, setShareWith] = useState('');
+  const [sharePct, setSharePct] = useState('');
+  // a share with no person chosen, or a percent not a number with up to two decimals, is refused on the row
+  const [badShare, setBadShare] = useState(false);
   const defer = useDeferClaim(sheet, c.id);
   const [deferDate, setDeferDate] = useState('');
   // a settle as of a date (blank: the sheet's today)
@@ -111,6 +116,8 @@ function ClaimRow({
   // a re-date with no date (or not a date) is refused on the row
   const [badNewDate, setBadNewDate] = useState(false);
   const clearErrors = () => {
+    shareClaim.reset();
+    setBadShare(false);
     inline.reset();
     setBadInlineAmount(false);
     redate.reset();
@@ -206,6 +213,15 @@ function ClaimRow({
     }
     settlePart.mutate(amount, { onSuccess: () => setPartAmount('') });
   };
+  const share = () => {
+    clearErrors();
+    const pct = sharePct.trim();
+    if (shareWith === '' || !/^\d{1,3}(\.\d{1,2})?$/.test(pct)) {
+      setBadShare(true);
+      return;
+    }
+    shareClaim.mutate({ personId: Number(shareWith), share: pct }, { onSuccess: () => { setShareWith(''); setSharePct(''); } });
+  };
   const move = () => {
     clearErrors();
     if (moveTo === '') {
@@ -295,6 +311,9 @@ function ClaimRow({
       </td>
       <td>
         Tags <span data-testid="claim-tags">{(c.tags ?? []).join(', ')}</span>
+      </td>
+      <td>
+        Shares <span data-testid="claim-shares">{(c.shares ?? []).map((s) => `${s.name} ${s.share}`).join(', ')}</span>
       </td>
       <td>
         Corrects <span data-testid="claim-corrects">{c.corrects ?? ''}</span>
@@ -433,6 +452,29 @@ function ClaimRow({
         </select>{' '}
         <button type="button" data-testid="claim-reassign" disabled={reassign.isPending} onClick={move}>
           Move
+        </button>{' '}
+        {/* offered on every row: a SETTLED, VOID or DELETED claim cannot be shared, nor shared with its own person */}
+        <select
+          data-testid="claim-share-select"
+          aria-label="Share with person"
+          value={shareWith}
+          onChange={(e) => { setShareWith(e.target.value); clearErrors(); }}
+        >
+          <option value="">Share with…</option>
+          {(people.data ?? []).map((p) => (
+            <option key={p.id} value={String(p.id)}>{p.name}</option>
+          ))}
+        </select>{' '}
+        <input
+          data-testid="claim-share-pct"
+          aria-label="Share percent"
+          placeholder="0.00"
+          size={6}
+          value={sharePct}
+          onChange={(e) => { setSharePct(e.target.value); clearErrors(); }}
+        />{' '}
+        <button type="button" data-testid="claim-share-add" disabled={shareClaim.isPending} onClick={share}>
+          Share
         </button>{' '}
         {/* offered on every row: only an OPEN claim may be deferred, to a date after the sheet's today */}
         <input
@@ -699,6 +741,19 @@ function ClaimRow({
               : 'Could not defer the claim.'}
           </p>
         )}
+        {(badShare || shareClaim.isError) && (
+          <p data-testid="claim-error">
+            {badShare
+              ? 'Choose the person to share the claim with and their share (a number with up to two decimals).'
+              : shareClaim.error instanceof HttpError && shareClaim.error.status === 403
+              ? archived ? 'The sheet is archived; nothing on it can be changed.' : 'A viewer may not share a claim.'
+              : shareClaim.error instanceof HttpError && shareClaim.error.status === 409
+              ? `A ${c.status} claim cannot be shared.`
+              : shareClaim.error instanceof HttpError && shareClaim.error.status === 400
+              ? "A share must be more than 0.00, held by someone other than the claim's own person who holds none yet, and the shares cannot total more than 100.00."
+              : 'Could not share the claim.'}
+          </p>
+        )}
         {(noTarget || reassign.isError) && (
           <p data-testid="claim-error">
             {noTarget
@@ -811,10 +866,19 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   // the claim whose editor this user holds open (its lock), so the editor survives a re-load
   const editing = mine.find((c) => c.status === 'DRAFT' && c.lockedBy != null && c.lockedBy === user.trim());
   const lateOn: Late = { terms, today, pct: latePct, policy, cap: settings?.cap };
-  const due = personDue(counted, pct, rates.data, grades, floor, lateOn);
+  // the parts of shared claims: the holders' parts leave the claim's own person's figures for the holders'
+  const sheetLive = live(claims.data ?? [], people.data, today);
+  const parts = (which?: (c: Claim) => boolean) => shareParts(personId, sheetLive, people.data, rates.data, floor, lateOn, which);
+  const due = withParts(personDue(counted, pct, rates.data, grades, floor, lateOn), parts());
   const late = overdueFigures(counted, lateOn, pct, rates.data, grades, floor);
   const aged = agedFigures(counted, lateOn, pct, rates.data, grades, floor);
-  const split = settledOpenFigures(counted, lateOn, pct, rates.data, grades, floor);
+  const ownSplit = settledOpenFigures(counted, lateOn, pct, rates.data, grades, floor);
+  const settledParts = parts((c) => c.status === 'SETTLED');
+  const openParts = parts(outstanding);
+  const split = {
+    settled: ownSplit.settled - settledParts.given + settledParts.held,
+    open: ownSplit.open - openParts.given + openParts.held,
+  };
   // the score's settled figures leave out corrections: only SETTLED claims that correct nothing count
   const scoreSplit = settledOpenFigures(counted.filter((c) => !c.corrects), lateOn, pct, rates.data, grades, floor);
   const personScore = score(scoreSplit.settled, late.count);

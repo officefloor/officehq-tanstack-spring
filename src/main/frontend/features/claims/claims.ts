@@ -97,7 +97,12 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   comments?: string[];
   /** The claim's lines, oldest first, each as `<label> <qty> x <unit>`; empty or absent when none. While it
    *  has lines, its amount is their quantities times unit amounts added up. */
-  lines?: string[] };
+  lines?: string[];
+  /** The claim's shares, in the order they were added: each holder (another person on the sheet) and their
+   *  percent of the claim's due (two decimals); empty or absent when none. */
+  shares?: ClaimShare[] };
+/** A share of a claim: the holder, by id and name, and their percent (two decimals) of the claim's due. */
+export type ClaimShare = { personId: number; name: string; share: string };
 export type ClaimFields = { amount: string; date: string; note: string; corrects?: string; ref?: string; tags?: string };
 
 /** An amount as entered: a number 0.00 or more, with up to two decimals. */
@@ -356,6 +361,19 @@ export function useSettlePart(sheet: string, id: number) {
   });
 }
 
+/** Share a claim with another person on the sheet: they hold a percent (two decimals, more than 0.00) of its due.
+ *  The server refuses the claim's own person, a person already holding a share, shares totalling more than 100.00,
+ *  and a SETTLED, VOID or DELETED claim. */
+export function useShareClaim(sheet: string, id: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: ({ personId, share }: { personId: number; share: string }) =>
+      postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/share`, { user, personId, share }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+}
+
 /** Move a claim to another person on the sheet (a steward only; a SETTLED or VOID claim cannot move). */
 export function useReassignClaim(sheet: string, id: number) {
   const [user] = useCurrentUser();
@@ -585,6 +603,63 @@ export function personDue(mine: Claim[], pct: string | undefined, rates: Rate[] 
   return any ? sum : undefined;
 }
 
+/** The figure a counting claim adds to its own person's due-total (see `personDue`), in hundredths; undefined when
+ *  it adds none. `grades` are its own person's. */
+function countedDue(c: Claim, rates: Rate[] | undefined, grades: GradeSpan[] | undefined, floor: string | undefined,
+  late: Late): bigint | undefined {
+  if (!counts(c)) return undefined;
+  if (c.settledDue !== null || (bound(c) && c.statedDue !== null)) return claimDue(c, rates, grades, floor, late);
+  if (!bound(c) && rateOf(rates, gradeOn(grades, c.date), late.today, true, c.addedMark) !== undefined) {
+    return claimDue(c, rates, grades, floor, late);
+  }
+  return undefined;
+}
+
+/** A holder's part of a claim's due (both in hundredths): the due times the share divided by 100, rounded half to even. */
+export function partOf(due: bigint, share: string): bigint {
+  const n = due * hundredths(share);
+  const d = 10000n;
+  let q = n / d;
+  const r = n - q * d;
+  const twice = 2n * (r < 0n ? -r : r);
+  if (twice > d || (twice === d && q % 2n !== 0n)) q += n < 0n ? -1n : 1n;
+  return q;
+}
+
+/** A person's share parts (in hundredths) over the counting claims of `liveClaims` (the sheet's claims that may count
+ *  live) that `which` takes: `given` is the holders' parts of the person's own claims, `held` the person's parts of
+ *  others' claims, and `holds` whether they hold any part at all. A claim whose due is n/a has no parts. */
+export function shareParts(personId: number, liveClaims: Claim[], people: Person[] | undefined, rates: Rate[] | undefined,
+  floor: string | undefined, late: Late, which: (c: Claim) => boolean = () => true): { given: bigint; held: bigint; holds: boolean } {
+  const parts = { given: 0n, held: 0n, holds: false };
+  for (const c of liveClaims) {
+    const shares = c.shares ?? [];
+    if (shares.length === 0 || !which(c)) continue;
+    if (c.personId !== personId && !shares.some((s) => s.personId === personId)) continue;
+    const owner = people?.find((p) => p.id === c.personId);
+    if (!owner) continue;
+    const due = countedDue(c, rates, owner.grades, floor, late);
+    if (due === undefined) continue;
+    for (const s of shares) {
+      if (!people?.some((p) => p.id === s.personId)) continue;
+      const part = partOf(due, s.share);
+      if (c.personId === personId) parts.given += part;
+      if (s.personId === personId) {
+        parts.held += part;
+        parts.holds = true;
+      }
+    }
+  }
+  return parts;
+}
+
+/** A figure of a person's own claims (in hundredths; undefined is n/a) with their share parts: less the parts they gave,
+ *  plus the parts they hold (a held part makes an n/a figure a number). */
+export function withParts(own: bigint | undefined, parts: { given: bigint; held: bigint; holds: boolean }): bigint | undefined {
+  if (own === undefined) return parts.holds ? parts.held : undefined;
+  return own - parts.given + parts.held;
+}
+
 /** A person's due-total as their row shows it, held to the sheet's cap (in hundredths; undefined is n/a), from all the sheet's claims. */
 export function personDueOf(p: Person, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string | undefined,
   late: Late): bigint | undefined {
@@ -594,8 +669,9 @@ export function personDueOf(p: Person, claims: Claim[], people: Person[], rates:
 /** A person's due-total before the sheet's cap (in hundredths; undefined is n/a), from all the sheet's claims. */
 export function uncappedDueOf(p: Person, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string | undefined,
   late: Late): bigint | undefined {
-  return personDue(live(claims, people, late.today).filter((c) => c.personId === p.id), rateOf(rates, p.grade, late.today), rates,
-    p.grades, floor, late);
+  const counted = live(claims, people, late.today);
+  return withParts(personDue(counted.filter((c) => c.personId === p.id), rateOf(rates, p.grade, late.today), rates,
+    p.grades, floor, late), shareParts(p.id, counted, people, rates, floor, late));
 }
 
 /** How many of the selected claims a bulk open opened and how many it refused. */

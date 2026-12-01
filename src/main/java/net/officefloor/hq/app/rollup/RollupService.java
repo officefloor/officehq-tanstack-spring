@@ -11,6 +11,8 @@ import java.util.Objects;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimShare;
+import net.officefloor.hq.app.claim.ClaimShareRepository;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.RateLookup;
@@ -72,9 +74,11 @@ public class RollupService {
     private final SheetRepository sheets;
     private final Audit audit;
     private final DatedSettings dated;
+    private final ClaimShareRepository shares;
 
     public RollupService(PersonRepository people, ClaimRepository claims, RateLookup rates,
-            SheetRepository sheets, Audit audit, DatedSettings dated) {
+            SheetRepository sheets, Audit audit, DatedSettings dated, ClaimShareRepository shares) {
+        this.shares = shares;
         this.dated = dated;
         this.people = people;
         this.claims = claims;
@@ -89,7 +93,11 @@ public class RollupService {
                 .orElseThrow(() -> new SheetNotFoundException(sheetId));
         List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
         Map<Long, Figures> figures = new LinkedHashMap<>();
-        for (Person person : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
+        List<Person> everyone = people.findBySheetIdOrderByListPositionAscIdAsc(sheetId);
+        Map<Long, BigDecimal> given = new java.util.HashMap<>();
+        Map<Long, BigDecimal> held = new java.util.HashMap<>();
+        shareParts(sheetId, today, everyone, all, given, held);
+        for (Person person : everyone) {
             List<Claim> mine = all.stream().filter(c -> c.getPersonId().equals(person.getId()))
                     .filter(c -> countsLive(person, c, today)).toList();
             // a hold takes a claim out of the due figures only: it still counts toward claimed
@@ -100,11 +108,69 @@ public class RollupService {
             List<Claim> late = mine.stream().filter(c -> c.getStatus().counts())
                     .filter(c -> overdue(sheetId, person, c, today)).toList();
             BigDecimal overdueTotal = uncappedDueTotal(sheetId, person, today, late);
+            BigDecimal own = uncappedDueTotal(sheetId, person, today, mine);
+            BigDecimal gave = given.get(person.getId());
+            BigDecimal holds = held.get(person.getId());
+            if (own != null && gave != null) {
+                own = own.subtract(gave);
+            }
+            if (holds != null) {
+                own = own == null ? holds : own.add(holds);
+            }
             figures.put(person.getId(), new Figures(person.getName(), claimed,
-                    dueTotal(sheetId, person, today, mine),
+                    own == null ? null : capped(sheet(sheetId), own.setScale(2)),
                     overdueTotal == null ? BigDecimal.ZERO.setScale(2) : overdueTotal));
         }
         return new Snapshot(figures);
+    }
+
+    /**
+     * The parts of the sheet's shared claims: for each counting claim (as its own person's due-total
+     * counts it) with holders, each holder's part — the claim's due times their share divided by 100,
+     * rounded half to even — is added to `held` under the holder, and the parts added up to `given` under
+     * the claim's own person. A claim whose due is n/a has no parts.
+     */
+    private void shareParts(String sheetId, LocalDate today, List<Person> everyone, List<Claim> all,
+            Map<Long, BigDecimal> given, Map<Long, BigDecimal> held) {
+        List<ClaimShare> listed = shares.findBySheetIdOrderByIdAsc(sheetId);
+        if (listed.isEmpty()) {
+            return;
+        }
+        Map<Long, Person> byId = new java.util.HashMap<>();
+        everyone.forEach(p -> byId.put(p.getId(), p));
+        Map<Long, Claim> claimsById = new java.util.HashMap<>();
+        all.forEach(c -> claimsById.put(c.getId(), c));
+        for (ClaimShare share : listed) {
+            Claim claim = claimsById.get(share.getClaimId());
+            Person owner = claim == null ? null : byId.get(claim.getPersonId());
+            if (owner == null || !byId.containsKey(share.getPersonId()) || !claim.getStatus().counts()
+                    || !countsLive(owner, claim, today)) {
+                continue;
+            }
+            BigDecimal due = countedDue(sheetId, owner, today, claim);
+            if (due == null) {
+                continue;
+            }
+            BigDecimal part = share.partOf(due);
+            given.merge(owner.getId(), part, BigDecimal::add);
+            held.merge(share.getPersonId(), part, BigDecimal::add);
+        }
+    }
+
+    /** The figure a counting claim adds to its own person's due-total (see {@link #uncappedDueTotal});
+     *  null when it adds none. */
+    private BigDecimal countedDue(String sheetId, Person person, LocalDate today, Claim claim) {
+        BigDecimal fixed = claim.getSettledDue() != null ? claim.getSettledDue()
+                : claim.isBound() ? claim.getStatedDue() : null;
+        if (fixed != null) {
+            return fixed;
+        }
+        if (claim.isBound()
+                || rates.findLatest(sheetId, person.gradeOn(claim.getDate()), today, claim.getAddedMark()).isEmpty()) {
+            return null;
+        }
+        BigDecimal live = liveDue(sheetId, person, claim);
+        return live == null ? null : charged(sheet(sheetId), person, claim, live);
     }
 
     /** A person's score, by name: their settled figures (the due of their counting SETTLED claims that correct nothing,
