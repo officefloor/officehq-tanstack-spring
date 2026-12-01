@@ -215,6 +215,19 @@ public class Period {
         closedTotal = sum;
     }
 
+    /** Fold a merged person's fixed figures (due-total and carried) into the person they were merged
+     *  into; the period's due-total is unchanged. A no-op for a period not closed or soft-closed. */
+    public void mergePerson(Long fromId, Long intoId) {
+        BigDecimal total = closedPersonTotals.remove(fromId);
+        if (total != null) {
+            closedPersonTotals.merge(intoId, total, BigDecimal::add);
+        }
+        BigDecimal carried = closedPersonCarried.remove(fromId);
+        if (carried != null) {
+            closedPersonCarried.merge(intoId, carried, BigDecimal::add);
+        }
+    }
+
     /** Reopen a closed or soft-closed period, making its due-total live again; refused when neither,
      *  or when the period is locked. */
     public void reopen() {

@@ -143,7 +143,7 @@ public class ClaimController {
                 LocalDate today, Integer grace, List<String> comments, List<String> lines) {
             // a voided claim keeps showing the deferral it was voided under (it counts in no total either way)
             boolean deferred = claim.isDeferredOn(today) || (claim.getStatus() == ClaimStatus.VOID
-                    && claim.getDeferredUntil() != null && today != null && today.isBefore(claim.getDeferredUntil()));
+                    && !claim.isStated() && claim.getDeferredUntil() != null && today != null && today.isBefore(claim.getDeferredUntil()));
             return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
                     claim.getDate().toString(), claim.getNote(), claim.getStatus().name(),
                     claim.getNumber(),

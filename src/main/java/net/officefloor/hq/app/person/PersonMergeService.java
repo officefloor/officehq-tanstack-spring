@@ -48,12 +48,14 @@ public class PersonMergeService {
     private final net.officefloor.hq.app.plan.PlanRepository plans;
     private final CrewRepository crews;
     private final CrewMemberRepository crewMembers;
+    private final net.officefloor.hq.app.period.PeriodRepository periods;
 
     public PersonMergeService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches, PersonSnapshotRepository snapshots,
             ClaimRepository claims, StatementRepository statements, PoolMemberRepository poolMembers,
             AccessService access, ViewerGuard viewers, RollupService rollup, Audit audit,
             net.officefloor.hq.app.plan.PlanRepository plans, CrewRepository crews,
-            CrewMemberRepository crewMembers) {
+            CrewMemberRepository crewMembers, net.officefloor.hq.app.period.PeriodRepository periods) {
+        this.periods = periods;
         this.plans = plans;
         this.crews = crews;
         this.crewMembers = crewMembers;
@@ -164,6 +166,12 @@ public class PersonMergeService {
             plan.moveTo(into.getId());
         }
         plans.flush();
+
+        // the fixed figures of closed and soft-closed periods count as the other's
+        for (net.officefloor.hq.app.period.Period period : periods.findBySheetIdOrderByFromAsc(sheetId)) {
+            period.mergePerson(from.getId(), into.getId());
+        }
+        periods.flush();
 
         // statements count among the other's, before their own; watchers (and holds and contact, with
         // the person) are dropped

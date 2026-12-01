@@ -406,9 +406,13 @@ public class Claim {
         this.deferredUntil = until;
     }
 
-    /** Whether the claim is deferred on `today`: it is OPEN and its deferred-until date is after today. */
+    /** Whether the claim is deferred on `today`: it is not bound by a statement (a deferral takes
+     *  effect only once the binding ends), its deferred-until date is after today, and it is OPEN — or
+     *  SETTLED, as a deferred claim can be settled only while a statement binds it, and its deferral
+     *  then takes effect once the binding ends (counting in no total). */
     public boolean isDeferredOn(LocalDate today) {
-        return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
+        return (status == ClaimStatus.OPEN || status == ClaimStatus.SETTLED) && !stated && deferredUntil != null && today != null
+                && today.isBefore(deferredUntil);
     }
 
     public LocalDate getReminded() {
