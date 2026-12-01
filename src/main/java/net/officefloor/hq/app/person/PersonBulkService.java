@@ -86,4 +86,33 @@ public class PersonBulkService {
         }
         return new BulkRetireResult(retired, refused);
     }
+
+    /** How many of the selected people were held and how many were refused. */
+    public record BulkHoldResult(int held, int refused) {
+    }
+
+    /**
+     * Holds each selected person, in list order, from a date (null: the sheet's today) to an optional
+     * to-date (null: open-ended), exactly as the row's hold does. A person who cannot be held is left as
+     * they are and counted as refused, as is a selected id that is not one of the sheet's people. An
+     * archived sheet refuses the whole action; for a viewer every person is refused (none held, nothing
+     * written).
+     */
+    public BulkHoldResult hold(String sheetId, String user, Collection<Long> ids, LocalDate from, LocalDate to) {
+        viewers.requireNotArchived(sheetId);
+        Set<Long> selected = Set.copyOf(ids);
+        List<Person> ordered = service.list(sheetId).stream().filter(p -> selected.contains(p.getId())).toList();
+        int held = 0;
+        int refused = selected.size() - ordered.size();
+        for (Person person : ordered) {
+            try {
+                service.hold(sheetId, user, person.getId(), from, to);
+                held++;
+            } catch (RuntimeException e) {
+                // refused: its transaction wrote nothing
+                refused++;
+            }
+        }
+        return new BulkHoldResult(held, refused);
+    }
 }

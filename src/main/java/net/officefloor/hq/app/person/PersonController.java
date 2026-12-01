@@ -233,6 +233,23 @@ public class PersonController {
         }
     }
 
+    /** The selected people held together, from a date (YYYY-MM-DD; blank takes the sheet's today) to an
+     *  optional to-date (blank: open-ended). */
+    public record BulkHoldRequest(
+            @NotBlank @Size(max = 200) String user,
+            @NotNull List<@NotNull Long> ids,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String from,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String to) {
+
+        LocalDate fromValue() {
+            return parseDate(from);
+        }
+
+        LocalDate toValue() {
+            return parseDate(to);
+        }
+    }
+
     private final PersonService service;
     private final PersonBulkService bulk;
     private final SheetService sheets;
@@ -260,6 +277,13 @@ public class PersonController {
     public PersonBulkService.BulkRetireResult bulkRetire(@PathVariable String sheetId,
             @Valid @RequestBody BulkRetireRequest request) {
         return bulk.retire(sheetId.trim(), request.user(), request.ids(), request.dateValue());
+    }
+
+    /** Hold the selected people from a date to an optional to-date, in list order; reports how many were held and how many refused. */
+    @PostMapping("/bulk-hold")
+    public PersonBulkService.BulkHoldResult bulkHold(@PathVariable String sheetId,
+            @Valid @RequestBody BulkHoldRequest request) {
+        return bulk.hold(sheetId.trim(), request.user(), request.ids(), request.fromValue(), request.toValue());
     }
 
     /** Two snapshot dates compared (YYYY-MM-DD; a blank `to` compares with now): a line per person in list order. */

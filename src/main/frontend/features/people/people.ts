@@ -325,3 +325,18 @@ export function personNamed(people: Person[], user: string): Person | undefined 
   const keyOf = (name: string) => name.trim().toLowerCase();
   return people.find((p) => keyOf(p.name) === key || p.aliases.some((a) => keyOf(a) === key));
 }
+
+/** How many of the selected people a bulk hold held and how many it refused. */
+export type BulkHoldResult = { held: number; refused: number };
+
+/** Hold the selected people from a date ('' takes the sheet's today) to an optional to-date ('' open-ended):
+ *  the server holds each that can be, in list order, as the row's hold would. */
+export function useBulkHold(sheet: string) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (f: { ids: number[]; from: string; to: string }) =>
+      postJson<BulkHoldResult>(`${peoplePath(sheet)}/bulk-hold`, { user, ...f }),
+    onSettled: () => client.invalidateQueries({ queryKey: ['people', sheet] }),
+  });
+}
