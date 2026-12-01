@@ -41,9 +41,15 @@ export type ClaimInput = { amount: string; date: string; note: string; corrects:
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
 const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'];
 
+/** The query of every claim on the sheet, newest first, under ['sheet', id, 'claims']. */
+export const claimsQuery = (sheetId: string) => ({
+  queryKey: claimsKey(sheetId),
+  queryFn: () => getJson<Claim[]>(`${sheetPath(sheetId)}/claims`),
+});
+
 /** Every claim on the sheet, newest first, under ['sheet', id, 'claims']. */
 export function useClaims(sheetId: string) {
-  return useQuery({ queryKey: claimsKey(sheetId), queryFn: () => getJson<Claim[]>(`${sheetPath(sheetId)}/claims`) });
+  return useQuery(claimsQuery(sheetId));
 }
 
 /** Add a claim to the person (id null) or save an existing claim. */

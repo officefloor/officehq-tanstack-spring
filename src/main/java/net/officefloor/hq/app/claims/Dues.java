@@ -73,7 +73,7 @@ public class Dues {
      * statement bound it to (unless PENDING: then live); else its live rate figure. Null is n/a.
      */
     public BigDecimal figure(String sheetId, Person person, Claim claim) {
-        if (claim.getStatus() == ClaimStatus.SETTLED && claim.getSettledDue() != null) {
+        if (claim.keepsSettledDue()) {
             return claim.getSettledDue();
         }
         if (claim.boundNow()) {
@@ -125,7 +125,7 @@ public class Dues {
      * {@link #figure} plus its late {@link #charge} (worked out on the figure). Null is n/a.
      */
     public BigDecimal shown(String sheetId, Person person, Claim claim, LocalDate today) {
-        if (claim.getStatus() == ClaimStatus.SETTLED && claim.getSettledDue() != null) {
+        if (claim.keepsSettledDue()) {
             return claim.getSettledDue();
         }
         BigDecimal figure = figure(sheetId, person, claim);
@@ -144,7 +144,7 @@ public class Dues {
 
     /** Whether the claim keeps a figure of its own, whatever the rates do. */
     private static boolean keepsFigure(Claim claim) {
-        return (claim.getStatus() == ClaimStatus.SETTLED && claim.getSettledDue() != null)
+        return (claim.keepsSettledDue())
                 || (claim.boundNow() && claim.getStatedDue() != null);
     }
 

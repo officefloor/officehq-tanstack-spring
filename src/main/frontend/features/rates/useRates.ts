@@ -160,7 +160,7 @@ type DueClaim = { amount: string; status: string; settledDue: string | null; sta
  * is applied last, after the late charge (see {@link useClaimDue}).
  */
 export function claimDue(claim: DueClaim, rate: string | null, halfUp = false): bigint | null {
-  if (claim.status === 'SETTLED' && claim.settledDue !== null) return hundredths(claim.settledDue);
+  if (keepsSettledDue(claim)) return hundredths(claim.settledDue);
   if (boundNow(claim)) return claim.statedDue === null ? null : hundredths(claim.statedDue);
   if (rate === null) return null;
   return dueOf(claim.amount, rate, halfUp);
@@ -203,12 +203,20 @@ export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim & 
     const halfUp = roundsHalfUp(claim, policyDate, correctedDate(claim));
     const figure = claimDue(claim, rateOf(grade, claim.date), halfUp);
     if (figure === null) return null;
-    if (claim.status === 'SETTLED' && claim.settledDue !== null) return figure;
+    if (keepsSettledDue(claim)) return figure;
     const due = figure + lateCharge(claim, figure, latePctOn, today, halfUp);
     // the floor is applied last; a correction (a negative amount) has no floor
     if (hundredths(claim.amount) < 0n) return due;
     return due < floorH ? floorH : due;
   };
+}
+
+/**
+ * Whether the claim shows the due fixed when it was settled: it is SETTLED, or a settled claim since
+ * voided (its frozen figure kept, though it counts in no total).
+ */
+export function keepsSettledDue(claim: DueClaim): claim is DueClaim & { settledDue: string } {
+  return claim.settledDue !== null && (claim.status === 'SETTLED' || claim.status === 'VOID');
 }
 
 /** Whether the figure the last statement bound the claim to holds: it is bound and not PENDING (then live). */
@@ -218,5 +226,5 @@ export function boundNow(claim: DueClaim): boolean {
 
 /** Whether the claim keeps a figure of its own (settled, or bound by a statement), whatever the rates do. */
 export function keepsFigure(claim: DueClaim): boolean {
-  return (claim.status === 'SETTLED' && claim.settledDue !== null) || (boundNow(claim) && claim.statedDue !== null);
+  return (keepsSettledDue(claim)) || (boundNow(claim) && claim.statedDue !== null);
 }

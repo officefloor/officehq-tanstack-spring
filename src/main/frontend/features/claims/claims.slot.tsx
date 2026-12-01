@@ -341,8 +341,9 @@ function ClaimRow({
         !(change.error instanceof HttpError && (change.error.status === 403 || change.error.status === 422)) && (
         <p role="alert" data-testid="claim-error">
           A {c.status} claim cannot be changed that way: a draft can be opened or voided, an open claim
-          settled or voided, a pending claim approved, rejected (with a reason) or voided, and a settled or
-          voided claim not at all; and no claim dated inside a closed period can be changed.
+          settled or voided, a pending claim approved, rejected (with a reason) or voided, a settled claim
+          voided only by a steward within 7 days of its settlement, and a voided claim not at all; and no
+          claim dated inside a closed period can be changed.
         </p>
       )}
       <ol data-testid="claim-log">

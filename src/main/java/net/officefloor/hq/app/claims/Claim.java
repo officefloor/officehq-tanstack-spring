@@ -303,4 +303,12 @@ public class Claim {
                 && !isDeferredOn(today)
                 && !(statusAtEnd.isOpen() && status.isOpen() && !stated && person != null && person.isHeldOn(date));
     }
+
+    /**
+     * Whether the claim shows the due fixed when it was settled: it is SETTLED, or a settled claim
+     * since voided (its frozen figure kept, though it counts in no total).
+     */
+    public boolean keepsSettledDue() {
+        return settledDue != null && (status == ClaimStatus.SETTLED || status == ClaimStatus.VOID);
+    }
 }

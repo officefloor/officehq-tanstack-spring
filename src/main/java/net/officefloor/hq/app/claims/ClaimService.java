@@ -177,6 +177,10 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "a claim cannot be settled by the user who opened it");
         }
+        boolean voidingSettled = next == ClaimStatus.VOID && claim.getStatus() == ClaimStatus.SETTLED;
+        if (voidingSettled) {
+            refuseUnlessVoidableSettled(sheetId, user, claim);
+        }
         Person person = personOf(sheetId, claim);
         // the due settling would fix — its figure with the late charge frozen in; a clerk's settle
         // of one above the sheet's clerk limit makes it PENDING instead
@@ -209,7 +213,10 @@ public class ClaimService {
             case PENDING -> "CLAIM_PENDING";
             default -> "CLAIM_VOIDED";
         };
-        String extra = next == ClaimStatus.SETTLED ? dueField(changed) : "";
+        String extra = next == ClaimStatus.SETTLED ? dueField(changed)
+                : voidingSettled ? " reversed=" + (changed.getSettledDue() == null ? "n/a"
+                        : changed.getSettledDue().toPlainString())
+                : "";
         record(event, user, person, changed, number, extra);
         if (next == ClaimStatus.SETTLED) {
             notifyWatchers(user, person, changed);
@@ -454,6 +461,23 @@ public class ClaimService {
         if (threshold != null && due.compareTo(threshold) > 0) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "a claim whose due is above " + threshold.toPlainString() + " needs a proof first");
+        }
+    }
+
+    /**
+     * Refuses voiding a SETTLED claim unless the user is a steward (403) and the sheet's today is
+     * within 7 days of its settlement, the date its status log first shows it SETTLED (409).
+     */
+    private void refuseUnlessVoidableSettled(String sheetId, String user, Claim claim) {
+        access.refuseUnlessSteward(sheetId, user, "void a settled claim");
+        LocalDate settled = log.findByClaimIdOrderByIdAsc(claim.getId()).stream()
+                .filter(e -> e.getStatus() == ClaimStatus.SETTLED)
+                .map(ClaimLogEntry::getOn)
+                .findFirst().orElse(null);
+        LocalDate today = sheets.today(sheetId);
+        if (settled == null || today.isBefore(settled) || today.isAfter(settled.plusDays(7))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a settled claim can only be voided within 7 days of its settlement");
         }
     }
 

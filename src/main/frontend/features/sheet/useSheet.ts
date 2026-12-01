@@ -2,6 +2,8 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { getJson, postJson, putJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 import { asString, useSearchParam } from '../../url/useSearchParam';
+import { claimsQuery } from '../claims/useClaims';
+import { peopleQuery } from '../people/usePeople';
 
 /**
  * A sheet as the server reports it; `today` (yyyy-MM-dd) is the sheet's own date. An archived
@@ -25,6 +27,12 @@ export function useLoadSheet() {
     mutationFn: (id: string) => postJson<Sheet>('/api/sheets/load', { id }),
     onSuccess: async (sheet) => {
       await queryClient.invalidateQueries({ queryKey: ['sheet', sheet.id] });
+      // its people and claims are read before it becomes the active sheet, so the screen never
+      // shows the sheet's id beside rows still to come
+      await Promise.all([
+        queryClient.fetchQuery(peopleQuery(sheet.id)),
+        queryClient.fetchQuery(claimsQuery(sheet.id)),
+      ]);
       setActive(sheet.id);
     },
   });

@@ -57,9 +57,15 @@ export type PersonInput = { name: string; grade: Grade; gradeFrom: string; terms
 const peoplePath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/people`;
 const peopleKey = (sheetId: string) => ['sheet', sheetId, 'people'];
 
+/** The query of the sheet's people in the order they were added, under ['sheet', id, 'people']. */
+export const peopleQuery = (sheetId: string) => ({
+  queryKey: peopleKey(sheetId),
+  queryFn: () => getJson<Person[]>(peoplePath(sheetId)),
+});
+
 /** The sheet's people in the order they were added, under ['sheet', id, 'people']. */
 export function usePeople(sheetId: string) {
-  return useQuery({ queryKey: peopleKey(sheetId), queryFn: () => getJson<Person[]>(peoplePath(sheetId)) });
+  return useQuery(peopleQuery(sheetId));
 }
 
 /** The person as the store holds them now: the sheet's people are re-read first. */
