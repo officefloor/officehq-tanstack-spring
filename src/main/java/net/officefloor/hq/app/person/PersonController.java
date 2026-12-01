@@ -167,6 +167,10 @@ public class PersonController {
     public record TransferRequest(@NotBlank @Size(max = 200) String user, @NotNull @Size(max = 200) String toSheetId) {
     }
 
+    /** An undo of the last merge into a person. */
+    public record MergeUndoRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
     /** An undo of the transfer that brought a person here. */
     public record TransferUndoRequest(@NotBlank @Size(max = 200) String user) {
     }
@@ -382,6 +386,14 @@ public class PersonController {
     public PersonView merge(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody MergeRequest request) {
         return view(sheetId, merges.merge(sheetId.trim(), request.user(), id, request.intoId()));
+    }
+
+    /** Undo the last merge into the person, on the day it was made: the merged person is back. */
+    @PostMapping("/{id}/merge-undo")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void mergeUndo(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody MergeUndoRequest request) {
+        merges.undo(sheetId.trim(), request.user(), id);
     }
 
     /** Transfer the person to another sheet: they leave this one. */

@@ -352,6 +352,17 @@ public class Person {
         aliases.add(new PersonAlias(alias));
     }
 
+    /** Removes the alias last added with exactly this text, if any; whether one was removed. */
+    public boolean removeAlias(String alias) {
+        for (int i = aliases.size() - 1; i >= 0; i--) {
+            if (aliases.get(i).getAlias().equals(alias.trim())) {
+                aliases.remove(i);
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The keys the person is known by: their name's and each alias's (compared as names are). */
     public java.util.Set<String> keys() {
         java.util.Set<String> keys = new java.util.HashSet<>();

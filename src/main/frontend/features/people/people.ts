@@ -231,6 +231,18 @@ export function useMergePerson(sheet: string, personId: number) {
   });
 }
 
+/** Undo the last merge into the person (a steward's action, by the steward who made it, on the
+ *  sheet-today it was made): the merged person is back with the claims that came from them and their
+ *  own aliases, so everything the sheet shows is re-read. */
+export function useUndoMerge(sheet: string, personId: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: () => postJson<void>(`${peoplePath(sheet)}/${personId}/merge-undo`, { user }),
+    onSuccess: () => client.invalidateQueries({ predicate: (q) => sheetData(q.queryKey, sheet) }),
+  });
+}
+
 /** Transfer the person to another sheet (by id): a steward's action. The person leaves this sheet,
  *  with their claims, patron links and pool places, so everything the sheet shows is re-read. */
 export function useTransferPerson(sheet: string, personId: number) {

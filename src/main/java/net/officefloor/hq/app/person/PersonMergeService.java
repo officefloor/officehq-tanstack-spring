@@ -49,12 +49,19 @@ public class PersonMergeService {
     private final CrewRepository crews;
     private final CrewMemberRepository crewMembers;
     private final net.officefloor.hq.app.period.PeriodRepository periods;
+    private final PersonMergeRepository merges;
+    private final PersonRows personRows;
+    private final net.officefloor.hq.app.sheet.SheetService sheets;
 
     public PersonMergeService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches, PersonSnapshotRepository snapshots,
             ClaimRepository claims, StatementRepository statements, PoolMemberRepository poolMembers,
             AccessService access, ViewerGuard viewers, RollupService rollup, Audit audit,
             net.officefloor.hq.app.plan.PlanRepository plans, CrewRepository crews,
-            CrewMemberRepository crewMembers, net.officefloor.hq.app.period.PeriodRepository periods) {
+            CrewMemberRepository crewMembers, net.officefloor.hq.app.period.PeriodRepository periods,
+            PersonMergeRepository merges, PersonRows personRows, net.officefloor.hq.app.sheet.SheetService sheets) {
+        this.merges = merges;
+        this.personRows = personRows;
+        this.sheets = sheets;
         this.periods = periods;
         this.plans = plans;
         this.crews = crews;
@@ -92,10 +99,15 @@ public class PersonMergeService {
             throw new InvalidMergeException("A retired person cannot be merged");
         }
         RollupService.Snapshot before = rollup.capture(sheetId);
+        // the merged person's own rows as they stand, kept so the merge can be undone
+        people.flush();
+        byte[] ownRows = personRows.take(from.getId());
 
         // claims: listed after the other's own (as newer), in the order they were added
         List<Claim> moving = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, from.getId()).stream()
                 .sorted(Comparator.comparing(Claim::getId)).toList();
+        List<PersonMerge.MovedClaim> moved = moving.stream()
+                .map(c -> new PersonMerge.MovedClaim(c.getId(), c.getListOrder())).toList();
         for (Claim c : moving) {
             c.mergeInto(into.getId(), claims.nextListOrder());
         }
@@ -193,8 +205,68 @@ public class PersonMergeService {
         }
         people.flush();
 
+        merges.saveAndFlush(new PersonMerge(sheetId, id, into.getId(), fromName, by, sheets.today(sheetId),
+                ownRows, moved));
+
         audit.change("PERSON_MERGED", sheetId, user, "from=" + fromName, "into=" + into.getName());
         rollup.record(sheetId, user, before);
         return into;
+    }
+
+    /** Undo the last merge into person `id`: the merged person is back, at the end of the list, with
+     *  the claims that came from them (as they are now) and their own aliases, which leave the other's;
+     *  patron and pool changes stay. Returns the person brought back. Refused (writing nothing) for
+     *  anyone but the steward who made the merge, on any later sheet-today, or for a person with no
+     *  merge to undo. */
+    @Transactional
+    public Person undo(String sheetId, String user, Long id) {
+        viewers.requireEditor(sheetId, user);
+        String by = user.trim();
+        if (access.roleOf(sheetId, by) != Role.steward) {
+            throw new ActionRefusedException("Only a steward may undo a merge");
+        }
+        Person into = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+        PersonMerge merge = merges.findFirstBySheetIdAndIntoIdOrderByIdDesc(sheetId, into.getId())
+                .filter(m -> !m.isUndone())
+                .orElseThrow(() -> new InvalidMergeException(into.getName() + " has no merge to undo"));
+        if (!merge.getMadeBy().equals(by)) {
+            throw new ActionRefusedException("Only the steward who made a merge may undo it");
+        }
+        if (!merge.getMadeOn().equals(sheets.today(sheetId))) {
+            throw new InvalidMergeException("A merge can be undone only on the day it was made");
+        }
+        if (people.existsById(merge.getFromId())) {
+            throw new InvalidMergeException(merge.getFromName() + " is already back");
+        }
+        RollupService.Snapshot before = rollup.capture(sheetId);
+
+        // the merged person is back under their own id, at the end of the list
+        people.flush();
+        personRows.putBack(merge.getPersonRows(), people.maxListPosition(sheetId) + 1);
+        Person back = people.findByIdAndSheetId(merge.getFromId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, merge.getFromId()));
+
+        // the claims that came from them go back, as they are now, where they were listed
+        for (PersonMerge.MovedClaim moved : merge.getClaims()) {
+            claims.findById(moved.getClaimId())
+                    .filter(c -> sheetId.equals(c.getSheetId()) && into.getId().equals(c.getPersonId()))
+                    .ifPresent(c -> c.unmergeTo(back.getId(), moved.getListOrder()));
+        }
+        claims.flush();
+
+        // their name and own aliases leave the other's
+        into.removeAlias(back.getName());
+        for (String alias : back.getAliasesAsAdded()) {
+            into.removeAlias(alias);
+        }
+        people.flush();
+
+        merge.markUndone();
+        merges.flush();
+
+        audit.change("PERSON_MERGE_UNDONE", sheetId, user, "name=" + back.getName(), "from=" + into.getName());
+        rollup.record(sheetId, user, before);
+        return back;
     }
 }

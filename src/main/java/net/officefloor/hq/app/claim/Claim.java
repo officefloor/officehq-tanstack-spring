@@ -368,6 +368,17 @@ public class Claim {
         this.listOrder = listOrder;
     }
 
+    /** The claim's place in its person's list (newer listed first); null for a claim from before places were kept. */
+    public Long getListOrder() {
+        return listOrder;
+    }
+
+    /** Move the claim back to the person a merge took it from, at the place it had in their list. */
+    public void unmergeTo(Long personId, Long listOrder) {
+        this.personId = personId;
+        this.listOrder = listOrder;
+    }
+
     /** Release the claim from a statement: its figure is live again. */
     public void unbind() {
         this.stated = false;
