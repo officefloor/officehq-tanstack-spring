@@ -309,6 +309,18 @@ export function useRedateClaim(sheet: string, id: number) {
   });
 }
 
+/** Set a DRAFT, OPEN or PENDING claim's due-by directly (a steward only); it stays as set, and the claim's
+ *  overdue state, late charge, grace and period follow it. The server refuses a claim, or new due-by,
+ *  inside a closed period. */
+export function useSetDueBy(sheet: string, id: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (date: string) => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/due-by`, { user, date }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+}
+
 /** Waive an OPEN or PENDING claim's late charge (a steward only, once); the server refuses any other. */
 export function useWaiveClaim(sheet: string, id: number) {
   const [user] = useCurrentUser();

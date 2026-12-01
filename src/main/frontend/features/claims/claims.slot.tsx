@@ -7,7 +7,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, pendingLate, figure, type Late, live, overdue, overdueFigures, agedFigures, agedTotals, settledOpenFigures, settledOpenTotals, shareParts, withParts, outstanding, score, band, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useBulkVoid, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useShareClaim, useSplitClaim, useSettlePart, useRedateClaim, useWaiveClaim, useHoldClaim, useAssignReview, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, pendingLate, figure, type Late, live, overdue, overdueFigures, agedFigures, agedTotals, settledOpenFigures, settledOpenTotals, shareParts, withParts, outstanding, score, band, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useBulkVoid, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useShareClaim, useSplitClaim, useSettlePart, useRedateClaim, useSetDueBy, useWaiveClaim, useHoldClaim, useAssignReview, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -107,6 +107,10 @@ function ClaimRow({
   // a part-settle with no amount (or not an amount) is refused on the row
   const [badPartAmount, setBadPartAmount] = useState(false);
   const redate = useRedateClaim(sheet, c.id);
+  const setDueBy = useSetDueBy(sheet, c.id);
+  const [newDueBy, setNewDueBy] = useState('');
+  // a due-by with no date (or not a date) is refused on the row
+  const [badNewDueBy, setBadNewDueBy] = useState(false);
   const waive = useWaiveClaim(sheet, c.id);
   const holdClaim = useHoldClaim(sheet, c.id);
   const assignReview = useAssignReview(sheet, c.id);
@@ -126,6 +130,8 @@ function ClaimRow({
     inline.reset();
     setBadInlineAmount(false);
     redate.reset();
+    setDueBy.reset();
+    setBadNewDueBy(false);
     waive.reset();
     holdClaim.reset();
     assignReview.reset();
@@ -193,6 +199,15 @@ function ClaimRow({
       return;
     }
     redate.mutate(date, { onSuccess: () => setNewDate('') });
+  };
+  const setClaimDueBy = () => {
+    clearErrors();
+    const date = newDueBy.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      setBadNewDueBy(true);
+      return;
+    }
+    setDueBy.mutate(date, { onSuccess: () => setNewDueBy('') });
   };
   const waiveClaim = () => {
     clearErrors();
@@ -606,6 +621,18 @@ function ClaimRow({
           Re-date
         </button>
         {' '}
+        {/* offered on every row: only a steward may set a DRAFT, OPEN or PENDING claim's due-by */}
+        <input
+          data-testid="claim-due-by-new"
+          aria-label="New due-by"
+          placeholder="YYYY-MM-DD"
+          value={newDueBy}
+          onChange={(e) => { setNewDueBy(e.target.value); clearErrors(); }}
+        />{' '}
+        <button type="button" data-testid="claim-set-due-by" disabled={setDueBy.isPending} onClick={setClaimDueBy}>
+          Set due-by
+        </button>
+        {' '}
         {/* offered on every row: only a steward may waive an OPEN or PENDING claim's late charge, once */}
         <button type="button" data-testid="claim-waive" disabled={waive.isPending} onClick={waiveClaim}>
           Waive late charge
@@ -649,6 +676,19 @@ function ClaimRow({
               : redate.error instanceof HttpError && redate.error.status === 409
               ? `A ${c.status} claim cannot be re-dated; only an OPEN or PENDING one can.`
               : 'Could not re-date the claim.'}
+          </p>
+        )}
+        {(badNewDueBy || setDueBy.isError) && (
+          <p data-testid="claim-error">
+            {badNewDueBy
+              ? 'Enter the new due-by for the claim (YYYY-MM-DD).'
+              : setDueBy.error instanceof HttpError && setDueBy.error.status === 423
+              ? "The claim's due-by, or the new one, is inside a closed period."
+              : setDueBy.error instanceof HttpError && setDueBy.error.status === 403
+              ? archived ? 'The sheet is archived; nothing on it can be changed.' : "Only a steward can set a claim's due-by."
+              : setDueBy.error instanceof HttpError && setDueBy.error.status === 409
+              ? `A ${c.status} claim's due-by cannot be set; only a DRAFT, OPEN or PENDING one's can.`
+              : "Could not set the claim's due-by."}
           </p>
         )}
         {waive.isError && (

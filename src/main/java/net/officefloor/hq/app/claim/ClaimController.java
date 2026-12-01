@@ -421,6 +421,13 @@ public class ClaimController {
         }
     }
 
+    /** Set a DRAFT, OPEN or PENDING claim's due-by directly; only a steward may. */
+    @PostMapping("/claims/{id}/due-by")
+    public ClaimView setDueBy(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody RedateRequest request) {
+        return view(service.setDueBy(sheetId.trim(), request.user(), id, request.dateValue()));
+    }
+
     /** Re-date an OPEN or PENDING claim; only a steward may. */
     @PostMapping("/claims/{id}/redate")
     public ClaimView redate(@PathVariable String sheetId, @PathVariable Long id,

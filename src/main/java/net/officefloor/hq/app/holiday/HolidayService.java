@@ -67,13 +67,13 @@ public class HolidayService {
         return holiday;
     }
 
-    /** Re-fix the due-by of every claim not SETTLED or VOID whose due-by is on or after `from`. */
+    /** Re-fix the due-by of every claim not SETTLED or VOID (and not set directly by a steward) whose due-by is on or after `from`. */
     private void refixDueBys(String sheetId, LocalDate from) {
         Set<LocalDate> off = holidays.findBySheetIdOrderByDateAsc(sheetId).stream()
                 .map(Holiday::getDate).collect(Collectors.toSet());
         for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
             if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID
-                    || claim.getTerms() == null || claim.getDueBy() == null || claim.getDueBy().isBefore(from)) {
+                    || claim.isDueBySet() || claim.getTerms() == null || claim.getDueBy() == null || claim.getDueBy().isBefore(from)) {
                 continue;
             }
             claim.refixDueBy(businessDaysAfter(claim.getDate(), claim.getTerms(), off));

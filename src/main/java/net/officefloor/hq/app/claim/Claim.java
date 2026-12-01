@@ -102,6 +102,11 @@ public class Claim {
     @Column(name = "terms")
     private Integer terms;
 
+    /** Whether a steward has set the due-by directly: it then stays as set, whatever the sheet's
+     *  holidays do later. */
+    @Column(name = "due_by_set", nullable = false)
+    private boolean dueBySet;
+
     /** The date the claim is deferred until; null when never deferred. While the sheet's today is
      *  before it an OPEN claim counts in no total, is not overdue, cannot be settled and is left
      *  unbound by a statement; from that day on it is an OPEN claim like any other. */
@@ -248,6 +253,17 @@ public class Claim {
     /** Re-fix the due-by (with the terms it was fixed with) over the sheet's holidays as they are now. */
     public void refixDueBy(LocalDate dueBy) {
         this.dueBy = dueBy;
+    }
+
+    /** A steward's direct setting of the due-by: it stays as set (never re-fixed for holidays). */
+    public void setDueBy(LocalDate dueBy) {
+        this.dueBy = dueBy;
+        this.dueBySet = true;
+    }
+
+    /** Whether the due-by was set directly by a steward (and so is never re-fixed). */
+    public boolean isDueBySet() {
+        return dueBySet;
     }
 
     /** The date that places the claim in a period: its due-by as fixed at creation (its date for a
@@ -583,6 +599,7 @@ public class Claim {
         c.reminded = reminded;
         c.escalated = escalated;
         c.waived = waived;
+        c.dueBySet = dueBySet;
         c.held = held;
         c.reviewAssigned = reviewAssigned;
         c.proofs = proofs;

@@ -960,6 +960,38 @@ public class ClaimService {
         return claim;
     }
 
+    /** A steward's direct setting of a DRAFT, OPEN or PENDING claim's due-by: it stays as set (a holiday
+     *  added later does not move it), and its overdue state, late charge, grace and period follow it
+     *  (CLAIM_DUE_BY_SET naming the claim, then old= and new=). Refused (writing nothing) for anyone
+     *  but a steward, any other status, or a claim whose period, or the new date's, is closed. */
+    @Transactional
+    public Claim setDueBy(String sheetId, String user, Long id, LocalDate dueBy) {
+        viewers.requireEditor(sheetId, user);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        String by = user.trim();
+        if (access.roleOf(sheetId, by) != Role.steward) {
+            throw new DueBySetRefusedException("Only a steward sets a claim's due-by");
+        }
+        ClaimStatus status = claim.getStatus();
+        if (status != ClaimStatus.DRAFT && status != ClaimStatus.OPEN && status != ClaimStatus.PENDING) {
+            throw new InvalidDueBySetException("Only a DRAFT, OPEN or PENDING claim's due-by can be set; claim "
+                    + id + " is " + status);
+        }
+        // the claim leaves its period for the new date's: neither may be closed
+        periods.requireOpen(sheetId, claim.getPeriodDate());
+        periods.requireOpen(sheetId, dueBy);
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        LocalDate old = claim.getDueBy();
+        RollupService.Snapshot before = rollup.capture(sheetId);
+        claim.setDueBy(dueBy);
+        claims.flush();
+        auditClaim("CLAIM_DUE_BY_SET", user, person, claim, claim.getNumber(), "old=" + old, "new=" + dueBy);
+        rollup.record(sheetId, user, before);
+        return claim;
+    }
+
     /** A steward's waiver of an OPEN or PENDING claim's late charge: it bears none from then on, whatever
      *  its overdue state (CLAIM_WAIVED naming the claim). Refused for anyone but a steward, any other
      *  status, or a claim already waived. */
