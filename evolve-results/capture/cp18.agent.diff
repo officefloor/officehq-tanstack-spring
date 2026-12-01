@@ -1,0 +1,421 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 4b908595..c819f06a 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -100,7 +100,8 @@ function ClaimRow({
+       {change.isError && !(change.error instanceof HttpError && change.error.status === 403) && (
+         <p role="alert" data-testid="claim-error">
+           A {c.status} claim cannot be changed that way: a draft can be opened or voided, an open claim
+-          settled or voided, and a settled or voided claim not at all.
++          settled or voided, and a settled or voided claim not at all; and no claim dated inside a closed
++          period can be changed.
+         </p>
+       )}
+     </li>
+@@ -183,7 +184,8 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
+         </button>
+         {save.isError && (
+           <p role="alert" data-testid="claim-form-error">
+-            Enter an amount of 0.00 or more with up to two decimals, and a date as yyyy-mm-dd.
++            Enter an amount of 0.00 or more with up to two decimals, and a date as yyyy-mm-dd outside any closed
++            period.
+           </p>
+         )}
+       </form>
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 4822f982..8c2ed1e4 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -3,8 +3,8 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { SheetView } from '../../slots/defs/sheetView';
+ import { counts, useClaims } from '../claims/useClaims';
+ import { usePeople } from '../people/usePeople';
+-import { claimDue, money, useRateOf } from '../rates/useRates';
+-import { useAddPeriod, usePeriods, type Period } from './usePeriods';
++import { claimDue, hundredths, money, useRateOf } from '../rates/useRates';
++import { useAddPeriod, useClosePeriod, usePeriods, type Period } from './usePeriods';
+ 
+ /**
+  * A period's due-total in hundredths: the figures (as each claim row shows them) of the claims that
+@@ -15,7 +15,9 @@ function usePeriodDueTotal(sheetId: string): (period: Period) => bigint {
+   const claims = useClaims(sheetId).data ?? [];
+   const rateOf = useRateOf(sheetId);
+   return (period) =>
+-    claims
++    period.closed && period.closedTotal !== null
++      ? hundredths(period.closedTotal)
++      : claims
+       .filter((c) => counts(c) && period.from <= c.date && c.date <= period.to)
+       .reduce((sum, c) => {
+         const grade = people.find((p) => p.id === c.personId)?.grade ?? '';
+@@ -23,6 +25,36 @@ function usePeriodDueTotal(sheetId: string): (period: Period) => bigint {
+       }, 0n);
+ }
+ 
++/** One period's row: its dates, due-total (fixed once closed), closed yes/no and the close button. */
++function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Period; dueTotal: bigint }) {
++  const close = useClosePeriod(sheetId, period.name);
++  const closeOnce = useSubmitOnce(close);
++  return (
++    <tr data-testid={`period-row-${period.name}`}>
++      <td data-testid="period-name">{period.name}</td>
++      <td data-testid="period-from">{period.from}</td>
++      <td data-testid="period-to">{period.to}</td>
++      <td data-testid="period-due-total">{money(dueTotal)}</td>
++      <td data-testid="period-closed">{period.closed ? 'yes' : 'no'}</td>
++      <td>
++        <button
++          type="button"
++          data-testid="period-close"
++          disabled={close.isPending}
++          onClick={() => closeOnce(undefined)}
++        >
++          Close
++        </button>
++        {close.isError && (
++          <p role="alert" data-testid="period-error">
++            This period is already closed.
++          </p>
++        )}
++      </td>
++    </tr>
++  );
++}
++
+ /** The sheet's periods with their due-totals, and the form that adds one. */
+ function Periods({ sheetId }: { sheetId: string }) {
+   const periods = usePeriods(sheetId).data ?? [];
+@@ -86,16 +118,13 @@ function Periods({ sheetId }: { sheetId: string }) {
+             <th>From</th>
+             <th>To</th>
+             <th>Due</th>
++            <th>Closed</th>
++            <th></th>
+           </tr>
+         </thead>
+         <tbody>
+           {periods.map((p) => (
+-            <tr key={p.id} data-testid={`period-row-${p.name}`}>
+-              <td data-testid="period-name">{p.name}</td>
+-              <td data-testid="period-from">{p.from}</td>
+-              <td data-testid="period-to">{p.to}</td>
+-              <td data-testid="period-due-total">{money(dueTotal(p))}</td>
+-            </tr>
++            <PeriodRow key={p.id} sheetId={sheetId} period={p} dueTotal={dueTotal(p)} />
+           ))}
+         </tbody>
+       </table>
+diff --git a/src/main/frontend/features/periods/usePeriods.ts b/src/main/frontend/features/periods/usePeriods.ts
+index b25d3390..7a197e5c 100644
+--- a/src/main/frontend/features/periods/usePeriods.ts
++++ b/src/main/frontend/features/periods/usePeriods.ts
+@@ -3,7 +3,11 @@ import { getJson, postJson } from '../../api/http';
+ import { queryClient } from '../../query/queryClient';
+ 
+ /** A period as the server reports it: a name unique on the sheet, from and to a date (yyyy-mm-dd), inclusive. */
+-export type Period = { id: number; name: string; from: string; to: string };
++export type Period = { id: number; name: string; from: string; to: string;
++  /** Whether the period is closed: no claim dated inside it can then change. */
++  closed: boolean;
++  /** The due-total fixed when it was closed (two decimals); null while open. */
++  closedTotal: string | null };
+ /** The period form: a blank from-date is the sheet's today. */
+ export type PeriodInput = { name: string; from: string; to: string };
+ 
+@@ -29,3 +33,15 @@ export function useAddPeriod(sheetId: string) {
+     },
+   });
+ }
++
++/** Close a period, fixing its due-total; one already closed is refused (409). Claims are re-read
++ *  too, since what they allow changes with it. */
++export function useClosePeriod(sheetId: string, name: string) {
++  return useMutation({
++    mutationFn: () => postJson<Period>(`${periodsPath(sheetId)}/${encodeURIComponent(name)}/close`, {}),
++    onSettled: async () => {
++      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId, 'claims'] });
++    },
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 890e20dc..dc9b375f 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -8,6 +8,7 @@ import java.util.List;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.people.Person;
+ import net.officefloor.hq.app.people.PersonRepository;
++import net.officefloor.hq.app.periods.PeriodRepository;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Service;
+@@ -24,9 +25,11 @@ public class ClaimService {
+     private final Audit audit;
+     private final Dues dues;
+     private final Rollup rollup;
++    private final PeriodRepository periods;
+ 
+     public ClaimService(ClaimRepository claims, PersonRepository people,
+-            SheetService sheets, Audit audit, Dues dues, Rollup rollup) {
++            SheetService sheets, Audit audit, Dues dues, Rollup rollup, PeriodRepository periods) {
++        this.periods = periods;
+         this.claims = claims;
+         this.people = people;
+         this.sheets = sheets;
+@@ -44,8 +47,10 @@ public class ClaimService {
+     public Claim add(String sheetId, String user, long personId, ClaimRequest request) {
+         Person person = people.findByIdAndSheetId(personId, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        LocalDate date = dateOf(sheetId, request);
++        refuseIfClosed(sheetId, date);
+         Rollup.Snapshot before = rollup.snapshot(sheetId);
+-        Claim claim = new Claim(sheetId, personId, amountOf(request), dateOf(sheetId, request), noteOf(request));
++        Claim claim = new Claim(sheetId, personId, amountOf(request), date, noteOf(request));
+         Claim added = claims.saveAndFlush(claim);
+         record("CLAIM_ADDED", user, person, added);
+         rollup.recordChanges(sheetId, user, before);
+@@ -56,8 +61,11 @@ public class ClaimService {
+     public Claim update(String sheetId, String user, long claimId, ClaimRequest request) {
+         Claim claim = claims.findByIdAndSheetId(claimId, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        LocalDate date = dateOf(sheetId, request);
++        refuseIfClosed(sheetId, claim.getDate());
++        refuseIfClosed(sheetId, date);
+         Rollup.Snapshot before = rollup.snapshot(sheetId);
+-        claim.set(amountOf(request), dateOf(sheetId, request), noteOf(request));
++        claim.set(amountOf(request), date, noteOf(request));
+         Claim edited = claims.saveAndFlush(claim);
+         Person person = people.findByIdAndSheetId(edited.getPersonId(), sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+@@ -74,6 +82,7 @@ public class ClaimService {
+     public Claim changeStatus(String sheetId, String user, long claimId, ClaimStatus next) {
+         Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        refuseIfClosed(sheetId, claim.getDate());
+         if (!claim.getStatus().canBecome(next)) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT,
+                     "a " + claim.getStatus() + " claim cannot become " + next);
+@@ -113,6 +122,17 @@ public class ClaimService {
+         return changed;
+     }
+ 
++    /**
++     * Refuses (409) a change to a claim dated inside a closed period. The sheet is locked first so
++     * the check cannot race a period being closed.
++     */
++    private void refuseIfClosed(String sheetId, LocalDate date) {
++        sheets.lock(sheetId);
++        if (periods.closedOn(sheetId, date)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim's date is in a closed period");
++        }
++    }
++
+     /** The amount as the screen shows it (two decimals), the date as yyyy-mm-dd, and the number if any. */
+     private void record(String event, String user, Person person, Claim claim) {
+         record(event, user, person, claim, claim.getNumber(), "");
+diff --git a/src/main/java/net/officefloor/hq/app/periods/Period.java b/src/main/java/net/officefloor/hq/app/periods/Period.java
+index 16ed6511..cdc28392 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/Period.java
++++ b/src/main/java/net/officefloor/hq/app/periods/Period.java
+@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
+ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+ import jakarta.persistence.Table;
++import java.math.BigDecimal;
+ import java.time.LocalDate;
+ 
+ /** One of the sheet's periods: a name unique on the sheet, from and to a date, both inclusive. */
+@@ -29,6 +30,14 @@ public class Period {
+     @Column(name = "to_date", nullable = false)
+     private LocalDate to;
+ 
++    /** Whether the period is closed: no claim dated inside it may then change. */
++    @Column(name = "closed", nullable = false)
++    private boolean closed;
++
++    /** The due-total fixed when the period was closed; null while open. */
++    @Column(name = "closed_total", precision = 17, scale = 2)
++    private BigDecimal closedTotal;
++
+     protected Period() {
+     }
+ 
+@@ -59,6 +68,25 @@ public class Period {
+         return to;
+     }
+ 
++    public boolean isClosed() {
++        return closed;
++    }
++
++    public BigDecimal getClosedTotal() {
++        return closedTotal;
++    }
++
++    /** Close the period, fixing its due-total as {@code total}. */
++    public void close(BigDecimal total) {
++        this.closed = true;
++        this.closedTotal = total;
++    }
++
++    /** Whether the date falls inside this period (inclusive). */
++    public boolean contains(LocalDate date) {
++        return !date.isBefore(from) && !date.isAfter(to);
++    }
++
+     /** Whether this period shares at least one day with the dates from..to (inclusive). */
+     public boolean overlaps(LocalDate otherFrom, LocalDate otherTo) {
+         return !from.isAfter(otherTo) && !otherFrom.isAfter(to);
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodController.java b/src/main/java/net/officefloor/hq/app/periods/PeriodController.java
+index 0a9bfe37..17be291f 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodController.java
+@@ -36,4 +36,11 @@ public class PeriodController {
+         String user = currentUser.require(session);
+         return PeriodView.of(periods.add(sheetId, user, request.name(), request.from(), request.to()));
+     }
++
++    /** Close a period, fixing its due-total; an unknown period is 404, one already closed 409. */
++    @PostMapping("/{name}/close")
++    public PeriodView close(@PathVariable String sheetId, @PathVariable String name, HttpSession session) {
++        String user = currentUser.require(session);
++        return PeriodView.of(periods.close(sheetId, user, name));
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodRepository.java b/src/main/java/net/officefloor/hq/app/periods/PeriodRepository.java
+index f3af59f2..b8d16401 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodRepository.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodRepository.java
+@@ -1,9 +1,19 @@
+ package net.officefloor.hq.app.periods;
+ 
++import java.time.LocalDate;
+ import java.util.List;
++import java.util.Optional;
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Query;
+ 
+ public interface PeriodRepository extends JpaRepository<Period, Long> {
+ 
+     List<Period> findBySheetIdOrderByFromAsc(String sheetId);
++
++    Optional<Period> findBySheetIdAndName(String sheetId, String name);
++
++    /** Whether a closed period on the sheet contains the date. */
++    @Query("select count(p) > 0 from Period p where p.sheetId = :sheetId and p.closed = true"
++            + " and p.from <= :date and p.to >= :date")
++    boolean closedOn(String sheetId, LocalDate date);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+index d5b540bc..2de3f4b2 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+@@ -1,9 +1,15 @@
+ package net.officefloor.hq.app.periods;
+ 
++import java.math.BigDecimal;
+ import java.time.LocalDate;
+ import java.time.format.DateTimeParseException;
+ import java.util.List;
+ import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.claims.Claim;
++import net.officefloor.hq.app.claims.ClaimRepository;
++import net.officefloor.hq.app.claims.Dues;
++import net.officefloor.hq.app.people.Person;
++import net.officefloor.hq.app.people.PersonRepository;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.dao.DataIntegrityViolationException;
+ import org.springframework.http.HttpStatus;
+@@ -21,11 +27,18 @@ public class PeriodService {
+     private final PeriodRepository periods;
+     private final SheetService sheets;
+     private final Audit audit;
++    private final ClaimRepository claims;
++    private final PersonRepository people;
++    private final Dues dues;
+ 
+-    public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit) {
++    public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit,
++            ClaimRepository claims, PersonRepository people, Dues dues) {
+         this.periods = periods;
+         this.sheets = sheets;
+         this.audit = audit;
++        this.claims = claims;
++        this.people = people;
++        this.dues = dues;
+     }
+ 
+     @Transactional(readOnly = true)
+@@ -63,6 +76,38 @@ public class PeriodService {
+         return added;
+     }
+ 
++    /**
++     * Close the period: its due-total now (the figures of the claims that count dated inside it;
++     * n/a ones add nothing) is fixed and kept whatever the rates do later. Unknown: 404; already
++     * closed: 409.
++     */
++    @Transactional
++    public Period close(String sheetId, String user, String name) {
++        // locked, so no claim inside the period changes while its total is being fixed
++        sheets.lock(sheetId);
++        Period period = periods.findBySheetIdAndName(sheetId, name)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
++        if (period.isClosed()) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "period already closed");
++        }
++        BigDecimal total = BigDecimal.ZERO.setScale(2);
++        for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
++            if (!claim.counts() || !period.contains(claim.getDate())) {
++                continue;
++            }
++            Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId).orElse(null);
++            BigDecimal figure = person == null ? null : dues.figure(sheetId, person, claim);
++            if (figure != null) {
++                total = total.add(figure);
++            }
++        }
++        period.close(total);
++        Period closed = periods.saveAndFlush(period);
++        audit.recordOnCommit("PERIOD_CLOSED sheet=" + sheetId + " by=" + user + " period=" + closed.getName()
++                + " total=" + total.toPlainString());
++        return closed;
++    }
++
+     private static LocalDate dateOf(String date) {
+         try {
+             return LocalDate.parse(date.strip());
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodView.java b/src/main/java/net/officefloor/hq/app/periods/PeriodView.java
+index 2752e1b5..775359b8 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodView.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodView.java
+@@ -1,10 +1,14 @@
+ package net.officefloor.hq.app.periods;
+ 
+-/** A period as the screen sees it; dates as yyyy-MM-dd. */
+-public record PeriodView(long id, String name, String from, String to) {
++/**
++ * A period as the screen sees it; dates as yyyy-MM-dd. A closed period carries the due-total fixed
++ * when it was closed (two decimals); an open one null.
++ */
++public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal) {
+ 
+     static PeriodView of(Period period) {
+         return new PeriodView(period.getId(), period.getName(), period.getFrom().toString(),
+-                period.getTo().toString());
++                period.getTo().toString(), period.isClosed(),
++                period.getClosedTotal() == null ? null : period.getClosedTotal().toPlainString());
+     }
+ }
+diff --git a/src/main/resources/db/migration/V15__period_closed.sql b/src/main/resources/db/migration/V15__period_closed.sql
+new file mode 100644
+index 00000000..91c7595f
+--- /dev/null
++++ b/src/main/resources/db/migration/V15__period_closed.sql
+@@ -0,0 +1,5 @@
++-- A period can be closed. Closing fixes its due-total at that moment (closed_total): later rate
++-- changes do not alter it. While closed, no claim dated inside it can be added, edited, opened,
++-- settled or voided.
++ALTER TABLE period ADD COLUMN closed BOOLEAN DEFAULT FALSE NOT NULL;
++ALTER TABLE period ADD COLUMN closed_total DECIMAL(17, 2);
