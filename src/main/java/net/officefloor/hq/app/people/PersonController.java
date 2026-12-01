@@ -1,0 +1,47 @@
+package net.officefloor.hq.app.people;
+
+import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
+import java.util.List;
+import net.officefloor.hq.app.session.CurrentUser;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** List, add and edit the people on a sheet. Signed-in only. */
+@RestController
+@RequestMapping("/api/sheets/{sheetId}/people")
+public class PersonController {
+
+    private final PersonService people;
+    private final CurrentUser currentUser;
+
+    public PersonController(PersonService people, CurrentUser currentUser) {
+        this.people = people;
+        this.currentUser = currentUser;
+    }
+
+    @GetMapping
+    public List<PersonView> list(@PathVariable String sheetId, HttpSession session) {
+        currentUser.require(session);
+        return people.list(sheetId).stream().map(PersonView::of).toList();
+    }
+
+    @PostMapping
+    public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request,
+            HttpSession session) {
+        currentUser.require(session);
+        return PersonView.of(people.add(sheetId, request.name(), request.grade()));
+    }
+
+    @PutMapping("/{personId}")
+    public PersonView update(@PathVariable String sheetId, @PathVariable long personId,
+            @Valid @RequestBody PersonRequest request, HttpSession session) {
+        currentUser.require(session);
+        return PersonView.of(people.update(sheetId, personId, request.name(), request.grade()));
+    }
+}
