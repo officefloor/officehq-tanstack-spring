@@ -134,7 +134,7 @@ function Rates({ sheetId }: { sheetId: string }) {
  * their grade has no rate today — unless a claim keeps a figure (settled, or bound by a statement),
  * then the figures there are.
  */
-function useDueTotals(sheetId: string): (personId: number) => bigint | null {
+export function useDueTotals(sheetId: string): (personId: number) => bigint | null {
   const people = usePeople(sheetId).data ?? [];
   const claims = useClaims(sheetId).data ?? [];
   const rateOf = useRateOf(sheetId);

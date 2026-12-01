@@ -2,7 +2,11 @@ package net.officefloor.hq.app.people;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.dao.DataIntegrityViolationException;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claims.Rollup;
@@ -26,9 +30,12 @@ public class PersonService {
     private final SheetService sheets;
     private final Audit audit;
     private final Rollup rollup;
+    private final PersonPatronRepository patrons;
 
-    public PersonService(PersonRepository people, SheetService sheets, Audit audit, Rollup rollup) {
+    public PersonService(PersonRepository people, SheetService sheets, Audit audit, Rollup rollup,
+            PersonPatronRepository patrons) {
         this.people = people;
+        this.patrons = patrons;
         this.sheets = sheets;
         this.audit = audit;
         this.rollup = rollup;
@@ -109,6 +116,51 @@ public class PersonService {
                 + " by=" + user + " name=" + saved.getName());
         rollup.recordChanges(sheetId, user, before);
         return saved;
+    }
+
+    /** Each person's patrons' names (by person id), sorted. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<String>> patronNames(String sheetId) {
+        Map<Long, String> names = new HashMap<>();
+        for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            names.put(person.getId(), person.getName());
+        }
+        Map<Long, List<String>> result = new HashMap<>();
+        for (PersonPatron link : patrons.findBySheetId(sheetId)) {
+            String name = names.get(link.getPatronId());
+            if (name != null) {
+                result.computeIfAbsent(link.getPersonId(), id -> new ArrayList<>()).add(name);
+            }
+        }
+        result.values().forEach(list -> list.sort(Comparator.naturalOrder()));
+        return result;
+    }
+
+    /**
+     * Names another person on the sheet as the person's patron. Naming themselves, or someone
+     * already their patron, is refused (409); a patron not on the sheet is refused (404).
+     */
+    @Transactional
+    public Person addPatron(String sheetId, String user, long personId, long patronId) {
+        Person person = people.lockByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        Person patron = people.findByIdAndSheetId(patronId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such patron"));
+        if (person.getId().equals(patron.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a person cannot be their own patron");
+        }
+        if (patrons.existsByPersonIdAndPatronId(person.getId(), patron.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "already a patron");
+        }
+        try {
+            patrons.saveAndFlush(new PersonPatron(sheetId, person.getId(), patron.getId()));
+        } catch (DataIntegrityViolationException raced) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "already a patron");
+        }
+        // backing is shown, not part of the rollup: no figure there moves
+        audit.recordOnCommit("PATRON_ADDED sheet=" + sheetId + " by=" + user
+                + " name=" + person.getName() + " patron=" + patron.getName());
+        return person;
     }
 
     private LocalDate retireDateOf(String sheetId, String date) {

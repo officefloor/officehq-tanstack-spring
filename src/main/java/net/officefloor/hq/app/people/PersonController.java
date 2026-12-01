@@ -3,6 +3,7 @@ package net.officefloor.hq.app.people;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.session.CurrentUser;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -12,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** List, add, edit, retire and hold the people on a sheet. Signed-in only. */
+/** List, add, edit, retire, hold and name patrons of the people on a sheet. Signed-in only. */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/people")
 public class PersonController {
@@ -28,21 +29,23 @@ public class PersonController {
     @GetMapping
     public List<PersonView> list(@PathVariable String sheetId, HttpSession session) {
         currentUser.require(session);
-        return people.list(sheetId).stream().map(PersonView::of).toList();
+        Map<Long, List<String>> patrons = people.patronNames(sheetId);
+        return people.list(sheetId).stream()
+                .map(p -> PersonView.of(p, patrons.getOrDefault(p.getId(), List.of()))).toList();
     }
 
     @PostMapping
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request,
             HttpSession session) {
         String user = currentUser.require(session);
-        return PersonView.of(people.add(sheetId, user, request.name(), request.grade()));
+        return view(sheetId, people.add(sheetId, user, request.name(), request.grade()));
     }
 
     @PutMapping("/{personId}")
     public PersonView update(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody PersonRequest request, HttpSession session) {
         String user = currentUser.require(session);
-        return PersonView.of(people.update(sheetId, user, personId, request.version(),
+        return view(sheetId, people.update(sheetId, user, personId, request.version(),
                 request.name(), request.grade()));
     }
 
@@ -50,7 +53,7 @@ public class PersonController {
     public PersonView retire(@PathVariable String sheetId, @PathVariable long personId,
             @RequestBody RetireRequest request, HttpSession session) {
         String user = currentUser.require(session);
-        return PersonView.of(people.retire(sheetId, user, personId, request.date()));
+        return view(sheetId, people.retire(sheetId, user, personId, request.date()));
     }
 
     /** Put the person on hold, or take them off it; asking for the state they are in is 409. */
@@ -58,6 +61,21 @@ public class PersonController {
     public PersonView hold(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody HoldRequest request, HttpSession session) {
         String user = currentUser.require(session);
-        return PersonView.of(people.hold(sheetId, user, personId, request.held()));
+        return view(sheetId, people.hold(sheetId, user, personId, request.held()));
+    }
+
+    /**
+     * Name another person on the sheet as the person's patron. Naming themselves, someone not on
+     * the sheet, or someone already their patron is refused (409).
+     */
+    @PostMapping("/{personId}/patrons")
+    public PersonView addPatron(@PathVariable String sheetId, @PathVariable long personId,
+            @Valid @RequestBody PatronRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return view(sheetId, people.addPatron(sheetId, user, personId, request.patronId()));
+    }
+
+    private PersonView view(String sheetId, Person person) {
+        return PersonView.of(person, people.patronNames(sheetId).getOrDefault(person.getId(), List.of()));
     }
 }

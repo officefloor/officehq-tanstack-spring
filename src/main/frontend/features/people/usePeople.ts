@@ -18,6 +18,8 @@ export type Person = {
   retiredFrom: string | null;
   /** Whether the person is on hold: their OPEN claims then count in no live total. */
   held: boolean;
+  /** The names of the person's patrons, sorted. */
+  patrons: string[];
 };
 export type PersonInput = { name: string; grade: Grade };
 
@@ -73,6 +75,17 @@ export function useRetirePerson(sheetId: string, personId: number) {
 export function useHoldPerson(sheetId: string, personId: number) {
   return useMutation({
     mutationFn: (held: boolean) => postJson<Person>(`${peoplePath(sheetId)}/${personId}/hold`, { held }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    },
+  });
+}
+
+/** Name another person on the sheet as the person's patron; themselves or someone already their
+ *  patron is refused (409). */
+export function useAddPatron(sheetId: string, personId: number) {
+  return useMutation({
+    mutationFn: (patronId: number) => postJson<Person>(`${peoplePath(sheetId)}/${personId}/patrons`, { patronId }),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
     },
