@@ -25,6 +25,9 @@ public class SheetSettings {
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
 
+    /** The sheet's grace days: a whole number of days (blank: off); not dated. */
+    public static final String GRACE_DAYS = "grace-days";
+
     /** The prefix of the permission matrix keys: perm-open, perm-settle, ... (not dated). */
     public static final String PERM = "perm-";
     /** The from-date an undated setting is recorded from: it holds on every date. */
@@ -64,6 +67,12 @@ public class SheetSettings {
     /** The undated setting's value; null when none is recorded (or it is blank). */
     public String undatedValue(String sheetId, String key) {
         return settings.findBySheetIdAndKeyAndFrom(sheetId, key, UNDATED).map(SheetSetting::getValue).orElse(null);
+    }
+
+    /** The sheet's grace days; null when blank (off). */
+    public Integer graceDays(String sheetId) {
+        String value = undatedValue(sheetId, GRACE_DAYS);
+        return value == null || value.isBlank() ? null : Integer.valueOf(value);
     }
 
     /** Every value recorded on the sheet, by key, then from-date. */

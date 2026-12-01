@@ -174,6 +174,14 @@ public class AccessService {
             record(sheet, by, SheetSettings.PROOF_THRESHOLD, proofThresholdFrom,
                     value == null ? null : value.toPlainString());
         }
+        if (r.graceDays() != null) {
+            // not dated: an open period is closed once its to-date plus them is before the today
+            String text = r.graceDays().strip();
+            String value = text.isEmpty() ? null : Integer.valueOf(text).toString();
+            settings.recordUndated(sheetId, SheetSettings.GRACE_DAYS, value);
+            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
+                    + SheetSettings.GRACE_DAYS + " value=" + (value == null ? "" : value));
+        }
         // the permission matrix: not dated, so its audit line never carries a from-date
         for (Map.Entry<String, String> e : perms.entrySet()) {
             String key = SheetSettings.PERM + e.getKey();
@@ -279,8 +287,10 @@ public class AccessService {
                 settings.gradeTermsOn(sheetId, "A", today), settings.gradeTermsOn(sheetId, "B", today),
                 settings.gradeTermsOn(sheetId, "C", today), cap == null ? null : cap.toPlainString(),
                 proofThreshold == null ? null : proofThreshold.toPlainString(),
+                settings.graceDays(sheetId),
                 settings.recorded(sheetId).stream()
-                        .filter(r -> !r.getKey().startsWith(SheetSettings.PERM))
+                        .filter(r -> !r.getKey().startsWith(SheetSettings.PERM)
+                                && !r.getKey().equals(SheetSettings.GRACE_DAYS))
                         .map(r -> new SettingsView.Recorded(r.getKey(), r.getFrom().toString(), r.getValue()))
                         .toList(),
                 permsView(sheetId));

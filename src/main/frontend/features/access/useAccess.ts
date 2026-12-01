@@ -16,6 +16,9 @@ export type RoleAssignment = { user: string; role: string };
 export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null;
   periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null;
   proofThreshold: string | null;
+  /** The grace days (whole days, not dated): an open period closes once its to-date plus them is
+   *  before the sheet's today; null when blank (off). */
+  graceDays: number | null;
   recorded: RecordedSetting[];
   /** The permission matrix as entered, by action: the roles (comma separated) that may take it;
    *  '' when blank (the standing rule: open, settle, void and close by clerk and steward; reassign
@@ -46,6 +49,7 @@ export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: strin
   termsA?: string; termsB?: string; termsC?: string; cap?: string; proofThreshold?: string;
   clerkLimitFrom?: string; floorFrom?: string; termsFrom?: string; latePctFrom?: string;
   termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string; proofThresholdFrom?: string;
+  graceDays?: string;
   permOpen?: string; permSettle?: string; permVoid?: string; permReassign?: string; permClose?: string; permReopen?: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;

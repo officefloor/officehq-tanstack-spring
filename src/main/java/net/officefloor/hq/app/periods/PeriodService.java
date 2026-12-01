@@ -3,6 +3,7 @@ package net.officefloor.hq.app.periods;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,6 +20,8 @@ import net.officefloor.hq.app.claims.Dues;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.sheet.SheetSettings;
+import net.officefloor.hq.app.sheet.TodayListener;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -30,7 +33,7 @@ import org.springframework.web.server.ResponseStatusException;
  * or before its to-date (400 otherwise), and it overlaps no other period on the sheet (409).
  */
 @Service
-public class PeriodService {
+public class PeriodService implements TodayListener {
 
     private final PeriodRepository periods;
     private final SheetService sheets;
@@ -41,10 +44,12 @@ public class PeriodService {
     private final AccessService access;
     private final PeriodPersonTotalRepository personTotals;
     private final ClaimLogRepository log;
+    private final SheetSettings settings;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit,
             ClaimRepository claims, PersonRepository people, Dues dues, AccessService access,
-            PeriodPersonTotalRepository personTotals, ClaimLogRepository log) {
+            PeriodPersonTotalRepository personTotals, ClaimLogRepository log, SheetSettings settings) {
+        this.settings = settings;
         this.log = log;
         this.access = access;
         this.personTotals = personTotals;
@@ -124,6 +129,34 @@ public class PeriodService {
         if (period.isClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "period already closed");
         }
+        return fix(sheetId, user, period, false);
+    }
+
+    /**
+     * Closes, in order of their to-dates, every open period whose to-date plus the sheet's grace
+     * days is before its today, each exactly as a close by hand would (one the user may not close
+     * is left open), its audit line ending auto=yes. Grace days blank: nothing is closed. Called
+     * with the sheet locked, once its today has changed.
+     */
+    @Override
+    public void todayChanged(String sheetId, String user, LocalDate today) {
+        Integer grace = settings.graceDays(sheetId);
+        if (grace == null) {
+            return;
+        }
+        if (!access.rolesFor(sheetId, "close").contains(access.roleOf(sheetId, user))) {
+            return;
+        }
+        List<Period> due = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .filter(p -> !p.isClosed() && p.getTo().plusDays(grace).isBefore(today))
+                .sorted(Comparator.comparing(Period::getTo))
+                .toList();
+        for (Period period : due) {
+            fix(sheetId, user, period, true);
+        }
+    }
+
+    private Period fix(String sheetId, String user, Period period, boolean auto) {
         // each person's figure for the period, fixed for every person on the sheet now; the
         // period's total is the sum of them
         LocalDate today = sheets.today(sheetId);
@@ -158,7 +191,7 @@ public class PeriodService {
         period.close(total);
         Period closed = periods.saveAndFlush(period);
         audit.recordOnCommit("PERIOD_CLOSED sheet=" + sheetId + " by=" + user + " period=" + closed.getName()
-                + " total=" + total.toPlainString());
+                + " total=" + total.toPlainString() + (auto ? " auto=yes" : ""));
         return closed;
     }
 

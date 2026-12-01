@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Size;
  * not be blank; the late percent is 0.00 or more with up to two decimals and may not be blank; the policy date is a yyyy-MM-dd date (blank: the sheet's today); the period numbering from-date is a
  * yyyy-MM-dd date (blank: off); the terms of grade A, B or C are a whole number of days, 0 or more
  * (blank: the grade uses the sheet's terms); the cap is 0.00 or more with up to two decimals (blank: none).
+ * The grace days are a whole number of days, 0 or more (blank: off; not dated).
  * Each permission (perm-open, perm-settle, perm-void, perm-reassign, perm-close, perm-reopen) is a
  * comma separated list of roles (clerk, steward) that may take that action; blank: the standing rule.
  * Each figure setting (the clerk limit, the floor, the terms, each grade's terms, the late percent,
@@ -36,6 +37,7 @@ public record SettingsRequest(
         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String capFrom,
         @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String proofThreshold,
         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String proofThresholdFrom,
+        @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String graceDays,
         @Size(max = 200) String permOpen,
         @Size(max = 200) String permSettle,
         @Size(max = 200) String permVoid,

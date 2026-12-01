@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import net.officefloor.hq.app.claims.Rollup;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -21,7 +22,10 @@ public class SheetService {
     private final SheetRepository sheets;
     private final Rollup rollup;
 
-    public SheetService(SheetRepository sheets, Rollup rollup) {
+    private final ObjectProvider<TodayListener> listeners;
+
+    public SheetService(SheetRepository sheets, Rollup rollup, ObjectProvider<TodayListener> listeners) {
+        this.listeners = listeners;
         this.sheets = sheets;
         this.rollup = rollup;
     }
@@ -73,10 +77,13 @@ public class SheetService {
         } catch (DateTimeParseException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date: " + today);
         }
-        Sheet sheet = load(id);
+        Sheet sheet = lock(id);
         Rollup.Snapshot before = rollup.snapshot(id);
         sheet.setToday(date);
         Sheet saved = sheets.saveAndFlush(sheet);
+        // what the new today sets off (periods closing past their grace days) comes before the
+        // figures that move with it
+        listeners.orderedStream().forEach(l -> l.todayChanged(id, user, date));
         rollup.recordChanges(id, user, before);
         return saved;
     }
