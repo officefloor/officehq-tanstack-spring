@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
+import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
 import { countsLive, heldIdsOf, useClaims } from '../claims/useClaims';
 import { gradeOn, usePeople } from '../people/usePeople';
@@ -7,24 +8,64 @@ import { hundredths, money, useClaimDue } from '../rates/useRates';
 import { useAddPeriod, useClosePeriod, usePeriods, useReopenPeriod, type Period } from './usePeriods';
 
 /**
- * A period's due-total in hundredths: the figures (as each claim row shows them) of the claims that
- * count live (not the OPEN claims of people on hold) whose date falls in the period; n/a ones add
- * nothing.
+ * A person's due-total for a period in hundredths. While the period is open: the figures (as each
+ * claim row shows them) of their claims that count live (not the OPEN claims of people on hold)
+ * whose date falls in the period; n/a ones add nothing. Once closed: the figure fixed then (0.00
+ * for a person added since).
  */
-export function usePeriodDueTotal(sheetId: string): (period: Period) => bigint {
+export function usePersonPeriodDueTotal(sheetId: string): (period: Period, personId: number) => bigint {
   const people = usePeople(sheetId).data ?? [];
   const claims = useClaims(sheetId).data ?? [];
   const dueOfClaim = useClaimDue(sheetId);
   const heldIds = heldIdsOf(people);
+  return (period, personId) => {
+    if (period.closed && period.personTotals) {
+      const fixed = period.personTotals[String(personId)];
+      return fixed === undefined ? 0n : hundredths(fixed);
+    }
+    const person = people.find((p) => p.id === personId);
+    return claims
+      .filter(
+        (c) => c.personId === personId && countsLive(c, heldIds) && period.from <= c.date && c.date <= period.to,
+      )
+      .reduce((sum, c) => sum + (dueOfClaim(c, gradeOn(person, c.date)) ?? 0n), 0n);
+  };
+}
+
+/** A period's due-total in hundredths: the sum of every person's due-total for it (fixed once closed). */
+export function usePeriodDueTotal(sheetId: string): (period: Period) => bigint {
+  const people = usePeople(sheetId).data ?? [];
+  const personDue = usePersonPeriodDueTotal(sheetId);
   return (period) =>
     period.closed && period.closedTotal !== null
       ? hundredths(period.closedTotal)
-      : claims
-      .filter((c) => countsLive(c, heldIds) && period.from <= c.date && c.date <= period.to)
-      .reduce((sum, c) => {
-        const person = people.find((p) => p.id === c.personId);
-        return sum + (dueOfClaim(c, gradeOn(person, c.date)) ?? 0n);
-      }, 0n);
+      : people.reduce((sum, p) => sum + personDue(period, p.id), 0n);
+}
+
+function PersonPeriodsHead({ sheetId }: { sheetId: string }) {
+  const periods = usePeriods(sheetId).data ?? [];
+  return (
+    <>
+      {periods.map((p) => (
+        <th key={p.id}>Due {p.name}</th>
+      ))}
+    </>
+  );
+}
+
+/** The person's due-total for each period on the sheet. */
+function PersonPeriods({ sheetId, personId }: { sheetId: string; personId: number }) {
+  const periods = usePeriods(sheetId).data ?? [];
+  const due = usePersonPeriodDueTotal(sheetId);
+  return (
+    <>
+      {periods.map((p) => (
+        <td key={p.id} data-testid={`person-period-${p.name}-due-total`}>
+          {money(due(p, personId))}
+        </td>
+      ))}
+    </>
+  );
 }
 
 /** One period's row: its dates, due-total (fixed once closed), closed yes/no and the close and reopen buttons. */
@@ -155,4 +196,8 @@ function Periods({ sheetId }: { sheetId: string }) {
   );
 }
 
-export const contributions = [SheetView.fill({ order: 6, Component: Periods })];
+export const contributions = [
+  SheetView.fill({ order: 6, Component: Periods }),
+  PersonHead.fill({ order: 17, Component: PersonPeriodsHead }),
+  PersonRow.fill({ order: 17, Component: PersonPeriods }),
+];

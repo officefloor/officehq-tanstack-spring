@@ -3,7 +3,10 @@ package net.officefloor.hq.app.periods;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.access.Role;
@@ -33,10 +36,13 @@ public class PeriodService {
     private final PersonRepository people;
     private final Dues dues;
     private final AccessService access;
+    private final PeriodPersonTotalRepository personTotals;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit,
-            ClaimRepository claims, PersonRepository people, Dues dues, AccessService access) {
+            ClaimRepository claims, PersonRepository people, Dues dues, AccessService access,
+            PeriodPersonTotalRepository personTotals) {
         this.access = access;
+        this.personTotals = personTotals;
         this.periods = periods;
         this.sheets = sheets;
         this.audit = audit;
@@ -48,6 +54,22 @@ public class PeriodService {
     @Transactional(readOnly = true)
     public List<Period> list(String sheetId) {
         return periods.findBySheetIdOrderByFromAsc(sheetId);
+    }
+
+    /** The sheet's periods as the screen sees them, each closed one with its people's fixed figures. */
+    @Transactional(readOnly = true)
+    public List<PeriodView> views(String sheetId) {
+        List<Period> all = periods.findBySheetIdOrderByFromAsc(sheetId);
+        List<PeriodPersonTotal> fixed = personTotals.findByPeriodIdIn(
+                all.stream().filter(Period::isClosed).map(Period::getId).toList());
+        return all.stream().map(p -> PeriodView.of(p, fixed)).toList();
+    }
+
+    /** The period as the screen sees it, with its people's fixed figures when closed. */
+    @Transactional(readOnly = true)
+    public PeriodView view(Period period) {
+        return PeriodView.of(period, period.isClosed()
+                ? personTotals.findByPeriodIdIn(List.of(period.getId())) : List.of());
     }
 
     @Transactional
@@ -95,20 +117,32 @@ public class PeriodService {
         if (period.isClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "period already closed");
         }
-        BigDecimal total = BigDecimal.ZERO.setScale(2);
+        // each person's figure for the period, fixed for every person on the sheet now; the
+        // period's total is the sum of them
         LocalDate today = sheets.today(sheetId);
+        Map<Long, BigDecimal> byPerson = new LinkedHashMap<>();
+        Map<Long, Person> persons = new HashMap<>();
+        for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            byPerson.put(person.getId(), BigDecimal.ZERO.setScale(2));
+            persons.put(person.getId(), person);
+        }
         for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
             if (!claim.counts() || !period.contains(claim.getDate())) {
                 continue;
             }
-            Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId).orElse(null);
-            if (!claim.countsLive(person)) {
+            Person person = persons.get(claim.getPersonId());
+            if (person == null || !claim.countsLive(person)) {
                 continue;   // an unbound OPEN claim dated within a hold
             }
-            BigDecimal figure = person == null ? null : dues.shown(sheetId, person, claim, today);
+            BigDecimal figure = dues.shown(sheetId, person, claim, today);
             if (figure != null) {
-                total = total.add(figure);
+                byPerson.merge(person.getId(), figure, BigDecimal::add);
             }
+        }
+        BigDecimal total = BigDecimal.ZERO.setScale(2);
+        for (Map.Entry<Long, BigDecimal> e : byPerson.entrySet()) {
+            total = total.add(e.getValue());
+            personTotals.save(new PeriodPersonTotal(period.getId(), e.getKey(), e.getValue()));
         }
         period.close(total);
         Period closed = periods.saveAndFlush(period);
@@ -133,6 +167,7 @@ public class PeriodService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "period not closed");
         }
         period.reopen();
+        personTotals.deleteByPeriod(period.getId());
         Period reopened = periods.saveAndFlush(period);
         audit.recordOnCommit("PERIOD_REOPENED sheet=" + sheetId + " by=" + user + " period=" + reopened.getName());
         return reopened;

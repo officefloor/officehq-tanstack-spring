@@ -27,27 +27,27 @@ public class PeriodController {
     @GetMapping
     public List<PeriodView> list(@PathVariable String sheetId, HttpSession session) {
         currentUser.require(session);
-        return periods.list(sheetId).stream().map(PeriodView::of).toList();
+        return periods.views(sheetId);
     }
 
     @PostMapping
     public PeriodView add(@PathVariable String sheetId, @Valid @RequestBody PeriodRequest request,
             HttpSession session) {
         String user = currentUser.require(session);
-        return PeriodView.of(periods.add(sheetId, user, request.name(), request.from(), request.to()));
+        return periods.view(periods.add(sheetId, user, request.name(), request.from(), request.to()));
     }
 
     /** Close a period, fixing its due-total; an unknown period is 404, one already closed 409. */
     @PostMapping("/{name}/close")
     public PeriodView close(@PathVariable String sheetId, @PathVariable String name, HttpSession session) {
         String user = currentUser.require(session);
-        return PeriodView.of(periods.close(sheetId, user, name));
+        return periods.view(periods.close(sheetId, user, name));
     }
 
     /** Reopen a closed period, by a steward only (403); unknown 404, not closed 409. */
     @PostMapping("/{name}/reopen")
     public PeriodView reopen(@PathVariable String sheetId, @PathVariable String name, HttpSession session) {
         String user = currentUser.require(session);
-        return PeriodView.of(periods.reopen(sheetId, user, name));
+        return periods.view(periods.reopen(sheetId, user, name));
     }
 }

@@ -7,7 +7,9 @@ export type Period = { id: number; name: string; from: string; to: string;
   /** Whether the period is closed: no claim dated inside it can then change. */
   closed: boolean;
   /** The due-total fixed when it was closed (two decimals); null while open. */
-  closedTotal: string | null };
+  closedTotal: string | null;
+  /** Each person's due-total for it fixed when it was closed, by person id (one not in it: 0.00); null while open. */
+  personTotals: Record<string, string> | null };
 /** The period form: a blank from-date is the sheet's today. */
 export type PeriodInput = { name: string; from: string; to: string };
 
