@@ -4,12 +4,13 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * A person as the screen sees it: the grade in force on the sheet's today, the version an editor
+ * A person as the screen sees it: the grade in force on the sheet's today, their own terms in days
+ * (null: none), the version an editor
  * sends back when it saves, the date they are retired from (null while not retired), whether they
  * have any hold, their holds, the names of their patrons (sorted), every grade recorded with its from-date,
  * and whether the signed-in user watches them.
  */
-public record PersonView(long id, String name, String grade, long version, boolean retired,
+public record PersonView(long id, String name, String grade, Integer terms, long version, boolean retired,
         String retiredFrom, boolean held, List<HoldView> holds, List<String> patrons, List<GradeView> grades,
         boolean watched) {
 
@@ -22,7 +23,7 @@ public record PersonView(long id, String name, String grade, long version, boole
     }
 
     static PersonView of(Person person, LocalDate today, List<String> patrons, boolean watched) {
-        return new PersonView(person.getId(), person.getName(), person.gradeOn(today), person.getVersion(),
+        return new PersonView(person.getId(), person.getName(), person.gradeOn(today), person.getTerms(), person.getVersion(),
                 person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
                 person.isHeld(),
                 person.getHolds().stream()

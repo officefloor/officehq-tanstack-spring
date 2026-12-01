@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -56,19 +57,21 @@ public class PersonService {
     }
 
     @Transactional
-    public Person add(String sheetId, String user, String name, String grade) {
+    public Person add(String sheetId, String user, String name, String grade, Integer terms) {
         sheets.load(sheetId);
         requireFree(sheetId, name, null);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
-        Person added = save(new Person(sheetId, name, grade));
-        record("PERSON_ADDED", user, added);
+        Person person = new Person(sheetId, name, grade);
+        person.setTerms(terms);
+        Person added = save(person);
+        record("PERSON_ADDED", user, added, terms == null ? "" : " terms=" + terms);
         rollup.recordChanges(sheetId, user, before);
         return added;
     }
 
     @Transactional
     public Person update(String sheetId, String user, long personId, Long version, String name,
-            String grade, String gradeFrom) {
+            String grade, String gradeFrom, Integer terms) {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         if (version == null) {
@@ -88,8 +91,11 @@ public class PersonService {
         if (!(from.isEmpty() && grade.equals(person.gradeOn(today)))) {
             person.recordGrade(grade, fromDate);
         }
+        // the terms are recorded only when they differ from those the row showed
+        boolean termsChanged = !Objects.equals(terms, person.getTerms());
+        person.setTerms(terms);
         Person edited = save(person);
-        record("PERSON_EDITED", user, edited);
+        record("PERSON_EDITED", user, edited, termsChanged ? " terms=" + (terms == null ? "" : terms) : "");
         rollup.recordChanges(sheetId, user, before);
         return edited;
     }
@@ -226,9 +232,10 @@ public class PersonService {
         }
     }
 
-    private void record(String event, String user, Person person) {
+    private void record(String event, String user, Person person, String extra) {
         audit.recordOnCommit(event + " sheet=" + person.getSheetId() + " by=" + user
-                + " name=" + person.getName() + " grade=" + person.gradeOn(sheets.today(person.getSheetId())));
+                + " name=" + person.getName() + " grade=" + person.gradeOn(sheets.today(person.getSheetId()))
+                + extra);
     }
 
     /** Refuses a name another person on the sheet (not {@code self}) already has. */

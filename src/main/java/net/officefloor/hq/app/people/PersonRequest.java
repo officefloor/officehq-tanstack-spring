@@ -8,11 +8,19 @@ import jakarta.validation.constraints.Size;
 /**
  * The person form: a name (required), a grade (A, B or C) and the date it applies from
  * (yyyy-mm-dd; blank: the sheet's today; a new person's grade applies from the beginning of time);
+ * the person's own terms (a whole number of days, 0 or more; blank: none);
  * an edit also carries the version of the person the editor loaded.
  */
 public record PersonRequest(
         @NotBlank @Size(max = 200) String name,
         @NotNull @Pattern(regexp = "[ABC]") String grade,
         Long version,
-        String gradeFrom) {
+        String gradeFrom,
+        @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String terms) {
+
+    /** The terms the form gave in days; null when blank (none). */
+    public Integer termsValue() {
+        String t = terms == null ? "" : terms.strip();
+        return t.isEmpty() ? null : Integer.valueOf(t);
+    }
 }

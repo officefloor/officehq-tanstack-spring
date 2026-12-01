@@ -44,7 +44,7 @@ public class PersonController {
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request,
             HttpSession session) {
         String user = currentUser.require(session);
-        return view(sheetId, user, people.add(sheetId, user, request.name(), request.grade()));
+        return view(sheetId, user, people.add(sheetId, user, request.name(), request.grade(), request.termsValue()));
     }
 
     @PutMapping("/{personId}")
@@ -52,7 +52,7 @@ public class PersonController {
             @Valid @RequestBody PersonRequest request, HttpSession session) {
         String user = currentUser.require(session);
         return view(sheetId, user, people.update(sheetId, user, personId, request.version(),
-                request.name(), request.grade(), request.gradeFrom()));
+                request.name(), request.grade(), request.gradeFrom(), request.termsValue()));
     }
 
     @PostMapping("/{personId}/retire")

@@ -26,6 +26,8 @@ function People({ sheetId }: { sheetId: string }) {
   const [grade, setGrade] = useState<Grade>('A');
   // the date the form's grade applies from (blank: the sheet's today)
   const [gradeFrom, setGradeFrom] = useState('');
+  // the person's own terms in days (blank: none)
+  const [terms, setTerms] = useState('');
 
   const resetForm = () => {
     editing.current = null;
@@ -34,6 +36,7 @@ function People({ sheetId }: { sheetId: string }) {
     setName('');
     setGrade('A');
     setGradeFrom('');
+    setTerms('');
   };
 
   const openEditor = (p: Person) => {
@@ -44,25 +47,34 @@ function People({ sheetId }: { sheetId: string }) {
     setName(p.name);
     setGrade(p.grade);
     setGradeFrom('');
+    setTerms(p.terms === null ? '' : String(p.terms));
   };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     // an empty name (400) or a name already on the sheet (409) is refused by the server: the form
     // keeps its values and shows its error. A save of a person someone else has saved since the
-    // editor loaded it (412) is refused too: the form then shows the person as now stored.
+    // editor loaded it (412) is refused too: the form then shows the person as now stored. Any
+    // other refused edit closes the editor, its error still shown.
     const id = editId;
     submitOnce(
-      { id, version, input: { name, grade, gradeFrom } },
+      { id, version, input: { name, grade, gradeFrom, terms } },
       {
         onSuccess: resetForm,
         onError: async (error) => {
-          if (id === null || !isStale(error)) return;
+          if (id === null) return;
+          // an edit refused for its values closes the editor (its error stays shown): the form is
+          // ready to add again; only a stale edit is re-opened on the person as now stored
+          if (!isStale(error)) {
+            if (editing.current === id) resetForm();
+            return;
+          }
           const current = await freshPerson(sheetId, id).catch(() => undefined);
           if (!current || editing.current !== id) return;
           setVersion(current.version);
           setName(current.name);
           setGrade(current.grade);
+          setTerms(current.terms === null ? '' : String(current.terms));
         },
       },
     );
@@ -112,6 +124,18 @@ function People({ sheetId }: { sheetId: string }) {
             }}
           />
         </label>{' '}
+        <label>
+          Terms (days){' '}
+          <input
+            data-testid="person-form-terms"
+            placeholder="none"
+            value={terms}
+            onChange={(e) => {
+              setTerms(e.target.value);
+              save.reset();
+            }}
+          />
+        </label>{' '}
         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
           {editId === null ? 'Add' : 'Save'}
         </button>
@@ -136,7 +160,7 @@ function People({ sheetId }: { sheetId: string }) {
               ? 'Someone else saved this person after you opened it: the form now shows their values.'
               : save.error instanceof HttpError && save.error.status === 409
                 ? 'That name is already in use on this sheet.'
-                : 'Enter a name, a grade (A, B or C) and a from-date (yyyy-mm-dd) or none.'}
+                : 'Enter a name, a grade (A, B or C), a from-date (yyyy-mm-dd) or none, and terms (whole days) or none.'}
           </p>
         )}
       </form>
@@ -155,6 +179,7 @@ function People({ sheetId }: { sheetId: string }) {
           <tr>
             <th>Name</th>
             <th>Grade</th>
+            <th>Terms</th>
             <th />
             <PersonHead.Slot sheetId={sheetId} />
           </tr>
@@ -164,6 +189,7 @@ function People({ sheetId }: { sheetId: string }) {
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
+              <td data-testid="person-terms">{p.terms ?? ''}</td>
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
                   Edit

@@ -47,6 +47,10 @@ public class Person {
     @JoinColumn(name = "person_id", nullable = false)
     private List<PersonGrade> grades = new ArrayList<>();
 
+    /** The person's own terms in days; null when they have none (their grade's or the sheet's apply). */
+    @Column(name = "terms")
+    private Integer terms;
+
     /** The date the person is retired from; null while not retired. */
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
@@ -126,6 +130,15 @@ public class Person {
     public void recordGrade(String grade, LocalDate from) {
         grades.removeIf(g -> Objects.equals(g.getFrom(), from));
         grades.add(new PersonGrade(from, grade));
+    }
+
+    /** The person's own terms in days; null for none. */
+    public Integer getTerms() {
+        return terms;
+    }
+
+    public void setTerms(Integer terms) {
+        this.terms = terms;
     }
 
     public LocalDate getRetiredFrom() {

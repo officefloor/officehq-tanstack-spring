@@ -88,6 +88,15 @@ public class ClaimService {
         log.save(new ClaimLogEntry(sheetId, claim.getId(), claim.getStatus(), user, today, due));
     }
 
+    /**
+     * A claim's due-by: its date plus the first of the person's own terms, the terms of their grade,
+     * the sheet's terms, each as in force on that date.
+     */
+    private LocalDate dueByOf(String sheetId, Person person, LocalDate date) {
+        Integer own = person.getTerms();
+        return date.plusDays(own != null ? own : settings.termsFor(sheetId, person.gradeOn(date), date));
+    }
+
     @Transactional
     public Claim add(String sheetId, String user, long personId, ClaimRequest request) {
         Person person = people.findByIdAndSheetId(personId, sheetId)
@@ -100,8 +109,8 @@ public class ClaimService {
         String corrects = correctsOf(sheetId, personId, amount, request);
         Claim claim = new Claim(sheetId, personId, amount, date, noteOf(request));
         claim.setCorrects(corrects);
-        // the due-by is fixed now: the claim's date plus the terms of the person's grade in force on that date
-        claim.setDueBy(date.plusDays(settings.termsFor(sheetId, person.gradeOn(date), date)));
+        // the due-by is fixed now: the claim's date plus the terms in force for the person on that date
+        claim.setDueBy(dueByOf(sheetId, person, date));
         claim.setListed(claims.lastListed(sheetId) + 1);
         Claim added = claims.saveAndFlush(claim);
         logStatus(user, person, added);
@@ -286,8 +295,7 @@ public class ClaimService {
         Claim kept = claims.saveAndFlush(claim);
 
         Claim part = new Claim(sheetId, person.getId(), amount, claim.getDate(), claim.getNote());
-        part.setDueBy(claim.getDate().plusDays(
-                settings.termsFor(sheetId, person.gradeOn(claim.getDate()), claim.getDate())));
+        part.setDueBy(dueByOf(sheetId, person, claim.getDate()));
         part.setListed(claims.lastListed(sheetId) + 1);
         part.setStatus(ClaimStatus.OPEN);
         part.setOpenedBy(user);
