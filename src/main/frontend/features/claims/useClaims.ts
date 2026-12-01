@@ -84,16 +84,25 @@ export function counts(claim: Claim): boolean {
   return isOpen(claim) || claim.status === 'SETTLED';
 }
 
+type HoldSpan = { from: string; to: string | null };
+/** Each person's holds, by person id. */
+export type HeldIds = ReadonlyMap<number, ReadonlyArray<HoldSpan>>;
+
 /** Whether a claim counts toward the live totals (claimed, due-total, the sheet's totals, an open
- *  period's total): it counts, and it is not an OPEN or PENDING claim of a person on hold. `heldIds` are the
- *  ids of the people on hold. */
-export function countsLive(claim: Claim, heldIds: ReadonlySet<number>): boolean {
-  return counts(claim) && !(isOpen(claim) && heldIds.has(claim.personId));
+ *  period's total): it counts, and it is not an OPEN or PENDING claim, unbound by a statement, dated
+ *  within one of its person's holds. `heldIds` are the people's holds, by person id. */
+export function countsLive(claim: Claim, heldIds: HeldIds): boolean {
+  return counts(claim) && !(isOpen(claim) && !claim.stated && isHeldOn(heldIds.get(claim.personId), claim.date));
 }
 
-/** The ids of the people on hold. */
-export function heldIdsOf(people: ReadonlyArray<{ id: number; held: boolean }>): Set<number> {
-  return new Set(people.filter((p) => p.held).map((p) => p.id));
+/** Whether one of these holds covers the date (yyyy-mm-dd). */
+function isHeldOn(holds: ReadonlyArray<HoldSpan> | undefined, date: string): boolean {
+  return (holds ?? []).some((h) => h.from <= date && (h.to === null || date <= h.to));
+}
+
+/** The people's holds, by person id. */
+export function heldIdsOf(people: ReadonlyArray<{ id: number; holds: HoldSpan[] }>): Map<number, HoldSpan[]> {
+  return new Map(people.filter((p) => p.holds.length > 0).map((p) => [p.id, p.holds]));
 }
 
 /** An amount as a whole number of cents (amounts always come with two decimals). */
@@ -105,8 +114,8 @@ function cents(amount: string): number {
 }
 
 /** The sum of the amounts of these claims that count live (OPEN and SETTLED, less the OPEN claims
- *  of people on hold), with two decimals; summed in whole cents. */
-export function claimed(claims: Claim[], heldIds: ReadonlySet<number>): string {
+ *  unbound by a statement and dated within their person's holds), with two decimals; summed in whole cents. */
+export function claimed(claims: Claim[], heldIds: HeldIds): string {
   const total = claims.filter((c) => countsLive(c, heldIds)).reduce((sum, c) => sum + cents(c.amount), 0);
   const abs = Math.abs(total);
   return `${total < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;

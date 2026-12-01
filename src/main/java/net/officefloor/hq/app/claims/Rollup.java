@@ -60,7 +60,7 @@ public class Rollup {
         BigDecimal claimedTotal = BigDecimal.ZERO.setScale(2);
         BigDecimal dueTotal = BigDecimal.ZERO.setScale(2);
         for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
-            // a held person's OPEN claims count in no live total
+            // a person's OPEN claims dated within one of their holds (and unbound) count in no live total
             List<Claim> theirs = byPerson.getOrDefault(person.getId(), List.<Claim>of()).stream()
                     .filter(claim -> claim.countsLive(person)).toList();
             BigDecimal claimed = BigDecimal.ZERO.setScale(2);

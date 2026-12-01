@@ -231,9 +231,10 @@ public class Claim {
 
     /**
      * Whether the claim counts toward the live totals (claimed, due-total, the sheet's totals, an
-     * open period's total): it counts, and it is not an OPEN or PENDING claim of a person on hold.
+     * open period's total): it counts, and it is not an OPEN or PENDING claim, unbound by a
+     * statement, dated within one of its person's holds.
      */
     public boolean countsLive(Person person) {
-        return counts() && !(status.isOpen() && person != null && person.isHeld());
+        return counts() && !(status.isOpen() && !stated && person != null && person.isHeldOn(date));
     }
 }

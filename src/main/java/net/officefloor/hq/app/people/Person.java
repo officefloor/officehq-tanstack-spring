@@ -14,7 +14,9 @@ import jakarta.persistence.Version;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Objects;
 import java.util.Locale;
 
@@ -49,9 +51,10 @@ public class Person {
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
 
-    /** Whether the person is on hold: their OPEN claims then count in no live total. */
-    @Column(name = "held", nullable = false)
-    private boolean held;
+    /** The person's holds: their OPEN claims dated within one count in no live total. */
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @JoinColumn(name = "person_id", nullable = false)
+    private Set<PersonHold> holds = new LinkedHashSet<>();
 
     /** Moves on with every save: an edit of an older version is refused. */
     @Version
@@ -143,12 +146,27 @@ public class Person {
         return retiredFrom != null && date.isAfter(retiredFrom);
     }
 
+    /** Whether the person has any hold, whatever its dates. */
     public boolean isHeld() {
-        return held;
+        return !holds.isEmpty();
     }
 
-    public void setHeld(boolean held) {
-        this.held = held;
+    /** Whether one of the person's holds covers {@code date}. */
+    public boolean isHeldOn(LocalDate date) {
+        return holds.stream().anyMatch(h -> h.covers(date));
+    }
+
+    /** The person's holds, by from-date (then to-date, open ended last). */
+    public List<PersonHold> getHolds() {
+        return holds.stream()
+                .sorted(Comparator.comparing(PersonHold::getFrom)
+                        .thenComparing(PersonHold::getTo, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+    }
+
+    /** Adds a hold from {@code from} to {@code to} (null: open ended). */
+    public void addHold(LocalDate from, LocalDate to) {
+        holds.add(new PersonHold(from, to));
     }
 
     public long getVersion() {

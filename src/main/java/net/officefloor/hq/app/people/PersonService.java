@@ -108,23 +108,27 @@ public class PersonService {
     }
 
     /**
-     * Puts the person on hold ({@code held} true) or takes them off it. While held their OPEN
-     * claims count in no live total, so the figures that move are recorded. Asking for the state
-     * the person is already in is refused (409).
+     * Adds a hold on the person from {@code from} (blank: the sheet's today) to {@code to} (blank:
+     * open ended); the hold ends on its to-date. Their OPEN claims dated within it, not bound by a
+     * statement, count in no live total, so the figures that move are recorded. A date that is not
+     * yyyy-mm-dd, or a to-date before the from-date, is refused (400).
      */
     @Transactional
-    public Person hold(String sheetId, String user, long personId, boolean held) {
+    public Person hold(String sheetId, String user, long personId, String fromText, String toText) {
         Person person = people.lockByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
-        if (person.isHeld() == held) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    held ? "the person is already on hold" : "the person is not on hold");
+        String f = fromText == null ? "" : fromText.strip();
+        String t = toText == null ? "" : toText.strip();
+        LocalDate from = f.isEmpty() ? sheets.today(sheetId) : parseDate(f);
+        LocalDate to = t.isEmpty() ? null : parseDate(t);
+        if (to != null && to.isBefore(from)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the to-date is before the from-date");
         }
         Rollup.Snapshot before = rollup.snapshot(sheetId);
-        person.setHeld(held);
+        person.addHold(from, to);
         Person saved = save(person);
-        audit.recordOnCommit((held ? "PERSON_HELD" : "PERSON_RELEASED") + " sheet=" + sheetId
-                + " by=" + user + " name=" + saved.getName());
+        audit.recordOnCommit("PERSON_HELD sheet=" + sheetId
+                + " by=" + user + " name=" + saved.getName() + " from=" + from);
         rollup.recordChanges(sheetId, user, before);
         return saved;
     }

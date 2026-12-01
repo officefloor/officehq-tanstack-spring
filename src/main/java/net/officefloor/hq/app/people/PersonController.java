@@ -58,12 +58,12 @@ public class PersonController {
         return view(sheetId, people.retire(sheetId, user, personId, request.date()));
     }
 
-    /** Put the person on hold, or take them off it; asking for the state they are in is 409. */
+    /** Add a hold on the person from a date (blank: the sheet's today) to an optional to-date. */
     @PostMapping("/{personId}/hold")
     public PersonView hold(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody HoldRequest request, HttpSession session) {
         String user = currentUser.require(session);
-        return view(sheetId, people.hold(sheetId, user, personId, request.held()));
+        return view(sheetId, people.hold(sheetId, user, personId, request.from(), request.to()));
     }
 
     /**

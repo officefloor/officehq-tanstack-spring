@@ -19,11 +19,16 @@ export type Person = {
   version: number;
   retired: boolean;
   retiredFrom: string | null;
-  /** Whether the person is on hold: their OPEN claims then count in no live total. */
+  /** Whether the person has any hold, whatever its dates. */
   held: boolean;
+  /** The person's holds, by from-date: their OPEN claims dated within one (and not bound by a
+   *  statement) count in no live total. */
+  holds: Hold[];
   /** The names of the person's patrons, sorted. */
   patrons: string[];
 };
+/** A hold on a person from `from` to `to` (null: open ended), both inclusive (yyyy-mm-dd). */
+export type Hold = { from: string; to: string | null };
 /** The person form: `grade` applies from `gradeFrom` (blank: the sheet's today; a person's first
  *  grade applies from the beginning of time). */
 /** A grade recorded for a person, applying from `from` (null: the beginning of time). */
@@ -91,13 +96,13 @@ export function useRetirePerson(sheetId: string, personId: number) {
   });
 }
 
-/** Put the person on hold (true) or take them off it (false); asking for the state they are
- *  already in is refused (409). */
+/** Add a hold on the person from a date (blank: the sheet's today) to an optional to-date (blank:
+ *  open ended); a date not yyyy-mm-dd, or a to-date before the from-date, is refused (400). */
 export function useHoldPerson(sheetId: string, personId: number) {
   return useMutation({
-    mutationFn: (held: boolean) => postJson<Person>(`${peoplePath(sheetId)}/${personId}/hold`, { held }),
+    mutationFn: (hold: { from: string; to: string }) => postJson<Person>(`${peoplePath(sheetId)}/${personId}/hold`, hold),
     onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
     },
   });
 }

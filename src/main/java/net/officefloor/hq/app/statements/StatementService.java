@@ -68,7 +68,7 @@ public class StatementService {
         LocalDate today = sheets.today(sheetId);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         List<Claim> theirs = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId);
-        // a held person's OPEN claims count in no live total, and a statement binds none of them
+        // OPEN claims dated within a hold (and unbound) count in no live total, and a statement binds none of them
         BigDecimal total = dues.total(sheetId, person,
                 theirs.stream().filter(claim -> claim.countsLive(person)).toList(), today);
         int bound = 0;

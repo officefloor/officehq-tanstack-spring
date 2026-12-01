@@ -143,7 +143,7 @@ export function useDueTotals(sheetId: string): (personId: number) => bigint | nu
   return (personId) => {
     const person = people.find((p) => p.id === personId);
     const grade = person?.grade ?? '';
-    // a held person's OPEN claims count in no live total
+    // a person's OPEN claims dated within one of their holds (and unbound) count in no live total
     const heldIds = heldIdsOf(person ? [person] : []);
     const mine = claims.filter((c) => c.personId === personId && countsLive(c, heldIds));
     const keptFigure = mine.some(
