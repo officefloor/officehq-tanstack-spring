@@ -109,7 +109,7 @@ function percentOf(figure: bigint, pct: bigint, halfUp: boolean): bigint {
 }
 
 /** The whole days from one yyyy-MM-dd date to a later one (negative when it is earlier). */
-function daysBetween(from: string, to: string): number {
+export function daysBetween(from: string, to: string): number {
   const utc = (d: string) => {
     const [y, m, day] = d.split('-').map(Number);
     return Date.UTC(y, m - 1, day);
