@@ -7,11 +7,15 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.access.Role;
 import net.officefloor.hq.app.claims.Claim;
+import net.officefloor.hq.app.claims.ClaimLogEntry;
+import net.officefloor.hq.app.claims.ClaimLogRepository;
 import net.officefloor.hq.app.claims.ClaimRepository;
+import net.officefloor.hq.app.claims.ClaimStatus;
 import net.officefloor.hq.app.claims.Dues;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
@@ -37,10 +41,12 @@ public class PeriodService {
     private final Dues dues;
     private final AccessService access;
     private final PeriodPersonTotalRepository personTotals;
+    private final ClaimLogRepository log;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit,
             ClaimRepository claims, PersonRepository people, Dues dues, AccessService access,
-            PeriodPersonTotalRepository personTotals) {
+            PeriodPersonTotalRepository personTotals, ClaimLogRepository log) {
+        this.log = log;
         this.access = access;
         this.personTotals = personTotals;
         this.periods = periods;
@@ -103,8 +109,9 @@ public class PeriodService {
     }
 
     /**
-     * Close the period: its due-total now (the figures of the claims that count dated inside it,
-     * less the unbound OPEN claims dated within their person's holds;
+     * Close the period: its due-total now (the figures shown now of the claims dated inside it that
+     * counted by the status they had at the end of its last day, as their status logs record it,
+     * less deferred claims and the unbound OPEN claims dated within their person's holds;
      * n/a ones add nothing) is fixed and kept whatever the rates do later. Unknown: 404; already
      * closed: 409.
      */
@@ -126,13 +133,17 @@ public class PeriodService {
             byPerson.put(person.getId(), BigDecimal.ZERO.setScale(2));
             persons.put(person.getId(), person);
         }
+        // each claim counts by the status it had at the end of the period's last day, by its log
+        Map<Long, List<ClaimLogEntry>> logs = log.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .collect(Collectors.groupingBy(ClaimLogEntry::getClaimId));
         for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
-            if (!claim.counts() || !period.contains(claim.getDate())) {
+            if (!period.contains(claim.getDate())) {
                 continue;
             }
             Person person = persons.get(claim.getPersonId());
-            if (person == null || !claim.countsLive(person, today)) {
-                continue;   // an unbound OPEN claim dated within a hold
+            ClaimStatus atEnd = ClaimLogEntry.statusAt(logs.get(claim.getId()), period.getTo(), claim.getStatus());
+            if (person == null || !claim.countsAtEnd(atEnd, person, today)) {
+                continue;   // not counting then, deferred, or an unbound OPEN claim dated within a hold
             }
             BigDecimal figure = dues.shown(sheetId, person, claim, today);
             if (figure != null) {

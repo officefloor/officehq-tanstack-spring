@@ -30,7 +30,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The date (yyyy-MM-dd) the claim was last deferred until; null when never deferred. */
   deferredUntil: string | null;
   /** How many proofs the claim has. */
-  proofs: number };
+  proofs: number;
+  /** The status log as data, oldest first: each status the claim took and the sheet's today (yyyy-mm-dd) then. */
+  statuses: { status: ClaimStatus; on: string }[] };
 export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
 
@@ -124,6 +126,26 @@ export type HeldIds = ReadonlyMap<number, ReadonlyArray<HoldSpan>>;
  *  people's holds, by person id. */
 export function countsLive(claim: Claim, heldIds: HeldIds): boolean {
   return counts(claim) && !claim.deferred && !(isOpen(claim) && !claim.stated && isHeldOn(heldIds.get(claim.personId), claim.date));
+}
+
+/** The status the claim had at the end of the day (yyyy-mm-dd), by its status log: that of the last
+ *  change made on or before it; null when it was not yet added then (with no log at all: as it is now). */
+export function statusAt(claim: Claim, day: string): ClaimStatus | null {
+  if (!claim.statuses || claim.statuses.length === 0) return claim.status;
+  let at: ClaimStatus | null = null;
+  for (const s of claim.statuses) if (s.on <= day) at = s.status;
+  return at;
+}
+
+/** Whether the claim counts toward a period's total ending on `end`: by the status it had at the end
+ *  of that day it counted (OPEN, PENDING or SETTLED); it is not deferred on the sheet's today; and it
+ *  was not then an OPEN or PENDING claim, unbound by a statement, dated within one of its person's holds. */
+export function countsAtEnd(claim: Claim, end: string, heldIds: HeldIds): boolean {
+  const status = statusAt(claim, end);
+  if (status === null) return false;
+  const asThen = { status };
+  return (isOpen(asThen) || status === 'SETTLED') && !claim.deferred
+    && !(isOpen(asThen) && !claim.stated && isHeldOn(heldIds.get(claim.personId), claim.date));
 }
 
 /** Whether one of these holds covers the date (yyyy-mm-dd). */

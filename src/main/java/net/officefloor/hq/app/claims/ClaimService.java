@@ -59,9 +59,8 @@ public class ClaimService {
     /** The sheet's claims as the screen sees them, newest first, each with its status log. */
     @Transactional(readOnly = true)
     public List<ClaimView> views(String sheetId) {
-        Map<Long, List<String>> lines = log.findBySheetIdOrderByIdAsc(sheetId).stream()
-                .collect(Collectors.groupingBy(ClaimLogEntry::getClaimId,
-                        Collectors.mapping(ClaimLogEntry::line, Collectors.toList())));
+        Map<Long, List<ClaimLogEntry>> lines = log.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .collect(Collectors.groupingBy(ClaimLogEntry::getClaimId));
         LocalDate today = sheets.today(sheetId);
         return list(sheetId).stream()
                 .map(c -> ClaimView.of(c, lines.getOrDefault(c.getId(), List.of()), today)).toList();
@@ -70,7 +69,7 @@ public class ClaimService {
     /** The claim as the screen sees it, with its status log. */
     @Transactional(readOnly = true)
     public ClaimView view(Claim claim) {
-        return ClaimView.of(claim, log.findByClaimIdOrderByIdAsc(claim.getId()).stream().map(ClaimLogEntry::line).toList(),
+        return ClaimView.of(claim, log.findByClaimIdOrderByIdAsc(claim.getId()),
                 sheets.today(claim.getSheetId()));
     }
 

@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * One line of a claim's status log: a status it took, who made the change, the sheet's today then,
@@ -56,6 +57,33 @@ public class ClaimLogEntry {
 
     public Long getClaimId() {
         return claimId;
+    }
+
+    public ClaimStatus getStatus() {
+        return status;
+    }
+
+    /** The sheet's today when the change was made. */
+    public LocalDate getOn() {
+        return on;
+    }
+
+    /**
+     * The status a claim had at the end of {@code day}, by its log (oldest first): the status of the
+     * last change made on or before it; null when the claim was not yet added then. A claim with no
+     * log at all is taken as it is now ({@code current}).
+     */
+    public static ClaimStatus statusAt(List<ClaimLogEntry> log, LocalDate day, ClaimStatus current) {
+        if (log == null || log.isEmpty()) {
+            return current;
+        }
+        ClaimStatus at = null;
+        for (ClaimLogEntry e : log) {
+            if (!e.on.isAfter(day)) {
+                at = e.status;
+            }
+        }
+        return at;
     }
 
     /** The line as the screen shows it: &lt;STATUS&gt; by &lt;user&gt; on &lt;date&gt; due=&lt;due&gt; (n/a when none). */

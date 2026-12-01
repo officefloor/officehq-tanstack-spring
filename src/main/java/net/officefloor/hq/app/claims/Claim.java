@@ -272,4 +272,17 @@ public class Claim {
         return counts() && !isDeferredOn(today)
                 && !(status.isOpen() && !stated && person != null && person.isHeldOn(date));
     }
+
+    /**
+     * Whether the claim counts toward a period's total, taken by {@code statusAtEnd}, the status it
+     * had at the end of the period's last day (null: not yet added then): that status counts (OPEN,
+     * PENDING or SETTLED), the claim is not deferred on the sheet's {@code today}, and it is not, as
+     * it was then, an OPEN or PENDING claim, unbound by a statement, dated within one of its
+     * person's holds.
+     */
+    public boolean countsAtEnd(ClaimStatus statusAtEnd, Person person, LocalDate today) {
+        return statusAtEnd != null && (statusAtEnd.isOpen() || statusAtEnd == ClaimStatus.SETTLED)
+                && !isDeferredOn(today)
+                && !(statusAtEnd.isOpen() && !stated && person != null && person.isHeldOn(date));
+    }
 }

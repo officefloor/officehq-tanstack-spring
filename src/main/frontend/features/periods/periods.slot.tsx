@@ -2,15 +2,16 @@ import { useState, type FormEvent } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
-import { countsLive, heldIdsOf, useClaims } from '../claims/useClaims';
+import { countsAtEnd, heldIdsOf, useClaims } from '../claims/useClaims';
 import { gradeOn, usePeople } from '../people/usePeople';
 import { hundredths, money, useClaimDue } from '../rates/useRates';
 import { useAddPeriod, useClosePeriod, usePeriods, useReopenPeriod, type Period } from './usePeriods';
 
 /**
  * A person's due-total for a period in hundredths. While the period is open: the figures (as each
- * claim row shows them) of their claims that count live (not the OPEN claims of people on hold)
- * whose date falls in the period; n/a ones add nothing. Once closed: the figure fixed then (0.00
+ * claim row shows them now) of their claims whose date falls in the period and that counted by the
+ * status they had at the end of its last day, as their status logs record it (not deferred claims,
+ * nor the unbound OPEN claims of people on hold); n/a ones add nothing. Once closed: the figure fixed then (0.00
  * for a person added since).
  */
 export function usePersonPeriodDueTotal(sheetId: string): (period: Period, personId: number) => bigint {
@@ -26,7 +27,7 @@ export function usePersonPeriodDueTotal(sheetId: string): (period: Period, perso
     const person = people.find((p) => p.id === personId);
     return claims
       .filter(
-        (c) => c.personId === personId && countsLive(c, heldIds) && period.from <= c.date && c.date <= period.to,
+        (c) => c.personId === personId && countsAtEnd(c, period.to, heldIds) && period.from <= c.date && c.date <= period.to,
       )
       .reduce((sum, c) => sum + (dueOfClaim(c, gradeOn(person, c.date)) ?? 0n), 0n);
   };
