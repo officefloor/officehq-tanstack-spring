@@ -1,0 +1,404 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index c8792af5..d90c519c 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -66,6 +66,7 @@ function ClaimRow({
+       <span data-testid="claim-status">{c.status}</span>{' '}
+       due by <span data-testid="claim-due-by">{dueBy(c, terms)}</span>{' '}
+       overdue <span data-testid="claim-overdue">{isOverdue(c, terms, today) ? 'yes' : 'no'}</span>{' '}
++      corrects <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
+       #<span data-testid="claim-number">{c.number ?? ''}</span>{' '}
+       opened by <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
+       stated <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
+@@ -160,12 +161,14 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
+   const [amount, setAmount] = useState('');
+   const [date, setDate] = useState('');
+   const [note, setNote] = useState('');
++  const [corrects, setCorrects] = useState('');
+ 
+   const resetForm = () => {
+     setEditId(null);
+     setAmount('');
+     setDate('');
+     setNote('');
++    setCorrects('');
+   };
+ 
+   const openEditor = (c: Claim) => {
+@@ -174,13 +177,14 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
+     setAmount(c.amount);
+     setDate(c.date);
+     setNote(c.note);
++    setCorrects(c.corrects === null ? '' : String(c.corrects));
+   };
+ 
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+     // an amount that is not a number with up to two decimals, 0.00 or more, or a date that is
+     // not a date, is refused (400): the form keeps its values and shows its error
+-    submitOnce({ id: editId, input: { amount, date, note } }, { onSuccess: resetForm });
++    submitOnce({ id: editId, input: { amount, date, note, corrects } }, { onSuccess: resetForm });
+   };
+ 
+   const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {
+@@ -210,6 +214,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
+         <input data-testid="claim-form-amount" placeholder="0.00" value={amount} onChange={field(setAmount)} />{' '}
+         <input data-testid="claim-form-date" placeholder="yyyy-mm-dd" value={date} onChange={field(setDate)} />{' '}
+         <input data-testid="claim-form-note" placeholder="note" value={note} onChange={field(setNote)} />{' '}
++        <input data-testid="claim-form-corrects" placeholder="corrects #" value={corrects} onChange={field(setCorrects)} />{' '}
+         <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
+           {editId === null ? 'Add claim' : 'Save claim'}
+         </button>
+@@ -228,7 +233,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
+           !(save.error instanceof HttpError && save.error.status === 422) &&
+           !(save.error instanceof HttpError && save.error.status === 409 && editId !== null) && (
+           <p role="alert" data-testid="claim-form-error">
+-            Enter an amount of 0.00 or more with up to two decimals, and a date as yyyy-mm-dd outside any closed
++            Enter an amount with up to two decimals (a negative one only as a correction naming, by number, a settled claim of this person), and a date as yyyy-mm-dd outside any closed
+             period.
+           </p>
+         )}
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 7d279375..597c10a2 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -14,9 +14,11 @@ export type Claim = { id: number; personId: number; amount: string; date: string
+   /** Whether the person's last statement bound the claim (it counted then). */
+   stated: boolean;
+   /** The figure the last statement bound it to (two decimals); null when unbound, or n/a then. */
+-  statedDue: string | null };
++  statedDue: string | null;
++  /** For a correction (a negative amount): the number of the settled claim it corrects; else null. */
++  corrects: number | null };
+ export type ClaimAction = 'open' | 'settle' | 'void';
+-export type ClaimInput = { amount: string; date: string; note: string };
++export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
+ 
+ const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
+ const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'];
+@@ -69,15 +71,18 @@ export function heldIdsOf(people: ReadonlyArray<{ id: number; held: boolean }>):
+ 
+ /** An amount as a whole number of cents (amounts always come with two decimals). */
+ function cents(amount: string): number {
+-  const [whole, frac = ''] = amount.split('.');
+-  return Number(whole) * 100 + Number(frac.padEnd(2, '0').slice(0, 2));
++  const negative = amount.trim().startsWith('-');
++  const [whole, frac = ''] = amount.trim().replace(/^[-+]/, '').split('.');
++  const c = Number(whole || '0') * 100 + Number(frac.padEnd(2, '0').slice(0, 2) || '0');
++  return negative ? -c : c;
+ }
+ 
+ /** The sum of the amounts of these claims that count live (OPEN and SETTLED, less the OPEN claims
+  *  of people on hold), with two decimals; summed in whole cents. */
+ export function claimed(claims: Claim[], heldIds: ReadonlySet<number>): string {
+   const total = claims.filter((c) => countsLive(c, heldIds)).reduce((sum, c) => sum + cents(c.amount), 0);
+-  return `${Math.floor(total / 100)}.${String(total % 100).padStart(2, '0')}`;
++  const abs = Math.abs(total);
++  return `${total < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
+ }
+ 
+ /** A yyyy-MM-dd date plus a number of days, as yyyy-MM-dd. */
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index 696cfe66..59d7f98e 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -57,13 +57,16 @@ export function useSetRate(sheetId: string) {
+ 
+ /** A two-decimal number (an amount or a percent) as a whole number of hundredths. */
+ export function hundredths(value: string): bigint {
+-  const [whole, frac = ''] = value.split('.');
+-  return BigInt(whole || '0') * 100n + BigInt(frac.padEnd(2, '0').slice(0, 2));
++  const negative = value.trim().startsWith('-');
++  const [whole, frac = ''] = value.trim().replace(/^[-+]/, '').split('.');
++  const h = BigInt(whole || '0') * 100n + BigInt(frac.padEnd(2, '0').slice(0, 2) || '0');
++  return negative ? -h : h;
+ }
+ 
+ /** Hundredths shown with two decimals. */
+ export function money(h: bigint): string {
+-  return `${h / 100n}.${String(h % 100n).padStart(2, '0')}`;
++  const abs = h < 0n ? -h : h;
++  return `${h < 0n ? '-' : ''}${abs / 100n}.${String(abs % 100n).padStart(2, '0')}`;
+ }
+ 
+ /**
+@@ -106,13 +109,14 @@ function daysBetween(from: string, to: string): number {
+  * follows the sheet's today; settling freezes it into the settled due.
+  */
+ export function lateCharge(
+-  claim: { status: string; date: string },
++  claim: { status: string; date: string; amount: string },
+   figure: bigint,
+   latePct: bigint,
+   terms: number,
+   today: string,
+ ): bigint {
+-  if (claim.status !== 'OPEN' || latePct === 0n || today === '') return 0n;
++  // a correction (a negative amount) has no late charge
++  if (claim.status !== 'OPEN' || latePct === 0n || today === '' || claim.amount.trim().startsWith('-')) return 0n;
+   const days = daysBetween(addDays(claim.date, terms), today);
+   const periods = days > 0 ? Math.floor(days / 30) : 0;
+   return periods === 0 ? 0n : percentOf(figure * BigInt(periods), latePct);
+@@ -133,6 +137,8 @@ export function claimDue(claim: DueClaim, rate: string | null, floor: bigint): b
+   if (claim.stated) return claim.statedDue === null ? null : hundredths(claim.statedDue);
+   if (rate === null) return null;
+   const due = dueOf(claim.amount, rate);
++  // a correction (a negative amount) has no floor
++  if (hundredths(claim.amount) < 0n) return due;
+   return due < floor ? floor : due;
+ }
+ 
+diff --git a/src/main/java/db/migration/V25__claim_amount_correction.java b/src/main/java/db/migration/V25__claim_amount_correction.java
+new file mode 100644
+index 00000000..ba0931f2
+--- /dev/null
++++ b/src/main/java/db/migration/V25__claim_amount_correction.java
+@@ -0,0 +1,38 @@
++package db.migration;
++
++import java.sql.ResultSet;
++import java.sql.Statement;
++import java.util.ArrayList;
++import java.util.List;
++import org.flywaydb.core.api.migration.BaseJavaMigration;
++import org.flywaydb.core.api.migration.Context;
++
++/**
++ * A claim's amount may be negative when it is a correction (it names the claim it corrects). The
++ * original check (amount 0.00 or more) was created unnamed, so it is found by its clause and
++ * replaced by a named one that also allows a correction.
++ */
++public class V25__claim_amount_correction extends BaseJavaMigration {
++
++    @Override
++    public void migrate(Context context) throws Exception {
++        List<String> names = new ArrayList<>();
++        try (Statement st = context.getConnection().createStatement();
++                ResultSet rs = st.executeQuery("SELECT tc.CONSTRAINT_NAME FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc"
++                        + " JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS cc"
++                        + " ON cc.CONSTRAINT_SCHEMA = tc.CONSTRAINT_SCHEMA AND cc.CONSTRAINT_NAME = tc.CONSTRAINT_NAME"
++                        + " WHERE tc.TABLE_SCHEMA = SCHEMA() AND tc.TABLE_NAME = 'CLAIM'"
++                        + " AND tc.CONSTRAINT_TYPE = 'CHECK' AND UPPER(cc.CHECK_CLAUSE) LIKE '%AMOUNT%'")) {
++            while (rs.next()) {
++                names.add(rs.getString(1));
++            }
++        }
++        try (Statement st = context.getConnection().createStatement()) {
++            for (String name : names) {
++                st.execute("ALTER TABLE claim DROP CONSTRAINT \"" + name + "\"");
++            }
++            st.execute("ALTER TABLE claim ADD CONSTRAINT claim_amount_or_correction"
++                    + " CHECK (amount >= 0 OR corrects IS NOT NULL)");
++        }
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Claim.java b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+index 2b17cc25..5486dbbb 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+@@ -12,7 +12,7 @@ import java.math.BigDecimal;
+ import java.time.LocalDate;
+ import net.officefloor.hq.app.people.Person;
+ 
+-/** A claim a person makes on a sheet: an amount (two decimals, 0.00 or more), a date and a note. */
++/** A claim a person makes on a sheet: an amount (two decimals; negative only for a correction), a date and a note. */
+ @Entity
+ @Table(name = "claim")
+ public class Claim {
+@@ -60,6 +60,10 @@ public class Claim {
+     @Column(name = "stated_due", precision = 17, scale = 2)
+     private BigDecimal statedDue;
+ 
++    /** For a correction (a negative amount): the number of the SETTLED claim it corrects; else null. */
++    @Column(name = "corrects")
++    private Long corrects;
++
+     protected Claim() {
+     }
+ 
+@@ -75,6 +79,19 @@ public class Claim {
+         this.note = note;
+     }
+ 
++    public Long getCorrects() {
++        return corrects;
++    }
++
++    public void setCorrects(Long corrects) {
++        this.corrects = corrects;
++    }
++
++    /** Whether the claim is a correction: its amount is negative. */
++    public boolean isCorrection() {
++        return amount != null && amount.signum() < 0;
++    }
++
+     public Long getId() {
+         return id;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimRequest.java b/src/main/java/net/officefloor/hq/app/claims/ClaimRequest.java
+index 94be7350..61ab992e 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimRequest.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimRequest.java
+@@ -5,11 +5,13 @@ import jakarta.validation.constraints.Pattern;
+ import jakarta.validation.constraints.Size;
+ 
+ /**
+- * The claim form: an amount (required; a number with up to two decimals, 0.00 or more), a date
+- * (yyyy-MM-dd; blank takes the sheet's today) and a note (may be empty).
++ * The claim form: an amount (required; a number with up to two decimals; negative only for a correction), a date
++ * (yyyy-MM-dd; blank takes the sheet's today), a note (may be empty) and, for a correction (a
++ * negative amount), the number of the SETTLED claim of the same person it corrects.
+  */
+ public record ClaimRequest(
+-        @NotNull @Pattern(regexp = "\\s*(\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*") String amount,
++        @NotNull @Pattern(regexp = "\\s*-?(\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*") String amount,
+         String date,
+-        @Size(max = 1000) String note) {
++        @Size(max = 1000) String note,
++        String corrects) {
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index b2fa1448..88026425 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -54,7 +54,10 @@ public class ClaimService {
+         refuseIfRetired(person, date);
+         refuseIfClosed(sheetId, date);
+         Rollup.Snapshot before = rollup.snapshot(sheetId);
+-        Claim claim = new Claim(sheetId, personId, amountOf(request), date, noteOf(request));
++        BigDecimal amount = amountOf(request);
++        Long corrects = correctsOf(sheetId, personId, amount, request);
++        Claim claim = new Claim(sheetId, personId, amount, date, noteOf(request));
++        claim.setCorrects(corrects);
+         Claim added = claims.saveAndFlush(claim);
+         record("CLAIM_ADDED", user, person, added);
+         rollup.recordChanges(sheetId, user, before);
+@@ -76,8 +79,11 @@ public class ClaimService {
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+         refuseIfRetired(person, date);
++        BigDecimal amount = amountOf(request);
++        Long corrects = correctsOf(sheetId, person.getId(), amount, request);
+         Rollup.Snapshot before = rollup.snapshot(sheetId);
+-        claim.set(amountOf(request), date, noteOf(request));
++        claim.set(amount, date, noteOf(request));
++        claim.setCorrects(corrects);
+         Claim edited = claims.saveAndFlush(claim);
+         record("CLAIM_EDITED", user, person, edited);
+         rollup.recordChanges(sheetId, user, before);
+@@ -193,6 +199,32 @@ public class ClaimService {
+         }
+     }
+ 
++    /**
++     * For a correction (a negative amount): the number it corrects, which must name a SETTLED claim
++     * of the same person; otherwise the correction is refused (400). Any other claim corrects nothing.
++     */
++    private Long correctsOf(String sheetId, long personId, BigDecimal amount, ClaimRequest request) {
++        if (amount.signum() >= 0) {
++            return null;
++        }
++        String given = request.corrects() == null ? "" : request.corrects().strip();
++        long number;
++        try {
++            number = Long.parseLong(given);
++        } catch (NumberFormatException e) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
++                    "a negative amount is a correction: name the number of the settled claim it corrects");
++        }
++        boolean settled = claims.findBySheetIdOrderByIdDesc(sheetId).stream()
++                .anyMatch(c -> c.getPersonId() == personId && Long.valueOf(number).equals(c.getNumber())
++                        && c.getStatus() == ClaimStatus.SETTLED);
++        if (!settled) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
++                    "a correction must name a settled claim of the same person");
++        }
++        return number;
++    }
++
+     private static String noteOf(ClaimRequest request) {
+         return request.note() == null ? "" : request.note().strip();
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimView.java b/src/main/java/net/officefloor/hq/app/claims/ClaimView.java
+index e591847a..02324abc 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimView.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimView.java
+@@ -4,10 +4,12 @@ package net.officefloor.hq.app.claims;
+  * A claim as the screen sees it; the amount always with two decimals; number null when none;
+  * settledDue the due fixed when it was settled (two decimals), null when not settled or n/a;
+  * openedBy the user who opened it, null when never opened; stated whether the person's last
+- * statement bound it, statedDue the figure it was bound to (null when unbound or n/a).
++ * statement bound it, statedDue the figure it was bound to (null when unbound or n/a); corrects
++ * the number of the settled claim a correction corrects, null for any other claim.
+  */
+ public record ClaimView(long id, long personId, String amount, String date, String note, String status,
+-        Long number, String settledDue, String openedBy, boolean stated, String statedDue) {
++        Long number, String settledDue, String openedBy, boolean stated, String statedDue,
++        Long corrects) {
+ 
+     public static ClaimView of(Claim claim) {
+         return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
+@@ -15,6 +17,7 @@ public record ClaimView(long id, long personId, String amount, String date, Stri
+                 claim.getStatus().name(), claim.getNumber(),
+                 claim.getSettledDue() == null ? null : claim.getSettledDue().toPlainString(),
+                 claim.getOpenedBy(), claim.isStated(),
+-                claim.getStatedDue() == null ? null : claim.getStatedDue().toPlainString());
++                claim.getStatedDue() == null ? null : claim.getStatedDue().toPlainString(),
++                claim.getCorrects());
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Dues.java b/src/main/java/net/officefloor/hq/app/claims/Dues.java
+index 2fa02f81..c38bd302 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Dues.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Dues.java
+@@ -30,7 +30,7 @@ public class Dues {
+ 
+     /**
+      * The claim's live due: its amount at the rate of its person's grade in force on the claim's
+-     * date (a percent), rounded half to even to two decimals, and at least the sheet's floor; null
++     * date (a percent), rounded half to even to two decimals, and (unless a correction) at least the sheet's floor; null
+      * (n/a) when no rate applies then.
+      */
+     public BigDecimal live(String sheetId, Person person, Claim claim) {
+@@ -38,7 +38,8 @@ public class Dues {
+                 .map(rate -> claim.getAmount().multiply(rate.getRate())
+                         .divide(BigDecimal.valueOf(100))
+                         .setScale(2, RoundingMode.HALF_EVEN))
+-                .map(due -> due.max(floor(sheetId)))
++                // a correction (a negative amount) has no floor
++                .map(due -> claim.isCorrection() ? due : due.max(floor(sheetId)))
+                 .orElse(null);
+     }
+ 
+@@ -64,7 +65,8 @@ public class Dues {
+      */
+     public BigDecimal charge(String sheetId, Claim claim, BigDecimal base, LocalDate today) {
+         BigDecimal zero = BigDecimal.ZERO.setScale(2);
+-        if (base == null || today == null || claim.getStatus() != ClaimStatus.OPEN) {
++        // a correction (a negative amount) has no late charge
++        if (base == null || today == null || claim.getStatus() != ClaimStatus.OPEN || claim.isCorrection()) {
+             return zero;
+         }
+         Sheet sheet = sheets.findById(sheetId).orElse(null);
+diff --git a/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java
+index d31cce6d..f78c06f2 100644
+--- a/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java
++++ b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java
+@@ -34,6 +34,6 @@ public class QuickAddService {
+     public Claim add(String sheetId, String user, String name, String amount) {
+         Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(name))
+                 .orElseGet(() -> personService.add(sheetId, user, name, NEW_PERSON_GRADE));
+-        return claims.add(sheetId, user, person.getId(), new ClaimRequest(amount, "", ""));
++        return claims.add(sheetId, user, person.getId(), new ClaimRequest(amount, "", "", null));
+     }
+ }
+diff --git a/src/main/resources/db/migration/V24__claim_corrects.sql b/src/main/resources/db/migration/V24__claim_corrects.sql
+new file mode 100644
+index 00000000..f25c233c
+--- /dev/null
++++ b/src/main/resources/db/migration/V24__claim_corrects.sql
+@@ -0,0 +1,3 @@
++-- A correction (a claim with a negative amount) names the number of the SETTLED claim of the same
++-- person it corrects; null for any other claim.
++ALTER TABLE claim ADD COLUMN corrects BIGINT;
