@@ -8,7 +8,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The sheet's number, given when opened; null for a draft or a voided claim. */
   number: number | null;
   /** The due fixed when the claim was settled (two decimals); null when not settled, or n/a. */
-  settledDue: string | null };
+  settledDue: string | null;
+  /** The user who opened the claim; null when it was never opened. */
+  openedBy: string | null };
 export type ClaimAction = 'open' | 'settle' | 'void';
 export type ClaimInput = { amount: string; date: string; note: string };
 
@@ -33,7 +35,8 @@ export function useSaveClaim(sheetId: string, personId: number) {
   });
 }
 
-/** Open, settle or void a claim; a change its status does not allow is refused (409). */
+/** Open, settle or void a claim; a change its status does not allow is refused (409), and the
+ *  user who opened a claim settling it is refused (403). */
 export function useClaimAction(sheetId: string, claimId: number) {
   return useMutation({
     mutationFn: (action: ClaimAction) => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/${action}`, {}),

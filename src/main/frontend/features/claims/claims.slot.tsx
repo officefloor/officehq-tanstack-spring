@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { HttpError } from '../../api/http';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { usePeople } from '../people/usePeople';
 import { claimDue, money, useRateOf } from '../rates/useRates';
@@ -50,6 +51,7 @@ function ClaimRow({
       <span data-testid="claim-due">{due}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
       #<span data-testid="claim-number">{c.number ?? ''}</span>{' '}
+      opened by <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
       {editing ? (
         <button
           type="button"
@@ -87,7 +89,12 @@ function ClaimRow({
           {label}
         </button>
       ))}
-      {change.isError && (
+      {change.isError && change.error instanceof HttpError && change.error.status === 403 && (
+        <p role="alert" data-testid="claim-error">
+          You opened this claim, so someone else must settle it.
+        </p>
+      )}
+      {change.isError && !(change.error instanceof HttpError && change.error.status === 403) && (
         <p role="alert" data-testid="claim-error">
           A {c.status} claim cannot be changed that way: a draft can be opened or voided, an open claim
           settled or voided, and a settled or voided claim not at all.
