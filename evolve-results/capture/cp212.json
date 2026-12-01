@@ -1,0 +1,68 @@
+{
+  "checkpoint": 212,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp212_score-without-corrections",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    209
+  ],
+  "replaced_tests": [
+    "cp209_score.spec.ts::score"
+  ],
+  "request": {
+    "spec": "The score's settled figures now leave out corrections: only SETTLED claims that correct nothing\ncount toward it.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe score's settled figures now leave out corrections: only SETTLED claims that correct nothing\ncount toward it.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "1f03ccf1afcc6c454f1b859914933a38ca463253",
+  "reset_sha": "",
+  "preagent_sha": "e6d4afc2cade97df3b894c8b2aab0479ba2eb91d",
+  "prev_sha": "e6d4afc2cade97df3b894c8b2aab0479ba2eb91d",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.37522259999999996,
+    "input_tokens": 26,
+    "output_tokens": 3070,
+    "cache_read_tokens": 338313,
+    "cache_creation_tokens": 30757,
+    "num_turns": 12,
+    "duration_ms": 348411,
+    "duration_api_ms": 33890,
+    "model": "claude-opus-5-5",
+    "session_id": "54dd9983-bda8-4e06-802b-73fcc8146505",
+    "stop_reason": "success",
+    "result_text": "Corrections no longer count toward a person's score, and all 4 tests in `bin/e2e` pass. A SETTLED claim only adds to the score's settled figures if it corrects nothing.\n\nThe score is worked out in two places, and I made the same change in both:\n\n- **Server:** `RollupService.scores` now drops corrections before adding up the settled claims. This is the score written to the SCORE audit lines when the score log is on.\n- **Front end:** in `claims.slot.tsx` the score shown on the person's row (`person-score`, and the `person-band` that comes from it) leaves out corrections too. I also updated the comment on `score()` in `claims.ts`.\n\nThe person's \"Settled\" and \"Open\" totals on the row still include corrections; only the score changed. The overdue penalty (minus 5 per overdue claim) is unchanged. No stored data or schema needed changing.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.37522259999999996,
+        "num_turns": 12,
+        "duration_ms": 348411,
+        "duration_api_ms": 33890,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp212.agent.jsonl",
+  "agent_diff_file": "cp212.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

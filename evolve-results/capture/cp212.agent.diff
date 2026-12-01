@@ -1,0 +1,51 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index b9f530e4..3800088a 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -815,7 +815,9 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+   const late = overdueFigures(counted, lateOn, pct, rates.data, grades, floor);
+   const aged = agedFigures(counted, lateOn, pct, rates.data, grades, floor);
+   const split = settledOpenFigures(counted, lateOn, pct, rates.data, grades, floor);
+-  const personScore = score(split.settled, late.count);
++  // the score's settled figures leave out corrections: only SETTLED claims that correct nothing count
++  const scoreSplit = settledOpenFigures(counted.filter((c) => !c.corrects), lateOn, pct, rates.data, grades, floor);
++  const personScore = score(scoreSplit.settled, late.count);
+   const shown = useColumnShown();
+   return (
+     <>
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index e32fe054..afcf18e5 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -749,7 +749,7 @@ export function settledOpenFigures(mine: Claim[], lateOn: Late, pct: string | un
+ }
+ 
+ /**
+- * A person's score: their settled figures (in hundredths, see {@link settledOpenFigures}) divided by 100, minus 5 for
++ * A person's score: their settled figures (in hundredths, see {@link settledOpenFigures}; corrections left out) divided by 100, minus 5 for
+  * every overdue claim of theirs that counts, rounded half to even to a whole number.
+  */
+ export function score(settled: bigint, overdueCount: number): bigint {
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index e0ab7797..544753c3 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -107,7 +107,7 @@ public class RollupService {
+         return new Snapshot(figures);
+     }
+ 
+-    /** A person's score, by name: their settled figures (the due of their counting SETTLED claims,
++    /** A person's score, by name: their settled figures (the due of their counting SETTLED claims that correct nothing,
+      *  added up as their due-total adds it, not held to the cap) divided by 100, minus 5 for every
+      *  overdue claim of theirs that counts, rounded half to even to a whole number. */
+     public record Score(String name, BigDecimal score) {
+@@ -123,7 +123,8 @@ public class RollupService {
+             List<Claim> mine = all.stream().filter(c -> c.getPersonId().equals(person.getId()))
+                     .filter(c -> countsLive(person, c, today)).filter(c -> c.getStatus().counts()).toList();
+             List<Claim> settled = mine.stream()
+-                    .filter(c -> c.getStatus() == net.officefloor.hq.app.claim.ClaimStatus.SETTLED).toList();
++                    .filter(c -> c.getStatus() == net.officefloor.hq.app.claim.ClaimStatus.SETTLED)
++                    .filter(c -> !c.isCorrection()).toList();
+             BigDecimal settledTotal = uncappedDueTotal(sheetId, person, today, settled);
+             long late = mine.stream().filter(c -> overdue(sheetId, person, c, today)).count();
+             BigDecimal raw = (settledTotal == null ? BigDecimal.ZERO : settledTotal)
