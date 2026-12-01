@@ -7,7 +7,7 @@ import { periodOf, usePeriods } from '../periods/usePeriods';
 import { money, useClaimDue } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
-import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useClaims, useReassignClaim, useSaveClaim, type Claim, type ClaimAction } from './useClaims';
+import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useClaims, useDeferClaim, useReassignClaim, useSaveClaim, type Claim, type ClaimAction } from './useClaims';
 
 function ClaimedHead() {
   return <th>Claimed</th>;
@@ -63,10 +63,14 @@ function ClaimRow({
   const others = (usePeople(sheetId).data ?? []).filter((p) => p.id !== c.personId);
   const [moveTo, setMoveTo] = useState('');
   const [lastAction, setLastAction] = useState<ClaimAction | null>(null);
+  const defer = useDeferClaim(sheetId, c.id);
+  const deferOnce = useSubmitOnce(defer);
+  const [deferUntil, setDeferUntil] = useState('');
   const run = (action: ClaimAction) => {
     setEditRefused(false);
     setLastAction(action);
     reassign.reset();
+    defer.reset();
     changeOnce({ action, reason: action === 'reject' ? reason : undefined }, {
       onSuccess: () => {
         if (action === 'reject') setReason('');
@@ -94,6 +98,8 @@ function ClaimRow({
       #<span data-testid="claim-number">{c.number ?? ''}</span>{' '}
       opened by <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
       stated <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
+      deferred <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
+      until <span data-testid="claim-deferred-until">{c.deferred ? (c.deferredUntil ?? '') : ''}</span>{' '}
       {editing ? (
         <button
           type="button"
@@ -101,6 +107,7 @@ function ClaimRow({
           onClick={() => {
             change.reset();
             reassign.reset();
+            defer.reset();
             setEditRefused(false);
             onCancel();
           }}
@@ -114,6 +121,7 @@ function ClaimRow({
           onClick={() => {
             change.reset();
             reassign.reset();
+            defer.reset();
             if (c.status !== 'DRAFT') {
               setEditRefused(true);
               return;
@@ -147,11 +155,37 @@ function ClaimRow({
           setReason(e.target.value);
           change.reset();
           reassign.reset();
+          defer.reset();
         }}
       />{' '}
       <button type="button" data-testid="claim-reject" disabled={change.isPending} onClick={() => run('reject')}>
         Reject
       </button>
+      <input
+        data-testid="claim-defer-date"
+        placeholder="defer until yyyy-mm-dd"
+        value={deferUntil}
+        onChange={(e) => {
+          setDeferUntil(e.target.value);
+          change.reset();
+          reassign.reset();
+          defer.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-defer"
+        disabled={defer.isPending}
+        onClick={() => {
+          setEditRefused(false);
+          change.reset();
+          reassign.reset();
+          defer.reset();
+          deferOnce(deferUntil, { onSuccess: () => setDeferUntil('') });
+        }}
+      >
+        Defer
+      </button>{' '}
       <select
         data-testid="claim-reassign-to"
         aria-label="Move to"
@@ -160,6 +194,7 @@ function ClaimRow({
           setMoveTo(e.target.value);
           change.reset();
           reassign.reset();
+          defer.reset();
         }}
       >
         <option value="">move to…</option>
@@ -177,12 +212,19 @@ function ClaimRow({
           setEditRefused(false);
           change.reset();
           reassign.reset();
+          defer.reset();
           if (moveTo === '') return;
           reassignOnce(Number(moveTo));
         }}
       >
         Move
       </button>
+      {defer.isError && (
+        <p role="alert" data-testid="claim-error">
+          Only an open claim dated outside any closed period can be deferred, and only to a date (yyyy-mm-dd) after
+          the sheet's today.
+        </p>
+      )}
       {reassign.isError && (
         <p role="alert" data-testid="claim-error">
           {reassign.error instanceof HttpError && reassign.error.status === 403

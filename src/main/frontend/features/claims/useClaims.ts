@@ -23,7 +23,12 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   dueBy: string;
   /** The status log, oldest first: one line per status the claim has had,
    *  "<STATUS> by <user> on <date> due=<due>" (the sheet's today and the due as computed then). */
-  log: string[] };
+  log: string[];
+  /** Whether the claim is deferred on the sheet's today: OPEN and deferred until a date after it.
+   *  A deferred claim counts in no total, is not overdue and cannot be settled. */
+  deferred: boolean;
+  /** The date (yyyy-MM-dd) the claim is deferred until while it is deferred; null otherwise. */
+  deferredUntil: string | null };
 export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
 
@@ -62,6 +67,17 @@ export function useClaimAction(sheetId: string, claimId: number) {
   });
 }
 
+/** Defer an OPEN claim until a date after the sheet's today; a claim that is not OPEN, one dated
+ *  inside a closed period or a date not after today is refused (409), a date that is not a date (400). */
+export function useDeferClaim(sheetId: string, claimId: number) {
+  return useMutation({
+    mutationFn: (until: string) => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/defer`, { until }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
+
 /** A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet; anyone else
  *  (403), a settled or voided claim, or one dated inside a closed period (409), or a person retired
  *  on its date (422) is refused. */
@@ -91,9 +107,10 @@ export type HeldIds = ReadonlyMap<number, ReadonlyArray<HoldSpan>>;
 
 /** Whether a claim counts toward the live totals (claimed, due-total, the sheet's totals, an open
  *  period's total): it counts, and it is not an OPEN or PENDING claim, unbound by a statement, dated
- *  within one of its person's holds. `heldIds` are the people's holds, by person id. */
+ *  within one of its person's holds, nor a claim deferred on the sheet's today. `heldIds` are the
+ *  people's holds, by person id. */
 export function countsLive(claim: Claim, heldIds: HeldIds): boolean {
-  return counts(claim) && !(isOpen(claim) && !claim.stated && isHeldOn(heldIds.get(claim.personId), claim.date));
+  return counts(claim) && !claim.deferred && !(isOpen(claim) && !claim.stated && isHeldOn(heldIds.get(claim.personId), claim.date));
 }
 
 /** Whether one of these holds covers the date (yyyy-mm-dd). */
@@ -127,9 +144,9 @@ export function dueBy(claim: Claim): string {
   return claim.dueBy;
 }
 
-/** Whether a claim is overdue: it is OPEN or PENDING and its due-by is before the sheet's today. */
+/** Whether a claim is overdue: it is OPEN or PENDING, not deferred, and its due-by is before the sheet's today. */
 export function isOverdue(claim: Claim, today: string): boolean {
-  return isOpen(claim) && today !== '' && dueBy(claim) < today;
+  return isOpen(claim) && !claim.deferred && today !== '' && dueBy(claim) < today;
 }
 
 export type BulkOpenResult = { opened: number; refused: number };

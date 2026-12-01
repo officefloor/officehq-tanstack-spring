@@ -70,10 +70,10 @@ public class StatementService {
         List<Claim> theirs = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId);
         // OPEN claims dated within a hold (and unbound) count in no live total, and a statement binds none of them
         BigDecimal total = dues.total(sheetId, person,
-                theirs.stream().filter(claim -> claim.countsLive(person)).toList(), today);
+                theirs.stream().filter(claim -> claim.countsLive(person, today)).toList(), today);
         int bound = 0;
         for (Claim claim : theirs) {
-            if (claim.countsLive(person)) {
+            if (claim.countsLive(person, today)) {
                 // the figure it shows now (a figure an earlier statement bound stays as it was)
                 claim.bind(dues.figure(sheetId, person, claim));
                 bound++;

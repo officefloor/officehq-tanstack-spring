@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.claims;
 
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -9,19 +10,22 @@ import java.util.List;
  * statement bound it, statedDue the figure it was bound to (null when unbound or n/a); corrects
  * the number of the settled claim a correction corrects, null for any other claim; dueBy the
  * due-by (yyyy-MM-dd) fixed when the claim was created; log its status log, oldest first, one line
- * per status it has had: &lt;STATUS&gt; by &lt;user&gt; on &lt;date&gt; due=&lt;due&gt;.
+ * per status it has had: &lt;STATUS&gt; by &lt;user&gt; on &lt;date&gt; due=&lt;due&gt;; deferred whether it is
+ * deferred on the sheet's today, deferredUntil the date it is deferred until then (null when not deferred).
  */
 public record ClaimView(long id, long personId, String amount, String date, String note, String status,
         String number, String settledDue, String openedBy, boolean stated, String statedDue,
-        String corrects, String dueBy, List<String> log) {
+        String corrects, String dueBy, List<String> log, boolean deferred, String deferredUntil) {
 
-    public static ClaimView of(Claim claim, List<String> log) {
+    public static ClaimView of(Claim claim, List<String> log, LocalDate today) {
+        boolean deferred = claim.isDeferredOn(today);
         return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
                 claim.getDate().toString(), claim.getNote(),
                 claim.getStatus().name(), claim.getNumber(),
                 claim.getSettledDue() == null ? null : claim.getSettledDue().toPlainString(),
                 claim.getOpenedBy(), claim.isStated(),
                 claim.getStatedDue() == null ? null : claim.getStatedDue().toPlainString(),
-                claim.getCorrects(), claim.getDueBy().toString(), List.copyOf(log));
+                claim.getCorrects(), claim.getDueBy().toString(), List.copyOf(log),
+                deferred, deferred ? claim.getDeferredUntil().toString() : null);
     }
 }

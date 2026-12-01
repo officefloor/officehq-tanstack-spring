@@ -131,7 +131,7 @@ public class PeriodService {
                 continue;
             }
             Person person = persons.get(claim.getPersonId());
-            if (person == null || !claim.countsLive(person)) {
+            if (person == null || !claim.countsLive(person, today)) {
                 continue;   // an unbound OPEN claim dated within a hold
             }
             BigDecimal figure = dues.shown(sheetId, person, claim, today);

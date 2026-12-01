@@ -62,13 +62,16 @@ public class ClaimService {
         Map<Long, List<String>> lines = log.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .collect(Collectors.groupingBy(ClaimLogEntry::getClaimId,
                         Collectors.mapping(ClaimLogEntry::line, Collectors.toList())));
-        return list(sheetId).stream().map(c -> ClaimView.of(c, lines.getOrDefault(c.getId(), List.of()))).toList();
+        LocalDate today = sheets.today(sheetId);
+        return list(sheetId).stream()
+                .map(c -> ClaimView.of(c, lines.getOrDefault(c.getId(), List.of()), today)).toList();
     }
 
     /** The claim as the screen sees it, with its status log. */
     @Transactional(readOnly = true)
     public ClaimView view(Claim claim) {
-        return ClaimView.of(claim, log.findByClaimIdOrderByIdAsc(claim.getId()).stream().map(ClaimLogEntry::line).toList());
+        return ClaimView.of(claim, log.findByClaimIdOrderByIdAsc(claim.getId()).stream().map(ClaimLogEntry::line).toList(),
+                sheets.today(claim.getSheetId()));
     }
 
     /**
@@ -145,6 +148,11 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim cannot become " + next);
         }
+        // a claim deferred until a date after the sheet's today cannot be settled until that day
+        if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheetId))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "the claim is deferred until " + claim.getDeferredUntil());
+        }
         // four eyes: the user who opened a claim may not also settle it
         if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
@@ -184,6 +192,40 @@ public class ClaimService {
         record(event, user, person, changed, number, extra);
         rollup.recordChanges(sheetId, user, before);
         return changed;
+    }
+
+    /**
+     * Defers an OPEN claim until a date after the sheet's today: until the sheet's today reaches it
+     * the claim counts in no total, is not overdue, cannot be settled and is left unbound by a
+     * statement. Not a date: 400; not OPEN, dated inside a closed period, or a date not after
+     * today: 409.
+     */
+    @Transactional
+    public Claim defer(String sheetId, String user, long claimId, String until) {
+        String text = until == null ? "" : until.strip();
+        LocalDate date;
+        try {
+            date = LocalDate.parse(text);
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date: " + text);
+        }
+        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        refuseIfClosed(sheetId, claim.getDate());
+        if (claim.getStatus() != ClaimStatus.OPEN) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be deferred; only an OPEN one can");
+        }
+        if (!date.isAfter(sheets.today(sheetId))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a claim can only be deferred to a date after today");
+        }
+        Person person = personOf(sheetId, claim);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        claim.setDeferredUntil(date);
+        Claim deferred = claims.saveAndFlush(claim);
+        record("CLAIM_DEFERRED", user, person, deferred, deferred.getNumber(), " until=" + date);
+        rollup.recordChanges(sheetId, user, before);
+        return deferred;
     }
 
     /**

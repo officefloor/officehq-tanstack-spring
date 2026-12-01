@@ -60,6 +60,14 @@ public class ClaimController {
         return claims.view(claims.changeStatus(sheetId, user, claimId, next));
     }
 
+    /** Defer an OPEN claim until a date after the sheet's today; anything else is refused (400/409). */
+    @PostMapping("/claims/{claimId}/defer")
+    public ClaimView defer(@PathVariable String sheetId, @PathVariable long claimId,
+            @RequestBody DeferRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return claims.view(claims.defer(sheetId, user, claimId, request.until()));
+    }
+
     /** A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. */
     @PostMapping("/claims/{claimId}/reassign")
     public ClaimView reassign(@PathVariable String sheetId, @PathVariable long claimId,

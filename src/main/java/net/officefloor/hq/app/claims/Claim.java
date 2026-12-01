@@ -83,6 +83,10 @@ public class Claim {
     @Column(name = "listed", nullable = false)
     private long listed;
 
+    /** The date an OPEN claim is deferred until (it is deferred while the sheet's today is before it); else null. */
+    @Column(name = "deferred_until")
+    private LocalDate deferredUntil;
+
     protected Claim() {
     }
 
@@ -219,6 +223,23 @@ public class Claim {
         this.statedDue = null;
     }
 
+    public LocalDate getDeferredUntil() {
+        return deferredUntil;
+    }
+
+    public void setDeferredUntil(LocalDate deferredUntil) {
+        this.deferredUntil = deferredUntil;
+    }
+
+    /**
+     * Whether the claim is deferred on the sheet's {@code today}: it is OPEN and deferred until a
+     * date after today. A deferred claim counts in no total, is not overdue, cannot be settled and is
+     * left unbound by a statement; from its date on it is an OPEN claim like any other.
+     */
+    public boolean isDeferredOn(LocalDate today) {
+        return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
+    }
+
     /** Whether the claim counts toward every total: only OPEN, PENDING and SETTLED claims do. */
     public boolean counts() {
         return status.isOpen() || status == ClaimStatus.SETTLED;
@@ -232,9 +253,10 @@ public class Claim {
     /**
      * Whether the claim counts toward the live totals (claimed, due-total, the sheet's totals, an
      * open period's total): it counts, and it is not an OPEN or PENDING claim, unbound by a
-     * statement, dated within one of its person's holds.
+     * statement, dated within one of its person's holds; nor a claim deferred on the sheet's {@code today}.
      */
-    public boolean countsLive(Person person) {
-        return counts() && !(status.isOpen() && !stated && person != null && person.isHeldOn(date));
+    public boolean countsLive(Person person, LocalDate today) {
+        return counts() && !isDeferredOn(today)
+                && !(status.isOpen() && !stated && person != null && person.isHeldOn(date));
     }
 }
