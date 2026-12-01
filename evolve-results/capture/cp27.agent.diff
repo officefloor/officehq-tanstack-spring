@@ -1,0 +1,415 @@
+diff --git a/src/main/frontend/features/patrons/patrons.slot.tsx b/src/main/frontend/features/patrons/patrons.slot.tsx
+new file mode 100644
+index 00000000..4e7298be
+--- /dev/null
++++ b/src/main/frontend/features/patrons/patrons.slot.tsx
+@@ -0,0 +1,76 @@
++import { useState } from 'react';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
++import { PersonHead, PersonRow } from '../../slots/defs/personRow';
++import { useAddPatron, usePeople } from '../people/usePeople';
++import { useDueTotals } from '../rates/rates.slot';
++import { money } from '../rates/useRates';
++
++function PatronsHead() {
++  return (
++    <>
++      <th>Patrons</th>
++      <th>Backing</th>
++    </>
++  );
++}
++
++/**
++ * The person's patrons (names, sorted) and the control that names one more from the other people
++ * on the sheet; then their backing: their patrons' due-totals added up, skipping n/a, 0.00 with no
++ * patrons. A refused addition shows the row's patron error, which the next choice or press clears.
++ */
++function PersonPatrons({ sheetId, personId }: { sheetId: string; personId: number }) {
++  const people = usePeople(sheetId).data ?? [];
++  const person = people.find((p) => p.id === personId);
++  const dueOfPerson = useDueTotals(sheetId);
++  const add = useAddPatron(sheetId, personId);
++  const addOnce = useSubmitOnce(add);
++  const [chosen, setChosen] = useState('');
++  const patronNames = person?.patrons ?? [];
++  const backing = patronNames.reduce((sum, name) => {
++    const patron = people.find((p) => p.name === name);
++    return sum + ((patron ? dueOfPerson(patron.id) : null) ?? 0n);
++  }, 0n);
++  const others = people.filter((p) => p.id !== personId);
++  return (
++    <>
++      <td data-testid="person-patronage">
++        <span data-testid="person-patrons">{patronNames.join(', ')}</span>{' '}
++        <select
++          data-testid="person-patron-select"
++          value={chosen}
++          onChange={(e) => {
++            setChosen(e.target.value);
++            add.reset();
++          }}
++        >
++          <option value="">Patron…</option>
++          {others.map((p) => (
++            <option key={p.id} value={String(p.id)}>
++              {p.name}
++            </option>
++          ))}
++        </select>{' '}
++        <button
++          type="button"
++          data-testid="person-patron-add"
++          disabled={add.isPending || chosen === ''}
++          onClick={() => addOnce(Number(chosen), { onSuccess: () => setChosen('') })}
++        >
++          Add patron
++        </button>
++        {add.isError && (
++          <p role="alert" data-testid="person-patron-error">
++            The patron could not be added.
++          </p>
++        )}
++      </td>
++      <td data-testid="person-backing">{money(backing)}</td>
++    </>
++  );
++}
++
++export const contributions = [
++  PersonHead.fill({ order: 55, Component: PatronsHead }),
++  PersonRow.fill({ order: 55, Component: PersonPatrons }),
++];
+diff --git a/src/main/frontend/features/people/usePeople.ts b/src/main/frontend/features/people/usePeople.ts
+index dd526032..fc3cbe2f 100644
+--- a/src/main/frontend/features/people/usePeople.ts
++++ b/src/main/frontend/features/people/usePeople.ts
+@@ -18,6 +18,8 @@ export type Person = {
+   retiredFrom: string | null;
+   /** Whether the person is on hold: their OPEN claims then count in no live total. */
+   held: boolean;
++  /** The names of the person's patrons, sorted. */
++  patrons: string[];
+ };
+ export type PersonInput = { name: string; grade: Grade };
+ 
+@@ -78,3 +80,14 @@ export function useHoldPerson(sheetId: string, personId: number) {
+     },
+   });
+ }
++
++/** Name another person on the sheet as the person's patron; themselves or someone already their
++ *  patron is refused (409). */
++export function useAddPatron(sheetId: string, personId: number) {
++  return useMutation({
++    mutationFn: (patronId: number) => postJson<Person>(`${peoplePath(sheetId)}/${personId}/patrons`, { patronId }),
++    onSettled: async () => {
++      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
++    },
++  });
++}
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 20f1a489..88f7d34f 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -134,7 +134,7 @@ function Rates({ sheetId }: { sheetId: string }) {
+  * their grade has no rate today — unless a claim keeps a figure (settled, or bound by a statement),
+  * then the figures there are.
+  */
+-function useDueTotals(sheetId: string): (personId: number) => bigint | null {
++export function useDueTotals(sheetId: string): (personId: number) => bigint | null {
+   const people = usePeople(sheetId).data ?? [];
+   const claims = useClaims(sheetId).data ?? [];
+   const rateOf = useRateOf(sheetId);
+diff --git a/src/main/java/net/officefloor/hq/app/people/PatronRequest.java b/src/main/java/net/officefloor/hq/app/people/PatronRequest.java
+new file mode 100644
+index 00000000..2683a844
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/people/PatronRequest.java
+@@ -0,0 +1,7 @@
++package net.officefloor.hq.app.people;
++
++import jakarta.validation.constraints.NotNull;
++
++/** Name another person on the sheet (by id) as a patron. */
++public record PatronRequest(@NotNull Long patronId) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonController.java b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+index eeb1c24e..3e4b6de9 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+@@ -3,6 +3,7 @@ package net.officefloor.hq.app.people;
+ import jakarta.servlet.http.HttpSession;
+ import jakarta.validation.Valid;
+ import java.util.List;
++import java.util.Map;
+ import net.officefloor.hq.app.session.CurrentUser;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+@@ -12,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody;
+ import org.springframework.web.bind.annotation.RequestMapping;
+ import org.springframework.web.bind.annotation.RestController;
+ 
+-/** List, add, edit, retire and hold the people on a sheet. Signed-in only. */
++/** List, add, edit, retire, hold and name patrons of the people on a sheet. Signed-in only. */
+ @RestController
+ @RequestMapping("/api/sheets/{sheetId}/people")
+ public class PersonController {
+@@ -28,21 +29,23 @@ public class PersonController {
+     @GetMapping
+     public List<PersonView> list(@PathVariable String sheetId, HttpSession session) {
+         currentUser.require(session);
+-        return people.list(sheetId).stream().map(PersonView::of).toList();
++        Map<Long, List<String>> patrons = people.patronNames(sheetId);
++        return people.list(sheetId).stream()
++                .map(p -> PersonView.of(p, patrons.getOrDefault(p.getId(), List.of()))).toList();
+     }
+ 
+     @PostMapping
+     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request,
+             HttpSession session) {
+         String user = currentUser.require(session);
+-        return PersonView.of(people.add(sheetId, user, request.name(), request.grade()));
++        return view(sheetId, people.add(sheetId, user, request.name(), request.grade()));
+     }
+ 
+     @PutMapping("/{personId}")
+     public PersonView update(@PathVariable String sheetId, @PathVariable long personId,
+             @Valid @RequestBody PersonRequest request, HttpSession session) {
+         String user = currentUser.require(session);
+-        return PersonView.of(people.update(sheetId, user, personId, request.version(),
++        return view(sheetId, people.update(sheetId, user, personId, request.version(),
+                 request.name(), request.grade()));
+     }
+ 
+@@ -50,7 +53,7 @@ public class PersonController {
+     public PersonView retire(@PathVariable String sheetId, @PathVariable long personId,
+             @RequestBody RetireRequest request, HttpSession session) {
+         String user = currentUser.require(session);
+-        return PersonView.of(people.retire(sheetId, user, personId, request.date()));
++        return view(sheetId, people.retire(sheetId, user, personId, request.date()));
+     }
+ 
+     /** Put the person on hold, or take them off it; asking for the state they are in is 409. */
+@@ -58,6 +61,21 @@ public class PersonController {
+     public PersonView hold(@PathVariable String sheetId, @PathVariable long personId,
+             @Valid @RequestBody HoldRequest request, HttpSession session) {
+         String user = currentUser.require(session);
+-        return PersonView.of(people.hold(sheetId, user, personId, request.held()));
++        return view(sheetId, people.hold(sheetId, user, personId, request.held()));
++    }
++
++    /**
++     * Name another person on the sheet as the person's patron. Naming themselves, someone not on
++     * the sheet, or someone already their patron is refused (409).
++     */
++    @PostMapping("/{personId}/patrons")
++    public PersonView addPatron(@PathVariable String sheetId, @PathVariable long personId,
++            @Valid @RequestBody PatronRequest request, HttpSession session) {
++        String user = currentUser.require(session);
++        return view(sheetId, people.addPatron(sheetId, user, personId, request.patronId()));
++    }
++
++    private PersonView view(String sheetId, Person person) {
++        return PersonView.of(person, people.patronNames(sheetId).getOrDefault(person.getId(), List.of()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonPatron.java b/src/main/java/net/officefloor/hq/app/people/PersonPatron.java
+new file mode 100644
+index 00000000..7466d89b
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/people/PersonPatron.java
+@@ -0,0 +1,52 @@
++package net.officefloor.hq.app.people;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++
++/** One patron a person has named: another person on the same sheet. */
++@Entity
++@Table(name = "person_patron")
++public class PersonPatron {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "person_id", nullable = false)
++    private Long personId;
++
++    @Column(name = "patron_id", nullable = false)
++    private Long patronId;
++
++    protected PersonPatron() {
++    }
++
++    public PersonPatron(String sheetId, Long personId, Long patronId) {
++        this.sheetId = sheetId;
++        this.personId = personId;
++        this.patronId = patronId;
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public String getSheetId() {
++        return sheetId;
++    }
++
++    public Long getPersonId() {
++        return personId;
++    }
++
++    public Long getPatronId() {
++        return patronId;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonPatronRepository.java b/src/main/java/net/officefloor/hq/app/people/PersonPatronRepository.java
+new file mode 100644
+index 00000000..4ffc75f4
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/people/PersonPatronRepository.java
+@@ -0,0 +1,11 @@
++package net.officefloor.hq.app.people;
++
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface PersonPatronRepository extends JpaRepository<PersonPatron, Long> {
++
++    List<PersonPatron> findBySheetId(String sheetId);
++
++    boolean existsByPersonIdAndPatronId(Long personId, Long patronId);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonService.java b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+index c74aa3e0..8fde50e5 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+@@ -2,7 +2,11 @@ package net.officefloor.hq.app.people;
+ 
+ import java.time.LocalDate;
+ import java.time.format.DateTimeParseException;
++import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.HashMap;
+ import java.util.List;
++import java.util.Map;
+ import org.springframework.dao.DataIntegrityViolationException;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.claims.Rollup;
+@@ -26,9 +30,12 @@ public class PersonService {
+     private final SheetService sheets;
+     private final Audit audit;
+     private final Rollup rollup;
++    private final PersonPatronRepository patrons;
+ 
+-    public PersonService(PersonRepository people, SheetService sheets, Audit audit, Rollup rollup) {
++    public PersonService(PersonRepository people, SheetService sheets, Audit audit, Rollup rollup,
++            PersonPatronRepository patrons) {
+         this.people = people;
++        this.patrons = patrons;
+         this.sheets = sheets;
+         this.audit = audit;
+         this.rollup = rollup;
+@@ -111,6 +118,51 @@ public class PersonService {
+         return saved;
+     }
+ 
++    /** Each person's patrons' names (by person id), sorted. */
++    @Transactional(readOnly = true)
++    public Map<Long, List<String>> patronNames(String sheetId) {
++        Map<Long, String> names = new HashMap<>();
++        for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
++            names.put(person.getId(), person.getName());
++        }
++        Map<Long, List<String>> result = new HashMap<>();
++        for (PersonPatron link : patrons.findBySheetId(sheetId)) {
++            String name = names.get(link.getPatronId());
++            if (name != null) {
++                result.computeIfAbsent(link.getPersonId(), id -> new ArrayList<>()).add(name);
++            }
++        }
++        result.values().forEach(list -> list.sort(Comparator.naturalOrder()));
++        return result;
++    }
++
++    /**
++     * Names another person on the sheet as the person's patron. Naming themselves, or someone
++     * already their patron, is refused (409); a patron not on the sheet is refused (404).
++     */
++    @Transactional
++    public Person addPatron(String sheetId, String user, long personId, long patronId) {
++        Person person = people.lockByIdAndSheetId(personId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        Person patron = people.findByIdAndSheetId(patronId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such patron"));
++        if (person.getId().equals(patron.getId())) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "a person cannot be their own patron");
++        }
++        if (patrons.existsByPersonIdAndPatronId(person.getId(), patron.getId())) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "already a patron");
++        }
++        try {
++            patrons.saveAndFlush(new PersonPatron(sheetId, person.getId(), patron.getId()));
++        } catch (DataIntegrityViolationException raced) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "already a patron");
++        }
++        // backing is shown, not part of the rollup: no figure there moves
++        audit.recordOnCommit("PATRON_ADDED sheet=" + sheetId + " by=" + user
++                + " name=" + person.getName() + " patron=" + patron.getName());
++        return person;
++    }
++
+     private LocalDate retireDateOf(String sheetId, String date) {
+         String d = date == null ? "" : date.strip();
+         if (d.isEmpty()) {
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonView.java b/src/main/java/net/officefloor/hq/app/people/PersonView.java
+index 1aede6cd..1054dec3 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonView.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonView.java
+@@ -1,15 +1,18 @@
+ package net.officefloor.hq.app.people;
+ 
++import java.util.List;
++
+ /**
+  * A person as the screen sees it, with the version an editor sends back when it saves, and the
+- * date they are retired from (null while not retired), and whether they are on hold.
++ * date they are retired from (null while not retired), whether they are on hold, and the names of
++ * their patrons (sorted).
+  */
+ public record PersonView(long id, String name, String grade, long version, boolean retired,
+-        String retiredFrom, boolean held) {
++        String retiredFrom, boolean held, List<String> patrons) {
+ 
+-    static PersonView of(Person person) {
++    static PersonView of(Person person, List<String> patrons) {
+         return new PersonView(person.getId(), person.getName(), person.getGrade(), person.getVersion(),
+                 person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
+-                person.isHeld());
++                person.isHeld(), patrons);
+     }
+ }
+diff --git a/src/main/resources/db/migration/V22__person_patron.sql b/src/main/resources/db/migration/V22__person_patron.sql
+new file mode 100644
+index 00000000..d95a37b0
+--- /dev/null
++++ b/src/main/resources/db/migration/V22__person_patron.sql
+@@ -0,0 +1,9 @@
++-- A person's patrons: other people on the same sheet, each named at most once.
++CREATE TABLE person_patron (
++    id        BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id  VARCHAR(200) NOT NULL REFERENCES sheet (id),
++    person_id BIGINT       NOT NULL REFERENCES person (id),
++    patron_id BIGINT       NOT NULL REFERENCES person (id),
++    CONSTRAINT person_patron_once UNIQUE (person_id, patron_id)
++);
++CREATE INDEX person_patron_sheet ON person_patron (sheet_id);
