@@ -1,0 +1,64 @@
+{
+  "checkpoint": 22,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp22_hold",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A person can be put on hold, and taken off hold again. While held, their OPEN claims count in no\nlive total: not their own claimed or due-total, not the sheet's totals, not a period's total. Their\nSETTLED claims still count. Show hold yes/no. Holding writes PERSON_HELD name=<name>; releasing\nwrites PERSON_RELEASED name=<name>.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA person can be put on hold, and taken off hold again. While held, their OPEN claims count in no\nlive total: not their own claimed or due-total, not the sheet's totals, not a period's total. Their\nSETTLED claims still count. Show hold yes/no. Holding writes PERSON_HELD name=<name>; releasing\nwrites PERSON_RELEASED name=<name>.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "379c324bb5d37fc840ba9eebc47b05142ce02266",
+  "reset_sha": "",
+  "preagent_sha": "b30975b1e84fee8f8e684e7936d71fcae06d83f6",
+  "prev_sha": "b30975b1e84fee8f8e684e7936d71fcae06d83f6",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8698143999999999,
+    "input_tokens": 32,
+    "output_tokens": 9846,
+    "cache_read_tokens": 762232,
+    "cache_creation_tokens": 65040,
+    "num_turns": 17,
+    "duration_ms": 255055,
+    "duration_api_ms": 88711,
+    "model": "claude-opus-5-5",
+    "session_id": "6ec772c4-fa59-432a-99bd-5b8ada769af7",
+    "stop_reason": "success",
+    "result_text": "People can now be put on hold and taken off it again. All 4 tests in `bin/e2e` pass, including their audit-file checks.\n\n**How it works**\n- Each person row shows `person-hold` as yes or no, with a button (`person-hold-toggle`) that holds or releases them.\n- While someone is held, their OPEN claims are left out of every live total: their own claimed and due-total, the sheet's two totals, and an open period's total. Their SETTLED claims still count. Each claim row still shows its own due.\n- Holding writes `PERSON_HELD sheet=\u2026 by=\u2026 name=\u2026` to the audit file, and releasing writes `PERSON_RELEASED \u2026`. If anyone's totals change, the usual `ROLLUP` and `TOTALS` lines follow.\n- Holding someone already held, or releasing someone who isn't, is refused. Nothing is saved, and the row's `person-error` message shows.\n\n**What changed**\n- **Stored data:** a new migration, `V17__person_held.sql`, adds a `held` column to people, default false.\n- **Server:** a new `POST /api/sheets/{sheetId}/people/{personId}/hold` endpoint, plus a `held` field in what the server returns for each person. A new rule on `Claim` decides whether a claim counts in live totals, and the rollup and period-closing calculations use it.\n- **Front end:** the same rule is used for the person, sheet and period totals, and a new `features/hold/hold.slot.tsx` adds the column.\n\n**Three choices the request didn't settle:**\n- **Statements are unchanged.** Taking a statement of a held person still includes their open claims, because I read a statement as a record rather than a live total.\n- **Closing a period leaves out held people's open claims**, so the total it locks in matches what the period showed.\n- **Holding or releasing counts as saving the person.** If someone else has that person's edit form open, their save will be refused as out of date, the same as after a retirement.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8698143999999999,
+        "num_turns": 17,
+        "duration_ms": 255055,
+        "duration_api_ms": 88711,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp22.agent.jsonl",
+  "agent_diff_file": "cp22.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
