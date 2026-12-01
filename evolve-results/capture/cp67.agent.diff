@@ -1,0 +1,100 @@
+diff --git a/src/main/frontend/features/active/active.slot.tsx b/src/main/frontend/features/active/active.slot.tsx
+new file mode 100644
+index 00000000..df9951dd
+--- /dev/null
++++ b/src/main/frontend/features/active/active.slot.tsx
+@@ -0,0 +1,51 @@
++import { countsLive, heldIdsOf, isOpen, useClaims } from '../claims/useClaims';
++import { usePeople } from '../people/usePeople';
++import { useSheetToday } from '../sheet/useSheet';
++import { PersonHead, PersonRow } from '../../slots/defs/personRow';
++
++/** How many days back from the sheet's today (today included) a claim keeps its person active. */
++export const ACTIVE_DAYS = 30;
++
++/** The date (yyyy-mm-dd) `days` days before `day` (yyyy-mm-dd). */
++function daysBefore(day: string, days: number): string {
++  const d = new Date(`${day}T00:00:00Z`);
++  d.setUTCDate(d.getUTCDate() - days);
++  return d.toISOString().slice(0, 10);
++}
++
++/**
++ * Whether each person is active: they have an OPEN or PENDING claim that counts (live: not
++ * deferred, not dated within one of their holds while unbound) dated within the 30 days up to and
++ * including the sheet's today.
++ */
++export function useIsActive(sheetId: string): (personId: number) => boolean {
++  const people = usePeople(sheetId).data ?? [];
++  const claims = useClaims(sheetId).data ?? [];
++  const today = useSheetToday(sheetId);
++  const heldIds = heldIdsOf(people);
++  const from = today ? daysBefore(today, ACTIVE_DAYS - 1) : '';
++  return (personId) =>
++    today !== '' &&
++    claims.some(
++      (c) => c.personId === personId && isOpen(c) && countsLive(c, heldIds) && from <= c.date && c.date <= today,
++    );
++}
++
++function ActiveHead() {
++  return <th>Active</th>;
++}
++
++/** The person's active flag: yes or no. */
++function PersonActive({ sheetId, personId }: { sheetId: string; personId: number }) {
++  const active = useIsActive(sheetId)(personId);
++  return (
++    <td>
++      <span data-testid="person-active">{active ? 'yes' : 'no'}</span>
++    </td>
++  );
++}
++
++export const contributions = [
++  PersonHead.fill({ order: 18, Component: ActiveHead }),
++  PersonRow.fill({ order: 18, Component: PersonActive }),
++];
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index a1540c60..ee8e4856 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -1,4 +1,5 @@
+ import { SheetView } from '../../slots/defs/sheetView';
++import { useIsActive } from '../active/active.slot';
+ import { useClaims } from '../claims/useClaims';
+ import { usePeriodDueTotal } from '../periods/periods.slot';
+ import { usePeriods } from '../periods/usePeriods';
+@@ -18,7 +19,7 @@ export function useStatusCounts(sheetId: string): (status: string) => number {
+ /**
+  * The sheet's summary, worked out from the same figures the lists show. Per grade: how many people
+  * are on it today (retired people left out, whether or not they are listed) and their due-totals
+- * added up (n/a ones add nothing). Per period: its due-total, as its row shows it. Per status: how
++ * added up (n/a ones add nothing), and how many of them are active. Per period: its due-total, as its row shows it. Per status: how
+  * many of the sheet's claims have it.
+  */
+ function Summary({ sheetId }: { sheetId: string }) {
+@@ -27,6 +28,7 @@ function Summary({ sheetId }: { sheetId: string }) {
+   const periods = usePeriods(sheetId).data ?? [];
+   const dueOfPerson = useDueTotals(sheetId);
+   const dueOfPeriod = usePeriodDueTotal(sheetId);
++  const isActive = useIsActive(sheetId);
+   const active = people.filter((p) => !p.retired);
+   return (
+     <section data-testid="summary">
+@@ -37,6 +39,7 @@ function Summary({ sheetId }: { sheetId: string }) {
+             <th>Grade</th>
+             <th>People</th>
+             <th>Due total</th>
++            <th>Active</th>
+           </tr>
+         </thead>
+         <tbody>
+@@ -48,6 +51,7 @@ function Summary({ sheetId }: { sheetId: string }) {
+                 <td>{g}</td>
+                 <td data-testid={`summary-grade-${g}-count`}>{onGrade.length}</td>
+                 <td data-testid={`summary-grade-${g}-due-total`}>{money(due)}</td>
++                <td data-testid={`summary-grade-${g}-active`}>{onGrade.filter((p) => isActive(p.id)).length}</td>
+               </tr>
+             );
+           })}
