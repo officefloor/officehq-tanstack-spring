@@ -3,7 +3,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetView } from '../../slots/defs/sheetView';
 import { useRoles, useSetRole } from './useAccess';
 
-/** The roles set on the sheet, and the form that gives a user name a role (clerk or steward). */
+/** The roles set on the sheet, and the form that gives a user name a role (clerk, steward or viewer). */
 function Roles({ sheetId }: { sheetId: string }) {
   const roles = useRoles(sheetId).data ?? [];
   const save = useSetRole(sheetId);
@@ -37,13 +37,13 @@ function Roles({ sheetId }: { sheetId: string }) {
       <p>Anyone not listed is a clerk.</p>
       <form data-testid="role-form" onSubmit={submit}>
         {field('role-form-user', 'User', user, setUser)}{' '}
-        {field('role-form-role', 'Role', role, setRole, 'clerk or steward')}{' '}
+        {field('role-form-role', 'Role', role, setRole, 'clerk, steward or viewer')}{' '}
         <button type="submit" data-testid="role-form-submit" disabled={save.isPending}>
           Set role
         </button>
         {save.isError && (
           <p role="alert" data-testid="role-form-error">
-            Enter a user name and a role: clerk or steward.
+            Enter a user name and a role: clerk, steward or viewer.
           </p>
         )}
       </form>

@@ -1,8 +1,11 @@
 package net.officefloor.hq.app.access;
 
-/** A user's role on a sheet: a clerk (the default for any name) or a steward. */
+/**
+ * A user's role on a sheet: a clerk (the default for any name), a steward, or a viewer (sees
+ * everything, changes nothing).
+ */
 public enum Role {
-    CLERK, STEWARD;
+    CLERK, STEWARD, VIEWER;
 
     /** The role as the screen and audit show it: lower case. */
     public String label() {

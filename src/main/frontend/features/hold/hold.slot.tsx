@@ -3,6 +3,7 @@ import { HttpError } from '../../api/http';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { useHoldPerson, usePeople } from '../people/usePeople';
+import { usePersonRowAction } from '../people/usePersonRowAction';
 
 function HoldHead() {
   return <th>Hold</th>;
@@ -18,6 +19,7 @@ function PersonHold({ sheetId, personId }: { sheetId: string; personId: number }
   const person = (usePeople(sheetId).data ?? []).find((p) => p.id === personId);
   const hold = useHoldPerson(sheetId, personId);
   const holdOnce = useSubmitOnce(hold);
+  const touchRow = usePersonRowAction(sheetId, personId, hold.reset);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const field = (set: (v: string) => void) => (e: ChangeEvent<HTMLInputElement>) => {
@@ -40,14 +42,15 @@ function PersonHold({ sheetId, personId }: { sheetId: string; personId: number }
         type="button"
         data-testid="person-hold-toggle"
         disabled={hold.isPending || person === undefined}
-        onClick={() =>
+        onClick={() => {
+          touchRow();
           holdOnce({ from: from.trim(), to: to.trim() }, {
             onSuccess: () => {
               setFrom('');
               setTo('');
             },
-          })
-        }
+          });
+        }}
       >
         Hold
       </button>

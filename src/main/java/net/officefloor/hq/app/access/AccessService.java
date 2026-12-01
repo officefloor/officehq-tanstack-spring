@@ -57,7 +57,7 @@ public class AccessService {
         return roles.findBySheetIdAndUser(sheetId, user).map(SheetRole::getRole).orElse(Role.CLERK);
     }
 
-    /** Give the user a role; a role other than clerk or steward is refused (400). */
+    /** Give the user a role; a role other than clerk, steward or viewer is refused (400). */
     @Transactional
     public SheetRole setRole(String sheetId, String by, String user, String roleLabel) {
         Role role = Role.of(roleLabel);
@@ -199,7 +199,7 @@ public class AccessService {
             if (label.isEmpty() && text.isBlank()) {
                 continue;
             }
-            if (Role.of(label) == null) {
+            if (Role.of(label) == null || Role.of(label) == Role.VIEWER) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "no such role: " + label);
             }
             if (!named.contains(label)) {
@@ -219,12 +219,13 @@ public class AccessService {
         String value = settings.undatedValue(sheetId, SheetSettings.PERM + action);
         if (value == null || value.isBlank()) {
             return action.equals("reassign") || action.equals("reopen") ? EnumSet.of(Role.STEWARD)
-                    : EnumSet.allOf(Role.class);
+                    : EnumSet.of(Role.CLERK, Role.STEWARD);
         }
         Set<Role> allowed = EnumSet.noneOf(Role.class);
         for (String part : value.split(",")) {
             Role role = Role.of(part);
-            if (role != null) {
+            // a viewer changes nothing, whatever the matrix names
+            if (role != null && role != Role.VIEWER) {
                 allowed.add(role);
             }
         }
@@ -334,6 +335,12 @@ public class AccessService {
         }
         BigDecimal limit = clerkLimit(sheetId);
         return limit != null && due.compareTo(limit) > 0;
+    }
+
+    /** Whether the user is a viewer of the sheet: one who sees everything and changes nothing. */
+    @Transactional(readOnly = true)
+    public boolean isViewer(String sheetId, String user) {
+        return roleOf(sheetId, user) == Role.VIEWER;
     }
 
     /** Refuses (403) a user who is not a steward of the sheet. */

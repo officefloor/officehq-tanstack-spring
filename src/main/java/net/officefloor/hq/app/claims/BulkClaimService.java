@@ -4,6 +4,7 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import net.officefloor.hq.app.access.AccessService;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -17,10 +18,12 @@ public class BulkClaimService {
 
     private final ClaimService claims;
     private final ClaimRepository repository;
+    private final AccessService access;
 
-    public BulkClaimService(ClaimService claims, ClaimRepository repository) {
+    public BulkClaimService(ClaimService claims, ClaimRepository repository, AccessService access) {
         this.claims = claims;
         this.repository = repository;
+        this.access = access;
     }
 
     public BulkOpenResult open(String sheetId, String user, List<Long> claimIds) {
@@ -40,6 +43,10 @@ public class BulkClaimService {
     /** Moves each selected claim to {@code next} in list order: how many went through, how many were refused. */
     private int[] apply(String sheetId, String user, List<Long> claimIds, ClaimStatus next) {
         Set<Long> selected = new LinkedHashSet<>(claimIds);
+        // a viewer changes nothing: the press goes through with every selected claim refused
+        if (access.isViewer(sheetId, user)) {
+            return new int[] {0, selected.size()};
+        }
         List<Claim> ordered = repository.findBySheetIdOrderByListedDescIdDesc(sheetId).stream()
                 .filter(c -> selected.contains(c.getId()))
                 .sorted(Comparator.comparing(Claim::getPersonId)

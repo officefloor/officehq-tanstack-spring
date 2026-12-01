@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { HttpError } from '../../api/http';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+import { usePersonRowAction } from '../people/usePersonRowAction';
 import { usePeople, useRetirePerson } from '../people/usePeople';
 
 function RetiredHead() {
@@ -17,6 +18,7 @@ function PersonRetired({ sheetId, personId }: { sheetId: string; personId: numbe
   const person = (usePeople(sheetId).data ?? []).find((p) => p.id === personId);
   const retire = useRetirePerson(sheetId, personId);
   const retireOnce = useSubmitOnce(retire);
+  const touchRow = usePersonRowAction(sheetId, personId, retire.reset);
   const [date, setDate] = useState('');
   return (
     <td data-testid="person-retirement">
@@ -35,7 +37,10 @@ function PersonRetired({ sheetId, personId }: { sheetId: string; personId: numbe
         type="button"
         data-testid="person-retire"
         disabled={retire.isPending}
-        onClick={() => retireOnce(date.trim(), { onSuccess: () => setDate('') })}
+        onClick={() => {
+          touchRow();
+          retireOnce(date.trim(), { onSuccess: () => setDate('') });
+        }}
       >
         Retire
       </button>

@@ -1,5 +1,6 @@
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+import { usePersonRowAction } from '../people/usePersonRowAction';
 import { useStatements, useTakeStatement } from './useStatements';
 
 function StatementHead() {
@@ -15,6 +16,7 @@ function PersonStatements({ sheetId, personId }: { sheetId: string; personId: nu
   const summary = (useStatements(sheetId).data ?? []).find((s) => s.personId === personId);
   const take = useTakeStatement(sheetId, personId);
   const takeOnce = useSubmitOnce(take);
+  const touchRow = usePersonRowAction(sheetId, personId, take.reset);
   return (
     <td data-testid="person-statements">
       <span data-testid="person-statement-count">{summary?.count ?? 0}</span>{' '}
@@ -24,7 +26,10 @@ function PersonStatements({ sheetId, personId }: { sheetId: string; personId: nu
         type="button"
         data-testid="person-statement"
         disabled={take.isPending}
-        onClick={() => takeOnce(undefined)}
+        onClick={() => {
+          touchRow();
+          takeOnce(undefined);
+        }}
       >
         Statement
       </button>
