@@ -1,0 +1,220 @@
+diff --git a/src/main/frontend/features/rates/RateForm.tsx b/src/main/frontend/features/rates/RateForm.tsx
+index 304fbdd4..d52183d5 100644
+--- a/src/main/frontend/features/rates/RateForm.tsx
++++ b/src/main/frontend/features/rates/RateForm.tsx
+@@ -1,10 +1,10 @@
+ import { useState } from 'react';
+ import { BASE_GRADES as GRADES, useGradeCodes } from '../grades/grades';
+ import { DATE } from '../claims/claims';
+-import { PCT, useSetRate } from './rates';
++import { PCT, useSetRate, useWithdrawRate } from './rates';
+ 
+-/** The form to set a grade's rate. */
+-export function RateForm({ sheet }: { sheet: string }) {
++/** The form to set a grade's rate; its error also reports a refused withdrawal (`withdraw`). */
++export function RateForm({ sheet, withdraw }: { sheet: string; withdraw?: ReturnType<typeof useWithdrawRate> }) {
+   const grades = useGradeCodes(sheet);
+   const save = useSetRate(sheet);
+   const [grade, setGrade] = useState<string>(GRADES[0]);
+@@ -15,6 +15,7 @@ export function RateForm({ sheet }: { sheet: string }) {
+   const changed = () => {
+     setInvalid(false);
+     save.reset();
++    withdraw?.reset();
+   };
+   return (
+     <form
+@@ -92,9 +93,9 @@ export function RateForm({ sheet }: { sheet: string }) {
+       <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
+         Set rate
+       </button>
+-      {(invalid || save.isError) && (
++      {(invalid || save.isError || withdraw?.isError) && (
+         <p data-testid="rate-form-error">
+-          {invalid ? 'A rate is a percent of 0.00 or more, with up to two decimals; a from-date and a to-date are YYYY-MM-DD or blank, the to-date not before the from-date.' : 'Could not set the rate.'}
++          {withdraw?.isError && !invalid && !save.isError ? 'Could not withdraw the rate: only a steward may.' : invalid ? 'A rate is a percent of 0.00 or more, with up to two decimals; a from-date and a to-date are YYYY-MM-DD or blank, the to-date not before the from-date.' : 'Could not set the rate.'}
+         </p>
+       )}
+     </form>
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 4f0694df..76235c8a 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -1,7 +1,7 @@
+ import { useGradeCodes } from '../grades/grades';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { useSheetToday } from '../session/session';
+-import { NA, rateOf, useRates } from './rates';
++import { NA, rateOf, useRates, useWithdrawRate } from './rates';
+ import { RateForm } from './RateForm';
+ import { RatePreview } from './RatePreview';
+ import { Fig } from '../locale/Fig';
+@@ -13,13 +13,14 @@ function Rates({ sheet }: { sheet: string }) {
+   const grades = useGradeCodes(sheet);
+   const rates = useRates(sheet);
+   const today = useSheetToday();
++  const withdraw = useWithdrawRate(sheet);
+   // the rate calendar: each month (YYYY-MM) of the calendar year of the sheet's today
+   const year = today.slice(0, 4);
+   const months = year === '' ? [] : Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
+   return (
+     <section data-testid="rates">
+       <h2>Rates</h2>
+-      <RateForm sheet={sheet} />
++      <RateForm sheet={sheet} withdraw={withdraw} />
+       <RatePreview sheet={sheet} />
+       {rates.isError && <p data-testid="rates-error">Could not load the rates.</p>}
+       <table data-testid="rates-current">
+@@ -67,6 +68,19 @@ function Rates({ sheet }: { sheet: string }) {
+               <td>
+                 v<span data-testid="rate-version"><Fig>{r.version}</Fig></span>
+               </td>
++              <td>
++                <button
++                  type="button"
++                  data-testid="rate-withdraw"
++                  disabled={withdraw.isPending}
++                  onClick={() => {
++                    withdraw.reset();
++                    withdraw.mutate({ grade: r.grade, from: r.from });
++                  }}
++                >
++                  Withdraw
++                </button>
++              </td>
+             </tr>
+           ))}
+         </tbody>
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index 809f43e4..682393ed 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -1,6 +1,6 @@
+ import { useQuery, useQueryClient } from '@tanstack/react-query';
+ import { useSubmitMutation } from '../../api/useSubmitMutation';
+-import { getJson, putJson } from '../../api/http';
++import { getJson, postJson, putJson } from '../../api/http';
+ import { useCurrentUser } from '../session/session';
+ 
+ /** A grade's rate: a percent with two decimals ("12.50"), from a date (YYYY-MM-DD; null when it
+@@ -45,6 +45,17 @@ export function useSetRate(sheet: string) {
+   });
+ }
+ 
++/** Withdraw the newest version of a grade's rate from a date (null: from the start); a steward only. */
++export function useWithdrawRate(sheet: string) {
++  const [user] = useCurrentUser();
++  const client = useQueryClient();
++  return useSubmitMutation({
++    mutationFn: ({ grade, from }: { grade: string; from: string | null }) =>
++      postJson<void>(`${ratesPath(sheet)}/${grade}/${from ?? 'start'}/withdraw`, { user }),
++    onSuccess: () => client.invalidateQueries({ queryKey: ['rates', sheet] }),
++  });
++}
++
+ /** The rate (percent, two decimals) for a grade in force on a date (YYYY-MM-DD): the sheet's own,
+  *  else (when the grade has none in force on the sheet then) the nearest ancestor sheet's in force
+  *  then (see `level`). On each level, the one with the latest from-date on or before the date (a
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index 6db9cb4d..53e70d18 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -10,6 +10,8 @@ import java.time.LocalDate;
+ import java.time.format.DateTimeParseException;
+ import java.util.List;
+ import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.ResponseStatus;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.PutMapping;
+@@ -97,6 +99,29 @@ public class RateController {
+                 request.pctValue()));
+     }
+ 
++    /** Withdraw the newest version of a grade's rate from a date (`start`: from the beginning of
++     *  time); a steward only. */
++    public record WithdrawRequest(@NotBlank @Size(max = 200) String user) {
++    }
++
++    @PostMapping("/{grade:[A-Z]{1,3}}/{from}/withdraw")
++    @ResponseStatus(HttpStatus.NO_CONTENT)
++    public void withdraw(@PathVariable String sheetId, @PathVariable String grade, @PathVariable String from,
++            @Valid @RequestBody WithdrawRequest request) {
++        String user = request.user();
++        LocalDate date;
++        if ("start".equals(from.trim())) {
++            date = null;
++        } else {
++            try {
++                date = LocalDate.parse(from.trim());
++            } catch (DateTimeParseException e) {
++                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + from);
++            }
++        }
++        service.withdraw(sheetId.trim(), user.trim(), grade, date);
++    }
++
+     /** A rate preview: how many claims would show a different due, and the sum of the differences
+      *  (two decimals, negative when lower). */
+     public record PreviewView(int count, String diff) {
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateService.java b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+index 540819b6..95b2126c 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+@@ -32,11 +32,14 @@ public class RateService {
+     private final RateLookup lookup;
+     private final RateVersionRepository versions;
+     private final net.officefloor.hq.app.grade.GradeService grades;
++    private final net.officefloor.hq.app.access.AccessService access;
+ 
+     public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, ViewerGuard viewers,
+             PersonRepository people, ClaimRepository claims, RateLookup lookup,
+             RateVersionRepository versions,
+-            net.officefloor.hq.app.grade.GradeService grades) {
++            net.officefloor.hq.app.grade.GradeService grades,
++            net.officefloor.hq.app.access.AccessService access) {
++        this.access = access;
+         this.grades = grades;
+         this.versions = versions;
+         this.lookup = lookup;
+@@ -117,6 +120,39 @@ public class RateService {
+         return rate;
+     }
+ 
++    /** Withdraw the newest version of the grade's rate with this from-date (null: from the beginning
++     *  of time): the version before it, when there is one, applies again; with none, the rate is
++     *  removed. Refused for anyone but a steward, and when the grade has no rate with that from-date. */
++    @Transactional
++    public void withdraw(String sheetId, String user, String grade, LocalDate from) {
++        viewers.requireNotArchived(sheetId);
++        sheets.today(sheetId); // refuses a sheet never loaded
++        if (access.roleOf(sheetId, user) != net.officefloor.hq.app.access.Role.steward) {
++            throw new net.officefloor.hq.app.access.ActionRefusedException("Only a steward may withdraw a rate");
++        }
++        Rate rate = rates.findExact(sheetId, grade, from)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such rate"));
++        RollupService.Snapshot before = rollup.capture(sheetId);
++        List<RateVersion> older = versions.findByRateIdOrderByVersionAsc(rate.getId());
++        if (older.isEmpty()) {
++            rates.delete(rate);
++        } else {
++            RateVersion previous = older.get(older.size() - 1);
++            rate.setVersion(previous.getVersion());
++            rate.setPct(previous.getPct());
++            rate.setTo(previous.getTo());
++            versions.delete(previous);
++            rates.save(rate);
++        }
++        rates.flush();
++        List<String> fields = new ArrayList<>(List.of("grade=" + grade));
++        if (from != null) {
++            fields.add("from=" + from);
++        }
++        audit.change("RATE_WITHDRAWN", sheetId, user, fields.toArray(String[]::new));
++        rollup.record(sheetId, user, before);
++    }
++
+     /** What a candidate rate would change: how many claims would show a different due, and the sum of
+      *  the differences (new due minus current due; an n/a due counts as 0.00). */
+     public record Preview(int count, BigDecimal diff) {
