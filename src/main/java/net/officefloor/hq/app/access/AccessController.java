@@ -87,7 +87,7 @@ public class AccessController {
             Map<@Pattern(regexp = "[ABC]") String, @NotNull @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String> gradeProofThreshold,
             Map<@Pattern(regexp = "floor|late-pct|terms|terms-[ABC]|grace-[ABC]|clerk-limit|clerk-limit-[ABC]|cap|proof-threshold|proof-threshold-[ABC]|note-threshold|rounding|review-threshold") String,
                     @NotNull @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String> from,
-            Map<@Pattern(regexp = "open|settle|void|reassign|close|reopen") String,
+            Map<@Pattern(regexp = "open|settle|void|reassign|close|reopen|today") String,
                     @NotNull @Size(max = 200) String> permissions,
             @Pattern(regexp = "\\s*(\\d{1,15}(\\.\\d{1,2})?)?\\s*") String pot,
             @Size(max = 255) String parent,

@@ -10,7 +10,9 @@ public enum Action {
     void_("void", EnumSet.of(Role.clerk, Role.steward, Role.restricted)),
     reassign(EnumSet.of(Role.steward)),
     close(EnumSet.of(Role.clerk, Role.steward, Role.restricted)),
-    reopen(EnumSet.of(Role.steward));
+    reopen(EnumSet.of(Role.steward)),
+    /** Change the sheet's today: anyone but a viewer by the standing rule. */
+    today(EnumSet.of(Role.clerk, Role.steward, Role.restricted));
 
     private final String key;
     private final Set<Role> standing;

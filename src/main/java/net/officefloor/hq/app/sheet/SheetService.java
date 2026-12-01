@@ -33,11 +33,14 @@ public class SheetService {
     private final PersonSnapshotRepository snapshots;
     /** Lazy: the period service itself uses this one. */
     private final PeriodService periodService;
+    /** Lazy: the permission matrix decides who may change the sheet's today. */
+    private final net.officefloor.hq.app.access.AccessService access;
 
     public SheetService(SheetRepository sheets, RollupService rollup, PeriodRepository periods,
             ClaimSequenceRepository sequences, ViewerGuard viewers, Delegations delegations, Audit audit,
             @Lazy PeriodService periodService, ClaimRepository claims,
-            PersonSnapshotRepository snapshots) {
+            PersonSnapshotRepository snapshots, @Lazy net.officefloor.hq.app.access.AccessService access) {
+        this.access = access;
         this.snapshots = snapshots;
         this.claims = claims;
         this.delegations = delegations;
@@ -217,6 +220,9 @@ public class SheetService {
     public Sheet setToday(String id, String user, LocalDate today) {
         viewers.requireEditor(id, user);
         Sheet sheet = sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id));
+        if (!access.may(id, user.trim(), net.officefloor.hq.app.access.Action.today)) {
+            throw new net.officefloor.hq.app.access.ActionRefusedException("Your role may not change the sheet's today");
+        }
         RollupService.Snapshot before = rollup.capture(id);
         boolean changed = !today.equals(sheet.getToday());
         // while the score log is on: each person's score as it stood on the day being left

@@ -112,10 +112,10 @@ export type SettingsFields = { cap?: string; proofThreshold?: string; noteThresh
   from?: Record<string, string> };
 
 /** The actions the permission matrix governs, and the roles that take each by the standing rule. */
-export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
+export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen', 'today'] as const;
 export const PERM_STANDING: Record<string, string> = {
   open: 'clerk,steward,restricted', settle: 'clerk,steward,restricted', void: 'clerk,steward,restricted', close: 'clerk,steward,restricted',
-  reassign: 'steward', reopen: 'steward',
+  reassign: 'steward', reopen: 'steward', today: 'clerk,steward,restricted',
 };
 
 /** A permission matrix entry as entered: a comma separated list of roles, or blank for the standing rule. */
