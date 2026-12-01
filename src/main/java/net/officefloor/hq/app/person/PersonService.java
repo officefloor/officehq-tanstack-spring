@@ -369,6 +369,35 @@ public class PersonService {
         return byPerson;
     }
 
+    /** Two snapshot dates compared, one line per person in list order: "<name> <then> <now>". `then` is the
+     *  due-total of the snapshot written when the sheet's today was changed away from `from` (empty when there
+     *  is none); `now` likewise for `to`, or the person's due-total now when `to` is null. Lines are trimmed. */
+    @Transactional(readOnly = true)
+    public List<String> compareSnapshots(String sheetId, LocalDate from, LocalDate to) {
+        List<Person> listed = list(sheetId);
+        Map<Long, String> then = new HashMap<>();
+        Map<Long, String> now = new HashMap<>();
+        for (PersonSnapshot s : snapshots.findBySheetIdOrderByIdAsc(sheetId)) {
+            // the latest snapshot of the day wins
+            if (from != null && from.equals(s.getDay())) {
+                then.put(s.getPersonId(), s.getDueTotal());
+            }
+            if (to != null && to.equals(s.getDay())) {
+                now.put(s.getPersonId(), s.getDueTotal());
+            }
+        }
+        if (to == null) {
+            rollup.capture(sheetId).people().forEach((personId, f) -> now.put(personId,
+                    f.dueTotal() == null ? "n/a" : f.dueTotal().setScale(2).toPlainString()));
+        }
+        List<String> lines = new ArrayList<>();
+        for (Person p : listed) {
+            String line = p.getName() + " " + then.getOrDefault(p.getId(), "") + " " + now.getOrDefault(p.getId(), "");
+            lines.add(line.trim());
+        }
+        return lines;
+    }
+
     /** The person's snapshot lines ("<day> <due-total>"), oldest first. */
     @Transactional(readOnly = true)
     public List<String> snapshotLinesOf(Long personId) {

@@ -262,6 +262,16 @@ public class PersonController {
         return bulk.retire(sheetId.trim(), request.user(), request.ids(), request.dateValue());
     }
 
+    /** Two snapshot dates compared (YYYY-MM-DD; a blank `to` compares with now): a line per person in list order. */
+    @GetMapping("/snapshot-compare")
+    public List<String> compareSnapshots(@PathVariable String sheetId,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String from,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String to) {
+        String sheet = sheetId.trim();
+        LocalDate fromDay = parseDate(from);
+        return service.compareSnapshots(sheet, fromDay == null ? sheets.today(sheet) : fromDay, parseDate(to));
+    }
+
     @GetMapping
     public List<PersonView> list(@PathVariable String sheetId) {
         String sheet = sheetId.trim();
