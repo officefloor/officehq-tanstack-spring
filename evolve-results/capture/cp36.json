@@ -1,0 +1,74 @@
+{
+  "checkpoint": 36,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp36_approvals",
+  "phase": "early",
+  "type": "mutative",
+  "mutates": [
+    23,
+    26,
+    27,
+    32
+  ],
+  "replaced_tests": [
+    "cp23_roles-and-clerk-limit.spec.ts::roles and clerk limit",
+    "cp26_late-charge.spec.ts::late charge scenario 3",
+    "cp27_patrons-and-backing.spec.ts::patrons and backing scenario 2",
+    "cp32_rounding-policy-date.spec.ts::rounding policy date scenario 1"
+  ],
+  "request": {
+    "spec": "When a clerk settles a claim whose due is above the clerk limit, the claim now goes to PENDING\ninstead of being refused (CLAIM_PENDING, naming the claim like every claim line). A PENDING claim\ncounts as open in every total, but is not bound by a statement: while PENDING it shows and totals\nits live figure. A steward approves it (it becomes SETTLED, frozen at that moment, CLAIM_APPROVED\nwith due=<due> at the end like CLAIM_SETTLED) or rejects it with a reason (back to OPEN, bound\nagain by the last statement if that statement included it, CLAIM_REJECTED with reason=<reason> at\nthe end). The opener cannot approve their own claim. In every other way a PENDING claim is handled\nlike an OPEN one: it cannot be edited, it can be voided (CLAIM_VOIDED), it goes overdue and bears\nthe late charge, and a hold takes it out of the totals.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nWhen a clerk settles a claim whose due is above the clerk limit, the claim now goes to PENDING\ninstead of being refused (CLAIM_PENDING, naming the claim like every claim line). A PENDING claim\ncounts as open in every total, but is not bound by a statement: while PENDING it shows and totals\nits live figure. A steward approves it (it becomes SETTLED, frozen at that moment, CLAIM_APPROVED\nwith due=<due> at the end like CLAIM_SETTLED) or rejects it with a reason (back to OPEN, bound\nagain by the last statement if that statement included it, CLAIM_REJECTED with reason=<reason> at\nthe end). The opener cannot approve their own claim. In every other way a PENDING claim is handled\nlike an OPEN one: it cannot be edited, it can be voided (CLAIM_VOIDED), it goes overdue and bears\nthe late charge, and a hold takes it out of the totals.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "4a5164ac2a9fa5a17e4431ff02b2bee470055c7e",
+  "reset_sha": "",
+  "preagent_sha": "124b00755adf35c6835b37e9b8d9ec71eee2c228",
+  "prev_sha": "124b00755adf35c6835b37e9b8d9ec71eee2c228",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.1286816,
+    "input_tokens": 34,
+    "output_tokens": 13887,
+    "cache_read_tokens": 978068,
+    "cache_creation_tokens": 81899,
+    "num_turns": 19,
+    "duration_ms": 357445,
+    "duration_api_ms": 119675,
+    "model": "claude-opus-5-5",
+    "session_id": "001560d9-f715-4dad-8e82-2360903f2e4c",
+    "stop_reason": "success",
+    "result_text": "I've added the PENDING state for claims, with steward approve and reject. All 4 tests in `bin/e2e` pass. The first run crashed while installing the test browser, before any test ran; running it again passed.\n\n**What happens now**\n- **Settle by a clerk over the limit:** the claim goes to PENDING instead of being refused, and the audit gets a `CLAIM_PENDING` line. A steward's settle, or a clerk's settle within the limit, still settles straight away.\n- **While PENDING:** the claim counts as open in every total and shows its live figure, not the one the last statement bound it to. It goes overdue and bears the late charge, a hold takes it out of the totals, it can't be edited, and it can be voided.\n- **Approve:** only a steward who didn't open the claim can approve it. It becomes SETTLED with the due frozen at that moment, and the audit line ends with `due=<due>`.\n- **Reject:** a steward rejects it with a reason. It goes back to OPEN and is bound again by the last statement if that statement included it, and the audit line ends with `reason=<reason>`.\n\n**Choices the request didn't settle**\n- **Who can reject:** only stewards, and the person who opened the claim is allowed to reject it.\n- **Empty reason:** a reject with no reason is refused and shows the row's error.\n- **Settle on a PENDING claim:** pressing Settle again is refused; it has to be approved or rejected.\n- **Statement taken while PENDING:** the claim is still bound, to its live figure at that time. That figure only takes effect if the claim is later rejected.\n\n**Where the changes are**\n- **Server:** `ClaimService` decides between settling and PENDING and has the new approve and reject steps. Two new endpoints, `POST /claims/{id}/approve` and `POST /claims/{id}/reject`, sit in `ClaimController`, and `AccessService` gained the limit and steward checks.\n- **Totals:** `ClaimStatus`, `Claim` and `Dues` now treat PENDING as open and ignore a statement's figure while a claim is PENDING.\n- **No database change:** the status column already fits \"PENDING\".\n- **Front end:** each claim row has Approve and Reject buttons and a reason box (`claim-approve`, `claim-reject`, `claim-reject-reason`). Totals, overdue, late charge and figures handle PENDING the same way as the server.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.1286816,
+        "num_turns": 19,
+        "duration_ms": 357445,
+        "duration_api_ms": 119675,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp36.agent.jsonl",
+  "agent_diff_file": "cp36.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

@@ -1,0 +1,539 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index d15dfd8c..73eb8d31 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -27,6 +27,7 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
+   { action: 'open', label: 'Open' },
+   { action: 'settle', label: 'Settle' },
+   { action: 'void', label: 'Void' },
++  { action: 'approve', label: 'Approve' },
+ ];
+ 
+ /**
+@@ -58,6 +59,15 @@ function ClaimRow({
+   const terms = useSettings(sheetId).data?.terms ?? 14;
+   const today = useSheetToday(sheetId);
+   const selected = useClaimSelection(sheetId).has(c.id);
++  const [reason, setReason] = useState('');
++  const run = (action: ClaimAction) => {
++    setEditRefused(false);
++    changeOnce({ action, reason: action === 'reject' ? reason : undefined }, {
++      onSuccess: () => {
++        if (action === 'reject') setReason('');
++      },
++    });
++  };
+   return (
+     <li data-testid={`claim-row-${c.id}`}>
+       <input
+@@ -114,14 +124,23 @@ function ClaimRow({
+           type="button"
+           data-testid={`claim-${action}`}
+           disabled={change.isPending}
+-          onClick={() => {
+-            setEditRefused(false);
+-            changeOnce(action);
+-          }}
++          onClick={() => run(action)}
+         >
+           {label}
+         </button>
+-      ))}
++      ))}{' '}
++      <input
++        data-testid="claim-reject-reason"
++        placeholder="reason"
++        value={reason}
++        onChange={(e) => {
++          setReason(e.target.value);
++          change.reset();
++        }}
++      />{' '}
++      <button type="button" data-testid="claim-reject" disabled={change.isPending} onClick={() => run('reject')}>
++        Reject
++      </button>
+       {editRefused && !change.isError && (
+         <p role="alert" data-testid="claim-error">
+           A {c.status} claim cannot be edited: only a draft can. To change an open claim, void it and add a new one.
+@@ -129,7 +148,8 @@ function ClaimRow({
+       )}
+       {change.isError && change.error instanceof HttpError && change.error.status === 403 && (
+         <p role="alert" data-testid="claim-error">
+-          You opened this claim, so someone else must settle it.
++          Only a steward can approve or reject a pending claim, and whoever opened a claim cannot settle or
++          approve it.
+         </p>
+       )}
+       {change.isError && change.error instanceof HttpError && change.error.status === 422 && (
+@@ -141,8 +161,8 @@ function ClaimRow({
+         !(change.error instanceof HttpError && (change.error.status === 403 || change.error.status === 422)) && (
+         <p role="alert" data-testid="claim-error">
+           A {c.status} claim cannot be changed that way: a draft can be opened or voided, an open claim
+-          settled or voided, and a settled or voided claim not at all; and no claim dated inside a closed
+-          period can be changed.
++          settled or voided, a pending claim approved, rejected (with a reason) or voided, and a settled or
++          voided claim not at all; and no claim dated inside a closed period can be changed.
+         </p>
+       )}
+     </li>
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index a30eff5d..e8a96674 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -3,7 +3,7 @@ import { getJson, postJson, putJson } from '../../api/http';
+ import { queryClient } from '../../query/queryClient';
+ 
+ /** A claim as the server reports it; `amount` always has two decimals, `date` is yyyy-MM-dd. */
+-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
++export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
+ export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;
+   /** The number given when opened: the sheet's next ("1", "2", ...), or with period numbering
+    *  "<period>-<n>" / "X-<n>"; null for a draft (a voided claim keeps the one it had). */
+@@ -18,7 +18,7 @@ export type Claim = { id: number; personId: number; amount: string; date: string
+   statedDue: string | null;
+   /** For a correction (a negative amount): the number of the settled claim it corrects; else null. */
+   corrects: string | null };
+-export type ClaimAction = 'open' | 'settle' | 'void';
++export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
+ export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
+ 
+ const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
+@@ -42,27 +42,34 @@ export function useSaveClaim(sheetId: string, personId: number) {
+   });
+ }
+ 
+-/** Open, settle or void a claim; a change its status does not allow is refused (409), and the
+- *  user who opened a claim settling it is refused (403). */
++/** Open, settle, void, approve or reject a claim; a change its status does not allow is refused
++ *  (409), and the user who opened a claim settling or approving it, or a clerk approving or
++ *  rejecting one, is refused (403); a rejection without a reason is refused (400). */
+ export function useClaimAction(sheetId: string, claimId: number) {
+   return useMutation({
+-    mutationFn: (action: ClaimAction) => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/${action}`, {}),
++    mutationFn: ({ action, reason }: { action: ClaimAction; reason?: string }) =>
++      postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/${action}`, action === 'reject' ? { reason: reason ?? '' } : {}),
+     onSettled: async () => {
+       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+     },
+   });
+ }
+ 
+-/** Whether a claim counts toward claimed, due-total and every total: only OPEN and SETTLED do. */
++/** Whether a claim is open in every total: OPEN or PENDING. */
++export function isOpen(claim: { status: string }): boolean {
++  return claim.status === 'OPEN' || claim.status === 'PENDING';
++}
++
++/** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED do. */
+ export function counts(claim: Claim): boolean {
+-  return claim.status === 'OPEN' || claim.status === 'SETTLED';
++  return isOpen(claim) || claim.status === 'SETTLED';
+ }
+ 
+ /** Whether a claim counts toward the live totals (claimed, due-total, the sheet's totals, an open
+- *  period's total): it counts, and it is not an OPEN claim of a person on hold. `heldIds` are the
++ *  period's total): it counts, and it is not an OPEN or PENDING claim of a person on hold. `heldIds` are the
+  *  ids of the people on hold. */
+ export function countsLive(claim: Claim, heldIds: ReadonlySet<number>): boolean {
+-  return counts(claim) && !(claim.status === 'OPEN' && heldIds.has(claim.personId));
++  return counts(claim) && !(isOpen(claim) && heldIds.has(claim.personId));
+ }
+ 
+ /** The ids of the people on hold. */
+@@ -97,9 +104,9 @@ export function dueBy(claim: Claim, terms: number): string {
+   return addDays(claim.date, terms);
+ }
+ 
+-/** Whether a claim is overdue: it is OPEN and its due-by is before the sheet's today. */
++/** Whether a claim is overdue: it is OPEN or PENDING and its due-by is before the sheet's today. */
+ export function isOverdue(claim: Claim, terms: number, today: string): boolean {
+-  return claim.status === 'OPEN' && today !== '' && dueBy(claim, terms) < today;
++  return isOpen(claim) && today !== '' && dueBy(claim, terms) < today;
+ }
+ 
+ export type BulkOpenResult = { opened: number; refused: number };
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index 21eff53c..ce0a8eda 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -4,7 +4,7 @@ import { queryClient } from '../../query/queryClient';
+ import type { Grade } from '../people/usePeople';
+ import { useSheetToday } from '../sheet/useSheet';
+ import { useSettings } from '../access/useAccess';
+-import { addDays, useClaims } from '../claims/useClaims';
++import { addDays, isOpen, useClaims } from '../claims/useClaims';
+ 
+ /**
+  * A grade's rate as the server reports it: a percent, always with two decimals, applying from its
+@@ -104,7 +104,7 @@ function daysBetween(from: string, to: string): number {
+ }
+ 
+ /**
+- * A claim's late charge in hundredths: for an OPEN claim overdue on the sheet's today (its due-by,
++ * A claim's late charge in hundredths: for an OPEN or PENDING claim overdue on the sheet's today (its due-by,
+  * its date plus the terms, before today), the late percent (hundredths) of its figure for every
+  * full 30 days it is overdue, rounded like a due; 0 otherwise. Never bound by a statement — it
+  * follows the sheet's today; settling freezes it into the settled due.
+@@ -118,7 +118,7 @@ export function lateCharge(
+   halfUp = false,
+ ): bigint {
+   // a correction (a negative amount) has no late charge
+-  if (claim.status !== 'OPEN' || latePct === 0n || today === '' || claim.amount.trim().startsWith('-')) return 0n;
++  if (!isOpen(claim) || latePct === 0n || today === '' || claim.amount.trim().startsWith('-')) return 0n;
+   const days = daysBetween(addDays(claim.date, terms), today);
+   const periods = days > 0 ? Math.floor(days / 30) : 0;
+   return periods === 0 ? 0n : percentOf(figure * BigInt(periods), latePct, halfUp);
+@@ -129,14 +129,14 @@ type DueClaim = { amount: string; status: string; settledDue: string | null; sta
+ 
+ /**
+  * A claim's due in hundredths: a settled claim's is the figure fixed when it was settled; else a
+- * claim bound by its person's last statement shows the figure it was bound to (null: n/a then);
++ * claim bound by its person's last statement (unless PENDING) shows the figure it was bound to (null: n/a then);
+  * any other claim's (and a settled one's whose grade had no rate then, so nothing was fixed) is
+  * live, its amount at the rate given but at least the sheet's floor (hundredths) — null, n/a,
+  * with no rate.
+  */
+ export function claimDue(claim: DueClaim, rate: string | null, floor: bigint, halfUp = false): bigint | null {
+   if (claim.status === 'SETTLED' && claim.settledDue !== null) return hundredths(claim.settledDue);
+-  if (claim.stated) return claim.statedDue === null ? null : hundredths(claim.statedDue);
++  if (boundNow(claim)) return claim.statedDue === null ? null : hundredths(claim.statedDue);
+   if (rate === null) return null;
+   const due = dueOf(claim.amount, rate, halfUp);
+   // a correction (a negative amount) has no floor
+@@ -182,7 +182,12 @@ export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim, g
+   };
+ }
+ 
++/** Whether the figure the last statement bound the claim to holds: it is bound and not PENDING (then live). */
++export function boundNow(claim: DueClaim): boolean {
++  return claim.stated && claim.status !== 'PENDING';
++}
++
+ /** Whether the claim keeps a figure of its own (settled, or bound by a statement), whatever the rates do. */
+ export function keepsFigure(claim: DueClaim): boolean {
+-  return (claim.status === 'SETTLED' && claim.settledDue !== null) || (claim.stated && claim.statedDue !== null);
++  return (claim.status === 'SETTLED' && claim.settledDue !== null) || (boundNow(claim) && claim.statedDue !== null);
+ }
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 94a33437..20767b1d 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -6,7 +6,7 @@ import { GRADES, usePeople } from '../people/usePeople';
+ import { useDueTotals } from '../rates/rates.slot';
+ import { money } from '../rates/useRates';
+ 
+-/** Every status the summary counts; one no claim has (PENDING) counts 0. */
++/** Every status the summary counts; one no claim has counts 0. */
+ const STATUSES: string[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
+ 
+ /**
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index ea8c1352..38853f82 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -167,13 +167,29 @@ public class AccessService {
+      * settles anything; a due of n/a (null) is within any limit.
+      */
+     public void refuseIfOverLimit(String sheetId, String user, BigDecimal due) {
++        if (isOverLimit(sheetId, user, due)) {
++            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
++                    "a clerk may settle a claim only when its due is at or below "
++                            + clerkLimit(sheetId).toPlainString());
++        }
++    }
++
++    /**
++     * Whether the user is a clerk settling a claim whose due is above the sheet's clerk limit. A
++     * steward settles anything; a due of n/a (null) is within any limit.
++     */
++    public boolean isOverLimit(String sheetId, String user, BigDecimal due) {
+         if (due == null || roleOf(sheetId, user) == Role.STEWARD) {
+-            return;
++            return false;
+         }
+         BigDecimal limit = clerkLimit(sheetId);
+-        if (limit != null && due.compareTo(limit) > 0) {
+-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+-                    "a clerk may settle a claim only when its due is at or below " + limit.toPlainString());
++        return limit != null && due.compareTo(limit) > 0;
++    }
++
++    /** Refuses (403) a user who is not a steward of the sheet. */
++    public void refuseUnlessSteward(String sheetId, String user, String what) {
++        if (roleOf(sheetId, user) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward may " + what);
+         }
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Claim.java b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+index a2a645b5..0efc2586 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+@@ -189,16 +189,21 @@ public class Claim {
+         this.statedDue = null;
+     }
+ 
+-    /** Whether the claim counts toward every total: only OPEN and SETTLED claims do. */
++    /** Whether the claim counts toward every total: only OPEN, PENDING and SETTLED claims do. */
+     public boolean counts() {
+-        return status == ClaimStatus.OPEN || status == ClaimStatus.SETTLED;
++        return status.isOpen() || status == ClaimStatus.SETTLED;
++    }
++
++    /** Whether the figure the last statement bound it to holds: it is bound and not PENDING (then live). */
++    public boolean boundNow() {
++        return stated && status != ClaimStatus.PENDING;
+     }
+ 
+     /**
+      * Whether the claim counts toward the live totals (claimed, due-total, the sheet's totals, an
+-     * open period's total): it counts, and it is not an OPEN claim of a person on hold.
++     * open period's total): it counts, and it is not an OPEN or PENDING claim of a person on hold.
+      */
+     public boolean countsLive(Person person) {
+-        return counts() && !(status == ClaimStatus.OPEN && person != null && person.isHeld());
++        return counts() && !(status.isOpen() && person != null && person.isHeld());
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+index 319dacdf..1915090e 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+@@ -60,6 +60,21 @@ public class ClaimController {
+         return ClaimView.of(claims.changeStatus(sheetId, user, claimId, next));
+     }
+ 
++    /** A steward approves a PENDING claim (it becomes SETTLED). */
++    @PostMapping("/claims/{claimId}/approve")
++    public ClaimView approve(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {
++        String user = currentUser.require(session);
++        return ClaimView.of(claims.approve(sheetId, user, claimId));
++    }
++
++    /** A steward rejects a PENDING claim with a reason (it is OPEN again). */
++    @PostMapping("/claims/{claimId}/reject")
++    public ClaimView reject(@PathVariable String sheetId, @PathVariable long claimId,
++            @RequestBody RejectRequest request, HttpSession session) {
++        String user = currentUser.require(session);
++        return ClaimView.of(claims.reject(sheetId, user, claimId, request.reason()));
++    }
++
+     /** Open the selected claims, in list order; each that cannot be opened is refused and left as it is. */
+     @PostMapping("/claims/bulk-open")
+     public BulkOpenResult bulkOpen(@PathVariable String sheetId, @Valid @RequestBody BulkOpenRequest request,
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 22eacb0e..643b4ad9 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -94,8 +94,9 @@ public class ClaimService {
+ 
+     /**
+      * Moves the claim to {@code next} when its status allows it; otherwise refuses (409) and
+-     * changes nothing. Opening records who opened it; that user's settle is refused (403), and so
+-     * is (422) a clerk's settle of a claim whose due is above the sheet's clerk limit.
++     * changes nothing. Opening records who opened it; that user's settle is refused (403). A
++     * clerk's settle of a claim whose due is above the sheet's clerk limit makes it PENDING
++     * instead, for a steward to approve or reject.
+      */
+     @Transactional
+     public Claim changeStatus(String sheetId, String user, long claimId, ClaimStatus next) {
+@@ -111,14 +112,15 @@ public class ClaimService {
+             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                     "a claim cannot be settled by the user who opened it");
+         }
+-        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+-        // the due settling would fix — its figure with the late charge frozen in; a clerk may
+-        // settle it only within the sheet's clerk limit
++        Person person = personOf(sheetId, claim);
++        // the due settling would fix — its figure with the late charge frozen in; a clerk's settle
++        // of one above the sheet's clerk limit makes it PENDING instead
+         BigDecimal due = null;
+         if (next == ClaimStatus.SETTLED) {
+             due = dues.shown(sheetId, person, claim, sheets.today(sheetId));
+-            access.refuseIfOverLimit(sheetId, user, due);
++            if (access.isOverLimit(sheetId, user, due)) {
++                next = ClaimStatus.PENDING;
++            }
+         }
+         Rollup.Snapshot before = rollup.snapshot(sheetId);
+         // a voided claim keeps the number it had (never reused); its audit line carries it
+@@ -136,16 +138,81 @@ public class ClaimService {
+         String event = switch (next) {
+             case OPEN -> "CLAIM_OPENED";
+             case SETTLED -> "CLAIM_SETTLED";
++            case PENDING -> "CLAIM_PENDING";
+             default -> "CLAIM_VOIDED";
+         };
+-        String extra = next == ClaimStatus.SETTLED
+-                ? " due=" + (changed.getSettledDue() == null ? "n/a" : changed.getSettledDue().toPlainString())
+-                : "";
++        String extra = next == ClaimStatus.SETTLED ? dueField(changed) : "";
+         record(event, user, person, changed, number, extra);
+         rollup.recordChanges(sheetId, user, before);
+         return changed;
+     }
+ 
++    /**
++     * A steward approves a PENDING claim: it becomes SETTLED, its due (live figure and late
++     * charge) frozen now. Not PENDING: 409; not a steward, or the user who opened it: 403.
++     */
++    @Transactional
++    public Claim approve(String sheetId, String user, long claimId) {
++        Claim claim = pending(sheetId, claimId);
++        access.refuseUnlessSteward(sheetId, user, "approve a claim");
++        if (user.equals(claim.getOpenedBy())) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
++                    "a claim cannot be approved by the user who opened it");
++        }
++        Person person = personOf(sheetId, claim);
++        BigDecimal due = dues.shown(sheetId, person, claim, sheets.today(sheetId));
++        Rollup.Snapshot before = rollup.snapshot(sheetId);
++        claim.setStatus(ClaimStatus.SETTLED);
++        claim.setSettledDue(due);
++        Claim changed = claims.saveAndFlush(claim);
++        record("CLAIM_APPROVED", user, person, changed, changed.getNumber(), dueField(changed));
++        rollup.recordChanges(sheetId, user, before);
++        return changed;
++    }
++
++    /**
++     * A steward rejects a PENDING claim with a reason: it is OPEN again, bound again by the last
++     * statement if that statement bound it. Not PENDING: 409; not a steward: 403; no reason: 400.
++     */
++    @Transactional
++    public Claim reject(String sheetId, String user, long claimId, String reason) {
++        String why = reason == null ? "" : reason.strip();
++        if (why.isEmpty()) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a rejection needs a reason");
++        }
++        Claim claim = pending(sheetId, claimId);
++        access.refuseUnlessSteward(sheetId, user, "reject a claim");
++        Person person = personOf(sheetId, claim);
++        Rollup.Snapshot before = rollup.snapshot(sheetId);
++        claim.setStatus(ClaimStatus.OPEN);
++        Claim changed = claims.saveAndFlush(claim);
++        record("CLAIM_REJECTED", user, person, changed, changed.getNumber(), " reason=" + why);
++        rollup.recordChanges(sheetId, user, before);
++        return changed;
++    }
++
++    /** The claim, locked, when it is PENDING and dated outside any closed period; else refused (404/409). */
++    private Claim pending(String sheetId, long claimId) {
++        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        refuseIfClosed(sheetId, claim.getDate());
++        if (claim.getStatus() != ClaimStatus.PENDING) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "a " + claim.getStatus() + " claim is not pending");
++        }
++        return claim;
++    }
++
++    private Person personOf(String sheetId, Claim claim) {
++        return people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++    }
++
++    /** The settled due as its audit field: due=<due>, n/a when none was fixed. */
++    private static String dueField(Claim claim) {
++        return " due=" + (claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString());
++    }
++
+     /**
+      * Gives an opening claim its number, with the sheet locked so two claims opened at once never
+      * share one: while period numbering is on (a date, and the sheet's today on or after it) the
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimStatus.java b/src/main/java/net/officefloor/hq/app/claims/ClaimStatus.java
+index c1de0e9b..4e9c8e48 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimStatus.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimStatus.java
+@@ -1,19 +1,26 @@
+ package net.officefloor.hq.app.claims;
+ 
+ /**
+- * A claim's status: it starts as DRAFT, is opened (OPEN) and then settled (SETTLED); a DRAFT or
+- * OPEN claim can be voided (VOID). SETTLED and VOID are final. Only OPEN and SETTLED claims count.
++ * A claim's status: it starts as DRAFT, is opened (OPEN) and then settled (SETTLED). A clerk's
++ * settle of a claim whose due is above the clerk limit makes it PENDING instead: a steward then
++ * approves it (SETTLED) or rejects it (back to OPEN). A DRAFT, OPEN or PENDING claim can be voided
++ * (VOID). SETTLED and VOID are final. Only OPEN, PENDING and SETTLED claims count.
+  */
+ public enum ClaimStatus {
+-    DRAFT, OPEN, SETTLED, VOID;
++    DRAFT, OPEN, PENDING, SETTLED, VOID;
+ 
+-    /** Whether a claim in this status may move to {@code next}. */
++    /** Whether a claim in this status may move to {@code next} (settle, approve or reject aside). */
+     public boolean canBecome(ClaimStatus next) {
+         return switch (next) {
+             case OPEN -> this == DRAFT;
+             case SETTLED -> this == OPEN;
+-            case VOID -> this == DRAFT || this == OPEN;
+-            case DRAFT -> false;
++            case VOID -> this == DRAFT || this == OPEN || this == PENDING;
++            case PENDING, DRAFT -> false;
+         };
+     }
++
++    /** Whether the claim is open in every total: OPEN or PENDING. */
++    public boolean isOpen() {
++        return this == OPEN || this == PENDING;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Dues.java b/src/main/java/net/officefloor/hq/app/claims/Dues.java
+index 780ae786..415af48a 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Dues.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Dues.java
+@@ -65,20 +65,20 @@ public class Dues {
+ 
+     /**
+      * The figure the claim shows: a settled claim's fixed due; else the figure its person's last
+-     * statement bound it to; else its live due. Null is n/a.
++     * statement bound it to (unless PENDING: then live); else its live due. Null is n/a.
+      */
+     public BigDecimal figure(String sheetId, Person person, Claim claim) {
+         if (claim.getStatus() == ClaimStatus.SETTLED && claim.getSettledDue() != null) {
+             return claim.getSettledDue();
+         }
+-        if (claim.isStated()) {
++        if (claim.boundNow()) {
+             return claim.getStatedDue();
+         }
+         return live(sheetId, person, claim);
+     }
+ 
+     /**
+-     * The claim's late charge on the sheet's {@code today}: for an OPEN claim overdue (its due-by,
++     * The claim's late charge on the sheet's {@code today}: for an OPEN or PENDING claim overdue (its due-by,
+      * its date plus the sheet's terms, before today), the sheet's late percent of {@code base}
+      * for every full 30 days it is overdue, rounded to two decimals as {@link #rounding} says; 0.00 otherwise.
+      * Never bound by a statement: it follows the sheet's today until the claim is settled.
+@@ -86,7 +86,7 @@ public class Dues {
+     public BigDecimal charge(String sheetId, Claim claim, BigDecimal base, LocalDate today) {
+         BigDecimal zero = BigDecimal.ZERO.setScale(2);
+         // a correction (a negative amount) has no late charge
+-        if (base == null || today == null || claim.getStatus() != ClaimStatus.OPEN || claim.isCorrection()) {
++        if (base == null || today == null || !claim.getStatus().isOpen() || claim.isCorrection()) {
+             return zero;
+         }
+         Sheet sheet = sheets.findById(sheetId).orElse(null);
+@@ -115,7 +115,7 @@ public class Dues {
+     /** Whether the claim keeps a figure of its own, whatever the rates do. */
+     private static boolean keepsFigure(Claim claim) {
+         return (claim.getStatus() == ClaimStatus.SETTLED && claim.getSettledDue() != null)
+-                || (claim.isStated() && claim.getStatedDue() != null);
++                || (claim.boundNow() && claim.getStatedDue() != null);
+     }
+ 
+     /**
+diff --git a/src/main/java/net/officefloor/hq/app/claims/RejectRequest.java b/src/main/java/net/officefloor/hq/app/claims/RejectRequest.java
+new file mode 100644
+index 00000000..deb81259
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claims/RejectRequest.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.claims;
++
++/** Why a steward rejects a PENDING claim. */
++public record RejectRequest(String reason) {
++}
