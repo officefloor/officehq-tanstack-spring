@@ -62,6 +62,7 @@ public class SheetAsOf {
         String byPeriod = "period_id IN (SELECT id FROM period WHERE sheet_id = ?)";
         t.put("CREW_MEMBER", bySheet);
         t.put("CREW", bySheet);
+        t.put("PLAN_CHANGE", bySheet);
         t.put("PLAN_PAUSE", bySheet);
         t.put("PLAN_CLAIM", bySheet);
         t.put("PLAN", bySheet);

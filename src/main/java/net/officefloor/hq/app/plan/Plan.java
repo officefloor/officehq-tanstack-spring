@@ -58,6 +58,11 @@ public class Plan {
         this.end = end;
     }
 
+    /** The plan's amount from now on: claims generated from then on take it. */
+    public void changeAmount(BigDecimal amount) {
+        this.amount = amount;
+    }
+
     /** The plan now belongs to another person (the one its person was merged into). */
     public void moveTo(Long personId) {
         this.personId = personId;

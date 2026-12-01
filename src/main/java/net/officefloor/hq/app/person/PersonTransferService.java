@@ -60,6 +60,7 @@ public class PersonTransferService {
     private final net.officefloor.hq.app.plan.PlanRepository plans;
     private final net.officefloor.hq.app.plan.PlanClaimRepository planClaims;
     private final net.officefloor.hq.app.plan.PlanPauseRepository planPauses;
+    private final net.officefloor.hq.app.plan.PlanChangeRepository planChanges;
 
     public PersonTransferService(PersonRepository people, PersonPatronRepository patrons,
             PersonWatchRepository watches, PersonSnapshotRepository snapshots, ClaimRepository claims, ClaimLogRepository logs,
@@ -67,8 +68,10 @@ public class PersonTransferService {
             PoolMemberRepository poolMembers, SheetService sheets, AccessService access, ViewerGuard viewers,
             RollupService rollup, Audit audit, net.officefloor.hq.app.plan.PlanRepository plans,
             net.officefloor.hq.app.plan.PlanClaimRepository planClaims, ClaimLineRepository lines,
-            net.officefloor.hq.app.plan.PlanPauseRepository planPauses) {
+            net.officefloor.hq.app.plan.PlanPauseRepository planPauses,
+            net.officefloor.hq.app.plan.PlanChangeRepository planChanges) {
         this.planPauses = planPauses;
+        this.planChanges = planChanges;
         this.lines = lines;
         this.plans = plans;
         this.planClaims = planClaims;
@@ -229,6 +232,9 @@ public class PersonTransferService {
         planPauses.deleteAll(planPauses.findByPlanIdIn(
                 theirPlans.stream().map(net.officefloor.hq.app.plan.Plan::getId).toList()));
         planPauses.flush();
+        planChanges.deleteAll(planChanges.findByPlanIdIn(
+                theirPlans.stream().map(net.officefloor.hq.app.plan.Plan::getId).toList()));
+        planChanges.flush();
         plans.deleteAll(theirPlans);
         plans.flush();
         // their statements go with them, counted among the receiving person's (before their own)

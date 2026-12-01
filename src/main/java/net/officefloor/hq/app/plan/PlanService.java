@@ -35,12 +35,14 @@ public class PlanService {
     public static final int NEXT_DATES = 5;
 
     /** A plan with how many claims it has made so far and its next dates after the sheet's today. */
-    public record PlanCount(Plan plan, int generated, List<LocalDate> nextDates, boolean paused) {
+    public record PlanCount(Plan plan, int generated, List<LocalDate> nextDates, boolean paused,
+            List<PlanChange> changes) {
     }
 
     private final PlanRepository plans;
     private final PlanClaimRepository made;
     private final PlanPauseRepository pauses;
+    private final PlanChangeRepository changes;
     private final PersonRepository people;
     private final ClaimService claims;
     private final SheetService sheets;
@@ -49,11 +51,12 @@ public class PlanService {
     private final TransactionTemplate eachDate;
 
     public PlanService(PlanRepository plans, PlanClaimRepository made, PlanPauseRepository pauses,
-            PersonRepository people, ClaimService claims,
+            PlanChangeRepository changes, PersonRepository people, ClaimService claims,
             SheetService sheets, ViewerGuard viewers, Audit audit, PlatformTransactionManager transactions) {
         this.plans = plans;
         this.made = made;
         this.pauses = pauses;
+        this.changes = changes;
         this.people = people;
         this.claims = claims;
         this.sheets = sheets;
@@ -72,12 +75,17 @@ public class PlanService {
             counts.merge(c.getPlanId(), 1, Integer::sum);
         }
         Map<Long, List<PlanPause>> paused = pausesOf(sheetId);
+        Map<Long, List<PlanChange>> changed = new HashMap<>();
+        for (PlanChange c : changes.findBySheetIdOrderByIdAsc(sheetId)) {
+            changed.computeIfAbsent(c.getPlanId(), k -> new ArrayList<>()).add(c);
+        }
         return plans.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .map(p -> {
                     List<PlanPause> mine = paused.getOrDefault(p.getId(), List.of());
                     return new PlanCount(p, counts.getOrDefault(p.getId(), 0),
                             p.nextDates(today, NEXT_DATES, d -> skipped(mine, d)),
-                            mine.stream().anyMatch(PlanPause::isOpen));
+                            mine.stream().anyMatch(PlanPause::isOpen),
+                            changed.getOrDefault(p.getId(), List.of()));
                 })
                 .toList();
     }
@@ -123,7 +131,33 @@ public class PlanService {
                 "start=" + plan.getStart());
         List<PlanPause> now = pauses.findByPlanId(planId);
         int generated = (int) made.findByPlanIdIn(List.of(planId)).size();
-        return new PlanCount(plan, generated, plan.nextDates(today, NEXT_DATES, d -> skipped(now, d)), on);
+        return new PlanCount(plan, generated, plan.nextDates(today, NEXT_DATES, d -> skipped(now, d)), on,
+                changes.findByPlanIdOrderByIdAsc(planId));
+    }
+
+    /** Change the plan's amount on the sheet's today: the claims generated from then on take it, those
+     *  already generated keep theirs. Refused for a bad amount. */
+    @Transactional
+    public PlanCount changeAmount(String sheetId, String user, Long planId, String amount) {
+        viewers.requireEditor(sheetId, user);
+        LocalDate today = sheets.today(sheetId);
+        Plan plan = plans.findById(planId).filter(p -> p.getSheetId().equals(sheetId))
+                .orElseThrow(() -> new InvalidPlanException("No such plan: " + planId));
+        Person person = people.findByIdAndSheetId(plan.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, plan.getPersonId()));
+        if (amount == null || !AMOUNT.matcher(amount).matches()) {
+            throw new InvalidPlanException("Not an amount of 0.00 or more with up to two decimals: " + amount);
+        }
+        BigDecimal a = new BigDecimal(amount.trim()).setScale(2);
+        plan.changeAmount(a);
+        plans.saveAndFlush(plan);
+        changes.saveAndFlush(new PlanChange(sheetId, planId, today, a));
+        audit.change("PLAN_CHANGED", sheetId, user, "name=" + person.getName(), "start=" + plan.getStart(),
+                "amount=" + a.toPlainString());
+        List<PlanPause> mine = pauses.findByPlanId(planId);
+        int generated = made.findByPlanIdIn(List.of(planId)).size();
+        return new PlanCount(plan, generated, plan.nextDates(today, NEXT_DATES, d -> skipped(mine, d)),
+                mine.stream().anyMatch(PlanPause::isOpen), changes.findByPlanIdOrderByIdAsc(planId));
     }
 
     /** Add a plan for the person; a blank start is the sheet's today. It runs every N days, or instead

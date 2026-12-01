@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { PersonRow } from '../../slots/defs/personRow';
 import { useRowAction } from '../people/rowAction';
 import { AMOUNT, DATE } from '../claims/claims';
-import { type Plan, useAddPlan, usePausePlan, usePlans } from './plans';
+import { type Plan, useAddPlan, useChangePlanAmount, usePausePlan, usePlans } from './plans';
 import { Fig } from '../locale/Fig';
 
 const EVERY = /^\d+$/;
@@ -11,10 +11,27 @@ const EVERY = /^\d+$/;
  *  the buttons that pause and resume it. */
 function PlanRow({ sheet, plan: p }: { sheet: string; plan: Plan }) {
   const pause = usePausePlan(sheet, p.id);
-  const acted = useRowAction(p.personId, () => pause.reset());
+  const change = useChangePlanAmount(sheet, p.id);
+  const [amount, setAmount] = useState('');
+  const [badAmount, setBadAmount] = useState(false);
+  const clear = () => {
+    pause.reset();
+    change.reset();
+    setBadAmount(false);
+  };
+  const acted = useRowAction(p.personId, clear);
   const press = (on: boolean) => {
     acted();
     pause.mutate(on);
+  };
+  const save = () => {
+    acted();
+    const a = amount.trim();
+    if (!AMOUNT.test(a) || a === '') {
+      setBadAmount(true);
+      return;
+    }
+    change.mutate(a, { onSuccess: () => setAmount('') });
   };
   return (
     <li data-testid={`plan-row-${p.id}`}>
@@ -37,12 +54,36 @@ function PlanRow({ sheet, plan: p }: { sheet: string; plan: Plan }) {
       </button>{' '}
       <button type="button" data-testid="plan-resume" disabled={pause.isPending} onClick={() => press(false)}>
         Resume
+      </button>{' '}
+      <input
+        data-testid="plan-amount"
+        placeholder="New amount"
+        size={7}
+        value={amount}
+        onChange={(e) => {
+          setAmount(e.target.value);
+          clear();
+        }}
+      />{' '}
+      <button type="button" data-testid="plan-amount-save" disabled={change.isPending} onClick={save}>
+        Change amount
       </button>
-      {pause.isError && (
+      <ul>
+        {(p.changes ?? []).map((c, i) => (
+          <li key={i} data-testid="plan-change-line">
+            {c.on} amount={c.amount}
+          </li>
+        ))}
+      </ul>
+      {(pause.isError || change.isError || badAmount) && (
         <p data-testid="plan-error">
-          {pause.variables
-            ? 'Could not pause the plan: it is already paused.'
-            : 'Could not resume the plan: it is not paused.'}
+          {badAmount
+            ? 'A plan amount is 0.00 or more with up to two decimals.'
+            : change.isError
+              ? 'Could not change the plan amount.'
+              : pause.variables
+                ? 'Could not pause the plan: it is already paused.'
+                : 'Could not resume the plan: it is not paused.'}
         </p>
       )}
     </li>
