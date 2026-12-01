@@ -1,0 +1,481 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index a0bb75c4..6013fbee 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -13,6 +13,7 @@ import { periodOf, usePeriods } from '../periods/periods';
+ import { ClaimForm } from './ClaimForm';
+ import { useVoidReasons } from '../voidReasons/voidReasons';
+ import { Fig } from '../locale/Fig';
++import { useCutTotals } from '../pools/pools';
+ 
+ /** A claim's row: its fields, its due (fixed once settled, bound when stated, else live at the grade's rate in force on its date), its status and the buttons that change it. */
+ function ClaimRow({
+@@ -889,6 +890,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+   const people = usePeople(sheet);
+   const rates = useRates(sheet);
+   const settings = useSettings(sheet).data;
++  const cuts = useCutTotals(sheet);
+   const floor = settings?.floor;
+   const terms = settings?.terms;
+   const latePct = settings?.latePct;
+@@ -906,7 +908,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+   const pct = rateOf(rates.data, grade, today);
+   // the claim whose editor this user holds open (its lock), so the editor survives a re-load
+   const editing = mine.find((c) => c.status === 'DRAFT' && c.lockedBy != null && c.lockedBy === user.trim());
+-  const lateOn: Late = { terms, today, pct: latePct, policy, cap: settings?.cap };
++  const lateOn: Late = { terms, today, pct: latePct, policy, cap: settings?.cap, cuts };
+   // the parts of shared claims: the holders' parts leave the claim's own person's figures for the holders'
+   const sheetLive = live(claims.data ?? [], people.data, today);
+   const parts = (which?: (c: Claim) => boolean) => shareParts(personId, sheetLive, people.data, rates.data, floor, lateOn, which);
+@@ -934,8 +936,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+       {/* the excess over the cap belongs to the due-total column */}
+       {shown('due-total') && (
+         <td>
+-          Due <span data-testid="person-due-total"><Fig>{dueText(capped(due, lateOn.cap))}</Fig></span>{' '}
+-          Excess <span data-testid="person-excess"><Fig>{fromHundredths(excess(due, lateOn.cap))}</Fig></span>
++          Due <span data-testid="person-due-total"><Fig>{dueText(capped(due, lateOn.cap, cuts?.get(personId)))}</Fig></span>{' '}
++          Excess <span data-testid="person-excess"><Fig>{fromHundredths(excess(due, lateOn.cap, cuts?.get(personId)))}</Fig></span>
+         </td>
+       )}
+       <td>
+@@ -1000,9 +1002,10 @@ function ClaimedTotal({ sheet }: { sheet: string }) {
+   const rates = useRates(sheet);
+   const today = useSheetToday();
+   const settings = useSettings(sheet);
++  const cuts = useCutTotals(sheet);
+   const loaded = claims.data && people.data && rates.data && today && settings.data;
+   const lateOn: Late | undefined = settings.data
+-    ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap } : undefined;
++    ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap, cuts } : undefined;
+   const late = loaded ? overdueTotals(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : undefined;
+   const split = loaded ? settledOpenTotals(claims.data!, people.data!, rates.data, settings.data!.floor, { ...lateOn!, today }) : undefined;
+   const aged = loaded ? agedTotals(claims.data!, people.data!, rates.data, settings.data!.floor, { ...lateOn!, today }) : undefined;
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 49ce25a4..fc403d2c 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -477,20 +477,24 @@ export type Late = { terms: string | undefined; today: string; pct: string | und
+   /** The sheet's policy date as set ('' or undefined when blank: the sheet's today is in force). */
+   policy?: string;
+   /** The sheet's cap (two decimals; '', null or undefined when blank: none): the most a person's due-total may be. */
+-  cap?: string | null };
+-
+-/** A person's due-total (in hundredths; undefined is n/a) held to the sheet's cap: at most the cap when one is
+- *  set. A due-total of n/a is not capped. */
+-export function capped(due: bigint | undefined, cap: string | null | undefined): bigint | undefined {
++  cap?: string | null;
++  /** Each person's cut total (in hundredths) by person id: the cap covers a person's due-total plus their
++   *  cut total (none when not known: 0). */
++  cuts?: Map<number, bigint> };
++
++/** A person's due-total (in hundredths; undefined is n/a) held to the sheet's cap less their cut total (in
++ *  hundredths; not below 0): the cap covers the due-total plus the cut total. A due-total of n/a is not capped. */
++export function capped(due: bigint | undefined, cap: string | null | undefined, cut: bigint = 0n): bigint | undefined {
+   if (due === undefined || cap === undefined || cap === null || cap.trim() === '') return due;
+-  const max = hundredths(cap);
++  let max = hundredths(cap) - cut;
++  if (max < 0n) max = 0n;
+   return due > max ? max : due;
+ }
+ 
+-/** How far a person's due-total (in hundredths; undefined is n/a) is above the sheet's cap: 0 when it is not, when no
+- *  cap is set or when it is n/a. */
+-export function excess(due: bigint | undefined, cap: string | null | undefined): bigint {
+-  const held = capped(due, cap);
++/** How far a person's due-total (in hundredths; undefined is n/a) is above the sheet's cap less their cut total (see
++ *  `capped`): 0 when it is not, when no cap is set or when it is n/a. */
++export function excess(due: bigint | undefined, cap: string | null | undefined, cut: bigint = 0n): bigint {
++  const held = capped(due, cap, cut);
+   return due === undefined || held === undefined ? 0n : due - held;
+ }
+ 
+@@ -672,10 +676,10 @@ export function withParts(own: bigint | undefined, parts: { given: bigint; held:
+   return own - parts.given + parts.held;
+ }
+ 
+-/** A person's due-total as their row shows it, held to the sheet's cap (in hundredths; undefined is n/a), from all the sheet's claims. */
++/** A person's due-total as their row shows it, held to the sheet's cap less their cut total (in hundredths; undefined is n/a), from all the sheet's claims. */
+ export function personDueOf(p: Person, claims: Claim[], people: Person[], rates: Rate[] | undefined, floor: string | undefined,
+   late: Late): bigint | undefined {
+-  return capped(uncappedDueOf(p, claims, people, rates, floor, late), late.cap);
++  return capped(uncappedDueOf(p, claims, people, rates, floor, late), late.cap, late.cuts?.get(p.id) ?? 0n);
+ }
+ 
+ /** A person's due-total before the sheet's cap (in hundredths; undefined is n/a), from all the sheet's claims. */
+diff --git a/src/main/frontend/features/classicSummary/classicSummary.slot.tsx b/src/main/frontend/features/classicSummary/classicSummary.slot.tsx
+index 495c372d..97446f5f 100644
+--- a/src/main/frontend/features/classicSummary/classicSummary.slot.tsx
++++ b/src/main/frontend/features/classicSummary/classicSummary.slot.tsx
+@@ -6,6 +6,7 @@ import { useSheetToday } from '../session/session';
+ import { fromHundredths, useRates } from '../rates/rates';
+ import { fixed, periodDueNow, usePeriods } from '../periods/periods';
+ import { Fig } from '../locale/Fig';
++import { useCutTotals } from '../pools/pools';
+ 
+ /** The classic summary, shown beside the summary: per period, its due-total counting each claim by its status now
+  *  (OPEN, PENDING and SETTLED count; a closed period shows the figure fixed when it closed), and the sheet's
+@@ -16,9 +17,10 @@ function ClassicSummary({ sheet }: { sheet: string }) {
+   const rates = useRates(sheet);
+   const periods = usePeriods(sheet);
+   const settings = useSettings(sheet);
++  const cuts = useCutTotals(sheet);
+   const today = useSheetToday();
+   const loaded = claims.data && people.data && rates.data && settings.data && today;
+-  const late = settings.data ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap } : undefined;
++  const late = settings.data ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap, cuts } : undefined;
+   const total = loaded
+     ? fromHundredths((people.data ?? []).reduce((sum, p) => sum + (personDueOf(p, claims.data!, people.data!, rates.data,
+         settings.data!.floor, late!) ?? 0n), 0n))
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+index 905d9855..b12543f8 100644
+--- a/src/main/frontend/features/header/header.slot.tsx
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -6,6 +6,7 @@ import { useCurrentUser, useSheetToday } from '../session/session';
+ import { NA, fromHundredths, hundredths, rateOf, useRates } from '../rates/rates';
+ import { useCrews } from '../crews/crews';
+ import { Fig } from '../locale/Fig';
++import { useCutTotals } from '../pools/pools';
+ 
+ /** Every status a claim can be in, as the summary counts them. */
+ const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'];
+@@ -23,10 +24,11 @@ function Header({ sheet }: { sheet: string }) {
+   const people = usePeople(sheet);
+   const rates = useRates(sheet);
+   const settings = useSettings(sheet);
++  const cuts = useCutTotals(sheet);
+   const today = useSheetToday();
+   const loaded = claims.data && people.data && rates.data && today && settings.data;
+   const lateOn: Late | undefined = settings.data
+-    ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap } : undefined;
++    ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap, cuts } : undefined;
+   const due = loaded ? dueTotal(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : '';
+   const [user] = useCurrentUser();
+   const me = loaded ? personNamed(people.data!, user) : undefined;
+diff --git a/src/main/frontend/features/people/export.slot.tsx b/src/main/frontend/features/people/export.slot.tsx
+index 46d39b9f..14bb5e41 100644
+--- a/src/main/frontend/features/people/export.slot.tsx
++++ b/src/main/frontend/features/people/export.slot.tsx
+@@ -4,6 +4,7 @@ import { type Late, personDueOf, useClaims } from '../claims/claims';
+ import { fromHundredths, NA, useRates } from '../rates/rates';
+ import { useSheetToday } from '../session/session';
+ import { gradeOn, type Person, usePeople } from './people';
++import { useCutTotals } from '../pools/pools';
+ 
+ /** A CSV field: wrapped in double quotes (any quote inside doubled) when it holds a comma, a quote or a line break. */
+ export function csvField(value: string): string {
+@@ -27,11 +28,12 @@ function ExportPeople({ sheet }: { sheet: string }) {
+   const claims = useClaims(sheet);
+   const rates = useRates(sheet);
+   const settings = useSettings(sheet).data;
++  const cuts = useCutTotals(sheet);
+   const today = useSheetToday();
+   const loaded = people.data && claims.data && rates.data && settings && today;
+   const download = () => {
+     if (!loaded) return;
+-    const late: Late = { terms: settings.terms, today, pct: settings.latePct, policy: settings.policyDate, cap: settings.cap };
++    const late: Late = { terms: settings.terms, today, pct: settings.latePct, policy: settings.policyDate, cap: settings.cap, cuts };
+     const due = (p: Person) => {
+       const d = personDueOf(p, claims.data!, people.data!, rates.data, settings.floor, late);
+       return d === undefined ? NA : fromHundredths(d);
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 58bc2199..30947572 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -15,6 +15,7 @@ import { useCurrentUser } from '../session/session';
+ import { useSheetToday } from '../session/session';
+ import { asString, useSearchParam } from '../../url/useSearchParam';
+ import { Fig } from '../locale/Fig';
++import { useCutTotals } from '../pools/pools';
+ 
+ /** The keys the people list can be sorted by on this user's screen; `added` is list order. */
+ const SORT_KEYS = ['added', 'name', 'grade', 'due-total'] as const;
+@@ -39,12 +40,13 @@ function useSorted(sheet: string, listed: Person[] | undefined, all: Person[] |
+   const rates = useRates(sheet);
+   const settings = useSettings(sheet);
+   const today = useSheetToday();
++  const cuts = useCutTotals(sheet);
+   if (!listed || key === 'added') return listed;
+   if (key === 'name') return [...listed].sort((a, b) => cmp(nameKey(a.name), nameKey(b.name)));
+   if (key === 'grade') return [...listed].sort((a, b) => cmp(a.grade, b.grade));
+   if (!claims.data || !settings.data || !all) return listed;
+   const s = settings.data;
+-  const lateOn: Late = { terms: s.terms, today, pct: s.latePct, policy: s.policyDate, cap: s.cap };
++  const lateOn: Late = { terms: s.terms, today, pct: s.latePct, policy: s.policyDate, cap: s.cap, cuts };
+   const due = new Map(listed.map((p) => [p.id, personDueOf(p, claims.data!, all, rates.data, s.floor, lateOn)]));
+   return [...listed].sort((a, b) => {
+     const x = due.get(a.id);
+diff --git a/src/main/frontend/features/pools/cutTotals.slot.tsx b/src/main/frontend/features/pools/cutTotals.slot.tsx
+index af281aa6..37e6b58b 100644
+--- a/src/main/frontend/features/pools/cutTotals.slot.tsx
++++ b/src/main/frontend/features/pools/cutTotals.slot.tsx
+@@ -1,36 +1,8 @@
+ import { PersonRow } from '../../slots/defs/personRow';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+-import { type Pool, usePools } from './pools';
++import { amount, cutTotals, usePools } from './pools';
+ import { Fig } from '../locale/Fig';
+ 
+-/** A two-decimal amount as hundredths. */
+-function hundredths(amount: string): bigint {
+-  const negative = amount.startsWith('-');
+-  const [whole, frac = ''] = (negative ? amount.slice(1) : amount).split('.');
+-  const n = BigInt(whole || '0') * 100n + BigInt((frac + '00').slice(0, 2));
+-  return negative ? -n : n;
+-}
+-
+-/** Hundredths as a two-decimal amount. */
+-function amount(n: bigint): string {
+-  const negative = n < 0n;
+-  const abs = negative ? -n : n;
+-  return `${negative ? '-' : ''}${abs / 100n}.${String(abs % 100n).padStart(2, '0')}`;
+-}
+-
+-/** Each person's cut total in hundredths: their cuts across every pool they are a member of (a pool
+- *  showing no cut adds nothing). A pool that is a member of another is not a person, so adds nothing. */
+-function cutTotals(pools: Pool[]): Map<number, bigint> {
+-  const totals = new Map<number, bigint>();
+-  for (const pool of pools) {
+-    for (const m of pool.members) {
+-      if (m.personId === null || m.cut === '') continue;
+-      totals.set(m.personId, (totals.get(m.personId) ?? 0n) + hundredths(m.cut));
+-    }
+-  }
+-  return totals;
+-}
+-
+ /** A person's cut total. */
+ function PersonCutTotal({ sheet, personId }: { sheet: string; personId: number }) {
+   const pools = usePools(sheet);
+diff --git a/src/main/frontend/features/pools/pools.ts b/src/main/frontend/features/pools/pools.ts
+index d0eb002c..78adb44d 100644
+--- a/src/main/frontend/features/pools/pools.ts
++++ b/src/main/frontend/features/pools/pools.ts
+@@ -1,3 +1,4 @@
++import { useMemo } from 'react';
+ import { useQuery, useQueryClient } from '@tanstack/react-query';
+ import { useSubmitMutation } from '../../api/useSubmitMutation';
+ import { getJson, postJson } from '../../api/http';
+@@ -32,6 +33,34 @@ export function validShare(share: string): boolean {
+   return n > 0 && n <= 100;
+ }
+ 
++/** A two-decimal amount as hundredths. */
++function hundredths(amount: string): bigint {
++  const negative = amount.startsWith('-');
++  const [whole, frac = ''] = (negative ? amount.slice(1) : amount).split('.');
++  const n = BigInt(whole || '0') * 100n + BigInt((frac + '00').slice(0, 2));
++  return negative ? -n : n;
++}
++
++/** Hundredths as a two-decimal amount. */
++export function amount(n: bigint): string {
++  const negative = n < 0n;
++  const abs = negative ? -n : n;
++  return `${negative ? '-' : ''}${abs / 100n}.${String(abs % 100n).padStart(2, '0')}`;
++}
++
++/** Each person's cut total in hundredths: their cuts across every pool they are a member of (a pool
++ *  showing no cut adds nothing). A pool that is a member of another is not a person, so adds nothing. */
++export function cutTotals(pools: Pool[]): Map<number, bigint> {
++  const totals = new Map<number, bigint>();
++  for (const pool of pools) {
++    for (const m of pool.members) {
++      if (m.personId === null || m.cut === '') continue;
++      totals.set(m.personId, (totals.get(m.personId) ?? 0n) + hundredths(m.cut));
++    }
++  }
++  return totals;
++}
++
+ const poolsPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}/pools`;
+ 
+ /** The sheet's pools, in the order they were added. */
+@@ -42,6 +71,12 @@ export function usePools(sheet: string) {
+   });
+ }
+ 
++/** Each person's cut total in hundredths by person id (see `cutTotals`); undefined while the pools load. */
++export function useCutTotals(sheet: string): Map<number, bigint> | undefined {
++  const pools = usePools(sheet);
++  return useMemo(() => (pools.data ? cutTotals(pools.data) : undefined), [pools.data]);
++}
++
+ /** Add a pool (its name trimmed); a blank name, one the sheet already has, or a crew's name is refused. */
+ export function useAddPool(sheet: string) {
+   const [user] = useCurrentUser();
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 790fb883..0ea8ccf2 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -7,6 +7,7 @@ import { fromHundredths, hundredths, useRates } from '../rates/rates';
+ import { fixed, periodDue, usePeriods } from '../periods/periods';
+ import { useVoidReasons } from '../voidReasons/voidReasons';
+ import { Fig } from '../locale/Fig';
++import { useCutTotals } from '../pools/pools';
+ 
+ /** Every status a claim can be in, as the summary lists them. */
+ const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'];
+@@ -23,9 +24,10 @@ function Summary({ sheet }: { sheet: string }) {
+   const tags = useTags(sheet);
+   const voidReasons = useVoidReasons(sheet);
+   const settings = useSettings(sheet);
++  const cuts = useCutTotals(sheet);
+   const today = useSheetToday();
+   const loaded = claims.data && people.data && rates.data && settings.data && today;
+-  const late = settings.data ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap } : undefined;
++  const late = settings.data ? { terms: settings.data.terms, today, pct: settings.data.latePct, policy: settings.data.policyDate, cap: settings.data.cap, cuts } : undefined;
+   return (
+     <section data-testid="summary">
+       <h2>Summary</h2>
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 156e20a0..45961068 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -345,11 +345,14 @@ public class AccessService {
+     public BigDecimal setPot(String sheetId, String by, BigDecimal pot) {
+         viewers.requireEditor(sheetId, by);
+         Sheet sheet = sheet(sheetId);
++        // the cuts follow the pot, and the cap covers each person's due-total plus their cut total
++        RollupService.Snapshot before = rollup.capture(sheetId);
+         BigDecimal value = pot == null ? null : pot.setScale(2);
+         sheet.setPot(value);
+         sheets.flush();
+         audit.change("SETTING_CHANGED", sheetId, by, "key=pot",
+                 "value=" + (value == null ? "" : value.toPlainString()));
++        rollup.record(sheetId, by, before);
+         return value;
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+index 561580b4..bbc1f269 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -1,5 +1,7 @@
+ package net.officefloor.hq.app.pool;
+ 
++import net.officefloor.hq.app.rollup.RollupService;
++import org.springframework.context.annotation.Lazy;
+ import java.math.BigDecimal;
+ import java.math.RoundingMode;
+ import java.time.LocalDate;
+@@ -76,10 +78,12 @@ public class PoolService {
+     private final SheetService sheets;
+     private final ViewerGuard viewers;
+     private final Audit audit;
++    private final RollupService rollup;
+ 
+     public PoolService(PoolRepository pools, PoolMemberRepository members, CrewRepository crews,
+             CrewMemberRepository crewMembers, PersonRepository people, SheetService sheets, ViewerGuard viewers,
+-            Audit audit) {
++            Audit audit, @Lazy RollupService rollup) {
++        this.rollup = rollup;
+         this.pools = pools;
+         this.members = members;
+         this.crews = crews;
+@@ -338,6 +342,8 @@ public class PoolService {
+         if (inner != null) {
+             checkNesting(sheetId, pool, inner);
+         }
++        // the cuts follow the members, and the cap covers each person's due-total plus their cut total
++        RollupService.Snapshot before = rollup.capture(sheetId);
+         PoolMember member = person != null ? new PoolMember(sheetId, pool.getId(), personId, s)
+                 : PoolMember.ofPool(sheetId, pool.getId(), inner.getId(), s);
+         member.setDates(fromDate, toDate);
+@@ -354,6 +360,7 @@ public class PoolService {
+             fields.add("to=" + toDate);
+         }
+         audit.change("POOL_MEMBER_ADDED", sheetId, user, fields.toArray(String[]::new));
++        rollup.record(sheetId, user, before);
+         return member;
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index c1a0c88a..31edebe5 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -20,6 +20,8 @@ import net.officefloor.hq.app.setting.DatedSettings;
+ import net.officefloor.hq.app.sheet.Sheet;
+ import net.officefloor.hq.app.sheet.SheetNotFoundException;
+ import net.officefloor.hq.app.sheet.SheetRepository;
++import net.officefloor.hq.app.pool.PoolService;
++import org.springframework.context.annotation.Lazy;
+ import org.springframework.stereotype.Service;
+ 
+ /**
+@@ -75,10 +77,13 @@ public class RollupService {
+     private final Audit audit;
+     private final DatedSettings dated;
+     private final ClaimShareRepository shares;
++    private final PoolService pools;
+ 
+     public RollupService(PersonRepository people, ClaimRepository claims, RateLookup rates,
+-            SheetRepository sheets, Audit audit, DatedSettings dated, ClaimShareRepository shares) {
++            SheetRepository sheets, Audit audit, DatedSettings dated, ClaimShareRepository shares,
++            @Lazy PoolService pools) {
+         this.shares = shares;
++        this.pools = pools;
+         this.dated = dated;
+         this.people = people;
+         this.claims = claims;
+@@ -97,6 +102,7 @@ public class RollupService {
+         Map<Long, BigDecimal> given = new java.util.HashMap<>();
+         Map<Long, BigDecimal> held = new java.util.HashMap<>();
+         shareParts(sheetId, today, everyone, all, given, held);
++        Map<Long, BigDecimal> cuts = cutTotals(sheetId);
+         for (Person person : everyone) {
+             List<Claim> mine = all.stream().filter(c -> c.getPersonId().equals(person.getId()))
+                     .filter(c -> countsLive(person, c, today)).toList();
+@@ -118,7 +124,7 @@ public class RollupService {
+                 own = own == null ? holds : own.add(holds);
+             }
+             figures.put(person.getId(), new Figures(person.getName(), claimed,
+-                    own == null ? null : capped(sheet(sheetId), own.setScale(2)),
++                    own == null ? null : capped(sheet(sheetId), own.setScale(2), cuts.get(person.getId())),
+                     overdueTotal == null ? BigDecimal.ZERO.setScale(2) : overdueTotal));
+         }
+         return new Snapshot(figures);
+@@ -269,7 +275,7 @@ public class RollupService {
+      */
+     public BigDecimal dueTotal(String sheetId, Person person, LocalDate today, List<Claim> mine) {
+         BigDecimal sum = uncappedDueTotal(sheetId, person, today, mine);
+-        return sum == null ? null : capped(sheet(sheetId), sum);
++        return sum == null ? null : capped(sheet(sheetId), sum, cutTotals(sheetId).get(person.getId()));
+     }
+ 
+     /** Whether a claim is overdue on `today`: it is OPEN or PENDING, not deferred, and its due-by plus
+@@ -324,10 +330,32 @@ public class RollupService {
+         return any ? sum.setScale(2) : null;
+     }
+ 
+-    /** A due-total held to the sheet's cap: at most the cap when one is set. */
+-    private BigDecimal capped(Sheet sheet, BigDecimal dueTotal) {
++    /** A person's due-total held to the sheet's cap less their cut total (null: none), not below 0.00:
++     *  the cap covers the due-total plus the cut total. Not held when no cap is set. */
++    private BigDecimal capped(Sheet sheet, BigDecimal dueTotal, BigDecimal cutTotal) {
+         BigDecimal cap = dated.cap(sheet.getId(), sheet.getToday());
+-        return cap != null && dueTotal.compareTo(cap) > 0 ? cap.setScale(2) : dueTotal;
++        if (cap == null) {
++            return dueTotal;
++        }
++        BigDecimal max = cutTotal == null ? cap : cap.subtract(cutTotal);
++        if (max.signum() < 0) {
++            max = BigDecimal.ZERO;
++        }
++        return dueTotal.compareTo(max) > 0 ? max.setScale(2) : dueTotal;
++    }
++
++    /** Each person's cut total by person id: their cuts across every pool (crews included) they are a
++     *  member of; a pool showing no cut adds nothing. */
++    private Map<Long, BigDecimal> cutTotals(String sheetId) {
++        Map<Long, BigDecimal> totals = new java.util.HashMap<>();
++        for (PoolService.Listed pool : pools.list(sheetId)) {
++            for (PoolService.Member m : pool.members()) {
++                if (m.personId() != null && m.cut() != null) {
++                    totals.merge(m.personId(), m.cut(), BigDecimal::add);
++                }
++            }
++        }
++        return totals;
+     }
+ 
+     /**
