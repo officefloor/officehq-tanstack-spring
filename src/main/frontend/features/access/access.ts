@@ -55,6 +55,9 @@ export type Settings = { clerkLimit: string | null; floor: string;
   /** The high score threshold, a whole number ('' when blank). Not dated. While both are set each
    *  person shows a band. */
   scoreHigh?: string;
+  /** The score log switch: 'on', or '' when blank (off). While on, changing the sheet's today logs
+   *  each person's score on the day being left. Not dated. */
+  scoreLog?: string;
   /** The proof kinds, comma separated ('' when blank: none): a claim above the proof threshold needs
    *  at least one proof of each before it is settled or approved. Not dated. */
   proofKinds?: string;
@@ -88,7 +91,7 @@ export type Settings = { clerkLimit: string | null; floor: string;
   permissions: Record<string, string> };
 /** The settings to save: a setting left out is left as it is. A grade's terms given blank are
  *  cleared (the grade then uses the sheet's terms). */
-export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string; rounding?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; escalateAfter?: string; reviewSla?: string; scoreMid?: string; scoreHigh?: string; proofKinds?: string; defaultGrade?: string; pot?: string; alertThreshold?: string; parent?: string; fiscalStartMonth?: string;
+export type SettingsFields = { cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string; rounding?: string; clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string; entryDate?: string; graceDays?: string; escalateAfter?: string; reviewSla?: string; scoreMid?: string; scoreHigh?: string; scoreLog?: string; proofKinds?: string; defaultGrade?: string; pot?: string; alertThreshold?: string; parent?: string; fiscalStartMonth?: string;
   gradeTerms?: Record<string, string>;
   /** Grace days to save, by grade (blank: none). */
   gradeGrace?: Record<string, string>;

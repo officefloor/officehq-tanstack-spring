@@ -107,6 +107,32 @@ public class RollupService {
         return new Snapshot(figures);
     }
 
+    /** A person's score, by name: their settled figures (the due of their counting SETTLED claims,
+     *  added up as their due-total adds it, not held to the cap) divided by 100, minus 5 for every
+     *  overdue claim of theirs that counts, rounded half to even to a whole number. */
+    public record Score(String name, BigDecimal score) {
+    }
+
+    /** Each person's score on the sheet's today, in list order, as the current transaction sees it. */
+    public List<Score> scores(String sheetId) {
+        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday)
+                .orElseThrow(() -> new SheetNotFoundException(sheetId));
+        List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
+        List<Score> scores = new java.util.ArrayList<>();
+        for (Person person : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
+            List<Claim> mine = all.stream().filter(c -> c.getPersonId().equals(person.getId()))
+                    .filter(c -> countsLive(person, c, today)).filter(c -> c.getStatus().counts()).toList();
+            List<Claim> settled = mine.stream()
+                    .filter(c -> c.getStatus() == net.officefloor.hq.app.claim.ClaimStatus.SETTLED).toList();
+            BigDecimal settledTotal = uncappedDueTotal(sheetId, person, today, settled);
+            long late = mine.stream().filter(c -> overdue(sheetId, person, c, today)).count();
+            BigDecimal raw = (settledTotal == null ? BigDecimal.ZERO : settledTotal)
+                    .subtract(BigDecimal.valueOf(500L * late)).divide(BigDecimal.valueOf(100));
+            scores.add(new Score(person.getName(), raw.setScale(0, java.math.RoundingMode.HALF_EVEN)));
+        }
+        return scores;
+    }
+
     /**
      * Record what moved since `before`: a ROLLUP line per person whose claimed, due-total or
      * overdue-total changed (a person new since then counts as changed), then a TOTALS line when any

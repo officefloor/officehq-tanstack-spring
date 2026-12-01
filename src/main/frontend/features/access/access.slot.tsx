@@ -172,6 +172,7 @@ function Settings({ sheet }: { sheet: string }) {
   const [reviewSla, setReviewSla] = useState<string | null>(null);
   const [scoreMid, setScoreMid] = useState<string | null>(null);
   const [scoreHigh, setScoreHigh] = useState<string | null>(null);
+  const [scoreLog, setScoreLog] = useState<string | null>(null);
   const [proofKinds, setProofKinds] = useState<string | null>(null);
   const [defaultGrade, setDefaultGrade] = useState<string | null>(null);
   const [pot, setPot] = useState<string | null>(null);
@@ -404,6 +405,14 @@ function Settings({ sheet }: { sheet: string }) {
             }
             fields.scoreHigh = value;
           }
+          if (scoreLog !== null) {
+            const value = scoreLog.trim();
+            if (value !== '' && value !== 'on') {
+              setInvalid('The score log is on, or blank for off.');
+              return;
+            }
+            fields.scoreLog = value;
+          }
           if (proofKinds !== null) {
             const value = proofKinds.trim();
             if (!PROOF_KINDS_LIST.test(value)) {
@@ -530,6 +539,7 @@ function Settings({ sheet }: { sheet: string }) {
               setReviewSla(saved(fields.reviewSla));
               setScoreMid(saved(fields.scoreMid));
               setScoreHigh(saved(fields.scoreHigh));
+              setScoreLog(saved(fields.scoreLog));
               setProofKinds(saved(fields.proofKinds));
               setDefaultGrade(saved(fields.defaultGrade));
               setPot(saved(fields.pot));
@@ -886,6 +896,20 @@ function Settings({ sheet }: { sheet: string }) {
           />
         </label>{' '}
         In force <span data-testid="setting-score-high-current"><Fig>{settings.data?.scoreHigh ?? ''}</Fig></span>{' '}
+        <label>
+          Score log{' '}
+          <input
+            data-testid="setting-score-log"
+            placeholder="on (blank: off)"
+            size={3}
+            value={scoreLog ?? settings.data?.scoreLog ?? ''}
+            onInput={typed(setScoreLog)}
+            onChange={typed(setScoreLog)}
+            // entered once focused: filling it with the value it already shows (even blank) still sets it
+            onFocus={entered(setScoreLog)}
+          />
+        </label>{' '}
+        In force <span data-testid="setting-score-log-current">{settings.data?.scoreLog ?? ''}</span>{' '}
         <label>
           Proof kinds{' '}
           <input

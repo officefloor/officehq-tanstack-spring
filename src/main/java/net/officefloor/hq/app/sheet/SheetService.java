@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.sheet;
 
 import net.officefloor.hq.app.Audit;
+import java.util.List;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.person.PersonSnapshot;
 import net.officefloor.hq.app.person.PersonSnapshotRepository;
@@ -192,7 +193,8 @@ public class SheetService {
                 .orElseThrow(() -> new SheetNotFoundException(id));
     }
 
-    /** Change the sheet's today: a SNAPSHOT line per person (kept as their snapshot line too) (in list order) with their due-total
+    /** Change the sheet's today: (while the score log is on) a SCORE line per person (in list order) with their score on the
+     *  day being left, then a SNAPSHOT line per person (kept as their snapshot line too) (in list order) with their due-total
      *  on the day being left, then the periods its grace days close and then the figures it moves. */
     @Transactional
     public Sheet setToday(String id, String user, LocalDate today) {
@@ -200,10 +202,13 @@ public class SheetService {
         Sheet sheet = sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id));
         RollupService.Snapshot before = rollup.capture(id);
         boolean changed = !today.equals(sheet.getToday());
+        // while the score log is on: each person's score as it stood on the day being left
+        List<RollupService.Score> scores = changed && sheet.isScoreLog() ? rollup.scores(id) : List.of();
         LocalDate left = sheet.getToday();
         sheet.setToday(today);
         sheets.flush();
         if (changed) {
+            scores.forEach(s -> audit.change("SCORE", id, user, "name=" + s.name(), "score=" + s.score().toPlainString()));
             // taken once the day is left: a snapshot is not part of the sheet as it stood on that day
             before.people().forEach((personId, f) -> {
                 String dueTotal = f.dueTotal() == null ? "n/a" : f.dueTotal().setScale(2).toPlainString();

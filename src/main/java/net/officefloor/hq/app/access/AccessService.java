@@ -193,7 +193,7 @@ public class AccessService {
             BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
             BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter,
             boolean setReviewSla, Integer reviewSla, boolean setScoreMid, Integer scoreMid,
-            boolean setScoreHigh, Integer scoreHigh, boolean setProofKinds, String proofKinds,
+            boolean setScoreHigh, Integer scoreHigh, boolean setScoreLog, boolean scoreLog, boolean setProofKinds, String proofKinds,
             boolean setDefaultGrade, String defaultGrade, Map<String, BigDecimal> clerkLimitByGrade) {
         viewers.requireEditor(sheetId, by);
         sheet(sheetId);
@@ -263,6 +263,9 @@ public class AccessService {
         }
         if (setScoreHigh) {
             setScoreHigh(sheetId, by, scoreHigh);
+        }
+        if (setScoreLog) {
+            setScoreLog(sheetId, by, scoreLog);
         }
         if (setProofKinds) {
             setProofKinds(sheetId, by, proofKinds);
@@ -693,6 +696,23 @@ public class AccessService {
         sheets.flush();
         audit.change("SETTING_CHANGED", sheetId, by, "key=score-high", "value=" + (value == null ? "" : value));
         return value;
+    }
+
+    /** Whether the sheet's score log switch is on. */
+    @Transactional(readOnly = true)
+    public boolean scoreLog(String sheetId) {
+        return sheet(sheetId).isScoreLog();
+    }
+
+    /** Turn the sheet's score log switch on or off (blank). Not dated. */
+    @Transactional
+    public boolean setScoreLog(String sheetId, String by, boolean on) {
+        viewers.requireEditor(sheetId, by);
+        Sheet sheet = sheet(sheetId);
+        sheet.setScoreLog(on);
+        sheets.flush();
+        audit.change("SETTING_CHANGED", sheetId, by, "key=score-log", "value=" + (on ? "on" : ""));
+        return on;
     }
 
     /** The sheet's default grade as set; null when blank (A). */

@@ -74,6 +74,10 @@ public class Sheet {
     @Column(name = "score_high")
     private Integer scoreHigh;
 
+    /** The score log switch: while on, changing today logs each person's score. Off by default. Not dated. */
+    @Column(name = "score_log", nullable = false)
+    private boolean scoreLog;
+
     /** The proof kinds, comma separated: while set, a claim above the proof threshold needs at least
      *  one proof of each before it is settled or approved; null when none. Not dated. */
     @Column(name = "proof_kinds", length = 100)
@@ -193,6 +197,14 @@ public class Sheet {
 
     public void setScoreHigh(Integer scoreHigh) {
         this.scoreHigh = scoreHigh;
+    }
+
+    public boolean isScoreLog() {
+        return scoreLog;
+    }
+
+    public void setScoreLog(boolean scoreLog) {
+        this.scoreLog = scoreLog;
     }
 
     public String getProofKinds() {
@@ -322,6 +334,7 @@ public class Sheet {
         s.reviewSla = reviewSla;
         s.scoreMid = scoreMid;
         s.scoreHigh = scoreHigh;
+        s.scoreLog = scoreLog;
         s.proofKinds = proofKinds;
         s.defaultGrade = defaultGrade;
         s.fiscalStartMonth = fiscalStartMonth;
