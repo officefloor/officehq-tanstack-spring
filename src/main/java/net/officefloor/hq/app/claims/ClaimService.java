@@ -105,10 +105,11 @@ public class ClaimService {
         }
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
-        // the due settling would fix; a clerk may settle it only within the sheet's clerk limit
+        // the due settling would fix — its figure with the late charge frozen in; a clerk may
+        // settle it only within the sheet's clerk limit
         BigDecimal due = null;
         if (next == ClaimStatus.SETTLED) {
-            due = dues.live(sheetId, person, claim);
+            due = dues.shown(sheetId, person, claim, sheets.today(sheetId));
             access.refuseIfOverLimit(sheetId, user, due);
         }
         Rollup.Snapshot before = rollup.snapshot(sheetId);

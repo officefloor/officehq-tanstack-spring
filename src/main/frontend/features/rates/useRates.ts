@@ -4,6 +4,7 @@ import { queryClient } from '../../query/queryClient';
 import type { Grade } from '../people/usePeople';
 import { useSheetToday } from '../sheet/useSheet';
 import { useSettings } from '../access/useAccess';
+import { addDays } from '../claims/useClaims';
 
 /**
  * A grade's rate as the server reports it: a percent, always with two decimals, applying from its
@@ -72,13 +73,49 @@ export function money(h: bigint): string {
  * is the due in hundredths.
  */
 export function dueOf(amount: string, rate: string): bigint {
-  const product = hundredths(amount) * hundredths(rate);
+  return percentOf(hundredths(amount), hundredths(rate));
+}
+
+/**
+ * A percent (in hundredths) of a figure (in hundredths), rounded half to even to hundredths:
+ * their product divided by 100 (the percent) and by 100 (the percent's hundredths).
+ */
+function percentOf(figure: bigint, pct: bigint): bigint {
+  const product = figure * pct;
   const sign = product < 0n ? -1n : 1n;
   const abs = product * sign;
   const q = abs / 10000n;
   const r = abs % 10000n;
   const up = r > 5000n || (r === 5000n && q % 2n === 1n);
   return sign * (up ? q + 1n : q);
+}
+
+/** The whole days from one yyyy-MM-dd date to a later one (negative when it is earlier). */
+function daysBetween(from: string, to: string): number {
+  const utc = (d: string) => {
+    const [y, m, day] = d.split('-').map(Number);
+    return Date.UTC(y, m - 1, day);
+  };
+  return Math.round((utc(to) - utc(from)) / 86_400_000);
+}
+
+/**
+ * A claim's late charge in hundredths: for an OPEN claim overdue on the sheet's today (its due-by,
+ * its date plus the terms, before today), the late percent (hundredths) of its figure for every
+ * full 30 days it is overdue, rounded like a due; 0 otherwise. Never bound by a statement — it
+ * follows the sheet's today; settling freezes it into the settled due.
+ */
+export function lateCharge(
+  claim: { status: string; date: string },
+  figure: bigint,
+  latePct: bigint,
+  terms: number,
+  today: string,
+): bigint {
+  if (claim.status !== 'OPEN' || latePct === 0n || today === '') return 0n;
+  const days = daysBetween(addDays(claim.date, terms), today);
+  const periods = days > 0 ? Math.floor(days / 30) : 0;
+  return periods === 0 ? 0n : percentOf(figure * BigInt(periods), latePct);
 }
 
 /** A claim's figures as the server keeps them. */
@@ -100,14 +137,21 @@ export function claimDue(claim: DueClaim, rate: string | null, floor: bigint): b
 }
 
 /**
- * A claim's due (as {@link claimDue}) given its person's grade, at the rate in force on its date
- * and the sheet's floor.
+ * A claim's due as its row shows it, given its person's grade: its figure (as {@link claimDue}, at
+ * the rate in force on its date and the sheet's floor) plus its {@link lateCharge} on the sheet's
+ * today; null (n/a) when it has no figure.
  */
 export function useClaimDue(sheetId: string): (claim: DueClaim & { date: string }, grade: string) => bigint | null {
   const rateOf = useRateOf(sheetId);
-  const floor = useSettings(sheetId).data?.floor;
-  const floorH = hundredths(floor ?? '1.00');
-  return (claim, grade) => claimDue(claim, rateOf(grade, claim.date), floorH);
+  const settings = useSettings(sheetId).data;
+  const today = useSheetToday(sheetId);
+  const floorH = hundredths(settings?.floor ?? '1.00');
+  const lateH = hundredths(settings?.latePct ?? '0.00');
+  const terms = settings?.terms ?? 14;
+  return (claim, grade) => {
+    const figure = claimDue(claim, rateOf(grade, claim.date), floorH);
+    return figure === null ? null : figure + lateCharge(claim, figure, lateH, terms, today);
+  };
 }
 
 /** Whether the claim keeps a figure of its own (settled, or bound by a statement), whatever the rates do. */

@@ -21,8 +21,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Statements of people's dues. Taking one records the person's due-total now and binds each of
- * their claims that counts now to the figure it has now (a claim that does not count is left
- * unbound, live again), until their next statement.
+ * their claims that counts live now (not an OPEN claim of a person on hold) to the figure it has
+ * now (the late charge is never bound), and leaves any other unbound, live again, until their next
+ * statement.
  */
 @Service
 public class StatementService {
@@ -67,10 +68,12 @@ public class StatementService {
         LocalDate today = sheets.today(sheetId);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         List<Claim> theirs = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId);
-        BigDecimal total = dues.total(sheetId, person, theirs, today);
+        // a held person's OPEN claims count in no live total, and a statement binds none of them
+        BigDecimal total = dues.total(sheetId, person,
+                theirs.stream().filter(claim -> claim.countsLive(person)).toList(), today);
         int bound = 0;
         for (Claim claim : theirs) {
-            if (claim.counts()) {
+            if (claim.countsLive(person)) {
                 // the figure it shows now (a figure an earlier statement bound stays as it was)
                 claim.bind(dues.figure(sheetId, person, claim));
                 bound++;

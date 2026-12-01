@@ -6,7 +6,7 @@ import { useSaveSettings, useSettings, type SettingsInput } from './useAccess';
 type Key = keyof SettingsInput;
 
 /**
- * The sheet's settings: the clerk limit, the floor and the terms in force, and the form that changes them.
+ * The sheet's settings: the clerk limit, the floor, the terms and the late percent in force, and the form that changes them.
  * Saving saves the settings whose fields were entered (focused or changed) since the last save;
  * the others are left as they are.
  */
@@ -14,7 +14,7 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
   const current = useSettings(sheetId).data;
   const save = useSaveSettings(sheetId);
   const submitOnce = useSubmitOnce(save);
-  const [values, setValues] = useState<Record<Key, string>>({ clerkLimit: '', floor: '', terms: '' });
+  const [values, setValues] = useState<Record<Key, string>>({ clerkLimit: '', floor: '', terms: '', latePct: '' });
   const [touched, setTouched] = useState<Set<Key>>(new Set());
 
   const touch = (key: Key) => setTouched((t) => (t.has(key) ? t : new Set(t).add(key)));
@@ -58,13 +58,18 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
           Terms (days) {field('terms', 'setting-terms', '14')}
         </label>{' '}
         now <span data-testid="setting-terms-current">{current?.terms ?? ''}</span>{' '}
+        <label>
+          Late percent {field('latePct', 'setting-late-pct', '0.00')}
+        </label>{' '}
+        now <span data-testid="setting-late-pct-current">{current?.latePct ?? ''}</span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
         {save.isError && (
           <p role="alert" data-testid="settings-error">
-            Enter a clerk limit of 0.00 or more with up to two decimals (blank: no limit), and a floor
-            of 0.00 or more with up to two decimals, and terms of a whole number of days.
+            Enter a clerk limit of 0.00 or more with up to two decimals (blank: no limit), a floor
+            of 0.00 or more with up to two decimals, terms of a whole number of days, and a late percent
+            of 0.00 or more with up to two decimals.
           </p>
         )}
       </form>

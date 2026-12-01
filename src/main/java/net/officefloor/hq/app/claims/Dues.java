@@ -2,6 +2,8 @@ package net.officefloor.hq.app.claims;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.rates.RateRepository;
@@ -54,6 +56,40 @@ public class Dues {
         return live(sheetId, person, claim);
     }
 
+    /**
+     * The claim's late charge on the sheet's {@code today}: for an OPEN claim overdue (its due-by,
+     * its date plus the sheet's terms, before today), the sheet's late percent of {@code base}
+     * for every full 30 days it is overdue, rounded half to even to two decimals; 0.00 otherwise.
+     * Never bound by a statement: it follows the sheet's today until the claim is settled.
+     */
+    public BigDecimal charge(String sheetId, Claim claim, BigDecimal base, LocalDate today) {
+        BigDecimal zero = BigDecimal.ZERO.setScale(2);
+        if (base == null || today == null || claim.getStatus() != ClaimStatus.OPEN) {
+            return zero;
+        }
+        Sheet sheet = sheets.findById(sheetId).orElse(null);
+        if (sheet == null || sheet.getLatePct().signum() == 0) {
+            return zero;
+        }
+        LocalDate dueBy = claim.getDate().plusDays(sheet.getTerms());
+        long periods = dueBy.isBefore(today) ? ChronoUnit.DAYS.between(dueBy, today) / 30 : 0;
+        if (periods == 0) {
+            return zero;
+        }
+        return base.multiply(sheet.getLatePct()).multiply(BigDecimal.valueOf(periods))
+                .divide(BigDecimal.valueOf(100))
+                .setScale(2, RoundingMode.HALF_EVEN);
+    }
+
+    /**
+     * The due the claim shows on the sheet's {@code today}: its {@link #figure} (a settled claim's
+     * fixed due already holds its charge) plus its late {@link #charge}. Null is n/a.
+     */
+    public BigDecimal shown(String sheetId, Person person, Claim claim, LocalDate today) {
+        BigDecimal figure = figure(sheetId, person, claim);
+        return figure == null ? null : figure.add(charge(sheetId, claim, figure, today));
+    }
+
     /** Whether the claim keeps a figure of its own, whatever the rates do. */
     private static boolean keepsFigure(Claim claim) {
         return (claim.getStatus() == ClaimStatus.SETTLED && claim.getSettledDue() != null)
@@ -61,11 +97,11 @@ public class Dues {
     }
 
     /**
-     * The person's due-total: the sum of the figures of their claims that count (n/a ones add
+     * The person's due-total: the sum of the dues shown (figures and late charges) of their claims that count (n/a ones add
      * nothing), 0.00 with none. Null (n/a) when their grade has no rate on the sheet's today —
      * unless a claim that counts keeps a figure of its own.
      */
-    public BigDecimal total(String sheetId, Person person, List<Claim> theirs, java.time.LocalDate today) {
+    public BigDecimal total(String sheetId, Person person, List<Claim> theirs, LocalDate today) {
         List<Claim> counting = theirs.stream().filter(Claim::counts).toList();
         boolean rateToday = rates.findInForce(sheetId, person.getGrade(), today).isPresent();
         if (!rateToday && counting.stream().noneMatch(Dues::keepsFigure)) {
@@ -73,7 +109,7 @@ public class Dues {
         }
         BigDecimal sum = BigDecimal.ZERO.setScale(2);
         for (Claim claim : counting) {
-            BigDecimal figure = figure(sheetId, person, claim);
+            BigDecimal figure = shown(sheetId, person, claim, today);
             if (figure != null) {
                 sum = sum.add(figure);
             }

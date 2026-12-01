@@ -92,6 +92,7 @@ public class PeriodService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "period already closed");
         }
         BigDecimal total = BigDecimal.ZERO.setScale(2);
+        LocalDate today = sheets.today(sheetId);
         for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
             if (!claim.counts() || !period.contains(claim.getDate())) {
                 continue;
@@ -100,7 +101,7 @@ public class PeriodService {
             if (!claim.countsLive(person)) {
                 continue;   // an OPEN claim of a person on hold
             }
-            BigDecimal figure = person == null ? null : dues.figure(sheetId, person, claim);
+            BigDecimal figure = person == null ? null : dues.shown(sheetId, person, claim, today);
             if (figure != null) {
                 total = total.add(figure);
             }

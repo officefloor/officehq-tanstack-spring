@@ -41,18 +41,21 @@ public class AccessController {
     @GetMapping("/settings")
     public SettingsView settings(@PathVariable String sheetId, HttpSession session) {
         currentUser.require(session);
-        return view(access.clerkLimit(sheetId), access.floor(sheetId), access.terms(sheetId));
+        return view(access.clerkLimit(sheetId), access.floor(sheetId), access.terms(sheetId),
+                access.latePct(sheetId));
     }
 
     @PutMapping("/settings")
     public SettingsView save(@PathVariable String sheetId, @Valid @RequestBody SettingsRequest request,
             HttpSession session) {
         String user = currentUser.require(session);
-        access.saveSettings(sheetId, user, request.clerkLimit(), request.floor(), request.terms());
+        access.saveSettings(sheetId, user, request.clerkLimit(), request.floor(), request.terms(),
+                request.latePct());
         return settings(sheetId, session);
     }
 
-    private static SettingsView view(BigDecimal limit, BigDecimal floor, int terms) {
-        return new SettingsView(limit == null ? null : limit.toPlainString(), floor.toPlainString(), terms);
+    private static SettingsView view(BigDecimal limit, BigDecimal floor, int terms, BigDecimal latePct) {
+        return new SettingsView(limit == null ? null : limit.toPlainString(), floor.toPlainString(), terms,
+                latePct.setScale(2).toPlainString());
     }
 }

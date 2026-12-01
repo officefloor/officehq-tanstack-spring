@@ -77,12 +77,19 @@ public class AccessService {
         return sheets.load(sheetId).getTerms();
     }
 
+    /** The sheet's late percent: an overdue claim gains it of its figure per full 30 days overdue. */
+    @Transactional(readOnly = true)
+    public BigDecimal latePct(String sheetId) {
+        return sheets.load(sheetId).getLatePct();
+    }
+
     /**
      * Saves the settings given (already checked); a null one is left as it is. The clerk limit
-     * blank is no limit. A floor change moves live dues, so its rollup lines follow it.
+     * blank is no limit. A floor or late percent change moves dues, so its rollup lines follow it.
      */
     @Transactional
-    public void saveSettings(String sheetId, String by, String limit, String floor, String terms) {
+    public void saveSettings(String sheetId, String by, String limit, String floor, String terms,
+            String latePct) {
         Sheet sheet = sheets.lock(sheetId);
         if (limit != null) {
             String text = limit.strip();
@@ -103,6 +110,14 @@ public class AccessService {
             int value = Integer.parseInt(terms.strip());
             sheet.setTerms(value);
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=terms value=" + value);
+        }
+        if (latePct != null) {
+            BigDecimal value = new BigDecimal(latePct.strip()).setScale(2, RoundingMode.UNNECESSARY);
+            Rollup.Snapshot before = rollup.snapshot(sheetId);
+            sheet.setLatePct(value);
+            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=late-pct value="
+                    + value.toPlainString());
+            rollup.recordChanges(sheetId, by, before);
         }
     }
 
