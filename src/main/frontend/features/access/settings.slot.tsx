@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetView } from '../../slots/defs/sheetView';
 import { useSaveSettings, useSettings, type SettingsInput } from './useAccess';
@@ -16,6 +16,9 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
   const submitOnce = useSubmitOnce(save);
   const [values, setValues] = useState<Record<Key, string>>({ clerkLimit: '', floor: '', terms: '', latePct: '' });
   const [touched, setTouched] = useState<Set<Key>>(new Set());
+  // the values as now entered, for a save that answers after fields were entered again
+  const latest = useRef(values);
+  latest.current = values;
 
   const touch = (key: Key) => setTouched((t) => (t.has(key) ? t : new Set(t).add(key)));
 
@@ -23,8 +26,18 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
     e.preventDefault();
     const input: SettingsInput = {};
     for (const key of touched) input[key] = values[key];
-    // once saved, only fields entered again are saved next time; a refused save keeps them
-    submitOnce(input, { onSuccess: () => setTouched(new Set()) });
+    // once saved, only fields entered again are saved next time (a field entered again while the
+    // save was on its way stays entered); a refused save keeps them
+    submitOnce(input, {
+      onSuccess: () =>
+        setTouched((t) => {
+          const left = new Set(t);
+          for (const key of Object.keys(input) as Key[]) {
+            if (latest.current[key] === input[key]) left.delete(key);
+          }
+          return left;
+        }),
+    });
   };
 
   const field = (key: Key, testid: string, placeholder: string) => (

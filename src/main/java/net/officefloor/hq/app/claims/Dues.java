@@ -34,7 +34,7 @@ public class Dues {
      * (n/a) when no rate applies then.
      */
     public BigDecimal live(String sheetId, Person person, Claim claim) {
-        return rates.findInForce(sheetId, person.getGrade(), claim.getDate())
+        return rates.findInForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
                 .map(rate -> claim.getAmount().multiply(rate.getRate())
                         .divide(BigDecimal.valueOf(100))
                         .setScale(2, RoundingMode.HALF_EVEN))
@@ -98,13 +98,16 @@ public class Dues {
 
     /**
      * The person's due-total: the sum of the dues shown (figures and late charges) of their claims that count (n/a ones add
-     * nothing), 0.00 with none. Null (n/a) when their grade has no rate on the sheet's today —
-     * unless a claim that counts keeps a figure of its own.
+     * nothing), 0.00 with none. Null (n/a) when their grade in force on the sheet's today has no rate
+     * then — unless a claim that counts keeps a figure of its own, or has a due at another grade
+     * (the one the person had on its date).
      */
     public BigDecimal total(String sheetId, Person person, List<Claim> theirs, LocalDate today) {
         List<Claim> counting = theirs.stream().filter(Claim::counts).toList();
-        boolean rateToday = rates.findInForce(sheetId, person.getGrade(), today).isPresent();
-        if (!rateToday && counting.stream().noneMatch(Dues::keepsFigure)) {
+        String gradeToday = person.gradeOn(today);
+        boolean rateToday = rates.findInForce(sheetId, gradeToday, today).isPresent();
+        if (!rateToday && counting.stream().noneMatch(claim -> keepsFigure(claim)
+                || (!gradeToday.equals(person.gradeOn(claim.getDate())) && live(sheetId, person, claim) != null))) {
             return null;
         }
         BigDecimal sum = BigDecimal.ZERO.setScale(2);

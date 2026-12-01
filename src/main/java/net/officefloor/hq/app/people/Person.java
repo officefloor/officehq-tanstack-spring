@@ -1,16 +1,27 @@
 package net.officefloor.hq.app.people;
 
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
 import java.util.Locale;
 
-/** A person on a sheet: a name and a grade (A, B or C). */
+/**
+ * A person on a sheet: a name and a dated grade (A, B or C): each grade recorded applies from its
+ * from-date, the first from the beginning of time.
+ */
 @Entity
 @Table(name = "person")
 public class Person {
@@ -29,8 +40,10 @@ public class Person {
     @Column(name = "name_key", nullable = false)
     private String nameKey;
 
-    @Column(name = "grade", nullable = false)
-    private String grade;
+    /** The grades recorded for the person, each applying from its from-date. */
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @JoinColumn(name = "person_id", nullable = false)
+    private List<PersonGrade> grades = new ArrayList<>();
 
     /** The date the person is retired from; null while not retired. */
     @Column(name = "retired_from")
@@ -51,7 +64,7 @@ public class Person {
     public Person(String sheetId, String name, String grade) {
         this.sheetId = sheetId;
         setName(name);
-        this.grade = grade;
+        this.grades.add(new PersonGrade(null, grade));
     }
 
     /** A name as kept: without the spaces before and after it. */
@@ -86,12 +99,30 @@ public class Person {
         this.nameKey = keyOf(name);
     }
 
-    public String getGrade() {
-        return grade;
+    /**
+     * The grade in force on {@code date}: the one recorded with the latest from-date on or before
+     * it, the first grade applying from the beginning of time.
+     */
+    public String gradeOn(LocalDate date) {
+        return grades.stream()
+                .filter(g -> g.appliesOn(date))
+                .max(Comparator.comparing(PersonGrade::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .map(PersonGrade::getGrade)
+                .orElse(null);
     }
 
-    public void setGrade(String grade) {
-        this.grade = grade;
+    /** The grades recorded for the person. */
+    public List<PersonGrade> getGrades() {
+        return List.copyOf(grades);
+    }
+
+    /**
+     * Records the grade from {@code from}, keeping the grades already recorded except one with the
+     * same from-date, which it replaces.
+     */
+    public void recordGrade(String grade, LocalDate from) {
+        grades.removeIf(g -> Objects.equals(g.getFrom(), from));
+        grades.add(new PersonGrade(from, grade));
     }
 
     public LocalDate getRetiredFrom() {

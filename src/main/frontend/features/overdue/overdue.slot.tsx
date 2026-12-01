@@ -1,6 +1,6 @@
 import { useSettings } from '../access/useAccess';
 import { countsLive, heldIdsOf, isOverdue, useClaims } from '../claims/useClaims';
-import { usePeople } from '../people/usePeople';
+import { gradeOn, usePeople } from '../people/usePeople';
 import { money, useClaimDue } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
@@ -21,14 +21,13 @@ function useOverdue(sheetId: string): (personId: number) => Overdue {
   const dueOfClaim = useClaimDue(sheetId);
   return (personId) => {
     const person = people.find((p) => p.id === personId);
-    const grade = person?.grade ?? '';
     const heldIds = heldIdsOf(person ? [person] : []);
     const overdue = claims.filter(
       (c) => c.personId === personId && countsLive(c, heldIds) && isOverdue(c, terms, today),
     );
     return {
       count: overdue.length,
-      total: overdue.reduce((sum, c) => sum + (dueOfClaim(c, grade) ?? 0n), 0n),
+      total: overdue.reduce((sum, c) => sum + (dueOfClaim(c, gradeOn(person, c.date)) ?? 0n), 0n),
     };
   };
 }

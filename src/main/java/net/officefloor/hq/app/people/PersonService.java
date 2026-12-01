@@ -46,6 +46,11 @@ public class PersonService {
         return people.findBySheetIdOrderByIdAsc(sheetId);
     }
 
+    /** The sheet's today. */
+    public LocalDate today(String sheetId) {
+        return sheets.today(sheetId);
+    }
+
     @Transactional
     public Person add(String sheetId, String user, String name, String grade) {
         sheets.load(sheetId);
@@ -59,7 +64,7 @@ public class PersonService {
 
     @Transactional
     public Person update(String sheetId, String user, long personId, Long version, String name,
-            String grade) {
+            String grade, String gradeFrom) {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         if (version == null) {
@@ -70,9 +75,15 @@ public class PersonService {
             throw stale();
         }
         requireFree(sheetId, name, person.getId());
+        LocalDate today = sheets.today(sheetId);
+        String from = gradeFrom == null ? "" : gradeFrom.strip();
+        LocalDate fromDate = from.isEmpty() ? today : parseDate(from);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         person.setName(name);
-        person.setGrade(grade);
+        // a save leaving the grade as the row showed it, with no from-date, records no grade
+        if (!(from.isEmpty() && grade.equals(person.gradeOn(today)))) {
+            person.recordGrade(grade, fromDate);
+        }
         Person edited = save(person);
         record("PERSON_EDITED", user, edited);
         rollup.recordChanges(sheetId, user, before);
@@ -168,6 +179,11 @@ public class PersonService {
         if (d.isEmpty()) {
             return sheets.today(sheetId);
         }
+        return parseDate(d);
+    }
+
+    /** A yyyy-mm-dd date; anything else is refused (400). */
+    private static LocalDate parseDate(String d) {
         try {
             return LocalDate.parse(d);
         } catch (DateTimeParseException e) {
@@ -177,7 +193,7 @@ public class PersonService {
 
     private void record(String event, String user, Person person) {
         audit.recordOnCommit(event + " sheet=" + person.getSheetId() + " by=" + user
-                + " name=" + person.getName() + " grade=" + person.getGrade());
+                + " name=" + person.getName() + " grade=" + person.gradeOn(sheets.today(person.getSheetId())));
     }
 
     /** Refuses a name another person on the sheet (not {@code self}) already has. */

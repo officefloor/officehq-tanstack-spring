@@ -3,7 +3,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { countsLive, heldIdsOf, useClaims } from '../claims/useClaims';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
-import { GRADES, usePeople, type Grade } from '../people/usePeople';
+import { gradeOn, GRADES, usePeople, type Grade } from '../people/usePeople';
 import { keepsFigure, useClaimDue, money, useRateOf, useRates, useSetRate } from './useRates';
 
 /**
@@ -131,8 +131,9 @@ function Rates({ sheetId }: { sheetId: string }) {
 /**
  * A person's due-total in hundredths: the sum of the already-rounded figures of their claims that
  * count (each as its claim row shows it; n/a ones add nothing), 0.00 with none. Null (n/a) when
- * their grade has no rate today — unless a claim keeps a figure (settled, or bound by a statement),
- * then the figures there are.
+ * their grade in force today has no rate today — unless a claim keeps a figure (settled, or bound by a
+ * statement), or has a due at another grade (the one the person had on its date): then the figures
+ * there are.
  */
 export function useDueTotals(sheetId: string): (personId: number) => bigint | null {
   const people = usePeople(sheetId).data ?? [];
@@ -145,9 +146,11 @@ export function useDueTotals(sheetId: string): (personId: number) => bigint | nu
     // a held person's OPEN claims count in no live total
     const heldIds = heldIdsOf(person ? [person] : []);
     const mine = claims.filter((c) => c.personId === personId && countsLive(c, heldIds));
-    const keptFigure = mine.some(keepsFigure);
+    const keptFigure = mine.some(
+      (c) => keepsFigure(c) || (gradeOn(person, c.date) !== grade && dueOfClaim(c, gradeOn(person, c.date)) !== null),
+    );
     if (rateOf(grade) === null && !keptFigure) return null;
-    return mine.reduce((sum, c) => sum + (dueOfClaim(c, grade) ?? 0n), 0n);
+    return mine.reduce((sum, c) => sum + (dueOfClaim(c, gradeOn(person, c.date)) ?? 0n), 0n);
   };
 }
 

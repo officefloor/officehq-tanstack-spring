@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetView } from '../../slots/defs/sheetView';
 import { countsLive, heldIdsOf, useClaims } from '../claims/useClaims';
-import { usePeople } from '../people/usePeople';
+import { gradeOn, usePeople } from '../people/usePeople';
 import { hundredths, money, useClaimDue } from '../rates/useRates';
 import { useAddPeriod, useClosePeriod, usePeriods, type Period } from './usePeriods';
 
@@ -22,8 +22,8 @@ function usePeriodDueTotal(sheetId: string): (period: Period) => bigint {
       : claims
       .filter((c) => countsLive(c, heldIds) && period.from <= c.date && c.date <= period.to)
       .reduce((sum, c) => {
-        const grade = people.find((p) => p.id === c.personId)?.grade ?? '';
-        return sum + (dueOfClaim(c, grade) ?? 0n);
+        const person = people.find((p) => p.id === c.personId);
+        return sum + (dueOfClaim(c, gradeOn(person, c.date)) ?? 0n);
       }, 0n);
 }
 

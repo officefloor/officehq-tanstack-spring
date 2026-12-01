@@ -24,6 +24,8 @@ function People({ sheetId }: { sheetId: string }) {
   const editing = useRef<number | null>(null);
   const [name, setName] = useState('');
   const [grade, setGrade] = useState<Grade>('A');
+  // the date the form's grade applies from (blank: the sheet's today)
+  const [gradeFrom, setGradeFrom] = useState('');
 
   const resetForm = () => {
     editing.current = null;
@@ -31,6 +33,7 @@ function People({ sheetId }: { sheetId: string }) {
     setVersion(null);
     setName('');
     setGrade('A');
+    setGradeFrom('');
   };
 
   const openEditor = (p: Person) => {
@@ -40,6 +43,7 @@ function People({ sheetId }: { sheetId: string }) {
     setVersion(p.version);
     setName(p.name);
     setGrade(p.grade);
+    setGradeFrom('');
   };
 
   const submit = (e: FormEvent) => {
@@ -49,7 +53,7 @@ function People({ sheetId }: { sheetId: string }) {
     // editor loaded it (412) is refused too: the form then shows the person as now stored.
     const id = editId;
     submitOnce(
-      { id, version, input: { name, grade } },
+      { id, version, input: { name, grade, gradeFrom } },
       {
         onSuccess: resetForm,
         onError: async (error) => {
@@ -96,6 +100,18 @@ function People({ sheetId }: { sheetId: string }) {
             ))}
           </select>
         </label>{' '}
+        <label>
+          From{' '}
+          <input
+            data-testid="person-form-grade-from"
+            placeholder="yyyy-mm-dd"
+            value={gradeFrom}
+            onChange={(e) => {
+              setGradeFrom(e.target.value);
+              save.reset();
+            }}
+          />
+        </label>{' '}
         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
           {editId === null ? 'Add' : 'Save'}
         </button>
@@ -120,7 +136,7 @@ function People({ sheetId }: { sheetId: string }) {
               ? 'Someone else saved this person after you opened it: the form now shows their values.'
               : save.error instanceof HttpError && save.error.status === 409
                 ? 'That name is already in use on this sheet.'
-                : 'Enter a name and a grade (A, B or C).'}
+                : 'Enter a name, a grade (A, B or C) and a from-date (yyyy-mm-dd) or none.'}
           </p>
         )}
       </form>

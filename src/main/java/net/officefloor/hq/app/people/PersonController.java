@@ -2,6 +2,7 @@ package net.officefloor.hq.app.people;
 
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.session.CurrentUser;
@@ -30,8 +31,9 @@ public class PersonController {
     public List<PersonView> list(@PathVariable String sheetId, HttpSession session) {
         currentUser.require(session);
         Map<Long, List<String>> patrons = people.patronNames(sheetId);
+        LocalDate today = people.today(sheetId);
         return people.list(sheetId).stream()
-                .map(p -> PersonView.of(p, patrons.getOrDefault(p.getId(), List.of()))).toList();
+                .map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of()))).toList();
     }
 
     @PostMapping
@@ -46,7 +48,7 @@ public class PersonController {
             @Valid @RequestBody PersonRequest request, HttpSession session) {
         String user = currentUser.require(session);
         return view(sheetId, people.update(sheetId, user, personId, request.version(),
-                request.name(), request.grade()));
+                request.name(), request.grade(), request.gradeFrom()));
     }
 
     @PostMapping("/{personId}/retire")
@@ -76,6 +78,6 @@ public class PersonController {
     }
 
     private PersonView view(String sheetId, Person person) {
-        return PersonView.of(person, people.patronNames(sheetId).getOrDefault(person.getId(), List.of()));
+        return PersonView.of(person, people.today(sheetId), people.patronNames(sheetId).getOrDefault(person.getId(), List.of()));
     }
 }

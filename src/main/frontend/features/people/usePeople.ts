@@ -12,7 +12,10 @@ export const GRADES: Grade[] = ['A', 'B', 'C'];
 export type Person = {
   id: number;
   name: string;
+  /** The grade in force on the sheet's today. */
   grade: Grade;
+  /** Every grade recorded, each applying from its from-date (null: the beginning of time). */
+  grades: GradeFrom[];
   version: number;
   retired: boolean;
   retiredFrom: string | null;
@@ -21,7 +24,25 @@ export type Person = {
   /** The names of the person's patrons, sorted. */
   patrons: string[];
 };
-export type PersonInput = { name: string; grade: Grade };
+/** The person form: `grade` applies from `gradeFrom` (blank: the sheet's today; a person's first
+ *  grade applies from the beginning of time). */
+/** A grade recorded for a person, applying from `from` (null: the beginning of time). */
+export type GradeFrom = { from: string | null; grade: Grade };
+
+/**
+ * The person's grade in force on a date (yyyy-mm-dd): the one recorded with the latest from-date on
+ * or before it, the first applying from the beginning of time; '' for no person.
+ */
+export function gradeOn(person: Pick<Person, 'grades'> | undefined, date: string): string {
+  let best: GradeFrom | undefined;
+  for (const g of person?.grades ?? []) {
+    if (g.from !== null && g.from > date) continue;
+    if (!best || (best.from ?? '') <= (g.from ?? '')) best = g;
+  }
+  return best?.grade ?? '';
+}
+
+export type PersonInput = { name: string; grade: Grade; gradeFrom: string };
 
 const peoplePath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/people`;
 const peopleKey = (sheetId: string) => ['sheet', sheetId, 'people'];
