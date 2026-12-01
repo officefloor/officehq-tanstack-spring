@@ -1,0 +1,64 @@
+{
+  "checkpoint": 218,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp218_review-assignment",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can assign a REVIEW claim to a user (an entry and a button on the claim;\nREVIEW_ASSIGNED naming the claim and ending user=<user>; a blank user, any other status or anyone\nelse is refused). The claim shows the assigned user, and the header shows the signed-in user the\ncount of REVIEW claims assigned to them.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can assign a REVIEW claim to a user (an entry and a button on the claim;\nREVIEW_ASSIGNED naming the claim and ending user=<user>; a blank user, any other status or anyone\nelse is refused). The claim shows the assigned user, and the header shows the signed-in user the\ncount of REVIEW claims assigned to them.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "75c8147b5e4e91e9a14607d9aa6f102ac02e0040",
+  "reset_sha": "",
+  "preagent_sha": "08d1fdb9301b0ce8fc1c322bd74b768eb8c56579",
+  "prev_sha": "08d1fdb9301b0ce8fc1c322bd74b768eb8c56579",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.2686322,
+    "input_tokens": 66,
+    "output_tokens": 17343,
+    "cache_read_tokens": 1772741,
+    "cache_creation_tokens": 70870,
+    "num_turns": 33,
+    "duration_ms": 1179452,
+    "duration_api_ms": 171410,
+    "model": "claude-opus-5-5",
+    "session_id": "5dd253b4-9915-49fb-adf5-4799b406772d",
+    "stop_reason": "success",
+    "result_text": "I've added review assignment. 3 of the 4 tests in `bin/e2e` pass; \"scenario 1\" still fails. It stops at line 375, which checks a rate in the \"as of a date\" history view, not the review feature. I couldn't prove what causes it.\n\n**Why scenario 1 fails:** under \"as of 2026-03-20\" the screen expects `rate-current-B` to be `7.50` but shows `n/a`. That rate comes from the parent sheet (`<sheet>-p`). The test never sets that sheet's today, so it takes today's real date (2026-12-01) from `LocalDate.now()` in `Sheet.java:130`. The history view only includes changes stamped on or before the as-of date, so the parent's rates are left out. The expected `7.50` would only appear if the test ran on or before 2026-03-20 by the real clock, so this check looks tied to the date it runs on, not to this change.\n\nI tried to confirm that by fixing the default date in the code for one run, but then the test failed earlier, at line 117 (setting the parent sheet). So the theory is unproven, and I put the code back. I didn't change how the history view works, since that's outside this request and would mean guessing at the intended behaviour. If you want that test passing here, the choices are to run it with an earlier system date or to decide how the history view should treat a parent sheet whose today is later than the as-of date.\n\n**What I changed:**\n- **Stored data:** a new migration, `V116__claim_review_assigned.sql`, adds a `review_assigned` column to claims. The assignment stays on a claim after it is reviewed, as the test expects, and it is kept when a claim is copied to another sheet.\n- **Server:** a new endpoint, `POST /claims/{id}/assign-review`. It refuses anyone who can't edit the sheet, anyone who isn't a steward (someone acting for a steward under a delegation counts), a claim that isn't in REVIEW, and a blank user. When it succeeds it writes `REVIEW_ASSIGNED \u2026 person= amount= date= user=<user>`, with `for=<steward>` added when the person is acting for a steward.\n- **Claim row:** shows the assigned user (`claim-review-assigned`), with a box for the user's name (`claim-review-user`) and an \"Assign review\" button (`claim-review-assign`). A refusal shows the row's `claim-error`, which clears like the other row errors. A blank name is refused on the screen as well as on the server.\n- **Header:** `my-reviews-count` shows how many REVIEW claims are assigned to the signed-in user.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.2686322,
+        "num_turns": 33,
+        "duration_ms": 1179452,
+        "duration_api_ms": 171410,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp218.agent.jsonl",
+  "agent_diff_file": "cp218.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
