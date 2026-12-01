@@ -3,6 +3,8 @@ package net.officefloor.hq.app.rollup;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -22,9 +24,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * A sheet's consolidated figures: over the sheet and all its descendants (its children are the
- * sheets naming it as their parent, and so on down), the number of people, and each sheet's
- * due-total and overdue-total — as that sheet shows them — added up. A sheet with no children has
- * its own figures.
+ * sheets naming it as their parent, and so on down), the number of people — each person once across
+ * the tree: people whose names or aliases match (as names are compared) are one person — and the
+ * due-total and overdue-total: every person's figure (as their sheet shows it) over the whole tree,
+ * trimmed once (the single highest and lowest left out when three or more have one). A sheet with
+ * no children has its own figures.
  */
 @Service
 public class ConsolidatedService {
@@ -42,9 +46,10 @@ public class ConsolidatedService {
 
     /** The figures being added up over the sheets of a tree. */
     private final class Tally {
-        int people = 0;
-        BigDecimal due = BigDecimal.ZERO.setScale(2);
-        BigDecimal overdue = BigDecimal.ZERO.setScale(2);
+        /** Each person's keys (name and aliases), one entry per person of each sheet. */
+        final List<Set<String>> people = new ArrayList<>();
+        final List<BigDecimal> due = new ArrayList<>();
+        final List<BigDecimal> overdue = new ArrayList<>();
         final Map<String, BigDecimal> grades = new LinkedHashMap<>();
         final Map<String, Integer> statuses = new LinkedHashMap<>();
 
@@ -55,11 +60,17 @@ public class ConsolidatedService {
 
         void add(String id) {
             RollupService.Snapshot snapshot = rollup.capture(id);
-            people += snapshot.people().size();
-            due = due.add(snapshot.dueTotal());
-            overdue = overdue.add(snapshot.overdueTotal());
+            snapshot.people().values().forEach(f -> {
+                if (f.dueTotal() != null) {
+                    due.add(f.dueTotal());
+                }
+                overdue.add(f.overdueTotal());
+            });
             LocalDate today = sheets.findById(id).map(Sheet::getToday).orElse(null);
             for (Person person : persons.findBySheetIdOrderByListPositionAscIdAsc(id)) {
+                if (snapshot.people().containsKey(person.getId())) {
+                    people.add(person.keys());
+                }
                 if (person.isRetired()) {
                     continue;
                 }
@@ -78,7 +89,41 @@ public class ConsolidatedService {
         Consolidated result() {
             Map<String, BigDecimal> g = new LinkedHashMap<>();
             grades.forEach((k, v) -> g.put(k, v.setScale(2)));
-            return new Consolidated(people, due.setScale(2), overdue.setScale(2), g, statuses);
+            return new Consolidated(distinctPeople(), RollupService.Snapshot.trimmedSum(due).setScale(2),
+                    RollupService.Snapshot.trimmedSum(overdue).setScale(2), g, statuses);
+        }
+
+        /** The number of distinct people: those sharing a key, directly or through others, are one. */
+        int distinctPeople() {
+            int n = people.size();
+            int[] parent = new int[n];
+            for (int i = 0; i < n; i++) {
+                parent[i] = i;
+            }
+            Map<String, Integer> byKey = new HashMap<>();
+            for (int i = 0; i < n; i++) {
+                for (String key : people.get(i)) {
+                    Integer j = byKey.putIfAbsent(key, i);
+                    if (j != null) {
+                        parent[find(parent, i)] = find(parent, j);
+                    }
+                }
+            }
+            int count = 0;
+            for (int i = 0; i < n; i++) {
+                if (find(parent, i) == i) {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        private static int find(int[] parent, int i) {
+            while (parent[i] != i) {
+                parent[i] = parent[parent[i]];
+                i = parent[i];
+            }
+            return i;
         }
     }
 
