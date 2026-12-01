@@ -1,0 +1,86 @@
+import { SheetView } from '../../slots/defs/sheetView';
+import { useClaims } from '../claims/useClaims';
+import { usePeriodDueTotal } from '../periods/periods.slot';
+import { usePeriods } from '../periods/usePeriods';
+import { GRADES, usePeople } from '../people/usePeople';
+import { useDueTotals } from '../rates/rates.slot';
+import { money } from '../rates/useRates';
+
+/** Every status the summary counts; one no claim has (PENDING) counts 0. */
+const STATUSES: string[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
+
+/**
+ * The sheet's summary, worked out from the same figures the lists show. Per grade: how many people
+ * are on it today (retired people left out, whether or not they are listed) and their due-totals
+ * added up (n/a ones add nothing). Per period: its due-total, as its row shows it. Per status: how
+ * many of the sheet's claims have it.
+ */
+function Summary({ sheetId }: { sheetId: string }) {
+  const people = usePeople(sheetId).data ?? [];
+  const claims = useClaims(sheetId).data ?? [];
+  const periods = usePeriods(sheetId).data ?? [];
+  const dueOfPerson = useDueTotals(sheetId);
+  const dueOfPeriod = usePeriodDueTotal(sheetId);
+  const active = people.filter((p) => !p.retired);
+  return (
+    <section data-testid="summary">
+      <h2>Summary</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Grade</th>
+            <th>People</th>
+            <th>Due total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {GRADES.map((g) => {
+            const onGrade = active.filter((p) => p.grade === g);
+            const due = onGrade.reduce((sum, p) => sum + (dueOfPerson(p.id) ?? 0n), 0n);
+            return (
+              <tr key={g}>
+                <td>{g}</td>
+                <td data-testid={`summary-grade-${g}-count`}>{onGrade.length}</td>
+                <td data-testid={`summary-grade-${g}-due-total`}>{money(due)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <table>
+        <thead>
+          <tr>
+            <th>Period</th>
+            <th>Due total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {periods.map((period) => (
+            <tr key={period.id}>
+              <td>{period.name}</td>
+              <td data-testid={`summary-period-${period.name}-due-total`}>{money(dueOfPeriod(period))}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table>
+        <thead>
+          <tr>
+            <th>Status</th>
+            <th>Claims</th>
+          </tr>
+        </thead>
+        <tbody>
+          {STATUSES.map((s) => (
+            <tr key={s}>
+              <td>{s}</td>
+              <td data-testid={`summary-status-${s}-count`}>{claims.filter((c) => c.status === s).length}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+export const contribution = SheetView.fill({ order: 25, Component: Summary });

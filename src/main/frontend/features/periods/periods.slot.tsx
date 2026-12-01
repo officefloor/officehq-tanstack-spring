@@ -11,7 +11,7 @@ import { useAddPeriod, useClosePeriod, usePeriods, useReopenPeriod, type Period 
  * count live (not the OPEN claims of people on hold) whose date falls in the period; n/a ones add
  * nothing.
  */
-function usePeriodDueTotal(sheetId: string): (period: Period) => bigint {
+export function usePeriodDueTotal(sheetId: string): (period: Period) => bigint {
   const people = usePeople(sheetId).data ?? [];
   const claims = useClaims(sheetId).data ?? [];
   const dueOfClaim = useClaimDue(sheetId);
