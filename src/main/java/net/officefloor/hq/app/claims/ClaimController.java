@@ -18,10 +18,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class ClaimController {
 
     private final ClaimService claims;
+    private final BulkClaimService bulk;
     private final CurrentUser currentUser;
 
-    public ClaimController(ClaimService claims, CurrentUser currentUser) {
+    public ClaimController(ClaimService claims, BulkClaimService bulk, CurrentUser currentUser) {
         this.claims = claims;
+        this.bulk = bulk;
         this.currentUser = currentUser;
     }
 
@@ -56,5 +58,13 @@ public class ClaimController {
             default -> ClaimStatus.VOID;
         };
         return ClaimView.of(claims.changeStatus(sheetId, user, claimId, next));
+    }
+
+    /** Open the selected claims, in list order; each that cannot be opened is refused and left as it is. */
+    @PostMapping("/claims/bulk-open")
+    public BulkOpenResult bulkOpen(@PathVariable String sheetId, @Valid @RequestBody BulkOpenRequest request,
+            HttpSession session) {
+        String user = currentUser.require(session);
+        return bulk.open(sheetId, user, request.claimIds());
     }
 }

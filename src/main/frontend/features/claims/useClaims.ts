@@ -100,3 +100,16 @@ export function dueBy(claim: Claim, terms: number): string {
 export function isOverdue(claim: Claim, terms: number, today: string): boolean {
   return claim.status === 'OPEN' && today !== '' && dueBy(claim, terms) < today;
 }
+
+export type BulkOpenResult = { opened: number; refused: number };
+
+/** Open the selected claims together, in list order; the server reports how many it opened and
+ *  how many it refused (left as they were). */
+export function useBulkOpen(sheetId: string) {
+  return useMutation({
+    mutationFn: (claimIds: number[]) => postJson<BulkOpenResult>(`${sheetPath(sheetId)}/claims/bulk-open`, { claimIds }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}

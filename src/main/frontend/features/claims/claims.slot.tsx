@@ -7,6 +7,7 @@ import { periodOf, usePeriods } from '../periods/usePeriods';
 import { money, useClaimDue } from '../rates/useRates';
 import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
+import { selectClaim, useClaimSelection } from './useClaimSelection';
 import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useClaims, useSaveClaim, type Claim, type ClaimAction } from './useClaims';
 
 function ClaimedHead() {
@@ -56,8 +57,16 @@ function ClaimRow({
   // due by its date plus the sheet's terms; overdue when OPEN and that is before the sheet's today
   const terms = useSettings(sheetId).data?.terms ?? 14;
   const today = useSheetToday(sheetId);
+  const selected = useClaimSelection(sheetId).has(c.id);
   return (
     <li data-testid={`claim-row-${c.id}`}>
+      <input
+        type="checkbox"
+        data-testid="claim-select"
+        aria-label="Select claim"
+        checked={selected}
+        onChange={(e) => selectClaim(sheetId, c.id, e.target.checked)}
+      />{' '}
       <span data-testid="claim-amount">{c.amount}</span>{' '}
       <span data-testid="claim-date">{c.date}</span>{' '}
       <span data-testid="claim-period">{period?.name ?? ''}</span>{' '}
