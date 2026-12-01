@@ -315,3 +315,12 @@ export function useBulkRetire(sheet: string) {
       ]),
   });
 }
+
+/** The person on the sheet who has the user's name, by name or alias, as names are compared
+ *  (trimmed, lower-cased); undefined when none. */
+export function personNamed(people: Person[], user: string): Person | undefined {
+  const key = user.trim().toLowerCase();
+  if (key === '') return undefined;
+  const keyOf = (name: string) => name.trim().toLowerCase();
+  return people.find((p) => keyOf(p.name) === key || p.aliases.some((a) => keyOf(a) === key));
+}

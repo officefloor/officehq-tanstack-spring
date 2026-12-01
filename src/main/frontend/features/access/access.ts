@@ -6,8 +6,9 @@ import { useAsOfParam } from '../session/AsOf';
 
 /** A user's role on a sheet: a clerk (the default for any name) settles a claim only when its due
  *  is within the clerk limit; a steward settles anything; a viewer sees everything and may change
- *  nothing (the server refuses each change). */
-export const ROLES = ['clerk', 'steward', 'viewer'] as const;
+ *  nothing (the server refuses each change); a restricted user may do what a clerk does, but sees on
+ *  the people list only the people of the crews they lead or belong to and themselves. */
+export const ROLES = ['clerk', 'steward', 'viewer', 'restricted'] as const;
 export type RoleAssignment = { user: string; role: string };
 /** The sheet's settings: the clerk limit with two decimals (null for no limit), and the floor with
  *  two decimals: the least a claim's live due may be. */
@@ -99,7 +100,7 @@ export type SettingsFields = { cap?: string; proofThreshold?: string; noteThresh
 /** The actions the permission matrix governs, and the roles that take each by the standing rule. */
 export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
 export const PERM_STANDING: Record<string, string> = {
-  open: 'clerk,steward', settle: 'clerk,steward', void: 'clerk,steward', close: 'clerk,steward',
+  open: 'clerk,steward,restricted', settle: 'clerk,steward,restricted', void: 'clerk,steward,restricted', close: 'clerk,steward,restricted',
   reassign: 'steward', reopen: 'steward',
 };
 

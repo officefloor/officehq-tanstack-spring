@@ -5,11 +5,11 @@ import java.util.Set;
 
 /** An action the permission matrix governs, with the roles that may take it by the standing rule. */
 public enum Action {
-    open(EnumSet.of(Role.clerk, Role.steward)),
-    settle(EnumSet.of(Role.clerk, Role.steward)),
-    void_("void", EnumSet.of(Role.clerk, Role.steward)),
+    open(EnumSet.of(Role.clerk, Role.steward, Role.restricted)),
+    settle(EnumSet.of(Role.clerk, Role.steward, Role.restricted)),
+    void_("void", EnumSet.of(Role.clerk, Role.steward, Role.restricted)),
     reassign(EnumSet.of(Role.steward)),
-    close(EnumSet.of(Role.clerk, Role.steward)),
+    close(EnumSet.of(Role.clerk, Role.steward, Role.restricted)),
     reopen(EnumSet.of(Role.steward));
 
     private final String key;

@@ -1,6 +1,6 @@
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { type ClaimStatus, type Late, dueTotal, live, overdueFigures, overdueTotals, personDueOf, useClaims } from '../claims/claims';
-import { type Person, usePeople } from '../people/people';
+import { personNamed, usePeople } from '../people/people';
 import { useSettings } from '../access/access';
 import { useCurrentUser, useSheetToday } from '../session/session';
 import { NA, fromHundredths, hundredths, rateOf, useRates } from '../rates/rates';
@@ -9,16 +9,6 @@ import { Fig } from '../locale/Fig';
 
 /** Every status a claim can be in, as the summary counts them. */
 const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'];
-
-/** The key a name is compared by: trimmed and lower-cased (as the server compares names). */
-const keyOf = (name: string) => name.trim().toLowerCase();
-
-/** The person on the sheet who has the user's name, by name or alias, as names are compared; undefined when none. */
-function personNamed(people: Person[], user: string): Person | undefined {
-  const key = keyOf(user);
-  if (key === '') return undefined;
-  return people.find((p) => keyOf(p.name) === key || p.aliases.some((a) => keyOf(a) === key));
-}
 
 /** The sheet's header counters, always shown at the top of the sheet: how many people are on it
  *  (retired people included), how many claims are in each status (as the summary counts them), and

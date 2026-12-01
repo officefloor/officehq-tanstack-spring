@@ -3,13 +3,15 @@ import { useColumnShown } from './columns';
 import { ColumnChooser } from './ColumnChooser';
 import { PersonRow } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { type Person, nameWithGrade, useEditingPerson, usePeople, useShowRetired } from './people';
+import { type Person, nameWithGrade, personNamed, useEditingPerson, usePeople, useShowRetired } from './people';
 import { PersonForm } from './PersonForm';
 import { QuickAdd } from './QuickAdd';
 
 import { type Late, personDueOf, useClaims } from '../claims/claims';
 import { useRates } from '../rates/rates';
-import { useSettings } from '../access/access';
+import { useMyRole, useSettings } from '../access/access';
+import { useCrews } from '../crews/crews';
+import { useCurrentUser } from '../session/session';
 import { useSheetToday } from '../session/session';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 import { Fig } from '../locale/Fig';
@@ -52,6 +54,31 @@ function useSorted(sheet: string, listed: Person[] | undefined, all: Person[] | 
   });
 }
 
+/** Which people the signed-in user may see on the list: everyone, unless the user is restricted —
+ *  then only the person with the user's name and the leads and members of the crews that person
+ *  leads or belongs to (no one when there is no such person). Undefined until the user's role (and,
+ *  for a restricted user, the crews) has arrived, so no row shows that should not. */
+function useVisible(sheet: string, people: Person[] | undefined): ((p: Person) => boolean) | undefined {
+  const [user] = useCurrentUser();
+  const role = useMyRole(sheet);
+  const crews = useCrews(sheet);
+  if (user === '') return () => true;
+  if (role.isError) return () => true;
+  if (!role.data) return undefined;
+  if (role.data.role !== 'restricted') return () => true;
+  if (!people || !crews.data) return undefined;
+  const me = personNamed(people, user);
+  if (!me) return () => false;
+  const ids = new Set<number>([me.id]);
+  for (const c of crews.data) {
+    if (c.leadId === me.id || c.members.some((m) => m.personId === me.id)) {
+      if (c.leadId != null) ids.add(c.leadId);
+      c.members.forEach((m) => ids.add(m.personId));
+    }
+  }
+  return (p) => ids.has(p.id);
+}
+
 /** The sheet's people, in list order, with the form to add or edit one. */
 function People({ sheet }: { sheet: string }) {
   const people = usePeople(sheet);
@@ -66,7 +93,9 @@ function People({ sheet }: { sheet: string }) {
   // a retired person has no row at all unless "show retired" is on
   const [sortBy, setSortBy] = useSortBy();
   const shown = useColumnShown();
-  const listed = useSorted(sheet, people.data?.filter((p) => showRetired || !p.retired), people.data, sortBy);
+  const visible = useVisible(sheet, people.data);
+  const listed = useSorted(sheet, visible && people.data?.filter((p) => visible(p) && (showRetired || !p.retired)),
+    people.data, sortBy);
   return (
     <section data-testid="people">
       <h2>People</h2>
