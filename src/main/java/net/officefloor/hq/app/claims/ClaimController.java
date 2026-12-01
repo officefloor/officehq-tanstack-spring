@@ -30,21 +30,21 @@ public class ClaimController {
     @GetMapping("/claims")
     public List<ClaimView> list(@PathVariable String sheetId, HttpSession session) {
         currentUser.require(session);
-        return claims.list(sheetId).stream().map(ClaimView::of).toList();
+        return claims.views(sheetId);
     }
 
     @PostMapping("/people/{personId}/claims")
     public ClaimView add(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody ClaimRequest request, HttpSession session) {
         String user = currentUser.require(session);
-        return ClaimView.of(claims.add(sheetId, user, personId, request));
+        return claims.view(claims.add(sheetId, user, personId, request));
     }
 
     @PutMapping("/claims/{claimId}")
     public ClaimView update(@PathVariable String sheetId, @PathVariable long claimId,
             @Valid @RequestBody ClaimRequest request, HttpSession session) {
         String user = currentUser.require(session);
-        return ClaimView.of(claims.update(sheetId, user, claimId, request));
+        return claims.view(claims.update(sheetId, user, claimId, request));
     }
 
     /** Move a claim to another status: open, settle or void; a change not allowed is refused (409). */
@@ -57,7 +57,7 @@ public class ClaimController {
             case "settle" -> ClaimStatus.SETTLED;
             default -> ClaimStatus.VOID;
         };
-        return ClaimView.of(claims.changeStatus(sheetId, user, claimId, next));
+        return claims.view(claims.changeStatus(sheetId, user, claimId, next));
     }
 
     /** A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. */
@@ -65,14 +65,14 @@ public class ClaimController {
     public ClaimView reassign(@PathVariable String sheetId, @PathVariable long claimId,
             @Valid @RequestBody ReassignRequest request, HttpSession session) {
         String user = currentUser.require(session);
-        return ClaimView.of(claims.reassign(sheetId, user, claimId, request.personId()));
+        return claims.view(claims.reassign(sheetId, user, claimId, request.personId()));
     }
 
     /** A steward approves a PENDING claim (it becomes SETTLED). */
     @PostMapping("/claims/{claimId}/approve")
     public ClaimView approve(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {
         String user = currentUser.require(session);
-        return ClaimView.of(claims.approve(sheetId, user, claimId));
+        return claims.view(claims.approve(sheetId, user, claimId));
     }
 
     /** A steward rejects a PENDING claim with a reason (it is OPEN again). */
@@ -80,7 +80,7 @@ public class ClaimController {
     public ClaimView reject(@PathVariable String sheetId, @PathVariable long claimId,
             @RequestBody RejectRequest request, HttpSession session) {
         String user = currentUser.require(session);
-        return ClaimView.of(claims.reject(sheetId, user, claimId, request.reason()));
+        return claims.view(claims.reject(sheetId, user, claimId, request.reason()));
     }
 
     /** Open the selected claims, in list order; each that cannot be opened is refused and left as it is. */

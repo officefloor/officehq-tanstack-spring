@@ -5,6 +5,8 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.people.Person;
@@ -30,9 +32,11 @@ public class ClaimService {
     private final Rollup rollup;
     private final PeriodRepository periods;
     private final AccessService access;
+    private final ClaimLogRepository log;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
-            Dues dues, Rollup rollup, PeriodRepository periods, AccessService access) {
+            Dues dues, Rollup rollup, PeriodRepository periods, AccessService access, ClaimLogRepository log) {
+        this.log = log;
         this.access = access;
         this.periods = periods;
         this.claims = claims;
@@ -46,6 +50,32 @@ public class ClaimService {
     @Transactional(readOnly = true)
     public List<Claim> list(String sheetId) {
         return claims.findBySheetIdOrderByListedDescIdDesc(sheetId);
+    }
+
+    /** The sheet's claims as the screen sees them, newest first, each with its status log. */
+    @Transactional(readOnly = true)
+    public List<ClaimView> views(String sheetId) {
+        Map<Long, List<String>> lines = log.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .collect(Collectors.groupingBy(ClaimLogEntry::getClaimId,
+                        Collectors.mapping(ClaimLogEntry::line, Collectors.toList())));
+        return list(sheetId).stream().map(c -> ClaimView.of(c, lines.getOrDefault(c.getId(), List.of()))).toList();
+    }
+
+    /** The claim as the screen sees it, with its status log. */
+    @Transactional(readOnly = true)
+    public ClaimView view(Claim claim) {
+        return ClaimView.of(claim, log.findByClaimIdOrderByIdAsc(claim.getId()).stream().map(ClaimLogEntry::line).toList());
+    }
+
+    /**
+     * Writes the claim's status log line for the status it has now: by the user, on the sheet's
+     * today, with its due as computed at this moment (null when n/a).
+     */
+    private void logStatus(String user, Person person, Claim claim) {
+        String sheetId = claim.getSheetId();
+        LocalDate today = sheets.today(sheetId);
+        BigDecimal due = dues.shown(sheetId, person, claim, today);
+        log.save(new ClaimLogEntry(sheetId, claim.getId(), claim.getStatus(), user, today, due));
     }
 
     @Transactional
@@ -65,6 +95,7 @@ public class ClaimService {
         claim.setDueBy(date.plusDays(sheet.termsFor(person.gradeOn(date))));
         claim.setListed(claims.lastListed(sheetId) + 1);
         Claim added = claims.saveAndFlush(claim);
+        logStatus(user, person, added);
         record("CLAIM_ADDED", user, person, added);
         rollup.recordChanges(sheetId, user, before);
         return added;
@@ -139,6 +170,7 @@ public class ClaimService {
             claim.setSettledDue(due);
         }
         Claim changed = claims.saveAndFlush(claim);
+        logStatus(user, person, changed);
         String event = switch (next) {
             case OPEN -> "CLAIM_OPENED";
             case SETTLED -> "CLAIM_SETTLED";
@@ -203,6 +235,7 @@ public class ClaimService {
         claim.setStatus(ClaimStatus.SETTLED);
         claim.setSettledDue(due);
         Claim changed = claims.saveAndFlush(claim);
+        logStatus(user, person, changed);
         record("CLAIM_APPROVED", user, person, changed, changed.getNumber(), dueField(changed));
         rollup.recordChanges(sheetId, user, before);
         return changed;
@@ -224,6 +257,7 @@ public class ClaimService {
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         claim.setStatus(ClaimStatus.OPEN);
         Claim changed = claims.saveAndFlush(claim);
+        logStatus(user, person, changed);
         record("CLAIM_REJECTED", user, person, changed, changed.getNumber(), " reason=" + why);
         rollup.recordChanges(sheetId, user, before);
         return changed;

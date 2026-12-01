@@ -20,7 +20,10 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   corrects: string | null;
   /** The due-by (yyyy-MM-dd), fixed when the claim was created: its date plus the terms of its
    *  person's grade on that date; later changes to the terms or the claim's date leave it. */
-  dueBy: string };
+  dueBy: string;
+  /** The status log, oldest first: one line per status the claim has had,
+   *  "<STATUS> by <user> on <date> due=<due>" (the sheet's today and the due as computed then). */
+  log: string[] };
 export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
 

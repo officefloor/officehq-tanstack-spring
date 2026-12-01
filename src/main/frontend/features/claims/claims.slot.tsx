@@ -211,6 +211,11 @@ function ClaimRow({
           voided claim not at all; and no claim dated inside a closed period can be changed.
         </p>
       )}
+      <ol data-testid="claim-log">
+        {c.log.map((line, i) => (
+          <li key={i} data-testid="claim-log-line">{line}</li>
+        ))}
+      </ol>
     </li>
   );
 }
