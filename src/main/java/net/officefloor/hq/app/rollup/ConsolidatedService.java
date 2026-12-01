@@ -4,8 +4,16 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimStatus;
+import net.officefloor.hq.app.person.Person;
+import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.history.SheetAsOf;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
@@ -21,14 +29,70 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ConsolidatedService {
 
-    public record Consolidated(int people, BigDecimal dueTotal, BigDecimal overdueTotal) {
+    /** The grades a person can hold, and the statuses a claim is shown in, as the figures list them. */
+    public static final List<String> GRADES = List.of("A", "B", "C");
+    public static final List<ClaimStatus> STATUSES = List.of(ClaimStatus.DRAFT, ClaimStatus.OPEN,
+            ClaimStatus.PENDING, ClaimStatus.SETTLED, ClaimStatus.VOID, ClaimStatus.REVIEW);
+
+    /** Also, per grade, the due-totals of the people on it today (retired people left out; an n/a
+     *  due-total adds nothing) added up over the tree, and per status the number of claims in it. */
+    public record Consolidated(int people, BigDecimal dueTotal, BigDecimal overdueTotal,
+            Map<String, BigDecimal> gradeDueTotals, Map<String, Integer> statusCounts) {
+    }
+
+    /** The figures being added up over the sheets of a tree. */
+    private final class Tally {
+        int people = 0;
+        BigDecimal due = BigDecimal.ZERO.setScale(2);
+        BigDecimal overdue = BigDecimal.ZERO.setScale(2);
+        final Map<String, BigDecimal> grades = new LinkedHashMap<>();
+        final Map<String, Integer> statuses = new LinkedHashMap<>();
+
+        Tally() {
+            GRADES.forEach(g -> grades.put(g, BigDecimal.ZERO.setScale(2)));
+            STATUSES.forEach(s -> statuses.put(s.name(), 0));
+        }
+
+        void add(String id) {
+            RollupService.Snapshot snapshot = rollup.capture(id);
+            people += snapshot.people().size();
+            due = due.add(snapshot.dueTotal());
+            overdue = overdue.add(snapshot.overdueTotal());
+            LocalDate today = sheets.findById(id).map(Sheet::getToday).orElse(null);
+            for (Person person : persons.findBySheetIdOrderByListPositionAscIdAsc(id)) {
+                if (person.isRetired()) {
+                    continue;
+                }
+                RollupService.Figures f = snapshot.people().get(person.getId());
+                String grade = person.gradeOn(today);
+                if (f == null || f.dueTotal() == null || !grades.containsKey(grade)) {
+                    continue;
+                }
+                grades.merge(grade, f.dueTotal(), BigDecimal::add);
+            }
+            for (Claim claim : claims.findBySheetIdOrderByIdDesc(id)) {
+                statuses.computeIfPresent(claim.getStatus().name(), (k, n) -> n + 1);
+            }
+        }
+
+        Consolidated result() {
+            Map<String, BigDecimal> g = new LinkedHashMap<>();
+            grades.forEach((k, v) -> g.put(k, v.setScale(2)));
+            return new Consolidated(people, due.setScale(2), overdue.setScale(2), g, statuses);
+        }
     }
 
     private final RollupService rollup;
     private final SheetRepository sheets;
     private final SheetAsOf sheetAsOf;
 
-    public ConsolidatedService(RollupService rollup, SheetRepository sheets, SheetAsOf sheetAsOf) {
+    private final PersonRepository persons;
+    private final ClaimRepository claims;
+
+    public ConsolidatedService(RollupService rollup, SheetRepository sheets, SheetAsOf sheetAsOf,
+            PersonRepository persons, ClaimRepository claims) {
+        this.persons = persons;
+        this.claims = claims;
         this.rollup = rollup;
         this.sheets = sheets;
         this.sheetAsOf = sheetAsOf;
@@ -42,9 +106,7 @@ public class ConsolidatedService {
     public Consolidated of(String sheetId, LocalDate date) {
         synchronized (SheetAsOf.lockFor(sheetId)) {
             return sheetAsOf.atEndOfMany(rebuild -> {
-                int people = 0;
-                BigDecimal due = BigDecimal.ZERO.setScale(2);
-                BigDecimal overdue = BigDecimal.ZERO.setScale(2);
+                Tally tally = new Tally();
                 Set<String> seen = new LinkedHashSet<>();
                 Deque<String[]> todo = new ArrayDeque<>();
                 todo.add(new String[] { sheetId, null });
@@ -60,31 +122,23 @@ public class ConsolidatedService {
                         continue; // not below that sheet then
                     }
                     seen.add(id);
-                    RollupService.Snapshot snapshot = rollup.capture(id);
-                    people += snapshot.people().size();
-                    due = due.add(snapshot.dueTotal());
-                    overdue = overdue.add(snapshot.overdueTotal());
+                    tally.add(id);
                     for (Sheet child : sheets.findByParentIdOrderByIdAsc(id)) {
                         todo.add(new String[] { child.getId(), id });
                     }
                 }
-                return new Consolidated(people, due.setScale(2), overdue.setScale(2));
+                return tally.result();
             });
         }
     }
 
     @Transactional(readOnly = true)
     public Consolidated of(String sheetId) {
-        int people = 0;
-        BigDecimal due = BigDecimal.ZERO.setScale(2);
-        BigDecimal overdue = BigDecimal.ZERO.setScale(2);
+        Tally tally = new Tally();
         for (String id : sheetAndDescendants(sheetId)) {
-            RollupService.Snapshot snapshot = rollup.capture(id);
-            people += snapshot.people().size();
-            due = due.add(snapshot.dueTotal());
-            overdue = overdue.add(snapshot.overdueTotal());
+            tally.add(id);
         }
-        return new Consolidated(people, due.setScale(2), overdue.setScale(2));
+        return tally.result();
     }
 
     /** The sheet and every sheet below it, each once (a loop of parents is not followed round). */
