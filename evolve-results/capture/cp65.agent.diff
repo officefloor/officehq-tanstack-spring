@@ -1,0 +1,250 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 986a2d8c..6f6002b9 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -341,8 +341,9 @@ function ClaimRow({
+         !(change.error instanceof HttpError && (change.error.status === 403 || change.error.status === 422)) && (
+         <p role="alert" data-testid="claim-error">
+           A {c.status} claim cannot be changed that way: a draft can be opened or voided, an open claim
+-          settled or voided, a pending claim approved, rejected (with a reason) or voided, and a settled or
+-          voided claim not at all; and no claim dated inside a closed period can be changed.
++          settled or voided, a pending claim approved, rejected (with a reason) or voided, a settled claim
++          voided only by a steward within 7 days of its settlement, and a voided claim not at all; and no
++          claim dated inside a closed period can be changed.
+         </p>
+       )}
+       <ol data-testid="claim-log">
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index af39bc7a..a63c133c 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -41,9 +41,15 @@ export type ClaimInput = { amount: string; date: string; note: string; corrects:
+ const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
+ const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'];
+ 
++/** The query of every claim on the sheet, newest first, under ['sheet', id, 'claims']. */
++export const claimsQuery = (sheetId: string) => ({
++  queryKey: claimsKey(sheetId),
++  queryFn: () => getJson<Claim[]>(`${sheetPath(sheetId)}/claims`),
++});
++
+ /** Every claim on the sheet, newest first, under ['sheet', id, 'claims']. */
+ export function useClaims(sheetId: string) {
+-  return useQuery({ queryKey: claimsKey(sheetId), queryFn: () => getJson<Claim[]>(`${sheetPath(sheetId)}/claims`) });
++  return useQuery(claimsQuery(sheetId));
+ }
+ 
+ /** Add a claim to the person (id null) or save an existing claim. */
+diff --git a/src/main/frontend/features/people/usePeople.ts b/src/main/frontend/features/people/usePeople.ts
+index 72b88b93..d02d1c24 100644
+--- a/src/main/frontend/features/people/usePeople.ts
++++ b/src/main/frontend/features/people/usePeople.ts
+@@ -57,9 +57,15 @@ export type PersonInput = { name: string; grade: Grade; gradeFrom: string; terms
+ const peoplePath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/people`;
+ const peopleKey = (sheetId: string) => ['sheet', sheetId, 'people'];
+ 
++/** The query of the sheet's people in the order they were added, under ['sheet', id, 'people']. */
++export const peopleQuery = (sheetId: string) => ({
++  queryKey: peopleKey(sheetId),
++  queryFn: () => getJson<Person[]>(peoplePath(sheetId)),
++});
++
+ /** The sheet's people in the order they were added, under ['sheet', id, 'people']. */
+ export function usePeople(sheetId: string) {
+-  return useQuery({ queryKey: peopleKey(sheetId), queryFn: () => getJson<Person[]>(peoplePath(sheetId)) });
++  return useQuery(peopleQuery(sheetId));
+ }
+ 
+ /** The person as the store holds them now: the sheet's people are re-read first. */
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index 8e348641..c415ebf2 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -160,7 +160,7 @@ type DueClaim = { amount: string; status: string; settledDue: string | null; sta
+  * is applied last, after the late charge (see {@link useClaimDue}).
+  */
+ export function claimDue(claim: DueClaim, rate: string | null, halfUp = false): bigint | null {
+-  if (claim.status === 'SETTLED' && claim.settledDue !== null) return hundredths(claim.settledDue);
++  if (keepsSettledDue(claim)) return hundredths(claim.settledDue);
+   if (boundNow(claim)) return claim.statedDue === null ? null : hundredths(claim.statedDue);
+   if (rate === null) return null;
+   return dueOf(claim.amount, rate, halfUp);
+@@ -203,7 +203,7 @@ export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim &
+     const halfUp = roundsHalfUp(claim, policyDate, correctedDate(claim));
+     const figure = claimDue(claim, rateOf(grade, claim.date), halfUp);
+     if (figure === null) return null;
+-    if (claim.status === 'SETTLED' && claim.settledDue !== null) return figure;
++    if (keepsSettledDue(claim)) return figure;
+     const due = figure + lateCharge(claim, figure, latePctOn, today, halfUp);
+     // the floor is applied last; a correction (a negative amount) has no floor
+     if (hundredths(claim.amount) < 0n) return due;
+@@ -211,6 +211,14 @@ export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim &
+   };
+ }
+ 
++/**
++ * Whether the claim shows the due fixed when it was settled: it is SETTLED, or a settled claim since
++ * voided (its frozen figure kept, though it counts in no total).
++ */
++export function keepsSettledDue(claim: DueClaim): claim is DueClaim & { settledDue: string } {
++  return claim.settledDue !== null && (claim.status === 'SETTLED' || claim.status === 'VOID');
++}
++
+ /** Whether the figure the last statement bound the claim to holds: it is bound and not PENDING (then live). */
+ export function boundNow(claim: DueClaim): boolean {
+   return claim.stated && claim.status !== 'PENDING';
+@@ -218,5 +226,5 @@ export function boundNow(claim: DueClaim): boolean {
+ 
+ /** Whether the claim keeps a figure of its own (settled, or bound by a statement), whatever the rates do. */
+ export function keepsFigure(claim: DueClaim): boolean {
+-  return (claim.status === 'SETTLED' && claim.settledDue !== null) || (boundNow(claim) && claim.statedDue !== null);
++  return (keepsSettledDue(claim)) || (boundNow(claim) && claim.statedDue !== null);
+ }
+diff --git a/src/main/frontend/features/sheet/useSheet.ts b/src/main/frontend/features/sheet/useSheet.ts
+index e811ffa5..3aca615d 100644
+--- a/src/main/frontend/features/sheet/useSheet.ts
++++ b/src/main/frontend/features/sheet/useSheet.ts
+@@ -2,6 +2,8 @@ import { useMutation, useQuery } from '@tanstack/react-query';
+ import { getJson, postJson, putJson } from '../../api/http';
+ import { queryClient } from '../../query/queryClient';
+ import { asString, useSearchParam } from '../../url/useSearchParam';
++import { claimsQuery } from '../claims/useClaims';
++import { peopleQuery } from '../people/usePeople';
+ 
+ /**
+  * A sheet as the server reports it; `today` (yyyy-MM-dd) is the sheet's own date. An archived
+@@ -25,6 +27,12 @@ export function useLoadSheet() {
+     mutationFn: (id: string) => postJson<Sheet>('/api/sheets/load', { id }),
+     onSuccess: async (sheet) => {
+       await queryClient.invalidateQueries({ queryKey: ['sheet', sheet.id] });
++      // its people and claims are read before it becomes the active sheet, so the screen never
++      // shows the sheet's id beside rows still to come
++      await Promise.all([
++        queryClient.fetchQuery(peopleQuery(sheet.id)),
++        queryClient.fetchQuery(claimsQuery(sheet.id)),
++      ]);
+       setActive(sheet.id);
+     },
+   });
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Claim.java b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+index 6a5ccb6a..ba1d960b 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+@@ -303,4 +303,12 @@ public class Claim {
+                 && !isDeferredOn(today)
+                 && !(statusAtEnd.isOpen() && status.isOpen() && !stated && person != null && person.isHeldOn(date));
+     }
++
++    /**
++     * Whether the claim shows the due fixed when it was settled: it is SETTLED, or a settled claim
++     * since voided (its frozen figure kept, though it counts in no total).
++     */
++    public boolean keepsSettledDue() {
++        return settledDue != null && (status == ClaimStatus.SETTLED || status == ClaimStatus.VOID);
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 39d3c1ba..bb2d5933 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -177,6 +177,10 @@ public class ClaimService {
+             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                     "a claim cannot be settled by the user who opened it");
+         }
++        boolean voidingSettled = next == ClaimStatus.VOID && claim.getStatus() == ClaimStatus.SETTLED;
++        if (voidingSettled) {
++            refuseUnlessVoidableSettled(sheetId, user, claim);
++        }
+         Person person = personOf(sheetId, claim);
+         // the due settling would fix — its figure with the late charge frozen in; a clerk's settle
+         // of one above the sheet's clerk limit makes it PENDING instead
+@@ -209,7 +213,10 @@ public class ClaimService {
+             case PENDING -> "CLAIM_PENDING";
+             default -> "CLAIM_VOIDED";
+         };
+-        String extra = next == ClaimStatus.SETTLED ? dueField(changed) : "";
++        String extra = next == ClaimStatus.SETTLED ? dueField(changed)
++                : voidingSettled ? " reversed=" + (changed.getSettledDue() == null ? "n/a"
++                        : changed.getSettledDue().toPlainString())
++                : "";
+         record(event, user, person, changed, number, extra);
+         if (next == ClaimStatus.SETTLED) {
+             notifyWatchers(user, person, changed);
+@@ -457,6 +464,23 @@ public class ClaimService {
+         }
+     }
+ 
++    /**
++     * Refuses voiding a SETTLED claim unless the user is a steward (403) and the sheet's today is
++     * within 7 days of its settlement, the date its status log first shows it SETTLED (409).
++     */
++    private void refuseUnlessVoidableSettled(String sheetId, String user, Claim claim) {
++        access.refuseUnlessSteward(sheetId, user, "void a settled claim");
++        LocalDate settled = log.findByClaimIdOrderByIdAsc(claim.getId()).stream()
++                .filter(e -> e.getStatus() == ClaimStatus.SETTLED)
++                .map(ClaimLogEntry::getOn)
++                .findFirst().orElse(null);
++        LocalDate today = sheets.today(sheetId);
++        if (settled == null || today.isBefore(settled) || today.isAfter(settled.plusDays(7))) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "a settled claim can only be voided within 7 days of its settlement");
++        }
++    }
++
+     /** The claim, locked, when it is PENDING and dated outside any closed period; else refused (404/409). */
+     private Claim pending(String sheetId, long claimId) {
+         Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimStatus.java b/src/main/java/net/officefloor/hq/app/claims/ClaimStatus.java
+index 4e9c8e48..0cfe32b0 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimStatus.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimStatus.java
+@@ -4,7 +4,8 @@ package net.officefloor.hq.app.claims;
+  * A claim's status: it starts as DRAFT, is opened (OPEN) and then settled (SETTLED). A clerk's
+  * settle of a claim whose due is above the clerk limit makes it PENDING instead: a steward then
+  * approves it (SETTLED) or rejects it (back to OPEN). A DRAFT, OPEN or PENDING claim can be voided
+- * (VOID). SETTLED and VOID are final. Only OPEN, PENDING and SETTLED claims count.
++ * (VOID); so can a SETTLED one, by a steward within 7 days of its settlement (see ClaimService).
++ * VOID is final. Only OPEN, PENDING and SETTLED claims count.
+  */
+ public enum ClaimStatus {
+     DRAFT, OPEN, PENDING, SETTLED, VOID;
+@@ -14,7 +15,7 @@ public enum ClaimStatus {
+         return switch (next) {
+             case OPEN -> this == DRAFT;
+             case SETTLED -> this == OPEN;
+-            case VOID -> this == DRAFT || this == OPEN || this == PENDING;
++            case VOID -> this == DRAFT || this == OPEN || this == PENDING || this == SETTLED;
+             case PENDING, DRAFT -> false;
+         };
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Dues.java b/src/main/java/net/officefloor/hq/app/claims/Dues.java
+index a983aee3..e8cb16b1 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Dues.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Dues.java
+@@ -73,7 +73,7 @@ public class Dues {
+      * statement bound it to (unless PENDING: then live); else its live rate figure. Null is n/a.
+      */
+     public BigDecimal figure(String sheetId, Person person, Claim claim) {
+-        if (claim.getStatus() == ClaimStatus.SETTLED && claim.getSettledDue() != null) {
++        if (claim.keepsSettledDue()) {
+             return claim.getSettledDue();
+         }
+         if (claim.boundNow()) {
+@@ -125,7 +125,7 @@ public class Dues {
+      * {@link #figure} plus its late {@link #charge} (worked out on the figure). Null is n/a.
+      */
+     public BigDecimal shown(String sheetId, Person person, Claim claim, LocalDate today) {
+-        if (claim.getStatus() == ClaimStatus.SETTLED && claim.getSettledDue() != null) {
++        if (claim.keepsSettledDue()) {
+             return claim.getSettledDue();
+         }
+         BigDecimal figure = figure(sheetId, person, claim);
+@@ -144,7 +144,7 @@ public class Dues {
+ 
+     /** Whether the claim keeps a figure of its own, whatever the rates do. */
+     private static boolean keepsFigure(Claim claim) {
+-        return (claim.getStatus() == ClaimStatus.SETTLED && claim.getSettledDue() != null)
++        return (claim.keepsSettledDue())
+                 || (claim.boundNow() && claim.getStatedDue() != null);
+     }
+ 
