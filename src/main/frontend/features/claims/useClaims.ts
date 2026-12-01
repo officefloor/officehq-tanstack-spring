@@ -55,6 +55,19 @@ export function useClaimAction(sheetId: string, claimId: number) {
   });
 }
 
+/** A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet; anyone else
+ *  (403), a settled or voided claim, or one dated inside a closed period (409), or a person retired
+ *  on its date (422) is refused. */
+export function useReassignClaim(sheetId: string, claimId: number) {
+  return useMutation({
+    mutationFn: (personId: number) =>
+      postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/reassign`, { personId }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
+
 /** Whether a claim is open in every total: OPEN or PENDING. */
 export function isOpen(claim: { status: string }): boolean {
   return claim.status === 'OPEN' || claim.status === 'PENDING';

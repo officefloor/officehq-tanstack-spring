@@ -12,6 +12,13 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     /** The sheet's claims, newest first. */
     List<Claim> findBySheetIdOrderByIdDesc(String sheetId);
 
+    /** The sheet's claims as listed: newest (last listed) first. */
+    List<Claim> findBySheetIdOrderByListedDescIdDesc(String sheetId);
+
+    /** The last place taken in the sheet's list (0 when none yet). */
+    @Query("select coalesce(max(c.listed), 0) from Claim c where c.sheetId = :sheetId")
+    long lastListed(String sheetId);
+
     /** The person's claims, oldest first. */
     List<Claim> findBySheetIdAndPersonIdOrderByIdAsc(String sheetId, Long personId);
 

@@ -25,10 +25,10 @@ public class BulkClaimService {
 
     public BulkOpenResult open(String sheetId, String user, List<Long> claimIds) {
         Set<Long> selected = new LinkedHashSet<>(claimIds);
-        List<Claim> ordered = repository.findBySheetIdOrderByIdDesc(sheetId).stream()
+        List<Claim> ordered = repository.findBySheetIdOrderByListedDescIdDesc(sheetId).stream()
                 .filter(c -> selected.contains(c.getId()))
                 .sorted(Comparator.comparing(Claim::getPersonId)
-                        .thenComparing(Claim::getId, Comparator.reverseOrder()))
+                        .thenComparing(Claim::getListed, Comparator.reverseOrder()))
                 .toList();
         // a selected id not on this sheet cannot be opened
         int refused = selected.size() - ordered.size();

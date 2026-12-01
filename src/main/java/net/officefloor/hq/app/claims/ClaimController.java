@@ -60,6 +60,14 @@ public class ClaimController {
         return ClaimView.of(claims.changeStatus(sheetId, user, claimId, next));
     }
 
+    /** A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. */
+    @PostMapping("/claims/{claimId}/reassign")
+    public ClaimView reassign(@PathVariable String sheetId, @PathVariable long claimId,
+            @Valid @RequestBody ReassignRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return ClaimView.of(claims.reassign(sheetId, user, claimId, request.personId()));
+    }
+
     /** A steward approves a PENDING claim (it becomes SETTLED). */
     @PostMapping("/claims/{claimId}/approve")
     public ClaimView approve(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {

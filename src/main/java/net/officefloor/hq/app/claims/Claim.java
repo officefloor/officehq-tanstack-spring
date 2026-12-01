@@ -75,6 +75,10 @@ public class Claim {
     @Column(name = "corrects")
     private String corrects;
 
+    /** The claim's place in the list, newest (highest) first; retaken when it moves to another person. */
+    @Column(name = "listed", nullable = false)
+    private long listed;
+
     protected Claim() {
     }
 
@@ -109,6 +113,20 @@ public class Claim {
 
     public String getSheetId() {
         return sheetId;
+    }
+
+    public long getListed() {
+        return listed;
+    }
+
+    public void setListed(long listed) {
+        this.listed = listed;
+    }
+
+    /** Moves the claim to another person: it loses any figure a statement bound it to. */
+    public void reassign(Long personId) {
+        this.personId = personId;
+        unbind();
     }
 
     public Long getPersonId() {

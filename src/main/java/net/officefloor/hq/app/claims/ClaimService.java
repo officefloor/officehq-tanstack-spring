@@ -45,7 +45,7 @@ public class ClaimService {
 
     @Transactional(readOnly = true)
     public List<Claim> list(String sheetId) {
-        return claims.findBySheetIdOrderByIdDesc(sheetId);
+        return claims.findBySheetIdOrderByListedDescIdDesc(sheetId);
     }
 
     @Transactional
@@ -60,6 +60,7 @@ public class ClaimService {
         String corrects = correctsOf(sheetId, personId, amount, request);
         Claim claim = new Claim(sheetId, personId, amount, date, noteOf(request));
         claim.setCorrects(corrects);
+        claim.setListed(claims.lastListed(sheetId) + 1);
         Claim added = claims.saveAndFlush(claim);
         record("CLAIM_ADDED", user, person, added);
         rollup.recordChanges(sheetId, user, before);
@@ -145,6 +146,40 @@ public class ClaimService {
         record(event, user, person, changed, number, extra);
         rollup.recordChanges(sheetId, user, before);
         return changed;
+    }
+
+    /**
+     * A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet: it keeps its
+     * number and date, loses any figure a statement bound it to (live again until its new person's
+     * next statement), and is listed as its new person's newest claim. Not a steward: 403; settled,
+     * voided, already that person's, or dated inside a closed period: 409; the new person retired on
+     * its date: 422.
+     */
+    @Transactional
+    public Claim reassign(String sheetId, String user, long claimId, long toPersonId) {
+        access.refuseUnlessSteward(sheetId, user, "reassign a claim");
+        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        refuseIfClosed(sheetId, claim.getDate());
+        ClaimStatus status = claim.getStatus();
+        if (status != ClaimStatus.DRAFT && !status.isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + status + " claim cannot be reassigned");
+        }
+        Person from = personOf(sheetId, claim);
+        Person to = people.findByIdAndSheetId(toPersonId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        if (from.getId().equals(to.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim is already that person's");
+        }
+        refuseIfRetired(to, claim.getDate());
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        claim.reassign(to.getId());
+        claim.setListed(claims.lastListed(sheetId) + 1);
+        Claim moved = claims.saveAndFlush(claim);
+        record("CLAIM_REASSIGNED", user, to, moved, moved.getNumber(),
+                " from=" + from.getName() + " to=" + to.getName());
+        rollup.recordChanges(sheetId, user, before);
+        return moved;
     }
 
     /**

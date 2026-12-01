@@ -8,7 +8,7 @@ import { money, useClaimDue } from '../rates/useRates';
 import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
-import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useClaims, useSaveClaim, type Claim, type ClaimAction } from './useClaims';
+import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useClaims, useReassignClaim, useSaveClaim, type Claim, type ClaimAction } from './useClaims';
 
 function ClaimedHead() {
   return <th>Claimed</th>;
@@ -60,8 +60,13 @@ function ClaimRow({
   const today = useSheetToday(sheetId);
   const selected = useClaimSelection(sheetId).has(c.id);
   const [reason, setReason] = useState('');
+  const reassign = useReassignClaim(sheetId, c.id);
+  const reassignOnce = useSubmitOnce(reassign);
+  const others = (usePeople(sheetId).data ?? []).filter((p) => p.id !== c.personId);
+  const [moveTo, setMoveTo] = useState('');
   const run = (action: ClaimAction) => {
     setEditRefused(false);
+    reassign.reset();
     changeOnce({ action, reason: action === 'reject' ? reason : undefined }, {
       onSuccess: () => {
         if (action === 'reject') setReason('');
@@ -95,6 +100,7 @@ function ClaimRow({
           data-testid="claim-cancel"
           onClick={() => {
             change.reset();
+            reassign.reset();
             setEditRefused(false);
             onCancel();
           }}
@@ -107,6 +113,7 @@ function ClaimRow({
           data-testid="claim-edit"
           onClick={() => {
             change.reset();
+            reassign.reset();
             if (c.status !== 'DRAFT') {
               setEditRefused(true);
               return;
@@ -136,11 +143,52 @@ function ClaimRow({
         onChange={(e) => {
           setReason(e.target.value);
           change.reset();
+          reassign.reset();
         }}
       />{' '}
       <button type="button" data-testid="claim-reject" disabled={change.isPending} onClick={() => run('reject')}>
         Reject
       </button>
+      <select
+        data-testid="claim-reassign-to"
+        aria-label="Move to"
+        value={moveTo}
+        onChange={(e) => {
+          setMoveTo(e.target.value);
+          change.reset();
+          reassign.reset();
+        }}
+      >
+        <option value="">move to…</option>
+        {others.map((p) => (
+          <option key={p.id} value={String(p.id)}>
+            {p.name}
+          </option>
+        ))}
+      </select>{' '}
+      <button
+        type="button"
+        data-testid="claim-reassign"
+        disabled={reassign.isPending}
+        onClick={() => {
+          setEditRefused(false);
+          change.reset();
+          reassign.reset();
+          if (moveTo === '') return;
+          reassignOnce(Number(moveTo));
+        }}
+      >
+        Move
+      </button>
+      {reassign.isError && (
+        <p role="alert" data-testid="claim-error">
+          {reassign.error instanceof HttpError && reassign.error.status === 403
+            ? 'Only a steward can move a claim to another person.'
+            : reassign.error instanceof HttpError && reassign.error.status === 422
+              ? 'The claim is dated after that person\'s retirement date.'
+              : 'Only a draft, open or pending claim dated outside any closed period can be moved to another person.'}
+        </p>
+      )}
       {editRefused && !change.isError && (
         <p role="alert" data-testid="claim-error">
           A {c.status} claim cannot be edited: only a draft can. To change an open claim, void it and add a new one.
