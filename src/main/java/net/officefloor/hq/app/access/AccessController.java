@@ -6,6 +6,7 @@ import java.util.List;
 import net.officefloor.hq.app.session.CurrentUser;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -35,6 +36,19 @@ public class AccessController {
             HttpSession session) {
         String user = currentUser.require(session);
         return RoleView.of(access.setRole(sheetId, user, request.user(), request.role()));
+    }
+
+    @GetMapping("/delegations")
+    public List<DelegationView> delegations(@PathVariable String sheetId, HttpSession session) {
+        currentUser.require(session);
+        return access.delegations(sheetId).stream().map(DelegationView::of).toList();
+    }
+
+    @PostMapping("/delegations")
+    public DelegationView delegate(@PathVariable String sheetId, @Valid @RequestBody DelegationRequest request,
+            HttpSession session) {
+        String user = currentUser.require(session);
+        return DelegationView.of(access.delegate(sheetId, user, request));
     }
 
     @GetMapping("/settings")

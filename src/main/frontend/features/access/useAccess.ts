@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { getJson, putJson } from '../../api/http';
+import { getJson, postJson, putJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 
 /** A user's role on the sheet: a name with none set is a clerk. */
@@ -90,6 +90,28 @@ export function useSaveSettings(sheetId: string) {
     onSuccess: async () => {
       // a dated floor, late percent or cap moves dues: everything on the sheet is re-read
       await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
+
+/** A steward's delegation of the steward role: while the sheet's today is from `from` to `to`
+ *  (yyyy-mm-dd, inclusive) `user` acts as a steward; `by` is the steward who delegated. */
+export type Delegation = { id: number; user: string; from: string; to: string; by: string };
+/** The delegate form: blank from: the sheet's today; blank to: the from-date. */
+export type DelegationInput = { user: string; from: string; to: string };
+const delegationsKey = (sheetId: string) => ['sheet', sheetId, 'delegations'];
+
+/** The sheet's delegations, in the order they were made, under ['sheet', id, 'delegations']. */
+export function useDelegations(sheetId: string) {
+  return useQuery({ queryKey: delegationsKey(sheetId), queryFn: () => getJson<Delegation[]>(`${sheetPath(sheetId)}/delegations`) });
+}
+
+/** Delegate the steward role; anyone but a steward (403), or a to-date before the from-date (400), is refused. */
+export function useDelegate(sheetId: string) {
+  return useMutation({
+    mutationFn: (input: DelegationInput) => postJson<Delegation>(`${sheetPath(sheetId)}/delegations`, input),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: delegationsKey(sheetId) });
     },
   });
 }

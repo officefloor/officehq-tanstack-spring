@@ -36,9 +36,11 @@ public class AccessService {
     private final Audit audit;
     private final Rollup rollup;
     private final SheetSettings settings;
+    private final DelegationRepository delegations;
 
     public AccessService(SheetRoleRepository roles, SheetService sheets, Audit audit, Rollup rollup,
-            SheetSettings settings) {
+            SheetSettings settings, DelegationRepository delegations) {
+        this.delegations = delegations;
         this.settings = settings;
         this.rollup = rollup;
         this.roles = roles;
@@ -51,10 +53,74 @@ public class AccessService {
         return roles.findBySheetIdOrderByUserAsc(sheetId);
     }
 
-    /** The user's role on the sheet: clerk unless set otherwise. */
+    /**
+     * The role the user acts in on the sheet: a steward while a steward's delegation to them covers
+     * the sheet's today; otherwise their own role (clerk unless set otherwise).
+     */
     @Transactional(readOnly = true)
     public Role roleOf(String sheetId, String user) {
+        Role own = ownRoleOf(sheetId, user);
+        if (own != Role.STEWARD && delegatorOf(sheetId, user) != null) {
+            return Role.STEWARD;
+        }
+        return own;
+    }
+
+    /** The user's own role on the sheet, delegations aside: clerk unless set otherwise. */
+    @Transactional(readOnly = true)
+    public Role ownRoleOf(String sheetId, String user) {
         return roles.findBySheetIdAndUser(sheetId, user).map(SheetRole::getRole).orElse(Role.CLERK);
+    }
+
+    /**
+     * The steward whose delegation makes the user act as a steward on the sheet's today (the latest
+     * made, when more than one covers it), or null when none does or the user is a steward of their own.
+     */
+    @Transactional(readOnly = true)
+    public String delegatorOf(String sheetId, String user) {
+        if (user == null) {
+            return null;
+        }
+        List<Delegation> theirs = delegations.findBySheetIdAndUserOrderByIdDesc(sheetId, user);
+        if (theirs.isEmpty() || ownRoleOf(sheetId, user) == Role.STEWARD) {
+            return null;
+        }
+        LocalDate today = sheets.today(sheetId);
+        return theirs.stream().filter(d -> d.covers(today)).map(Delegation::getDelegatedBy).findFirst().orElse(null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Delegation> delegations(String sheetId) {
+        return delegations.findBySheetIdOrderByIdAsc(sheetId);
+    }
+
+    /**
+     * A steward (of their own, not by a delegation) delegates the steward role to the user from the
+     * from-date (blank: the sheet's today) to the to-date (blank: the from-date), inclusive. Anyone
+     * else is refused (403); a to-date before the from-date, or a date that is not a date, (400).
+     */
+    @Transactional
+    public Delegation delegate(String sheetId, String by, DelegationRequest r) {
+        LocalDate from = dateOrNull(r.from());
+        LocalDate to = dateOrNull(r.to());
+        String name = r.user().strip();
+        sheets.lock(sheetId);
+        if (ownRoleOf(sheetId, by) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward may delegate the steward role");
+        }
+        if (from == null) {
+            from = sheets.today(sheetId);
+        }
+        if (to == null) {
+            to = from;
+        }
+        if (to.isBefore(from)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the to-date is before the from-date");
+        }
+        Delegation saved = delegations.saveAndFlush(new Delegation(sheetId, name, by, from, to));
+        audit.recordOnCommit("DELEGATED sheet=" + sheetId + " by=" + by + " user=" + name + " from=" + from
+                + " to=" + to);
+        return saved;
     }
 
     /** Give the user a role; a role other than clerk, steward or viewer is refused (400). */
