@@ -22,7 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * Statements of people's dues. Taking one records the person's due-total now and binds each of
  * their claims that counts live now (not an OPEN claim of a person on hold) to the figure it has
- * now (the late charge is never bound), and leaves any other unbound, live again, until their next
+ * now (its rate figure: the floor and the late charge are never bound), and leaves any other unbound, live again, until their next
  * statement.
  */
 @Service

@@ -48,24 +48,29 @@ public class Dues {
 
 
     /**
-     * The claim's live due: its amount at the rate of its person's grade in force on the claim's
-     * date (a percent), rounded to two decimals as {@link #rounding} says, and (unless a correction) at least the floor in force on
-     * the claim's date; null
-     * (n/a) when no rate applies then.
+     * The claim's rate figure: its amount at the rate of its person's grade in force on the claim's
+     * date (a percent), rounded to two decimals as {@link #rounding} says; null (n/a) when no rate
+     * applies then. No floor: the floor is applied last, in {@link #shown}.
      */
     public BigDecimal live(String sheetId, Person person, Claim claim) {
         return rates.findInForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
                 .map(rate -> claim.getAmount().multiply(rate.getRate())
                         .divide(BigDecimal.valueOf(100))
                         .setScale(2, rounding(sheetId, claim)))
-                // a correction (a negative amount) has no floor
-                .map(due -> claim.isCorrection() ? due : due.max(settings.floorOn(sheetId, claim.getDate())))
                 .orElse(null);
     }
 
     /**
-     * The figure the claim shows: a settled claim's fixed due; else the figure its person's last
-     * statement bound it to (unless PENDING: then live); else its live due. Null is n/a.
+     * The floor applied last: (unless a correction, which has no floor) the greater of the floor in
+     * force on the claim's date and the figure plus its late charge.
+     */
+    private BigDecimal floored(String sheetId, Claim claim, BigDecimal withCharge) {
+        return claim.isCorrection() ? withCharge : withCharge.max(settings.floorOn(sheetId, claim.getDate()));
+    }
+
+    /**
+     * The claim's figure: a settled claim's fixed due; else the rate figure its person's last
+     * statement bound it to (unless PENDING: then live); else its live rate figure. Null is n/a.
      */
     public BigDecimal figure(String sheetId, Person person, Claim claim) {
         if (claim.getStatus() == ClaimStatus.SETTLED && claim.getSettledDue() != null) {
@@ -115,21 +120,26 @@ public class Dues {
     }
 
     /**
-     * The due the claim shows on the sheet's {@code today}: its {@link #figure} (a settled claim's
-     * fixed due already holds its charge) plus its late {@link #charge}. Null is n/a.
+     * The due the claim shows on the sheet's {@code today}: a settled claim's fixed due (it already
+     * holds its charge and floor); else the greater of the floor in force on its date and its
+     * {@link #figure} plus its late {@link #charge} (worked out on the figure). Null is n/a.
      */
     public BigDecimal shown(String sheetId, Person person, Claim claim, LocalDate today) {
+        if (claim.getStatus() == ClaimStatus.SETTLED && claim.getSettledDue() != null) {
+            return claim.getSettledDue();
+        }
         BigDecimal figure = figure(sheetId, person, claim);
-        return figure == null ? null : figure.add(charge(sheetId, claim, figure, today));
+        return figure == null ? null : floored(sheetId, claim, figure.add(charge(sheetId, claim, figure, today)));
     }
 
     /**
-     * The due the claim would show on {@code today} as an OPEN claim bound by no statement: its
-     * {@link #live} due (today's rates, grades and floor) plus the late charge as of today. Null is n/a.
+     * The due the claim would show on {@code today} as an OPEN claim bound by no statement: the
+     * greater of the floor and its {@link #live} figure (today's rates and grades) plus the late
+     * charge as of today. Null is n/a.
      */
     public BigDecimal asOpenUnbound(String sheetId, Person person, Claim claim, LocalDate today) {
         BigDecimal live = live(sheetId, person, claim);
-        return live == null ? null : live.add(chargeAsOpen(sheetId, claim, live, today));
+        return live == null ? null : floored(sheetId, claim, live.add(chargeAsOpen(sheetId, claim, live, today)));
     }
 
     /** Whether the claim keeps a figure of its own, whatever the rates do. */

@@ -153,20 +153,17 @@ export function lateCharge(
 type DueClaim = { amount: string; status: string; settledDue: string | null; stated: boolean; statedDue: string | null };
 
 /**
- * A claim's due in hundredths: a settled claim's is the figure fixed when it was settled; else a
- * claim bound by its person's last statement (unless PENDING) shows the figure it was bound to (null: n/a then);
- * any other claim's (and a settled one's whose grade had no rate then, so nothing was fixed) is
- * live, its amount at the rate given but at least the sheet's floor (hundredths) — null, n/a,
- * with no rate.
+ * A claim's figure in hundredths: a settled claim's is the due fixed when it was settled; else a
+ * claim bound by its person's last statement (unless PENDING) shows the rate figure it was bound to
+ * (null: n/a then); any other claim's (and a settled one's whose grade had no rate then, so nothing
+ * was fixed) is live, its amount at the rate given — null, n/a, with no rate. No floor: the floor
+ * is applied last, after the late charge (see {@link useClaimDue}).
  */
-export function claimDue(claim: DueClaim, rate: string | null, floor: bigint, halfUp = false): bigint | null {
+export function claimDue(claim: DueClaim, rate: string | null, halfUp = false): bigint | null {
   if (claim.status === 'SETTLED' && claim.settledDue !== null) return hundredths(claim.settledDue);
   if (boundNow(claim)) return claim.statedDue === null ? null : hundredths(claim.statedDue);
   if (rate === null) return null;
-  const due = dueOf(claim.amount, rate, halfUp);
-  // a correction (a negative amount) has no floor
-  if (hundredths(claim.amount) < 0n) return due;
-  return due < floor ? floor : due;
+  return dueOf(claim.amount, rate, halfUp);
 }
 
 /** A claim as its rounding needs it: its date, and for a correction its person and the number it corrects. */
@@ -183,9 +180,11 @@ export function roundsHalfUp(claim: RoundedClaim, policyDate: string, corrected?
 }
 
 /**
- * A claim's due as its row shows it, given its person's grade: its figure (as {@link claimDue}, at
- * the rate and the floor in force on its date) plus its {@link lateCharge} (at the late percent in force on each 30-day boundary) on the sheet's
- * today, each rounded as {@link roundsHalfUp} says; null (n/a) when it has no figure.
+ * A claim's due as its row shows it, given its person's grade: a settled claim's fixed due; else the
+ * greater of the floor in force on its date and its figure (as {@link claimDue}, at the rate in force
+ * on its date) plus its {@link lateCharge} (on that figure, at the late percent in force on each
+ * 30-day boundary) on the sheet's today, each rounded as {@link roundsHalfUp} says (a correction has
+ * no floor); null (n/a) when it has no figure.
  */
 export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim & { dueBy: string }, grade: string) => bigint | null {
   const rateOf = useRateOf(sheetId);
@@ -202,8 +201,13 @@ export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim & 
     const floorH = hundredths(settingOn(settings, 'floor', claim.date, '1.00') ?? '1.00');
     const latePctOn = (date: string) => hundredths(settingOn(settings, 'late-pct', date, '0.00') ?? '0.00');
     const halfUp = roundsHalfUp(claim, policyDate, correctedDate(claim));
-    const figure = claimDue(claim, rateOf(grade, claim.date), floorH, halfUp);
-    return figure === null ? null : figure + lateCharge(claim, figure, latePctOn, today, halfUp);
+    const figure = claimDue(claim, rateOf(grade, claim.date), halfUp);
+    if (figure === null) return null;
+    if (claim.status === 'SETTLED' && claim.settledDue !== null) return figure;
+    const due = figure + lateCharge(claim, figure, latePctOn, today, halfUp);
+    // the floor is applied last; a correction (a negative amount) has no floor
+    if (hundredths(claim.amount) < 0n) return due;
+    return due < floorH ? floorH : due;
   };
 }
 

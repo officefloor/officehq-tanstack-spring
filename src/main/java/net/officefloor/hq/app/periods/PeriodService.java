@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
+import net.officefloor.hq.app.access.Role;
 import net.officefloor.hq.app.claims.Claim;
 import net.officefloor.hq.app.claims.ClaimLogEntry;
 import net.officefloor.hq.app.claims.ClaimLogRepository;
@@ -169,8 +170,9 @@ public class PeriodService implements TodayListener {
 
     /**
      * Closes, in order of their to-dates, every open period whose to-date plus the sheet's grace
-     * days is before its today, each exactly as a close by hand would (one the user may not close
-     * is left open), its audit line ending auto=yes. Grace days blank: nothing is closed. Called
+     * days is before its today, each exactly as a close by hand would, its audit line ending
+     * auto=yes. The permission matrix's close rule governs closes by hand only: the closes a new
+     * today sets off follow from the sheet's grace days (a viewer sets off none). Grace days blank: nothing is closed. Called
      * with the sheet locked, once its today has changed.
      */
     @Override
@@ -179,7 +181,7 @@ public class PeriodService implements TodayListener {
         if (grace == null) {
             return;
         }
-        if (!access.rolesFor(sheetId, "close").contains(access.roleOf(sheetId, user))) {
+        if (access.roleOf(sheetId, user) == Role.VIEWER) {
             return;
         }
         List<Period> due = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
