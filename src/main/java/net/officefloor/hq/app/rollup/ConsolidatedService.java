@@ -186,6 +186,29 @@ public class ConsolidatedService {
         return tally.result();
     }
 
+    /**
+     * Compare a sheet with another: one line per grade, {@code <grade> <this> <other>}, each the
+     * grade's due-total as the sheet's own summary shows it (that sheet alone, retired people left
+     * out); 0.00 for a grade the other sheet has no one on. A sheet that does not exist gives no lines.
+     */
+    @Transactional(readOnly = true)
+    public List<String> compare(String sheetId, String otherId) {
+        if (sheets.findById(sheetId).isEmpty() || sheets.findById(otherId).isEmpty()) {
+            return List.of();
+        }
+        Tally mine = new Tally();
+        mine.add(sheetId);
+        Tally theirs = new Tally();
+        theirs.add(otherId);
+        Map<String, BigDecimal> a = mine.result().gradeDueTotals();
+        Map<String, BigDecimal> b = theirs.result().gradeDueTotals();
+        List<String> lines = new ArrayList<>();
+        for (String g : GRADES) {
+            lines.add(g + " " + a.get(g).toPlainString() + " " + b.get(g).toPlainString());
+        }
+        return lines;
+    }
+
     /** The sheet and every sheet below it, each once (a loop of parents is not followed round). */
     private Set<String> sheetAndDescendants(String sheetId) {
         Set<String> seen = new LinkedHashSet<>();

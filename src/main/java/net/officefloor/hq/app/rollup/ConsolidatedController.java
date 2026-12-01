@@ -36,4 +36,13 @@ public class ConsolidatedController {
                         java.util.LinkedHashMap::new)),
                 c.statusCounts());
     }
+
+    /** Compare the sheet with another, by grade: {@code <grade> <this> <other>} per line; no lines
+     *  when the other sheet does not exist. */
+    @GetMapping("/{id}/compare")
+    public java.util.List<String> compare(@PathVariable String id,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "") String other) {
+        String o = other.trim();
+        return o.isEmpty() ? java.util.List.of() : service.compare(id.trim(), o);
+    }
 }
