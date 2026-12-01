@@ -1,43 +1,66 @@
 import { useState, type FormEvent } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetView } from '../../slots/defs/sheetView';
-import { useSaveSettings, useSettings } from './useAccess';
+import { useSaveSettings, useSettings, type SettingsInput } from './useAccess';
 
-/** The sheet's settings: the clerk limit in force, and the form that changes it (blank: no limit). */
+type Key = keyof SettingsInput;
+
+/**
+ * The sheet's settings: the clerk limit and the floor in force, and the form that changes them.
+ * Saving saves the settings whose fields were entered (focused or changed) since the last save;
+ * the others are left as they are.
+ */
 function SheetSettings({ sheetId }: { sheetId: string }) {
   const current = useSettings(sheetId).data;
   const save = useSaveSettings(sheetId);
   const submitOnce = useSubmitOnce(save);
-  const [clerkLimit, setClerkLimit] = useState('');
+  const [values, setValues] = useState<Record<Key, string>>({ clerkLimit: '', floor: '' });
+  const [touched, setTouched] = useState<Set<Key>>(new Set());
+
+  const touch = (key: Key) => setTouched((t) => (t.has(key) ? t : new Set(t).add(key)));
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    submitOnce({ clerkLimit });
+    const input: SettingsInput = {};
+    for (const key of touched) input[key] = values[key];
+    // once saved, only fields entered again are saved next time; a refused save keeps them
+    submitOnce(input, { onSuccess: () => setTouched(new Set()) });
   };
+
+  const field = (key: Key, testid: string, placeholder: string) => (
+    <input
+      data-testid={testid}
+      placeholder={placeholder}
+      value={values[key]}
+      onFocus={() => touch(key)}
+      onChange={(e) => {
+        const value = e.target.value;
+        setValues((v) => ({ ...v, [key]: value }));
+        touch(key);
+        save.reset();
+      }}
+    />
+  );
 
   return (
     <section data-testid="settings">
       <h2>Settings</h2>
       <form data-testid="settings-form" onSubmit={submit}>
         <label>
-          Clerk limit{' '}
-          <input
-            data-testid="setting-clerk-limit"
-            placeholder="0.00 (blank: no limit)"
-            value={clerkLimit}
-            onChange={(e) => {
-              setClerkLimit(e.target.value);
-              save.reset();
-            }}
-          />
+          Clerk limit {field('clerkLimit', 'setting-clerk-limit', '0.00 (blank: no limit)')}
         </label>{' '}
         now <span data-testid="setting-clerk-limit-current">{current?.clerkLimit ?? ''}</span>{' '}
+        <label>
+          Floor {field('floor', 'setting-floor', '1.00')}
+        </label>{' '}
+        now <span data-testid="setting-floor-current">{current?.floor ?? ''}</span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
         {save.isError && (
           <p role="alert" data-testid="settings-error">
-            Enter a clerk limit of 0.00 or more with up to two decimals, or leave it blank for no limit.
+            Enter a clerk limit of 0.00 or more with up to two decimals (blank: no limit), and a floor
+            of 0.00 or more with up to two decimals.
           </p>
         )}
       </form>

@@ -4,7 +4,7 @@ import { countsLive, heldIdsOf, useClaims } from '../claims/useClaims';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
 import { GRADES, usePeople, type Grade } from '../people/usePeople';
-import { claimDue, keepsFigure, money, useRateOf, useRates, useSetRate } from './useRates';
+import { keepsFigure, useClaimDue, money, useRateOf, useRates, useSetRate } from './useRates';
 
 /**
  * Each grade's rate in force on the sheet's today (n/a when none applies), every rate set with its
@@ -138,6 +138,7 @@ function useDueTotals(sheetId: string): (personId: number) => bigint | null {
   const people = usePeople(sheetId).data ?? [];
   const claims = useClaims(sheetId).data ?? [];
   const rateOf = useRateOf(sheetId);
+  const dueOfClaim = useClaimDue(sheetId);
   return (personId) => {
     const person = people.find((p) => p.id === personId);
     const grade = person?.grade ?? '';
@@ -146,7 +147,7 @@ function useDueTotals(sheetId: string): (personId: number) => bigint | null {
     const mine = claims.filter((c) => c.personId === personId && countsLive(c, heldIds));
     const keptFigure = mine.some(keepsFigure);
     if (rateOf(grade) === null && !keptFigure) return null;
-    return mine.reduce((sum, c) => sum + (claimDue(c, rateOf(grade, c.date)) ?? 0n), 0n);
+    return mine.reduce((sum, c) => sum + (dueOfClaim(c, grade) ?? 0n), 0n);
   };
 }
 

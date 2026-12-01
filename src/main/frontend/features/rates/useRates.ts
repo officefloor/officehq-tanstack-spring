@@ -3,6 +3,7 @@ import { getJson, putJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 import type { Grade } from '../people/usePeople';
 import { useSheetToday } from '../sheet/useSheet';
+import { useSettings } from '../access/useAccess';
 
 /**
  * A grade's rate as the server reports it: a percent, always with two decimals, applying from its
@@ -87,12 +88,26 @@ type DueClaim = { amount: string; status: string; settledDue: string | null; sta
  * A claim's due in hundredths: a settled claim's is the figure fixed when it was settled; else a
  * claim bound by its person's last statement shows the figure it was bound to (null: n/a then);
  * any other claim's (and a settled one's whose grade had no rate then, so nothing was fixed) is
- * live, its amount at the rate given (null, n/a, with no rate).
+ * live, its amount at the rate given but at least the sheet's floor (hundredths) — null, n/a,
+ * with no rate.
  */
-export function claimDue(claim: DueClaim, rate: string | null): bigint | null {
+export function claimDue(claim: DueClaim, rate: string | null, floor: bigint): bigint | null {
   if (claim.status === 'SETTLED' && claim.settledDue !== null) return hundredths(claim.settledDue);
   if (claim.stated) return claim.statedDue === null ? null : hundredths(claim.statedDue);
-  return rate === null ? null : dueOf(claim.amount, rate);
+  if (rate === null) return null;
+  const due = dueOf(claim.amount, rate);
+  return due < floor ? floor : due;
+}
+
+/**
+ * A claim's due (as {@link claimDue}) given its person's grade, at the rate in force on its date
+ * and the sheet's floor.
+ */
+export function useClaimDue(sheetId: string): (claim: DueClaim & { date: string }, grade: string) => bigint | null {
+  const rateOf = useRateOf(sheetId);
+  const floor = useSettings(sheetId).data?.floor;
+  const floorH = hundredths(floor ?? '1.00');
+  return (claim, grade) => claimDue(claim, rateOf(grade, claim.date), floorH);
 }
 
 /** Whether the claim keeps a figure of its own (settled, or bound by a statement), whatever the rates do. */

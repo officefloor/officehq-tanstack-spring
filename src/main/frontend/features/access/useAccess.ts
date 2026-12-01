@@ -4,8 +4,10 @@ import { queryClient } from '../../query/queryClient';
 
 /** A user's role on the sheet: a name with none set is a clerk. */
 export type RoleAssignment = { user: string; role: string };
-/** The sheet's settings: the clerk limit (two decimals), null for no limit. */
-export type Settings = { clerkLimit: string | null };
+/** The sheet's settings: the clerk limit (two decimals), null for no limit; the floor (two decimals). */
+export type Settings = { clerkLimit: string | null; floor: string };
+/** The settings to save: each one given is saved, one left out is unchanged. */
+export type SettingsInput = { clerkLimit?: string; floor?: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
 const rolesKey = (sheetId: string) => ['sheet', sheetId, 'roles'];
@@ -31,10 +33,13 @@ export function useSettings(sheetId: string) {
   return useQuery({ queryKey: settingsKey(sheetId), queryFn: () => getJson<Settings>(`${sheetPath(sheetId)}/settings`) });
 }
 
-/** Save the settings; a clerk limit that is not blank or a number with up to two decimals is refused (400). */
+/**
+ * Save the settings given; a clerk limit that is not blank or a number with up to two decimals, or
+ * a floor that is not a number with up to two decimals, is refused (400).
+ */
 export function useSaveSettings(sheetId: string) {
   return useMutation({
-    mutationFn: (input: { clerkLimit: string }) => putJson<Settings>(`${sheetPath(sheetId)}/settings`, input),
+    mutationFn: (input: SettingsInput) => putJson<Settings>(`${sheetPath(sheetId)}/settings`, input),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
     },

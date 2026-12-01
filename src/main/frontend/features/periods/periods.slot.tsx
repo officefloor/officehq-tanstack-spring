@@ -3,7 +3,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetView } from '../../slots/defs/sheetView';
 import { countsLive, heldIdsOf, useClaims } from '../claims/useClaims';
 import { usePeople } from '../people/usePeople';
-import { claimDue, hundredths, money, useRateOf } from '../rates/useRates';
+import { hundredths, money, useClaimDue } from '../rates/useRates';
 import { useAddPeriod, useClosePeriod, usePeriods, type Period } from './usePeriods';
 
 /**
@@ -14,7 +14,7 @@ import { useAddPeriod, useClosePeriod, usePeriods, type Period } from './usePeri
 function usePeriodDueTotal(sheetId: string): (period: Period) => bigint {
   const people = usePeople(sheetId).data ?? [];
   const claims = useClaims(sheetId).data ?? [];
-  const rateOf = useRateOf(sheetId);
+  const dueOfClaim = useClaimDue(sheetId);
   const heldIds = heldIdsOf(people);
   return (period) =>
     period.closed && period.closedTotal !== null
@@ -23,7 +23,7 @@ function usePeriodDueTotal(sheetId: string): (period: Period) => bigint {
       .filter((c) => countsLive(c, heldIds) && period.from <= c.date && c.date <= period.to)
       .reduce((sum, c) => {
         const grade = people.find((p) => p.id === c.personId)?.grade ?? '';
-        return sum + (claimDue(c, rateOf(grade, c.date)) ?? 0n);
+        return sum + (dueOfClaim(c, grade) ?? 0n);
       }, 0n);
 }
 

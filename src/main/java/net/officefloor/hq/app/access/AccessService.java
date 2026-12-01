@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claims.Rollup;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -21,8 +22,10 @@ public class AccessService {
     private final SheetRoleRepository roles;
     private final SheetService sheets;
     private final Audit audit;
+    private final Rollup rollup;
 
-    public AccessService(SheetRoleRepository roles, SheetService sheets, Audit audit) {
+    public AccessService(SheetRoleRepository roles, SheetService sheets, Audit audit, Rollup rollup) {
+        this.rollup = rollup;
         this.roles = roles;
         this.sheets = sheets;
         this.audit = audit;
@@ -62,16 +65,34 @@ public class AccessService {
         return sheets.load(sheetId).getClerkLimit();
     }
 
-    /** Set the clerk limit (already checked to be blank or a number with up to two decimals). */
+    /** The sheet's floor: no claim's live due is below it. */
+    @Transactional(readOnly = true)
+    public BigDecimal floor(String sheetId) {
+        return sheets.load(sheetId).getFloor();
+    }
+
+    /**
+     * Saves the settings given (already checked); a null one is left as it is. The clerk limit
+     * blank is no limit. A floor change moves live dues, so its rollup lines follow it.
+     */
     @Transactional
-    public BigDecimal setClerkLimit(String sheetId, String by, String limit) {
-        String text = limit == null ? "" : limit.strip();
-        BigDecimal value = text.isEmpty() ? null : new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
+    public void saveSettings(String sheetId, String by, String limit, String floor) {
         Sheet sheet = sheets.lock(sheetId);
-        sheet.setClerkLimit(value);
-        audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=clerk-limit value="
-                + (value == null ? "" : value.toPlainString()));
-        return value;
+        if (limit != null) {
+            String text = limit.strip();
+            BigDecimal value = text.isEmpty() ? null : new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
+            sheet.setClerkLimit(value);
+            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=clerk-limit value="
+                    + (value == null ? "" : value.toPlainString()));
+        }
+        if (floor != null) {
+            BigDecimal value = new BigDecimal(floor.strip()).setScale(2, RoundingMode.UNNECESSARY);
+            Rollup.Snapshot before = rollup.snapshot(sheetId);
+            sheet.setFloor(value);
+            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=floor value="
+                    + value.toPlainString());
+            rollup.recordChanges(sheetId, by, before);
+        }
     }
 
     /**
