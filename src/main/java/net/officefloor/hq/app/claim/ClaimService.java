@@ -979,6 +979,32 @@ public class ClaimService {
         return claim;
     }
 
+    /** A steward's assignment of a REVIEW claim's review to a user (REVIEW_ASSIGNED naming the claim, ending
+     *  user=&lt;user&gt;). Refused (writing nothing) for anyone but a steward, any other status, or a blank user. */
+    @Transactional
+    public Claim assignReview(String sheetId, String user, Long id, String assignee) {
+        viewers.requireEditor(sheetId, user);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        String by = user.trim();
+        if (access.roleOf(sheetId, by) != Role.steward) {
+            throw new ReviewRefusedException("Only a steward assigns a claim's review");
+        }
+        if (claim.getStatus() != ClaimStatus.REVIEW) {
+            throw new InvalidReviewAssignmentException("Only a REVIEW claim's review can be assigned; claim " + id
+                    + " is " + claim.getStatus());
+        }
+        if (assignee == null || assignee.isBlank()) {
+            throw new InvalidReviewAssignmentException("A review is assigned to a user");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        claim.assignReview(assignee.trim());
+        claims.flush();
+        auditClaim("REVIEW_ASSIGNED", user, person, claim, claim.getNumber(), "user=" + assignee.trim());
+        return claim;
+    }
+
     /** Hold an OPEN or PENDING claim, or release it when held (CLAIM_HELD or CLAIM_RELEASED naming the
      *  claim): a held claim still counts in every total. Refused for any other status. */
     @Transactional

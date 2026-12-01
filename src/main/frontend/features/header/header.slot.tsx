@@ -16,7 +16,7 @@ const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 
  *  signed-in user's own figures: the due-total and overdue-total of the person on the sheet with
  *  the user's name (by name or alias), as their row shows them; blank when there is no such person.
  *  And the user's crew total: the due-totals of the crews that person leads, added up; blank when
- *  they lead none. */
+ *  they lead none. And how many REVIEW claims are assigned to the signed-in user for review. */
 function Header({ sheet }: { sheet: string }) {
   const claims = useClaims(sheet);
   const people = usePeople(sheet);
@@ -35,6 +35,9 @@ function Header({ sheet }: { sheet: string }) {
   const crews = useCrews(sheet);
   const led = me && crews.data ? crews.data.filter((c) => c.leadId === me.id) : [];
   const myCrewDue = led.length > 0 ? fromHundredths(led.reduce((sum, c) => (c.dueTotal === NA ? sum : sum + hundredths(c.dueTotal)), 0n)) : '';
+  const myReviews = claims.data
+    ? claims.data.filter((c) => c.status === 'REVIEW' && c.reviewAssigned != null && c.reviewAssigned === (user ?? '').trim()).length
+    : '';
   const late = loaded ? overdueTotals(claims.data!, people.data!, rates.data, today, settings.data!.floor, lateOn!) : undefined;
   return (
     <header data-testid="header">
@@ -51,7 +54,8 @@ function Header({ sheet }: { sheet: string }) {
       Overdue total <strong data-testid="header-overdue-total"><Fig>{late ? fromHundredths(late.total) : ''}</Fig></strong>{' '}
       My due <strong data-testid="my-due-total"><Fig>{me ? (myDue === undefined ? NA : fromHundredths(myDue)) : ''}</Fig></strong>{' '}
       My overdue <strong data-testid="my-overdue-total"><Fig>{myLate ? fromHundredths(myLate.total) : ''}</Fig></strong>{' '}
-      My crew due <strong data-testid="my-crew-due-total"><Fig>{myCrewDue}</Fig></strong>
+      My crew due <strong data-testid="my-crew-due-total"><Fig>{myCrewDue}</Fig></strong>{' '}
+      My reviews <strong data-testid="my-reviews-count"><Fig>{myReviews}</Fig></strong>
     </header>
   );
 }

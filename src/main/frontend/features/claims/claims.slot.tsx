@@ -7,7 +7,7 @@ import { fromHundredths, hundredths, NA, type Rate, rateOf, useRates } from '../
 import { useDelegations, useRoles, useSettings } from '../access/access';
 import { HttpError } from '../../api/http';
 import { useCurrentUser, useSheet, useSheetToday } from '../session/session';
-import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, agedTotals, settledOpenFigures, settledOpenTotals, shareParts, withParts, outstanding, score, band, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useBulkVoid, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useShareClaim, useSplitClaim, useSettlePart, useRedateClaim, useWaiveClaim, useHoldClaim, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
+import { type Claim, type ClaimAction, claimable, claimed, counts, capped, dueBy, excess, reviewLate, figure, type Late, live, overdue, overdueFigures, agedFigures, agedTotals, settledOpenFigures, settledOpenTotals, shareParts, withParts, outstanding, score, band, overdueTotals, dueTotal, personDue, personDueOf, useBulkOpen, useBulkReassign, useBulkRedate, useBulkSettle, useBulkVoid, useClaimAction, useClaims, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useAddProof, PROOF_KINDS, type ProofKind, useReassignClaim, useShareClaim, useSplitClaim, useSettlePart, useRedateClaim, useWaiveClaim, useHoldClaim, useAssignReview, useClaimEditor, useInlineAmount, useClaimTimeline, AMOUNT, SIGNED_AMOUNT } from './claims';
 import { clearSelectedClaims, selectClaim, useSelectedClaims } from './selection';
 import { periodOf, usePeriods } from '../periods/periods';
 import { ClaimForm } from './ClaimForm';
@@ -108,6 +108,10 @@ function ClaimRow({
   const redate = useRedateClaim(sheet, c.id);
   const waive = useWaiveClaim(sheet, c.id);
   const holdClaim = useHoldClaim(sheet, c.id);
+  const assignReview = useAssignReview(sheet, c.id);
+  const [reviewUser, setReviewUser] = useState('');
+  // an assignment with no user is refused on the row
+  const [badReviewUser, setBadReviewUser] = useState(false);
   const inline = useInlineAmount(sheet, c);
   const [inlineAmount, setInlineAmount] = useState('');
   // an inline amount that is not a number with up to two decimals is refused on the row
@@ -123,6 +127,8 @@ function ClaimRow({
     redate.reset();
     waive.reset();
     holdClaim.reset();
+    assignReview.reset();
+    setBadReviewUser(false);
     setBadNewDate(false);
     split.reset();
     setBadSplitAmount(false);
@@ -190,6 +196,15 @@ function ClaimRow({
   const waiveClaim = () => {
     clearErrors();
     waive.mutate();
+  };
+  const assignClaimReview = () => {
+    clearErrors();
+    const assignee = reviewUser.trim();
+    if (assignee === '') {
+      setBadReviewUser(true);
+      return;
+    }
+    assignReview.mutate(assignee, { onSuccess: () => setReviewUser('') });
   };
   const toggleHold = () => {
     clearErrors();
@@ -267,6 +282,9 @@ function ClaimRow({
       </td>
       <td>
         Waived <span data-testid="claim-waived"><Fig>{c.waived ? 'yes' : 'no'}</Fig></span>
+      </td>
+      <td>
+        Review assigned <span data-testid="claim-review-assigned"><Fig>{c.reviewAssigned ?? ''}</Fig></span>
       </td>
       <td>
         Held <span data-testid="claim-held"><Fig>{c.held ? 'yes' : 'no'}</Fig></span>
@@ -638,6 +656,29 @@ function ClaimRow({
                 ? "The claim's late charge is already waived."
                 : `A ${c.status} claim's late charge cannot be waived; only an OPEN or PENDING one's can.`
               : "Could not waive the claim's late charge."}
+          </p>
+        )}
+        {' '}
+        {/* offered on every row: only a steward may assign a REVIEW claim's review to a user */}
+        <input
+          data-testid="claim-review-user"
+          aria-label="Assign review to"
+          placeholder="User"
+          value={reviewUser}
+          onChange={(e) => { setReviewUser(e.target.value); clearErrors(); }}
+        />{' '}
+        <button type="button" data-testid="claim-review-assign" disabled={assignReview.isPending} onClick={assignClaimReview}>
+          Assign review
+        </button>
+        {(badReviewUser || assignReview.isError) && (
+          <p data-testid="claim-error">
+            {badReviewUser
+              ? 'Enter the user to assign the review to.'
+              : assignReview.error instanceof HttpError && assignReview.error.status === 403
+              ? archived ? 'The sheet is archived; nothing on it can be changed.' : 'Only a steward can assign a claim\'s review.'
+              : assignReview.error instanceof HttpError && assignReview.error.status === 409
+              ? `A ${c.status} claim's review cannot be assigned; only a REVIEW one's can.`
+              : "Could not assign the claim's review."}
           </p>
         )}
         {holdClaim.isError && (

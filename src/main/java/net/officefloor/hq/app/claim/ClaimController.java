@@ -100,7 +100,7 @@ public class ClaimController {
             boolean lateEntry, String reminded, Integer grace, String ref,
             List<String> tags, String voidReason, List<String> comments, String editedBy, Integer batch,
             List<String> lines, String rounding, Long addedMark, String reviewDay, boolean waived,
-            int proofsReceipt, int proofsPhoto, boolean held, List<Share> shares) {
+            int proofsReceipt, int proofsPhoto, boolean held, List<Share> shares, String reviewAssigned) {
 
         /** A share of the claim: the holder (another person on the sheet, by id and name) and their percent
          *  (two decimals) of the claim's due. */
@@ -113,7 +113,7 @@ public class ClaimController {
                     statedDue, corrects, roundsBy, dueBy, log, floor, latePct, deferred, deferredUntil, proofs,
                     lateSteps, splitFrom, lockedBy, lateEntry, reminded, grace, ref, tags, voidReason, comments,
                     editedBy, batch, lines, rounding, addedMark, reviewDay, waived, proofsReceipt, proofsPhoto, held,
-                    of);
+                    of, reviewAssigned);
         }
 
         /** The late percent (two decimals) in force from a date (YYYY-MM-DD) on. */
@@ -171,7 +171,8 @@ public class ClaimController {
                             : dated.rounding(claim.getSheetId(), RollupService.roundingDate(claim, others)),
                     claim.getAddedMark(),
                     claim.getReviewDay() == null ? null : claim.getReviewDay().toString(), claim.isWaived(),
-                    claim.getProofs(ProofKind.RECEIPT), claim.getProofs(ProofKind.PHOTO), claim.isHeld(), List.of());
+                    claim.getProofs(ProofKind.RECEIPT), claim.getProofs(ProofKind.PHOTO), claim.isHeld(), List.of(),
+                    claim.getReviewAssigned());
         }
     }
 
@@ -430,6 +431,17 @@ public class ClaimController {
     public ClaimView waive(@PathVariable String sheetId, @PathVariable Long id,
             @Valid @RequestBody StatusRequest request) {
         return view(service.waive(sheetId.trim(), request.user(), id));
+    }
+
+    /** Assigning a REVIEW claim's review to a user, by the signed-in user. */
+    public record AssignReviewRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String assignee) {
+    }
+
+    /** Assign a REVIEW claim's review to a user; only a steward may, and not to a blank user. */
+    @PostMapping("/claims/{id}/assign-review")
+    public ClaimView assignReview(@PathVariable String sheetId, @PathVariable Long id,
+            @Valid @RequestBody AssignReviewRequest request) {
+        return view(service.assignReview(sheetId.trim(), request.user(), id, request.assignee()));
     }
 
     /** Hold an OPEN or PENDING claim, or release it when held; refused for any other status. */

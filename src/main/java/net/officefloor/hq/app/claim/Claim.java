@@ -120,6 +120,10 @@ public class Claim {
     @Column(nullable = false)
     private boolean held;
 
+    /** The user a steward assigned the claim's review to; null when never assigned. */
+    @Column(name = "review_assigned", length = 200)
+    private String reviewAssigned;
+
     /** How many proofs the claim has: raised by one at a time. */
     @Column(nullable = false)
     private int proofs;
@@ -413,6 +417,16 @@ public class Claim {
         this.held = !held;
     }
 
+    /** The user the claim's review is assigned to; null when never assigned. */
+    public String getReviewAssigned() {
+        return reviewAssigned;
+    }
+
+    /** Assign the claim's review to a user. */
+    public void assignReview(String user) {
+        this.reviewAssigned = user;
+    }
+
     /** Waive the claim's late charge: it bears none from now on. */
     public void waive() {
         this.waived = true;
@@ -557,6 +571,7 @@ public class Claim {
         c.escalated = escalated;
         c.waived = waived;
         c.held = held;
+        c.reviewAssigned = reviewAssigned;
         c.proofs = proofs;
         c.proofsReceipt = proofsReceipt;
         c.proofsPhoto = proofsPhoto;

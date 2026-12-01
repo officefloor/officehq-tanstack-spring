@@ -81,6 +81,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   reviewDay?: string | null;
   /** Whether a steward has waived the claim's late charge: it bears none from then on. */
   waived?: boolean;
+  /** The user a steward assigned the claim's review to; null or absent when never assigned. */
+  reviewAssigned?: string | null;
   /** Whether the claim is held: while OPEN or PENDING and not bound by a statement, it still counts in every total. */
   held?: boolean;
   /** The grace days in force on the claim's date for its person's grade in force on that date; null or absent when
@@ -311,6 +313,16 @@ export function useWaiveClaim(sheet: string, id: number) {
   const client = useQueryClient();
   return useSubmitMutation({
     mutationFn: () => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/waive`, { user }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+}
+
+/** Assign a REVIEW claim's review to a user (a steward only); the server refuses a blank user or any other status. */
+export function useAssignReview(sheet: string, id: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useSubmitMutation({
+    mutationFn: (assignee: string) => postJson<Claim>(`${sheetPath(sheet)}/claims/${id}/assign-review`, { user, assignee }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
   });
 }
