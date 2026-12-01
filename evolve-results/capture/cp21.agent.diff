@@ -1,0 +1,390 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 6ca3dcc6..b952b8bd 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -204,7 +204,14 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
+             add a new one.
+           </p>
+         )}
+-        {save.isError && !(save.error instanceof HttpError && save.error.status === 409 && editId !== null) && (
++        {save.isError && save.error instanceof HttpError && save.error.status === 422 && (
++          <p role="alert" data-testid="claim-form-error">
++            The claim is dated after the person's retirement date.
++          </p>
++        )}
++        {save.isError &&
++          !(save.error instanceof HttpError && save.error.status === 422) &&
++          !(save.error instanceof HttpError && save.error.status === 409 && editId !== null) && (
+           <p role="alert" data-testid="claim-form-error">
+             Enter an amount of 0.00 or more with up to two decimals, and a date as yyyy-mm-dd outside any closed
+             period.
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 8eb25e42..1f41dcb5 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -3,12 +3,18 @@ import { HttpError } from '../../api/http';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+ import { SheetView } from '../../slots/defs/sheetView';
++import { useShowRetired } from '../retire/useShowRetired';
+ import { QuickAddBar } from './QuickAddBar';
+ import { freshPerson, GRADES, isStale, usePeople, useSavePerson, type Grade, type Person } from './usePeople';
+ 
+-/** The people on the sheet: a form to add one or edit one, and the list in the order added. */
++/**
++ * The people on the sheet: a form to add one or edit one, and the list in the order added. Retired
++ * people have no row unless "show retired" is on.
++ */
+ function People({ sheetId }: { sheetId: string }) {
+   const people = usePeople(sheetId);
++  const [showRetired, setShowRetired] = useShowRetired();
++  const listed = (people.data ?? []).filter((p) => showRetired || !p.retired);
+   const save = useSavePerson(sheetId);
+   const submitOnce = useSubmitOnce(save);
+   const [editId, setEditId] = useState<number | null>(null);
+@@ -119,6 +125,15 @@ function People({ sheetId }: { sheetId: string }) {
+         )}
+       </form>
+       <QuickAddBar sheetId={sheetId} />
++      <label>
++        <input
++          type="checkbox"
++          data-testid="show-retired"
++          checked={showRetired}
++          onChange={(e) => setShowRetired(e.target.checked || undefined)}
++        />{' '}
++        Show retired
++      </label>
+       <table data-testid="people-list">
+         <thead>
+           <tr>
+@@ -129,7 +144,7 @@ function People({ sheetId }: { sheetId: string }) {
+           </tr>
+         </thead>
+         <tbody>
+-          {(people.data ?? []).map((p) => (
++          {listed.map((p) => (
+             <tr key={p.id} data-testid={`person-row-${p.id}`}>
+               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
+               <td data-testid="person-grade">{p.grade}</td>
+diff --git a/src/main/frontend/features/people/usePeople.ts b/src/main/frontend/features/people/usePeople.ts
+index 6aa3d695..3332941f 100644
+--- a/src/main/frontend/features/people/usePeople.ts
++++ b/src/main/frontend/features/people/usePeople.ts
+@@ -5,8 +5,18 @@ import { queryClient } from '../../query/queryClient';
+ export type Grade = 'A' | 'B' | 'C';
+ export const GRADES: Grade[] = ['A', 'B', 'C'];
+ 
+-/** A person on the sheet as the server reports it; `version` moves on with every save. */
+-export type Person = { id: number; name: string; grade: Grade; version: number };
++/**
++ * A person on the sheet as the server reports it; `version` moves on with every save. A person
++ * with a retirement date (`retiredFrom`) counts as retired at once, whatever the date.
++ */
++export type Person = {
++  id: number;
++  name: string;
++  grade: Grade;
++  version: number;
++  retired: boolean;
++  retiredFrom: string | null;
++};
+ export type PersonInput = { name: string; grade: Grade };
+ 
+ const peoplePath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/people`;
+@@ -45,3 +55,13 @@ export function useSavePerson(sheetId: string) {
+     },
+   });
+ }
++
++/** Retire the person from a date (blank: the sheet's today). */
++export function useRetirePerson(sheetId: string, personId: number) {
++  return useMutation({
++    mutationFn: (date: string) => postJson<Person>(`${peoplePath(sheetId)}/${personId}/retire`, { date }),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
++    },
++  });
++}
+diff --git a/src/main/frontend/features/retire/retire.slot.tsx b/src/main/frontend/features/retire/retire.slot.tsx
+new file mode 100644
+index 00000000..8c95c9ff
+--- /dev/null
++++ b/src/main/frontend/features/retire/retire.slot.tsx
+@@ -0,0 +1,56 @@
++import { useState } from 'react';
++import { HttpError } from '../../api/http';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
++import { PersonHead, PersonRow } from '../../slots/defs/personRow';
++import { usePeople, useRetirePerson } from '../people/usePeople';
++
++function RetiredHead() {
++  return <th>Retired</th>;
++}
++
++/**
++ * Whether the person is retired and from when, and the control that retires them from a date
++ * (blank: the sheet's today). A refused retirement shows the person's error, which the next press
++ * or a change of the date clears.
++ */
++function PersonRetired({ sheetId, personId }: { sheetId: string; personId: number }) {
++  const person = (usePeople(sheetId).data ?? []).find((p) => p.id === personId);
++  const retire = useRetirePerson(sheetId, personId);
++  const retireOnce = useSubmitOnce(retire);
++  const [date, setDate] = useState('');
++  return (
++    <td data-testid="person-retirement">
++      <span data-testid="person-retired">{person?.retired ? 'yes' : 'no'}</span>{' '}
++      from <span data-testid="person-retired-from">{person?.retiredFrom ?? ''}</span>{' '}
++      <input
++        data-testid="person-retire-date"
++        placeholder="yyyy-mm-dd"
++        value={date}
++        onChange={(e) => {
++          setDate(e.target.value);
++          retire.reset();
++        }}
++      />{' '}
++      <button
++        type="button"
++        data-testid="person-retire"
++        disabled={retire.isPending}
++        onClick={() => retireOnce(date.trim(), { onSuccess: () => setDate('') })}
++      >
++        Retire
++      </button>
++      {retire.isError && (
++        <p role="alert" data-testid="person-error">
++          {retire.error instanceof HttpError && retire.error.status === 400
++            ? 'Enter a retirement date as yyyy-mm-dd.'
++            : 'The person could not be retired.'}
++        </p>
++      )}
++    </td>
++  );
++}
++
++export const contributions = [
++  PersonHead.fill({ order: 40, Component: RetiredHead }),
++  PersonRow.fill({ order: 40, Component: PersonRetired }),
++];
+diff --git a/src/main/frontend/features/retire/useShowRetired.ts b/src/main/frontend/features/retire/useShowRetired.ts
+new file mode 100644
+index 00000000..83d4d6c0
+--- /dev/null
++++ b/src/main/frontend/features/retire/useShowRetired.ts
+@@ -0,0 +1,9 @@
++import { asFlag, useSearchParam } from '../../url/useSearchParam';
++
++/**
++ * Whether retired people are listed: a screen toggle kept in the URL, off when the screen is first
++ * opened and left as it is when another sheet is loaded.
++ */
++export function useShowRetired() {
++  return useSearchParam('retired', asFlag);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 526ee8fa..1bad2948 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -48,6 +48,7 @@ public class ClaimService {
+         Person person = people.findByIdAndSheetId(personId, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+         LocalDate date = dateOf(sheetId, request);
++        refuseIfRetired(person, date);
+         refuseIfClosed(sheetId, date);
+         Rollup.Snapshot before = rollup.snapshot(sheetId);
+         Claim claim = new Claim(sheetId, personId, amountOf(request), date, noteOf(request));
+@@ -69,11 +70,12 @@ public class ClaimService {
+         LocalDate date = dateOf(sheetId, request);
+         refuseIfClosed(sheetId, claim.getDate());
+         refuseIfClosed(sheetId, date);
++        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        refuseIfRetired(person, date);
+         Rollup.Snapshot before = rollup.snapshot(sheetId);
+         claim.set(amountOf(request), date, noteOf(request));
+         Claim edited = claims.saveAndFlush(claim);
+-        Person person = people.findByIdAndSheetId(edited.getPersonId(), sheetId)
+-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+         record("CLAIM_EDITED", user, person, edited);
+         rollup.recordChanges(sheetId, user, before);
+         return edited;
+@@ -125,6 +127,14 @@ public class ClaimService {
+         return changed;
+     }
+ 
++    /** Refuses (422) a claim dated after the person's retirement date. */
++    private static void refuseIfRetired(Person person, LocalDate date) {
++        if (person.isRetiredOn(date)) {
++            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
++                    "the claim is dated after the person's retirement on " + person.getRetiredFrom());
++        }
++    }
++
+     /**
+      * Refuses (409) a change to a claim dated inside a closed period. The sheet is locked first so
+      * the check cannot race a period being closed.
+diff --git a/src/main/java/net/officefloor/hq/app/people/Person.java b/src/main/java/net/officefloor/hq/app/people/Person.java
+index 261b69b4..2820e408 100644
+--- a/src/main/java/net/officefloor/hq/app/people/Person.java
++++ b/src/main/java/net/officefloor/hq/app/people/Person.java
+@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+ import jakarta.persistence.Table;
+ import jakarta.persistence.Version;
++import java.time.LocalDate;
+ import java.util.Locale;
+ 
+ /** A person on a sheet: a name and a grade (A, B or C). */
+@@ -31,6 +32,10 @@ public class Person {
+     @Column(name = "grade", nullable = false)
+     private String grade;
+ 
++    /** The date the person is retired from; null while not retired. */
++    @Column(name = "retired_from")
++    private LocalDate retiredFrom;
++
+     /** Moves on with every save: an edit of an older version is refused. */
+     @Version
+     @Column(name = "version", nullable = false)
+@@ -85,6 +90,24 @@ public class Person {
+         this.grade = grade;
+     }
+ 
++    public LocalDate getRetiredFrom() {
++        return retiredFrom;
++    }
++
++    /** Retired as soon as a retirement date is set, whatever the date. */
++    public boolean isRetired() {
++        return retiredFrom != null;
++    }
++
++    public void retireFrom(LocalDate date) {
++        this.retiredFrom = date;
++    }
++
++    /** True when a claim on {@code date} is after the person's retirement date. */
++    public boolean isRetiredOn(LocalDate date) {
++        return retiredFrom != null && date.isAfter(retiredFrom);
++    }
++
+     public long getVersion() {
+         return version;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonController.java b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+index 6208b4c5..de3d03c1 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestBody;
+ import org.springframework.web.bind.annotation.RequestMapping;
+ import org.springframework.web.bind.annotation.RestController;
+ 
+-/** List, add and edit the people on a sheet. Signed-in only. */
++/** List, add, edit and retire the people on a sheet. Signed-in only. */
+ @RestController
+ @RequestMapping("/api/sheets/{sheetId}/people")
+ public class PersonController {
+@@ -45,4 +45,11 @@ public class PersonController {
+         return PersonView.of(people.update(sheetId, user, personId, request.version(),
+                 request.name(), request.grade()));
+     }
++
++    @PostMapping("/{personId}/retire")
++    public PersonView retire(@PathVariable String sheetId, @PathVariable long personId,
++            @RequestBody RetireRequest request, HttpSession session) {
++        String user = currentUser.require(session);
++        return PersonView.of(people.retire(sheetId, user, personId, request.date()));
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonService.java b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+index b37a6c67..c433f8a1 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+@@ -1,5 +1,7 @@
+ package net.officefloor.hq.app.people;
+ 
++import java.time.LocalDate;
++import java.time.format.DateTimeParseException;
+ import java.util.List;
+ import org.springframework.dao.DataIntegrityViolationException;
+ import net.officefloor.hq.app.Audit;
+@@ -70,6 +72,35 @@ public class PersonService {
+         return edited;
+     }
+ 
++    /**
++     * Retires the person from the date given (the sheet's today when blank); a date that is not
++     * yyyy-mm-dd is refused (400). They count as retired at once, whatever the date.
++     */
++    @Transactional
++    public Person retire(String sheetId, String user, long personId, String date) {
++        Person person = people.lockByIdAndSheetId(personId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        LocalDate from = retireDateOf(sheetId, date);
++        // a retired person's claims keep counting: no figure moves, so there is no ROLLUP line
++        person.retireFrom(from);
++        Person retired = save(person);
++        audit.recordOnCommit("PERSON_RETIRED sheet=" + sheetId + " by=" + user
++                + " name=" + retired.getName() + " from=" + from);
++        return retired;
++    }
++
++    private LocalDate retireDateOf(String sheetId, String date) {
++        String d = date == null ? "" : date.strip();
++        if (d.isEmpty()) {
++            return sheets.today(sheetId);
++        }
++        try {
++            return LocalDate.parse(d);
++        } catch (DateTimeParseException e) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date: " + d);
++        }
++    }
++
+     private void record(String event, String user, Person person) {
+         audit.recordOnCommit(event + " sheet=" + person.getSheetId() + " by=" + user
+                 + " name=" + person.getName() + " grade=" + person.getGrade());
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonView.java b/src/main/java/net/officefloor/hq/app/people/PersonView.java
+index 4ea2f844..3be84034 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonView.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonView.java
+@@ -1,9 +1,14 @@
+ package net.officefloor.hq.app.people;
+ 
+-/** A person as the screen sees it, with the version an editor sends back when it saves. */
+-public record PersonView(long id, String name, String grade, long version) {
++/**
++ * A person as the screen sees it, with the version an editor sends back when it saves, and the
++ * date they are retired from (null while not retired).
++ */
++public record PersonView(long id, String name, String grade, long version, boolean retired,
++        String retiredFrom) {
+ 
+     static PersonView of(Person person) {
+-        return new PersonView(person.getId(), person.getName(), person.getGrade(), person.getVersion());
++        return new PersonView(person.getId(), person.getName(), person.getGrade(), person.getVersion(),
++                person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString());
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/people/RetireRequest.java b/src/main/java/net/officefloor/hq/app/people/RetireRequest.java
+new file mode 100644
+index 00000000..6eac8246
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/people/RetireRequest.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.people;
++
++/** Retire a person from a date (yyyy-mm-dd); blank means the sheet's today. */
++public record RetireRequest(String date) {
++}
+diff --git a/src/main/resources/db/migration/V16__person_retired_from.sql b/src/main/resources/db/migration/V16__person_retired_from.sql
+new file mode 100644
+index 00000000..59d0af44
+--- /dev/null
++++ b/src/main/resources/db/migration/V16__person_retired_from.sql
+@@ -0,0 +1,3 @@
++-- The date a person is retired from: null while they are not retired. A person with a date set
++-- counts as retired at once, whatever the date; claims dated after it are refused.
++ALTER TABLE person ADD COLUMN retired_from DATE;
