@@ -1,0 +1,194 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 01653212..6fe9a490 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -5,7 +5,7 @@ import { SheetView } from '../../slots/defs/sheetView';
+ import { countsAtEnd, heldIdsOf, useClaims } from '../claims/useClaims';
+ import { gradeOn, usePeople } from '../people/usePeople';
+ import { hundredths, money, useClaimDue } from '../rates/useRates';
+-import { useAddPeriod, useClosePeriod, usePeriods, useReopenPeriod, type Period } from './usePeriods';
++import { useAddPeriod, useClosePeriod, useGeneratePeriods, usePeriods, useReopenPeriod, type Period } from './usePeriods';
+ 
+ /**
+  * A person's due-total for a period in hundredths. While the period is open: the figures (as each
+@@ -120,6 +120,55 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
+   );
+ }
+ 
++/** Generates one period per calendar month between two dates and shows how many were made. The
++ *  count is cleared as soon as the button is pressed again. */
++function GeneratePeriods({ sheetId }: { sheetId: string }) {
++  const generate = useGeneratePeriods(sheetId);
++  const generateOnce = useSubmitOnce(generate);
++  const [from, setFrom] = useState('');
++  const [to, setTo] = useState('');
++  const input = (testid: string, label: string, value: string, set: (v: string) => void, placeholder: string) => (
++    <label>
++      {label}{' '}
++      <input
++        data-testid={testid}
++        placeholder={placeholder}
++        value={value}
++        onChange={(e) => {
++          set(e.target.value);
++          generate.reset();
++        }}
++      />
++    </label>
++  );
++  return (
++    <form
++      data-testid="period-generate-form"
++      onSubmit={(e) => {
++        e.preventDefault();
++        generateOnce({ from, to });
++      }}
++    >
++      {input('period-generate-from', 'Months from', from, setFrom, 'yyyy-mm-dd (blank: today)')}{' '}
++      {input('period-generate-to', 'to', to, setTo, 'yyyy-mm-dd')}{' '}
++      <button type="submit" data-testid="period-generate" disabled={generate.isPending}>
++        Generate monthly periods
++      </button>
++      {generate.isSuccess && (
++        <>
++          {' '}
++          Made <strong data-testid="period-generated">{generate.data.made}</strong>
++        </>
++      )}
++      {generate.isError && (
++        <p role="alert" data-testid="period-generate-error">
++          Enter a from and to date (yyyy-mm-dd, to on or after from).
++        </p>
++      )}
++    </form>
++  );
++}
++
+ /** The sheet's periods with their due-totals, and the form that adds one. */
+ function Periods({ sheetId }: { sheetId: string }) {
+   const periods = usePeriods(sheetId).data ?? [];
+@@ -176,6 +225,7 @@ function Periods({ sheetId }: { sheetId: string }) {
+           </p>
+         )}
+       </form>
++      <GeneratePeriods sheetId={sheetId} />
+       <table data-testid="period-list">
+         <thead>
+           <tr>
+diff --git a/src/main/frontend/features/periods/usePeriods.ts b/src/main/frontend/features/periods/usePeriods.ts
+index 556cccad..f79f075e 100644
+--- a/src/main/frontend/features/periods/usePeriods.ts
++++ b/src/main/frontend/features/periods/usePeriods.ts
+@@ -36,6 +36,18 @@ export function useAddPeriod(sheetId: string) {
+   });
+ }
+ 
++/** Generate one period per calendar month between two dates (blank from: the sheet's today); a
++ *  to-date before the from-date is refused (400). Reports how many were made. */
++export function useGeneratePeriods(sheetId: string) {
++  return useMutation({
++    mutationFn: (input: { from: string; to: string }) =>
++      postJson<{ made: number }>(`${periodsPath(sheetId)}/generate`, input),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
++    },
++  });
++}
++
+ /** Close a period, fixing its due-total; one already closed is refused (409). Claims are re-read
+  *  too, since what they allow changes with it. */
+ export function useClosePeriod(sheetId: string, name: string) {
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodController.java b/src/main/java/net/officefloor/hq/app/periods/PeriodController.java
+index 3d428ae1..3f22f085 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodController.java
+@@ -37,6 +37,14 @@ public class PeriodController {
+         return periods.view(periods.add(sheetId, user, request.name(), request.from(), request.to()));
+     }
+ 
++    /** Generate one period per calendar month between two dates; a to-date before the from-date is 400. */
++    @PostMapping("/generate")
++    public PeriodGenerateResult generate(@PathVariable String sheetId, @RequestBody PeriodGenerateRequest request,
++            HttpSession session) {
++        String user = currentUser.require(session);
++        return new PeriodGenerateResult(periods.generate(sheetId, user, request.from(), request.to()));
++    }
++
+     /** Close a period, fixing its due-total; an unknown period is 404, one already closed 409. */
+     @PostMapping("/{name}/close")
+     public PeriodView close(@PathVariable String sheetId, @PathVariable String name, HttpSession session) {
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodGenerateRequest.java b/src/main/java/net/officefloor/hq/app/periods/PeriodGenerateRequest.java
+new file mode 100644
+index 00000000..8e4e0f0b
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodGenerateRequest.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.periods;
++
++/** The generate form: a from- and to-date (yyyy-MM-dd; blank from: the sheet's today). */
++public record PeriodGenerateRequest(String from, String to) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodGenerateResult.java b/src/main/java/net/officefloor/hq/app/periods/PeriodGenerateResult.java
+new file mode 100644
+index 00000000..528251f4
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodGenerateResult.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.periods;
++
++/** How many monthly periods a generate made. */
++public record PeriodGenerateResult(int made) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+index bf6755f7..1dd60ea0 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+@@ -2,6 +2,7 @@ package net.officefloor.hq.app.periods;
+ 
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
++import java.time.YearMonth;
+ import java.time.format.DateTimeParseException;
+ import java.util.Comparator;
+ import java.util.HashMap;
+@@ -112,6 +113,40 @@ public class PeriodService implements TodayListener {
+         return added;
+     }
+ 
++    /**
++     * Make one period per calendar month from the from-date's month to the to-date's month, each
++     * from the first to the last day of its month and named yyyy-mm. A month whose name is already
++     * a period, or whose days overlap a period on the sheet, is left out. A to-date before the
++     * from-date is refused (400). Returns how many were made.
++     */
++    @Transactional
++    public int generate(String sheetId, String user, String fromDate, String toDate) {
++        LocalDate from = fromDate == null || fromDate.isBlank() ? sheets.today(sheetId) : dateOf(fromDate);
++        if (toDate == null || toDate.isBlank()) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "to-date required");
++        }
++        LocalDate to = dateOf(toDate);
++        if (to.isBefore(from)) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "to-date before from-date");
++        }
++        sheets.lock(sheetId);
++        List<Period> existing = periods.findBySheetIdOrderByFromAsc(sheetId);
++        int made = 0;
++        for (YearMonth month = YearMonth.from(from); !month.isAfter(YearMonth.from(to)); month = month.plusMonths(1)) {
++            String name = month.toString();
++            LocalDate first = month.atDay(1);
++            LocalDate last = month.atEndOfMonth();
++            if (existing.stream().anyMatch(p -> p.getName().equals(name) || p.overlaps(first, last))) {
++                continue;
++            }
++            Period added = periods.saveAndFlush(new Period(sheetId, name, first, last));
++            audit.recordOnCommit("PERIOD_ADDED sheet=" + sheetId + " by=" + user + " period=" + added.getName()
++                    + " from=" + added.getFrom() + " to=" + added.getTo());
++            made++;
++        }
++        return made;
++    }
++
+     /**
+      * Close the period: its due-total now (the figures shown now of the claims dated inside it that
+      * counted by the status they had at the end of its last day, as their status logs record it,
