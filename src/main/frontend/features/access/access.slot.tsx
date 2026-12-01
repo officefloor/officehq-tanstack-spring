@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { GRADES } from '../people/people';
-import { ALERT_THRESHOLD, CAP, FISCAL_START_MONTH, FROM_DATE, FLOOR, GRACE_DAYS, SCORE, GRADE_TERMS, LATE_PCT, NOTE_THRESHOLD, POT, ROUNDING, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, PROOF_KINDS_LIST, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, DELEGATE_DATE, useDelegate, useDelegations, useRoles, useSaveSettings, useSetRole, useSettings } from './access';
+import { ALERT_THRESHOLD, CAP, FISCAL_START_MONTH, FROM_DATE, FLOOR, GRACE_DAYS, SCORE, GRADE_TERMS, LATE_PCT, NOTE_THRESHOLD, POT, ROUNDING, LIMIT, PERIOD_NUMBERING_FROM, PERM_ACTIONS, PERM_STANDING, PROOF_KINDS_LIST, validRoles, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, type SettingsFields, DELEGATE_DATE, useDelegate, useDelegations, useRoles, useSaveSettings, useSetRole, useSettings, usePolicyLines } from './access';
 import { Fig } from '../locale/Fig';
 
 /** The form to assign a role to a user name, and every role assigned (any other name is a clerk). */
@@ -1081,8 +1081,42 @@ function Settings({ sheet }: { sheet: string }) {
   );
 }
 
+/** The policy viewer: one line per policy version, oldest first — its number, its from-date (or
+ *  "start" when it has none), the setting it changed with its value, and the count of the sheet's
+ *  claims whose policy version it is. Shown (and re-read) by its button. */
+function PolicyViewer({ sheet }: { sheet: string }) {
+  const [shown, setShown] = useState(false);
+  const lines = usePolicyLines(sheet);
+  return (
+    <section>
+      <h2>Policy versions</h2>
+      <button
+        type="button"
+        data-testid="policy-show"
+        onClick={() => {
+          setShown(true);
+          void lines.refetch();
+        }}
+      >
+        Show policy versions
+      </button>
+      {shown && (
+        <ul>
+          {(lines.data ?? []).map((l) => (
+            <li key={l.number} data-testid="policy-line">
+              {`${l.number} ${l.from ?? 'start'} ${l.key}=${l.value ?? ''} ${l.claims}`}
+            </li>
+          ))}
+        </ul>
+      )}
+      {shown && lines.isError && <p data-testid="policy-error">Could not load the policy versions.</p>}
+    </section>
+  );
+}
+
 export const contributions = [
   SheetBody.fill({ order: 3, Component: Roles }),
   SheetBody.fill({ order: 4, Component: Settings }),
   SheetBody.fill({ order: 4.5, Component: Delegations }),
+  SheetBody.fill({ order: 4.6, Component: PolicyViewer }),
 ];

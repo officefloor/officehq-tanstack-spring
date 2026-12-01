@@ -278,3 +278,17 @@ export function useMyRole(sheet: string) {
     enabled: user !== '',
   });
 }
+
+/** A policy version as the policy viewer shows it: its number, the setting it changed, its from-date
+ *  (null: none, it counts from the start), its value (null: blank) and how many of the sheet's claims
+ *  have it as their policy version (the version in force on the claim's date). */
+export type PolicyLine = { number: number; key: string; from: string | null; value: string | null; claims: number };
+
+/** The sheet's policy versions, oldest first, with their claim counts. Keyed under the sheet's claims, so
+ *  every claim change re-reads it (and every settings save, which re-reads all of the sheet's data). */
+export function usePolicyLines(sheet: string) {
+  return useQuery({
+    queryKey: ['claims', sheet, 'policy-versions'],
+    queryFn: () => getJson<PolicyLine[]>(`${sheetPath(sheet)}/policy-versions`),
+  });
+}
