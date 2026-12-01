@@ -1,0 +1,74 @@
+{
+  "checkpoint": 236,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp236_deferred-bound-counts",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    52,
+    54,
+    89,
+    160
+  ],
+  "replaced_tests": [
+    "cp160_frozen-carried-and-as-of-tree.spec.ts::frozen carried and as of tree scenario 2",
+    "cp52_period-status-as-of-end.spec.ts::period status as of end scenario 2",
+    "cp54_viewer-role.spec.ts::viewer role scenario 2",
+    "cp89_claim-tags.spec.ts::claim tags scenario 3"
+  ],
+  "request": {
+    "spec": "A claim that a statement has bound and that is then deferred stays in the totals, counts and\ncan be settled while bound: the deferral takes effect only once the binding ends (the statement is\ncancelled, or the next statement leaves the claim unbound).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA claim that a statement has bound and that is then deferred stays in the totals, counts and\ncan be settled while bound: the deferral takes effect only once the binding ends (the statement is\ncancelled, or the next statement leaves the claim unbound).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "af242b07b728c4d1600b8ace1eff144d9c157a9a",
+  "reset_sha": "",
+  "preagent_sha": "fa0b72b6f43f2d94efa8a428fa657a6fd89aa1b5",
+  "prev_sha": "fa0b72b6f43f2d94efa8a428fa657a6fd89aa1b5",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8930770000000001,
+    "input_tokens": 54,
+    "output_tokens": 9285,
+    "cache_read_tokens": 1199445,
+    "cache_creation_tokens": 58409,
+    "num_turns": 28,
+    "duration_ms": 1459966,
+    "duration_api_ms": 101606,
+    "model": "claude-opus-5-5",
+    "session_id": "705bd3f7-551f-4b9f-a601-0175ab6904fe",
+    "stop_reason": "success",
+    "result_text": "A deferred claim now stays in the totals, counts and can be settled while a statement binds it; the deferral only takes effect once the binding ends. `bin/e2e` passes all 4 scenarios. The project has no unit tests, so the e2e run is the only check.\n\n**The deferral change** (`Claim.isDeferredOn`, in `Claim.java`):\n- **Bound claims aren't deferred.** A claim a statement binds is never treated as deferred. Totals, overdue, settling, splitting and the `claim-deferred` display all use this one check, so a bound deferred claim shows \"Deferred: no\", stays in every total and can be settled. The front end takes the `deferred` flag from the server, so it needed no change.\n- **A claim settled while bound becomes deferred later.** A deferred claim can only be settled while it is bound. When that binding ends (the statement is cancelled) and the deferral date is still ahead, the claim shows \"Deferred: yes\" and counts in no total, even though it is SETTLED. The test requires this. The side effect: a settled claim whose deferral date is still ahead of the sheet's today, and that no statement binds, also drops out of the totals. Moving the sheet's today back before a claim's deferral date is one way that happens.\n- **Voided claims:** a voided claim no longer shows a deferral it was bound under when it was voided (`ClaimController`).\n\n**A second fix the test needed** (`PersonMergeService` and `Period`): scenario 3 has no deferrals; it failed because of an existing gap in merging. When one person is merged into another, their fixed figures in closed and soft-closed periods (due-total and carried) now go to the person they were merged into. Before, those figures disappeared, so Cam's March period showed 1.00 instead of 6.00. This is outside the deferral change itself.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8930770000000001,
+        "num_turns": 28,
+        "duration_ms": 1459966,
+        "duration_api_ms": 101606,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp236.agent.jsonl",
+  "agent_diff_file": "cp236.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

@@ -1,0 +1,90 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index c76c96f5..d401f590 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -406,9 +406,13 @@ public class Claim {
+         this.deferredUntil = until;
+     }
+ 
+-    /** Whether the claim is deferred on `today`: it is OPEN and its deferred-until date is after today. */
++    /** Whether the claim is deferred on `today`: it is not bound by a statement (a deferral takes
++     *  effect only once the binding ends), its deferred-until date is after today, and it is OPEN — or
++     *  SETTLED, as a deferred claim can be settled only while a statement binds it, and its deferral
++     *  then takes effect once the binding ends (counting in no total). */
+     public boolean isDeferredOn(LocalDate today) {
+-        return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
++        return (status == ClaimStatus.OPEN || status == ClaimStatus.SETTLED) && !stated && deferredUntil != null && today != null
++                && today.isBefore(deferredUntil);
+     }
+ 
+     public LocalDate getReminded() {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 7325a337..b79e1909 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -143,7 +143,7 @@ public class ClaimController {
+                 LocalDate today, Integer grace, List<String> comments, List<String> lines) {
+             // a voided claim keeps showing the deferral it was voided under (it counts in no total either way)
+             boolean deferred = claim.isDeferredOn(today) || (claim.getStatus() == ClaimStatus.VOID
+-                    && claim.getDeferredUntil() != null && today != null && today.isBefore(claim.getDeferredUntil()));
++                    && !claim.isStated() && claim.getDeferredUntil() != null && today != null && today.isBefore(claim.getDeferredUntil()));
+             return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
+                     claim.getDate().toString(), claim.getNote(), claim.getStatus().name(),
+                     claim.getNumber(),
+diff --git a/src/main/java/net/officefloor/hq/app/period/Period.java b/src/main/java/net/officefloor/hq/app/period/Period.java
+index 1e67daef..645df3ae 100644
+--- a/src/main/java/net/officefloor/hq/app/period/Period.java
++++ b/src/main/java/net/officefloor/hq/app/period/Period.java
+@@ -215,6 +215,19 @@ public class Period {
+         closedTotal = sum;
+     }
+ 
++    /** Fold a merged person's fixed figures (due-total and carried) into the person they were merged
++     *  into; the period's due-total is unchanged. A no-op for a period not closed or soft-closed. */
++    public void mergePerson(Long fromId, Long intoId) {
++        BigDecimal total = closedPersonTotals.remove(fromId);
++        if (total != null) {
++            closedPersonTotals.merge(intoId, total, BigDecimal::add);
++        }
++        BigDecimal carried = closedPersonCarried.remove(fromId);
++        if (carried != null) {
++            closedPersonCarried.merge(intoId, carried, BigDecimal::add);
++        }
++    }
++
+     /** Reopen a closed or soft-closed period, making its due-total live again; refused when neither,
+      *  or when the period is locked. */
+     public void reopen() {
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java b/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
+index 11368a72..0dffae4d 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
+@@ -48,12 +48,14 @@ public class PersonMergeService {
+     private final net.officefloor.hq.app.plan.PlanRepository plans;
+     private final CrewRepository crews;
+     private final CrewMemberRepository crewMembers;
++    private final net.officefloor.hq.app.period.PeriodRepository periods;
+ 
+     public PersonMergeService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches, PersonSnapshotRepository snapshots,
+             ClaimRepository claims, StatementRepository statements, PoolMemberRepository poolMembers,
+             AccessService access, ViewerGuard viewers, RollupService rollup, Audit audit,
+             net.officefloor.hq.app.plan.PlanRepository plans, CrewRepository crews,
+-            CrewMemberRepository crewMembers) {
++            CrewMemberRepository crewMembers, net.officefloor.hq.app.period.PeriodRepository periods) {
++        this.periods = periods;
+         this.plans = plans;
+         this.crews = crews;
+         this.crewMembers = crewMembers;
+@@ -165,6 +167,12 @@ public class PersonMergeService {
+         }
+         plans.flush();
+ 
++        // the fixed figures of closed and soft-closed periods count as the other's
++        for (net.officefloor.hq.app.period.Period period : periods.findBySheetIdOrderByFromAsc(sheetId)) {
++            period.mergePerson(from.getId(), into.getId());
++        }
++        periods.flush();
++
+         // statements count among the other's, before their own; watchers (and holds and contact, with
+         // the person) are dropped
+         statements.carry(from.getId(), sheetId, into.getId());
