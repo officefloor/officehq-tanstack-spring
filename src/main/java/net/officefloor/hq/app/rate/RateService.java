@@ -31,10 +31,13 @@ public class RateService {
     private final ClaimRepository claims;
     private final RateLookup lookup;
     private final RateVersionRepository versions;
+    private final net.officefloor.hq.app.grade.GradeService grades;
 
     public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, ViewerGuard viewers,
             PersonRepository people, ClaimRepository claims, RateLookup lookup,
-            RateVersionRepository versions) {
+            RateVersionRepository versions,
+            net.officefloor.hq.app.grade.GradeService grades) {
+        this.grades = grades;
         this.versions = versions;
         this.lookup = lookup;
         this.people = people;
@@ -85,6 +88,7 @@ public class RateService {
     public Rate set(String sheetId, String user, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
         viewers.requireEditor(sheetId, user);
         LocalDate today = sheets.today(sheetId);
+        grades.requireGrade(sheetId, grade);
         if (from != null && to != null && to.isBefore(from)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A to-date is not before the from-date");
         }

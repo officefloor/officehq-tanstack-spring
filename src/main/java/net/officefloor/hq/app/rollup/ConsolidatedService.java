@@ -85,7 +85,7 @@ public class ConsolidatedService {
                 }
                 RollupService.Figures f = snapshot.people().get(person.getId());
                 String grade = person.gradeOn(today);
-                if (f == null || f.dueTotal() == null || !grades.containsKey(grade)) {
+                if (f == null || f.dueTotal() == null || grade == null) {
                     continue;
                 }
                 grades.merge(grade, f.dueTotal(), BigDecimal::add);
@@ -212,8 +212,13 @@ public class ConsolidatedService {
         Map<String, BigDecimal> a = mine.result().gradeDueTotals();
         Map<String, BigDecimal> b = theirs.result().gradeDueTotals();
         List<String> lines = new ArrayList<>();
-        for (String g : GRADES) {
-            lines.add(g + " " + a.get(g).toPlainString() + " " + b.get(g).toPlainString());
+        // A, B and C, then every other grade either sheet has someone on
+        Set<String> all = new LinkedHashSet<>(GRADES);
+        all.addAll(a.keySet());
+        all.addAll(b.keySet());
+        BigDecimal zero = BigDecimal.ZERO.setScale(2);
+        for (String g : all) {
+            lines.add(g + " " + a.getOrDefault(g, zero).toPlainString() + " " + b.getOrDefault(g, zero).toPlainString());
         }
         return lines;
     }

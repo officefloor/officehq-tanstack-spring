@@ -51,7 +51,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * A steward's clone of a sheet to another, never used, id. The clone takes the sheet's today,
- * settings, roles, rates, holidays, void reasons, templates, people (grades, terms, contacts,
+ * settings, roles, added grades, rates, holidays, void reasons, templates, people (grades, terms, contacts,
  * aliases, holds, retirements, patrons), pools, periods (all open) and claims (status, frozen
  * figures, dates, notes, tags, logs). Claims that had a number are numbered afresh by the clone's
  * own numbering, in the order they were opened (by the sheet's today when each was opened, then by
@@ -78,6 +78,7 @@ public class SheetCloneService {
     private final PeriodRepository periods;
     private final ClaimRepository claims;
     private final ClaimLogRepository logs;
+    private final net.officefloor.hq.app.grade.SheetGradeRepository sheetGrades;
     private final SheetTagRepository sheetTags;
     private final RollupService rollup;
     private final Audit audit;
@@ -88,7 +89,9 @@ public class SheetCloneService {
             ClaimTemplateRepository templates, PersonRepository people, PersonPatronRepository patrons,
             PoolRepository pools, PoolMemberRepository poolMembers, PeriodRepository periods,
             ClaimRepository claims, ClaimLogRepository logs, SheetTagRepository sheetTags,
-            RollupService rollup, Audit audit, RateVersionRepository rateVersions) {
+            RollupService rollup, Audit audit, RateVersionRepository rateVersions,
+            net.officefloor.hq.app.grade.SheetGradeRepository sheetGrades) {
+        this.sheetGrades = sheetGrades;
         this.rateVersions = rateVersions;
         this.sheets = sheets;
         this.sheetService = sheetService;
@@ -143,6 +146,9 @@ public class SheetCloneService {
         }
         for (RoleAssignment r : roles.findBySheetIdOrderByUserAsc(sheetId)) {
             roles.save(new RoleAssignment(to, r.getUser(), r.getRole()));
+        }
+        for (net.officefloor.hq.app.grade.SheetGrade g : sheetGrades.findBySheetIdOrderByIdAsc(sheetId)) {
+            sheetGrades.save(new net.officefloor.hq.app.grade.SheetGrade(to, g.getGrade()));
         }
         for (Rate r : rates.findBySheetIdOrderByGradeAsc(sheetId).stream()
                 .sorted(Comparator.comparing(Rate::getId)).toList()) {

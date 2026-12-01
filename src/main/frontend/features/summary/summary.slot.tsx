@@ -1,6 +1,7 @@
+import { useGradeCodes } from '../grades/grades';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { type ClaimStatus, claimMonths, reviewLate, isActive, monthDue, personDueOf, tagDue, useClaims, useTags } from '../claims/claims';
-import { GRADES, usePeople } from '../people/people';
+import { usePeople } from '../people/people';
 import { useSettings } from '../access/access';
 import { useSheetToday } from '../session/session';
 import { fromHundredths, hundredths, useRates } from '../rates/rates';
@@ -17,6 +18,7 @@ const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 
  *  period, its due-total and its change from the period before it by from-date (none for the earliest); per tag ever used on the sheet, its due-total; per status, how many claims are in it; per void reason on the list,
  *  how many VOID claims were voided with it; per calendar month any claim is dated in, its due-total. */
 function Summary({ sheet }: { sheet: string }) {
+  const grades = useGradeCodes(sheet);
   const claims = useClaims(sheet);
   const people = usePeople(sheet);
   const rates = useRates(sheet);
@@ -33,7 +35,7 @@ function Summary({ sheet }: { sheet: string }) {
       <h2>Summary</h2>
       <table data-testid="summary-grades">
         <tbody>
-          {GRADES.map((g) => {
+          {grades.map((g) => {
             const on = (people.data ?? []).filter((p) => !p.retired && p.grade === g);
             const due = loaded
               ? fromHundredths(on.reduce((sum, p) => sum + (personDueOf(p, claims.data!, people.data!, rates.data,

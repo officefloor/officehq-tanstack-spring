@@ -32,7 +32,16 @@ public class GradeController {
     @GetMapping
     public List<GradeView> list(@PathVariable String sheetId) {
         List<String> retired = service.retired(sheetId.trim());
-        return GradeService.GRADES.stream().map(g -> new GradeView(g, retired.contains(g))).toList();
+        return service.grades(sheetId.trim()).stream().map(g -> new GradeView(g, retired.contains(g))).toList();
+    }
+
+    /** A grade to add: a code of one to three capital letters, checked by the service. */
+    public record AddRequest(@NotBlank @Size(max = 200) String user, @NotNull @Size(max = 20) String grade) {
+    }
+
+    @PostMapping
+    public GradeView add(@PathVariable String sheetId, @Valid @RequestBody AddRequest request) {
+        return new GradeView(service.add(sheetId.trim(), request.user().trim(), request.grade()), false);
     }
 
     @PostMapping("/retire")

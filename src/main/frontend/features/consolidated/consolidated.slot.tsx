@@ -1,7 +1,7 @@
+import { useGradeCodes } from '../grades/grades';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { useConsolidated } from './consolidated';
 import { Fig } from '../locale/Fig';
-import { GRADES } from '../people/people';
 import type { ClaimStatus } from '../claims/claims';
 
 /** Every status a claim can be shown in, as the consolidated figures list them. */
@@ -10,8 +10,11 @@ const STATUSES: ClaimStatus[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 
 /** The sheet's consolidated figures, over it and all its descendants; a sheet with no children
  *  shows its own figures here. */
 function ConsolidatedFigures({ sheet }: { sheet: string }) {
+  const sheetGrades = useGradeCodes(sheet);
   const figures = useConsolidated(sheet);
   const data = figures.data;
+  // the sheet's grades, then any other grade a sheet below it has someone on
+  const grades = [...sheetGrades, ...Object.keys(data?.gradeDueTotals ?? {}).filter((g) => !sheetGrades.includes(g))];
   return (
     <section data-testid="consolidated">
       Consolidated: people <strong data-testid="consolidated-people-count"><Fig>{data ? data.people : ''}</Fig></strong>{' '}
@@ -19,7 +22,7 @@ function ConsolidatedFigures({ sheet }: { sheet: string }) {
       overdue total <strong data-testid="consolidated-overdue-total"><Fig>{data ? data.overdueTotal : ''}</Fig></strong>
       <table data-testid="consolidated-grades">
         <tbody>
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <tr key={g}>
               <td>Grade {g}</td>
               <td>

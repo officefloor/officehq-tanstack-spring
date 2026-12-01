@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PersonImportService {
 
-    private static final Pattern GRADE = Pattern.compile("\\s*[ABC]?\\s*");
+    private static final Pattern GRADE = Pattern.compile("\\s*([A-Z]{1,3})?\\s*");
     private static final Pattern TERMS = Pattern.compile("\\s*(\\d{1,5})?\\s*");
     private static final int MAX = 200;
 
@@ -61,6 +61,9 @@ public class PersonImportService {
                 continue;
             }
             Line line = parse(raw, defaultGrade);
+            if (!grades.isGrade(sheetId, line.grade())) {
+                throw new InvalidImportException("Not a grade of the sheet: " + line.grade());
+            }
             if (!names.add(Person.keyOf(line.name()))) {
                 throw new InvalidImportException("The name " + line.name().trim() + " is given twice");
             }
@@ -107,7 +110,7 @@ public class PersonImportService {
             throw new InvalidImportException("A name is at most " + MAX + " characters");
         }
         if (!GRADE.matcher(f[1]).matches()) {
-            throw new InvalidImportException("Not a grade of A, B or C: " + f[1]);
+            throw new InvalidImportException("Not a grade: " + f[1]);
         }
         String terms = f.length > 2 ? f[2] : "";
         if (!TERMS.matcher(terms).matches()) {

@@ -31,7 +31,7 @@ public class PersonController {
     public record PersonRequest(
             @NotBlank @Size(max = 200) String user,
             @NotBlank @Size(max = 200) String name,
-            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String terms,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String termsFrom,
             @Size(max = 200) String contact,
@@ -51,7 +51,7 @@ public class PersonController {
     public record PersonUpdateRequest(
             @NotBlank @Size(max = 200) String user,
             @NotBlank @Size(max = 200) String name,
-            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String gradeFrom,
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String terms,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String termsFrom,
@@ -78,7 +78,7 @@ public class PersonController {
     /** A grade chosen on the person's row: recorded from the sheet's today, as the person form would. */
     public record InlineGradeRequest(
             @NotBlank @Size(max = 200) String user,
-            @NotNull @Pattern(regexp = "[ABC]") String grade) {
+            @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade) {
     }
 
     /** A retirement: the date retired from (YYYY-MM-DD; blank takes the sheet's today). */
@@ -214,7 +214,7 @@ public class PersonController {
     public record BulkGradeRequest(
             @NotBlank @Size(max = 200) String user,
             @NotNull List<@NotNull Long> ids,
-            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String from) {
 
         LocalDate fromValue() {

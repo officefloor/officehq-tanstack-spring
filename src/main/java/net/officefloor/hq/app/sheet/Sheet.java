@@ -89,7 +89,7 @@ public class Sheet {
 
     /** The default grade: the grade a person added by the quick-add bar, or by an import line with a
      *  blank grade, takes; null (blank) means A. Not dated. */
-    @Column(name = "default_grade", length = 1)
+    @Column(name = "default_grade", length = 3)
     private String defaultGrade;
 
     /** The fiscal year start month (1 to 12): a fiscal year runs twelve months from the first day of

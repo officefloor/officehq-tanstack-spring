@@ -16,7 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class RateImportService {
 
-    private static final java.util.regex.Pattern GRADE = java.util.regex.Pattern.compile("[ABC]");
+    private static final java.util.regex.Pattern GRADE = java.util.regex.Pattern.compile(net.officefloor.hq.app.grade.GradeService.CODE);
     private static final java.util.regex.Pattern PCT = java.util.regex.Pattern.compile("\\d{1,5}(\\.\\d{1,2})?");
 
     private record Line(String grade, BigDecimal pct, LocalDate from, LocalDate to) {
@@ -26,7 +26,11 @@ public class RateImportService {
     private final SheetService sheets;
     private final ViewerGuard viewers;
 
-    public RateImportService(RateService rates, SheetService sheets, ViewerGuard viewers) {
+    private final net.officefloor.hq.app.grade.GradeService grades;
+
+    public RateImportService(RateService rates, SheetService sheets, ViewerGuard viewers,
+            net.officefloor.hq.app.grade.GradeService grades) {
+        this.grades = grades;
         this.rates = rates;
         this.sheets = sheets;
         this.viewers = viewers;
@@ -46,7 +50,11 @@ public class RateImportService {
             if (raw.isBlank()) {
                 continue;
             }
-            lines.add(parse(raw));
+            Line line = parse(raw);
+            if (!grades.isGrade(sheetId, line.grade())) {
+                throw refused("Not a grade of the sheet: " + raw);
+            }
+            lines.add(line);
         }
         if (lines.isEmpty()) {
             throw refused("No rates to import");

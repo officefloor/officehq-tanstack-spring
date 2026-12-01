@@ -90,7 +90,7 @@ public class RateController {
         return all;
     }
 
-    @PutMapping("/{grade:[ABC]}")
+    @PutMapping("/{grade:[A-Z]{1,3}}")
     public RateView set(@PathVariable String sheetId, @PathVariable String grade,
             @Valid @RequestBody RateRequest request) {
         return RateView.of(service.set(sheetId.trim(), request.user(), grade, request.fromValue(), request.toValue(),
@@ -103,7 +103,7 @@ public class RateController {
     }
 
     /** Preview a candidate rate for a grade on every date; saves nothing. */
-    @GetMapping("/{grade:[ABC]}/preview")
+    @GetMapping("/{grade:[A-Z]{1,3}}/preview")
     public PreviewView preview(@PathVariable String sheetId, @PathVariable String grade, @RequestParam String pct) {
         String value = pct.trim();
         if (!value.matches("\\d{1,5}(\\.\\d{1,2})?")) {

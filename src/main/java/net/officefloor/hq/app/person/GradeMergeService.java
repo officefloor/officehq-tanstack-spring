@@ -38,7 +38,7 @@ public class GradeMergeService {
     }
 
     /** Merge `from` into `into`; how many people were moved. Refused for anyone but a steward, for
-     *  the same grade twice, for a grade not of A, B or C, and for a retired grade to merge into. */
+     *  the same grade twice, for a grade not of the sheet, and for a retired grade to merge into. */
     @Transactional
     public int merge(String sheetId, String user, String from, String into) {
         LocalDate today = sheets.today(sheetId);
@@ -47,8 +47,8 @@ public class GradeMergeService {
         }
         String f = from == null ? "" : from.trim().toUpperCase();
         String i = into == null ? "" : into.trim().toUpperCase();
-        if (!GradeService.GRADES.contains(f) || !GradeService.GRADES.contains(i)) {
-            throw new InvalidGradeMergeException("Not a grade of A, B or C");
+        if (!grades.isGrade(sheetId, f) || !grades.isGrade(sheetId, i)) {
+            throw new InvalidGradeMergeException("Not a grade of the sheet");
         }
         if (f.equals(i)) {
             throw new InvalidGradeMergeException("A grade cannot be merged into itself");

@@ -1,24 +1,58 @@
 import { useState } from 'react';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { GRADES } from '../people/people';
-import { useGrades, useMergeGrade, useRetireGrade } from './grades';
+import { BASE_GRADES, useAddGrade, useGradeCodes, useGrades, useMergeGrade, useRetireGrade } from './grades';
 
-/** The sheet's grades, each shown retired or not, and the select and button to retire one. A retired
- *  grade stays with the people on it, but cannot be chosen for anyone. */
+/** The sheet's grades, each shown retired or not; the entry and button to add one (a code of one to
+ *  three capital letters not yet a grade); and the select and button to retire one. A retired grade
+ *  stays with the people on it, but cannot be chosen for anyone. */
 function Grades({ sheet }: { sheet: string }) {
   const grades = useGrades(sheet);
+  const codes = useGradeCodes(sheet);
+  const add = useAddGrade(sheet);
+  const [code, setCode] = useState('');
   const retire = useRetireGrade(sheet);
-  const [grade, setGrade] = useState<string>(GRADES[0]);
+  const [grade, setGrade] = useState<string>(BASE_GRADES[0]);
   const merge = useMergeGrade(sheet);
-  const [from, setFrom] = useState<string>(GRADES[0]);
-  const [into, setInto] = useState<string>(GRADES[1]);
+  const [from, setFrom] = useState<string>(BASE_GRADES[0]);
+  const [into, setInto] = useState<string>(BASE_GRADES[1]);
   return (
     <section data-testid="grades">
       <h2>Grades</h2>
       <form
+        data-testid="grade-add-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add.reset();
+          retire.reset();
+          merge.reset();
+          add.mutate(code, { onSuccess: () => setCode('') });
+        }}
+      >
+        <label>
+          New grade{' '}
+          <input
+            data-testid="grade-add-code"
+            placeholder="A to ZZZ"
+            size={5}
+            value={code}
+            onChange={(e) => {
+              setCode(e.target.value);
+              add.reset();
+            }}
+          />
+        </label>{' '}
+        <button type="submit" data-testid="grade-add" disabled={add.isPending}>
+          Add grade
+        </button>
+        {add.isError && (
+          <p data-testid="grade-error">Could not add the grade: give one to three capital letters not yet a grade.</p>
+        )}
+      </form>
+      <form
         data-testid="grade-retire-form"
         onSubmit={(e) => {
           e.preventDefault();
+          add.reset();
           retire.reset();
           merge.reset();
           retire.mutate(grade);
@@ -34,7 +68,7 @@ function Grades({ sheet }: { sheet: string }) {
               retire.reset();
             }}
           >
-            {GRADES.map((g) => (
+            {codes.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>
@@ -50,6 +84,7 @@ function Grades({ sheet }: { sheet: string }) {
         data-testid="grade-merge-form"
         onSubmit={(e) => {
           e.preventDefault();
+          add.reset();
           merge.reset();
           retire.reset();
           merge.mutate({ from, into });
@@ -65,7 +100,7 @@ function Grades({ sheet }: { sheet: string }) {
               merge.reset();
             }}
           >
-            {GRADES.map((g) => (
+            {codes.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>
@@ -82,7 +117,7 @@ function Grades({ sheet }: { sheet: string }) {
               merge.reset();
             }}
           >
-            {GRADES.map((g) => (
+            {codes.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>

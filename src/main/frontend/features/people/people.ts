@@ -4,7 +4,8 @@ import { getJson, postJson, putJson } from '../../api/http';
 import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
 import { sheetData, useCurrentUser } from '../session/session';
 
-export const GRADES = ['A', 'B', 'C'] as const;
+/** The grades every sheet has; the sheet's own grades come from `useGradeCodes` (grades feature). */
+export { BASE_GRADES as GRADES } from '../grades/grades';
 
 /** A person; `version` is raised on every save, and an editor's save names the version it loaded.
  *  `retiredFrom` (YYYY-MM-DD) is null when not retired; a person with it set counts as retired. */

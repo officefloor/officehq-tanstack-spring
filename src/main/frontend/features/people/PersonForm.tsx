@@ -1,7 +1,8 @@
+import { useGradeCodes } from '../grades/grades';
 import { useState } from 'react';
 import { HttpError } from '../../api/http';
 import { DATE } from '../claims/claims';
-import { GRADES, type Person, useEditingPerson, usePeople, useSavePerson } from './people';
+import { type Person, useEditingPerson, usePeople, useSavePerson } from './people';
 
 /** The status the server refuses an editor's save with when someone else saved the person since. */
 const CHANGED_MEANWHILE = 412;
@@ -19,6 +20,7 @@ const TERMS = /^\s*(\d{1,5})?\s*$/;
  *  through `onRefused`; the adding form shows that `refusal` until it is changed or submitted. */
 export function PersonForm({ sheet, editing, refusal, onRefused }: { sheet: string; editing?: Person;
   refusal?: string; onRefused: (why: string | undefined) => void }) {
+  const grades = useGradeCodes(sheet);
   const [, setEditing] = useEditingPerson();
   const save = useSavePerson(sheet);
   const people = usePeople(sheet);
@@ -123,7 +125,7 @@ export function PersonForm({ sheet, editing, refusal, onRefused }: { sheet: stri
             changed();
           }}
         >
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>

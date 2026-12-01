@@ -1,5 +1,5 @@
+import { useGradeCodes } from '../grades/grades';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { GRADES } from '../people/people';
 import { useSheetToday } from '../session/session';
 import { NA, rateOf, useRates } from './rates';
 import { RateForm } from './RateForm';
@@ -10,6 +10,7 @@ import { Fig } from '../locale/Fig';
  *  the rate in force on the month's first day; every rate set, with its from-date and to-date; and the
  *  form to set one. */
 function Rates({ sheet }: { sheet: string }) {
+  const grades = useGradeCodes(sheet);
   const rates = useRates(sheet);
   const today = useSheetToday();
   // the rate calendar: each month (YYYY-MM) of the calendar year of the sheet's today
@@ -23,7 +24,7 @@ function Rates({ sheet }: { sheet: string }) {
       {rates.isError && <p data-testid="rates-error">Could not load the rates.</p>}
       <table data-testid="rates-current">
         <tbody>
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <tr key={g} data-testid={`rate-grade-${g}`}>
               <td>{g}</td>
               <td>
@@ -43,7 +44,7 @@ function Rates({ sheet }: { sheet: string }) {
           </tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <tr key={g} data-testid={`rate-calendar-${g}`}>
               <td>{g}</td>
               {months.map((m) => (

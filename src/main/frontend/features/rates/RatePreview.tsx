@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { GRADES } from '../people/people';
+import { BASE_GRADES as GRADES, useGradeCodes } from '../grades/grades';
 import { PCT, useRatePreview } from './rates';
 import { Fig } from '../locale/Fig';
 
 /** Preview a candidate rate for a grade: how many OPEN and PENDING claims of people on that grade
  *  would show a different due, and the sum of the differences. Nothing is saved. */
 export function RatePreview({ sheet }: { sheet: string }) {
+  const grades = useGradeCodes(sheet);
   const preview = useRatePreview(sheet);
   const [grade, setGrade] = useState<string>(GRADES[0]);
   const [pct, setPct] = useState('');
@@ -38,7 +39,7 @@ export function RatePreview({ sheet }: { sheet: string }) {
             changed();
           }}
         >
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>

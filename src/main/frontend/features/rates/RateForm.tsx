@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { GRADES } from '../people/people';
+import { BASE_GRADES as GRADES, useGradeCodes } from '../grades/grades';
 import { DATE } from '../claims/claims';
 import { PCT, useSetRate } from './rates';
 
 /** The form to set a grade's rate. */
 export function RateForm({ sheet }: { sheet: string }) {
+  const grades = useGradeCodes(sheet);
   const save = useSetRate(sheet);
   const [grade, setGrade] = useState<string>(GRADES[0]);
   const [pct, setPct] = useState('');
@@ -42,7 +43,7 @@ export function RateForm({ sheet }: { sheet: string }) {
             changed();
           }}
         >
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>
