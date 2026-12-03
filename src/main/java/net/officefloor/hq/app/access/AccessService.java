@@ -346,6 +346,14 @@ public class AccessService {
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
                     + SheetSettings.ALERT_THRESHOLD + " value=" + (value == null ? "" : value.toPlainString()));
         }
+        if (r.defaultGrade() != null) {
+            // not dated: the grade a person added by the quick-add bar, or by an import line with a
+            // blank grade, takes (blank: A); changing it changes no one
+            String text = r.defaultGrade().strip();
+            settings.recordUndated(sheetId, SheetSettings.DEFAULT_GRADE, text.isEmpty() ? null : text);
+            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
+                    + SheetSettings.DEFAULT_GRADE + " value=" + text);
+        }
         if (fiscalStart != null) {
             // not dated: names the fiscal year each period falls in
             settings.recordUndated(sheetId, SheetSettings.FISCAL_START_MONTH, fiscalStart.toString());
@@ -507,7 +515,8 @@ public class AccessService {
                                 && !r.getKey().equals(SheetSettings.ALERT_THRESHOLD)
                                 && !r.getKey().equals(SheetSettings.ESCALATE_AFTER)
                                 && !r.getKey().equals(SheetSettings.REVIEW_SLA)
-                                && !r.getKey().equals(SheetSettings.FISCAL_START_MONTH))
+                                && !r.getKey().equals(SheetSettings.FISCAL_START_MONTH)
+                                && !r.getKey().equals(SheetSettings.DEFAULT_GRADE))
                         .map(r -> new SettingsView.Recorded(r.getKey(), r.getFrom().toString(), r.getValue()))
                         .toList(),
                 permsView(sheetId),
@@ -523,7 +532,8 @@ public class AccessService {
                 settings.valueOn(sheetId, SheetSettings.ROUNDING, today),
                 money(settings.reviewThresholdOn(sheetId, today)),
                 settings.escalateAfter(sheetId), settings.reviewSla(sheetId),
-                settings.proofKinds(sheetId).isEmpty() ? null : String.join(",", settings.proofKinds(sheetId)));
+                settings.proofKinds(sheetId).isEmpty() ? null : String.join(",", settings.proofKinds(sheetId)),
+                settings.defaultGradeSet(sheetId));
     }
 
     private static String money(BigDecimal value) {

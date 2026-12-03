@@ -51,6 +51,10 @@ public class SheetSettings {
     /** The sheet's fiscal year start month: 1 to 12 (1 unless set); not dated. */
     public static final String FISCAL_START_MONTH = "fiscal-start-month";
 
+    /** The sheet's default grade: A, B or C (blank: A); not dated. A person the quick-add bar adds,
+     *  or an import line with a blank grade, takes it. */
+    public static final String DEFAULT_GRADE = "default-grade";
+
     /** The prefix of the permission matrix keys: perm-open, perm-settle, ... (not dated). */
     public static final String PERM = "perm-";
     /** The from-date an undated setting is recorded from: it holds on every date. */
@@ -180,6 +184,18 @@ public class SheetSettings {
     public BigDecimal alertThreshold(String sheetId) {
         String value = undatedValue(sheetId, ALERT_THRESHOLD);
         return value == null || value.isBlank() ? null : new BigDecimal(value.strip()).setScale(2);
+    }
+
+    /** The sheet's default grade as set; null when blank. */
+    public String defaultGradeSet(String sheetId) {
+        String value = undatedValue(sheetId, DEFAULT_GRADE);
+        return value == null || value.isBlank() ? null : value.strip();
+    }
+
+    /** The grade a new person takes when none is given: the sheet's default grade, A when blank. */
+    public String defaultGrade(String sheetId) {
+        String value = defaultGradeSet(sheetId);
+        return value == null ? "A" : value;
     }
 
     /** The sheet's fiscal year start month, 1 to 12; 1 unless set. */

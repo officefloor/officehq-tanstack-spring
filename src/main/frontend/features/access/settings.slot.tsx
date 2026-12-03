@@ -15,7 +15,7 @@ const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'te
 /** The permission matrix's field for the action: permOpen, permSettle, ... (not dated). */
 const permKey = (action: PermAction) => `perm${action[0].toUpperCase()}${action.slice(1)}` as Key;
 const EMPTY = Object.fromEntries(
-  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', 'fiscalStartMonth', 'alertThreshold', 'escalateAfter', 'reviewSla', 'proofKinds', 'pot', 'parent', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
+  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', 'fiscalStartMonth', 'alertThreshold', 'escalateAfter', 'reviewSla', 'proofKinds', 'defaultGrade', 'pot', 'parent', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
 ) as Record<Key, string>;
 
 /**
@@ -225,6 +225,10 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
           Proof kinds {field('proofKinds', 'setting-proof-kinds', 'receipt, photo (blank: none)')}
         </label>{' '}
         now <span data-testid="setting-proof-kinds-current">{current?.proofKinds ?? ''}</span>{' '}
+        <label>
+          Default grade {field('defaultGrade', 'setting-default-grade', `${GRADES.join(', ')} (blank: A)`)}
+        </label>{' '}
+        now <span data-testid="setting-default-grade-current">{current?.defaultGrade ?? ''}</span>{' '}
         <fieldset data-testid="settings-perms">
           <legend>Who may (roles, comma separated; blank: open, settle, void and close by clerk and steward, reassign and reopen by steward)</legend>
           {PERM_ACTIONS.map((a) => (

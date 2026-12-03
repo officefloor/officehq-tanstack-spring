@@ -21,7 +21,7 @@ function ImportPeople({ sheetId }: { sheetId: string }) {
   return (
     <form data-testid="import-box" onSubmit={submit}>
       <label>
-        Import people (name,grade,terms,contact per line){' '}
+        Import people (name,grade,terms,contact per line; blank grade: the default grade){' '}
         <textarea
           data-testid="import-people"
           rows={4}

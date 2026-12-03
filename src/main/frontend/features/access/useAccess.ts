@@ -57,6 +57,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
    *  while set, a claim above the proof threshold needs a proof of each kind before it can be
    *  settled or approved; null when blank (none). */
   proofKinds: string | null;
+  /** The default grade (A, B or C, not dated, key default-grade): the grade a person the quick-add
+   *  bar adds, or an import line with a blank grade, takes; null when blank (A). */
+  defaultGrade: string | null;
   /** The rounding mode in force on the sheet's today (half-up or half-even, dated like the floor,
    *  key rounding): a claim whose date has one in force rounds its live figures by it; null when none. */
   rounding: string | null;
@@ -95,7 +98,7 @@ export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: strin
   termsA?: string; termsB?: string; termsC?: string; cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string;
   clerkLimitFrom?: string; floorFrom?: string; termsFrom?: string; latePctFrom?: string;
   termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string; proofThresholdFrom?: string; noteThresholdFrom?: string; reviewThresholdFrom?: string;
-  graceDays?: string; entryDate?: string; fiscalStartMonth?: string; alertThreshold?: string; escalateAfter?: string; reviewSla?: string; proofKinds?: string; pot?: string; parent?: string;
+  graceDays?: string; entryDate?: string; fiscalStartMonth?: string; alertThreshold?: string; escalateAfter?: string; reviewSla?: string; proofKinds?: string; defaultGrade?: string; pot?: string; parent?: string;
   graceA?: string; graceB?: string; graceC?: string; graceAFrom?: string; graceBFrom?: string; graceCFrom?: string;
   proofThresholdA?: string; proofThresholdB?: string; proofThresholdC?: string;
   proofThresholdAFrom?: string; proofThresholdBFrom?: string; proofThresholdCFrom?: string;

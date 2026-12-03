@@ -29,6 +29,8 @@ import jakarta.validation.constraints.Size;
  * The proof kinds are a comma separated list of proof kinds, each receipt or photo (blank: none;
  * not dated): while set, a claim above the proof threshold needs a proof of each before it can be
  * settled or approved; anything else is refused.
+ * The default grade is A, B or C (blank: A; not dated): the grade of a person the quick-add bar
+ * adds, and of an import line with a blank grade; anything else is refused.
  * The pot is 0.00 or more with up to two decimals (blank: none; not dated): each balanced pool shares it out.
  * Each permission (perm-open, perm-settle, perm-void, perm-reassign, perm-close, perm-reopen) is a
  * comma separated list of roles (clerk, steward) that may take that action; blank: the standing rule.
@@ -88,5 +90,6 @@ public record SettingsRequest(
         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String reviewThresholdFrom,
         @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String escalateAfter,
         @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String reviewSla,
-        @Pattern(regexp = "\\s*((receipt|photo)\\s*(,\\s*(receipt|photo)\\s*)*)?") String proofKinds) {
+        @Pattern(regexp = "\\s*((receipt|photo)\\s*(,\\s*(receipt|photo)\\s*)*)?") String proofKinds,
+        @Pattern(regexp = "\\s*([ABC]\\s*)?") String defaultGrade) {
 }
