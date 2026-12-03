@@ -3,6 +3,7 @@ import { gradeOn, usePeople } from '../people/usePeople';
 import { daysBetween, money, useClaimDue } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+import { SheetView } from '../../slots/defs/sheetView';
 import { Fig } from '../locale/Fig';
 
 /** A person's dues by the age of the claim, in hundredths. */
@@ -56,7 +57,28 @@ function PersonAged({ sheetId, personId }: { sheetId: string; personId: number }
   );
 }
 
+/** The sheet's aged dues: everyone's aged dues added up, bucket by bucket (not trimmed). */
+function SheetAged({ sheetId }: { sheetId: string }) {
+  const people = usePeople(sheetId).data ?? [];
+  const agedOf = useAged(sheetId);
+  const total: Aged = { upTo30: 0n, upTo60: 0n, over60: 0n };
+  for (const p of people) {
+    const a = agedOf(p.id);
+    total.upTo30 += a.upTo30;
+    total.upTo60 += a.upTo60;
+    total.over60 += a.over60;
+  }
+  return (
+    <p>
+      Due 0–30: <strong data-testid="rollup-aged-0-30"><Fig v={money(total.upTo30)} /></strong>,
+      31–60: <strong data-testid="rollup-aged-31-60"><Fig v={money(total.upTo60)} /></strong>,
+      61+: <strong data-testid="rollup-aged-61"><Fig v={money(total.over60)} /></strong>
+    </p>
+  );
+}
+
 export const contributions = [
+  SheetView.fill({ order: 21.6, Component: SheetAged }),
   PersonHead.fill({ order: 19, Component: AgedHead }),
   PersonRow.fill({ order: 19, Component: PersonAged }),
 ];

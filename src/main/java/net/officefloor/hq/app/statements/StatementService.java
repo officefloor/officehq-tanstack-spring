@@ -3,7 +3,6 @@ package net.officefloor.hq.app.statements;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -235,7 +234,6 @@ public class StatementService {
     private static StatementSummary summaryOf(List<Statement> theirs) {
         Statement s = theirs.get(theirs.size() - 1);
         List<StatementSummary.Line> lines = theirs.stream()
-                .sorted(Comparator.comparing(Statement::getDate)) // stable: ties keep taken order
                 .map(t -> new StatementSummary.Line(t.getDate().toString(),
                         t.getDueTotal() == null ? null : t.getDueTotal().toPlainString()))
                 .toList();
