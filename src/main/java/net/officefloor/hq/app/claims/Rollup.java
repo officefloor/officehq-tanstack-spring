@@ -119,9 +119,12 @@ public class Rollup {
 
     /**
      * Records (on commit) one SNAPSHOT line per person, in list order, with their due-total as it
-     * stood in {@code before} — written when the sheet's today changes, for the day being left.
+     * stood in {@code before} — written when the sheet's today changes, for the day being left —
+     * and keeps each on its person, to be shown as their snapshot lines.
      */
-    public void recordSnapshot(String sheetId, String user, Snapshot before) {
+    public void recordSnapshot(String sheetId, String user, LocalDate left, Snapshot before) {
+        before.people().forEach((id, figures) -> people.findById(id)
+                .ifPresent(person -> person.addSnapshot(left, figures.dueTotal())));
         before.people().values().forEach(figures -> audit.recordOnCommit("SNAPSHOT sheet=" + sheetId
                 + " by=" + user + " name=" + figures.name() + " due-total=" + figures.dueTotal()));
     }

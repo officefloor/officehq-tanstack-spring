@@ -85,6 +85,12 @@ public class Person {
     @JoinColumn(name = "person_id", nullable = false)
     private Set<PersonRetirement> pastRetirements = new LinkedHashSet<>();
 
+    /** The SNAPSHOT lines written for the person, one per change of the sheet's today. */
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @JoinColumn(name = "person_id", nullable = false)
+    @org.hibernate.annotations.OptimisticLock(excluded = true)
+    private Set<PersonSnapshot> snapshots = new LinkedHashSet<>();
+
     /** The person's place in the sheet's list: the list is by position (ties by id). */
     @Column(name = "position", nullable = false)
     private long position;
@@ -290,6 +296,18 @@ public class Person {
         pastRetirements.add(new PersonRetirement(retiredFrom, today, retiredOn, today));
         this.retiredFrom = null;
         this.retiredOn = null;
+    }
+
+    /** Records a SNAPSHOT for the person: their due-total as shown on the day being left. */
+    public void addSnapshot(LocalDate day, String dueTotal) {
+        snapshots.add(new PersonSnapshot(day, dueTotal));
+    }
+
+    /** The SNAPSHOTs written for the person, oldest first. */
+    public List<PersonSnapshot> getSnapshots() {
+        return snapshots.stream()
+                .sorted(Comparator.comparing(PersonSnapshot::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
     }
 
     /** The person's past retirements, by from-date (then to-date). */

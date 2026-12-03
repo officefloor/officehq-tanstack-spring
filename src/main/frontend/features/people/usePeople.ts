@@ -43,6 +43,9 @@ export type Person = {
   contact: string | null;
   /** The person's tags, sorted; empty when none. */
   tags: string[];
+  /** One per SNAPSHOT written for the person, oldest first: the day being left as the sheet's
+   *  today changed, and their due-total on it as shown (n/a: none). */
+  snapshots: Snapshot[];
   /** The person's aliases, sorted as names are compared. */
   aliases: string[];
   /** The person's patrons, sorted by name, each with their share (two decimals) of 100.00:
@@ -82,6 +85,9 @@ export function gradeOn(person: Pick<Person, 'grades'> | undefined, date: string
 
 /** `terms`: the person's own terms in days (blank: none); `contact`: blank for none; `tags`: comma
  *  separated (blank: none), trimmed, lower-cased and repeats dropped by the server. */
+/** A SNAPSHOT written for a person: the day being left and their due-total on it. */
+export type Snapshot = { day: string; dueTotal: string };
+
 export type PersonInput = { name: string; grade: Grade; gradeFrom: string; terms: string; contact: string; tags?: string };
 
 const peoplePath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/people`;

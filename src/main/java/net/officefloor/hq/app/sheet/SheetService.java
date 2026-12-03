@@ -146,8 +146,8 @@ public class SheetService {
         Sheet sheet = lock(id);
         Rollup.Snapshot before = rollup.snapshot(id);
         // each person's due-total on the day being left, before anything the change sets off
-        rollup.recordSnapshot(id, user, before);
         LocalDate left = sheet.getToday();
+        rollup.recordSnapshot(id, user, left, before);
         sheet.setToday(date);
         Sheet saved = sheets.saveAndFlush(sheet);
         // what the new today sets off (periods closing past their grace days) comes before the
