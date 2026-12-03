@@ -24,8 +24,11 @@ public class PersonController {
     private final PersonService people;
     private final CurrentUser currentUser;
     private final AccessService access;
+    private final MergeService merges;
 
-    public PersonController(PersonService people, CurrentUser currentUser, AccessService access) {
+    public PersonController(PersonService people, CurrentUser currentUser, AccessService access,
+            MergeService merges) {
+        this.merges = merges;
         this.access = access;
         this.people = people;
         this.currentUser = currentUser;
@@ -92,6 +95,18 @@ public class PersonController {
             @RequestBody AliasRequest request, HttpSession session) {
         String user = currentUser.require(session);
         return view(sheetId, user, people.addAlias(sheetId, user, personId, request.alias()));
+    }
+
+    /**
+     * A steward merges the person into another on the sheet: the person leaves the list and the
+     * other, as it stands after, is returned. Not a steward: 403; the same person: 409; either
+     * retired: 422.
+     */
+    @PostMapping("/{personId}/merge")
+    public PersonView merge(@PathVariable String sheetId, @PathVariable long personId,
+            @Valid @RequestBody MergeRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return view(sheetId, user, merges.merge(sheetId, user, personId, request.intoId()));
     }
 
     /** Start or stop watching the person as the signed-in user. */
