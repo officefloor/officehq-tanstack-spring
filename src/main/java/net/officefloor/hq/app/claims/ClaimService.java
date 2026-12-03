@@ -607,19 +607,31 @@ public class ClaimService implements TodayListener {
         return changed;
     }
 
-    /** Marks the given claims as settled by the sheet's next bulk settle batch (none given: no batch). */
+    /**
+     * Marks the given claims as settled (or made PENDING) by the sheet's next bulk settle batch and
+     * records BATCH_SETTLED with the batch number, how many claims are in it and the frozen dues of
+     * those SETTLED added up (none given: no batch, nothing recorded).
+     */
     @Transactional
-    public void markSettleBatch(String sheetId, List<Long> claimIds) {
+    public void markSettleBatch(String sheetId, String user, List<Long> claimIds) {
         if (claimIds.isEmpty()) {
             return;
         }
         long batch = sheets.takeSettleBatch(sheetId);
+        BigDecimal total = BigDecimal.ZERO;
         for (Long id : claimIds) {
-            claims.lockByIdAndSheetId(id, sheetId).ifPresent(c -> {
-                c.setSettleBatch(batch);
-                claims.saveAndFlush(c);
-            });
+            Claim c = claims.lockByIdAndSheetId(id, sheetId).orElse(null);
+            if (c == null) {
+                continue;
+            }
+            c.setSettleBatch(batch);
+            claims.saveAndFlush(c);
+            if (c.getStatus() == ClaimStatus.SETTLED && c.getSettledDue() != null) {
+                total = total.add(c.getSettledDue());
+            }
         }
+        audit.recordOnCommit("BATCH_SETTLED sheet=" + sheetId + " by=" + user + " batch=" + batch
+                + " count=" + claimIds.size() + " total=" + total.setScale(2, RoundingMode.HALF_UP).toPlainString());
     }
 
     /**
