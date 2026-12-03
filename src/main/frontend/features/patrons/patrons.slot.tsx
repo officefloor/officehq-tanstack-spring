@@ -6,6 +6,7 @@ import { useClaims } from '../claims/useClaims';
 import { daysBetween, hundredths, money } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
 import { Fig } from '../locale/Fig';
+import { useColumnShown } from '../columns/useColumns';
 
 /** How many days, up to and including the sheet's today, a settled claim counts toward backing. */
 const BACKING_WINDOW_DAYS = 90;
@@ -20,11 +21,12 @@ function divideHalfEven(n: bigint, d: bigint): bigint {
   return negative ? -q : q;
 }
 
-function PatronsHead() {
+function PatronsHead({ sheetId }: { sheetId: string }) {
+  const showBacking = useColumnShown(sheetId, 'backing');
   return (
     <>
       <th>Patrons</th>
-      <th>Backing</th>
+      {showBacking && <th>Backing</th>}
     </>
   );
 }
@@ -44,6 +46,8 @@ function PersonPatrons({ sheetId, personId }: { sheetId: string; personId: numbe
   const addOnce = useSubmitOnce(add);
   const [chosen, setChosen] = useState('');
   const patronShares = person?.patronShares ?? [];
+  const showPatrons = useColumnShown(sheetId, 'patrons');
+  const showBacking = useColumnShown(sheetId, 'backing');
   const idByName = new Map(people.map((p) => [p.name, p.id]));
   // each patron's settled figure (hundredths) over the window, times their share (hundredths)
   const figures = new Map<number, bigint>();
@@ -64,7 +68,7 @@ function PersonPatrons({ sheetId, personId }: { sheetId: string; personId: numbe
   return (
     <>
       <td data-testid="person-patronage">
-        <span data-testid="person-patrons">{patronShares.map((ps) => `${ps.name} ${ps.share}`).join(', ')}</span>{' '}
+        {showPatrons && <span data-testid="person-patrons">{patronShares.map((ps) => `${ps.name} ${ps.share}`).join(', ')}</span>}{' '}
         <select
           data-testid="person-patron-select"
           value={chosen}
@@ -94,7 +98,7 @@ function PersonPatrons({ sheetId, personId }: { sheetId: string; personId: numbe
           </p>
         )}
       </td>
-      <td data-testid="person-backing"><Fig v={money(backing)} /></td>
+      {showBacking && <td data-testid="person-backing"><Fig v={money(backing)} /></td>}
     </>
   );
 }

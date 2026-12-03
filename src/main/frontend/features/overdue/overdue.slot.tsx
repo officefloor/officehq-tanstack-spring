@@ -3,6 +3,7 @@ import { gradeOn, usePeople } from '../people/usePeople';
 import { money, trimmedSum, useClaimDue, useOverdueFrom } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+import { useColumnShown } from '../columns/useColumns';
 import { SheetView } from '../../slots/defs/sheetView';
 import { Fig } from '../locale/Fig';
 
@@ -39,10 +40,12 @@ function OverdueHead() {
 /** The person's overdue count and overdue-total. */
 function PersonOverdue({ sheetId, personId }: { sheetId: string; personId: number }) {
   const { count, total } = useOverdue(sheetId)(personId);
+  const showCount = useColumnShown(sheetId, 'overdue-count');
+  const showTotal = useColumnShown(sheetId, 'overdue-total');
   return (
     <td>
-      <span data-testid="person-overdue-count">{count}</span>{' '}
-      <span data-testid="person-overdue-total"><Fig v={money(total)} /></span>
+      {showCount && <span data-testid="person-overdue-count">{count}</span>}{' '}
+      {showTotal && <span data-testid="person-overdue-total"><Fig v={money(total)} /></span>}
     </td>
   );
 }

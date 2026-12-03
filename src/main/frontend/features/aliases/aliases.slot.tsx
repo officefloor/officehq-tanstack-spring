@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { HttpError } from '../../api/http';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+import { useColumnShown } from '../columns/useColumns';
 import { usePersonRowAction } from '../people/usePersonRowAction';
 import { useAddAlias, usePeople } from '../people/usePeople';
 
@@ -20,9 +21,10 @@ function PersonAliases({ sheetId, personId }: { sheetId: string; personId: numbe
   const addOnce = useSubmitOnce(add);
   const touchRow = usePersonRowAction(sheetId, personId, add.reset);
   const [alias, setAlias] = useState('');
+  const showAliases = useColumnShown(sheetId, 'aliases');
   return (
     <td data-testid="person-alias-cell">
-      <span data-testid="person-aliases">{(person?.aliases ?? []).join(', ')}</span>{' '}
+      {showAliases && <><span data-testid="person-aliases">{(person?.aliases ?? []).join(', ')}</span>{' '}</>}
       <input
         data-testid="person-alias-input"
         placeholder="alias"

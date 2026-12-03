@@ -13,8 +13,10 @@ import { useClaimFromTemplate, useTemplates } from '../templates/useTemplates';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
 import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
 import { Fig } from '../locale/Fig';
+import { useColumnShown } from '../columns/useColumns';
 
-function ClaimedHead() {
+function ClaimedHead({ sheetId }: { sheetId: string }) {
+  if (!useColumnShown(sheetId, 'claimed')) return null;
   return <th>Claimed</th>;
 }
 
@@ -24,6 +26,7 @@ function PersonClaimed({ sheetId, personId }: { sheetId: string; personId: numbe
   const claims = useClaims(sheetId);
   const heldIds = heldIdsOf(usePeople(sheetId).data ?? []);
   const mine = (claims.data ?? []).filter((c) => c.personId === personId);
+  if (!useColumnShown(sheetId, 'claimed')) return null;
   return <td data-testid="person-claimed"><Fig v={claimed(mine, heldIds)} /></td>;
 }
 

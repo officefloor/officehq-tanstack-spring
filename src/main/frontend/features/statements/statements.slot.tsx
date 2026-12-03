@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+import { useColumnShown } from '../columns/useColumns';
 import { usePersonRowAction } from '../people/usePersonRowAction';
 import { useCancelStatement, useStatements, useTakeStatement } from './useStatements';
 import { Fig } from '../locale/Fig';
@@ -26,11 +27,14 @@ function PersonStatements({ sheetId, personId }: { sheetId: string; personId: nu
     take.reset();
     cancel.reset();
   });
+  const showCount = useColumnShown(sheetId, 'statement-count');
+  const showStated = useColumnShown(sheetId, 'stated-total');
+  const showDate = useColumnShown(sheetId, 'statement-date');
   return (
     <td data-testid="person-statements">
-      <span data-testid="person-statement-count">{summary?.count ?? 0}</span>{' '}
-      last <span data-testid="person-stated-total"><Fig v={summary ? (summary.dueTotal ?? 'n/a') : ''} /></span>{' '}
-      on <span data-testid="person-statement-date">{summary?.date ?? ''}</span>{' '}
+      {showCount && <><span data-testid="person-statement-count">{summary?.count ?? 0}</span>{' '}</>}
+      {showStated && <>last <span data-testid="person-stated-total"><Fig v={summary ? (summary.dueTotal ?? 'n/a') : ''} /></span>{' '}</>}
+      {showDate && <>on <span data-testid="person-statement-date">{summary?.date ?? ''}</span>{' '}</>}
       <input
         data-testid="person-statement-asof"
         placeholder="as of yyyy-mm-dd"

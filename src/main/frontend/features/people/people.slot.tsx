@@ -3,6 +3,8 @@ import { HttpError } from '../../api/http';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
+import { ColumnChooser } from '../columns/ColumnChooser';
+import { useColumnShown } from '../columns/useColumns';
 import { useShowRetired } from '../retire/useShowRetired';
 import { QuickAddBar } from './QuickAddBar';
 import { SORT_KEYS, usePeopleSort, useSortedPeople, type SortKey } from './usePeopleSort';
@@ -19,6 +21,8 @@ function People({ sheetId }: { sheetId: string }) {
   const [sort, setSort] = usePeopleSort();
   const shown = useSortedPeople(sheetId, listed);
   const save = useSavePerson(sheetId);
+  const showTerms = useColumnShown(sheetId, 'terms');
+  const showContact = useColumnShown(sheetId, 'contact');
   const submitOnce = useSubmitOnce(save);
   const [editId, setEditId] = useState<number | null>(null);
   // the version of the person the editor loaded: the save is refused if it is no longer current
@@ -225,13 +229,14 @@ function People({ sheetId }: { sheetId: string }) {
           ))}
         </select>
       </label>
+      <ColumnChooser sheetId={sheetId} />
       <table data-testid="people-list">
         <thead>
           <tr>
             <th>Name</th>
             <th>Grade</th>
-            <th>Terms</th>
-            <th>Contact</th>
+            {showTerms && <th>Terms</th>}
+            {showContact && <th>Contact</th>}
             <th>Tags</th>
             <th>From sheet</th>
             <th />
@@ -243,8 +248,8 @@ function People({ sheetId }: { sheetId: string }) {
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
-              <td data-testid="person-terms">{p.terms ?? ''}</td>
-              <td data-testid="person-contact">{p.contact ?? ''}</td>
+              {showTerms && <td data-testid="person-terms">{p.terms ?? ''}</td>}
+              {showContact && <td data-testid="person-contact">{p.contact ?? ''}</td>}
               <td data-testid="person-tags">{(p.tags ?? []).join(', ')}</td>
               <td data-testid="person-origin">{p.origin ?? ''}</td>
               <td>

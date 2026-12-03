@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { countsLive, heldIdsOf, isOpen, useClaims } from '../claims/useClaims';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+import { useColumnShown } from '../columns/useColumns';
 import { SheetView } from '../../slots/defs/sheetView';
 import { gradeOn, GRADES, usePeople, type Grade } from '../people/usePeople';
 import { useSettings } from '../access/useAccess';
@@ -316,11 +317,13 @@ export function useExcess(sheetId: string): (personId: number) => bigint {
   };
 }
 
-function DueTotalHead() {
+function DueTotalHead({ sheetId }: { sheetId: string }) {
+  const showDue = useColumnShown(sheetId, 'due-total');
+  const showExcess = useColumnShown(sheetId, 'excess');
   return (
     <>
-      <th>Due</th>
-      <th>Excess</th>
+      {showDue && <th>Due</th>}
+      {showExcess && <th>Excess</th>}
     </>
   );
 }
@@ -329,10 +332,12 @@ function DueTotalHead() {
 function PersonDueTotal({ sheetId, personId }: { sheetId: string; personId: number }) {
   const due = useDueTotals(sheetId)(personId);
   const excess = useExcess(sheetId)(personId);
+  const showDue = useColumnShown(sheetId, 'due-total');
+  const showExcess = useColumnShown(sheetId, 'excess');
   return (
     <>
-      <td data-testid="person-due-total"><Fig v={due === null ? 'n/a' : money(due)} /></td>
-      <td data-testid="person-excess"><Fig v={money(excess)} /></td>
+      {showDue && <td data-testid="person-due-total"><Fig v={due === null ? 'n/a' : money(due)} /></td>}
+      {showExcess && <td data-testid="person-excess"><Fig v={money(excess)} /></td>}
     </>
   );
 }

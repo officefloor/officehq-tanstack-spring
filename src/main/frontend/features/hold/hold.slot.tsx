@@ -2,6 +2,7 @@ import { useState, type ChangeEvent } from 'react';
 import { HttpError } from '../../api/http';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+import { useColumnShown } from '../columns/useColumns';
 import { useHoldPerson, usePeople } from '../people/usePeople';
 import { usePersonRowAction } from '../people/usePersonRowAction';
 
@@ -26,9 +27,10 @@ function PersonHold({ sheetId, personId }: { sheetId: string; personId: number }
     set(e.target.value);
     hold.reset();
   };
+  const showHold = useColumnShown(sheetId, 'hold');
   return (
     <td data-testid="person-holding">
-      <span data-testid="person-hold">{person?.held ? 'yes' : 'no'}</span>
+      {showHold && <span data-testid="person-hold">{person?.held ? 'yes' : 'no'}</span>}
       <ul>
         {(person?.holds ?? []).map((h, i) => (
           <li key={i} data-testid="person-hold-line">

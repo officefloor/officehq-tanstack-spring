@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { HttpError } from '../../api/http';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+import { useColumnShown } from '../columns/useColumns';
 import { usePersonRowAction } from '../people/usePersonRowAction';
 import { usePeople, useRetirePerson, useUnretirePerson } from '../people/usePeople';
 
@@ -26,9 +27,10 @@ function PersonRetired({ sheetId, personId }: { sheetId: string; personId: numbe
     unretire.reset();
   });
   const [date, setDate] = useState('');
+  const showRetired = useColumnShown(sheetId, 'retired');
   return (
     <td data-testid="person-retirement">
-      <span data-testid="person-retired">{person?.retired ? 'yes' : 'no'}</span>{' '}
+      {showRetired && <><span data-testid="person-retired">{person?.retired ? 'yes' : 'no'}</span>{' '}</>}
       from <span data-testid="person-retired-from">{person?.retiredFrom ?? ''}</span>{' '}
       {(person?.pastRetirements ?? []).map((r, i) => (
         <div key={i} data-testid="person-retirement-line">
