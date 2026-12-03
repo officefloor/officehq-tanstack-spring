@@ -22,6 +22,13 @@ public class AuditViewController {
         this.currentUser = currentUser;
     }
 
+    /** The claim's timeline: the audit lines about it, newest first. */
+    @GetMapping("/claims/{claimId}")
+    public List<String> claimLines(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {
+        currentUser.require(session);
+        return view.claimLines(sheetId, claimId);
+    }
+
     @GetMapping
     public List<String> lines(@PathVariable String sheetId, @RequestParam(defaultValue = "") String name,
             HttpSession session) {

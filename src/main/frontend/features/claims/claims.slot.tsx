@@ -13,6 +13,7 @@ import { useClaimFromTemplate, useTemplates } from '../templates/useTemplates';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
 import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
 import { Fig } from '../locale/Fig';
+import { ClaimTimeline } from '../auditview/ClaimTimeline';
 import { useColumnShown } from '../columns/useColumns';
 
 function ClaimedHead({ sheetId }: { sheetId: string }) {
@@ -661,6 +662,7 @@ function ClaimRow({
           <li key={i} data-testid="claim-log-line">{line}</li>
         ))}
       </ol>
+      <ClaimTimeline sheetId={sheetId} claimId={c.id} />
       <ol data-testid="claim-lines">
         {(c.lines ?? []).map((line, i) => (
           <li key={i} data-testid="claim-lines-line">{line}</li>

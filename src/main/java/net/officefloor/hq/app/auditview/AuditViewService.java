@@ -6,12 +6,17 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.math.RoundingMode;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claims.Claim;
+import net.officefloor.hq.app.claims.ClaimRepository;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetParents;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Reads the sheet's lines back out of the audit file — it keeps no record of its own. A line is the
@@ -36,14 +41,52 @@ public class AuditViewService {
     private static final Pattern FROM = Pattern.compile(" from=(\\S+)");
     private static final String TRANSFERRED = "PERSON_TRANSFERRED ";
 
+    private static final Pattern NUMBER = Pattern.compile(" number=(\\S+)");
+    private static final Pattern AMOUNT = Pattern.compile(" amount=(\\S+)");
+    private static final Pattern DATE = Pattern.compile(" date=(\\S+)");
+
     private final Audit audit;
     private final PersonRepository people;
     private final SheetParents parents;
+    private final ClaimRepository claims;
 
-    public AuditViewService(Audit audit, PersonRepository people, SheetParents parents) {
+    public AuditViewService(Audit audit, PersonRepository people, SheetParents parents, ClaimRepository claims) {
         this.audit = audit;
         this.people = people;
         this.parents = parents;
+        this.claims = claims;
+    }
+
+    /**
+     * The claim's timeline: the sheet's lines about it, newest first, each as the file holds it. A
+     * claim with a number has the lines carrying number=&lt;its number&gt;; one with no number has the
+     * lines carrying no number that name its person, amount and date together. An unknown claim is 404.
+     */
+    @Transactional(readOnly = true)
+    public List<String> claimLines(String sheetId, long claimId) {
+        Claim claim = claims.findByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        String number = claim.getNumber();
+        String key = people.findById(claim.getPersonId()).map(p -> Person.keyOf(p.getName())).orElse(null);
+        String amount = claim.getAmount().setScale(2, RoundingMode.HALF_UP).toPlainString();
+        String date = String.valueOf(claim.getDate());
+        List<String> all = audit.lines();
+        List<String> out = new ArrayList<>();
+        for (int i = all.size() - 1; i >= 0; i--) {
+            String line = all.get(i);
+            if (!ofSheet(line, sheetId)) {
+                continue;
+            }
+            String lineNumber = field(NUMBER, line);
+            boolean ours = number != null
+                    ? number.equals(lineNumber)
+                    : lineNumber == null && key != null && about(line, key)
+                            && amount.equals(field(AMOUNT, line)) && date.equals(field(DATE, line));
+            if (ours) {
+                out.add(line);
+            }
+        }
+        return out;
     }
 
     /**
