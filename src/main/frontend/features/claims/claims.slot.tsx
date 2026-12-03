@@ -9,7 +9,7 @@ import { useSheetToday } from '../sheet/useSheet';
 import { useSession } from '../session/useSession';
 import { useRoles } from '../access/useAccess';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
-import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
+import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
 
 function ClaimedHead() {
   return <th>Claimed</th>;
@@ -95,6 +95,9 @@ function ClaimRow({
   const redate = useRedateClaim(sheetId, c.id);
   const redateOnce = useSubmitOnce(redate);
   const [newDate, setNewDate] = useState('');
+  const inline = useInlineAmount(sheetId, c.id);
+  const inlineOnce = useSubmitOnce(inline);
+  const [inlineAmount, setInlineAmount] = useState('');
   const run = (action: ClaimAction) => {
     setEditRefused(false);
     setLastAction(action);
@@ -104,6 +107,7 @@ function ClaimRow({
     proof.reset();
     split.reset();
     redate.reset();
+    inline.reset();
     changeOnce({ action, reason: action === 'reject' ? reason : undefined }, {
       onSuccess: () => {
         if (action === 'reject') setReason('');
@@ -150,6 +154,7 @@ function ClaimRow({
           proof.reset();
           split.reset();
           redate.reset();
+          inline.reset();
           proofOnce(undefined);
         }}
       >
@@ -167,6 +172,7 @@ function ClaimRow({
             proof.reset();
             split.reset();
             redate.reset();
+          inline.reset();
             setEditRefused(false);
             onCancel();
           }}
@@ -185,6 +191,7 @@ function ClaimRow({
             proof.reset();
             split.reset();
             redate.reset();
+          inline.reset();
             setEditRefused(false);
             lock.reset();
             // what the screen already knows is refused at once, taking no lock
@@ -219,6 +226,43 @@ function ClaimRow({
           Edit
         </button>
       )}{' '}
+      <input
+        data-testid="claim-inline-amount"
+        aria-label="New amount"
+        placeholder="amount 0.00"
+        value={inlineAmount}
+        onChange={(e) => {
+          setInlineAmount(e.target.value);
+          setEditRefused(false);
+          change.reset();
+          reassign.reset();
+          defer.reset();
+          remind.reset();
+          proof.reset();
+          split.reset();
+          redate.reset();
+          inline.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-inline-save"
+        disabled={inline.isPending}
+        onClick={() => {
+          setEditRefused(false);
+          change.reset();
+          reassign.reset();
+          defer.reset();
+          remind.reset();
+          proof.reset();
+          split.reset();
+          redate.reset();
+          inline.reset();
+          inlineOnce(inlineAmount, { onSuccess: () => setInlineAmount('') });
+        }}
+      >
+        Save amount
+      </button>{' '}
       {ACTIONS.map(({ action, label }) => (
         <button
           key={action}
@@ -246,6 +290,7 @@ function ClaimRow({
           proof.reset();
           split.reset();
           redate.reset();
+          inline.reset();
         }}
       />{' '}
       <button type="button" data-testid="claim-reject" disabled={change.isPending} onClick={() => run('reject')}>
@@ -264,6 +309,7 @@ function ClaimRow({
           proof.reset();
           split.reset();
           redate.reset();
+          inline.reset();
         }}
       />{' '}
       <button
@@ -279,6 +325,7 @@ function ClaimRow({
           proof.reset();
           split.reset();
           redate.reset();
+          inline.reset();
           deferOnce(deferUntil, { onSuccess: () => setDeferUntil('') });
         }}
       >
@@ -297,6 +344,7 @@ function ClaimRow({
           proof.reset();
           split.reset();
           redate.reset();
+          inline.reset();
           remindOnce(undefined);
         }}
       >
@@ -315,6 +363,7 @@ function ClaimRow({
           proof.reset();
           split.reset();
           redate.reset();
+          inline.reset();
         }}
       >
         <option value="">move to…</option>
@@ -337,6 +386,7 @@ function ClaimRow({
           proof.reset();
           split.reset();
           redate.reset();
+          inline.reset();
           if (moveTo === '') return;
           reassignOnce(Number(moveTo));
         }}
@@ -357,6 +407,7 @@ function ClaimRow({
           proof.reset();
           split.reset();
           redate.reset();
+          inline.reset();
         }}
       />{' '}
       <button
@@ -372,6 +423,7 @@ function ClaimRow({
           proof.reset();
           split.reset();
           redate.reset();
+          inline.reset();
           splitOnce(splitAmount, { onSuccess: () => setSplitAmount('') });
         }}
       >
@@ -391,6 +443,7 @@ function ClaimRow({
           proof.reset();
           split.reset();
           redate.reset();
+          inline.reset();
         }}
       />{' '}
       <button
@@ -406,11 +459,25 @@ function ClaimRow({
           proof.reset();
           split.reset();
           redate.reset();
+          inline.reset();
           redateOnce(newDate, { onSuccess: () => setNewDate('') });
         }}
       >
         Re-date
       </button>
+      {inline.isError && (
+        <p role="alert" data-testid="claim-error">
+          {inline.error instanceof HttpError && inline.error.status === 403
+            ? 'Your role may not edit a claim.'
+            : inline.error instanceof HttpError && inline.error.status === 423
+              ? LOCKED
+              : inline.error instanceof HttpError && inline.error.status === 409
+                ? NOT_EDITABLE
+                : inline.error instanceof HttpError && inline.error.status === 422
+                  ? "The claim is dated after the person's retirement date."
+                  : 'The amount must be a number with up to two decimals; a negative amount is a correction, made in the claim form.'}
+        </p>
+      )}
       {redate.isError && (
         <p role="alert" data-testid="claim-error">
           {redate.error instanceof HttpError && redate.error.status === 403

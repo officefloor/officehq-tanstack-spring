@@ -137,6 +137,23 @@ public class ClaimService implements TodayListener {
 
     @Transactional
     public Claim update(String sheetId, String user, long claimId, ClaimRequest request) {
+        return edit(sheetId, user, claimId, request, true);
+    }
+
+    /**
+     * Changes a draft claim's amount from its row, under exactly the claim form's rules: its date,
+     * note and correction stay as they are. Leaves any editor's lock as it is.
+     */
+    @Transactional
+    public Claim updateAmount(String sheetId, String user, long claimId, String amount) {
+        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        ClaimRequest request = new ClaimRequest(amount, claim.getDate().toString(), claim.getNote(),
+                claim.getCorrects());
+        return edit(sheetId, user, claimId, request, false);
+    }
+
+    private Claim edit(String sheetId, String user, long claimId, ClaimRequest request, boolean releaseLock) {
         Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         // only a draft can be edited: to change an open claim, void it and add a new one
@@ -157,7 +174,9 @@ public class ClaimService implements TodayListener {
         claim.set(amount, date, noteOf(request));
         claim.setCorrects(corrects);
         // saving the editor releases its lock
-        claim.unlock();
+        if (releaseLock) {
+            claim.unlock();
+        }
         Claim edited = claims.saveAndFlush(claim);
         record("CLAIM_EDITED", user, person, edited);
         rollup.recordChanges(sheetId, user, before);

@@ -47,6 +47,14 @@ public class ClaimController {
         return claims.view(claims.update(sheetId, user, claimId, request));
     }
 
+    /** Change a draft claim's amount from its row, under the claim form's rules. */
+    @PutMapping("/claims/{claimId}/amount")
+    public ClaimView updateAmount(@PathVariable String sheetId, @PathVariable long claimId,
+            @Valid @RequestBody AmountRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return claims.view(claims.updateAmount(sheetId, user, claimId, request.amount()));
+    }
+
     /**
      * Open the claim's editor: locks it for everyone else until it is saved or cancelled, or the
      * sheet's today changes. A claim that cannot be edited (not a draft, or dated inside a closed

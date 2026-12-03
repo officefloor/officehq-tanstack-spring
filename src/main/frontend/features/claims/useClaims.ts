@@ -71,6 +71,18 @@ export function useSaveClaim(sheetId: string, personId: number) {
   });
 }
 
+/** Change a DRAFT claim's amount from its row, under the claim form's rules: an amount not of
+ *  the form's shape (400), a claim that cannot be edited (409), one another user's editor locks
+ *  (423), a closed period (409) or a viewer (403) is refused. */
+export function useInlineAmount(sheetId: string, claimId: number) {
+  return useMutation({
+    mutationFn: (amount: string) => putJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/amount`, { amount }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
+
 /** Open a claim's editor: locks the claim for everyone else until the editor is saved or
  *  cancelled, or the sheet's today changes. A claim that cannot be edited (not a draft, or dated
  *  inside a closed period) is refused (409), one another user's editor locks (423), a viewer (403). */
