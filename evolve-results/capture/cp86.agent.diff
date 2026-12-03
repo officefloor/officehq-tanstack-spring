@@ -1,0 +1,293 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index b606b8ac..97cd01eb 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -9,7 +9,7 @@ import { useSheetToday } from '../sheet/useSheet';
+ import { useSession } from '../session/useSession';
+ import { useRoles } from '../access/useAccess';
+ import { selectClaim, useClaimSelection } from './useClaimSelection';
+-import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
++import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
+ 
+ function ClaimedHead() {
+   return <th>Claimed</th>;
+@@ -95,6 +95,9 @@ function ClaimRow({
+   const redate = useRedateClaim(sheetId, c.id);
+   const redateOnce = useSubmitOnce(redate);
+   const [newDate, setNewDate] = useState('');
++  const inline = useInlineAmount(sheetId, c.id);
++  const inlineOnce = useSubmitOnce(inline);
++  const [inlineAmount, setInlineAmount] = useState('');
+   const run = (action: ClaimAction) => {
+     setEditRefused(false);
+     setLastAction(action);
+@@ -104,6 +107,7 @@ function ClaimRow({
+     proof.reset();
+     split.reset();
+     redate.reset();
++    inline.reset();
+     changeOnce({ action, reason: action === 'reject' ? reason : undefined }, {
+       onSuccess: () => {
+         if (action === 'reject') setReason('');
+@@ -150,6 +154,7 @@ function ClaimRow({
+           proof.reset();
+           split.reset();
+           redate.reset();
++          inline.reset();
+           proofOnce(undefined);
+         }}
+       >
+@@ -167,6 +172,7 @@ function ClaimRow({
+             proof.reset();
+             split.reset();
+             redate.reset();
++          inline.reset();
+             setEditRefused(false);
+             onCancel();
+           }}
+@@ -185,6 +191,7 @@ function ClaimRow({
+             proof.reset();
+             split.reset();
+             redate.reset();
++          inline.reset();
+             setEditRefused(false);
+             lock.reset();
+             // what the screen already knows is refused at once, taking no lock
+@@ -219,6 +226,43 @@ function ClaimRow({
+           Edit
+         </button>
+       )}{' '}
++      <input
++        data-testid="claim-inline-amount"
++        aria-label="New amount"
++        placeholder="amount 0.00"
++        value={inlineAmount}
++        onChange={(e) => {
++          setInlineAmount(e.target.value);
++          setEditRefused(false);
++          change.reset();
++          reassign.reset();
++          defer.reset();
++          remind.reset();
++          proof.reset();
++          split.reset();
++          redate.reset();
++          inline.reset();
++        }}
++      />{' '}
++      <button
++        type="button"
++        data-testid="claim-inline-save"
++        disabled={inline.isPending}
++        onClick={() => {
++          setEditRefused(false);
++          change.reset();
++          reassign.reset();
++          defer.reset();
++          remind.reset();
++          proof.reset();
++          split.reset();
++          redate.reset();
++          inline.reset();
++          inlineOnce(inlineAmount, { onSuccess: () => setInlineAmount('') });
++        }}
++      >
++        Save amount
++      </button>{' '}
+       {ACTIONS.map(({ action, label }) => (
+         <button
+           key={action}
+@@ -246,6 +290,7 @@ function ClaimRow({
+           proof.reset();
+           split.reset();
+           redate.reset();
++          inline.reset();
+         }}
+       />{' '}
+       <button type="button" data-testid="claim-reject" disabled={change.isPending} onClick={() => run('reject')}>
+@@ -264,6 +309,7 @@ function ClaimRow({
+           proof.reset();
+           split.reset();
+           redate.reset();
++          inline.reset();
+         }}
+       />{' '}
+       <button
+@@ -279,6 +325,7 @@ function ClaimRow({
+           proof.reset();
+           split.reset();
+           redate.reset();
++          inline.reset();
+           deferOnce(deferUntil, { onSuccess: () => setDeferUntil('') });
+         }}
+       >
+@@ -297,6 +344,7 @@ function ClaimRow({
+           proof.reset();
+           split.reset();
+           redate.reset();
++          inline.reset();
+           remindOnce(undefined);
+         }}
+       >
+@@ -315,6 +363,7 @@ function ClaimRow({
+           proof.reset();
+           split.reset();
+           redate.reset();
++          inline.reset();
+         }}
+       >
+         <option value="">move to…</option>
+@@ -337,6 +386,7 @@ function ClaimRow({
+           proof.reset();
+           split.reset();
+           redate.reset();
++          inline.reset();
+           if (moveTo === '') return;
+           reassignOnce(Number(moveTo));
+         }}
+@@ -357,6 +407,7 @@ function ClaimRow({
+           proof.reset();
+           split.reset();
+           redate.reset();
++          inline.reset();
+         }}
+       />{' '}
+       <button
+@@ -372,6 +423,7 @@ function ClaimRow({
+           proof.reset();
+           split.reset();
+           redate.reset();
++          inline.reset();
+           splitOnce(splitAmount, { onSuccess: () => setSplitAmount('') });
+         }}
+       >
+@@ -391,6 +443,7 @@ function ClaimRow({
+           proof.reset();
+           split.reset();
+           redate.reset();
++          inline.reset();
+         }}
+       />{' '}
+       <button
+@@ -406,11 +459,25 @@ function ClaimRow({
+           proof.reset();
+           split.reset();
+           redate.reset();
++          inline.reset();
+           redateOnce(newDate, { onSuccess: () => setNewDate('') });
+         }}
+       >
+         Re-date
+       </button>
++      {inline.isError && (
++        <p role="alert" data-testid="claim-error">
++          {inline.error instanceof HttpError && inline.error.status === 403
++            ? 'Your role may not edit a claim.'
++            : inline.error instanceof HttpError && inline.error.status === 423
++              ? LOCKED
++              : inline.error instanceof HttpError && inline.error.status === 409
++                ? NOT_EDITABLE
++                : inline.error instanceof HttpError && inline.error.status === 422
++                  ? "The claim is dated after the person's retirement date."
++                  : 'The amount must be a number with up to two decimals; a negative amount is a correction, made in the claim form.'}
++        </p>
++      )}
+       {redate.isError && (
+         <p role="alert" data-testid="claim-error">
+           {redate.error instanceof HttpError && redate.error.status === 403
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 50261e86..27e77249 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -71,6 +71,18 @@ export function useSaveClaim(sheetId: string, personId: number) {
+   });
+ }
+ 
++/** Change a DRAFT claim's amount from its row, under the claim form's rules: an amount not of
++ *  the form's shape (400), a claim that cannot be edited (409), one another user's editor locks
++ *  (423), a closed period (409) or a viewer (403) is refused. */
++export function useInlineAmount(sheetId: string, claimId: number) {
++  return useMutation({
++    mutationFn: (amount: string) => putJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/amount`, { amount }),
++    onSettled: async () => {
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
++    },
++  });
++}
++
+ /** Open a claim's editor: locks the claim for everyone else until the editor is saved or
+  *  cancelled, or the sheet's today changes. A claim that cannot be edited (not a draft, or dated
+  *  inside a closed period) is refused (409), one another user's editor locks (423), a viewer (403). */
+diff --git a/src/main/java/net/officefloor/hq/app/claims/AmountRequest.java b/src/main/java/net/officefloor/hq/app/claims/AmountRequest.java
+new file mode 100644
+index 00000000..48e870e6
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claims/AmountRequest.java
+@@ -0,0 +1,9 @@
++package net.officefloor.hq.app.claims;
++
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Pattern;
++
++/** A draft claim's amount changed in its row: the claim form's amount, under the same rule. */
++public record AmountRequest(
++        @NotNull @Pattern(regexp = "\\s*-?(\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*") String amount) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+index b52ce3ab..e822ad97 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+@@ -47,6 +47,14 @@ public class ClaimController {
+         return claims.view(claims.update(sheetId, user, claimId, request));
+     }
+ 
++    /** Change a draft claim's amount from its row, under the claim form's rules. */
++    @PutMapping("/claims/{claimId}/amount")
++    public ClaimView updateAmount(@PathVariable String sheetId, @PathVariable long claimId,
++            @Valid @RequestBody AmountRequest request, HttpSession session) {
++        String user = currentUser.require(session);
++        return claims.view(claims.updateAmount(sheetId, user, claimId, request.amount()));
++    }
++
+     /**
+      * Open the claim's editor: locks it for everyone else until it is saved or cancelled, or the
+      * sheet's today changes. A claim that cannot be edited (not a draft, or dated inside a closed
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 65288555..3544ec2d 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -137,6 +137,23 @@ public class ClaimService implements TodayListener {
+ 
+     @Transactional
+     public Claim update(String sheetId, String user, long claimId, ClaimRequest request) {
++        return edit(sheetId, user, claimId, request, true);
++    }
++
++    /**
++     * Changes a draft claim's amount from its row, under exactly the claim form's rules: its date,
++     * note and correction stay as they are. Leaves any editor's lock as it is.
++     */
++    @Transactional
++    public Claim updateAmount(String sheetId, String user, long claimId, String amount) {
++        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        ClaimRequest request = new ClaimRequest(amount, claim.getDate().toString(), claim.getNote(),
++                claim.getCorrects());
++        return edit(sheetId, user, claimId, request, false);
++    }
++
++    private Claim edit(String sheetId, String user, long claimId, ClaimRequest request, boolean releaseLock) {
+         Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+         // only a draft can be edited: to change an open claim, void it and add a new one
+@@ -157,7 +174,9 @@ public class ClaimService implements TodayListener {
+         claim.set(amount, date, noteOf(request));
+         claim.setCorrects(corrects);
+         // saving the editor releases its lock
+-        claim.unlock();
++        if (releaseLock) {
++            claim.unlock();
++        }
+         Claim edited = claims.saveAndFlush(claim);
+         record("CLAIM_EDITED", user, person, edited);
+         rollup.recordChanges(sheetId, user, before);
