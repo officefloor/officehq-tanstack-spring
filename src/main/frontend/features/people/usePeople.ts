@@ -37,7 +37,12 @@ export type Person = {
   contact: string | null;
   /** The person's aliases, sorted as names are compared. */
   aliases: string[];
+  /** The person's patrons, sorted by name, each with their share (two decimals) of 100.00:
+   *  split equally in the order they were named, the remainder to the first-named. */
+  patronShares: PatronShare[];
 };
+/** A patron by name with their share of a person's 100.00 (two decimals). */
+export type PatronShare = { name: string; share: string };
 /** A hold on a person from `from` to `to` (null: open ended), both inclusive (yyyy-mm-dd). */
 export type Hold = { from: string; to: string | null };
 /** The person form: `grade` applies from `gradeFrom` (blank: the sheet's today; a person's first

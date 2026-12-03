@@ -209,6 +209,43 @@ public class PersonService {
     }
 
     /**
+     * Each person's patrons with their shares (by person id), sorted by name: 100.00 split equally
+     * among the patrons in the order they were named, each share rounded half to even to two
+     * decimals, the remainder going to the first-named patron.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, List<PersonView.PatronShareView>> patronShares(String sheetId) {
+        Map<Long, String> names = new HashMap<>();
+        for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            names.put(person.getId(), person.getName());
+        }
+        Map<Long, List<String>> named = new HashMap<>();
+        List<PersonPatron> links = new ArrayList<>(patrons.findBySheetId(sheetId));
+        links.sort(Comparator.comparing(PersonPatron::getId));
+        for (PersonPatron link : links) {
+            String name = names.get(link.getPatronId());
+            if (name != null) {
+                named.computeIfAbsent(link.getPersonId(), id -> new ArrayList<>()).add(name);
+            }
+        }
+        Map<Long, List<PersonView.PatronShareView>> result = new HashMap<>();
+        java.math.BigDecimal hundred = new java.math.BigDecimal("100.00");
+        named.forEach((personId, inOrder) -> {
+            java.math.BigDecimal each = hundred.divide(java.math.BigDecimal.valueOf(inOrder.size()), 2,
+                    java.math.RoundingMode.HALF_EVEN);
+            java.math.BigDecimal remainder = hundred.subtract(each.multiply(java.math.BigDecimal.valueOf(inOrder.size())));
+            List<PersonView.PatronShareView> shares = new ArrayList<>();
+            for (int i = 0; i < inOrder.size(); i++) {
+                java.math.BigDecimal share = i == 0 ? each.add(remainder) : each;
+                shares.add(new PersonView.PatronShareView(inOrder.get(i), share.setScale(2).toPlainString()));
+            }
+            shares.sort(Comparator.comparing(PersonView.PatronShareView::name));
+            result.put(personId, shares);
+        });
+        return result;
+    }
+
+    /**
      * Names another person on the sheet as the person's patron. Naming themselves, or someone
      * already their patron, is refused (409); a patron not on the sheet is refused (404).
      */

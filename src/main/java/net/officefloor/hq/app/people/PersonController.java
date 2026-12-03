@@ -40,10 +40,12 @@ public class PersonController {
         Map<Long, List<String>> patrons = people.patronNames(sheetId);
         Set<Long> watched = people.watchedBy(sheetId, user);
         Map<Long, List<String>> aliases = people.aliasNames(sheetId);
+        Map<Long, List<PersonView.PatronShareView>> shares = people.patronShares(sheetId);
         LocalDate today = people.today(sheetId);
         return people.list(sheetId).stream()
                 .map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of()),
-                        watched.contains(p.getId()), aliases.getOrDefault(p.getId(), List.of())))
+                        watched.contains(p.getId()), aliases.getOrDefault(p.getId(), List.of()),
+                        shares.getOrDefault(p.getId(), List.of())))
                 .toList();
     }
 
@@ -139,6 +141,7 @@ public class PersonController {
         return PersonView.of(person, people.today(sheetId),
                 people.patronNames(sheetId).getOrDefault(person.getId(), List.of()),
                 people.watchedBy(sheetId, user).contains(person.getId()),
-                people.aliasNames(sheetId).getOrDefault(person.getId(), List.of()));
+                people.aliasNames(sheetId).getOrDefault(person.getId(), List.of()),
+                people.patronShares(sheetId).getOrDefault(person.getId(), List.of()));
     }
 }

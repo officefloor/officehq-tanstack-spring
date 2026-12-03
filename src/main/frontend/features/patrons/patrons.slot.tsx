@@ -9,6 +9,16 @@ import { useSheetToday } from '../sheet/useSheet';
 /** How many days, up to and including the sheet's today, a settled claim counts toward backing. */
 const BACKING_WINDOW_DAYS = 90;
 
+/** n / d (d > 0) rounded half to even. */
+function divideHalfEven(n: bigint, d: bigint): bigint {
+  const negative = n < 0n;
+  const abs = negative ? -n : n;
+  let q = abs / d;
+  const r2 = (abs % d) * 2n;
+  if (r2 > d || (r2 === d && q % 2n === 1n)) q += 1n;
+  return negative ? -q : q;
+}
+
 function PatronsHead() {
   return (
     <>
@@ -19,9 +29,10 @@ function PatronsHead() {
 }
 
 /**
- * The person's patrons (names, sorted) and the control that names one more from the other people
- * on the sheet; then their backing: their patrons' settled figures (the due frozen when each was settled) over their
- * SETTLED claims dated within the 90 days up to and including the sheet's today, 0.00 with none. A refused addition shows the row's patron error, which the next choice or press clears.
+ * The person's patrons (each as name and share, sorted by name) and the control that names one more
+ * from the other people on the sheet; then their backing: the sum over their patrons of the patron's
+ * settled figure (the due frozen when each was settled, over their SETTLED claims dated within the 90
+ * days up to and including the sheet's today) times their share / 100, rounded half to even; 0.00 with none. A refused addition shows the row's patron error, which the next choice or press clears.
  */
 function PersonPatrons({ sheetId, personId }: { sheetId: string; personId: number }) {
   const people = usePeople(sheetId).data ?? [];
@@ -31,20 +42,28 @@ function PersonPatrons({ sheetId, personId }: { sheetId: string; personId: numbe
   const add = useAddPatron(sheetId, personId);
   const addOnce = useSubmitOnce(add);
   const [chosen, setChosen] = useState('');
-  const patronNames = person?.patrons ?? [];
-  const patronIds = new Set(
-    patronNames.map((name) => people.find((p) => p.name === name)?.id).filter((id) => id !== undefined),
-  );
-  const backing = claims.reduce((sum, c) => {
-    if (today === '' || !patronIds.has(c.personId) || c.status !== 'SETTLED' || c.settledDue === null) return sum;
+  const patronShares = person?.patronShares ?? [];
+  const idByName = new Map(people.map((p) => [p.name, p.id]));
+  // each patron's settled figure (hundredths) over the window, times their share (hundredths)
+  const figures = new Map<number, bigint>();
+  for (const c of claims) {
+    if (today === '' || c.status !== 'SETTLED' || c.settledDue === null) continue;
     const age = daysBetween(c.date, today);
-    return age >= 0 && age < BACKING_WINDOW_DAYS ? sum + hundredths(c.settledDue) : sum;
+    if (age >= 0 && age < BACKING_WINDOW_DAYS) {
+      figures.set(c.personId, (figures.get(c.personId) ?? 0n) + hundredths(c.settledDue));
+    }
+  }
+  // sum of figure × share in hundredths × hundredths, divided by 100 × 100 rounded half to even
+  const scaled = patronShares.reduce((sum, ps) => {
+    const id = idByName.get(ps.name);
+    return id === undefined ? sum : sum + (figures.get(id) ?? 0n) * hundredths(ps.share);
   }, 0n);
+  const backing = divideHalfEven(scaled, 10000n);
   const others = people.filter((p) => p.id !== personId);
   return (
     <>
       <td data-testid="person-patronage">
-        <span data-testid="person-patrons">{patronNames.join(', ')}</span>{' '}
+        <span data-testid="person-patrons">{patronShares.map((ps) => `${ps.name} ${ps.share}`).join(', ')}</span>{' '}
         <select
           data-testid="person-patron-select"
           value={chosen}
