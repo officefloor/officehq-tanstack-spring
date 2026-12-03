@@ -9,7 +9,8 @@ import java.util.Map;
  * policy date (yyyy-MM-dd), null when blank (the sheet's today); the period numbering from-date
  * (yyyy-MM-dd), null when blank (off); the terms of grade A, B and C (whole days), null when the
  * grade has none of its own (then the sheet's terms); the cap (two decimals), null for none; the
- * proof threshold (two decimals), null for none; the grace days (whole days,
+ * proof threshold (two decimals), null for none; the note threshold (two decimals, the last
+ * component), null for none; the grace days (whole days,
  * not dated), null when blank (off). Each is
  * the value in force on the sheet's today. {@code recorded} is every dated value recorded, by key
  * and from-date (oldest first), so the screen can tell the value in force on a claim's date.
@@ -18,7 +19,8 @@ import java.util.Map;
  */
 public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
         String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap,
-        String proofThreshold, Integer graceDays, List<Recorded> recorded, Map<String, String> perms) {
+        String proofThreshold, Integer graceDays, List<Recorded> recorded, Map<String, String> perms,
+        String noteThreshold) {
 
     /** One recorded value of a dated setting: its key, from-date (yyyy-MM-dd) and value (null: blank). */
     public record Recorded(String key, String from, String value) {

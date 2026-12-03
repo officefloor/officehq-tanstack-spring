@@ -241,6 +241,9 @@ public class ClaimService implements TodayListener {
         Person person = personOf(sheetId, claim);
         // the due settling would fix — its figure with the late charge frozen in; a clerk's settle
         // of one above the sheet's clerk limit makes it PENDING instead
+        if (next == ClaimStatus.OPEN) {
+            refuseIfUnnoted(sheetId, claim, dues.shown(sheetId, person, claim, sheets.today(sheetId)));
+        }
         BigDecimal due = null;
         if (next == ClaimStatus.SETTLED) {
             due = dues.shown(sheetId, person, claim, sheets.today(sheetId));
@@ -550,6 +553,21 @@ public class ClaimService implements TodayListener {
         Claim proven = claims.saveAndFlush(claim);
         record("CLAIM_PROOF_ADDED", user, person, proven, proven.getNumber(), " proofs=" + proven.getProofs());
         return proven;
+    }
+
+    /**
+     * Refuses (422) opening a claim with an empty note whose due is above the note threshold in
+     * force on its date (none: no threshold; a due of n/a is within it).
+     */
+    private void refuseIfUnnoted(String sheetId, Claim claim, BigDecimal due) {
+        if (due == null || (claim.getNote() != null && !claim.getNote().isBlank())) {
+            return;
+        }
+        BigDecimal threshold = settings.noteThresholdOn(sheetId, claim.getDate());
+        if (threshold != null && due.compareTo(threshold) > 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "a claim whose due is above " + threshold.toPlainString() + " needs a note to be opened");
+        }
     }
 
     /**

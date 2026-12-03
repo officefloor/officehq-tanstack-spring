@@ -428,7 +428,9 @@ function ClaimRow({
       )}
       {change.isError && lastAction !== 'resettle' && change.error instanceof HttpError && change.error.status === 422 && (
         <p role="alert" data-testid="claim-error">
-          This claim's due is above the proof threshold: add a proof before settling or approving it.
+          {lastAction === 'open'
+            ? "This claim's due is above the note threshold: give it a note before opening it."
+            : "This claim's due is above the proof threshold: add a proof before settling or approving it."}
         </p>
       )}
       {change.isError && lastAction !== 'resettle' &&

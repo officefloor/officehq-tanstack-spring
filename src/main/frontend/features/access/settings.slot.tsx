@@ -6,9 +6,9 @@ import { PERM_ACTIONS, useSaveSettings, useSettings, type PermAction, type Setti
 
 type Key = keyof SettingsInput;
 /** The settings that carry a figure: each is saved from a from-date. */
-type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold';
+type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold' | 'noteThreshold';
 const fromKey = (key: Dated) => `${key}From` as Key;
-const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'termsB', 'termsC', 'cap', 'proofThreshold'];
+const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'termsB', 'termsC', 'cap', 'proofThreshold', 'noteThreshold'];
 /** The permission matrix's field for the action: permOpen, permSettle, ... (not dated). */
 const permKey = (action: PermAction) => `perm${action[0].toUpperCase()}${action.slice(1)}` as Key;
 const EMPTY = Object.fromEntries(
@@ -138,6 +138,13 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
         </label>{' '}
         now <span data-testid="setting-proof-threshold-current">{current?.proofThreshold ?? ''}</span>{' '}
         <label>
+          Note threshold {field('noteThreshold', 'setting-note-threshold', '0.00 (blank: none)')}
+        </label>{' '}
+        <label>
+          from {field('noteThresholdFrom', 'setting-note-threshold-from', 'yyyy-mm-dd (blank: today)')}
+        </label>{' '}
+        now <span data-testid="setting-note-threshold-current">{current?.noteThreshold ?? ''}</span>{' '}
+        <label>
           Grace days {field('graceDays', 'setting-grace-days', 'whole days (blank: off)')}
         </label>{' '}
         now <span data-testid="setting-grace-days-current">{current?.graceDays ?? ''}</span>{' '}
@@ -160,7 +167,7 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
             Enter a clerk limit of 0.00 or more with up to two decimals (blank: no limit), a floor
             of 0.00 or more with up to two decimals, terms of a whole number of days, grade terms of a whole number of days or blank, and a late percent
             of 0.00 or more with up to two decimals, a policy date of yyyy-mm-dd (blank: the sheet's today), and a period numbering
-            from-date of yyyy-mm-dd (blank: off), and a cap of 0.00 or more with up to two decimals (blank: none), and a proof threshold of 0.00 or more with up to two decimals (blank: none), grace days of a whole number of days (blank: off), and each permission a comma separated list of the roles clerk and steward (blank: the standing rule);
+            from-date of yyyy-mm-dd (blank: off), and a cap of 0.00 or more with up to two decimals (blank: none), and a proof threshold of 0.00 or more with up to two decimals (blank: none), a note threshold of 0.00 or more with up to two decimals (blank: none), grace days of a whole number of days (blank: off), and each permission a comma separated list of the roles clerk and steward (blank: the standing rule);
             each from-date a yyyy-mm-dd date (blank: the sheet's today).
           </p>
         )}

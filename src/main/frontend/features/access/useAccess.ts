@@ -16,6 +16,9 @@ export type RoleAssignment = { user: string; role: string };
 export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null;
   periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null;
   proofThreshold: string | null;
+  /** The note threshold (two decimals): a claim whose due is above the one in force on its date
+   *  cannot be opened with an empty note; null when blank (none). */
+  noteThreshold: string | null;
   /** The grace days (whole days, not dated): an open period closes once its to-date plus them is
    *  before the sheet's today; null when blank (off). */
   graceDays: number | null;
@@ -46,9 +49,9 @@ export function settingOn(settings: Settings | undefined, key: string, date: str
  *  from its from-date (yyyy-mm-dd; blank: the sheet's today), keeping the values recorded from
  *  other dates. The settings shown are those in force on the sheet's today. */
 export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string;
-  termsA?: string; termsB?: string; termsC?: string; cap?: string; proofThreshold?: string;
+  termsA?: string; termsB?: string; termsC?: string; cap?: string; proofThreshold?: string; noteThreshold?: string;
   clerkLimitFrom?: string; floorFrom?: string; termsFrom?: string; latePctFrom?: string;
-  termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string; proofThresholdFrom?: string;
+  termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string; proofThresholdFrom?: string; noteThresholdFrom?: string;
   graceDays?: string;
   permOpen?: string; permSettle?: string; permVoid?: string; permReassign?: string; permClose?: string; permReopen?: string };
 

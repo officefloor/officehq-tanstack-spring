@@ -24,6 +24,7 @@ public class SheetSettings {
     public static final String LATE_PCT = "late-pct";
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
+    public static final String NOTE_THRESHOLD = "note-threshold";
 
     /** The sheet's grace days: a whole number of days (blank: off); not dated. */
     public static final String GRACE_DAYS = "grace-days";
@@ -188,6 +189,11 @@ public class SheetSettings {
     /** The proof threshold in force on the date; null for none. */
     public BigDecimal proofThresholdOn(String sheetId, LocalDate date) {
         return moneyOn(sheetId, PROOF_THRESHOLD, date);
+    }
+
+    /** The note threshold in force on the date; null for none. */
+    public BigDecimal noteThresholdOn(String sheetId, LocalDate date) {
+        return moneyOn(sheetId, NOTE_THRESHOLD, date);
     }
 
     /** The cap in force on the date; null for no cap. */

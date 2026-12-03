@@ -178,6 +178,7 @@ public class AccessService {
         LocalDate termsCFrom = dateOrNull(r.termsCFrom());
         LocalDate capFrom = dateOrNull(r.capFrom());
         LocalDate proofThresholdFrom = dateOrNull(r.proofThresholdFrom());
+        LocalDate noteThresholdFrom = dateOrNull(r.noteThresholdFrom());
         // a permission naming anything but clerk or steward is refused (400) before anything is saved
         Map<String, String> perms = new LinkedHashMap<>();
         putPerm(perms, "open", r.permOpen());
@@ -238,6 +239,13 @@ public class AccessService {
             String text = r.proofThreshold().strip();
             BigDecimal value = text.isEmpty() ? null : new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
             record(sheet, by, SheetSettings.PROOF_THRESHOLD, proofThresholdFrom,
+                    value == null ? null : value.toPlainString());
+        }
+        if (r.noteThreshold() != null) {
+            // a claim whose due is above it cannot be opened with an empty note (blank: none)
+            String text = r.noteThreshold().strip();
+            BigDecimal value = text.isEmpty() ? null : new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
+            record(sheet, by, SheetSettings.NOTE_THRESHOLD, noteThresholdFrom,
                     value == null ? null : value.toPlainString());
         }
         if (r.graceDays() != null) {
@@ -345,6 +353,7 @@ public class AccessService {
         BigDecimal limit = settings.clerkLimitOn(sheetId, today);
         BigDecimal cap = settings.capOn(sheetId, today);
         BigDecimal proofThreshold = settings.proofThresholdOn(sheetId, today);
+        BigDecimal noteThreshold = settings.noteThresholdOn(sheetId, today);
         return new SettingsView(limit == null ? null : limit.toPlainString(),
                 settings.floorOn(sheetId, today).toPlainString(), settings.termsOn(sheetId, today),
                 settings.latePctOn(sheetId, today).toPlainString(),
@@ -359,7 +368,8 @@ public class AccessService {
                                 && !r.getKey().equals(SheetSettings.GRACE_DAYS))
                         .map(r -> new SettingsView.Recorded(r.getKey(), r.getFrom().toString(), r.getValue()))
                         .toList(),
-                permsView(sheetId));
+                permsView(sheetId),
+                noteThreshold == null ? null : noteThreshold.toPlainString());
     }
 
     private Map<String, String> permsView(String sheetId) {

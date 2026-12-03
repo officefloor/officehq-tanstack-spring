@@ -14,7 +14,7 @@ import jakarta.validation.constraints.Size;
  * Each permission (perm-open, perm-settle, perm-void, perm-reassign, perm-close, perm-reopen) is a
  * comma separated list of roles (clerk, steward) that may take that action; blank: the standing rule.
  * Each figure setting (the clerk limit, the floor, the terms, each grade's terms, the late percent,
- * the cap, the proof threshold: 0.00 or more with up to two decimals, blank: none) has a from-date: a yyyy-MM-dd date it is recorded from (blank: the sheet's today).
+ * the cap, the proof threshold, the note threshold: 0.00 or more with up to two decimals, blank: none) has a from-date: a yyyy-MM-dd date it is recorded from (blank: the sheet's today).
  */
 public record SettingsRequest(
         @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String clerkLimit,
@@ -43,5 +43,7 @@ public record SettingsRequest(
         @Size(max = 200) String permVoid,
         @Size(max = 200) String permReassign,
         @Size(max = 200) String permClose,
-        @Size(max = 200) String permReopen) {
+        @Size(max = 200) String permReopen,
+        @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String noteThreshold,
+        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String noteThresholdFrom) {
 }
