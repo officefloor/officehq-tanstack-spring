@@ -840,7 +840,7 @@ function ClaimRow({
       {change.isError && lastAction !== 'resettle' && change.error instanceof HttpError && change.error.status === 403 && (
         <p role="alert" data-testid="claim-error">
           Your role may not take that action on this claim (the sheet's settings say which roles may open,
-          settle or void a claim); only a steward can approve or reject a pending claim, and whoever opened a
+          settle or void a claim); only a steward or the person's approver can approve or reject a pending claim, and whoever opened a
           claim cannot settle or approve it.
         </p>
       )}

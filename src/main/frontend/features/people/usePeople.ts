@@ -65,6 +65,8 @@ export type Person = {
   /** The reason the person is flagged while the flag is in force on the sheet's today; null
    *  otherwise (only a steward may then open their claims). */
   flag: string | null;
+  /** The user who may approve or reject the person's PENDING claims as a steward may; null for none. */
+  approver: string | null;
 };
 /** A patron by name with their share of a person's 100.00 (two decimals) and their grade in force on the sheet's today. */
 export type PatronShare = { name: string; share: string; grade: string | null };
@@ -189,6 +191,17 @@ export function useHoldPerson(sheetId: string, personId: number) {
 export function useFlagPerson(sheetId: string, personId: number) {
   return useMutation({
     mutationFn: (flag: { reason: string; until: string }) => postJson<Person>(`${peoplePath(sheetId)}/${personId}/flag`, flag),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
+
+/** Names the user who may approve or reject the person's PENDING claims (blank: none); a name
+ *  with spaces (400) or a viewer (403) is refused. */
+export function useSetApprover(sheetId: string, personId: number) {
+  return useMutation({
+    mutationFn: (user: string) => postJson<Person>(`${peoplePath(sheetId)}/${personId}/approver`, { user }),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
     },

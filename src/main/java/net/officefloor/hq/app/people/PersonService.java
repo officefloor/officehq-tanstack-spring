@@ -421,6 +421,25 @@ public class PersonService {
         return saved;
     }
 
+    /**
+     * Names the user who may approve or reject the person's PENDING claims as a steward may (blank:
+     * none), written as APPROVER_SET. A name with spaces: 400; no such person: 404.
+     */
+    @Transactional
+    public Person setApprover(String sheetId, String user, long personId, String approverText) {
+        Person person = people.lockByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        String approver = approverText == null ? "" : approverText.strip();
+        if (approver.chars().anyMatch(Character::isWhitespace)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a user name has no spaces");
+        }
+        person.setApprover(approver.isEmpty() ? null : approver);
+        Person saved = save(person);
+        audit.recordOnCommit("APPROVER_SET sheet=" + sheetId + " by=" + user
+                + " name=" + saved.getName() + " user=" + approver);
+        return saved;
+    }
+
     /** Each person's patrons' names (by person id), sorted. */
     @Transactional(readOnly = true)
     public Map<Long, List<String>> patronNames(String sheetId) {

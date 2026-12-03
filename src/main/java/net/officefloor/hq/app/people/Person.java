@@ -95,6 +95,11 @@ public class Person {
     @org.hibernate.annotations.OptimisticLock(excluded = true)
     private LocalDate flagUntil;
 
+    /** The user who may approve or reject the person's PENDING claims as a steward may; null for none. */
+    @Column(name = "approver")
+    @org.hibernate.annotations.OptimisticLock(excluded = true)
+    private String approver;
+
     /** The person's past retirements, each ended by unretiring them. */
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @JoinColumn(name = "person_id", nullable = false)
@@ -435,6 +440,15 @@ public class Person {
     /** The flag's reason while it is in force on {@code day}; null otherwise. */
     public String flagReasonOn(LocalDate day) {
         return isFlaggedOn(day) ? flagReason : null;
+    }
+
+    /** The user who may approve or reject the person's PENDING claims; null for none. */
+    public String getApprover() {
+        return approver;
+    }
+
+    public void setApprover(String approver) {
+        this.approver = approver;
     }
 
     public long getVersion() {

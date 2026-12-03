@@ -144,6 +144,17 @@ public class PersonController {
     }
 
     /**
+     * Names the user who may approve or reject the person's PENDING claims (blank: none). A name
+     * with spaces: 400.
+     */
+    @PostMapping("/{personId}/approver")
+    public PersonView setApprover(@PathVariable String sheetId, @PathVariable long personId,
+            @RequestBody ApproverRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return view(sheetId, user, people.setApprover(sheetId, user, personId, request.user()));
+    }
+
+    /**
      * Name another person on the sheet as the person's patron. Naming themselves, someone not on
      * the sheet, or someone already their patron is refused (409).
      */

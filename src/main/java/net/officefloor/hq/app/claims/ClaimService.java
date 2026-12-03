@@ -819,13 +819,13 @@ public class ClaimService implements TodayListener {
     }
 
     /**
-     * A steward approves a PENDING claim: it becomes SETTLED, its due (live figure and late
+     * A steward, or the approver of its person, approves a PENDING claim: it becomes SETTLED, its due (live figure and late
      * charge) frozen now. Not PENDING: 409; not a steward, or the user who opened or last edited it: 403.
      */
     @Transactional
     public Claim approve(String sheetId, String user, long claimId) {
         Claim claim = pending(sheetId, claimId);
-        access.refuseUnlessSteward(sheetId, user, "approve a claim");
+        refuseUnlessStewardOrApprover(sheetId, user, claim, "approve a claim");
         if (user.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "a claim cannot be approved by the user who opened it");
@@ -876,7 +876,7 @@ public class ClaimService implements TodayListener {
     }
 
     /**
-     * A steward rejects a PENDING claim with a reason: it is OPEN again, bound again by the last
+     * A steward, or the approver of its person, rejects a PENDING claim with a reason: it is OPEN again, bound again by the last
      * statement if that statement bound it. Not PENDING: 409; not a steward: 403; no reason: 400.
      */
     @Transactional
@@ -886,7 +886,7 @@ public class ClaimService implements TodayListener {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a rejection needs a reason");
         }
         Claim claim = pending(sheetId, claimId);
-        access.refuseUnlessSteward(sheetId, user, "reject a claim");
+        refuseUnlessStewardOrApprover(sheetId, user, claim, "reject a claim");
         Person person = personOf(sheetId, claim);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         claim.setStatus(ClaimStatus.OPEN);
@@ -1087,6 +1087,15 @@ public class ClaimService implements TodayListener {
                     "a " + claim.getStatus() + " claim is not pending");
         }
         return claim;
+    }
+
+    /** Refuses (403) a user who is neither a steward of the sheet nor the approver of the claim's person. */
+    private void refuseUnlessStewardOrApprover(String sheetId, String user, Claim claim, String what) {
+        Person person = personOf(sheetId, claim);
+        if (user.equals(person.getApprover())) {
+            return;
+        }
+        access.refuseUnlessSteward(sheetId, user, what);
     }
 
     private Person personOf(String sheetId, Claim claim) {
