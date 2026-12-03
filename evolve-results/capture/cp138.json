@@ -1,0 +1,64 @@
+{
+  "checkpoint": 138,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp138_inline-grade",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Each person's row has a grade select and a save button that records the chosen grade from the\nsheet's today exactly as the person form would (PERSON_EDITED and the rollup lines).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nEach person's row has a grade select and a save button that records the chosen grade from the\nsheet's today exactly as the person form would (PERSON_EDITED and the rollup lines).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "fbcbf64465a7792a70f90f5c3e90637b33efc278",
+  "reset_sha": "",
+  "preagent_sha": "c607a816a5ff3fa13e423b19a6c0dd829360ecac",
+  "prev_sha": "c607a816a5ff3fa13e423b19a6c0dd829360ecac",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.4668510000000001,
+    "input_tokens": 68,
+    "output_tokens": 16617,
+    "cache_read_tokens": 2067795,
+    "cache_creation_tokens": 90085,
+    "num_turns": 35,
+    "duration_ms": 1043846,
+    "duration_api_ms": 173992,
+    "model": "claude-opus-5-5",
+    "session_id": "b7320900-edef-4164-9c94-031120e3642c",
+    "stop_reason": "success",
+    "result_text": "Each person's row now has a grade select and a save button, and all 4 tests in `bin/e2e` pass. Getting there also needed a fix to a bug that was already in the app.\n\n**The inline grade**\n- **Row control:** `src/main/frontend/features/people/inlineGrade.slot.tsx` adds the `person-inline-grade` select (A, B, C) and the `person-inline-grade-save` button to each row. A refused save shows `person-error`. That error clears when you change the select or take another action on the row.\n- **Request:** `useInlineGrade` in `usePeople.ts` posts the chosen grade together with the version of the person the row was showing, then re-reads the sheet.\n- **Server:** a new `POST /api/sheets/{id}/people/{personId}/grade` endpoint (`PersonController.inlineGrade`, request type `InlineGradeRequest`). `PersonService.inlineGrade` hands it to the existing `update` method, the same code the person form uses. It keeps the person's name, terms, contact and tags, and the grade applies from the sheet's today. So it writes the same `PERSON_EDITED` and rollup audit lines, and it's refused the same way: a viewer gets 403, an archived sheet 423, and a person someone else saved in the meantime 412. Because it moves the version on, an editor another user already had open is then refused, which the test checks.\n\n**The fix to existing code**\nScenario 1 failed whether or not my change was in. I checked by setting my changes aside and rerunning it. The cause is in the feature that shows a sheet as of a past date. Moving a person to another sheet keeps their record ids. So when the original sheet is shown as of a date before the move, putting the old records back clashed with the same ids, which now belong to the other sheet. I changed `SheetState.restore` (`src/main/java/.../asof/SheetState.java`) to first remove those rows, and anything that depends on them, before putting the old ones back. This only happens inside the as-of view's transaction, which is always rolled back, so nothing in the store changes. Two limits:\n- It assumes every table refers to another by its `id` column.\n- A record that refers to another record in the same table can still block the clean-up. The tests don't cover that case.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.4668510000000001,
+        "num_turns": 35,
+        "duration_ms": 1043846,
+        "duration_api_ms": 173992,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp138.agent.jsonl",
+  "agent_diff_file": "cp138.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
