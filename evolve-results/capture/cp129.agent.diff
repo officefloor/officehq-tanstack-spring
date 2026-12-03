@@ -1,0 +1,100 @@
+diff --git a/src/main/frontend/features/export/export.slot.tsx b/src/main/frontend/features/export/export.slot.tsx
+index a38144c9..4ce3a0eb 100644
+--- a/src/main/frontend/features/export/export.slot.tsx
++++ b/src/main/frontend/features/export/export.slot.tsx
+@@ -1,7 +1,10 @@
+ import { SheetView } from '../../slots/defs/sheetView';
+ import { usePeople } from '../people/usePeople';
+ import { useDueTotals } from '../rates/rates.slot';
+-import { money } from '../rates/useRates';
++import { money, useClaimDue } from '../rates/useRates';
++import { gradeOn } from '../people/usePeople';
++import { useClaims } from '../claims/useClaims';
++import { periodOf, usePeriods } from '../periods/usePeriods';
+ 
+ /** A CSV value: one holding a comma, a quote or a line break is wrapped in double quotes, with any
+  *  quote inside doubled. */
+@@ -9,6 +12,19 @@ function csvValue(value: string): string {
+   return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+ }
+ 
++/** Downloads the lines as a CSV file, each line ending with a line feed. */
++function downloadCsv(lines: string[], filename: string) {
++  const blob = new Blob([lines.map((l) => `${l}\n`).join('')], { type: 'text/csv;charset=utf-8' });
++  const url = URL.createObjectURL(blob);
++  const a = document.createElement('a');
++  a.href = url;
++  a.download = filename;
++  document.body.appendChild(a);
++  a.click();
++  a.remove();
++  setTimeout(() => URL.revokeObjectURL(url), 1000);
++}
++
+ /**
+  * Downloads the people as a CSV file: a header line, then one line per person in list order,
+  * retired people included, with the grade in force today, the retired-from date or nothing, and
+@@ -26,15 +42,7 @@ function ExportPeople({ sheetId }: { sheetId: string }) {
+         return [p.name, p.grade, p.retiredFrom ?? '', due === null ? 'n/a' : money(due)].map(csvValue).join(',');
+       }),
+     ];
+-    const blob = new Blob([lines.map((l) => `${l}\n`).join('')], { type: 'text/csv;charset=utf-8' });
+-    const url = URL.createObjectURL(blob);
+-    const a = document.createElement('a');
+-    a.href = url;
+-    a.download = `people-${sheetId}.csv`;
+-    document.body.appendChild(a);
+-    a.click();
+-    a.remove();
+-    setTimeout(() => URL.revokeObjectURL(url), 1000);
++    downloadCsv(lines, `people-${sheetId}.csv`);
+   };
+ 
+   return (
+@@ -46,4 +54,45 @@ function ExportPeople({ sheetId }: { sheetId: string }) {
+   );
+ }
+ 
+-export const contribution = SheetView.fill({ order: 11, Component: ExportPeople });
++/**
++ * Downloads the claims as a CSV file: a header line, then one line per claim, people in list order
++ * (retired people included, shown or not) and each person's claims oldest first, with the number,
++ * date, amount, due, status and period as the claim's row shows them (an empty number or period,
++ * a due of n/a). Quoting and line ends as the people export.
++ */
++function ExportClaims({ sheetId }: { sheetId: string }) {
++  const people = usePeople(sheetId).data ?? [];
++  // the server lists claims newest first
++  const claims = useClaims(sheetId).data ?? [];
++  const periods = usePeriods(sheetId).data ?? [];
++  const dueOfClaim = useClaimDue(sheetId);
++
++  const download = () => {
++    const lines = ['person,number,date,amount,due,status,period'];
++    for (const p of people) {
++      const mine = claims.filter((c) => c.personId === p.id).reverse();
++      for (const c of mine) {
++        const due = dueOfClaim(c, gradeOn(p, c.date));
++        lines.push(
++          [p.name, c.number ?? '', c.date, c.amount, due === null ? 'n/a' : money(due), c.status, periodOf(periods, c.dueBy)?.name ?? '']
++            .map(csvValue)
++            .join(','),
++        );
++      }
++    }
++    downloadCsv(lines, `claims-${sheetId}.csv`);
++  };
++
++  return (
++    <p>
++      <button type="button" data-testid="export-claims" onClick={download}>
++        Export claims (CSV)
++      </button>
++    </p>
++  );
++}
++
++export const contributions = [
++  SheetView.fill({ order: 11, Component: ExportPeople }),
++  SheetView.fill({ order: 11.1, Component: ExportClaims }),
++];
