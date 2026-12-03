@@ -35,6 +35,8 @@ function People({ sheetId }: { sheetId: string }) {
   const [gradeFrom, setGradeFrom] = useState('');
   // the person's own terms in days (blank: none)
   const [terms, setTerms] = useState('');
+  // the date the form's terms apply from (blank: the beginning of time)
+  const [termsFrom, setTermsFrom] = useState('');
   // the person's contact (blank: none)
   const [contact, setContact] = useState('');
   // the person's tags, comma separated (blank: none)
@@ -48,6 +50,7 @@ function People({ sheetId }: { sheetId: string }) {
     setGrade('A');
     setGradeFrom('');
     setTerms('');
+    setTermsFrom('');
     setContact('');
     setTags('');
   };
@@ -60,7 +63,8 @@ function People({ sheetId }: { sheetId: string }) {
     setName(p.name);
     setGrade(p.grade);
     setGradeFrom('');
-    setTerms(p.terms === null ? '' : String(p.terms));
+    setTerms(p.ownTerms === null ? '' : String(p.ownTerms));
+    setTermsFrom('');
     setContact(p.contact ?? '');
     setTags((p.tags ?? []).join(', '));
   };
@@ -73,7 +77,7 @@ function People({ sheetId }: { sheetId: string }) {
     // other refused edit closes the editor, its error still shown.
     const id = editId;
     submitOnce(
-      { id, version, input: { name, grade, gradeFrom, terms, contact, tags } },
+      { id, version, input: { name, grade, gradeFrom, terms, termsFrom, contact, tags } },
       {
         onSuccess: resetForm,
         onError: async (error) => {
@@ -89,7 +93,8 @@ function People({ sheetId }: { sheetId: string }) {
           setVersion(current.version);
           setName(current.name);
           setGrade(current.grade);
-          setTerms(current.terms === null ? '' : String(current.terms));
+          setTerms(current.ownTerms === null ? '' : String(current.ownTerms));
+          setTermsFrom('');
           setContact(current.contact ?? '');
           setTags((current.tags ?? []).join(', '));
         },
@@ -154,6 +159,18 @@ function People({ sheetId }: { sheetId: string }) {
           />
         </label>{' '}
         <label>
+          Terms from{' '}
+          <input
+            data-testid="person-form-terms-from"
+            placeholder="yyyy-mm-dd"
+            value={termsFrom}
+            onChange={(e) => {
+              setTermsFrom(e.target.value);
+              save.reset();
+            }}
+          />
+        </label>{' '}
+        <label>
           Contact{' '}
           <input
             data-testid="person-form-contact"
@@ -201,7 +218,7 @@ function People({ sheetId }: { sheetId: string }) {
               ? 'Someone else saved this person after you opened it: the form now shows their values.'
               : save.error instanceof HttpError && save.error.status === 409
                 ? 'That name or contact is already in use on this sheet or another sheet of its tree (as a name or an alias), or this person clashes and must be renamed.'
-                : 'Enter a name, a grade (A, B or C), a from-date (yyyy-mm-dd) or none, and terms (whole days) or none.'}
+                : 'Enter a name, a grade (A, B or C), a from-date (yyyy-mm-dd) or none, and terms (whole days) or none with a from-date (yyyy-mm-dd) or none.'}
           </p>
         )}
       </form>

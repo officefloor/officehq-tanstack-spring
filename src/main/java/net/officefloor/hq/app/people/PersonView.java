@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * A person as the screen sees it: the grade in force on the sheet's today, their own terms in days
- * (null: none), the version an editor
+ * in force on the sheet's today (null: none), their own terms from the beginning of time (null: none), the version an editor
  * sends back when it saves, the date they are retired from (null while not retired), whether that date is reached on the
  * sheet's today (their unbound OPEN and PENDING claims then count in no live total), whether they
  * have any hold, their holds, the names of their patrons (sorted), every grade recorded with its from-date,
@@ -17,7 +17,7 @@ import java.util.List;
  * compared as names are, and their tags, sorted (empty when none), and the SNAPSHOTs written for
  * them, oldest first.
  */
-public record PersonView(long id, String name, String grade, Integer terms, long version, boolean retired,
+public record PersonView(long id, String name, String grade, Integer terms, Integer ownTerms, long version, boolean retired,
         String retiredFrom, boolean retirementReached, boolean held, List<HoldView> holds, List<String> patrons, List<GradeView> grades,
         boolean watched, String contact, List<String> aliases, List<PatronShareView> patronShares, boolean clashing, String origin,
         List<RetirementView> pastRetirements, boolean me, List<String> tags,
@@ -45,7 +45,7 @@ public record PersonView(long id, String name, String grade, Integer terms, long
 
     static PersonView of(Person person, LocalDate today, List<String> patrons, boolean watched, List<String> aliases,
             List<PatronShareView> patronShares, boolean clashing, boolean me) {
-        return new PersonView(person.getId(), person.getName(), person.gradeOn(today), person.getTerms(), person.getVersion(),
+        return new PersonView(person.getId(), person.getName(), person.gradeOn(today), person.termsOn(today), person.getTerms(), person.getVersion(),
                 person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
                 person.isRetirementReachedOn(today),
                 person.isHeld(),

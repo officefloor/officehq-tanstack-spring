@@ -131,7 +131,7 @@ public class ClaimService implements TodayListener {
 
     /** The terms a claim of the person's dated on the date is fixed with. */
     private int termsOf(String sheetId, Person person, LocalDate date) {
-        Integer own = person.getTerms();
+        Integer own = person.termsOn(date);
         return own != null ? own : settings.termsFor(sheetId, person.gradeOn(date), date);
     }
 

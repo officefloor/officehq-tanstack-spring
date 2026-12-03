@@ -125,6 +125,12 @@ public class Plan {
         return personId;
     }
 
+    /** Moves the plan with its person, transferred to another sheet as {@code personId}. */
+    public void transferTo(String sheetId, Long personId) {
+        this.sheetId = sheetId;
+        this.personId = personId;
+    }
+
     /** Moves the plan to the person its person is merged into. */
     public void mergeInto(Long personId) {
         this.personId = personId;

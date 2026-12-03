@@ -51,6 +51,11 @@ public class Person {
     @Column(name = "terms")
     private Integer terms;
 
+    /** The person's own terms recorded from a from-date, each applying until the next one. */
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @JoinColumn(name = "person_id", nullable = false)
+    private Set<PersonTerms> datedTerms = new LinkedHashSet<>();
+
     /** The person's contact: without surrounding spaces, lower-cased; null for none. */
     @Column(name = "contact")
     private String contact;
@@ -125,6 +130,9 @@ public class Person {
             arrived.grades.add(new PersonGrade(g.getFrom(), g.getGrade(), g.getMadeOn()));
         }
         arrived.terms = terms;
+        for (PersonTerms t : datedTerms) {
+            arrived.datedTerms.add(new PersonTerms(t.getFrom(), t.getTerms()));
+        }
         arrived.contact = contact;
         arrived.tags = tags;
         return arrived;
@@ -220,8 +228,31 @@ public class Person {
         return terms;
     }
 
+    /** Records the terms from the beginning of time (null: none), keeping those dated later. */
     public void setTerms(Integer terms) {
         this.terms = terms;
+    }
+
+    /**
+     * Records the terms (null: none) from {@code from}, keeping those already recorded except one
+     * with the same from-date, which it replaces.
+     */
+    public void recordTerms(Integer terms, LocalDate from) {
+        datedTerms.removeIf(t -> t.getFrom().equals(from));
+        datedTerms.add(new PersonTerms(from, terms));
+    }
+
+    /**
+     * The person's own terms in force on {@code date}: those recorded with the latest from-date on
+     * or before it, else those from the beginning of time; null for none.
+     */
+    public Integer termsOn(LocalDate date) {
+        // a dated entry of none (null terms) is in force too, over those from the beginning of time
+        PersonTerms inForce = datedTerms.stream()
+                .filter(t -> t.appliesOn(date))
+                .max(Comparator.comparing(PersonTerms::getFrom))
+                .orElse(null);
+        return inForce != null ? inForce.getTerms() : terms;
     }
 
     /** The person's tags, sorted; empty when none. */

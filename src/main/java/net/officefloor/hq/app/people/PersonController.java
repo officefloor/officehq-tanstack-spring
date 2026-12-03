@@ -61,7 +61,7 @@ public class PersonController {
             HttpSession session) {
         String user = currentUser.require(session);
         return view(sheetId, user, people.add(sheetId, user, request.name(), request.grade(), request.termsValue(),
-                request.contactValue(), request.tagsValue()));
+                request.termsFrom(), request.contactValue(), request.tagsValue()));
     }
 
     /**
@@ -82,7 +82,8 @@ public class PersonController {
             @Valid @RequestBody PersonRequest request, HttpSession session) {
         String user = currentUser.require(session);
         return view(sheetId, user, people.update(sheetId, user, personId, request.version(),
-                request.name(), request.grade(), request.gradeFrom(), request.termsValue(), request.contactValue(),
+                request.name(), request.grade(), request.gradeFrom(), request.termsValue(), request.termsFrom(),
+                request.contactValue(),
                 request.tagsValue()));
     }
 

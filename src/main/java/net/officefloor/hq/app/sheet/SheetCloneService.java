@@ -118,6 +118,7 @@ public class SheetCloneService {
         });
         String ofPerson = "person_id IN (SELECT id FROM person WHERE sheet_id = ?)";
         copyWhere("person_grade", ofPerson, sheetId, row -> remap(row, "PERSON_ID", personIds));
+        copyWhere("person_terms", ofPerson, sheetId, row -> remap(row, "PERSON_ID", personIds));
         copyWhere("person_hold", ofPerson, sheetId, row -> remap(row, "PERSON_ID", personIds));
         copyWhere("person_retirement", ofPerson, sheetId, row -> remap(row, "PERSON_ID", personIds));
         copy("person_alias", sheetId, row -> {

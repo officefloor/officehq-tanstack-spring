@@ -23,6 +23,10 @@ import net.officefloor.hq.app.claims.ClaimStatus;
 import net.officefloor.hq.app.claims.Rollup;
 import net.officefloor.hq.app.periods.PeriodPersonTotalRepository;
 import net.officefloor.hq.app.crews.CrewService;
+import net.officefloor.hq.app.plans.Plan;
+import net.officefloor.hq.app.plans.PlanClaim;
+import net.officefloor.hq.app.plans.PlanClaimRepository;
+import net.officefloor.hq.app.plans.PlanRepository;
 import net.officefloor.hq.app.pools.PoolMemberRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.statements.StatementService;
@@ -70,14 +74,18 @@ public class TransferService {
     private final AsOfService asOf;
     private final PersonService personService;
     private final CrewService crews;
+    private final PlanRepository plans;
+    private final PlanClaimRepository planClaims;
 
     public TransferService(PersonRepository people, PersonAliasRepository aliases, PersonPatronRepository patrons,
             PersonWatchRepository watches, ClaimRepository claims, ClaimLogRepository log,
             ClaimCommentRepository comments, ClaimLineRepository claimLines, ClaimService claimService, StatementService statementService,
             PoolMemberRepository poolMembers, PeriodPersonTotalRepository periodTotals, SheetService sheets,
             AccessService access, Rollup rollup, Audit audit, AsOfService asOf, PersonService personService,
-            CrewService crews) {
+            CrewService crews, PlanRepository plans, PlanClaimRepository planClaims) {
         this.crews = crews;
+        this.plans = plans;
+        this.planClaims = planClaims;
         this.personService = personService;
         this.asOf = asOf;
         this.people = people;
@@ -206,6 +214,24 @@ public class TransferService {
             claimService.numberArrived(toSheet, claim);
             claims.saveAndFlush(claim);
         }
+
+        // their plans go with them, with the record of the claims each made
+        Set<Long> planIds = new HashSet<>();
+        for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (fromId.equals(plan.getPersonId())) {
+                plan.transferTo(toSheet, arrived.getId());
+                plans.save(plan);
+                planIds.add(plan.getId());
+            }
+        }
+        for (PlanClaim pc : planClaims.findBySheetId(sheetId)) {
+            if (planIds.contains(pc.getPlanId())) {
+                pc.transferTo(toSheet);
+                planClaims.save(pc);
+            }
+        }
+        plans.flush();
+        planClaims.flush();
 
         // their statements go with them
         statementService.carryOver(sheetId, fromId, toSheet, arrived.getId());

@@ -17,8 +17,10 @@ export type Person = {
   name: string;
   /** The grade in force on the sheet's today. */
   grade: Grade;
-  /** The person's own terms in days; null for none (their grade's or the sheet's apply). */
+  /** The person's own terms in days in force on the sheet's today; null for none (their grade's or the sheet's apply). */
   terms: number | null;
+  /** The person's own terms in days from the beginning of time; null for none. */
+  ownTerms: number | null;
   /** Every grade recorded, each applying from its from-date (null: the beginning of time). */
   grades: GradeFrom[];
   version: number;
@@ -83,12 +85,12 @@ export function gradeOn(person: Pick<Person, 'grades'> | undefined, date: string
   return best?.grade ?? '';
 }
 
-/** `terms`: the person's own terms in days (blank: none); `contact`: blank for none; `tags`: comma
+/** `terms`: the person's own terms in days (blank: none), from `termsFrom` (blank: the beginning of time); `contact`: blank for none; `tags`: comma
  *  separated (blank: none), trimmed, lower-cased and repeats dropped by the server. */
 /** A SNAPSHOT written for a person: the day being left and their due-total on it. */
 export type Snapshot = { day: string; dueTotal: string };
 
-export type PersonInput = { name: string; grade: Grade; gradeFrom: string; terms: string; contact: string; tags?: string };
+export type PersonInput = { name: string; grade: Grade; gradeFrom: string; terms: string; termsFrom: string; contact: string; tags?: string };
 
 const peoplePath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/people`;
 const peopleKey = (sheetId: string) => ['sheet', sheetId, 'people'];

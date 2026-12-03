@@ -54,4 +54,9 @@ public class PlanClaim {
     public LocalDate getPlanOn() {
         return planOn;
     }
+
+    /** Moves the record with its plan to another sheet. */
+    public void transferTo(String sheetId) {
+        this.sheetId = sheetId;
+    }
 }
