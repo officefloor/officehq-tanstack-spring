@@ -6,7 +6,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.HashMap;
+import java.util.Map;
 import net.officefloor.hq.app.access.AccessService;
+import net.officefloor.hq.app.people.Person;
+import net.officefloor.hq.app.people.PersonRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -14,8 +18,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Opens or settles several claims at once. Each selected claim is opened in its own transaction, exactly as
- * its own open button would, in list order (people in the order added, each person's claims newest
- * first) so they are numbered in that order; one that cannot be opened is refused and left as it is.
+ * its own open button would, in list order (people by their position in the list, each person's claims
+ * newest first) so they are numbered in that order; one that cannot be opened is refused and left as it is.
  */
 @Service
 public class BulkClaimService {
@@ -23,10 +27,12 @@ public class BulkClaimService {
     private final ClaimService claims;
     private final ClaimRepository repository;
     private final AccessService access;
+    private final PersonRepository people;
     private final TransactionTemplate transactions;
 
     public BulkClaimService(ClaimService claims, ClaimRepository repository, AccessService access,
-            PlatformTransactionManager transactionManager) {
+            PersonRepository people, PlatformTransactionManager transactionManager) {
+        this.people = people;
         this.claims = claims;
         this.repository = repository;
         this.access = access;
@@ -89,11 +95,15 @@ public class BulkClaimService {
         return new BulkReassignResult(counts[0], counts[1]);
     }
 
-    /** The selected claims on this sheet in list order: people in the order added, each person's newest first. */
+    /** The selected claims on this sheet in list order: people by position, each person's newest first. */
     private List<Claim> inListOrder(String sheetId, Set<Long> selected) {
+        Map<Long, Integer> place = new HashMap<>();
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+            place.put(p.getId(), place.size());
+        }
         return repository.findBySheetIdOrderByListedDescIdDesc(sheetId).stream()
                 .filter(c -> selected.contains(c.getId()))
-                .sorted(Comparator.comparing(Claim::getPersonId)
+                .sorted(Comparator.comparing((Claim c) -> place.getOrDefault(c.getPersonId(), Integer.MAX_VALUE))
                         .thenComparing(Claim::getListed, Comparator.reverseOrder()))
                 .toList();
     }

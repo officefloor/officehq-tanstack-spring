@@ -73,13 +73,13 @@ export type PersonInput = { name: string; grade: Grade; gradeFrom: string; terms
 const peoplePath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/people`;
 const peopleKey = (sheetId: string) => ['sheet', sheetId, 'people'];
 
-/** The query of the sheet's people in the order they were added, under ['sheet', id, 'people']. */
+/** The query of the sheet's people in list order (by position), under ['sheet', id, 'people']. */
 export const peopleQuery = (sheetId: string) => ({
   queryKey: peopleKey(sheetId),
   queryFn: () => getJson<Person[]>(peoplePath(sheetId)),
 });
 
-/** The sheet's people in the order they were added, under ['sheet', id, 'people']. */
+/** The sheet's people in list order (by position), under ['sheet', id, 'people']. */
 export function usePeople(sheetId: string) {
   return useQuery(peopleQuery(sheetId));
 }
@@ -119,6 +119,18 @@ export function useRetirePerson(sheetId: string, personId: number) {
     mutationFn: (date: string) => postJson<Person>(`${peoplePath(sheetId)}/${personId}/retire`, { date }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    },
+  });
+}
+
+/** Swap the person with the one above ('up') or below ('down') them in the list; the top person
+ *  moving up, or the bottom one down, is refused (409). Everything in list order follows. */
+export function useMovePerson(sheetId: string, personId: number) {
+  return useMutation({
+    mutationFn: (direction: 'up' | 'down') =>
+      postJson<void>(`${peoplePath(sheetId)}/${personId}/move`, { direction }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
     },
   });
 }

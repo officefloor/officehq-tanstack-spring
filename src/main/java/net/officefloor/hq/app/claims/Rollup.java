@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
  * The sheet's rollup figures — each person's claimed, due-total and overdue-total, and the sheet's
  * claimed-total, due-total and overdue-total — as the screen shows them. A change takes a {@link #snapshot} before it alters
  * anything and calls {@link #recordChanges} after its own audit lines: one ROLLUP line per person
- * whose figures moved (people in the order they were added; a new person counts as moved), then a
+ * whose figures moved (people in list order, by position; a new person counts as moved), then a
  * TOTALS line when the sheet's totals moved.
  */
 @Component
@@ -31,7 +31,7 @@ public class Rollup {
         }
     }
 
-    /** Every person's figures (by id, in the order they were added) and the sheet's totals. */
+    /** Every person's figures (by id, in list order) and the sheet's totals. */
     public record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal,
             String overdueTotal) {
     }
@@ -62,7 +62,7 @@ public class Rollup {
         BigDecimal claimedTotal = BigDecimal.ZERO.setScale(2);
         List<BigDecimal> dueFigures = new ArrayList<>();
         List<BigDecimal> overdueFigures = new ArrayList<>();
-        for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             // a person's OPEN claims dated within one of their holds (and unbound) count in no live total
             List<Claim> theirs = byPerson.getOrDefault(person.getId(), List.<Claim>of()).stream()
                     .filter(claim -> claim.countsLive(person, today)).toList();

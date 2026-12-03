@@ -9,9 +9,10 @@ export class HttpError extends Error {
   }
 }
 
-async function send<T>(path: string, init?: RequestInit): Promise<T> {
-  // a screen showing the sheet as of a date says so on every request (api/asOf.ts)
-  const asOf = getAsOf();
+async function send<T>(path: string, init?: RequestInit, current = false): Promise<T> {
+  // a screen showing the sheet as of a date says so on every request (api/asOf.ts), unless the
+  // read is of the sheet as it is now
+  const asOf = current ? '' : getAsOf();
   const headers = new Headers(init?.headers);
   if (asOf !== '') headers.set('X-As-Of', asOf);
   const res = await fetch(path, { ...init, headers });
@@ -23,6 +24,11 @@ async function send<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function getJson<T>(path: string): Promise<T> {
   return send<T>(path);
+}
+
+/** A read of the store as it is now, whatever as-of date the screen shows. */
+export function getCurrentJson<T>(path: string): Promise<T> {
+  return send<T>(path, undefined, true);
 }
 
 export function postJson<T>(path: string, body: unknown): Promise<T> {

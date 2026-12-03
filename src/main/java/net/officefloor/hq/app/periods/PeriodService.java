@@ -220,7 +220,7 @@ public class PeriodService implements TodayListener {
         LocalDate today = sheets.today(sheetId);
         Map<Long, BigDecimal> byPerson = new LinkedHashMap<>();
         Map<Long, Person> persons = new HashMap<>();
-        for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             byPerson.put(person.getId(), BigDecimal.ZERO.setScale(2));
             persons.put(person.getId(), person);
         }

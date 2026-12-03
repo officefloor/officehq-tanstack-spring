@@ -72,6 +72,10 @@ public class Person {
     @JoinColumn(name = "person_id", nullable = false)
     private Set<PersonHold> holds = new LinkedHashSet<>();
 
+    /** The person's place in the sheet's list: the list is by position (ties by id). */
+    @Column(name = "position", nullable = false)
+    private long position;
+
     /** Moves on with every save: an edit of an older version is refused. */
     @Version
     @Column(name = "version", nullable = false)
@@ -275,6 +279,14 @@ public class Person {
     /** Adds a hold from {@code from} to {@code to} (null: open ended). */
     public void addHold(LocalDate from, LocalDate to, LocalDate today) {
         holds.add(new PersonHold(from, to, today));
+    }
+
+    public long getPosition() {
+        return position;
+    }
+
+    public void setPosition(long position) {
+        this.position = position;
     }
 
     public long getVersion() {

@@ -90,6 +90,18 @@ public class PersonController {
         return view(sheetId, user, people.retire(sheetId, user, personId, request.date()));
     }
 
+    /**
+     * Swap the person with the one above or below them in the list ({@code up} or {@code down}):
+     * the top person moving up, or the bottom one down, is refused (409).
+     */
+    @PostMapping("/{personId}/move")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void move(@PathVariable String sheetId, @PathVariable long personId,
+            @RequestBody MoveRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        people.move(sheetId, user, personId, request.direction());
+    }
+
     /** Add a hold on the person from a date (blank: the sheet's today) to an optional to-date. */
     @PostMapping("/{personId}/hold")
     public PersonView hold(@PathVariable String sheetId, @PathVariable long personId,

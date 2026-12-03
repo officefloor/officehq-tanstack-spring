@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
-import { getJson } from '../../api/http';
+import { getCurrentJson, getJson } from '../../api/http';
 import { SheetView } from '../../slots/defs/sheetView';
 import { useSheetOverdue } from '../overdue/overdue.slot';
-import { usePeople } from '../people/usePeople';
+import type { Person } from '../people/usePeople';
 import { useSheetDueTotal } from '../rates/rates.slot';
 import { money } from '../rates/useRates';
 
@@ -18,12 +18,20 @@ function useDescendants(sheetId: string) {
   });
 }
 
+/** The people on the sheet as it is now (whatever as-of date the screen shows), under
+ *  ['sheet', id, 'people', 'current']. */
+function useCurrentPeople(sheetId: string) {
+  return useQuery({
+    queryKey: ['sheet', sheetId, 'people', 'current'],
+    queryFn: () => getCurrentJson<Person[]>(`/api/sheets/${encodeURIComponent(sheetId)}/people`),
+  });
+}
+
 /**
- * Works out one sheet's figures with the very hooks its own header uses — the people on it, its
- * due-total and its overdue-total, each as that sheet shows it — and reports them. Shows nothing.
+ * Works out one sheet's figures — the people on it now (whatever the as-of date), its due-total and its overdue-total, each as that sheet shows it — and reports them. Shows nothing.
  */
 function SheetFigures({ sheetId, report }: { sheetId: string; report: (id: string, f: Figures) => void }) {
-  const people = usePeople(sheetId);
+  const people = useCurrentPeople(sheetId);
   const due = useSheetDueTotal(sheetId);
   const overdue = useSheetOverdue(sheetId).total;
   const count = people.data?.length;

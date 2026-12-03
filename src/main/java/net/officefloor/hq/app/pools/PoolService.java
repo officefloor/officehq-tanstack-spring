@@ -67,7 +67,7 @@ public class PoolService {
 
     @Transactional(readOnly = true)
     public List<PoolView> views(String sheetId) {
-        Map<Long, Person> byId = people.findBySheetIdOrderByIdAsc(sheetId).stream()
+        Map<Long, Person> byId = people.findBySheetIdOrderByPositionAscIdAsc(sheetId).stream()
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
         List<Pool> all = pools.findBySheetIdOrderByIdAsc(sheetId);
         Map<Long, Pool> poolById = all.stream().collect(Collectors.toMap(Pool::getId, Function.identity()));

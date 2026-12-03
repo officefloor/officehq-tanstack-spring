@@ -130,7 +130,10 @@ public class TransferService {
         LocalDate todayThere = sheets.today(toSheet);
 
         // the person arrives on the other sheet, with their aliases
-        Person arrived = people.saveAndFlush(from.arrivingOn(toSheet, todayThere));
+        Person arriving = from.arrivingOn(toSheet, todayThere);
+        // they go to the end of the other sheet's list
+        arriving.setPosition(people.maxPosition(toSheet) + 1);
+        Person arrived = people.saveAndFlush(arriving);
         for (PersonAlias a : theirAliases) {
             aliases.save(new PersonAlias(toSheet, arrived.getId(), a.getAlias()));
         }

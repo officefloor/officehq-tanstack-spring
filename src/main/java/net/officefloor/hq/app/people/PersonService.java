@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * The people kept on each sheet, in the order they were added. A person's name is unique on the
+ * The people kept on each sheet, listed by their position (a new person goes to the end). A person's name is unique on the
  * sheet (without regard to case or surrounding spaces): a name already in use is refused (409).
  * An edit names the version of the person it loaded: once someone else has saved the person since,
  * it is refused (412). Nor may a name or alias be one any other sheet of the sheet's tree (its
@@ -59,7 +59,7 @@ public class PersonService {
 
     @Transactional(readOnly = true)
     public List<Person> list(String sheetId) {
-        return people.findBySheetIdOrderByIdAsc(sheetId);
+        return people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
     }
 
     /** The sheet's today. */
@@ -82,11 +82,57 @@ public class PersonService {
         Person person = new Person(sheetId, name, grade, sheets.today(sheetId));
         person.setTerms(terms);
         person.setContact(contact);
+        // a new person goes to the end of the list
+        person.setPosition(people.maxPosition(sheetId) + 1);
         Person added = save(person);
         record("PERSON_ADDED", user, added, (terms == null ? "" : " terms=" + terms)
                 + (added.getContact() == null ? "" : " contact=" + added.getContact()));
         rollup.recordChanges(sheetId, user, before);
         return added;
+    }
+
+    /**
+     * Swaps the person with the one above ({@code up}) or below them in the list, recording
+     * PERSON_MOVED with their new position (counting from 1). The top person cannot move up nor
+     * the bottom one down (409). Positions are renumbered 1..n in list order as they are swapped.
+     */
+    @Transactional
+    public void move(String sheetId, String user, long personId, String direction) {
+        boolean up;
+        if ("up".equals(direction)) {
+            up = true;
+        } else if ("down".equals(direction)) {
+            up = false;
+        } else {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "direction is up or down");
+        }
+        // the sheet's row is locked so two moves on the sheet take turns
+        sheets.lock(sheetId);
+        List<Person> list = new ArrayList<>(people.findBySheetIdOrderByPositionAscIdAsc(sheetId));
+        int at = -1;
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).getId() == personId) {
+                at = i;
+            }
+        }
+        if (at < 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person");
+        }
+        int to = up ? at - 1 : at + 1;
+        if (to < 0 || to >= list.size()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    up ? "the top person cannot move up" : "the bottom person cannot move down");
+        }
+        Person moved = list.get(at);
+        list.set(at, list.get(to));
+        list.set(to, moved);
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).getPosition() != i + 1) {
+                people.setPosition(list.get(i).getId(), i + 1);
+            }
+        }
+        audit.recordOnCommit("PERSON_MOVED sheet=" + sheetId + " by=" + user
+                + " name=" + moved.getName() + " position=" + (to + 1));
     }
 
     /** Refuses, as {@link #add} would, a name or contact a new person on the sheet may not have (409). */
@@ -155,7 +201,7 @@ public class PersonService {
 
     /**
      * Gives the selected people {@code grade} from {@code fromText} (blank: the sheet's today),
-     * each in list order (the order added) exactly as the person form would, keeping their name
+     * each in list order (by position) exactly as the person form would, keeping their name
      * and terms: each records its PERSON_EDITED and the rollup lines that move. All or nothing: a
      * from-date that is not yyyy-mm-dd is refused (400) before anyone changes. A selected id not
      * on the sheet is skipped. Returns how many were changed.
@@ -168,7 +214,7 @@ public class PersonService {
         }
         Set<Long> selected = Set.copyOf(personIds);
         int changed = 0;
-        for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             if (!selected.contains(person.getId())) {
                 continue;
             }
@@ -230,7 +276,7 @@ public class PersonService {
     @Transactional(readOnly = true)
     public Map<Long, List<String>> patronNames(String sheetId) {
         Map<Long, String> names = new HashMap<>();
-        for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             names.put(person.getId(), person.getName());
         }
         Map<Long, List<String>> result = new HashMap<>();
@@ -252,7 +298,7 @@ public class PersonService {
     @Transactional(readOnly = true)
     public Map<Long, List<PersonView.PatronShareView>> patronShares(String sheetId) {
         Map<Long, String> names = new HashMap<>();
-        for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             names.put(person.getId(), person.getName());
         }
         Map<Long, List<String>> named = new HashMap<>();
@@ -429,14 +475,14 @@ public class PersonService {
     public Set<Long> clashing(String sheetId) {
         Set<String> used = new HashSet<>();
         for (String other : tree.treeOf(sheetId)) {
-            people.findBySheetIdOrderByIdAsc(other).forEach(p -> used.add(p.getNameKey()));
+            people.findBySheetIdOrderByPositionAscIdAsc(other).forEach(p -> used.add(p.getNameKey()));
             aliases.findBySheetId(other).forEach(a -> used.add(a.getAliasKey()));
         }
         Set<Long> result = new HashSet<>();
         if (used.isEmpty()) {
             return result;
         }
-        for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             if (used.contains(person.getNameKey())) {
                 result.add(person.getId());
             }

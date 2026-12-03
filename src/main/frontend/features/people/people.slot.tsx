@@ -8,7 +8,7 @@ import { QuickAddBar } from './QuickAddBar';
 import { freshPerson, GRADES, isStale, usePeople, useSavePerson, type Grade, type Person } from './usePeople';
 
 /**
- * The people on the sheet: a form to add one or edit one, and the list in the order added. Retired
+ * The people on the sheet: a form to add one or edit one, and the list in list order (by position). Retired
  * people have no row unless "show retired" is on.
  */
 function People({ sheetId }: { sheetId: string }) {

@@ -116,9 +116,10 @@ export function useSettings(sheetId: string) {
 export function useSaveSettings(sheetId: string) {
   return useMutation({
     mutationFn: (input: SettingsInput) => putJson<Settings>(`${sheetPath(sheetId)}/settings`, input),
-    onSuccess: async () => {
-      // a dated floor, late percent or cap moves dues: everything on the sheet is re-read
-      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    onSuccess: () => {
+      // a dated floor, late percent or cap moves dues: everything on the sheet is re-read. The
+      // save is done once stored: the form is free for the next save while the screen re-reads
+      void queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
     },
   });
 }
