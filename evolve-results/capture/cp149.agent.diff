@@ -1,0 +1,267 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 6c209e17..c78a398d 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -85,6 +85,7 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
+       <td data-testid="period-due-total">{money(dueTotal)}</td>
+       <td data-testid="period-closed">{period.closed ? 'yes' : period.soft ? 'soft' : 'no'}</td>
+       <td data-testid="period-fy">{period.fy}</td>
++      <td data-testid="period-cap">{period.cap ?? ''}</td>
+       <td>
+         <button
+           type="button"
+@@ -210,16 +211,18 @@ function Periods({ sheetId }: { sheetId: string }) {
+   const [name, setName] = useState('');
+   const [from, setFrom] = useState('');
+   const [to, setTo] = useState('');
++  const [cap, setCap] = useState('');
+ 
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+     submitOnce(
+-      { name, from, to },
++      { name, from, to, cap },
+       {
+         onSuccess: () => {
+           setName('');
+           setFrom('');
+           setTo('');
++          setCap('');
+         },
+       },
+     );
+@@ -247,13 +250,14 @@ function Periods({ sheetId }: { sheetId: string }) {
+         {field('period-form-name', 'Name', name, setName)}{' '}
+         {field('period-form-from', 'From', from, setFrom, 'yyyy-mm-dd (blank: today)')}{' '}
+         {field('period-form-to', 'To', to, setTo, 'yyyy-mm-dd')}{' '}
++        {field('period-form-cap', 'Open claims per person', cap, setCap, 'whole number (blank: no cap)')}{' '}
+         <button type="submit" data-testid="period-form-submit" disabled={add.isPending}>
+           Add period
+         </button>
+         {add.isError && (
+           <p role="alert" data-testid="period-form-error">
+             Enter a name not used by another period, and a from and to date (yyyy-mm-dd, from on or before to) that
+-            overlap no other period.
++            overlap no other period, and a cap on open claims per person that is a whole number of at least 1, or blank.
+           </p>
+         )}
+       </form>
+@@ -267,6 +271,7 @@ function Periods({ sheetId }: { sheetId: string }) {
+             <th>Due</th>
+             <th>Closed</th>
+             <th>Fiscal year</th>
++            <th>Cap</th>
+             <th></th>
+           </tr>
+         </thead>
+diff --git a/src/main/frontend/features/periods/usePeriods.ts b/src/main/frontend/features/periods/usePeriods.ts
+index 401eca8d..42d304e0 100644
+--- a/src/main/frontend/features/periods/usePeriods.ts
++++ b/src/main/frontend/features/periods/usePeriods.ts
+@@ -13,9 +13,11 @@ export type Period = { id: number; name: string; from: string; to: string;
+   /** Each person's due-total for it fixed when it was closed or soft-closed, by person id (one not in it: 0.00); null while open. */
+   personTotals: Record<string, string> | null;
+   /** The fiscal year its from-date falls in: FY<yyyy>, by the calendar year of that fiscal year's first day. */
+-  fy: string };
+-/** The period form: a blank from-date is the sheet's today. */
+-export type PeriodInput = { name: string; from: string; to: string };
++  fy: string;
++  /** The most OPEN or PENDING claims a person may have in it; null: no cap. */
++  cap: number | null };
++/** The period form: a blank from-date is the sheet's today; a blank cap is none. */
++export type PeriodInput = { name: string; from: string; to: string; cap: string };
+ 
+ const periodsPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/periods`;
+ const periodsKey = (sheetId: string) => ['sheet', sheetId, 'periods'];
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index c546d9d4..f6d03589 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -331,6 +331,7 @@ public class ClaimService implements TodayListener {
+         // the due settling would fix — its figure with the late charge frozen in; a clerk's settle
+         // of one above the sheet's clerk limit makes it PENDING instead
+         if (next == ClaimStatus.OPEN) {
++            refuseIfOverCap(sheetId, claim);
+             refuseIfUnnoted(sheetId, claim, dues.shown(sheetId, person, claim, sheets.today(sheetId)));
+         }
+         BigDecimal due = null;
+@@ -960,6 +961,28 @@ public class ClaimService implements TodayListener {
+                 .findFirst().orElse("X");
+     }
+ 
++    /**
++     * Refuses (409) opening a claim whose period (the one containing its due-by) caps each person's
++     * claims in it, when the person already has that many OPEN or PENDING claims in it. Called with
++     * the sheet locked, so two claims opened at once are counted one after the other.
++     */
++    private void refuseIfOverCap(String sheetId, Claim claim) {
++        Period period = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
++                .filter(p -> p.contains(claim.getDueBy()))
++                .findFirst().orElse(null);
++        if (period == null || period.getCap() == null) {
++            return;
++        }
++        long held = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, claim.getPersonId()).stream()
++                .filter(c -> !c.getId().equals(claim.getId()))
++                .filter(c -> c.getStatus().isOpen() && period.contains(c.getDueBy()))
++                .count();
++        if (held >= period.getCap()) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the person already has " + held
++                    + " open or pending claims in period " + period.getName() + ", its cap");
++        }
++    }
++
+     /** Refuses (422) a claim dated after the person's retirement date. */
+     private static void refuseIfRetired(Person person, LocalDate date) {
+         if (person.isRetiredOn(date)) {
+diff --git a/src/main/java/net/officefloor/hq/app/periods/Period.java b/src/main/java/net/officefloor/hq/app/periods/Period.java
+index 9e786f86..7bf94a70 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/Period.java
++++ b/src/main/java/net/officefloor/hq/app/periods/Period.java
+@@ -42,6 +42,10 @@ public class Period {
+     @Column(name = "closed_total", precision = 17, scale = 2)
+     private BigDecimal closedTotal;
+ 
++    /** The most OPEN or PENDING claims a person may have in the period; null: no cap. */
++    @Column(name = "claim_cap")
++    private Integer cap;
++
+     protected Period() {
+     }
+ 
+@@ -52,6 +56,15 @@ public class Period {
+         this.to = to;
+     }
+ 
++    public Period(String sheetId, String name, LocalDate from, LocalDate to, Integer cap) {
++        this(sheetId, name, from, to);
++        this.cap = cap;
++    }
++
++    public Integer getCap() {
++        return cap;
++    }
++
+     public Long getId() {
+         return id;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodController.java b/src/main/java/net/officefloor/hq/app/periods/PeriodController.java
+index 77ddfe97..d278132a 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodController.java
+@@ -34,7 +34,8 @@ public class PeriodController {
+     public PeriodView add(@PathVariable String sheetId, @Valid @RequestBody PeriodRequest request,
+             HttpSession session) {
+         String user = currentUser.require(session);
+-        return periods.view(periods.add(sheetId, user, request.name(), request.from(), request.to()));
++        return periods.view(periods.add(sheetId, user, request.name(), request.from(), request.to(),
++                request.cap()));
+     }
+ 
+     /** Generate one period per calendar month between two dates; a to-date before the from-date is 400. */
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodRequest.java b/src/main/java/net/officefloor/hq/app/periods/PeriodRequest.java
+index 69c1842f..59b46919 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodRequest.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodRequest.java
+@@ -3,9 +3,14 @@ package net.officefloor.hq.app.periods;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.Size;
+ 
+-/** The period form: a name (required) and a from- and to-date (yyyy-MM-dd; blank from: the sheet's today). */
++/**
++ * The period form: a name (required), a from- and to-date (yyyy-MM-dd; blank from: the sheet's
++ * today) and a cap on each person's OPEN or PENDING claims in it (a whole number of at least 1;
++ * blank: none).
++ */
+ public record PeriodRequest(
+         @NotBlank @Size(max = 200) String name,
+         String from,
+-        @NotBlank String to) {
++        @NotBlank String to,
++        String cap) {
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+index dfeefca3..5e3a5792 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+@@ -87,8 +87,9 @@ public class PeriodService implements TodayListener {
+     }
+ 
+     @Transactional
+-    public Period add(String sheetId, String user, String name, String fromDate, String toDate) {
++    public Period add(String sheetId, String user, String name, String fromDate, String toDate, String capText) {
+         String trimmed = name.strip();
++        Integer cap = capOf(capText);
+         LocalDate from = fromDate == null || fromDate.isBlank() ? sheets.today(sheetId) : dateOf(fromDate);
+         LocalDate to = dateOf(toDate);
+         if (from.isAfter(to)) {
+@@ -107,12 +108,13 @@ public class PeriodService implements TodayListener {
+         }
+         Period added;
+         try {
+-            added = periods.saveAndFlush(new Period(sheetId, trimmed, from, to));
++            added = periods.saveAndFlush(new Period(sheetId, trimmed, from, to, cap));
+         } catch (DataIntegrityViolationException raced) {
+             throw nameInUse();
+         }
+         audit.recordOnCommit("PERIOD_ADDED sheet=" + sheetId + " by=" + user + " period=" + added.getName()
+-                + " from=" + added.getFrom() + " to=" + added.getTo());
++                + " from=" + added.getFrom() + " to=" + added.getTo()
++                + (added.getCap() == null ? "" : " cap=" + added.getCap()));
+         return added;
+     }
+ 
+@@ -299,6 +301,18 @@ public class PeriodService implements TodayListener {
+         return reopened;
+     }
+ 
++    /** A period's cap: blank for none, else a whole number of at least 1 (400 otherwise). */
++    private static Integer capOf(String cap) {
++        if (cap == null || cap.isBlank()) {
++            return null;
++        }
++        String text = cap.strip();
++        if (!text.matches("\\d{1,9}") || Integer.parseInt(text) < 1) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a cap (a whole number of at least 1): " + cap);
++        }
++        return Integer.parseInt(text);
++    }
++
+     private static LocalDate dateOf(String date) {
+         try {
+             return LocalDate.parse(date.strip());
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodView.java b/src/main/java/net/officefloor/hq/app/periods/PeriodView.java
+index 49500194..09ccf623 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodView.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodView.java
+@@ -9,11 +9,11 @@ import net.officefloor.hq.app.sheet.SheetSettings;
+  * A period as the screen sees it; dates as yyyy-MM-dd. A closed period carries the due-total fixed
+  * when it was closed (two decimals) and each person's due-total for it fixed then, by person id (a
+  * person not in it shows 0.00); so does a soft-closed one (soft true, closed false); an open one
+- * null for both. {@code fy} is the fiscal year its from-date falls in (FY&lt;yyyy&gt;, by the calendar
++ * null for both. {@code cap} is the most OPEN or PENDING claims a person may have in it (null: none). {@code fy} is the fiscal year its from-date falls in (FY&lt;yyyy&gt;, by the calendar
+  * year of the fiscal year's first day, the sheet's fiscal start month).
+  */
+ public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal,
+-        Map<String, String> personTotals, boolean soft, String fy) {
++        Map<String, String> personTotals, boolean soft, String fy, Integer cap) {
+ 
+     static PeriodView of(Period period, List<PeriodPersonTotal> fixed, int fiscalStartMonth) {
+         Map<String, String> personTotals = null;
+@@ -29,6 +29,7 @@ public record PeriodView(long id, String name, String from, String to, boolean c
+                 period.getTo().toString(), period.isClosed(),
+                 period.getClosedTotal() == null ? null : period.getClosedTotal().toPlainString(), personTotals,
+                 period.isSoftClosed(),
+-                "FY" + SheetSettings.fiscalYearOf(period.getFrom(), fiscalStartMonth));
++                "FY" + SheetSettings.fiscalYearOf(period.getFrom(), fiscalStartMonth),
++                period.getCap());
+     }
+ }
+diff --git a/src/main/resources/db/migration/V78__period_cap.sql b/src/main/resources/db/migration/V78__period_cap.sql
+new file mode 100644
+index 00000000..2df77837
+--- /dev/null
++++ b/src/main/resources/db/migration/V78__period_cap.sql
+@@ -0,0 +1,2 @@
++-- A period may cap the number of OPEN or PENDING claims each person has in it; null: no cap.
++ALTER TABLE period ADD COLUMN claim_cap INTEGER;
