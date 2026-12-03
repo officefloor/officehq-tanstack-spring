@@ -111,6 +111,10 @@ public class Claim {
     @Column(name = "reminded_on")
     private LocalDate remindedOn;
 
+    /** Whether the claim has been escalated (once ever, by a reminder at least the escalation gap after the one before). */
+    @Column(name = "escalated", nullable = false)
+    private boolean escalated;
+
     /** How many proofs the claim has: raised by one at a time. */
     @Column(name = "proofs", nullable = false)
     private int proofs;
@@ -405,6 +409,14 @@ public class Claim {
 
     public void setRemindedOn(LocalDate remindedOn) {
         this.remindedOn = remindedOn;
+    }
+
+    public boolean isEscalated() {
+        return escalated;
+    }
+
+    public void setEscalated(boolean escalated) {
+        this.escalated = escalated;
     }
 
     public LocalDate getDeferredUntil() {

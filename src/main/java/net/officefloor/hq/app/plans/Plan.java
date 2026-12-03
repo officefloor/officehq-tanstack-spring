@@ -125,6 +125,11 @@ public class Plan {
         return personId;
     }
 
+    /** Moves the plan to the person its person is merged into. */
+    public void mergeInto(Long personId) {
+        this.personId = personId;
+    }
+
     public BigDecimal getAmount() {
         return amount;
     }

@@ -314,6 +314,14 @@ public class AccessService {
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
                     + SheetSettings.GRACE_DAYS + " value=" + (value == null ? "" : value));
         }
+        if (r.escalateAfter() != null) {
+            // not dated: a claim reminded at least this many days after its previous reminder is escalated (blank: off)
+            String text = r.escalateAfter().strip();
+            String value = text.isEmpty() ? null : Integer.valueOf(text).toString();
+            settings.recordUndated(sheetId, SheetSettings.ESCALATE_AFTER, value);
+            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
+                    + SheetSettings.ESCALATE_AFTER + " value=" + (value == null ? "" : value));
+        }
         if (r.alertThreshold() != null) {
             // not dated: a person whose due-total crosses above it is alerted (blank: off)
             String text = r.alertThreshold().strip();
@@ -481,6 +489,7 @@ public class AccessService {
                         .filter(r -> !r.getKey().startsWith(SheetSettings.PERM)
                                 && !r.getKey().equals(SheetSettings.GRACE_DAYS)
                                 && !r.getKey().equals(SheetSettings.ALERT_THRESHOLD)
+                                && !r.getKey().equals(SheetSettings.ESCALATE_AFTER)
                                 && !r.getKey().equals(SheetSettings.FISCAL_START_MONTH))
                         .map(r -> new SettingsView.Recorded(r.getKey(), r.getFrom().toString(), r.getValue()))
                         .toList(),
@@ -495,7 +504,8 @@ public class AccessService {
                 money(sheet.getPot()), parents.parentOf(sheetId),
                 settings.fiscalStartMonth(sheetId), money(settings.alertThreshold(sheetId)),
                 settings.valueOn(sheetId, SheetSettings.ROUNDING, today),
-                money(settings.reviewThresholdOn(sheetId, today)));
+                money(settings.reviewThresholdOn(sheetId, today)),
+                settings.escalateAfter(sheetId));
     }
 
     private static String money(BigDecimal value) {

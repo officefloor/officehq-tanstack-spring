@@ -34,6 +34,9 @@ public class SheetSettings {
     /** The sheet's grace days: a whole number of days (blank: off); not dated. */
     public static final String GRACE_DAYS = "grace-days";
 
+    /** The sheet's escalation gap: a whole number of days (blank: off); not dated. */
+    public static final String ESCALATE_AFTER = "escalate-after";
+
     /** The sheet's alert threshold: 0.00 or more with two decimals (blank: off); not dated. */
     public static final String ALERT_THRESHOLD = "alert-threshold";
 
@@ -145,6 +148,12 @@ public class SheetSettings {
     public Integer graceDays(String sheetId) {
         String value = undatedValue(sheetId, GRACE_DAYS);
         return value == null || value.isBlank() ? null : Integer.valueOf(value);
+    }
+
+    /** The sheet's escalation gap in days; null when blank (off). */
+    public Integer escalateAfter(String sheetId) {
+        String value = undatedValue(sheetId, ESCALATE_AFTER);
+        return value == null || value.isBlank() ? null : Integer.valueOf(value.strip());
     }
 
     /** The sheet's alert threshold; null when blank (off). */

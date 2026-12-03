@@ -530,7 +530,8 @@ public class ClaimService implements TodayListener {
 
     /**
      * Reminds an OPEN or PENDING claim: writes REMIND and keeps the sheet's today as its reminded
-     * date. A claim in any other status, or one already reminded on the sheet's today: 409.
+     * date; when the previous reminder was at least the sheet's escalation gap before today, and the
+     * claim was never escalated, also writes ESCALATE (once per claim ever). A claim in any other status, or one already reminded on the sheet's today: 409.
      */
     @Transactional
     public Claim remind(String sheetId, String user, long claimId) {
@@ -545,9 +546,20 @@ public class ClaimService implements TodayListener {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim was already reminded today");
         }
         Person person = personOf(sheetId, claim);
+        LocalDate previous = claim.getRemindedOn();
+        Integer gap = settings.escalateAfter(sheetId);
+        // escalated once ever: reminded at least the escalation gap after its previous reminder
+        boolean escalate = gap != null && previous != null && !claim.isEscalated()
+                && !previous.plusDays(gap).isAfter(today);
         claim.setRemindedOn(today);
+        if (escalate) {
+            claim.setEscalated(true);
+        }
         Claim reminded = claims.saveAndFlush(claim);
         record("REMIND", user, person, reminded);
+        if (escalate) {
+            record("ESCALATE", user, person, reminded);
+        }
         return reminded;
     }
 

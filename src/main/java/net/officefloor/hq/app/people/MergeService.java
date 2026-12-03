@@ -12,6 +12,8 @@ import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.claims.Claim;
 import net.officefloor.hq.app.claims.ClaimRepository;
 import net.officefloor.hq.app.claims.Rollup;
+import net.officefloor.hq.app.plans.Plan;
+import net.officefloor.hq.app.plans.PlanRepository;
 import net.officefloor.hq.app.periods.PeriodPersonTotal;
 import net.officefloor.hq.app.periods.PeriodPersonTotalRepository;
 import net.officefloor.hq.app.pools.PoolMember;
@@ -47,11 +49,12 @@ public class MergeService {
     private final AccessService access;
     private final Rollup rollup;
     private final Audit audit;
+    private final PlanRepository plans;
 
     public MergeService(PersonRepository people, PersonAliasRepository aliases, PersonPatronRepository patrons,
             PersonWatchRepository watches, ClaimRepository claims, StatementService statementService,
             PoolMemberRepository poolMembers, PeriodPersonTotalRepository periodTotals, AccessService access,
-            Rollup rollup, Audit audit) {
+            Rollup rollup, Audit audit, PlanRepository plans) {
         this.people = people;
         this.aliases = aliases;
         this.patrons = patrons;
@@ -63,6 +66,7 @@ public class MergeService {
         this.access = access;
         this.rollup = rollup;
         this.audit = audit;
+        this.plans = plans;
     }
 
     /** Merges the person into the other; returns the other as it stands after. */
@@ -91,6 +95,15 @@ public class MergeService {
             claims.save(claim);
         }
         claims.flush();
+
+        // plans follow the claims to the other
+        for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (fromId.equals(plan.getPersonId())) {
+                plan.mergeInto(toId);
+                plans.save(plan);
+            }
+        }
+        plans.flush();
 
         // statements join the other's; watchers are dropped
         statementService.carryOver(sheetId, fromId, sheetId, toId);
