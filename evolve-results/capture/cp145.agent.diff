@@ -1,0 +1,146 @@
+diff --git a/src/main/frontend/features/claims/bulkRedate.slot.tsx b/src/main/frontend/features/claims/bulkRedate.slot.tsx
+new file mode 100644
+index 00000000..19214721
+--- /dev/null
++++ b/src/main/frontend/features/claims/bulkRedate.slot.tsx
+@@ -0,0 +1,54 @@
++import { useState } from 'react';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
++import { SheetView } from '../../slots/defs/sheetView';
++import { clearClaimSelection, useClaimSelection } from './useClaimSelection';
++import { useBulkRedate } from './useClaims';
++
++/**
++ * Re-dates every selected claim to the date entered, with one button, and shows how many were
++ * re-dated and how many refused. The counts are cleared as soon as the button is pressed again.
++ */
++function BulkRedate({ sheetId }: { sheetId: string }) {
++  const selection = useClaimSelection(sheetId);
++  const [date, setDate] = useState('');
++  const bulk = useBulkRedate(sheetId);
++  const redateOnce = useSubmitOnce(bulk);
++  return (
++    <section data-testid="bulk-redate-bar">
++      <input
++        data-testid="bulk-redate-date"
++        aria-label="Re-date selected to"
++        placeholder="new date yyyy-mm-dd"
++        value={date}
++        onChange={(e) => {
++          setDate(e.target.value);
++          bulk.reset();
++        }}
++      />{' '}
++      <button
++        type="button"
++        data-testid="bulk-redate"
++        disabled={bulk.isPending}
++        onClick={() =>
++          redateOnce({ claimIds: [...selection], date }, { onSuccess: () => clearClaimSelection(sheetId) })
++        }
++      >
++        Re-date selected ({selection.size})
++      </button>
++      {bulk.isSuccess && (
++        <>
++          {' '}
++          Re-dated <strong data-testid="bulk-redated">{bulk.data.redated}</strong>, refused{' '}
++          <strong data-testid="bulk-redate-refused">{bulk.data.refused}</strong>
++        </>
++      )}
++      {bulk.isError && (
++        <p role="alert" data-testid="bulk-redate-error">
++          The selected claims could not be re-dated.
++        </p>
++      )}
++    </section>
++  );
++}
++
++export const contribution = SheetView.fill({ order: 13.6, Component: BulkRedate });
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 04660c3b..aed4be76 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -368,3 +368,17 @@ export function useBulkReassign(sheetId: string) {
+     },
+   });
+ }
++
++export type BulkRedateResult = { redated: number; refused: number };
++
++/** Re-date the selected claims together, in list order, each by the rules of re-dating one; the
++ *  server reports how many it re-dated and how many it refused (left as they were). */
++export function useBulkRedate(sheetId: string) {
++  return useMutation({
++    mutationFn: ({ claimIds, date }: { claimIds: number[]; date: string }) =>
++      postJson<BulkRedateResult>(`${sheetPath(sheetId)}/claims/bulk-redate`, { claimIds, date }),
++    onSettled: async () => {
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
++    },
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/BulkClaimService.java b/src/main/java/net/officefloor/hq/app/claims/BulkClaimService.java
+index 1662d39b..74fe7c14 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/BulkClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/BulkClaimService.java
+@@ -95,6 +95,17 @@ public class BulkClaimService {
+         return new BulkReassignResult(counts[0], counts[1]);
+     }
+ 
++    /**
++     * Re-dates the selected claims, each exactly as its own re-date button would (who may, which
++     * statuses, closed periods, the same CLAIM_REDATED and rollup lines), in list order; one that
++     * cannot be re-dated is refused and left as it is.
++     */
++    public BulkRedateResult redate(String sheetId, String user, List<Long> claimIds, String date) {
++        int[] counts = apply(sheetId, user, claimIds,
++                claim -> claims.redate(sheetId, user, claim.getId(), date));
++        return new BulkRedateResult(counts[0], counts[1]);
++    }
++
+     /** The selected claims on this sheet in list order: people by position, each person's newest first. */
+     private List<Claim> inListOrder(String sheetId, Set<Long> selected) {
+         Map<Long, Integer> place = new HashMap<>();
+diff --git a/src/main/java/net/officefloor/hq/app/claims/BulkRedateRequest.java b/src/main/java/net/officefloor/hq/app/claims/BulkRedateRequest.java
+new file mode 100644
+index 00000000..4fcac93d
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claims/BulkRedateRequest.java
+@@ -0,0 +1,8 @@
++package net.officefloor.hq.app.claims;
++
++import jakarta.validation.constraints.NotNull;
++import java.util.List;
++
++/** The claims selected to be re-dated together, by id, and the date they move to. */
++public record BulkRedateRequest(@NotNull List<@NotNull Long> claimIds, String date) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/BulkRedateResult.java b/src/main/java/net/officefloor/hq/app/claims/BulkRedateResult.java
+new file mode 100644
+index 00000000..da98acbe
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claims/BulkRedateResult.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.claims;
++
++/** How many selected claims a bulk re-date re-dated and how many it refused. */
++public record BulkRedateResult(int redated, int refused) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+index 7bda6464..02530b2b 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+@@ -223,4 +223,12 @@ public class ClaimController {
+         String user = currentUser.require(session);
+         return bulk.reassign(sheetId, user, request.claimIds(), request.personId());
+     }
++
++    /** Re-date the selected claims, in list order; each that cannot be re-dated is refused and left as it is. */
++    @PostMapping("/claims/bulk-redate")
++    public BulkRedateResult bulkRedate(@PathVariable String sheetId,
++            @Valid @RequestBody BulkRedateRequest request, HttpSession session) {
++        String user = currentUser.require(session);
++        return bulk.redate(sheetId, user, request.claimIds(), request.date());
++    }
+ }
