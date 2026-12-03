@@ -1,0 +1,64 @@
+{
+  "checkpoint": 174,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp174_late-charge-waiver",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can waive a claim's late charge (a button on an OPEN or PENDING claim; CLAIM_WAIVED\nnaming the claim; anyone else, any other status, or a claim already waived is refused with an error\non the claim). A waived claim bears no late charge from then on, whatever its overdue state; show\nwaived yes/no on the claim.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can waive a claim's late charge (a button on an OPEN or PENDING claim; CLAIM_WAIVED\nnaming the claim; anyone else, any other status, or a claim already waived is refused with an error\non the claim). A waived claim bears no late charge from then on, whatever its overdue state; show\nwaived yes/no on the claim.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "ad66ee8331894ab67f5d82bf019222073090ffad",
+  "reset_sha": "",
+  "preagent_sha": "af96ec7944ee2ba359051a734267514b50b66c42",
+  "prev_sha": "af96ec7944ee2ba359051a734267514b50b66c42",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8490463999999999,
+    "input_tokens": 36,
+    "output_tokens": 8381,
+    "cache_read_tokens": 878412,
+    "cache_creation_tokens": 63200,
+    "num_turns": 18,
+    "duration_ms": 247558,
+    "duration_api_ms": 77461,
+    "model": "claude-opus-5-5",
+    "session_id": "967151b3-deef-419a-a843-c09289b5fe45",
+    "stop_reason": "success",
+    "result_text": "Stewards can now waive a claim's late charge, and all 4 acceptance tests pass in `bin/e2e`.\n\n**How it works**\n- Each claim row has a \"Waive late charge\" button (`claim-waive`) and shows `waived yes/no` (`claim-waived`).\n- Only a steward can waive. Waiving is refused, with a message in `claim-error`, if the user isn't a steward, the claim isn't OPEN or PENDING, or it was already waived. A refused waive writes nothing.\n- A waive writes `CLAIM_WAIVED sheet=\u2026 by=\u2026 person=\u2026 amount=\u2026 date=\u2026 number=\u2026` to the audit file. If waiving changes the totals (because the claim was already overdue), the usual ROLLUP/TOTALS lines follow.\n- A waived claim has no late charge from then on, even when it is overdue. The row still shows \"overdue yes\", and the floor still applies.\n\n**What changed**\n- **Stored data:** a new migration, `V89__claim_waived.sql`, adds a `waived_on` date to each claim. It records the sheet's today when the claim was waived; empty means not waived.\n- **Server:**\n  - `ClaimService.waive` holds the rules, and there is a new endpoint at `POST /claims/{id}/waive`.\n  - `ClaimView` now carries a `waived` field.\n  - `Dues` drops the late charge for waived claims. For a past date it only does so if the claim had been waived by then.\n- **Front end:** the screen works out dues itself in `useRates.ts`, so `lateCharge` also returns 0 for a waived claim. Without that, the screen would show different figures from the server. The new button's error clears in the same way as the claim row's other actions.\n\nCopying a sheet doesn't carry the waived flag over to the copied claims. Other claim flags, such as the last reminder date, aren't copied either.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8490463999999999,
+        "num_turns": 18,
+        "duration_ms": 247558,
+        "duration_api_ms": 77461,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp174.agent.jsonl",
+  "agent_diff_file": "cp174.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
