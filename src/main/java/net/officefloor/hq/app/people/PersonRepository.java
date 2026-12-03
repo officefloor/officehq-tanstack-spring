@@ -13,6 +13,8 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
 
     Optional<Person> findBySheetIdAndNameKey(String sheetId, String nameKey);
 
+    Optional<Person> findBySheetIdAndContact(String sheetId, String contact);
+
     Optional<Person> findByIdAndSheetId(Long id, String sheetId);
 
     /** The person, locked until the transaction ends, so two statements of them take turns. */

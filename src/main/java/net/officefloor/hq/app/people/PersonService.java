@@ -58,20 +58,29 @@ public class PersonService {
 
     @Transactional
     public Person add(String sheetId, String user, String name, String grade, Integer terms) {
+        return add(sheetId, user, name, grade, terms, null);
+    }
+
+    /** Adds a person with a contact (null: none); a contact another person on the sheet has is refused (409). */
+    @Transactional
+    public Person add(String sheetId, String user, String name, String grade, Integer terms, String contact) {
         sheets.load(sheetId);
         requireFree(sheetId, name, null);
+        requireContactFree(sheetId, contact, null);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         Person person = new Person(sheetId, name, grade, sheets.today(sheetId));
         person.setTerms(terms);
+        person.setContact(contact);
         Person added = save(person);
-        record("PERSON_ADDED", user, added, terms == null ? "" : " terms=" + terms);
+        record("PERSON_ADDED", user, added, (terms == null ? "" : " terms=" + terms)
+                + (added.getContact() == null ? "" : " contact=" + added.getContact()));
         rollup.recordChanges(sheetId, user, before);
         return added;
     }
 
     @Transactional
     public Person update(String sheetId, String user, long personId, Long version, String name,
-            String grade, String gradeFrom, Integer terms) {
+            String grade, String gradeFrom, Integer terms, String contact) {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         if (version == null) {
@@ -82,6 +91,7 @@ public class PersonService {
             throw stale();
         }
         requireFree(sheetId, name, person.getId());
+        requireContactFree(sheetId, contact, person.getId());
         LocalDate today = sheets.today(sheetId);
         String from = gradeFrom == null ? "" : gradeFrom.strip();
         LocalDate fromDate = from.isEmpty() ? today : parseDate(from);
@@ -94,8 +104,12 @@ public class PersonService {
         // the terms are recorded only when they differ from those the row showed
         boolean termsChanged = !Objects.equals(terms, person.getTerms());
         person.setTerms(terms);
+        // the contact is recorded only when it differs from the one stored
+        boolean contactChanged = !Objects.equals(Person.contactOf(contact), person.getContact());
+        person.setContact(contact);
         Person edited = save(person);
-        record("PERSON_EDITED", user, edited, termsChanged ? " terms=" + (terms == null ? "" : terms) : "");
+        record("PERSON_EDITED", user, edited, (termsChanged ? " terms=" + (terms == null ? "" : terms) : "")
+                + (contactChanged ? " contact=" + (edited.getContact() == null ? "" : edited.getContact()) : ""));
         rollup.recordChanges(sheetId, user, before);
         return edited;
     }
@@ -120,7 +134,7 @@ public class PersonService {
                 continue;
             }
             update(sheetId, user, person.getId(), person.getVersion(), person.getName(), grade, from,
-                    person.getTerms());
+                    person.getTerms(), person.getContact());
             changed++;
         }
         return changed;
@@ -274,6 +288,19 @@ public class PersonService {
                 .filter(other -> !other.getId().equals(self))
                 .ifPresent(other -> {
                     throw nameInUse();
+                });
+    }
+
+    /** A contact (null: none) another person on the sheet has is refused (409). */
+    private void requireContactFree(String sheetId, String contact, Long self) {
+        String kept = Person.contactOf(contact);
+        if (kept == null) {
+            return;
+        }
+        people.findBySheetIdAndContact(sheetId, kept)
+                .filter(other -> !other.getId().equals(self))
+                .ifPresent(other -> {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "that contact is already in use");
                 });
     }
 

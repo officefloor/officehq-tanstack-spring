@@ -51,6 +51,10 @@ public class Person {
     @Column(name = "terms")
     private Integer terms;
 
+    /** The person's contact: without surrounding spaces, lower-cased; null for none. */
+    @Column(name = "contact")
+    private String contact;
+
     /** The date the person is retired from; null while not retired. */
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
@@ -171,6 +175,25 @@ public class Person {
 
     public void setTerms(Integer terms) {
         this.terms = terms;
+    }
+
+    /** The person's contact; null for none. */
+    public String getContact() {
+        return contact;
+    }
+
+    /** Keeps the contact as {@link #contactOf(String)} gives it. */
+    public void setContact(String contact) {
+        this.contact = contactOf(contact);
+    }
+
+    /** A contact as kept: without surrounding spaces and lower-cased; null when blank (none). */
+    public static String contactOf(String contact) {
+        if (contact == null) {
+            return null;
+        }
+        String c = contact.strip().toLowerCase(Locale.ROOT);
+        return c.isEmpty() ? null : c;
     }
 
     public LocalDate getRetiredFrom() {

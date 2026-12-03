@@ -33,6 +33,8 @@ export type Person = {
   patrons: string[];
   /** Whether the signed-in user watches the person. */
   watched: boolean;
+  /** The person's contact, lower-cased; null for none. */
+  contact: string | null;
 };
 /** A hold on a person from `from` to `to` (null: open ended), both inclusive (yyyy-mm-dd). */
 export type Hold = { from: string; to: string | null };
@@ -54,8 +56,8 @@ export function gradeOn(person: Pick<Person, 'grades'> | undefined, date: string
   return best?.grade ?? '';
 }
 
-/** `terms`: the person's own terms in days (blank: none). */
-export type PersonInput = { name: string; grade: Grade; gradeFrom: string; terms: string };
+/** `terms`: the person's own terms in days (blank: none); `contact`: blank for none. */
+export type PersonInput = { name: string; grade: Grade; gradeFrom: string; terms: string; contact: string };
 
 const peoplePath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/people`;
 const peopleKey = (sheetId: string) => ['sheet', sheetId, 'people'];

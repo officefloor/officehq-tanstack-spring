@@ -9,11 +9,11 @@ import java.util.List;
  * sends back when it saves, the date they are retired from (null while not retired), whether that date is reached on the
  * sheet's today (their unbound OPEN and PENDING claims then count in no live total), whether they
  * have any hold, their holds, the names of their patrons (sorted), every grade recorded with its from-date,
- * and whether the signed-in user watches them.
+ * whether the signed-in user watches them, and their contact (null: none).
  */
 public record PersonView(long id, String name, String grade, Integer terms, long version, boolean retired,
         String retiredFrom, boolean retirementReached, boolean held, List<HoldView> holds, List<String> patrons, List<GradeView> grades,
-        boolean watched) {
+        boolean watched, String contact) {
 
     /** A hold on the person, from {@code from} to {@code to} (null: open ended), both inclusive. */
     public record HoldView(String from, String to) {
@@ -35,6 +35,6 @@ public record PersonView(long id, String name, String grade, Integer terms, long
                 person.getGrades().stream()
                         .map(g -> new GradeView(g.getFrom() == null ? null : g.getFrom().toString(), g.getGrade()))
                         .toList(),
-                watched);
+                watched, person.getContact());
     }
 }
