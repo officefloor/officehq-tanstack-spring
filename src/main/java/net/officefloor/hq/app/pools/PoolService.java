@@ -30,18 +30,19 @@ import org.springframework.web.server.ResponseStatusException;
  * The sheet's pools. A pool's name is trimmed, not blank (400) and used once on a sheet (409). A
  * member is a person of the sheet with a share of at most two decimals, more than 0.00 and at most
  * 100.00 (400); a person already in the pool is refused (409). A person may be in several pools.
- * A pool's total counts a retired member's share (retirement date set, whatever the date) as 0.00;
- * it is balanced when the total is exactly 100.00.
+ * A pool's total counts every member's share as given, a retired member's (retirement date set,
+ * whatever the date) included; it is balanced when the total is exactly 100.00.
  * <p>
  * Each member of a balanced pool has a cut of the sheet's pot: the pot times their share divided by
- * 100, rounded half to even to two decimals (a retired member's 0.00). The remainder, the pot less
+ * 100, rounded half to even to two decimals. The remainder, the pot less
  * the cuts added up, goes to the member (not retired) with the largest share, the earliest added on
  * a tie, so the cuts total exactly the pot. An unbalanced pool, or no pot, has no cuts.
  * <p>
- * A person with a hold in force on the sheet's today has no cut (0.00): their share is spread over
- * the members with a cut, each getting the pot times their share divided by the shares of the
- * members with a cut added up (the remainder as above; all 0.00 when none has a cut). The pool's
- * total and balance are unchanged by a hold.
+ * A retired person, or a person with a hold in force on the sheet's today, has no cut (0.00): their
+ * share is spread over the members with a cut, each getting the pot times their share divided by
+ * the shares of the members with a cut added up (the remainder as above; all 0.00 when none has a
+ * cut). A pool whose every member (in force) is retired has no cuts at all. The pool's total and
+ * balance are unchanged by a retirement or a hold.
  * <p>
  * A member may instead be another pool, with a share like a person's (never retired). A pool is a
  * member of at most one pool, cannot contain itself through any chain, and a chain of pools is at
@@ -117,13 +118,12 @@ public class PoolService {
             List<PoolMember> list = inForce(all0, today);
             BigDecimal total = BigDecimal.ZERO.setScale(2);
             for (PoolMember m : list) {
-                if (!retired(m, byId)) {
-                    total = total.add(m.getShare());
-                }
+                total = total.add(m.getShare());
             }
             totals.put(id, total);
             BigDecimal own = potOf.get(id);
-            List<BigDecimal> inForceCuts = total.compareTo(HUNDRED) == 0 && own != null
+            boolean allRetired = !list.isEmpty() && list.stream().allMatch(m -> retired(m, byId));
+            List<BigDecimal> inForceCuts = total.compareTo(HUNDRED) == 0 && own != null && !allRetired
                     ? cuts(own, list, byId, today) : null;
             // the cuts in the order of all members, null for a member left out by its dates
             List<BigDecimal> cuts = null;
@@ -150,9 +150,7 @@ public class PoolService {
             if (total == null) { // unreachable from the top (cannot happen, loops are refused)
                 total = BigDecimal.ZERO.setScale(2);
                 for (PoolMember m : inForce(list, today)) {
-                    if (!retired(m, byId)) {
-                        total = total.add(m.getShare());
-                    }
+                    total = total.add(m.getShare());
                 }
             }
             List<BigDecimal> cuts = cutsByPool.get(pool.getId());

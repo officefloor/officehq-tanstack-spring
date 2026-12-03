@@ -4,8 +4,8 @@ import { queryClient } from '../../query/queryClient';
 
 /** A member of a pool: a person (personId) or another pool (poolId, the other null), its name, its
  *  share (two decimals), whether retired (a pool never is), and its cut of the pool's pot (two
- *  decimals; a retired member's 0.00), null when the pool is not balanced or has no pot. A pool that
- *  is a member of another has its cut there as its pot; a pool a member of none, the sheet's pot. */
+ *  decimals; a retired or held member's 0.00), null when the pool is not balanced, has no pot, or
+ *  every member is retired. A pool that is a member of another has its cut there as its pot; a pool a member of none, the sheet's pot. */
 export type PoolMember = {
   personId: number | null;
   poolId: number | null;
@@ -18,7 +18,7 @@ export type PoolMember = {
   from: string | null;
   to: string | null;
 };
-/** A pool: its members in the order added, the total share (a retired member's counting 0.00) and
+/** A pool: its members in the order added, the total share (a retired member's counting as given) and
  *  whether the total is exactly 100.00. */
 export type Pool = { id: number; name: string; members: PoolMember[]; totalShare: string; balanced: boolean };
 
