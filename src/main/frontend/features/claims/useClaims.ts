@@ -44,7 +44,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The claim's external reference; null when none. */
   ref: string | null;
   /** The claim's tags, sorted (trimmed, lower-cased, no repeats); empty when none. */
-  tags: string[] };
+  tags: string[];
+  /** The reason the claim was voided with, from the sheet's list; null when none was given. */
+  voidReason: string | null };
 export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
 
@@ -120,11 +122,13 @@ export function useUnlockClaim(sheetId: string) {
 /** Open, settle, void, approve, reject or re-settle a claim (only a steward re-settles, and only a
  *  SETTLED claim outside any closed period); a change its status does not allow is refused
  *  (409), and the user who opened a claim settling or approving it, or a clerk approving or
- *  rejecting one, is refused (403); a rejection without a reason is refused (400). */
+ *  rejecting one, is refused (403); a rejection without a reason, or a void without a reason from the
+ *  sheet's list while it has one, is refused (400). */
 export function useClaimAction(sheetId: string, claimId: number) {
   return useMutation({
     mutationFn: ({ action, reason }: { action: ClaimAction; reason?: string }) =>
-      postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/${action}`, action === 'reject' ? { reason: reason ?? '' } : {}),
+      postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/${action}`,
+        action === 'reject' || action === 'void' ? { reason: reason ?? '' } : {}),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },

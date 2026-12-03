@@ -83,14 +83,16 @@ public class ClaimController {
     /** Move a claim to another status: open, settle or void; a change not allowed is refused (409). */
     @PostMapping("/claims/{claimId}/{action:open|settle|void}")
     public ClaimView changeStatus(@PathVariable String sheetId, @PathVariable long claimId,
-            @PathVariable String action, HttpSession session) {
+            @PathVariable String action, @RequestBody(required = false) VoidRequest request,
+            HttpSession session) {
         String user = currentUser.require(session);
         ClaimStatus next = switch (action) {
             case "open" -> ClaimStatus.OPEN;
             case "settle" -> ClaimStatus.SETTLED;
             default -> ClaimStatus.VOID;
         };
-        return claims.view(claims.changeStatus(sheetId, user, claimId, next));
+        return claims.view(claims.changeStatus(sheetId, user, claimId, next,
+                request == null ? null : request.reason()));
     }
 
     /** Defer an OPEN claim until a date after the sheet's today; anything else is refused (400/409). */

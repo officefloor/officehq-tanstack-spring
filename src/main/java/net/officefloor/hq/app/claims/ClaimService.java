@@ -20,6 +20,7 @@ import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.sheet.SheetSettings;
 import net.officefloor.hq.app.sheet.TodayListener;
+import net.officefloor.hq.app.voidreasons.VoidReasonService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,11 +44,13 @@ public class ClaimService implements TodayListener {
     private final RetiredNumberRepository retired;
     private final HolidayService holidays;
     private final SheetTagRepository tags;
+    private final VoidReasonService voidReasons;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
             Dues dues, Rollup rollup, PeriodRepository periods, AccessService access, ClaimLogRepository log,
             SheetSettings settings, PersonWatchRepository watches, RetiredNumberRepository retired,
-            HolidayService holidays, SheetTagRepository tags) {
+            HolidayService holidays, SheetTagRepository tags, VoidReasonService voidReasons) {
+        this.voidReasons = voidReasons;
         this.tags = tags;
         this.holidays = holidays;
         this.retired = retired;
@@ -249,6 +252,15 @@ public class ClaimService implements TodayListener {
      */
     @Transactional
     public Claim changeStatus(String sheetId, String user, long claimId, ClaimStatus next) {
+        return changeStatus(sheetId, user, claimId, next, null);
+    }
+
+    /**
+     * As above; a void gives {@code voidReason}, which while the sheet's list of void reasons is not
+     * empty must be one on it (otherwise 400).
+     */
+    @Transactional
+    public Claim changeStatus(String sheetId, String user, long claimId, ClaimStatus next, String voidReason) {
         Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         // the permission matrix: who may open, settle or void
@@ -277,6 +289,7 @@ public class ClaimService implements TodayListener {
         if (voidingSettled) {
             refuseUnlessVoidableSettled(sheetId, user, claim);
         }
+        String reason = next == ClaimStatus.VOID ? voidReasons.requireFor(sheetId, voidReason) : null;
         Person person = personOf(sheetId, claim);
         // the due settling would fix — its figure with the late charge frozen in; a clerk's settle
         // of one above the sheet's clerk limit makes it PENDING instead
@@ -303,6 +316,8 @@ public class ClaimService implements TodayListener {
         } else if (next == ClaimStatus.SETTLED) {
             // settling fixes the due: the figure it has now, kept whatever the rates do later
             claim.setSettledDue(due);
+        } else if (next == ClaimStatus.VOID) {
+            claim.setVoidReason(reason);
         }
         Claim changed = claims.saveAndFlush(claim);
         logStatus(user, person, changed);
@@ -316,6 +331,9 @@ public class ClaimService implements TodayListener {
                 : voidingSettled ? " reversed=" + (changed.getSettledDue() == null ? "n/a"
                         : changed.getSettledDue().toPlainString())
                 : "";
+        if (reason != null) {
+            extra += " reason=" + reason;
+        }
         record(event, user, person, changed, number, extra);
         if (next == ClaimStatus.SETTLED) {
             notifyWatchers(user, person, changed);

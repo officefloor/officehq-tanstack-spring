@@ -117,6 +117,18 @@ public class Claim {
     @Column(name = "tags")
     private String tags;
 
+    /** The reason the claim was voided with, from the sheet's list; null when none was given. */
+    @Column(name = "void_reason")
+    private String voidReason;
+
+    public String getVoidReason() {
+        return voidReason;
+    }
+
+    public void setVoidReason(String voidReason) {
+        this.voidReason = voidReason;
+    }
+
     /** The claim's tags, sorted; empty when none. */
     public java.util.List<String> getTags() {
         return tags == null || tags.isEmpty() ? java.util.List.of() : java.util.List.of(tags.split(","));

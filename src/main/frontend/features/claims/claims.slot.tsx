@@ -8,6 +8,7 @@ import { money, useClaimDue, useOverdueFrom } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
 import { useSession } from '../session/useSession';
 import { useRoles } from '../access/useAccess';
+import { useVoidReasons } from '../voidreasons/useVoidReasons';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
 import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
 
@@ -77,6 +78,8 @@ function ClaimRow({
   const overdueFrom = useOverdueFrom(sheetId)(c, gradeOn(owner, c.date));
   const selected = useClaimSelection(sheetId).has(c.id);
   const [reason, setReason] = useState('');
+  const voidReasons = useVoidReasons(sheetId).data ?? [];
+  const [voidReason, setVoidReason] = useState('');
   const reassign = useReassignClaim(sheetId, c.id);
   const reassignOnce = useSubmitOnce(reassign);
   const others = (usePeople(sheetId).data ?? []).filter((p) => p.id !== c.personId);
@@ -108,7 +111,7 @@ function ClaimRow({
     split.reset();
     redate.reset();
     inline.reset();
-    changeOnce({ action, reason: action === 'reject' ? reason : undefined }, {
+    changeOnce({ action, reason: action === 'reject' ? reason : action === 'void' ? voidReason : undefined }, {
       onSuccess: () => {
         if (action === 'reject') setReason('');
       },
@@ -276,6 +279,24 @@ function ClaimRow({
           {label}
         </button>
       ))}{' '}
+      {voidReasons.length > 0 && (
+        <select
+          data-testid="claim-void-reason"
+          aria-label="Void reason"
+          value={voidReason}
+          onChange={(e) => {
+            setVoidReason(e.target.value);
+            change.reset();
+          }}
+        >
+          <option value="">(void reason)</option>
+          {voidReasons.map((r) => (
+            <option key={r.reason} value={r.reason}>
+              {r.reason}
+            </option>
+          ))}
+        </select>
+      )}{' '}
       <button type="button" data-testid="claim-resettle" disabled={change.isPending} onClick={() => run('resettle')}>
         Re-settle
       </button>{' '}
@@ -545,8 +566,14 @@ function ClaimRow({
             : "This claim's due is above the proof threshold: add a proof before settling or approving it."}
         </p>
       )}
+      {change.isError && lastAction === 'void' && change.error instanceof HttpError && change.error.status === 400 && (
+        <p role="alert" data-testid="claim-error">
+          Choose a reason from the sheet's list of void reasons before voiding the claim.
+        </p>
+      )}
       {change.isError && lastAction !== 'resettle' &&
-        !(change.error instanceof HttpError && (change.error.status === 403 || change.error.status === 422)) && (
+        !(change.error instanceof HttpError && (change.error.status === 403 || change.error.status === 422)) &&
+        !(lastAction === 'void' && change.error instanceof HttpError && change.error.status === 400) && (
         <p role="alert" data-testid="claim-error">
           A {c.status} claim cannot be changed that way: a draft can be opened or voided, an open claim
           settled or voided, a pending claim approved, rejected (with a reason) or voided, a settled claim
