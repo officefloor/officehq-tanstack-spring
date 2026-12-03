@@ -1,0 +1,66 @@
+{
+  "checkpoint": 145,
+  "checkpoint_id": "cp145_bulk-redate",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 6,
+  "branch": "evolve/202611221-ts/just-solve/chain6",
+  "commit_sha": "95005bcdf0aa103cffb6f6f4b1db3219e85471c2",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-02T17:01:03",
+  "seconds": 134,
+  "build_log_file": "cp145.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp145_bulk-redate.spec.ts::bulk redate": true,
+      "cp145_bulk-redate.spec.ts::bulk redate scenario 1": true,
+      "cp145_bulk-redate.spec.ts::bulk redate scenario 2": true,
+      "cp145_bulk-redate.spec.ts::bulk redate scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp145_bulk-redate.spec.ts::bulk redate",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 9985,
+        "failure": ""
+      },
+      {
+        "test_id": "cp145_bulk-redate.spec.ts::bulk redate scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 14183,
+        "failure": ""
+      },
+      {
+        "test_id": "cp145_bulk-redate.spec.ts::bulk redate scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 20334,
+        "failure": ""
+      },
+      {
+        "test_id": "cp145_bulk-redate.spec.ts::bulk redate scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 25597,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

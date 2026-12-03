@@ -1,0 +1,66 @@
+{
+  "checkpoint": 234,
+  "checkpoint_id": "cp234_tree-export",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 6,
+  "branch": "evolve/202611221-ts/just-solve/chain6",
+  "commit_sha": "7176870a192ada075c87a5fd1614805acbe5e1b2",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-03T11:49:25",
+  "seconds": 135,
+  "build_log_file": "cp234.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp234_tree-export.spec.ts::tree export": true,
+      "cp234_tree-export.spec.ts::tree export scenario 1": true,
+      "cp234_tree-export.spec.ts::tree export scenario 2": true,
+      "cp234_tree-export.spec.ts::tree export scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp234_tree-export.spec.ts::tree export",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 7467,
+        "failure": ""
+      },
+      {
+        "test_id": "cp234_tree-export.spec.ts::tree export scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16982,
+        "failure": ""
+      },
+      {
+        "test_id": "cp234_tree-export.spec.ts::tree export scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 20065,
+        "failure": ""
+      },
+      {
+        "test_id": "cp234_tree-export.spec.ts::tree export scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 23140,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

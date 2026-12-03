@@ -1,0 +1,68 @@
+{
+  "checkpoint": 212,
+  "checkpoint_id": "cp212_score-without-corrections",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 6,
+  "branch": "evolve/202611221-ts/just-solve/chain6",
+  "commit_sha": "1923a3e865d78abad15dede317054f6b3f85a2a0",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-03T07:26:26",
+  "seconds": 112,
+  "build_log_file": "cp212.test.log",
+  "replaced_tests": [
+    "cp209_score.spec.ts::score"
+  ],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp212_score-without-corrections.spec.ts::score without corrections": true,
+      "cp212_score-without-corrections.spec.ts::score without corrections scenario 1": true,
+      "cp212_score-without-corrections.spec.ts::score without corrections scenario 2": true,
+      "cp212_score-without-corrections.spec.ts::score without corrections scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp212_score-without-corrections.spec.ts::score without corrections",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 9318,
+        "failure": ""
+      },
+      {
+        "test_id": "cp212_score-without-corrections.spec.ts::score without corrections scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 21315,
+        "failure": ""
+      },
+      {
+        "test_id": "cp212_score-without-corrections.spec.ts::score without corrections scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16203,
+        "failure": ""
+      },
+      {
+        "test_id": "cp212_score-without-corrections.spec.ts::score without corrections scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 20299,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "checkpoint": 182,
+  "checkpoint_id": "cp182_claim-hold",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 6,
+  "branch": "evolve/202611221-ts/just-solve/chain6",
+  "commit_sha": "278c687348375219d4408ceb709c027cb1e68e70",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-03T00:26:33",
+  "seconds": 130,
+  "build_log_file": "cp182.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp182_claim-hold.spec.ts::claim hold": true,
+      "cp182_claim-hold.spec.ts::claim hold scenario 1": true,
+      "cp182_claim-hold.spec.ts::claim hold scenario 2": true,
+      "cp182_claim-hold.spec.ts::claim hold scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp182_claim-hold.spec.ts::claim hold",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 8188,
+        "failure": ""
+      },
+      {
+        "test_id": "cp182_claim-hold.spec.ts::claim hold scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 18090,
+        "failure": ""
+      },
+      {
+        "test_id": "cp182_claim-hold.spec.ts::claim hold scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 17816,
+        "failure": ""
+      },
+      {
+        "test_id": "cp182_claim-hold.spec.ts::claim hold scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 17263,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}
