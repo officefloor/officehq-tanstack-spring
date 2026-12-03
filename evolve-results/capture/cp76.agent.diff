@@ -1,0 +1,55 @@
+diff --git a/src/main/java/net/officefloor/hq/app/Audit.java b/src/main/java/net/officefloor/hq/app/Audit.java
+index 852ca47f..0896cc42 100644
+--- a/src/main/java/net/officefloor/hq/app/Audit.java
++++ b/src/main/java/net/officefloor/hq/app/Audit.java
+@@ -29,7 +29,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
+ public class Audit {
+ 
+     /** The lines that only report figures: they never carry for=&lt;steward&gt;. */
+-    private static final Set<String> REPORTS = Set.of("ROLLUP", "TOTALS", "ALERT");
++    private static final Set<String> REPORTS = Set.of("ROLLUP", "TOTALS", "ALERT", "SNAPSHOT");
+     private static final Pattern SHEET_BY = Pattern.compile(" sheet=(\\S+) by=(\\S+)");
+ 
+     private final Path file;
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Rollup.java b/src/main/java/net/officefloor/hq/app/claims/Rollup.java
+index 21899724..a43ee5ee 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Rollup.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Rollup.java
+@@ -113,6 +113,15 @@ public class Rollup {
+         return sum;
+     }
+ 
++    /**
++     * Records (on commit) one SNAPSHOT line per person, in list order, with their due-total as it
++     * stood in {@code before} — written when the sheet's today changes, for the day being left.
++     */
++    public void recordSnapshot(String sheetId, String user, Snapshot before) {
++        before.people().values().forEach(figures -> audit.recordOnCommit("SNAPSHOT sheet=" + sheetId
++                + " by=" + user + " name=" + figures.name() + " due-total=" + figures.dueTotal()));
++    }
++
+     /** Records (on commit) the figures that moved since {@code before}. */
+     public void recordChanges(String sheetId, String user, Snapshot before) {
+         Snapshot after = snapshot(sheetId);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 34f26216..d4357a8a 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -84,7 +84,7 @@ public class SheetService {
+ 
+     /**
+      * Change the sheet's today; a date that is not a real yyyy-MM-dd date is refused (400). The
+-     * figures that move with it are recorded (by {@code user}); the change has no audit line of its own.
++     * figures that move with it are recorded (by {@code user}); each person's due-total on the day being left is recorded first (SNAPSHOT lines).
+      */
+     @Transactional
+     public Sheet setToday(String id, String user, String today) {
+@@ -96,6 +96,8 @@ public class SheetService {
+         }
+         Sheet sheet = lock(id);
+         Rollup.Snapshot before = rollup.snapshot(id);
++        // each person's due-total on the day being left, before anything the change sets off
++        rollup.recordSnapshot(id, user, before);
+         sheet.setToday(date);
+         Sheet saved = sheets.saveAndFlush(sheet);
+         // what the new today sets off (periods closing past their grace days) comes before the
