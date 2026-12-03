@@ -1,0 +1,64 @@
+{
+  "checkpoint": 195,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp195_statement-export",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A button on each person's row downloads their statement as a CSV file: a header line\nnumber,date,amount,figure,status then one line per claim of theirs bound by their last statement,\noldest first, with the bound figure as the claim shows it.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA button on each person's row downloads their statement as a CSV file: a header line\nnumber,date,amount,figure,status then one line per claim of theirs bound by their last statement,\noldest first, with the bound figure as the claim shows it.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "f5c0991825c91f8ee085f0466227136560674274",
+  "reset_sha": "",
+  "preagent_sha": "bece405c879a19e73e662a1a28b96029e3b058cc",
+  "prev_sha": "bece405c879a19e73e662a1a28b96029e3b058cc",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.3547745999999998,
+    "input_tokens": 88,
+    "output_tokens": 16118,
+    "cache_read_tokens": 2379873,
+    "cache_creation_tokens": 69511,
+    "num_turns": 44,
+    "duration_ms": 833254,
+    "duration_api_ms": 174392,
+    "model": "claude-opus-5-5",
+    "session_id": "6136235d-db2c-49d3-93a4-3cbfd0cb9e42",
+    "stop_reason": "success",
+    "result_text": "I added the statement export button. In the final `bin/e2e` run, 3 of the 4 tests pass, including the main \"statement export\" test. **\"statement export scenario 3\" fails**, at the same line with or without my change.\n\n**The change** (all in `src/main/frontend/features/export/export.slot.tsx`): each person's row now has an \"Export statement (CSV)\" button (`data-testid=\"person-export-statement\"`) in its own column. It downloads a file that starts with `number,date,amount,figure,status`. Then comes one line per claim bound by the person's last statement, oldest first. The figure is the one the claim's row shows (`n/a` if there isn't one), formatted the same way as the existing CSV exports. No server change was needed, because claims already report whether their person's last statement bound them.\n\n**Why scenario 3 fails:** the failing check is `rate-month-A-2026-04` (the rate calendar's April cell for grade A), which expects `12.50` and gets `n/a`. That cell has nothing to do with the export. I ran scenario 3 against the app with my change taken out and it failed at the same line (spec line 1530).\n\nI traced the cause by calling the API directly:\n- The test sets rates on a parent sheet but never sets that sheet's \"today\". A new sheet's today defaults to the real date, which is now 2026-12-04.\n- Rate changes are stamped with the sheet's today when they're made.\n- Later the test views the sheet as of 2026-03-20. Seen from that date, the parent's rates were \"made\" in December, so they don't exist yet. April then has no rate and shows `n/a`.\n\nSo this check depends on the real date and would only pass if the clock read 2026-03-20 or earlier. I left it alone, because fixing it means changing how a new sheet's default today or past-dated rate lookups work, which is outside this request. If you want, I can change how the parent's rate changes are dated when viewing a past date.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.3547745999999998,
+        "num_turns": 44,
+        "duration_ms": 833254,
+        "duration_api_ms": 174392,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp195.agent.jsonl",
+  "agent_diff_file": "cp195.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
