@@ -44,6 +44,8 @@ export type Person = {
    *  sheet's tree (its ancestors and descendants): every edit of them is refused until it renames
    *  them to a name that does not clash. */
   clashing: boolean;
+  /** The sheet the person came from by a transfer; null for anyone not transferred. */
+  origin: string | null;
 };
 /** A patron by name with their share of a person's 100.00 (two decimals). */
 export type PatronShare = { name: string; share: string };

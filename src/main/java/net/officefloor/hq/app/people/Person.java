@@ -63,6 +63,10 @@ public class Person {
     @Column(name = "added_on")
     private LocalDate addedOn;
 
+    /** The sheet the person came from by a transfer; null for anyone not transferred. */
+    @Column(name = "origin_sheet_id")
+    private String originSheetId;
+
     /** The sheet's today when the retirement date was last set; null when not known or not retired. */
     @Column(name = "retired_on")
     private LocalDate retiredOn;
@@ -99,6 +103,7 @@ public class Person {
     public Person arrivingOn(String otherSheetId, LocalDate today) {
         Person arrived = new Person();
         arrived.sheetId = otherSheetId;
+        arrived.originSheetId = sheetId;
         arrived.setName(name);
         arrived.addedOn = today;
         for (PersonGrade g : grades) {
@@ -107,6 +112,11 @@ public class Person {
         arrived.terms = terms;
         arrived.contact = contact;
         return arrived;
+    }
+
+    /** The sheet the person came from by a transfer; null for anyone not transferred. */
+    public String getOriginSheetId() {
+        return originSheetId;
     }
 
     /** The sheet's today when the person was added; null when not known. */

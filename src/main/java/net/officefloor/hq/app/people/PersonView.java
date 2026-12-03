@@ -11,11 +11,12 @@ import java.util.List;
  * have any hold, their holds, the names of their patrons (sorted), every grade recorded with its from-date,
  * whether the signed-in user watches them, their contact (null: none), their aliases (sorted as names are compared),
  * their patrons with each one's share of 100.00 (sorted by name), and whether they clash: their name
- * or an alias is used as a name or alias on another sheet of the sheet's tree.
+ * or an alias is used as a name or alias on another sheet of the sheet's tree, and the sheet they came
+ * from by a transfer (null for anyone not transferred).
  */
 public record PersonView(long id, String name, String grade, Integer terms, long version, boolean retired,
         String retiredFrom, boolean retirementReached, boolean held, List<HoldView> holds, List<String> patrons, List<GradeView> grades,
-        boolean watched, String contact, List<String> aliases, List<PatronShareView> patronShares, boolean clashing) {
+        boolean watched, String contact, List<String> aliases, List<PatronShareView> patronShares, boolean clashing, String origin) {
 
     /** A patron by name with their share (two decimals) of the person's 100.00. */
     public record PatronShareView(String name, String share) {
@@ -42,6 +43,6 @@ public record PersonView(long id, String name, String grade, Integer terms, long
                 person.getGrades().stream()
                         .map(g -> new GradeView(g.getFrom() == null ? null : g.getFrom().toString(), g.getGrade()))
                         .toList(),
-                watched, person.getContact(), aliases, patronShares, clashing);
+                watched, person.getContact(), aliases, patronShares, clashing, person.getOriginSheetId());
     }
 }
