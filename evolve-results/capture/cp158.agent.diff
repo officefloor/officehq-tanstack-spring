@@ -1,0 +1,603 @@
+diff --git a/src/main/frontend/features/aliases/aliases.slot.tsx b/src/main/frontend/features/aliases/aliases.slot.tsx
+index 30303de7..06fdb1ca 100644
+--- a/src/main/frontend/features/aliases/aliases.slot.tsx
++++ b/src/main/frontend/features/aliases/aliases.slot.tsx
+@@ -2,6 +2,7 @@ import { useState } from 'react';
+ import { HttpError } from '../../api/http';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
++import { useColumnShown } from '../columns/useColumns';
+ import { usePersonRowAction } from '../people/usePersonRowAction';
+ import { useAddAlias, usePeople } from '../people/usePeople';
+ 
+@@ -20,9 +21,10 @@ function PersonAliases({ sheetId, personId }: { sheetId: string; personId: numbe
+   const addOnce = useSubmitOnce(add);
+   const touchRow = usePersonRowAction(sheetId, personId, add.reset);
+   const [alias, setAlias] = useState('');
++  const showAliases = useColumnShown(sheetId, 'aliases');
+   return (
+     <td data-testid="person-alias-cell">
+-      <span data-testid="person-aliases">{(person?.aliases ?? []).join(', ')}</span>{' '}
++      {showAliases && <><span data-testid="person-aliases">{(person?.aliases ?? []).join(', ')}</span>{' '}</>}
+       <input
+         data-testid="person-alias-input"
+         placeholder="alias"
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 5fea5ba1..da2153f2 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -13,8 +13,10 @@ import { useClaimFromTemplate, useTemplates } from '../templates/useTemplates';
+ import { selectClaim, useClaimSelection } from './useClaimSelection';
+ import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
+ import { Fig } from '../locale/Fig';
++import { useColumnShown } from '../columns/useColumns';
+ 
+-function ClaimedHead() {
++function ClaimedHead({ sheetId }: { sheetId: string }) {
++  if (!useColumnShown(sheetId, 'claimed')) return null;
+   return <th>Claimed</th>;
+ }
+ 
+@@ -24,6 +26,7 @@ function PersonClaimed({ sheetId, personId }: { sheetId: string; personId: numbe
+   const claims = useClaims(sheetId);
+   const heldIds = heldIdsOf(usePeople(sheetId).data ?? []);
+   const mine = (claims.data ?? []).filter((c) => c.personId === personId);
++  if (!useColumnShown(sheetId, 'claimed')) return null;
+   return <td data-testid="person-claimed"><Fig v={claimed(mine, heldIds)} /></td>;
+ }
+ 
+diff --git a/src/main/frontend/features/columns/ColumnChooser.tsx b/src/main/frontend/features/columns/ColumnChooser.tsx
+new file mode 100644
+index 00000000..5b3c0a07
+--- /dev/null
++++ b/src/main/frontend/features/columns/ColumnChooser.tsx
+@@ -0,0 +1,23 @@
++import { COLUMNS, useHiddenColumns, useSetColumnShown } from './useColumns';
++
++/** A checkbox per people-list column: which of them the signed-in user's screen shows. */
++export function ColumnChooser({ sheetId }: { sheetId: string }) {
++  const hidden = useHiddenColumns(sheetId);
++  const setShown = useSetColumnShown(sheetId);
++  return (
++    <fieldset data-testid="columns">
++      <legend>Columns</legend>
++      {COLUMNS.map((key) => (
++        <label key={key}>
++          <input
++            type="checkbox"
++            data-testid={`column-${key}`}
++            checked={!hidden.includes(key)}
++            onChange={(e) => setShown(key, e.target.checked)}
++          />{' '}
++          {key}{' '}
++        </label>
++      ))}
++    </fieldset>
++  );
++}
+diff --git a/src/main/frontend/features/columns/useColumns.ts b/src/main/frontend/features/columns/useColumns.ts
+new file mode 100644
+index 00000000..ca7d60d6
+--- /dev/null
++++ b/src/main/frontend/features/columns/useColumns.ts
+@@ -0,0 +1,75 @@
++import { useQuery } from '@tanstack/react-query';
++import { getCurrentJson, putJson } from '../../api/http';
++import { queryClient } from '../../query/queryClient';
++import { useSession } from '../session/useSession';
++
++/**
++ * The people-list columns a user may switch off on their screen, keyed as their checkbox
++ * (`column-<key>`) and the cell they hide (`person-<key>`). A column switched off has no cell on
++ * the screen; no figure, total, header or summary changes.
++ */
++export const COLUMNS = [
++  'claimed',
++  'due-total',
++  'excess',
++  'statement-count',
++  'stated-total',
++  'statement-date',
++  'overdue-count',
++  'overdue-total',
++  'patrons',
++  'backing',
++  'hold',
++  'retired',
++  'terms',
++  'contact',
++  'aliases',
++] as const;
++export type ColumnKey = (typeof COLUMNS)[number];
++
++type ColumnsView = { hidden: string[] };
++
++const columnsKey = (user: string | null | undefined, sheetId: string) => ['columns', user ?? '', sheetId];
++const columnsPath = (sheetId: string) => `/api/session/columns?sheet=${encodeURIComponent(sheetId)}`;
++
++// Saves go one after another, each with the whole choice as it stands, so the last choice made is
++// the one stored; a read waits for the saves before it.
++let saving: Promise<unknown> = Promise.resolve();
++
++/** The columns the signed-in user has switched off on this sheet (saved per user and sheet on the server). */
++export function useHiddenColumns(sheetId: string): string[] {
++  const { data: session } = useSession();
++  const user = session?.user;
++  const { data } = useQuery({
++    queryKey: columnsKey(user, sheetId),
++    queryFn: async () => {
++      await saving.catch(() => undefined);
++      return getCurrentJson<ColumnsView>(columnsPath(sheetId));
++    },
++    enabled: !!user,
++  });
++  return data?.hidden ?? [];
++}
++
++/** Whether the signed-in user's screen shows this column of the people list. */
++export function useColumnShown(sheetId: string, key: ColumnKey): boolean {
++  return !useHiddenColumns(sheetId).includes(key);
++}
++
++/** Switch a column on or off: shown at once, saved for the user behind it. */
++export function useSetColumnShown(sheetId: string) {
++  const { data: session } = useSession();
++  const user = session?.user;
++  return (key: ColumnKey, shown: boolean) => {
++    const qk = columnsKey(user, sheetId);
++    const current = queryClient.getQueryData<ColumnsView>(qk)?.hidden ?? [];
++    const hidden = shown ? current.filter((k) => k !== key) : [...current.filter((k) => k !== key), key];
++    queryClient.setQueryData<ColumnsView>(qk, { hidden });
++    saving = saving
++      .catch(() => undefined)
++      .then(() => putJson<ColumnsView>(columnsPath(sheetId), { hidden }))
++      .catch(() => {
++        void queryClient.invalidateQueries({ queryKey: qk });
++      });
++  };
++}
+diff --git a/src/main/frontend/features/hold/hold.slot.tsx b/src/main/frontend/features/hold/hold.slot.tsx
+index 66a41612..0030110d 100644
+--- a/src/main/frontend/features/hold/hold.slot.tsx
++++ b/src/main/frontend/features/hold/hold.slot.tsx
+@@ -2,6 +2,7 @@ import { useState, type ChangeEvent } from 'react';
+ import { HttpError } from '../../api/http';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
++import { useColumnShown } from '../columns/useColumns';
+ import { useHoldPerson, usePeople } from '../people/usePeople';
+ import { usePersonRowAction } from '../people/usePersonRowAction';
+ 
+@@ -26,9 +27,10 @@ function PersonHold({ sheetId, personId }: { sheetId: string; personId: number }
+     set(e.target.value);
+     hold.reset();
+   };
++  const showHold = useColumnShown(sheetId, 'hold');
+   return (
+     <td data-testid="person-holding">
+-      <span data-testid="person-hold">{person?.held ? 'yes' : 'no'}</span>
++      {showHold && <span data-testid="person-hold">{person?.held ? 'yes' : 'no'}</span>}
+       <ul>
+         {(person?.holds ?? []).map((h, i) => (
+           <li key={i} data-testid="person-hold-line">
+diff --git a/src/main/frontend/features/overdue/overdue.slot.tsx b/src/main/frontend/features/overdue/overdue.slot.tsx
+index 014dfc95..f9455592 100644
+--- a/src/main/frontend/features/overdue/overdue.slot.tsx
++++ b/src/main/frontend/features/overdue/overdue.slot.tsx
+@@ -3,6 +3,7 @@ import { gradeOn, usePeople } from '../people/usePeople';
+ import { money, trimmedSum, useClaimDue, useOverdueFrom } from '../rates/useRates';
+ import { useSheetToday } from '../sheet/useSheet';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
++import { useColumnShown } from '../columns/useColumns';
+ import { SheetView } from '../../slots/defs/sheetView';
+ import { Fig } from '../locale/Fig';
+ 
+@@ -39,10 +40,12 @@ function OverdueHead() {
+ /** The person's overdue count and overdue-total. */
+ function PersonOverdue({ sheetId, personId }: { sheetId: string; personId: number }) {
+   const { count, total } = useOverdue(sheetId)(personId);
++  const showCount = useColumnShown(sheetId, 'overdue-count');
++  const showTotal = useColumnShown(sheetId, 'overdue-total');
+   return (
+     <td>
+-      <span data-testid="person-overdue-count">{count}</span>{' '}
+-      <span data-testid="person-overdue-total"><Fig v={money(total)} /></span>
++      {showCount && <span data-testid="person-overdue-count">{count}</span>}{' '}
++      {showTotal && <span data-testid="person-overdue-total"><Fig v={money(total)} /></span>}
+     </td>
+   );
+ }
+diff --git a/src/main/frontend/features/patrons/patrons.slot.tsx b/src/main/frontend/features/patrons/patrons.slot.tsx
+index 25e2abcf..4bf0576e 100644
+--- a/src/main/frontend/features/patrons/patrons.slot.tsx
++++ b/src/main/frontend/features/patrons/patrons.slot.tsx
+@@ -6,6 +6,7 @@ import { useClaims } from '../claims/useClaims';
+ import { daysBetween, hundredths, money } from '../rates/useRates';
+ import { useSheetToday } from '../sheet/useSheet';
+ import { Fig } from '../locale/Fig';
++import { useColumnShown } from '../columns/useColumns';
+ 
+ /** How many days, up to and including the sheet's today, a settled claim counts toward backing. */
+ const BACKING_WINDOW_DAYS = 90;
+@@ -20,11 +21,12 @@ function divideHalfEven(n: bigint, d: bigint): bigint {
+   return negative ? -q : q;
+ }
+ 
+-function PatronsHead() {
++function PatronsHead({ sheetId }: { sheetId: string }) {
++  const showBacking = useColumnShown(sheetId, 'backing');
+   return (
+     <>
+       <th>Patrons</th>
+-      <th>Backing</th>
++      {showBacking && <th>Backing</th>}
+     </>
+   );
+ }
+@@ -44,6 +46,8 @@ function PersonPatrons({ sheetId, personId }: { sheetId: string; personId: numbe
+   const addOnce = useSubmitOnce(add);
+   const [chosen, setChosen] = useState('');
+   const patronShares = person?.patronShares ?? [];
++  const showPatrons = useColumnShown(sheetId, 'patrons');
++  const showBacking = useColumnShown(sheetId, 'backing');
+   const idByName = new Map(people.map((p) => [p.name, p.id]));
+   // each patron's settled figure (hundredths) over the window, times their share (hundredths)
+   const figures = new Map<number, bigint>();
+@@ -64,7 +68,7 @@ function PersonPatrons({ sheetId, personId }: { sheetId: string; personId: numbe
+   return (
+     <>
+       <td data-testid="person-patronage">
+-        <span data-testid="person-patrons">{patronShares.map((ps) => `${ps.name} ${ps.share}`).join(', ')}</span>{' '}
++        {showPatrons && <span data-testid="person-patrons">{patronShares.map((ps) => `${ps.name} ${ps.share}`).join(', ')}</span>}{' '}
+         <select
+           data-testid="person-patron-select"
+           value={chosen}
+@@ -94,7 +98,7 @@ function PersonPatrons({ sheetId, personId }: { sheetId: string; personId: numbe
+           </p>
+         )}
+       </td>
+-      <td data-testid="person-backing"><Fig v={money(backing)} /></td>
++      {showBacking && <td data-testid="person-backing"><Fig v={money(backing)} /></td>}
+     </>
+   );
+ }
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index acc7539b..e81fd6c1 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -3,6 +3,8 @@ import { HttpError } from '../../api/http';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+ import { SheetView } from '../../slots/defs/sheetView';
++import { ColumnChooser } from '../columns/ColumnChooser';
++import { useColumnShown } from '../columns/useColumns';
+ import { useShowRetired } from '../retire/useShowRetired';
+ import { QuickAddBar } from './QuickAddBar';
+ import { SORT_KEYS, usePeopleSort, useSortedPeople, type SortKey } from './usePeopleSort';
+@@ -19,6 +21,8 @@ function People({ sheetId }: { sheetId: string }) {
+   const [sort, setSort] = usePeopleSort();
+   const shown = useSortedPeople(sheetId, listed);
+   const save = useSavePerson(sheetId);
++  const showTerms = useColumnShown(sheetId, 'terms');
++  const showContact = useColumnShown(sheetId, 'contact');
+   const submitOnce = useSubmitOnce(save);
+   const [editId, setEditId] = useState<number | null>(null);
+   // the version of the person the editor loaded: the save is refused if it is no longer current
+@@ -225,13 +229,14 @@ function People({ sheetId }: { sheetId: string }) {
+           ))}
+         </select>
+       </label>
++      <ColumnChooser sheetId={sheetId} />
+       <table data-testid="people-list">
+         <thead>
+           <tr>
+             <th>Name</th>
+             <th>Grade</th>
+-            <th>Terms</th>
+-            <th>Contact</th>
++            {showTerms && <th>Terms</th>}
++            {showContact && <th>Contact</th>}
+             <th>Tags</th>
+             <th>From sheet</th>
+             <th />
+@@ -243,8 +248,8 @@ function People({ sheetId }: { sheetId: string }) {
+             <tr key={p.id} data-testid={`person-row-${p.id}`}>
+               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
+               <td data-testid="person-grade">{p.grade}</td>
+-              <td data-testid="person-terms">{p.terms ?? ''}</td>
+-              <td data-testid="person-contact">{p.contact ?? ''}</td>
++              {showTerms && <td data-testid="person-terms">{p.terms ?? ''}</td>}
++              {showContact && <td data-testid="person-contact">{p.contact ?? ''}</td>}
+               <td data-testid="person-tags">{(p.tags ?? []).join(', ')}</td>
+               <td data-testid="person-origin">{p.origin ?? ''}</td>
+               <td>
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 042f2ac3..8545bd9e 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { countsLive, heldIdsOf, isOpen, useClaims } from '../claims/useClaims';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
++import { useColumnShown } from '../columns/useColumns';
+ import { SheetView } from '../../slots/defs/sheetView';
+ import { gradeOn, GRADES, usePeople, type Grade } from '../people/usePeople';
+ import { useSettings } from '../access/useAccess';
+@@ -316,11 +317,13 @@ export function useExcess(sheetId: string): (personId: number) => bigint {
+   };
+ }
+ 
+-function DueTotalHead() {
++function DueTotalHead({ sheetId }: { sheetId: string }) {
++  const showDue = useColumnShown(sheetId, 'due-total');
++  const showExcess = useColumnShown(sheetId, 'excess');
+   return (
+     <>
+-      <th>Due</th>
+-      <th>Excess</th>
++      {showDue && <th>Due</th>}
++      {showExcess && <th>Excess</th>}
+     </>
+   );
+ }
+@@ -329,10 +332,12 @@ function DueTotalHead() {
+ function PersonDueTotal({ sheetId, personId }: { sheetId: string; personId: number }) {
+   const due = useDueTotals(sheetId)(personId);
+   const excess = useExcess(sheetId)(personId);
++  const showDue = useColumnShown(sheetId, 'due-total');
++  const showExcess = useColumnShown(sheetId, 'excess');
+   return (
+     <>
+-      <td data-testid="person-due-total"><Fig v={due === null ? 'n/a' : money(due)} /></td>
+-      <td data-testid="person-excess"><Fig v={money(excess)} /></td>
++      {showDue && <td data-testid="person-due-total"><Fig v={due === null ? 'n/a' : money(due)} /></td>}
++      {showExcess && <td data-testid="person-excess"><Fig v={money(excess)} /></td>}
+     </>
+   );
+ }
+diff --git a/src/main/frontend/features/retire/retire.slot.tsx b/src/main/frontend/features/retire/retire.slot.tsx
+index ce256094..6ad58537 100644
+--- a/src/main/frontend/features/retire/retire.slot.tsx
++++ b/src/main/frontend/features/retire/retire.slot.tsx
+@@ -2,6 +2,7 @@ import { useState } from 'react';
+ import { HttpError } from '../../api/http';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
++import { useColumnShown } from '../columns/useColumns';
+ import { usePersonRowAction } from '../people/usePersonRowAction';
+ import { usePeople, useRetirePerson, useUnretirePerson } from '../people/usePeople';
+ 
+@@ -26,9 +27,10 @@ function PersonRetired({ sheetId, personId }: { sheetId: string; personId: numbe
+     unretire.reset();
+   });
+   const [date, setDate] = useState('');
++  const showRetired = useColumnShown(sheetId, 'retired');
+   return (
+     <td data-testid="person-retirement">
+-      <span data-testid="person-retired">{person?.retired ? 'yes' : 'no'}</span>{' '}
++      {showRetired && <><span data-testid="person-retired">{person?.retired ? 'yes' : 'no'}</span>{' '}</>}
+       from <span data-testid="person-retired-from">{person?.retiredFrom ?? ''}</span>{' '}
+       {(person?.pastRetirements ?? []).map((r, i) => (
+         <div key={i} data-testid="person-retirement-line">
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index aa83d704..4934d8c4 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -1,6 +1,7 @@
+ import { useState } from 'react';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
++import { useColumnShown } from '../columns/useColumns';
+ import { usePersonRowAction } from '../people/usePersonRowAction';
+ import { useCancelStatement, useStatements, useTakeStatement } from './useStatements';
+ import { Fig } from '../locale/Fig';
+@@ -26,11 +27,14 @@ function PersonStatements({ sheetId, personId }: { sheetId: string; personId: nu
+     take.reset();
+     cancel.reset();
+   });
++  const showCount = useColumnShown(sheetId, 'statement-count');
++  const showStated = useColumnShown(sheetId, 'stated-total');
++  const showDate = useColumnShown(sheetId, 'statement-date');
+   return (
+     <td data-testid="person-statements">
+-      <span data-testid="person-statement-count">{summary?.count ?? 0}</span>{' '}
+-      last <span data-testid="person-stated-total"><Fig v={summary ? (summary.dueTotal ?? 'n/a') : ''} /></span>{' '}
+-      on <span data-testid="person-statement-date">{summary?.date ?? ''}</span>{' '}
++      {showCount && <><span data-testid="person-statement-count">{summary?.count ?? 0}</span>{' '}</>}
++      {showStated && <>last <span data-testid="person-stated-total"><Fig v={summary ? (summary.dueTotal ?? 'n/a') : ''} /></span>{' '}</>}
++      {showDate && <>on <span data-testid="person-statement-date">{summary?.date ?? ''}</span>{' '}</>}
+       <input
+         data-testid="person-statement-asof"
+         placeholder="as of yyyy-mm-dd"
+diff --git a/src/main/java/net/officefloor/hq/app/session/ColumnsController.java b/src/main/java/net/officefloor/hq/app/session/ColumnsController.java
+new file mode 100644
+index 00000000..420b3c4c
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/session/ColumnsController.java
+@@ -0,0 +1,56 @@
++package net.officefloor.hq.app.session;
++
++import jakarta.servlet.http.HttpSession;
++import jakarta.validation.Valid;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PutMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++
++import java.util.TreeSet;
++
++/**
++ * The people-list columns the signed-in user has switched off on their screen, per sheet: read
++ * them (none unless chosen) and save them. A screen preference: it changes no figure, is open to a
++ * viewer and on an archived sheet, and writes no audit record.
++ */
++@RestController
++@RequestMapping("/api/session/columns")
++public class ColumnsController {
++
++    private final CurrentUser currentUser;
++    private final UserHiddenColumnRepository columns;
++
++    public ColumnsController(CurrentUser currentUser, UserHiddenColumnRepository columns) {
++        this.currentUser = currentUser;
++        this.columns = columns;
++    }
++
++    @GetMapping
++    @Transactional(readOnly = true)
++    public ColumnsView get(@RequestParam String sheet, HttpSession session) {
++        String user = currentUser.require(session);
++        return view(sheet, user);
++    }
++
++    @PutMapping
++    @Transactional
++    public ColumnsView save(@RequestParam String sheet, @Valid @RequestBody ColumnsRequest request,
++            HttpSession session) {
++        String user = currentUser.require(session);
++        columns.deleteBySheetIdAndUserName(sheet, user);
++        columns.flush();
++        for (String key : new TreeSet<>(request.hidden())) {
++            columns.save(new UserHiddenColumn(sheet, user, key));
++        }
++        return view(sheet, user);
++    }
++
++    private ColumnsView view(String sheet, String user) {
++        return new ColumnsView(columns.findBySheetIdAndUserNameOrderByColumnKey(sheet, user).stream()
++                .map(UserHiddenColumn::getColumnKey).toList());
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/session/ColumnsRequest.java b/src/main/java/net/officefloor/hq/app/session/ColumnsRequest.java
+new file mode 100644
+index 00000000..b76008b4
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/session/ColumnsRequest.java
+@@ -0,0 +1,10 @@
++package net.officefloor.hq.app.session;
++
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Pattern;
++
++import java.util.List;
++
++/** The people-list columns to switch off on the signed-in user's screen for a sheet. */
++public record ColumnsRequest(@NotNull List<@NotNull @Pattern(regexp = "[a-z][a-z-]{0,39}") String> hidden) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/session/ColumnsView.java b/src/main/java/net/officefloor/hq/app/session/ColumnsView.java
+new file mode 100644
+index 00000000..37f9f32e
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/session/ColumnsView.java
+@@ -0,0 +1,7 @@
++package net.officefloor.hq.app.session;
++
++import java.util.List;
++
++/** The people-list columns switched off on the signed-in user's screen for a sheet. */
++public record ColumnsView(List<String> hidden) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/session/UserHiddenColumn.java b/src/main/java/net/officefloor/hq/app/session/UserHiddenColumn.java
+new file mode 100644
+index 00000000..bdcc4c40
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/session/UserHiddenColumn.java
+@@ -0,0 +1,63 @@
++package net.officefloor.hq.app.session;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.IdClass;
++import jakarta.persistence.Table;
++
++import java.io.Serializable;
++import java.util.Objects;
++
++/** A people-list column a user has switched off on their screen for a sheet. */
++@Entity
++@Table(name = "user_hidden_column")
++@IdClass(UserHiddenColumn.Key.class)
++public class UserHiddenColumn {
++
++    @Id
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Id
++    @Column(name = "user_name", nullable = false)
++    private String userName;
++
++    @Id
++    @Column(name = "column_key", nullable = false)
++    private String columnKey;
++
++    protected UserHiddenColumn() {
++    }
++
++    public UserHiddenColumn(String sheetId, String userName, String columnKey) {
++        this.sheetId = sheetId;
++        this.userName = userName;
++        this.columnKey = columnKey;
++    }
++
++    public String getColumnKey() {
++        return columnKey;
++    }
++
++    /** The composite key. */
++    public static class Key implements Serializable {
++        private String sheetId;
++        private String userName;
++        private String columnKey;
++
++        public Key() {
++        }
++
++        @Override
++        public boolean equals(Object o) {
++            return o instanceof Key k && Objects.equals(sheetId, k.sheetId) && Objects.equals(userName, k.userName)
++                    && Objects.equals(columnKey, k.columnKey);
++        }
++
++        @Override
++        public int hashCode() {
++            return Objects.hash(sheetId, userName, columnKey);
++        }
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/session/UserHiddenColumnRepository.java b/src/main/java/net/officefloor/hq/app/session/UserHiddenColumnRepository.java
+new file mode 100644
+index 00000000..01e67b2a
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/session/UserHiddenColumnRepository.java
+@@ -0,0 +1,12 @@
++package net.officefloor.hq.app.session;
++
++import org.springframework.data.jpa.repository.JpaRepository;
++
++import java.util.List;
++
++public interface UserHiddenColumnRepository extends JpaRepository<UserHiddenColumn, UserHiddenColumn.Key> {
++
++    List<UserHiddenColumn> findBySheetIdAndUserNameOrderByColumnKey(String sheetId, String userName);
++
++    void deleteBySheetIdAndUserName(String sheetId, String userName);
++}
+diff --git a/src/main/resources/db/migration/V82__user_columns.sql b/src/main/resources/db/migration/V82__user_columns.sql
+new file mode 100644
+index 00000000..06e2a024
+--- /dev/null
++++ b/src/main/resources/db/migration/V82__user_columns.sql
+@@ -0,0 +1,8 @@
++-- The people-list columns each signed-in name has switched off on a sheet (a screen preference):
++-- one row per hidden column; every column is shown when there are none.
++CREATE TABLE user_hidden_column (
++    sheet_id    VARCHAR(100) NOT NULL,
++    user_name   VARCHAR(100) NOT NULL,
++    column_key  VARCHAR(40)  NOT NULL,
++    PRIMARY KEY (sheet_id, user_name, column_key)
++);
