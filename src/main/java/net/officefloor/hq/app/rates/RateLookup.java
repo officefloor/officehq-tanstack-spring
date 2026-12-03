@@ -11,7 +11,8 @@ import org.springframework.stereotype.Component;
 /**
  * The rate in force for a grade on a date on a sheet: the sheet's own, else (when it has none in
  * force then) its parent's for that grade and date, then the parent's parent's, up to
- * {@link SheetParents#LEVELS} levels up. A sheet shown as of a date takes its ancestors' rates as
+ * {@link SheetParents#LEVELS} levels up; then, for a cloned sheet, the sheet it was cloned from's
+ * (and so on up that sheet's parents and source) — see {@link SheetParents#rateSources(String)}. A sheet shown as of a date takes its ancestors' rates as
  * they stood at the end of that date.
  */
 @Component
@@ -42,7 +43,7 @@ public class RateLookup {
             return own;
         }
         LocalDate asOf = AsOfFilter.currentDay();
-        for (String up : parents.ancestors(sheetId)) {
+        for (String up : parents.rateSources(sheetId)) {
             Optional<BigDecimal> found = asOf == null
                     ? rates.findInForce(up, grade, date, claimId).map(Rate::getRate)
                     : RateChangeRepository.inForce(changes.findBySheetIdOrderByIdAsc(up), asOf, grade, date, claimId);
@@ -59,7 +60,7 @@ public class RateLookup {
      */
     public List<List<RateView>> ancestorRates(String sheetId) {
         LocalDate asOf = AsOfFilter.currentDay();
-        return parents.ancestors(sheetId).stream()
+        return parents.rateSources(sheetId).stream()
                 .map(up -> asOf == null
                         ? rates.findBySheetIdOrderByGradeAsc(up).stream().map(RateView::of).toList()
                         : standing(changes.findBySheetIdOrderByIdAsc(up), asOf))
@@ -87,7 +88,7 @@ public class RateLookup {
 
     /** The rate sets of each of the sheet's ancestors, nearest first, for working out a past day. */
     public List<List<RateChange>> ancestorChanges(String sheetId) {
-        return parents.ancestors(sheetId).stream().map(changes::findBySheetIdOrderByIdAsc).toList();
+        return parents.rateSources(sheetId).stream().map(changes::findBySheetIdOrderByIdAsc).toList();
     }
 
     /**

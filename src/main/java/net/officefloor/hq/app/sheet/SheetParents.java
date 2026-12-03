@@ -5,6 +5,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -21,10 +22,40 @@ public class SheetParents {
 
     private final SheetParentRepository parents;
     private final SheetRepository sheets;
+    private final JdbcTemplate jdbc;
 
-    public SheetParents(SheetParentRepository parents, SheetRepository sheets) {
+    public SheetParents(SheetParentRepository parents, SheetRepository sheets, JdbcTemplate jdbc) {
         this.parents = parents;
         this.sheets = sheets;
+        this.jdbc = jdbc;
+    }
+
+    /** The sheet the sheet was cloned from; null when it was not cloned. */
+    public String sourceOf(String sheetId) {
+        return jdbc.queryForList("SELECT source_id FROM sheet_source WHERE child_id = ?", String.class, sheetId)
+                .stream().findFirst().orElse(null);
+    }
+
+    /**
+     * The sheets a grade's rate is looked for on, after the sheet's own, nearest first: its
+     * ancestors (up to {@link #LEVELS}); then, for a cloned sheet, the sheet it was cloned from and
+     * that sheet's ancestors, then that sheet's own source, and so on. Each once, never the sheet itself.
+     */
+    public List<String> rateSources(String sheetId) {
+        List<String> found = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>(List.of(sheetId));
+        Set<String> visited = new LinkedHashSet<>();
+        for (String at = sheetId; at != null && visited.add(at); at = sourceOf(at)) {
+            if (!at.equals(sheetId) && seen.add(at)) {
+                found.add(at);
+            }
+            for (String up : ancestors(at)) {
+                if (seen.add(up)) {
+                    found.add(up);
+                }
+            }
+        }
+        return found;
     }
 
     /** The sheet's parent sheet id; null when it names none. */

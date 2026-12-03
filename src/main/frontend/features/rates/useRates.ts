@@ -35,7 +35,8 @@ export function useRates(sheetId: string) {
 }
 
 /**
- * The rates of the sheet's parent, its parent's parent and so on (up to three levels up), nearest
+ * The rates of the sheet's parent, its parent's parent and so on (up to three levels up), then —
+ * for a cloned sheet — of the sheet it was cloned from and that sheet's parents and source, nearest
  * first, under ['sheet', id, 'rates', 'inherited'] (re-read with the sheet's rates).
  */
 export function useInheritedRates(sheetId: string) {
@@ -64,7 +65,8 @@ export function rateInForce(rates: Rate[], grade: string, date: string, claimId?
 /**
  * The rate (a two-decimal percent) for a grade in force on a date — the sheet's today when none
  * is given — or null when no rate applies then. With none of its own in force then, the sheet
- * takes its parent's rate for the grade and date, then the parent's parent's, up to three levels up.
+ * takes its parent's rate for the grade and date, then the parent's parent's, up to three levels up,
+ * then (a cloned sheet) the rate of the sheet it was cloned from, and so on up its parents and source.
  * Given a claim (by id), forward-only rates saved after the claim was added are left out.
  */
 export function useRateOf(sheetId: string): (grade: string, date?: string, claimId?: number) => string | null {

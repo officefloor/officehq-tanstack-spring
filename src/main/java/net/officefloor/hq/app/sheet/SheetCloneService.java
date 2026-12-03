@@ -246,7 +246,7 @@ public class SheetCloneService {
         claims.flush();
     }
 
-    /** Copies the sheet's own row (and its parent) to the other id: made now, with no claim numbered yet. */
+    /** Copies the sheet's own row (and its parent) to the other id, naming this sheet as its source: made now, with no claim numbered yet. */
     private void copySheet(String sheetId, String to) {
         Map<String, Object> row = jdbc.queryForMap("SELECT * FROM sheet WHERE id = ?", sheetId);
         row.put("ID", to);
@@ -263,6 +263,8 @@ public class SheetCloneService {
                 String.class, sheetId)) {
             jdbc.update("INSERT INTO sheet_parent (child_id, parent_id) VALUES (?, ?)", to, parent);
         }
+        // the clone takes the rates of the sheet it was cloned from when it and its parents have none
+        jdbc.update("INSERT INTO sheet_source (child_id, source_id) VALUES (?, ?)", to, sheetId);
     }
 
     /** Copies the table's rows of the sheet (by its sheet_id); returns each copied row's new id by its old one. */
