@@ -4,6 +4,7 @@ import jakarta.validation.Validator;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -12,11 +13,14 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Import people: each non-blank line is name,grade,terms,contact (terms and contact may be absent
- * or blank). Every line is checked first with the person form's rules — its field rules, a name
- * already used as a name or alias across the sheet's tree, a contact already in use — and a name
- * or contact repeated within the import is refused too. Any refusal (or no lines at all) adds
- * nothing (400/409). Otherwise each person is added in order exactly as the person form would add
- * them, as one change: the people and their records commit together.
+ * or blank). A line whose name matches a person on the sheet (by name or alias, as names are
+ * compared) updates that person as the person form's edit would: their grade recorded from the
+ * sheet's today, their terms and contact set only when the line gives them, their name kept. Every
+ * other line adds a person as the person form would. Every line is checked first with the form's
+ * rules — its field rules, a name already used as a name or alias across the sheet's tree, a
+ * contact already in use — and a name, person or contact repeated within the import is refused
+ * too. Any refusal (or no lines at all) changes nothing (400/409). Otherwise each line is applied
+ * in order, as one change: the people and their records commit together.
  */
 @Service
 public class ImportPeopleService {
@@ -29,32 +33,57 @@ public class ImportPeopleService {
         this.validator = validator;
     }
 
-    /** Adds a person per line, in order; returns how many were added. */
+    /** Adds or updates a person per line, in order; returns how many were added and updated. */
     @Transactional
-    public int importPeople(String sheetId, String user, String text) {
+    public ImportPeopleResult importPeople(String sheetId, String user, String text) {
         List<PersonRequest> lines = parse(text == null ? "" : text);
         if (lines.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "nothing to import");
         }
         Set<String> names = new HashSet<>();
+        Set<Long> matched = new HashSet<>();
         Set<String> contacts = new HashSet<>();
+        List<Optional<Person>> targets = new ArrayList<>();
         int n = 0;
         for (PersonRequest line : lines) {
             n++;
-            if (!names.add(Person.keyOf(line.name()))) {
+            Optional<Person> existing = people.findByNameOrAlias(sheetId, line.name());
+            if (!names.add(Person.keyOf(line.name()))
+                    || existing.isPresent() && !matched.add(existing.get().getId())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "person " + n + ": name repeated");
             }
             String contact = line.contactValue();
             if (contact != null && !contacts.add(contact)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "person " + n + ": contact repeated");
             }
-            people.requireAddable(sheetId, line.name(), contact);
+            if (existing.isPresent()) {
+                Person person = existing.get();
+                people.requireEditable(sheetId, person.getId(), person.getName(),
+                        contact != null ? contact : person.getContact());
+            } else {
+                people.requireAddable(sheetId, line.name(), contact);
+            }
+            targets.add(existing);
         }
-        // each goes through the person form's own add; a refusal of any rolls back them all
-        for (PersonRequest line : lines) {
-            people.add(sheetId, user, line.name(), line.grade(), line.termsValue(), line.contactValue());
+        // each goes through the person form's own add or edit; a refusal of any rolls back them all
+        int added = 0;
+        int updated = 0;
+        for (int i = 0; i < lines.size(); i++) {
+            PersonRequest line = lines.get(i);
+            Optional<Person> existing = targets.get(i);
+            if (existing.isPresent()) {
+                Person person = existing.get();
+                Integer terms = line.termsValue() != null ? line.termsValue() : person.getTerms();
+                String contact = line.contactValue() != null ? line.contactValue() : person.getContact();
+                people.update(sheetId, user, person.getId(), person.getVersion(), person.getName(),
+                        line.grade(), "", terms, contact);
+                updated++;
+            } else {
+                people.add(sheetId, user, line.name(), line.grade(), line.termsValue(), line.contactValue());
+                added++;
+            }
         }
-        return lines.size();
+        return new ImportPeopleResult(added, updated);
     }
 
     /** The lines as person forms, each passing the form's field rules; else 400. */

@@ -63,15 +63,16 @@ public class PersonController {
     }
 
     /**
-     * The import box: a person per pasted line of name,grade,terms,contact, all or none, each added
-     * as the person form would. Any line the form would refuse, or a name or contact repeated within
-     * the import, refuses it all and adds nothing.
+     * The import box: a person per pasted line of name,grade,terms,contact, all or none. A line
+     * naming a person on the sheet (by name or alias) updates them as the person form's edit would;
+     * any other adds a person as the form would. Any line the form would refuse, or a name, person or
+     * contact repeated within the import, refuses it all and changes nothing.
      */
     @PostMapping("/import")
     public ImportPeopleResult importPeople(@PathVariable String sheetId, @RequestBody ImportPeopleRequest request,
             HttpSession session) {
         String user = currentUser.require(session);
-        return new ImportPeopleResult(imports.importPeople(sheetId, user, request.text()));
+        return imports.importPeople(sheetId, user, request.text());
     }
 
     @PutMapping("/{personId}")

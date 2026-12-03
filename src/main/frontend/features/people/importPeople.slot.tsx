@@ -4,7 +4,8 @@ import { SheetView } from '../../slots/defs/sheetView';
 import { useImportPeople } from './useImportPeople';
 
 /**
- * The import box: one person per line as name,grade,terms,contact. Shows how many were added; the
+ * The import box: one person per line as name,grade,terms,contact. Shows how many were added and
+ * how many existing people were updated; the
  * count is cleared as soon as the button is pressed again, the error as soon as the box changes.
  */
 function ImportPeople({ sheetId }: { sheetId: string }) {
@@ -37,12 +38,13 @@ function ImportPeople({ sheetId }: { sheetId: string }) {
       {importPeople.isSuccess && (
         <>
           {' '}
-          Added <strong data-testid="import-added">{importPeople.data.added}</strong>
+          Added <strong data-testid="import-added">{importPeople.data.added}</strong>, updated{' '}
+          <strong data-testid="import-updated">{importPeople.data.updated}</strong>
         </>
       )}
       {importPeople.isError && (
         <p role="alert" data-testid="import-error">
-          Nothing was imported: every line needs a person the person form would accept, with no name or contact repeated.
+          Nothing was imported: every line needs a person the person form would accept, with no name, person or contact repeated.
         </p>
       )}
     </form>

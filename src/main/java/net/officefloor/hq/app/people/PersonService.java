@@ -96,6 +96,21 @@ public class PersonService {
         requireContactFree(sheetId, contact, null);
     }
 
+    /**
+     * Refuses, as {@link #update} would, giving the person that name and contact (null: none): a
+     * name used elsewhere or a clashing alias (409), a contact another person has (409).
+     */
+    @Transactional(readOnly = true)
+    public void requireEditable(String sheetId, long personId, String name, String contact) {
+        requireFree(sheetId, name, personId);
+        for (PersonAlias a : aliases.findByPersonId(personId)) {
+            if (usedInTree(sheetId, a.getAliasKey(), personId)) {
+                throw nameInUse();
+            }
+        }
+        requireContactFree(sheetId, contact, personId);
+    }
+
     @Transactional
     public Person update(String sheetId, String user, long personId, Long version, String name,
             String grade, String gradeFrom, Integer terms, String contact) {
