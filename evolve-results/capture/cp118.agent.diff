@@ -1,0 +1,344 @@
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index 9353af4b..d0195d8f 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -1,11 +1,12 @@
+ import { useQuery } from '@tanstack/react-query';
+ import { useCallback, useEffect, useState } from 'react';
++import { useAsOf } from '../../api/asOf';
+ import { getCurrentJson, getJson } from '../../api/http';
+ import { SheetView } from '../../slots/defs/sheetView';
+ import { useSheetOverdue } from '../overdue/overdue.slot';
+ import type { Person } from '../people/usePeople';
+ import { useSheetDueTotal } from '../rates/rates.slot';
+-import { money } from '../rates/useRates';
++import { hundredths, money } from '../rates/useRates';
+ 
+ /** A sheet's own figures, as its header shows them; null until its people have been read. */
+ type Figures = { people: number; due: bigint; overdue: bigint } | null;
+@@ -27,16 +28,36 @@ function useCurrentPeople(sheetId: string) {
+   });
+ }
+ 
++/** The sheet's totals as the server works them out for the sheet as it is now, under
++ *  ['sheet', id, 'totals', 'current']; read only while the screen shows an as-of date. */
++function useCurrentTotals(sheetId: string, enabled: boolean) {
++  return useQuery({
++    queryKey: ['sheet', sheetId, 'totals', 'current'],
++    queryFn: () =>
++      getCurrentJson<{ dueTotal: string; overdueTotal: string }>(`/api/sheets/${encodeURIComponent(sheetId)}/totals`),
++    enabled,
++  });
++}
++
+ /**
+- * Works out one sheet's figures — the people on it now (whatever the as-of date), its due-total and its overdue-total, each as that sheet shows it — and reports them. Shows nothing.
++ * Works out one sheet's figures as it is now (whatever the as-of date) — the people on it, its due-total and its overdue-total, each as that sheet shows them — and reports them. Shows nothing.
+  */
+ function SheetFigures({ sheetId, report }: { sheetId: string; report: (id: string, f: Figures) => void }) {
+   const people = useCurrentPeople(sheetId);
+-  const due = useSheetDueTotal(sheetId);
+-  const overdue = useSheetOverdue(sheetId).total;
++  // while the screen shows an as-of date its figures are of that date, so the sheet's figures as
++  // it is now come from the server (nothing can change meanwhile); otherwise they are the live ones
++  const asOf = useAsOf() !== '';
++  const current = useCurrentTotals(sheetId, asOf).data;
++  const liveDue = useSheetDueTotal(sheetId);
++  const liveOverdue = useSheetOverdue(sheetId).total;
++  const due = asOf ? (current ? hundredths(current.dueTotal) : undefined) : liveDue;
++  const overdue = asOf ? (current ? hundredths(current.overdueTotal) : undefined) : liveOverdue;
+   const count = people.data?.length;
+   useEffect(() => {
+-    report(sheetId, count === undefined ? null : { people: count, due, overdue });
++    report(
++      sheetId,
++      count === undefined || due === undefined || overdue === undefined ? null : { people: count, due, overdue },
++    );
+   }, [report, sheetId, count, due, overdue]);
+   return null;
+ }
+diff --git a/src/main/frontend/features/rates/importRates.slot.tsx b/src/main/frontend/features/rates/importRates.slot.tsx
+new file mode 100644
+index 00000000..947fbb1c
+--- /dev/null
++++ b/src/main/frontend/features/rates/importRates.slot.tsx
+@@ -0,0 +1,52 @@
++import { useState, type FormEvent } from 'react';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
++import { SheetView } from '../../slots/defs/sheetView';
++import { useImportRates } from './useImportRates';
++
++/**
++ * The rate import box: one rate per line as grade,rate,from,to. Shows how many were set; the
++ * count is cleared as soon as the button is pressed again, the error as soon as the box changes.
++ */
++function ImportRates({ sheetId }: { sheetId: string }) {
++  const importRates = useImportRates(sheetId);
++  const submitOnce = useSubmitOnce(importRates);
++  const [text, setText] = useState('');
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    submitOnce(text);
++  };
++
++  return (
++    <form data-testid="import-rates-box" onSubmit={submit}>
++      <label>
++        Import rates (grade,rate,from,to per line){' '}
++        <textarea
++          data-testid="import-rates"
++          rows={4}
++          value={text}
++          onChange={(e) => {
++            setText(e.target.value);
++            importRates.reset();
++          }}
++        />
++      </label>{' '}
++      <button type="submit" data-testid="import-rates-submit" disabled={importRates.isPending}>
++        Import rates
++      </button>
++      {importRates.isSuccess && (
++        <>
++          {' '}
++          Set <strong data-testid="import-rates-set">{importRates.data.set}</strong>
++        </>
++      )}
++      {importRates.isError && (
++        <p role="alert" data-testid="import-rates-error">
++          Nothing was set: every line needs a grade, a rate and dates the rate form would accept.
++        </p>
++      )}
++    </form>
++  );
++}
++
++export const contribution = SheetView.fill({ order: 5.5, Component: ImportRates });
+diff --git a/src/main/frontend/features/rates/useImportRates.ts b/src/main/frontend/features/rates/useImportRates.ts
+new file mode 100644
+index 00000000..35e11552
+--- /dev/null
++++ b/src/main/frontend/features/rates/useImportRates.ts
+@@ -0,0 +1,21 @@
++import { useMutation } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { queryClient } from '../../query/queryClient';
++
++export type RateImportResult = { set: number };
++
++/**
++ * Import rates: lines of grade,rate,from,to (from and to may be absent or blank) set a rate each,
++ * in order, exactly as the rate form would. All or none: any line the rate form would refuse, or
++ * no lines at all, refuses the whole import (400) and sets nothing.
++ */
++export function useImportRates(sheetId: string) {
++  return useMutation({
++    mutationFn: (text: string) =>
++      postJson<RateImportResult>(`/api/sheets/${encodeURIComponent(sheetId)}/rates/import`, { text }),
++    // the sheet is re-read without being awaited, so the count shows before the new figures do
++    onSuccess: () => {
++      void queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
++    },
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+index 2da0e2db..9dfd9bc3 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+@@ -33,6 +33,13 @@ public class ClaimController {
+         return claims.views(sheetId);
+     }
+ 
++    /** The sheet's claimed-total, due-total and overdue-total, as its screen shows them. */
++    @GetMapping("/totals")
++    public SheetTotals totals(@PathVariable String sheetId, HttpSession session) {
++        currentUser.require(session);
++        return claims.totals(sheetId);
++    }
++
+     /** Every tag ever used on the sheet's claims, sorted. */
+     @GetMapping("/tags")
+     public List<String> tags(@PathVariable String sheetId, HttpSession session) {
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index e155d1ed..dc176125 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -75,6 +75,13 @@ public class ClaimService implements TodayListener {
+         return claims.findBySheetIdOrderByListedDescIdDesc(sheetId);
+     }
+ 
++    /** The sheet's rollup totals as it is now (its due-total and overdue-total as its screen shows them). */
++    @Transactional(readOnly = true)
++    public SheetTotals totals(String sheetId) {
++        Rollup.Snapshot now = rollup.snapshot(sheetId);
++        return new SheetTotals(now.claimedTotal(), now.dueTotal(), now.overdueTotal());
++    }
++
+     /** The sheet's claims as the screen sees them, newest first, each with its status log. */
+     @Transactional(readOnly = true)
+     public List<ClaimView> views(String sheetId) {
+diff --git a/src/main/java/net/officefloor/hq/app/claims/SheetTotals.java b/src/main/java/net/officefloor/hq/app/claims/SheetTotals.java
+new file mode 100644
+index 00000000..de2736d0
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claims/SheetTotals.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.claims;
++
++/** A sheet's rollup totals, each with two decimals: claimed-total, due-total and overdue-total. */
++public record SheetTotals(String claimedTotal, String dueTotal, String overdueTotal) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rates/RateController.java b/src/main/java/net/officefloor/hq/app/rates/RateController.java
+index 36598853..7e848859 100644
+--- a/src/main/java/net/officefloor/hq/app/rates/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rates/RateController.java
+@@ -6,6 +6,7 @@ import java.util.List;
+ import net.officefloor.hq.app.session.CurrentUser;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
+ import org.springframework.web.bind.annotation.PutMapping;
+ import org.springframework.web.bind.annotation.RequestBody;
+ import org.springframework.web.bind.annotation.RequestMapping;
+@@ -18,10 +19,12 @@ public class RateController {
+ 
+     private final RateService rates;
+     private final RateLookup lookup;
++    private final RateImportService imports;
+     private final CurrentUser currentUser;
+ 
+-    public RateController(RateService rates, RateLookup lookup, CurrentUser currentUser) {
++    public RateController(RateService rates, RateLookup lookup, RateImportService imports, CurrentUser currentUser) {
+         this.rates = rates;
++        this.imports = imports;
+         this.lookup = lookup;
+         this.currentUser = currentUser;
+     }
+@@ -48,4 +51,12 @@ public class RateController {
+         String user = currentUser.require(session);
+         return RateView.of(rates.set(sheetId, user, request.grade(), request.rate(), request.from(), request.to()));
+     }
++
++    /** The rate import box: a rate set per pasted line, all or none. */
++    @PostMapping("/import")
++    public RateImportResult importRates(@PathVariable String sheetId, @RequestBody RateImportRequest request,
++            HttpSession session) {
++        String user = currentUser.require(session);
++        return new RateImportResult(imports.importRates(sheetId, user, request.text()));
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rates/RateImportRequest.java b/src/main/java/net/officefloor/hq/app/rates/RateImportRequest.java
+new file mode 100644
+index 00000000..e4eec8a9
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rates/RateImportRequest.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.rates;
++
++/** The rate import box: lines of grade,rate,from,to (from and to may be absent or blank). */
++public record RateImportRequest(String text) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rates/RateImportResult.java b/src/main/java/net/officefloor/hq/app/rates/RateImportResult.java
+new file mode 100644
+index 00000000..5ecc9ea2
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rates/RateImportResult.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.rates;
++
++/** How many rates an import set. */
++public record RateImportResult(int set) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rates/RateImportService.java b/src/main/java/net/officefloor/hq/app/rates/RateImportService.java
+new file mode 100644
+index 00000000..9ba646e1
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rates/RateImportService.java
+@@ -0,0 +1,86 @@
++package net.officefloor.hq.app.rates;
++
++import jakarta.validation.Validator;
++import java.time.LocalDate;
++import java.time.format.DateTimeParseException;
++import java.util.ArrayList;
++import java.util.List;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * The rate import box: each non-blank line is grade,rate,from,to (from and to may be absent or
++ * blank). Every line is checked first with the rate form's rules; any refusal (a line the form
++ * would refuse, or no lines at all) sets nothing. Otherwise every line is set in order exactly as
++ * the rate form sets it (replacing a rate for the same grade and from-date, writing RATE_SET), as
++ * one change: all commit together or not at all.
++ */
++@Service
++public class RateImportService {
++
++    private final RateService rates;
++    private final Validator validator;
++
++    public RateImportService(RateService rates, Validator validator) {
++        this.rates = rates;
++        this.validator = validator;
++    }
++
++    /** Sets a rate per line, in order; returns how many were set. */
++    @Transactional
++    public int importRates(String sheetId, String user, String text) {
++        List<RateRequest> lines = parse(text == null ? "" : text);
++        if (lines.isEmpty()) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "no rates to import");
++        }
++        for (RateRequest line : lines) {
++            rates.set(sheetId, user, line.grade(), line.rate(), line.from(), line.to());
++        }
++        return lines.size();
++    }
++
++    /** The lines as rate form requests, each passing the rate form's rules; else 400. */
++    private List<RateRequest> parse(String text) {
++        List<RateRequest> lines = new ArrayList<>();
++        int n = 0;
++        for (String raw : text.split("\\r?\\n")) {
++            n++;
++            if (raw.isBlank()) {
++                continue;
++            }
++            String[] f = raw.split(",", -1);
++            if (f.length < 2 || f.length > 4) {
++                throw refused(n, "expected grade,rate,from,to");
++            }
++            RateRequest request = new RateRequest(f[0].strip(), f[1], f.length > 2 ? f[2] : "", f.length > 3 ? f[3] : "");
++            if (!validator.validate(request).isEmpty()) {
++                throw refused(n, "not a valid rate");
++            }
++            LocalDate from = dateOf(n, request.from());
++            LocalDate to = dateOf(n, request.to());
++            if (from != null && to != null && to.isBefore(from)) {
++                throw refused(n, "to-date before from-date");
++            }
++            lines.add(request);
++        }
++        return lines;
++    }
++
++    private static LocalDate dateOf(int line, String value) {
++        String date = value.strip();
++        if (date.isEmpty()) {
++            return null;
++        }
++        try {
++            return LocalDate.parse(date);
++        } catch (DateTimeParseException e) {
++            throw refused(line, "not a date: " + date);
++        }
++    }
++
++    private static ResponseStatusException refused(int line, String why) {
++        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "line " + line + ": " + why);
++    }
++}
