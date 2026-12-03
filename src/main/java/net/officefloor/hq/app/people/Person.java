@@ -159,6 +159,14 @@ public class Person {
         return retiredFrom != null && date.isAfter(retiredFrom);
     }
 
+    /**
+     * Whether the person's retirement date is reached on the sheet's {@code today} (today on or after
+     * it): from then their OPEN and PENDING claims, unbound by a statement, count in no live total.
+     */
+    public boolean isRetirementReachedOn(LocalDate today) {
+        return retiredFrom != null && today != null && !today.isBefore(retiredFrom);
+    }
+
     /** Whether the person has any hold, whatever its dates. */
     public boolean isHeld() {
         return !holds.isEmpty();

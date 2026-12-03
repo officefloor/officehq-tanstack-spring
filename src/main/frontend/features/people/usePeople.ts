@@ -21,6 +21,9 @@ export type Person = {
   version: number;
   retired: boolean;
   retiredFrom: string | null;
+  /** Whether the retirement date is reached on the sheet's today: their OPEN and PENDING claims,
+   *  unbound by a statement, then count in no live total. */
+  retirementReached: boolean;
   /** Whether the person has any hold, whatever its dates. */
   held: boolean;
   /** The person's holds, by from-date: their OPEN claims dated within one (and not bound by a

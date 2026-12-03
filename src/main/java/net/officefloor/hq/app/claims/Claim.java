@@ -310,11 +310,13 @@ public class Claim {
     /**
      * Whether the claim counts toward the live totals (claimed, due-total, the sheet's totals, an
      * open period's total): it counts, and it is not an OPEN or PENDING claim, unbound by a
-     * statement, dated within one of its person's holds; nor a claim deferred on the sheet's {@code today}.
+     * statement, dated within one of its person's holds or whose person's retirement date is reached on
+     * {@code today}; nor a claim deferred on the sheet's {@code today}.
      */
     public boolean countsLive(Person person, LocalDate today) {
         return counts() && !isDeferredOn(today)
-                && !(status.isOpen() && !stated && person != null && person.isHeldOn(date));
+                && !(status.isOpen() && !stated && person != null
+                        && (person.isHeldOn(date) || person.isRetirementReachedOn(today)));
     }
 
     /**
@@ -322,12 +324,13 @@ public class Claim {
      * had at the end of the period's last day (null: not yet added then): that status counts (OPEN,
      * PENDING or SETTLED), the claim is not deferred on the sheet's {@code today}, and it is not, as
      * it was then and still is, an OPEN or PENDING claim, unbound by a statement, dated within one of its
-     * person's holds.
+     * person's holds or whose person's retirement date is reached on {@code today}.
      */
     public boolean countsAtEnd(ClaimStatus statusAtEnd, Person person, LocalDate today) {
         return statusAtEnd != null && (statusAtEnd.isOpen() || statusAtEnd == ClaimStatus.SETTLED)
                 && !isDeferredOn(today)
-                && !(statusAtEnd.isOpen() && status.isOpen() && !stated && person != null && person.isHeldOn(date));
+                && !(statusAtEnd.isOpen() && status.isOpen() && !stated && person != null
+                        && (person.isHeldOn(date) || person.isRetirementReachedOn(today)));
     }
 
     /**

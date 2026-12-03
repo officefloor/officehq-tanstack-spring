@@ -180,7 +180,8 @@ export type HeldIds = ReadonlyMap<number, ReadonlyArray<HoldSpan>>;
 
 /** Whether a claim counts toward the live totals (claimed, due-total, the sheet's totals, an open
  *  period's total): it counts, and it is not an OPEN or PENDING claim, unbound by a statement, dated
- *  within one of its person's holds, nor a claim deferred on the sheet's today. `heldIds` are the
+ *  within one of its person's holds (or of a person whose retirement date is reached on the sheet's
+ *  today), nor a claim deferred on the sheet's today. `heldIds` are the
  *  people's holds, by person id. */
 export function countsLive(claim: Claim, heldIds: HeldIds): boolean {
   return counts(claim) && !claim.deferred && !(isOpen(claim) && !claim.stated && isHeldOn(heldIds.get(claim.personId), claim.date));
@@ -212,9 +213,19 @@ function isHeldOn(holds: ReadonlyArray<HoldSpan> | undefined, date: string): boo
   return (holds ?? []).some((h) => h.from <= date && (h.to === null || date <= h.to));
 }
 
-/** The people's holds, by person id. */
-export function heldIdsOf(people: ReadonlyArray<{ id: number; holds: HoldSpan[] }>): Map<number, HoldSpan[]> {
-  return new Map(people.filter((p) => p.holds.length > 0).map((p) => [p.id, p.holds]));
+/** A span covering every date: a person whose retirement date is reached on the sheet's today has
+ *  their unbound OPEN and PENDING claims leave the live totals, whatever their dates, as a hold's would. */
+const EVERY_DATE: HoldSpan = { from: '', to: null };
+
+/** The people's holds, by person id; a person whose retirement date is reached is held on every date. */
+export function heldIdsOf(
+  people: ReadonlyArray<{ id: number; holds: HoldSpan[]; retirementReached?: boolean }>,
+): Map<number, HoldSpan[]> {
+  return new Map(
+    people
+      .filter((p) => p.holds.length > 0 || p.retirementReached)
+      .map((p) => [p.id, p.retirementReached ? [EVERY_DATE] : p.holds]),
+  );
 }
 
 /** An amount as a whole number of cents (amounts always come with two decimals). */
