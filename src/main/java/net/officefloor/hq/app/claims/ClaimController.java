@@ -223,4 +223,12 @@ public class ClaimController {
         String user = currentUser.require(session);
         return bulk.reassign(sheetId, user, request.claimIds(), request.personId());
     }
+
+    /** Re-date the selected claims, in list order; each that cannot be re-dated is refused and left as it is. */
+    @PostMapping("/claims/bulk-redate")
+    public BulkRedateResult bulkRedate(@PathVariable String sheetId,
+            @Valid @RequestBody BulkRedateRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return bulk.redate(sheetId, user, request.claimIds(), request.date());
+    }
 }

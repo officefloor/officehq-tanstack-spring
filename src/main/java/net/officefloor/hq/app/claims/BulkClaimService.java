@@ -95,6 +95,17 @@ public class BulkClaimService {
         return new BulkReassignResult(counts[0], counts[1]);
     }
 
+    /**
+     * Re-dates the selected claims, each exactly as its own re-date button would (who may, which
+     * statuses, closed periods, the same CLAIM_REDATED and rollup lines), in list order; one that
+     * cannot be re-dated is refused and left as it is.
+     */
+    public BulkRedateResult redate(String sheetId, String user, List<Long> claimIds, String date) {
+        int[] counts = apply(sheetId, user, claimIds,
+                claim -> claims.redate(sheetId, user, claim.getId(), date));
+        return new BulkRedateResult(counts[0], counts[1]);
+    }
+
     /** The selected claims on this sheet in list order: people by position, each person's newest first. */
     private List<Claim> inListOrder(String sheetId, Set<Long> selected) {
         Map<Long, Integer> place = new HashMap<>();

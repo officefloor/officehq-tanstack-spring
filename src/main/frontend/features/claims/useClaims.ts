@@ -368,3 +368,17 @@ export function useBulkReassign(sheetId: string) {
     },
   });
 }
+
+export type BulkRedateResult = { redated: number; refused: number };
+
+/** Re-date the selected claims together, in list order, each by the rules of re-dating one; the
+ *  server reports how many it re-dated and how many it refused (left as they were). */
+export function useBulkRedate(sheetId: string) {
+  return useMutation({
+    mutationFn: ({ claimIds, date }: { claimIds: number[]; date: string }) =>
+      postJson<BulkRedateResult>(`${sheetPath(sheetId)}/claims/bulk-redate`, { claimIds, date }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
