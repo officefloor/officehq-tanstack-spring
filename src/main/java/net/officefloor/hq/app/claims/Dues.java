@@ -93,7 +93,7 @@ public class Dues {
      * The claim's late charge on the sheet's {@code today}: for an OPEN or PENDING claim overdue (its due-by,
      * fixed when it was created, plus its grade's grace, before today: {@link #overdueFrom}), for every full
      * 30 days it is overdue the late percent in force on that boundary date (the due-by plus the grace plus
-     * 30, 60, 90 ... days) of {@code base}, each rounded to
+     * 30, 60, 90 ... days) of {@code base} plus the charges of the boundaries before it (compounding), each rounded to
      * two decimals as {@link #rounding} says, added up (a boundary at 0.00 adds nothing); 0.00 otherwise.
      * Never bound by a statement: it follows the sheet's today until the claim is settled.
      */
@@ -131,7 +131,7 @@ public class Dues {
             return zero;
         }
         // one charge per full 30 days overdue: the late percent in force on each boundary date
-        // (the due-by plus the grace, plus 30, 60, 90 ... days) of the figure, rounded like the claim, added up
+        // (the due-by plus the grace, plus 30, 60, 90 ... days) of the figure plus the earlier charges, rounded like the claim, added up
         LocalDate dueBy = overdueFrom(sheetId, person, claim);
         if (dueBy == null || !dueBy.isBefore(today)) {
             return zero;
@@ -144,7 +144,8 @@ public class Dues {
             if (latePct.signum() == 0) {
                 continue;
             }
-            sum = sum.add(base.multiply(latePct).divide(BigDecimal.valueOf(100)).setScale(2, rounding));
+            // compounding: each boundary's charge is on the figure plus the charges before it
+            sum = sum.add(base.add(sum).multiply(latePct).divide(BigDecimal.valueOf(100)).setScale(2, rounding));
         }
         return sum;
     }
@@ -287,7 +288,8 @@ public class Dues {
             if (latePct.signum() == 0) {
                 continue;
             }
-            sum = sum.add(base.multiply(latePct).divide(BigDecimal.valueOf(100)).setScale(2, rounding));
+            // compounding: each boundary's charge is on the figure plus the charges before it
+            sum = sum.add(base.add(sum).multiply(latePct).divide(BigDecimal.valueOf(100)).setScale(2, rounding));
         }
         return sum;
     }

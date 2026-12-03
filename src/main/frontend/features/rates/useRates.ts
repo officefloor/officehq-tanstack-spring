@@ -128,7 +128,7 @@ export function plusDays(date: string, days: number): string {
  * grade on its date): for an OPEN or PENDING claim overdue on the sheet's today (its due-by,
  * fixed when it was created, before today), for every full 30 days it is overdue the late percent
  * (hundredths) in force on that boundary date (the due-by plus 30, 60, 90 ... days, as `latePctOn`
- * says) of its figure, each rounded like a due, added up (a boundary at 0.00 adds nothing); 0 otherwise.
+ * says) of its figure plus the charges of the boundaries before it (compounding), each rounded like a due, added up (a boundary at 0.00 adds nothing); 0 otherwise.
  * Never bound by a statement — it follows the sheet's today; settling freezes it into the settled due.
  */
 export function lateCharge(
@@ -148,7 +148,8 @@ export function lateCharge(
   let sum = 0n;
   for (let k = 1; k <= periods; k++) {
     const pct = latePctOn(plusDays(from, 30 * k));
-    if (pct !== 0n) sum += percentOf(figure, pct, halfUp);
+    // compounding: each boundary's charge is on the figure plus the charges before it
+    if (pct !== 0n) sum += percentOf(figure + sum, pct, halfUp);
   }
   return sum;
 }
