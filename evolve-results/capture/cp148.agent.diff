@@ -1,0 +1,66 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 7b1a93db..4114e8c5 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -18,7 +18,7 @@ function ClaimedHead() {
+ }
+ 
+ /** The person's claimed: the sum of their OPEN and SETTLED claims' amounts (only the SETTLED ones
+- *  while they are on hold). */
++ *  while they are on hold), leaving out claims that correct another. */
+ function PersonClaimed({ sheetId, personId }: { sheetId: string; personId: number }) {
+   const claims = useClaims(sheetId);
+   const heldIds = heldIdsOf(usePeople(sheetId).data ?? []);
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index aed4be76..5afd6891 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -308,10 +308,16 @@ function cents(amount: string): number {
+   return negative ? -c : c;
+ }
+ 
++/** Whether the claim corrects another claim. */
++export function correctsAnother(claim: Claim): boolean {
++  return claim.corrects != null && claim.corrects.trim() !== '';
++}
++
+ /** The sum of the amounts of these claims that count live (OPEN and SETTLED, less the OPEN claims
+- *  unbound by a statement and dated within their person's holds), with two decimals; summed in whole cents. */
++ *  unbound by a statement and dated within their person's holds), leaving out corrections, with two
++ *  decimals; summed in whole cents. */
+ export function claimed(claims: Claim[], heldIds: HeldIds): string {
+-  const total = claims.filter((c) => countsLive(c, heldIds)).reduce((sum, c) => sum + cents(c.amount), 0);
++  const total = claims.filter((c) => countsLive(c, heldIds) && !correctsAnother(c)).reduce((sum, c) => sum + cents(c.amount), 0);
+   const abs = Math.abs(total);
+   return `${total < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Claim.java b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+index da08d871..21a0d462 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+@@ -201,6 +201,11 @@ public class Claim {
+         return corrects;
+     }
+ 
++    /** Whether the claim corrects another claim; a correction is left out of claimed. */
++    public boolean correctsAnother() {
++        return corrects != null && !corrects.isBlank();
++    }
++
+     public void setCorrects(String corrects) {
+         this.corrects = corrects;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Rollup.java b/src/main/java/net/officefloor/hq/app/claims/Rollup.java
+index 628adefa..674e1a4a 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Rollup.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Rollup.java
+@@ -72,7 +72,8 @@ public class Rollup {
+                     .filter(claim -> claim.countsLive(person, today)).toList();
+             BigDecimal claimed = BigDecimal.ZERO.setScale(2);
+             for (Claim claim : theirs) {
+-                if (claim.counts()) {
++                // a correction (one that corrects another claim) is left out of claimed
++                if (claim.counts() && !claim.correctsAnother()) {
+                     claimed = claimed.add(claim.getAmount());
+                 }
+             }
