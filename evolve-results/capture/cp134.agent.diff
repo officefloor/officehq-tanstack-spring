@@ -1,0 +1,116 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 2c500db8..acc7539b 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -5,6 +5,7 @@ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+ import { SheetView } from '../../slots/defs/sheetView';
+ import { useShowRetired } from '../retire/useShowRetired';
+ import { QuickAddBar } from './QuickAddBar';
++import { SORT_KEYS, usePeopleSort, useSortedPeople, type SortKey } from './usePeopleSort';
+ import { freshPerson, GRADES, isStale, usePeople, useSavePerson, type Grade, type Person } from './usePeople';
+ 
+ /**
+@@ -15,6 +16,8 @@ function People({ sheetId }: { sheetId: string }) {
+   const people = usePeople(sheetId);
+   const [showRetired, setShowRetired] = useShowRetired();
+   const listed = (people.data ?? []).filter((p) => showRetired || !p.retired);
++  const [sort, setSort] = usePeopleSort();
++  const shown = useSortedPeople(sheetId, listed);
+   const save = useSavePerson(sheetId);
+   const submitOnce = useSubmitOnce(save);
+   const [editId, setEditId] = useState<number | null>(null);
+@@ -207,6 +210,20 @@ function People({ sheetId }: { sheetId: string }) {
+           onChange={(e) => setShowRetired(e.target.checked || undefined)}
+         />{' '}
+         Show retired
++      </label>{' '}
++      <label>
++        Sort by{' '}
++        <select
++          data-testid="sort-by"
++          value={sort}
++          onChange={(e) => setSort(e.target.value === 'added' ? undefined : (e.target.value as SortKey))}
++        >
++          {SORT_KEYS.map((k) => (
++            <option key={k} value={k}>
++              {k}
++            </option>
++          ))}
++        </select>
+       </label>
+       <table data-testid="people-list">
+         <thead>
+@@ -222,7 +239,7 @@ function People({ sheetId }: { sheetId: string }) {
+           </tr>
+         </thead>
+         <tbody>
+-          {listed.map((p) => (
++          {shown.map((p) => (
+             <tr key={p.id} data-testid={`person-row-${p.id}`}>
+               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
+               <td data-testid="person-grade">{p.grade}</td>
+diff --git a/src/main/frontend/features/people/usePeopleSort.ts b/src/main/frontend/features/people/usePeopleSort.ts
+new file mode 100644
+index 00000000..5b71c5aa
+--- /dev/null
++++ b/src/main/frontend/features/people/usePeopleSort.ts
+@@ -0,0 +1,42 @@
++import { useSearchParam } from '../../url/useSearchParam';
++import { useDueTotals } from '../rates/rates.slot';
++import type { Person } from './usePeople';
++
++export const SORT_KEYS = ['added', 'name', 'grade', 'due-total'] as const;
++export type SortKey = (typeof SORT_KEYS)[number];
++
++const asSortKey = (raw: unknown): SortKey =>
++  typeof raw === 'string' && (SORT_KEYS as readonly string[]).includes(raw) ? (raw as SortKey) : 'added';
++
++/**
++ * How the people list is ordered on this screen: a screen setting kept in the URL (so each user's
++ * screen has its own), 'added' (list order) when the screen is first opened. It changes only what
++ * the screen shows — the positions, and everything that works in list order, are unaffected.
++ */
++export function usePeopleSort() {
++  return useSearchParam('sort', asSortKey);
++}
++
++/** A name as compared: without surrounding spaces, without regard to case. */
++const nameKey = (name: string) => name.trim().toLowerCase();
++const cmp = <T,>(a: T, b: T) => (a < b ? -1 : a > b ? 1 : 0);
++
++/**
++ * The people (given in list order) in the screen's sort order: by name as names are compared, by
++ * grade, or by due-total (n/a last); equal keys keep list order.
++ */
++export function useSortedPeople(sheetId: string, listed: Person[]): Person[] {
++  const [sort] = usePeopleSort();
++  const dueOf = useDueTotals(sheetId);
++  if (sort === 'added') return listed;
++  const keyed = listed.map((p, i) => ({ p, i, due: sort === 'due-total' ? dueOf(p.id) : null }));
++  keyed.sort((a, b) => {
++    let c = 0;
++    if (sort === 'name') c = cmp(nameKey(a.p.name), nameKey(b.p.name));
++    else if (sort === 'grade') c = cmp(a.p.grade, b.p.grade);
++    else if (a.due === null || b.due === null) c = a.due === b.due ? 0 : a.due === null ? 1 : -1;
++    else c = cmp(a.due, b.due);
++    return c || a.i - b.i;
++  });
++  return keyed.map((k) => k.p);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimView.java b/src/main/java/net/officefloor/hq/app/claims/ClaimView.java
+index a4643072..d5509fcd 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimView.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimView.java
+@@ -33,7 +33,11 @@ public record ClaimView(long id, long personId, String amount, String date, Stri
+     }
+ 
+     public static ClaimView of(Claim claim, List<ClaimLogEntry> log, List<ClaimComment> comments, LocalDate today) {
+-        boolean deferred = claim.isDeferredOn(today);
++        // a claim voided while deferred still shows as deferred until that date (a VOID claim counts
++        // in no total, so this changes no figure)
++        boolean deferred = claim.isDeferredOn(today)
++                || (claim.getStatus() == ClaimStatus.VOID && claim.getDeferredUntil() != null && today != null
++                        && today.isBefore(claim.getDeferredUntil()));
+         return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
+                 claim.getDate().toString(), claim.getNote(),
+                 claim.getStatus().name(), claim.getNumber(),

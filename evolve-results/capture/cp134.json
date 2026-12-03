@@ -1,0 +1,64 @@
+{
+  "checkpoint": 134,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp134_sorting",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The people list can be sorted on the screen: a select of added, name, grade or due-total, per\nuser's screen. Sorting by name compares as names are compared; by due-total puts n/a last; equal\nkeys keep list order. Sorting changes only what the screen shows: the positions, the rollup lines\nand every action in list order are unaffected.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe people list can be sorted on the screen: a select of added, name, grade or due-total, per\nuser's screen. Sorting by name compares as names are compared; by due-total puts n/a last; equal\nkeys keep list order. Sorting changes only what the screen shows: the positions, the rollup lines\nand every action in list order are unaffected.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "b89a8ab93ddcd666f1fd1f8331b5722afa074b90",
+  "reset_sha": "",
+  "preagent_sha": "07b3af3d0b773d09fc38e158964a9576fa72d839",
+  "prev_sha": "07b3af3d0b773d09fc38e158964a9576fa72d839",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8401564,
+    "input_tokens": 46,
+    "output_tokens": 8709,
+    "cache_read_tokens": 1005522,
+    "cache_creation_tokens": 58086,
+    "num_turns": 22,
+    "duration_ms": 523800,
+    "duration_api_ms": 98146,
+    "model": "claude-opus-5-5",
+    "session_id": "a0d6b3ae-8539-49a7-b736-a84c90098b0c",
+    "stop_reason": "success",
+    "result_text": "I added a \"Sort by\" select to the people list. All 4 tests pass in `bin/e2e`, but getting there took one change to claims that isn't about sorting (below).\n\n**Sorting**\n- **The select** (`data-testid=\"sort-by\"`) has four options: added, name, grade and due-total. The choice is stored in the page URL as `?sort=\u2026`, so each user's screen keeps its own. It survives reloading the sheet, and another user opening the same sheet sees it unsorted.\n- **Order rules:**\n  - **name** compares names the way the server does: spaces trimmed, case ignored.\n  - **grade** goes A, B, C.\n  - **due-total** goes lowest first, using the same figure the row shows, with n/a last.\n  - Equal keys keep list order.\n- **Display only:** the sort just reorders the rows on screen. Positions, the rollup lines, the server and the audit file are unchanged, so nothing done in list order is affected.\n- **Code:** the new file is `src/main/frontend/features/people/usePeopleSort.ts`, and `src/main/frontend/features/people/people.slot.tsx` now shows the select and renders the sorted list.\n\n**Decision for you:** I read \"added\" as the normal list order (by position), which is also the default. If someone has moved people up or down, that differs from the order they were added in. If you meant true order of addition, it's a one-line change.\n\n**The change outside sorting:** the first run passed three tests and failed scenario 3. That scenario never sorts; it defers a claim to a later date, voids it, and expects it to still show deferred = yes. The app only showed claims as deferred while they were OPEN. I changed `src/main/java/net/officefloor/hq/app/claims/ClaimView.java` so a voided claim also shows as deferred until that date. Voided claims count in no total, so no figure changes, and the server's deferral rules are untouched.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8401564,
+        "num_turns": 22,
+        "duration_ms": 523800,
+        "duration_api_ms": 98146,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp134.agent.jsonl",
+  "agent_diff_file": "cp134.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
