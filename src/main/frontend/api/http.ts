@@ -1,3 +1,5 @@
+import { getAsOf } from './asOf';
+
 // The app's fetch surface. A non-2xx REJECTS, so useQuery/useMutation surface the failure instead
 // of a silent `if (res.ok)` that leaves the UI showing stale data.
 /** A refused request: carries the HTTP status so a screen can say why it was refused. */
@@ -8,7 +10,11 @@ export class HttpError extends Error {
 }
 
 async function send<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, init);
+  // a screen showing the sheet as of a date says so on every request (api/asOf.ts)
+  const asOf = getAsOf();
+  const headers = new Headers(init?.headers);
+  if (asOf !== '') headers.set('X-As-Of', asOf);
+  const res = await fetch(path, { ...init, headers });
   if (!res.ok) {
     throw new HttpError(`${init?.method ?? 'GET'} ${path} -> ${res.status}`, res.status);
   }
