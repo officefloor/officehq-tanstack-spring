@@ -49,16 +49,20 @@ export function useAddPeriod(sheetId: string) {
   });
 }
 
-/** What a generate press asks for: the months between two dates, or a fiscal year's twelve months. */
-export type GenerateInput = { from: string; to: string } | { year: string };
+/** What a generate press asks for: the months between two dates, a fiscal year's twelve months, or
+ *  a calendar year's four quarters. */
+export type GenerateInput = { from: string; to: string } | { year: string } | { quarters: string };
 
 /** Generate one period per calendar month between two dates (blank from: the sheet's today; a
  *  to-date before the from-date is refused, 400), or the twelve months of the fiscal year
- *  FY<year> (a year that is not yyyy is refused, 400). Reports how many were made. */
+ *  FY<year>, or the four quarters <yyyy>-Q1..Q4 of a calendar year (a year that is not yyyy is
+ *  refused, 400). Reports how many were made. */
 export function useGeneratePeriods(sheetId: string) {
   return useMutation({
     mutationFn: (input: GenerateInput) =>
-      'year' in input
+      'quarters' in input
+        ? postJson<{ made: number }>(`${periodsPath(sheetId)}/generate-quarters`, { year: input.quarters })
+        : 'year' in input
         ? postJson<{ made: number }>(`${periodsPath(sheetId)}/generate-fy`, input)
         : postJson<{ made: number }>(`${periodsPath(sheetId)}/generate`, input),
     onSuccess: async () => {

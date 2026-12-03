@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -148,23 +149,50 @@ public class PeriodService implements TodayListener {
      */
     @Transactional
     public int generateFiscalYear(String sheetId, String user, String yearText) {
-        if (yearText == null || !yearText.strip().matches("\\d{4}")) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a year: " + yearText);
-        }
-        int year = Integer.parseInt(yearText.strip());
+        int year = yearOf(yearText);
         LocalDate from = LocalDate.of(year, settings.fiscalStartMonth(sheetId), 1);
         LocalDate to = from.plusMonths(11);
         return generateMonths(sheetId, user, from, to);
     }
 
+    /**
+     * Make the four calendar quarters of the year, named &lt;yyyy&gt;-Q1 to &lt;yyyy&gt;-Q4, each from the
+     * first day of its first month to the last day of its third. A quarter whose name is already a
+     * period, or whose days overlap a period on the sheet, is left out. A year that is not a whole
+     * year of four digits is refused (400). Returns how many were made.
+     */
+    @Transactional
+    public int generateQuarters(String sheetId, String user, String yearText) {
+        int year = yearOf(yearText);
+        List<Range> quarters = new ArrayList<>();
+        for (int q = 1; q <= 4; q++) {
+            YearMonth first = YearMonth.of(year, q * 3 - 2);
+            quarters.add(new Range(year + "-Q" + q, first.atDay(1), first.plusMonths(2).atEndOfMonth()));
+        }
+        return generateRanges(sheetId, user, quarters);
+    }
+
     private int generateMonths(String sheetId, String user, LocalDate from, LocalDate to) {
+        List<Range> months = new ArrayList<>();
+        for (YearMonth month = YearMonth.from(from); !month.isAfter(YearMonth.from(to)); month = month.plusMonths(1)) {
+            months.add(new Range(month.toString(), month.atDay(1), month.atEndOfMonth()));
+        }
+        return generateRanges(sheetId, user, months);
+    }
+
+    /** A period to generate: its name and its first and last days. */
+    private record Range(String name, LocalDate first, LocalDate last) {
+    }
+
+    /** Adds each range as a period, leaving out one whose name is taken or whose days overlap a period. */
+    private int generateRanges(String sheetId, String user, List<Range> ranges) {
         sheets.lock(sheetId);
         List<Period> existing = periods.findBySheetIdOrderByFromAsc(sheetId);
         int made = 0;
-        for (YearMonth month = YearMonth.from(from); !month.isAfter(YearMonth.from(to)); month = month.plusMonths(1)) {
-            String name = month.toString();
-            LocalDate first = month.atDay(1);
-            LocalDate last = month.atEndOfMonth();
+        for (Range range : ranges) {
+            String name = range.name();
+            LocalDate first = range.first();
+            LocalDate last = range.last();
             if (existing.stream().anyMatch(p -> p.getName().equals(name) || p.overlaps(first, last))) {
                 continue;
             }
@@ -356,6 +384,14 @@ public class PeriodService implements TodayListener {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a cap (a whole number of at least 1): " + cap);
         }
         return Integer.parseInt(text);
+    }
+
+    /** A whole year of four digits (400 otherwise). */
+    private static int yearOf(String yearText) {
+        if (yearText == null || !yearText.strip().matches("\\d{4}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a year: " + yearText);
+        }
+        return Integer.parseInt(yearText.strip());
     }
 
     private static LocalDate dateOf(String date) {

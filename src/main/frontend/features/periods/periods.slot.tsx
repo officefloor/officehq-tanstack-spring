@@ -228,7 +228,7 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
   );
 }
 
-/** Generates one period per calendar month between two dates, or the twelve of a fiscal year, and shows how many were made. The
+/** Generates one period per calendar month between two dates, the twelve of a fiscal year, or a year's four quarters, and shows how many were made. The
  *  count is cleared as soon as the button is pressed again. */
 function GeneratePeriods({ sheetId }: { sheetId: string }) {
   const generate = useGeneratePeriods(sheetId);
@@ -236,6 +236,7 @@ function GeneratePeriods({ sheetId }: { sheetId: string }) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [year, setYear] = useState('');
+  const [quartersYear, setQuartersYear] = useState('');
   const input = (testid: string, label: string, value: string, set: (v: string) => void, placeholder: string) => (
     <label>
       {label}{' '}
@@ -271,6 +272,15 @@ function GeneratePeriods({ sheetId }: { sheetId: string }) {
         onClick={() => generateOnce({ year })}
       >
         Generate fiscal year
+      </button>{' '}
+      {input('period-generate-quarters-year', 'Quarters of year', quartersYear, setQuartersYear, 'yyyy')}{' '}
+      <button
+        type="button"
+        data-testid="period-generate-quarters"
+        disabled={generate.isPending}
+        onClick={() => generateOnce({ quarters: quartersYear })}
+      >
+        Generate quarters
       </button>
       {generate.isSuccess && (
         <>
@@ -280,7 +290,7 @@ function GeneratePeriods({ sheetId }: { sheetId: string }) {
       )}
       {generate.isError && (
         <p role="alert" data-testid="period-generate-error">
-          Enter a from and to date (yyyy-mm-dd, to on or after from), or a fiscal year (yyyy).
+          Enter a from and to date (yyyy-mm-dd, to on or after from), or a year (yyyy).
         </p>
       )}
     </form>

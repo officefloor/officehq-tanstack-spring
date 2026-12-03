@@ -54,6 +54,14 @@ public class PeriodController {
         return new PeriodGenerateResult(periods.generateFiscalYear(sheetId, user, request.year()));
     }
 
+    /** Generate the four calendar quarters of a year; a year that is not yyyy is 400. */
+    @PostMapping("/generate-quarters")
+    public PeriodGenerateResult generateQuarters(@PathVariable String sheetId,
+            @RequestBody PeriodGenerateQuartersRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return new PeriodGenerateResult(periods.generateQuarters(sheetId, user, request.year()));
+    }
+
     /** Close a period, fixing its due-total; an unknown period is 404, one already closed 409. */
     @PostMapping("/{name}/close")
     public PeriodView close(@PathVariable String sheetId, @PathVariable String name, HttpSession session) {
