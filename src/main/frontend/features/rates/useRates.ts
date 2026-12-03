@@ -11,7 +11,18 @@ import { isOpen, useClaims } from '../claims/useClaims';
  * from-date (yyyy-mm-dd; null when it applies from the beginning of time) through its to-date
  * (yyyy-mm-dd; null when it has none), and how many versions it has (the newest, this one, in force).
  */
-export type Rate = { grade: Grade; rate: string; from: string | null; to: string | null; versions: number };
+export type Rate = {
+  grade: Grade;
+  rate: string;
+  from: string | null;
+  to: string | null;
+  versions: number;
+  /**
+   * Forward-only (saved with a from-date on or after the sheet's today): the highest claim id there
+   * was when it was saved; only claims added since (a higher id) take it. Null: every claim does.
+   */
+  forwardAfter?: number | null;
+};
 /** The rate form: a blank from-date sets the rate that applies from the beginning of time. */
 export type RateInput = { grade: Grade; rate: string; from: string; to: string };
 
@@ -39,10 +50,12 @@ export function useInheritedRates(sheetId: string) {
  * rate with no from-date applying from the beginning of time; undefined when none applies, or when
  * that rate's to-date is before the date (an earlier rate does not take over again).
  */
-export function rateInForce(rates: Rate[], grade: string, date: string): Rate | undefined {
+export function rateInForce(rates: Rate[], grade: string, date: string, claimId?: number): Rate | undefined {
   let best: Rate | undefined;
   for (const r of rates) {
     if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
+    // a forward-only rate does not apply to a claim already on the sheet when it was saved
+    if (claimId !== undefined && r.forwardAfter != null && claimId <= r.forwardAfter) continue;
     if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
   }
   return best !== undefined && best.to !== null && best.to < date ? undefined : best;
@@ -52,15 +65,16 @@ export function rateInForce(rates: Rate[], grade: string, date: string): Rate | 
  * The rate (a two-decimal percent) for a grade in force on a date — the sheet's today when none
  * is given — or null when no rate applies then. With none of its own in force then, the sheet
  * takes its parent's rate for the grade and date, then the parent's parent's, up to three levels up.
+ * Given a claim (by id), forward-only rates saved after the claim was added are left out.
  */
-export function useRateOf(sheetId: string): (grade: string, date?: string) => string | null {
+export function useRateOf(sheetId: string): (grade: string, date?: string, claimId?: number) => string | null {
   const rates = useRates(sheetId).data ?? [];
   const inherited = useInheritedRates(sheetId).data ?? [];
   const today = useSheetToday(sheetId);
-  return (grade, date) => {
+  return (grade, date, claimId) => {
     const on = date ?? today;
     for (const level of [rates, ...inherited]) {
-      const found = rateInForce(level, grade, on);
+      const found = rateInForce(level, grade, on, claimId);
       if (found !== undefined) return found.rate;
     }
     return null;
@@ -229,7 +243,7 @@ export function roundsHalfUp(claim: RoundedClaim, policyDate: string, corrected?
 export function useClaimDue(
   sheetId: string,
 ): (
-  claim: DueClaim & RoundedClaim & { dueBy: string },
+  claim: DueClaim & RoundedClaim & { dueBy: string; id?: number },
   grade: string,
   rateFor?: (grade: string, date: string) => string | null,
 ) => bigint | null {
@@ -248,7 +262,7 @@ export function useClaimDue(
     const floorH = hundredths(settingOn(settings, 'floor', claim.date, '1.00') ?? '1.00');
     const latePctOn = (date: string) => hundredths(settingOn(settings, 'late-pct', date, '0.00') ?? '0.00');
     const halfUp = roundsHalfUp(claim, policyDate, correctedDate(claim), settings);
-    const figure = claimDue(claim, (rateFor ?? rateOf)(grade, claim.date), halfUp);
+    const figure = claimDue(claim, (rateFor ?? ((g: string, d: string) => rateOf(g, d, claim.id)))(grade, claim.date), halfUp);
     if (figure === null) return null;
     if (keepsSettledDue(claim)) return figure;
     const due = figure + lateCharge(claim, figure, latePctOn, today, halfUp, graceOn(settings, grade, claim.date));

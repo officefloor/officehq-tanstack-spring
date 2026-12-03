@@ -146,6 +146,7 @@ public class SheetCloneService {
             row.put("CLOSED_TOTAL", null);
         });
 
+        long lastClaimBefore = claims.lastId();
         // the claims arrive unbound, unlocked and without numbers (given below)
         Map<Long, Long> claimIds = copy("claim", sheetId, row -> {
             row.put("SHEET_ID", to);
@@ -165,6 +166,7 @@ public class SheetCloneService {
         });
 
         number(sheetId, to, claimIds);
+        forwardOnly(to, claimIds, lastClaimBefore);
 
         audit.recordOnCommit("SHEET_CLONE_MADE sheet=" + sheetId + " by=" + user + " to=" + to);
         audit.recordOnCommit("SHEET_CLONED sheet=" + to + " by=" + user + " from=" + sheetId);
@@ -252,6 +254,24 @@ public class SheetCloneService {
     }
 
     /** Copies the table's rows of the sheet (by its sheet_id); returns each copied row's new id by its old one. */
+    /**
+     * Points each forward-only rate of the clone (rate and rate_change) at the clone's claims: the
+     * claims copied from ones there were when it was saved keep not taking it, every other one does.
+     */
+    private void forwardOnly(String to, Map<Long, Long> claimIds, long lastClaimBefore) {
+        for (String table : List.of("rate", "rate_change")) {
+            for (Map<String, Object> row : jdbc.queryForList(
+                    "SELECT id, forward_after FROM " + table + " WHERE sheet_id = ? AND forward_after IS NOT NULL", to)) {
+                long after = ((Number) row.get("FORWARD_AFTER")).longValue();
+                long mapped = claimIds.entrySet().stream()
+                        .filter(e -> e.getKey() <= after)
+                        .mapToLong(Map.Entry::getValue)
+                        .max().orElse(lastClaimBefore);
+                jdbc.update("UPDATE " + table + " SET forward_after = ? WHERE id = ?", mapped, row.get("ID"));
+            }
+        }
+    }
+
     private Map<Long, Long> copy(String table, String sheetId, Consumer<Map<String, Object>> change) {
         return copyWhere(table, "sheet_id = ?", sheetId, change);
     }

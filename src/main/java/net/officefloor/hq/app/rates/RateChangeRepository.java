@@ -20,6 +20,11 @@ public interface RateChangeRepository extends JpaRepository<RateChange, Long> {
      * the date as {@link RateRepository#findInForce} says. Empty when none is.
      */
     static Optional<BigDecimal> inForce(List<RateChange> sets, LocalDate day, String grade, LocalDate date) {
+        return inForce(sets, day, grade, date, null);
+    }
+
+    /** {@link #inForce(List, LocalDate, String, LocalDate)} for a claim: forward-only rates saved after it was added left out. */
+    static Optional<BigDecimal> inForce(List<RateChange> sets, LocalDate day, String grade, LocalDate date, Long claimId) {
         Map<LocalDate, RateChange> standing = new LinkedHashMap<>();
         Optional<RateChange> undated = Optional.empty();
         for (RateChange set : sets) {
@@ -35,6 +40,7 @@ public interface RateChangeRepository extends JpaRepository<RateChange, Long> {
         undated.ifPresent(u -> standing.put(null, u));
         return standing.values().stream()
                 .filter(r -> r.getFrom() == null || !r.getFrom().isAfter(date))
+                .filter(r -> Rate.appliesTo(r.getForwardAfter(), claimId))
                 .max(Comparator.comparing(RateChange::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())))
                 .filter(r -> r.getTo() == null || !date.isAfter(r.getTo()))
                 .map(RateChange::getRate);

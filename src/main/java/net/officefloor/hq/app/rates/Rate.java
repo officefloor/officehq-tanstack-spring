@@ -41,6 +41,13 @@ public class Rate {
     @Column(name = "versions", nullable = false)
     private int versions = 1;
 
+    /**
+     * Forward-only: the highest claim id there was when the rate was saved with a from-date on or
+     * after the sheet's today; only claims added since (a higher id) take it. Null: every claim does.
+     */
+    @Column(name = "forward_after")
+    private Long forwardAfter;
+
     protected Rate() {
     }
 
@@ -105,5 +112,23 @@ public class Rate {
     /** Whether this rate applies on the date: it has no from-date, or its from-date is on or before it. */
     public boolean appliesOn(LocalDate date) {
         return from == null || !from.isAfter(date);
+    }
+
+    public Long getForwardAfter() {
+        return forwardAfter;
+    }
+
+    public void setForwardAfter(Long forwardAfter) {
+        this.forwardAfter = forwardAfter;
+    }
+
+    /** Whether this rate may apply to the claim (null: any claim, as the rates panel shows them). */
+    public boolean appliesTo(Long claimId) {
+        return appliesTo(forwardAfter, claimId);
+    }
+
+    /** Whether a rate forward-only after {@code forwardAfter} (null: not) may apply to the claim (null: any). */
+    public static boolean appliesTo(Long forwardAfter, Long claimId) {
+        return forwardAfter == null || claimId == null || claimId > forwardAfter;
     }
 }

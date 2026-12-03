@@ -40,6 +40,10 @@ public class RateChange {
     @Column(name = "made_on")
     private LocalDate madeOn;
 
+    /** As {@link Rate#getForwardAfter}: the rate applies only to claims with a higher id (null: to all). */
+    @Column(name = "forward_after")
+    private Long forwardAfter;
+
     protected RateChange() {
     }
 
@@ -50,6 +54,11 @@ public class RateChange {
         this.to = rate.getTo();
         this.rate = rate.getRate();
         this.madeOn = madeOn;
+        this.forwardAfter = rate.getForwardAfter();
+    }
+
+    public Long getForwardAfter() {
+        return forwardAfter;
     }
 
     public Long getId() {

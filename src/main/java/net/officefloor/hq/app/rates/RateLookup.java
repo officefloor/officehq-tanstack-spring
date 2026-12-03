@@ -29,15 +29,23 @@ public class RateLookup {
 
     /** The grade's rate (a percent) in force on the date on the sheet, or from its ancestors. */
     public Optional<BigDecimal> inForce(String sheetId, String grade, LocalDate date) {
-        Optional<BigDecimal> own = rates.findInForce(sheetId, grade, date).map(Rate::getRate);
+        return inForce(sheetId, grade, date, null);
+    }
+
+    /**
+     * The grade's rate for the claim (by id) on the date: as {@link #inForce(String, String, LocalDate)},
+     * leaving out forward-only rates saved after the claim was added (null claim: none left out).
+     */
+    public Optional<BigDecimal> inForce(String sheetId, String grade, LocalDate date, Long claimId) {
+        Optional<BigDecimal> own = rates.findInForce(sheetId, grade, date, claimId).map(Rate::getRate);
         if (own.isPresent()) {
             return own;
         }
         LocalDate asOf = AsOfFilter.currentDay();
         for (String up : parents.ancestors(sheetId)) {
             Optional<BigDecimal> found = asOf == null
-                    ? rates.findInForce(up, grade, date).map(Rate::getRate)
-                    : RateChangeRepository.inForce(changes.findBySheetIdOrderByIdAsc(up), asOf, grade, date);
+                    ? rates.findInForce(up, grade, date, claimId).map(Rate::getRate)
+                    : RateChangeRepository.inForce(changes.findBySheetIdOrderByIdAsc(up), asOf, grade, date, claimId);
             if (found.isPresent()) {
                 return found;
             }
@@ -73,7 +81,7 @@ public class RateLookup {
                 .map(r -> new RateView(r.getGrade(), r.getRate().toPlainString(),
                         r.getFrom() == null ? null : r.getFrom().toString(),
                         r.getTo() == null ? null : r.getTo().toString(),
-                        count.get(r.getGrade() + "|" + r.getFrom())))
+                        count.get(r.getGrade() + "|" + r.getFrom()), r.getForwardAfter()))
                 .toList();
     }
 
@@ -88,9 +96,15 @@ public class RateLookup {
      */
     public static Optional<BigDecimal> inForce(List<RateChange> own, List<List<RateChange>> ancestors, LocalDate day,
             String grade, LocalDate date) {
-        Optional<BigDecimal> found = RateChangeRepository.inForce(own, day, grade, date);
+        return inForce(own, ancestors, day, grade, date, null);
+    }
+
+    /** {@link #inForce(List, List, LocalDate, String, LocalDate)} for a claim (by id; null: any). */
+    public static Optional<BigDecimal> inForce(List<RateChange> own, List<List<RateChange>> ancestors, LocalDate day,
+            String grade, LocalDate date, Long claimId) {
+        Optional<BigDecimal> found = RateChangeRepository.inForce(own, day, grade, date, claimId);
         for (int i = 0; found.isEmpty() && i < ancestors.size(); i++) {
-            found = RateChangeRepository.inForce(ancestors.get(i), day, grade, date);
+            found = RateChangeRepository.inForce(ancestors.get(i), day, grade, date, claimId);
         }
         return found;
     }

@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claims.ClaimRepository;
 import net.officefloor.hq.app.claims.Rollup;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -27,9 +28,11 @@ public class RateService {
     private final SheetService sheets;
     private final Audit audit;
     private final Rollup rollup;
+    private final ClaimRepository claims;
 
     public RateService(RateRepository rates, RateChangeRepository changes,
-            RateVersionRepository versions, SheetService sheets, Audit audit, Rollup rollup) {
+            RateVersionRepository versions, SheetService sheets, Audit audit, Rollup rollup, ClaimRepository claims) {
+        this.claims = claims;
         this.rates = rates;
         this.changes = changes;
         this.versions = versions;
@@ -53,20 +56,27 @@ public class RateService {
         }
         sheets.load(sheetId);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
+        LocalDate today = sheets.today(sheetId);
+        // a from-date on or after the sheet's today: forward-only, for claims added from now on
+        boolean forward = from != null && today != null && !from.isBefore(today);
         Rate saved = rates.findExact(sheetId, grade, from)
                 .map(existing -> {
                     // the value it replaces stays kept as an older version
                     existing.newVersion(value, to);
+                    // still forward-only: the claims it already applied to keep it
+                    existing.setForwardAfter(!forward ? null
+                            : existing.getForwardAfter() != null ? existing.getForwardAfter() : claims.lastId());
                     return rates.saveAndFlush(existing);
                 })
                 .orElseGet(() -> {
                     Rate fresh = new Rate(sheetId, grade, from, value);
                     fresh.setTo(to);
+                    fresh.setForwardAfter(forward ? claims.lastId() : null);
                     return rates.saveAndFlush(fresh);
                 });
         versions.saveAndFlush(new RateVersion(saved));
         // kept with the sheet's today, so the rates as they stood on an earlier date can be worked out
-        changes.saveAndFlush(new RateChange(saved, sheets.today(sheetId)));
+        changes.saveAndFlush(new RateChange(saved, today));
         audit.recordOnCommit("RATE_SET sheet=" + sheetId + " by=" + user
                 + " grade=" + saved.getGrade() + " rate=" + saved.getRate().toPlainString()
                 + (from == null ? "" : " from=" + from)

@@ -35,6 +35,10 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
             + " and (:exceptId is null or c.id <> :exceptId)")
     boolean refTaken(String sheetId, String ref, Long exceptId);
 
+    /** The highest claim id given so far, on any sheet (0 when none yet): a claim added later has a higher one. */
+    @Query("select coalesce(max(c.id), 0) from Claim c")
+    long lastId();
+
     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
 
     /** The claim, locked until the transaction ends, so two status changes cannot both pass. */

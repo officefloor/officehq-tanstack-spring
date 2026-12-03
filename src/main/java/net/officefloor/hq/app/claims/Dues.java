@@ -65,7 +65,7 @@ public class Dues {
      * applies then. No floor: the floor is applied last, in {@link #shown}.
      */
     public BigDecimal live(String sheetId, Person person, Claim claim) {
-        return rates.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
+        return rates.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate(), claim.getId())
                 .map(rate -> claim.getAmount().multiply(rate)
                         .divide(BigDecimal.valueOf(100))
                         .setScale(2, rounding(sheetId, claim)))
@@ -231,7 +231,7 @@ public class Dues {
     /** The claim's {@link #live} rate figure as the rates and grades stood at the end of the past day. */
     public BigDecimal liveAsOf(String sheetId, Person person, Claim claim, Past past) {
         String grade = person.gradeOn(claim.getDate(), past.day());
-        return RateLookup.inForce(past.rates(), past.ancestorRates(), past.day(), grade, claim.getDate())
+        return RateLookup.inForce(past.rates(), past.ancestorRates(), past.day(), grade, claim.getDate(), claim.getId())
                 .map(rate -> claim.getAmount().multiply(rate)
                         .divide(BigDecimal.valueOf(100))
                         .setScale(2, rounding(sheetId, claim)))

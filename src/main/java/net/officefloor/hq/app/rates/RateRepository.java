@@ -25,8 +25,16 @@ public interface RateRepository extends JpaRepository<Rate, Long> {
      * that rate's to-date is before the date (an earlier rate does not take over again).
      */
     default Optional<Rate> findInForce(String sheetId, String grade, LocalDate date) {
+        return findInForce(sheetId, grade, date, null);
+    }
+
+    /**
+     * {@link #findInForce(String, String, LocalDate)} for a claim: a forward-only rate saved after
+     * the claim was added does not apply to it (null claim: any claim).
+     */
+    default Optional<Rate> findInForce(String sheetId, String grade, LocalDate date, Long claimId) {
         return findBySheetIdAndGrade(sheetId, grade).stream()
-                .filter(r -> r.appliesOn(date))
+                .filter(r -> r.appliesOn(date) && r.appliesTo(claimId))
                 .max(Comparator.comparing(Rate::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())))
                 .filter(r -> !r.endedBy(date));
     }
