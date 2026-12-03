@@ -5,6 +5,7 @@ import { money, useClaimDue } from '../rates/useRates';
 import { gradeOn } from '../people/usePeople';
 import { useClaims } from '../claims/useClaims';
 import { periodOf, usePeriods } from '../periods/usePeriods';
+import { usePools } from '../pools/usePools';
 
 /** A CSV value: one holding a comma, a quote or a line break is wrapped in double quotes, with any
  *  quote inside doubled. */
@@ -92,7 +93,38 @@ function ExportClaims({ sheetId }: { sheetId: string }) {
   );
 }
 
+/**
+ * Downloads the pools as a CSV file: a header line, then one line per member, pools in the order
+ * added and each pool's members in the order added, a pool member as pool:<name>, with the share
+ * and the cut as the pool shows them (an empty cut when none). Quoting and line ends as the people
+ * export.
+ */
+function ExportPools({ sheetId }: { sheetId: string }) {
+  const pools = usePools(sheetId).data ?? [];
+
+  const download = () => {
+    const lines = ['pool,member,share,cut'];
+    for (const pool of pools) {
+      for (const m of pool.members) {
+        lines.push(
+          [pool.name, m.poolId !== null ? `pool:${m.name}` : m.name, m.share, m.cut ?? ''].map(csvValue).join(','),
+        );
+      }
+    }
+    downloadCsv(lines, `pools-${sheetId}.csv`);
+  };
+
+  return (
+    <p>
+      <button type="button" data-testid="export-pools" onClick={download}>
+        Export pools (CSV)
+      </button>
+    </p>
+  );
+}
+
 export const contributions = [
   SheetView.fill({ order: 11, Component: ExportPeople }),
   SheetView.fill({ order: 11.1, Component: ExportClaims }),
+  SheetView.fill({ order: 11.2, Component: ExportPools }),
 ];

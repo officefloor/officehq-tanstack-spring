@@ -134,7 +134,7 @@ export function useRetirePerson(sheetId: string, personId: number) {
   return useMutation({
     mutationFn: (date: string) => postJson<Person>(`${peoplePath(sheetId)}/${personId}/retire`, { date }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
     },
   });
 }
