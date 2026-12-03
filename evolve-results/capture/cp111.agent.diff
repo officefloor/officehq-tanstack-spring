@@ -1,0 +1,492 @@
+diff --git a/src/main/frontend/features/transfer/transfer.slot.tsx b/src/main/frontend/features/transfer/transfer.slot.tsx
+new file mode 100644
+index 00000000..5e4b7287
+--- /dev/null
++++ b/src/main/frontend/features/transfer/transfer.slot.tsx
+@@ -0,0 +1,58 @@
++import { useState } from 'react';
++import { HttpError } from '../../api/http';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
++import { PersonHead, PersonRow } from '../../slots/defs/personRow';
++import { usePersonRowAction } from '../people/usePersonRowAction';
++import { useTransferPerson } from './useTransferPerson';
++
++function TransferHead() {
++  return <th>Transfer</th>;
++}
++
++/**
++ * The control that transfers the person to another sheet named by id: once transferred they leave
++ * the list. A refused transfer (not a steward, retired, this sheet, a name, alias or contact already
++ * there) shows the person's error, which the next edit or press clears.
++ */
++function PersonTransfer({ sheetId, personId }: { sheetId: string; personId: number }) {
++  const transfer = useTransferPerson(sheetId, personId);
++  const transferOnce = useSubmitOnce(transfer);
++  const touchRow = usePersonRowAction(sheetId, personId, transfer.reset);
++  const [toSheet, setToSheet] = useState('');
++  return (
++    <td data-testid="person-transferring">
++      <input
++        data-testid="person-transfer-to"
++        placeholder="Sheet id"
++        value={toSheet}
++        onChange={(e) => {
++          setToSheet(e.target.value);
++          transfer.reset();
++        }}
++      />{' '}
++      <button
++        type="button"
++        data-testid="person-transfer"
++        disabled={transfer.isPending}
++        onClick={() => {
++          touchRow();
++          transferOnce(toSheet);
++        }}
++      >
++        Transfer
++      </button>
++      {transfer.isError && (
++        <p role="alert" data-testid="person-error">
++          {transfer.error instanceof HttpError && transfer.error.status === 403
++            ? 'Only a steward may transfer people.'
++            : 'The person could not be transferred to that sheet.'}
++        </p>
++      )}
++    </td>
++  );
++}
++
++export const contributions = [
++  PersonHead.fill({ order: 96, Component: TransferHead }),
++  PersonRow.fill({ order: 96, Component: PersonTransfer }),
++];
+diff --git a/src/main/frontend/features/transfer/useTransferPerson.ts b/src/main/frontend/features/transfer/useTransferPerson.ts
+new file mode 100644
+index 00000000..d7647ae6
+--- /dev/null
++++ b/src/main/frontend/features/transfer/useTransferPerson.ts
+@@ -0,0 +1,18 @@
++import { useMutation } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { queryClient } from '../../query/queryClient';
++
++/**
++ * Transfer the person to another sheet (by id): a steward only (403); this sheet's own id, or a
++ * name, alias or contact already on the other sheet (409), or a retired person (422) is refused.
++ * The person leaves this sheet with everything tied to them, so the whole sheet is re-read either way.
++ */
++export function useTransferPerson(sheetId: string, personId: number) {
++  return useMutation({
++    mutationFn: (toSheet: string) =>
++      postJson<unknown>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${personId}/transfer`, { toSheet }),
++    onSettled: async () => {
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
++    },
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Claim.java b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+index fad06513..145965b7 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+@@ -231,6 +231,23 @@ public class Claim {
+         unbind();
+     }
+ 
++    /**
++     * Moves the claim, as transferred with its person, to another sheet: it loses any figure a
++     * statement bound it to, its reference, its settle batch, its edit lock and its number (it
++     * takes the other sheet's next one, if it had one).
++     */
++    public void transferTo(String otherSheetId, Long personId) {
++        this.sheetId = otherSheetId;
++        this.personId = personId;
++        unbind();
++        this.ref = null;
++        this.settleBatch = null;
++        this.number = null;
++        this.numberSeries = null;
++        this.numberSeq = null;
++        unlock();
++    }
++
+     public Long getPersonId() {
+         return personId;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimCommentRepository.java b/src/main/java/net/officefloor/hq/app/claims/ClaimCommentRepository.java
+index 67af3487..67326c7b 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimCommentRepository.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimCommentRepository.java
+@@ -2,6 +2,8 @@ package net.officefloor.hq.app.claims;
+ 
+ import java.util.List;
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Modifying;
++import org.springframework.data.jpa.repository.Query;
+ 
+ public interface ClaimCommentRepository extends JpaRepository<ClaimComment, Long> {
+ 
+@@ -10,4 +12,9 @@ public interface ClaimCommentRepository extends JpaRepository<ClaimComment, Long
+ 
+     /** The claim's comments, oldest first. */
+     List<ClaimComment> findByClaimIdOrderByIdAsc(Long claimId);
++
++    /** Moves the claims' comments to another sheet (the claims were transferred there). */
++    @Modifying(flushAutomatically = true, clearAutomatically = true)
++    @Query("update ClaimComment c set c.sheetId = :sheetId where c.claimId in :claimIds")
++    int moveToSheet(String sheetId, java.util.Collection<Long> claimIds);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimLogRepository.java b/src/main/java/net/officefloor/hq/app/claims/ClaimLogRepository.java
+index c6bed5d2..fae96ca7 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimLogRepository.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimLogRepository.java
+@@ -2,6 +2,8 @@ package net.officefloor.hq.app.claims;
+ 
+ import java.util.List;
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Modifying;
++import org.springframework.data.jpa.repository.Query;
+ 
+ public interface ClaimLogRepository extends JpaRepository<ClaimLogEntry, Long> {
+ 
+@@ -10,4 +12,9 @@ public interface ClaimLogRepository extends JpaRepository<ClaimLogEntry, Long> {
+ 
+     /** The claim's log entries, oldest first. */
+     List<ClaimLogEntry> findByClaimIdOrderByIdAsc(Long claimId);
++
++    /** Moves the claims' log entries to another sheet (the claims were transferred there). */
++    @Modifying(flushAutomatically = true, clearAutomatically = true)
++    @Query("update ClaimLogEntry e set e.sheetId = :sheetId where e.claimId in :claimIds")
++    int moveToSheet(String sheetId, java.util.Collection<Long> claimIds);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 49153e55..b9fc365e 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -797,6 +797,12 @@ public class ClaimService implements TodayListener {
+         }
+     }
+ 
++    /** Gives a claim arriving on the sheet the sheet's next number, as opening it there would. */
++    @Transactional
++    public void numberArrived(String sheetId, Claim claim) {
++        number(sheetId, claim);
++    }
++
+     /**
+      * Gives a moved claim the next number in the sequence it would now be numbered in; the number it
+      * gave up is retired, never given again. A draft has no number and gets none.
+@@ -924,7 +930,8 @@ public class ClaimService implements TodayListener {
+     }
+ 
+     /** Keeps each of the claim's tags among the tags ever used on the sheet. */
+-    private void keepTags(String sheetId, Claim claim) {
++    /** Keeps the claim's tags among the tags ever used on the sheet. */
++    public void keepTags(String sheetId, Claim claim) {
+         for (String tag : claim.getTags()) {
+             if (!tags.existsBySheetIdAndTag(sheetId, tag)) {
+                 tags.saveAndFlush(new SheetTag(sheetId, tag));
+diff --git a/src/main/java/net/officefloor/hq/app/people/Person.java b/src/main/java/net/officefloor/hq/app/people/Person.java
+index 3d8312a9..d4e6de58 100644
+--- a/src/main/java/net/officefloor/hq/app/people/Person.java
++++ b/src/main/java/net/officefloor/hq/app/people/Person.java
+@@ -88,6 +88,23 @@ public class Person {
+         this.grades.add(new PersonGrade(null, grade, today));
+     }
+ 
++    /**
++     * The person as they arrive on another sheet by a transfer, added there on its {@code today}:
++     * their name, every grade they were given (with its from-date), their terms and contact.
++     */
++    public Person arrivingOn(String otherSheetId, LocalDate today) {
++        Person arrived = new Person();
++        arrived.sheetId = otherSheetId;
++        arrived.setName(name);
++        arrived.addedOn = today;
++        for (PersonGrade g : grades) {
++            arrived.grades.add(new PersonGrade(g.getFrom(), g.getGrade(), g.getMadeOn()));
++        }
++        arrived.terms = terms;
++        arrived.contact = contact;
++        return arrived;
++    }
++
+     /** The sheet's today when the person was added; null when not known. */
+     public LocalDate getAddedOn() {
+         return addedOn;
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonController.java b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+index 202aa6c6..04df3f51 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+@@ -25,9 +25,11 @@ public class PersonController {
+     private final CurrentUser currentUser;
+     private final AccessService access;
+     private final MergeService merges;
++    private final TransferService transfers;
+ 
+     public PersonController(PersonService people, CurrentUser currentUser, AccessService access,
+-            MergeService merges) {
++            MergeService merges, TransferService transfers) {
++        this.transfers = transfers;
+         this.merges = merges;
+         this.access = access;
+         this.people = people;
+@@ -111,6 +113,19 @@ public class PersonController {
+         return view(sheetId, user, merges.merge(sheetId, user, personId, request.intoId()));
+     }
+ 
++    /**
++     * A steward transfers the person to another sheet (by id): they leave this sheet's list. Not a
++     * steward: 403; no sheet given: 400; this sheet's own id, or a name, alias or contact already on
++     * the other sheet: 409; retired: 422.
++     */
++    @PostMapping("/{personId}/transfer")
++    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
++    public void transfer(@PathVariable String sheetId, @PathVariable long personId,
++            @RequestBody TransferRequest request, HttpSession session) {
++        String user = currentUser.require(session);
++        transfers.transfer(sheetId, user, personId, request.toSheet());
++    }
++
+     /** Start or stop watching the person as the signed-in user. */
+     @PostMapping("/{personId}/watch")
+     public PersonView watch(@PathVariable String sheetId, @PathVariable long personId,
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonGrade.java b/src/main/java/net/officefloor/hq/app/people/PersonGrade.java
+index faabd1c2..7fe6b941 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonGrade.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonGrade.java
+@@ -41,6 +41,11 @@ public class PersonGrade {
+         return madeOn == null || !madeOn.isAfter(day);
+     }
+ 
++    /** The sheet's today when the grade was recorded; null when not known. */
++    public LocalDate getMadeOn() {
++        return madeOn;
++    }
++
+     public LocalDate getFrom() {
+         return from;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/people/TransferRequest.java b/src/main/java/net/officefloor/hq/app/people/TransferRequest.java
+new file mode 100644
+index 00000000..5635e418
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/people/TransferRequest.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.people;
++
++/** Transfer the person to another sheet (by its id). */
++public record TransferRequest(String toSheet) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/people/TransferService.java b/src/main/java/net/officefloor/hq/app/people/TransferService.java
+new file mode 100644
+index 00000000..cae7e7de
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/people/TransferService.java
+@@ -0,0 +1,205 @@
++package net.officefloor.hq.app.people;
++
++import java.time.LocalDate;
++import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.HashMap;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.access.AccessService;
++import net.officefloor.hq.app.asof.AsOfService;
++import net.officefloor.hq.app.claims.Claim;
++import net.officefloor.hq.app.claims.ClaimCommentRepository;
++import net.officefloor.hq.app.claims.ClaimLogEntry;
++import net.officefloor.hq.app.claims.ClaimLogRepository;
++import net.officefloor.hq.app.claims.ClaimRepository;
++import net.officefloor.hq.app.claims.ClaimService;
++import net.officefloor.hq.app.claims.ClaimStatus;
++import net.officefloor.hq.app.claims.Rollup;
++import net.officefloor.hq.app.periods.PeriodPersonTotalRepository;
++import net.officefloor.hq.app.pools.PoolMemberRepository;
++import net.officefloor.hq.app.sheet.SheetService;
++import net.officefloor.hq.app.statements.StatementRepository;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * A steward transfers a person to another sheet (by id). The person arrives there with every grade
++ * they were given (and its from-date), their terms, contact, aliases and tags, and their claims
++ * with their status, dates, notes, frozen figures, logs and comments. Each claim that had a number
++ * takes the other sheet's next one, in the order the claims were opened (by the sheet's today when
++ * each was opened, then by the order they were added); any figure a statement bound is lost, the
++ * statement count starts at 0 and references are not carried. The person leaves this sheet
++ * entirely: their patron links, pool memberships, statements, fixed period totals, holds and
++ * watches are dropped. Not a steward: 403; no other sheet given: 400; this sheet's own id, or a
++ * name, alias or contact already on the other sheet: 409; the person retired: 422; the other sheet
++ * archived: 423.
++ */
++@Service
++public class TransferService {
++
++    private final PersonRepository people;
++    private final PersonAliasRepository aliases;
++    private final PersonPatronRepository patrons;
++    private final PersonWatchRepository watches;
++    private final ClaimRepository claims;
++    private final ClaimLogRepository log;
++    private final ClaimCommentRepository comments;
++    private final ClaimService claimService;
++    private final StatementRepository statements;
++    private final PoolMemberRepository poolMembers;
++    private final PeriodPersonTotalRepository periodTotals;
++    private final SheetService sheets;
++    private final AccessService access;
++    private final Rollup rollup;
++    private final Audit audit;
++    private final AsOfService asOf;
++
++    public TransferService(PersonRepository people, PersonAliasRepository aliases, PersonPatronRepository patrons,
++            PersonWatchRepository watches, ClaimRepository claims, ClaimLogRepository log,
++            ClaimCommentRepository comments, ClaimService claimService, StatementRepository statements,
++            PoolMemberRepository poolMembers, PeriodPersonTotalRepository periodTotals, SheetService sheets,
++            AccessService access, Rollup rollup, Audit audit, AsOfService asOf) {
++        this.asOf = asOf;
++        this.people = people;
++        this.aliases = aliases;
++        this.patrons = patrons;
++        this.watches = watches;
++        this.claims = claims;
++        this.log = log;
++        this.comments = comments;
++        this.claimService = claimService;
++        this.statements = statements;
++        this.poolMembers = poolMembers;
++        this.periodTotals = periodTotals;
++        this.sheets = sheets;
++        this.access = access;
++        this.rollup = rollup;
++        this.audit = audit;
++    }
++
++    /** Transfers the person to the other sheet; returns them as they arrived there. */
++    @Transactional
++    public Person transfer(String sheetId, String user, long personId, String toSheetText) {
++        access.refuseUnlessSteward(sheetId, user, "transfer people");
++        Person from = people.lockByIdAndSheetId(personId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        String toSheet = toSheetText == null ? "" : toSheetText.strip();
++        if (toSheet.isEmpty()) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "name the sheet to transfer to");
++        }
++        if (toSheet.equals(sheetId)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the person is already on this sheet");
++        }
++        if (from.isRetired()) {
++            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "a retired person cannot be transferred");
++        }
++        // the other sheet is made when never loaded, and changed one change at a time
++        sheets.lock(toSheet);
++        if (sheets.isArchived(toSheet)) {
++            throw new ResponseStatusException(HttpStatus.LOCKED, "the other sheet is archived");
++        }
++        Long fromId = from.getId();
++        String name = from.getName();
++        List<PersonAlias> theirAliases = aliases.findByPersonId(fromId);
++
++        // a name, alias or contact already on the other sheet refuses the transfer
++        Set<String> keys = new HashSet<>();
++        keys.add(from.getNameKey());
++        theirAliases.forEach(a -> keys.add(a.getAliasKey()));
++        for (String key : keys) {
++            if (people.findBySheetIdAndNameKey(toSheet, key).isPresent()
++                    || aliases.findBySheetIdAndAliasKey(toSheet, key).isPresent()) {
++                throw new ResponseStatusException(HttpStatus.CONFLICT, "that name is already on the other sheet");
++            }
++        }
++        if (from.getContact() != null && people.findBySheetIdAndContact(toSheet, from.getContact()).isPresent()) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "that contact is already on the other sheet");
++        }
++
++        Rollup.Snapshot beforeHere = rollup.snapshot(sheetId);
++        Rollup.Snapshot beforeThere = rollup.snapshot(toSheet);
++        LocalDate todayThere = sheets.today(toSheet);
++
++        // the person arrives on the other sheet, with their aliases
++        Person arrived = people.saveAndFlush(from.arrivingOn(toSheet, todayThere));
++        for (PersonAlias a : theirAliases) {
++            aliases.save(new PersonAlias(toSheet, arrived.getId(), a.getAlias()));
++        }
++
++        // their claims follow, listed there after its own in the order they were listed here
++        List<Claim> theirs = new ArrayList<>(claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, fromId));
++        theirs.sort(Comparator.comparingLong(Claim::getListed).thenComparing(Claim::getId));
++        Map<Long, List<ClaimLogEntry>> lines = new HashMap<>();
++        for (ClaimLogEntry e : log.findBySheetIdOrderByIdAsc(sheetId)) {
++            lines.computeIfAbsent(e.getClaimId(), id -> new ArrayList<>()).add(e);
++        }
++        List<Claim> numbered = new ArrayList<>();
++        Map<Long, LocalDate> openedOn = new HashMap<>();
++        long listed = claims.lastListed(toSheet);
++        for (Claim claim : theirs) {
++            if (claim.getNumber() != null) {
++                numbered.add(claim);
++                openedOn.put(claim.getId(), openedOn(claim, lines.getOrDefault(claim.getId(), List.of())));
++            }
++            claim.transferTo(toSheet, arrived.getId());
++            claim.setListed(++listed);
++            claims.save(claim);
++            claimService.keepTags(toSheet, claim);
++        }
++        claims.flush();
++        numbered.sort(Comparator.comparing((Claim c) -> openedOn.get(c.getId())).thenComparing(Claim::getId));
++        for (Claim claim : numbered) {
++            claimService.numberArrived(toSheet, claim);
++            claims.saveAndFlush(claim);
++        }
++
++        // the person leaves this sheet entirely
++        statements.deleteAll(statements.findBySheetIdOrderByIdAsc(sheetId).stream()
++                .filter(s -> fromId.equals(s.getPersonId())).toList());
++        watches.deleteAll(watches.findByPersonIdOrderByIdAsc(fromId));
++        patrons.deleteAll(patrons.findBySheetId(sheetId).stream()
++                .filter(l -> fromId.equals(l.getPersonId()) || fromId.equals(l.getPatronId())).toList());
++        poolMembers.deleteAll(poolMembers.findBySheetIdOrderByIdAsc(sheetId).stream()
++                .filter(m -> fromId.equals(m.getPersonId())).toList());
++        periodTotals.deleteAll(periodTotals.findAll().stream()
++                .filter(t -> fromId.equals(t.getPersonId())).toList());
++        aliases.deleteAll(theirAliases);
++        aliases.flush();
++        people.delete(from);
++        people.flush();
++
++        // their claims' logs and comments go with them
++        List<Long> claimIds = theirs.stream().map(Claim::getId).toList();
++        if (!claimIds.isEmpty()) {
++            log.moveToSheet(toSheet, claimIds);
++            comments.moveToSheet(toSheet, claimIds);
++        }
++
++        audit.recordOnCommit("PERSON_TRANSFERRED sheet=" + sheetId + " by=" + user + " name=" + name
++                + " to=" + toSheet);
++        rollup.recordChanges(sheetId, user, beforeHere);
++        audit.recordOnCommit("PERSON_TRANSFERRED sheet=" + toSheet + " by=" + user + " name=" + name
++                + " from=" + sheetId);
++        rollup.recordChanges(toSheet, user, beforeThere);
++        // the other sheet changed too: its state is kept for its as-of view (this sheet's is kept
++        // by the request that asked for the change)
++        asOf.record(toSheet);
++        return people.findById(arrived.getId()).orElseThrow();
++    }
++
++    /** The sheet's today when the claim was opened, by its log; its date when the log does not say. */
++    private static LocalDate openedOn(Claim claim, List<ClaimLogEntry> lines) {
++        for (ClaimLogEntry e : lines) {
++            if (e.getStatus() != ClaimStatus.DRAFT && e.getStatus() != ClaimStatus.VOID) {
++                return e.getOn();
++            }
++        }
++        return lines.isEmpty() ? claim.getDate() : lines.get(0).getOn();
++    }
++}
