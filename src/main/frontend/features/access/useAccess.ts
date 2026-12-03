@@ -19,6 +19,7 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   /** The note threshold (two decimals): a claim whose due is above the one in force on its date
    *  cannot be opened with an empty note; null when blank (none). */
   noteThreshold: string | null;
+  reviewThreshold: string | null;
   /** Each grade's grace days in force on the sheet's today (whole days, dated like the floor): a
    *  claim whose person's grade on its date has a grace on that date is overdue only once its due-by
    *  plus them is before the sheet's today; null when blank (none). */
@@ -81,9 +82,9 @@ export function graceOn(settings: Settings | undefined, grade: string, date: str
  *  from its from-date (yyyy-mm-dd; blank: the sheet's today), keeping the values recorded from
  *  other dates. The settings shown are those in force on the sheet's today. */
 export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string;
-  termsA?: string; termsB?: string; termsC?: string; cap?: string; proofThreshold?: string; noteThreshold?: string;
+  termsA?: string; termsB?: string; termsC?: string; cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string;
   clerkLimitFrom?: string; floorFrom?: string; termsFrom?: string; latePctFrom?: string;
-  termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string; proofThresholdFrom?: string; noteThresholdFrom?: string;
+  termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string; proofThresholdFrom?: string; noteThresholdFrom?: string; reviewThresholdFrom?: string;
   graceDays?: string; entryDate?: string; fiscalStartMonth?: string; alertThreshold?: string; pot?: string; parent?: string;
   graceA?: string; graceB?: string; graceC?: string; graceAFrom?: string; graceBFrom?: string; graceCFrom?: string;
   proofThresholdA?: string; proofThresholdB?: string; proofThresholdC?: string;

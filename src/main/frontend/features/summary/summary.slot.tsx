@@ -9,7 +9,7 @@ import { money } from '../rates/useRates';
 import { useVoidReasons } from '../voidreasons/useVoidReasons';
 
 /** Every status the summary counts; one no claim has counts 0. */
-export const STATUSES: string[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'];
+export const STATUSES: string[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'];
 
 /** How many of the sheet's claims have each status. */
 export function useStatusCounts(sheetId: string): (status: string) => number {

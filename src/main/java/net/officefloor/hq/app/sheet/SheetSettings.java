@@ -28,6 +28,9 @@ public class SheetSettings {
     /** The rounding mode, dated like the floor: half-up or half-even (blank: none, the policy date rounds). */
     public static final String ROUNDING = "rounding";
 
+    /** The review threshold, dated like the floor: a claim whose due is above it goes to REVIEW when opened (blank: none). */
+    public static final String REVIEW_THRESHOLD = "review-threshold";
+
     /** The sheet's grace days: a whole number of days (blank: off); not dated. */
     public static final String GRACE_DAYS = "grace-days";
 
@@ -251,6 +254,12 @@ public class SheetSettings {
     public BigDecimal proofThresholdFor(String sheetId, String grade, LocalDate date) {
         BigDecimal own = gradeProofThresholdOn(sheetId, grade, date);
         return own != null ? own : proofThresholdOn(sheetId, date);
+    }
+
+    /** The review threshold in force on the date; null for none (or blank). */
+    public BigDecimal reviewThresholdOn(String sheetId, LocalDate date) {
+        String value = valueOn(sheetId, REVIEW_THRESHOLD, date);
+        return value == null || value.isBlank() ? null : new BigDecimal(value.strip()).setScale(2);
     }
 
     /** The note threshold in force on the date; null for none. */

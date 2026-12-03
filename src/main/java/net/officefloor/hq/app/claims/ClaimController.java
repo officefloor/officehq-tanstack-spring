@@ -178,6 +178,13 @@ public class ClaimController {
         return claims.view(claims.redate(sheetId, user, claimId, request.date()));
     }
 
+    /** A steward reviews a REVIEW claim (it becomes OPEN, numbered now); refused otherwise (403/409). */
+    @PostMapping("/claims/{claimId}/review")
+    public ClaimView review(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {
+        String user = currentUser.require(session);
+        return claims.view(claims.review(sheetId, user, claimId));
+    }
+
     /** A steward approves a PENDING claim (it becomes SETTLED). */
     @PostMapping("/claims/{claimId}/approve")
     public ClaimView approve(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {

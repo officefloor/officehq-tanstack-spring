@@ -335,6 +335,10 @@ public class ClaimService implements TodayListener {
             refuseIfUnnoted(sheetId, claim, dues.shown(sheetId, person, claim, sheets.today(sheetId)));
         }
         BigDecimal due = null;
+        if (next == ClaimStatus.OPEN && isOverReviewThreshold(sheetId, person, claim)) {
+            // above the review threshold in force on its date: REVIEW, for a steward to open
+            next = ClaimStatus.REVIEW;
+        }
         if (next == ClaimStatus.SETTLED) {
             due = dues.shown(sheetId, person, claim, sheets.today(sheetId));
             // a claim above the proof threshold needs a proof first, before the clerk limit is considered
@@ -351,6 +355,9 @@ public class ClaimService implements TodayListener {
             number(sheetId, claim);
             number = claim.getNumber();
             claim.setOpenedBy(user);
+        } else if (next == ClaimStatus.REVIEW) {
+            // no number until a steward's review opens it
+            claim.setOpenedBy(user);
         } else if (next == ClaimStatus.SETTLED) {
             // settling fixes the due: the figure it has now, kept whatever the rates do later
             claim.setSettledDue(due);
@@ -363,6 +370,7 @@ public class ClaimService implements TodayListener {
             case OPEN -> "CLAIM_OPENED";
             case SETTLED -> "CLAIM_SETTLED";
             case PENDING -> "CLAIM_PENDING";
+            case REVIEW -> "CLAIM_REVIEW";
             default -> "CLAIM_VOIDED";
         };
         String extra = next == ClaimStatus.SETTLED ? dueField(changed)
@@ -376,6 +384,46 @@ public class ClaimService implements TodayListener {
         if (next == ClaimStatus.SETTLED) {
             notifyWatchers(user, person, changed);
         }
+        rollup.recordChanges(sheetId, user, before);
+        return changed;
+    }
+
+    /**
+     * Whether opening the claim sends it to REVIEW: its due (as shown now) is above the review
+     * threshold in force on its date (none: no threshold; a due of n/a is within it).
+     */
+    private boolean isOverReviewThreshold(String sheetId, Person person, Claim claim) {
+        BigDecimal threshold = settings.reviewThresholdOn(sheetId, claim.getDate());
+        if (threshold == null) {
+            return false;
+        }
+        BigDecimal due = dues.shown(sheetId, person, claim, sheets.today(sheetId));
+        return due != null && due.compareTo(threshold) > 0;
+    }
+
+    /**
+     * A steward reviews a REVIEW claim: it becomes OPEN and takes its number now, keeping the user
+     * who opened it, written as CLAIM_REVIEWED then CLAIM_OPENED (with its number). Not a steward:
+     * 403; not REVIEW, or dated inside a closed period: 409.
+     */
+    @Transactional
+    public Claim review(String sheetId, String user, long claimId) {
+        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        access.refuseUnlessSteward(sheetId, user, "review a claim");
+        refuseIfClosed(sheetId, claim.getDueBy());
+        if (claim.getStatus() != ClaimStatus.REVIEW) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim is not in review");
+        }
+        Person person = personOf(sheetId, claim);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        claim.setStatus(ClaimStatus.OPEN);
+        number(sheetId, claim);
+        Claim changed = claims.saveAndFlush(claim);
+        logStatus(user, person, changed);
+        record("CLAIM_REVIEWED", user, person, changed, null, "");
+        record("CLAIM_OPENED", user, person, changed, changed.getNumber(), "");
         rollup.recordChanges(sheetId, user, before);
         return changed;
     }

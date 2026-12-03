@@ -201,6 +201,7 @@ public class AccessService {
         LocalDate proofThresholdBFrom = dateOrNull(r.proofThresholdBFrom());
         LocalDate proofThresholdCFrom = dateOrNull(r.proofThresholdCFrom());
         LocalDate roundingFrom = dateOrNull(r.roundingFrom());
+        LocalDate reviewThresholdFrom = dateOrNull(r.reviewThresholdFrom());
         // a permission naming anything but clerk or steward is refused (400) before anything is saved
         Map<String, String> perms = new LinkedHashMap<>();
         putPerm(perms, "open", r.permOpen());
@@ -296,6 +297,13 @@ public class AccessService {
             String text = r.noteThreshold().strip();
             BigDecimal value = text.isEmpty() ? null : new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
             record(sheet, by, SheetSettings.NOTE_THRESHOLD, noteThresholdFrom,
+                    value == null ? null : value.toPlainString());
+        }
+        if (r.reviewThreshold() != null) {
+            // a claim whose due is above the one in force on its date goes to REVIEW when opened (blank: none)
+            String text = r.reviewThreshold().strip();
+            BigDecimal value = text.isEmpty() ? null : new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
+            record(sheet, by, SheetSettings.REVIEW_THRESHOLD, reviewThresholdFrom,
                     value == null ? null : value.toPlainString());
         }
         if (r.graceDays() != null) {
@@ -486,7 +494,8 @@ public class AccessService {
                 money(settings.gradeProofThresholdOn(sheetId, "C", today)),
                 money(sheet.getPot()), parents.parentOf(sheetId),
                 settings.fiscalStartMonth(sheetId), money(settings.alertThreshold(sheetId)),
-                settings.valueOn(sheetId, SheetSettings.ROUNDING, today));
+                settings.valueOn(sheetId, SheetSettings.ROUNDING, today),
+                money(settings.reviewThresholdOn(sheetId, today)));
     }
 
     private static String money(BigDecimal value) {

@@ -22,6 +22,8 @@ import jakarta.validation.constraints.Size;
  * The fiscal year start month is a whole month 1 to 12 (not dated; 1 unless set); anything else is refused.
  * The rounding mode is half-up or half-even (blank: none, the policy date rounds), dated like the
  * floor; anything else is refused.
+ * The review threshold is 0.00 or more with up to two decimals (blank: none), dated like the floor:
+ * a claim whose due is above the one in force on its date goes to REVIEW when opened.
  * The pot is 0.00 or more with up to two decimals (blank: none; not dated): each balanced pool shares it out.
  * Each permission (perm-open, perm-settle, perm-void, perm-reassign, perm-close, perm-reopen) is a
  * comma separated list of roles (clerk, steward) that may take that action; blank: the standing rule.
@@ -76,5 +78,7 @@ public record SettingsRequest(
         @Pattern(regexp = "\\s*\\d{1,2}\\s*") String fiscalStartMonth,
         @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String alertThreshold,
         @Pattern(regexp = "\\s*((half-up|half-even)\\s*)?") String rounding,
-        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String roundingFrom) {
+        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String roundingFrom,
+        @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String reviewThreshold,
+        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String reviewThresholdFrom) {
 }

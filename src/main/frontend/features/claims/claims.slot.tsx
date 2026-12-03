@@ -35,6 +35,7 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
   { action: 'settle', label: 'Settle' },
   { action: 'void', label: 'Void' },
   { action: 'approve', label: 'Approve' },
+  { action: 'review', label: 'Review' },
   { action: 'delete', label: 'Delete' },
   { action: 'restore', label: 'Restore' },
 ];

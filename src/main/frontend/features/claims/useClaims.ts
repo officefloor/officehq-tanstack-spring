@@ -3,7 +3,7 @@ import { getJson, postJson, putJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 
 /** A claim as the server reports it; `amount` always has two decimals, `date` is yyyy-MM-dd. */
-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED';
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED' | 'REVIEW';
 export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;
   /** The number given when opened: the sheet's next ("1", "2", ...), or with period numbering
    *  "<period>-<n>" / "X-<n>"; null for a draft (a voided claim keeps the one it had). */
@@ -53,7 +53,7 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   comments: string[];
   /** The claim's lines, in the order added: "<label> <qty> x <unit>"; with lines, the amount is their sum. */
   lines: string[] };
-export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'delete' | 'restore';
+export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'review' | 'reject' | 'resettle' | 'delete' | 'restore';
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
@@ -125,7 +125,7 @@ export function useUnlockClaim(sheetId: string) {
   });
 }
 
-/** Open, settle, void, approve, reject or re-settle a claim (only a steward re-settles, and only a
+/** Open, settle, void, approve, review (a steward opens a REVIEW claim), reject or re-settle a claim (only a steward re-settles, and only a
  *  SETTLED claim outside any closed period); a change its status does not allow is refused
  *  (409), and the user who opened a claim settling or approving it, or a clerk approving or
  *  rejecting one, is refused (403); a rejection without a reason, or a void without a reason from the
