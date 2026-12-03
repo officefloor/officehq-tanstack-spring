@@ -134,6 +134,8 @@ function ClaimRow({
   const inline = useInlineAmount(sheetId, c.id);
   const inlineOnce = useSubmitOnce(inline);
   const [inlineAmount, setInlineAmount] = useState('');
+  // the date a settle is taken as of (blank: the sheet's today)
+  const [settleOn, setSettleOn] = useState('');
   const run = (action: ClaimAction) => {
     setEditRefused(false);
     setLastAction(action);
@@ -149,9 +151,14 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     addLine.reset();
-    changeOnce({ action, reason: action === 'reject' ? reason : action === 'void' ? voidReason : undefined }, {
+    changeOnce({
+      action,
+      reason: action === 'reject' ? reason : action === 'void' ? voidReason : undefined,
+      on: action === 'settle' ? settleOn.trim() : undefined,
+    }, {
       onSuccess: () => {
         if (action === 'reject') setReason('');
+        if (action === 'settle') setSettleOn('');
       },
     });
   };
@@ -351,6 +358,16 @@ function ClaimRow({
       >
         Save amount
       </button>{' '}
+      <input
+        data-testid="claim-settle-date"
+        placeholder="settle as of yyyy-mm-dd"
+        aria-label="Settle as of"
+        value={settleOn}
+        onChange={(e) => {
+          setSettleOn(e.target.value);
+          change.reset();
+        }}
+      />{' '}
       {ACTIONS.map(({ action, label }) => (
         <button
           key={action}
@@ -843,6 +860,8 @@ function ClaimRow({
         !(change.error instanceof HttpError && (change.error.status === 403 || change.error.status === 422)) &&
         !(lastAction === 'void' && change.error instanceof HttpError && change.error.status === 400) && (
         <p role="alert" data-testid="claim-error">
+          {lastAction === 'settle' && settleOn.trim() !== '' &&
+            'A claim can be settled as of a date (yyyy-mm-dd) on or before the sheet\'s today, and only one that existed by then. '}
           A {c.status} claim cannot be changed that way: a draft can be opened or voided, an open claim
           settled or voided, a pending claim approved, rejected (with a reason) or voided, a settled claim
           voided only by a steward within 7 days of its settlement, and a voided claim not at all; a draft

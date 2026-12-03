@@ -138,12 +138,15 @@ export function useUnlockClaim(sheetId: string) {
  *  SETTLED claim outside any closed period); a change its status does not allow is refused
  *  (409), and the user who opened a claim settling or approving it, or a clerk approving or
  *  rejecting one, is refused (403); a rejection without a reason, or a void without a reason from the
- *  sheet's list while it has one, is refused (400). */
+ *  sheet's list while it has one, is refused (400). A settle may be taken as of a date `on`
+ *  (yyyy-mm-dd, on or before the sheet's today): its due is frozen as it stood at the end of that
+ *  day; a date after today, or a claim that did not exist then, is refused (409). */
 export function useClaimAction(sheetId: string, claimId: number) {
   return useMutation({
-    mutationFn: ({ action, reason }: { action: ClaimAction; reason?: string }) =>
+    mutationFn: ({ action, reason, on }: { action: ClaimAction; reason?: string; on?: string }) =>
       postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/${action}`,
-        action === 'reject' || action === 'void' ? { reason: reason ?? '' } : {}),
+        action === 'reject' || action === 'void' ? { reason: reason ?? '' }
+          : action === 'settle' && on ? { on } : {}),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },

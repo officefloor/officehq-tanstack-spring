@@ -20,8 +20,11 @@ public class ClaimController {
     private final ClaimService claims;
     private final BulkClaimService bulk;
     private final CurrentUser currentUser;
+    private final SettleAsOf settleAsOf;
 
-    public ClaimController(ClaimService claims, BulkClaimService bulk, CurrentUser currentUser) {
+    public ClaimController(ClaimService claims, BulkClaimService bulk, CurrentUser currentUser,
+            SettleAsOf settleAsOf) {
+        this.settleAsOf = settleAsOf;
         this.claims = claims;
         this.bulk = bulk;
         this.currentUser = currentUser;
@@ -90,9 +93,14 @@ public class ClaimController {
     /** Move a claim to another status: open, settle or void; a change not allowed is refused (409). */
     @PostMapping("/claims/{claimId}/{action:open|settle|void}")
     public ClaimView changeStatus(@PathVariable String sheetId, @PathVariable long claimId,
-            @PathVariable String action, @RequestBody(required = false) VoidRequest request,
+            @PathVariable String action, @RequestBody(required = false) StatusRequest request,
             HttpSession session) {
         String user = currentUser.require(session);
+        if (action.equals("settle") && request != null && request.on() != null && !request.on().isBlank()) {
+            // settled as of a date: the due frozen is the claim's due at the end of that day
+            SettleAsOf.Then then = settleAsOf.dueOn(sheetId, claimId, request.on());
+            return claims.view(claims.settleAsOf(sheetId, user, claimId, then.on(), then.due()));
+        }
         ClaimStatus next = switch (action) {
             case "open" -> ClaimStatus.OPEN;
             case "settle" -> ClaimStatus.SETTLED;

@@ -307,6 +307,21 @@ public class ClaimService implements TodayListener {
      */
     private Claim changeStatus(String sheetId, String user, long claimId, ClaimStatus next, String voidReason,
             boolean judgedElsewhere) {
+        return changeStatus(sheetId, user, claimId, next, voidReason, judgedElsewhere, null, null);
+    }
+
+    /**
+     * Settles the claim as of {@code on} (a day on or before the sheet's today): exactly as a settle,
+     * but the frozen figure is {@code dueThen}, the claim's due as it stood at the end of that day
+     * ({@link SettleAsOf}), and CLAIM_SETTLED gains on=&lt;date&gt; at its end.
+     */
+    @Transactional
+    public Claim settleAsOf(String sheetId, String user, long claimId, LocalDate on, BigDecimal dueThen) {
+        return changeStatus(sheetId, user, claimId, ClaimStatus.SETTLED, null, false, on, dueThen);
+    }
+
+    private Claim changeStatus(String sheetId, String user, long claimId, ClaimStatus next, String voidReason,
+            boolean judgedElsewhere, LocalDate settleOn, BigDecimal dueThen) {
         Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         // the permission matrix: who may open, settle or void
@@ -352,7 +367,7 @@ public class ClaimService implements TodayListener {
             next = ClaimStatus.REVIEW;
         }
         if (next == ClaimStatus.SETTLED) {
-            due = dues.shown(sheetId, person, claim, sheets.today(sheetId));
+            due = settleOn != null ? dueThen : dues.shown(sheetId, person, claim, sheets.today(sheetId));
             // a claim above the proof threshold needs a proof first, before the clerk limit is considered
             if (!judgedElsewhere) {
                 refuseIfUnproven(sheetId, person, claim, due);
@@ -388,7 +403,7 @@ public class ClaimService implements TodayListener {
             case REVIEW -> "CLAIM_REVIEW";
             default -> "CLAIM_VOIDED";
         };
-        String extra = next == ClaimStatus.SETTLED ? dueField(changed)
+        String extra = next == ClaimStatus.SETTLED ? dueField(changed) + (settleOn != null ? " on=" + settleOn : "")
                 : voidingSettled ? " reversed=" + (changed.getSettledDue() == null ? "n/a"
                         : changed.getSettledDue().toPlainString())
                 : "";
