@@ -9,7 +9,7 @@ import { useAddPeriod, useClosePeriod, useGeneratePeriods, usePeriods, useReopen
 
 /**
  * A person's due-total for a period in hundredths. While the period is open: the figures (as each
- * claim row shows them now) of their claims whose date falls in the period and that counted by the
+ * claim row shows them now) of their claims whose due-by falls in the period and that counted by the
  * status they had at the end of its last day, as their status logs record it (not deferred claims,
  * nor the unbound OPEN claims of people on hold); n/a ones add nothing. Once closed or soft-closed: the figure
  * fixed then (0.00 for a person added since).
@@ -27,7 +27,7 @@ export function usePersonPeriodDueTotal(sheetId: string): (period: Period, perso
     const person = people.find((p) => p.id === personId);
     return claims
       .filter(
-        (c) => c.personId === personId && countsAtEnd(c, period.to, heldIds) && period.from <= c.date && c.date <= period.to,
+        (c) => c.personId === personId && countsAtEnd(c, period.to, heldIds) && period.from <= c.dueBy && c.dueBy <= period.to,
       )
       .reduce((sum, c) => sum + (dueOfClaim(c, gradeOn(person, c.date)) ?? 0n), 0n);
   };

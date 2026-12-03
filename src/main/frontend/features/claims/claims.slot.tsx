@@ -26,7 +26,7 @@ function PersonClaimed({ sheetId, personId }: { sheetId: string; personId: numbe
 
 const LOCKED = 'Another user is editing this claim: it is locked until they save or cancel.';
 const NOT_EDITABLE =
-  'Only a draft claim dated outside any closed period can be edited. To change an open claim, void it and add a new one.';
+  'Only a draft claim whose due-by is outside any closed period can be edited. To change an open claim, void it and add a new one.';
 
 const ACTIONS: { action: ClaimAction; label: string }[] = [
   { action: 'open', label: 'Open' },
@@ -60,7 +60,7 @@ function ClaimRow({
 }) {
   const change = useClaimAction(sheetId, c.id);
   const changeOnce = useSubmitOnce(change);
-  // only a draft dated outside any closed period, not locked by another user's open editor, can be
+  // only a draft whose due-by is outside any closed period, not locked by another user's open editor, can be
   // edited: pressing edit on any other claim is refused with the claim's error and takes no lock
   const [editRefused, setEditRefused] = useState(false);
   const [editRefusal, setEditRefusal] = useState('');
@@ -68,7 +68,8 @@ function ClaimRow({
   const lockOnce = useSubmitOnce(lock);
   const me = useSession().data?.user ?? null;
   const myRole = (useRoles(sheetId).data ?? []).find((r) => r.user === me)?.role.toLowerCase();
-  const period = periodOf(usePeriods(sheetId).data ?? [], c.date);
+  // a claim belongs to the period containing its due-by (as fixed when it was created)
+  const period = periodOf(usePeriods(sheetId).data ?? [], c.dueBy);
   // due by the date fixed when it was created; overdue when OPEN and that is before the sheet's today
   const today = useSheetToday(sheetId);
   const selected = useClaimSelection(sheetId).has(c.id);
@@ -379,24 +380,24 @@ function ClaimRow({
             ? 'Only a steward can re-date a claim.'
             : redate.error instanceof HttpError && redate.error.status === 422
               ? "The new date is after the person's retirement date."
-              : 'Only an open or pending claim dated outside any closed period can be re-dated, to a date (yyyy-mm-dd) outside any closed period.'}
+              : 'Only an open or pending claim whose due-by is outside any closed period can be re-dated, to a date (yyyy-mm-dd).'}
         </p>
       )}
       {split.isError && (
         <p role="alert" data-testid="claim-error">
           {split.error instanceof HttpError && split.error.status === 403
             ? 'Your role may not open a claim, so it may not split one.'
-            : 'Only an open claim (not pending, deferred or settled) dated outside any closed period can be split, by an amount (up to two decimals) more than 0.00 and less than its own.'}
+            : 'Only an open claim (not pending, deferred or settled) whose due-by is outside any closed period can be split, by an amount (up to two decimals) more than 0.00 and less than its own.'}
         </p>
       )}
       {proof.isError && (
         <p role="alert" data-testid="claim-error">
-          Only a claim that is neither settled nor voided, dated outside any closed period, can take a proof.
+          Only a claim that is neither settled nor voided, whose due-by is outside any closed period, can take a proof.
         </p>
       )}
       {defer.isError && (
         <p role="alert" data-testid="claim-error">
-          Only an open claim dated outside any closed period can be deferred, and only to a date (yyyy-mm-dd) after
+          Only an open claim whose due-by is outside any closed period can be deferred, and only to a date (yyyy-mm-dd) after
           the sheet's today.
         </p>
       )}
@@ -406,7 +407,7 @@ function ClaimRow({
             ? 'Your role may not move a claim to another person.'
             : reassign.error instanceof HttpError && reassign.error.status === 422
               ? 'The claim is dated after that person\'s retirement date.'
-              : 'Only a draft, open or pending claim dated outside any closed period can be moved to another person.'}
+              : 'Only a draft, open or pending claim whose due-by is outside any closed period can be moved to another person.'}
         </p>
       )}
       {editRefused && !change.isError && (
@@ -416,7 +417,7 @@ function ClaimRow({
       )}
       {change.isError && lastAction === 'resettle' && (
         <p role="alert" data-testid="claim-error">
-          Only a steward can re-settle a claim, and only a settled claim dated outside any closed period.
+          Only a steward can re-settle a claim, and only a settled claim whose due-by is outside any closed period.
         </p>
       )}
       {change.isError && lastAction !== 'resettle' && change.error instanceof HttpError && change.error.status === 403 && (
@@ -439,7 +440,7 @@ function ClaimRow({
           A {c.status} claim cannot be changed that way: a draft can be opened or voided, an open claim
           settled or voided, a pending claim approved, rejected (with a reason) or voided, a settled claim
           voided only by a steward within 7 days of its settlement, and a voided claim not at all; and no
-          claim dated inside a closed period can be changed.
+          claim whose due-by is inside a closed period can be changed.
         </p>
       )}
       <ol data-testid="claim-log">
@@ -552,7 +553,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
         </button>
         {save.isError && save.error instanceof HttpError && save.error.status === 409 && editId !== null && (
           <p role="alert" data-testid="claim-form-error">
-            Only a draft claim dated outside any closed period can be edited: to change an open claim, void it and
+            Only a draft claim whose due-by is outside any closed period can be edited: to change an open claim, void it and
             add a new one.
           </p>
         )}
@@ -571,7 +572,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
           !(save.error instanceof HttpError && save.error.status === 423 && editId !== null) &&
           !(save.error instanceof HttpError && save.error.status === 409 && editId !== null) && (
           <p role="alert" data-testid="claim-form-error">
-            Enter an amount with up to two decimals (a negative one only as a correction naming, by number, a settled claim of this person), and a date as yyyy-mm-dd outside any closed
+            Enter an amount with up to two decimals (a negative one only as a correction naming, by number, a settled claim of this person), and a date as yyyy-mm-dd whose due-by (the date plus its terms) is outside any closed
             period.
           </p>
         )}

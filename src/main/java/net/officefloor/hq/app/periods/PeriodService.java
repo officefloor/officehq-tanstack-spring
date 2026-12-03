@@ -149,7 +149,7 @@ public class PeriodService implements TodayListener {
     }
 
     /**
-     * Close the period: its due-total now (the figures shown now of the claims dated inside it that
+     * Close the period: its due-total now (the figures shown now of the claims whose due-by falls inside it that
      * counted by the status they had at the end of its last day, as their status logs record it,
      * less deferred claims and the unbound OPEN claims dated within their person's holds;
      * n/a ones add nothing) is fixed and kept whatever the rates do later. Unknown: 404; already
@@ -227,7 +227,7 @@ public class PeriodService implements TodayListener {
         Map<Long, List<ClaimLogEntry>> logs = log.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .collect(Collectors.groupingBy(ClaimLogEntry::getClaimId));
         for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
-            if (!period.contains(claim.getDate())) {
+            if (!period.contains(claim.getDueBy())) {
                 continue;
             }
             Person person = persons.get(claim.getPersonId());

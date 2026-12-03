@@ -54,7 +54,7 @@ export function QuickAddBar({ sheetId }: { sheetId: string }) {
       {quickAdd.isError && (
         <p role="alert" data-testid="quick-error">
           {quickAdd.error instanceof HttpError && quickAdd.error.status === 409
-            ? 'That claim cannot be added: its date is in a closed period, or the name was just taken.'
+            ? 'That claim cannot be added: its due-by is in a closed period, or the name was just taken.'
             : 'Enter a name and an amount (a number with up to two decimals, 0.00 or more).'}
         </p>
       )}
