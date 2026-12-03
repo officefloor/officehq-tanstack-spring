@@ -25,9 +25,11 @@ public class PersonController {
     private final CurrentUser currentUser;
     private final AccessService access;
     private final MergeService merges;
+    private final TransferService transfers;
 
     public PersonController(PersonService people, CurrentUser currentUser, AccessService access,
-            MergeService merges) {
+            MergeService merges, TransferService transfers) {
+        this.transfers = transfers;
         this.merges = merges;
         this.access = access;
         this.people = people;
@@ -109,6 +111,19 @@ public class PersonController {
             @Valid @RequestBody MergeRequest request, HttpSession session) {
         String user = currentUser.require(session);
         return view(sheetId, user, merges.merge(sheetId, user, personId, request.intoId()));
+    }
+
+    /**
+     * A steward transfers the person to another sheet (by id): they leave this sheet's list. Not a
+     * steward: 403; no sheet given: 400; this sheet's own id, or a name, alias or contact already on
+     * the other sheet: 409; retired: 422.
+     */
+    @PostMapping("/{personId}/transfer")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void transfer(@PathVariable String sheetId, @PathVariable long personId,
+            @RequestBody TransferRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        transfers.transfer(sheetId, user, personId, request.toSheet());
     }
 
     /** Start or stop watching the person as the signed-in user. */

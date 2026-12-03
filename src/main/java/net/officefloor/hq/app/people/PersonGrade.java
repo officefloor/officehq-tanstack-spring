@@ -41,6 +41,11 @@ public class PersonGrade {
         return madeOn == null || !madeOn.isAfter(day);
     }
 
+    /** The sheet's today when the grade was recorded; null when not known. */
+    public LocalDate getMadeOn() {
+        return madeOn;
+    }
+
     public LocalDate getFrom() {
         return from;
     }

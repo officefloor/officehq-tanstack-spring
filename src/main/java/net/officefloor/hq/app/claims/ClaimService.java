@@ -797,6 +797,12 @@ public class ClaimService implements TodayListener {
         }
     }
 
+    /** Gives a claim arriving on the sheet the sheet's next number, as opening it there would. */
+    @Transactional
+    public void numberArrived(String sheetId, Claim claim) {
+        number(sheetId, claim);
+    }
+
     /**
      * Gives a moved claim the next number in the sequence it would now be numbered in; the number it
      * gave up is retired, never given again. A draft has no number and gets none.
@@ -924,7 +930,8 @@ public class ClaimService implements TodayListener {
     }
 
     /** Keeps each of the claim's tags among the tags ever used on the sheet. */
-    private void keepTags(String sheetId, Claim claim) {
+    /** Keeps the claim's tags among the tags ever used on the sheet. */
+    public void keepTags(String sheetId, Claim claim) {
         for (String tag : claim.getTags()) {
             if (!tags.existsBySheetIdAndTag(sheetId, tag)) {
                 tags.saveAndFlush(new SheetTag(sheetId, tag));

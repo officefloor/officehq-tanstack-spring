@@ -88,6 +88,23 @@ public class Person {
         this.grades.add(new PersonGrade(null, grade, today));
     }
 
+    /**
+     * The person as they arrive on another sheet by a transfer, added there on its {@code today}:
+     * their name, every grade they were given (with its from-date), their terms and contact.
+     */
+    public Person arrivingOn(String otherSheetId, LocalDate today) {
+        Person arrived = new Person();
+        arrived.sheetId = otherSheetId;
+        arrived.setName(name);
+        arrived.addedOn = today;
+        for (PersonGrade g : grades) {
+            arrived.grades.add(new PersonGrade(g.getFrom(), g.getGrade(), g.getMadeOn()));
+        }
+        arrived.terms = terms;
+        arrived.contact = contact;
+        return arrived;
+    }
+
     /** The sheet's today when the person was added; null when not known. */
     public LocalDate getAddedOn() {
         return addedOn;
