@@ -23,12 +23,22 @@ public class PersonHold {
     @Column(name = "to_date")
     private LocalDate to;
 
+    /** The sheet's today when the hold was added; null when not known (it counts on every date). */
+    @Column(name = "made_on")
+    private LocalDate madeOn;
+
     protected PersonHold() {
     }
 
-    PersonHold(LocalDate from, LocalDate to) {
+    PersonHold(LocalDate from, LocalDate to, LocalDate madeOn) {
         this.from = from;
         this.to = to;
+        this.madeOn = madeOn;
+    }
+
+    /** Whether it was added while the sheet's today was on or before {@code day}. */
+    public boolean madeBy(LocalDate day) {
+        return madeOn == null || !madeOn.isAfter(day);
     }
 
     public Long getId() {

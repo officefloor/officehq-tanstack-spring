@@ -6,6 +6,7 @@ import net.officefloor.hq.app.session.CurrentUser;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -29,9 +30,10 @@ public class StatementController {
     }
 
     @PostMapping("/people/{personId}/statement")
-    public StatementSummary take(@PathVariable String sheetId, @PathVariable long personId, HttpSession session) {
+    public StatementSummary take(@PathVariable String sheetId, @PathVariable long personId,
+            @RequestBody(required = false) StatementRequest request, HttpSession session) {
         String user = currentUser.require(session);
-        return statements.take(sheetId, user, personId);
+        return statements.take(sheetId, user, personId, request == null ? null : request.asOf());
     }
 
     @PostMapping("/people/{personId}/statement/cancel")

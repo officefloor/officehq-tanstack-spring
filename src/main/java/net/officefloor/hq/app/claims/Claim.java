@@ -72,6 +72,10 @@ public class Claim {
     @Column(name = "stated", nullable = false)
     private boolean stated;
 
+    /** The sheet's today when the claim's current binding was made; null when unbound (or not known). */
+    @Column(name = "stated_on")
+    private LocalDate statedOn;
+
     /** The figure the claim was bound to by the last statement; null when unbound or n/a then. */
     @Column(name = "stated_due", precision = 17, scale = 2)
     private BigDecimal statedDue;
@@ -259,8 +263,16 @@ public class Claim {
         return statedDue;
     }
 
-    /** Binds the claim to the figure it has now (null: n/a). */
-    public void bind(BigDecimal figure) {
+    /**
+     * Binds the claim to {@code figure} (null: n/a) on the sheet's {@code today}. A claim already
+     * bound to that figure keeps the date its binding was made.
+     */
+    public void bind(BigDecimal figure, LocalDate today) {
+        boolean same = stated && (statedDue == null ? figure == null
+                : figure != null && statedDue.compareTo(figure) == 0);
+        if (!same) {
+            this.statedOn = today;
+        }
         this.stated = true;
         this.statedDue = figure;
     }
@@ -269,6 +281,15 @@ public class Claim {
     public void unbind() {
         this.stated = false;
         this.statedDue = null;
+        this.statedOn = null;
+    }
+
+    /**
+     * Whether the claim was bound by a statement at the end of {@code day}: it is bound now, by a
+     * binding made while the sheet's today was on or before the day.
+     */
+    public boolean statedAsOf(LocalDate day) {
+        return stated && (statedOn == null || !statedOn.isAfter(day));
     }
 
     public LocalDate getDeferredUntil() {
@@ -317,6 +338,20 @@ public class Claim {
         return counts() && !isDeferredOn(today)
                 && !(status.isOpen() && !stated && person != null
                         && (person.isHeldOn(date) || person.isRetirementReachedOn(today)));
+    }
+
+    /**
+     * Whether the claim counted at the end of {@code day}, with {@code statusThen} the status it had
+     * then (null: not yet added): that status counts (OPEN, PENDING or SETTLED), the claim is not
+     * deferred on the day, and it is not an OPEN or PENDING claim, unbound by a statement then,
+     * dated within one of its person's holds added by then or whose person's retirement, set by
+     * then, is reached on the day.
+     */
+    public boolean countsAsOf(ClaimStatus statusThen, Person person, LocalDate day) {
+        return statusThen != null && (statusThen.isOpen() || statusThen == ClaimStatus.SETTLED)
+                && !isDeferredOn(day)
+                && !(statusThen.isOpen() && !statedAsOf(day) && person != null
+                        && (person.isHeldOn(date, day) || person.isRetirementReachedAsOf(day)));
     }
 
     /**

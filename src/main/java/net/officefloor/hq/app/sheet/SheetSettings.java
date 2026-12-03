@@ -38,9 +38,13 @@ public class SheetSettings {
     public static final int START_TERMS = 14;
 
     private final SheetSettingRepository settings;
+    private final SettingChangeRepository changes;
+    private final SheetRepository sheets;
 
-    public SheetSettings(SheetSettingRepository settings) {
+    public SheetSettings(SheetSettingRepository settings, SettingChangeRepository changes, SheetRepository sheets) {
         this.settings = settings;
+        this.changes = changes;
+        this.sheets = sheets;
     }
 
     /** The key of a grade's own terms (A, B or C). */
@@ -57,6 +61,46 @@ public class SheetSettings {
                 .orElseGet(() -> new SheetSetting(sheetId, key, from, value));
         row.setValue(value);
         settings.saveAndFlush(row);
+        // kept with the sheet's today, so the settings as they stood on an earlier date can be worked out
+        changes.saveAndFlush(new SettingChange(sheetId, key, from, value,
+                sheets.findById(sheetId).map(Sheet::getToday).orElse(null)));
+    }
+
+    /**
+     * The settings as they stood at the end of {@code day}: of the records made by then, the last
+     * for each key and from-date.
+     */
+    public List<SheetSetting> recordedBy(String sheetId, LocalDate day) {
+        java.util.Map<String, SheetSetting> standing = new java.util.LinkedHashMap<>();
+        for (SettingChange c : changes.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (c.madeBy(day)) {
+                standing.put(c.getKey() + "|" + c.getFrom(), new SheetSetting(sheetId, c.getKey(), c.getFrom(), c.getValue()));
+            }
+        }
+        return List.copyOf(standing.values());
+    }
+
+    /** The value of the key in force on the date among {@code recorded}; null when none is (or blank). */
+    public static String valueOn(List<SheetSetting> recorded, String key, LocalDate date) {
+        return recordOn(recorded, key, date).map(SheetSetting::getValue).orElse(null);
+    }
+
+    /** The floor in force on the date among {@code recorded}. */
+    public static BigDecimal floorOn(List<SheetSetting> recorded, LocalDate date) {
+        String value = valueOn(recorded, FLOOR, date);
+        return value == null ? START_FLOOR : new BigDecimal(value).setScale(2);
+    }
+
+    /** The late percent in force on the date among {@code recorded}. */
+    public static BigDecimal latePctOn(List<SheetSetting> recorded, LocalDate date) {
+        String value = valueOn(recorded, LATE_PCT, date);
+        return value == null ? START_LATE_PCT : new BigDecimal(value).setScale(2);
+    }
+
+    /** The cap in force on the date among {@code recorded}; null for none. */
+    public static BigDecimal capOn(List<SheetSetting> recorded, LocalDate date) {
+        String value = valueOn(recorded, CAP, date);
+        return value == null ? null : new BigDecimal(value).setScale(2);
     }
 
     /** Records the undated setting's value (null: blank), replacing the one recorded before. */

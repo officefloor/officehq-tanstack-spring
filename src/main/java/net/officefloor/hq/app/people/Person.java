@@ -55,6 +55,14 @@ public class Person {
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
 
+    /** The sheet's today when the person was added; null when not known. */
+    @Column(name = "added_on")
+    private LocalDate addedOn;
+
+    /** The sheet's today when the retirement date was last set; null when not known or not retired. */
+    @Column(name = "retired_on")
+    private LocalDate retiredOn;
+
     /** The person's holds: their OPEN claims dated within one count in no live total. */
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @JoinColumn(name = "person_id", nullable = false)
@@ -68,10 +76,22 @@ public class Person {
     protected Person() {
     }
 
-    public Person(String sheetId, String name, String grade) {
+    /** A person added on the sheet's {@code today}. */
+    public Person(String sheetId, String name, String grade, LocalDate today) {
         this.sheetId = sheetId;
         setName(name);
-        this.grades.add(new PersonGrade(null, grade));
+        this.addedOn = today;
+        this.grades.add(new PersonGrade(null, grade, today));
+    }
+
+    /** The sheet's today when the person was added; null when not known. */
+    public LocalDate getAddedOn() {
+        return addedOn;
+    }
+
+    /** Whether the person had been added by the end of {@code day} (always, when not known). */
+    public boolean addedBy(LocalDate day) {
+        return addedOn == null || !addedOn.isAfter(day);
     }
 
     /** A name as kept: without the spaces before and after it. */
@@ -127,9 +147,21 @@ public class Person {
      * Records the grade from {@code from}, keeping the grades already recorded except one with the
      * same from-date, which it replaces.
      */
-    public void recordGrade(String grade, LocalDate from) {
+    public void recordGrade(String grade, LocalDate from, LocalDate today) {
         grades.removeIf(g -> Objects.equals(g.getFrom(), from));
-        grades.add(new PersonGrade(from, grade));
+        grades.add(new PersonGrade(from, grade, today));
+    }
+
+    /**
+     * The grade in force on {@code date} as the grades stood at the end of {@code day}: as
+     * {@link #gradeOn}, of those recorded by then (the first grade when none is).
+     */
+    public String gradeOn(LocalDate date, LocalDate day) {
+        return grades.stream()
+                .filter(g -> g.appliesOn(date) && (g.getFrom() == null || g.madeBy(day)))
+                .max(Comparator.comparing(PersonGrade::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .map(PersonGrade::getGrade)
+                .orElse(null);
     }
 
     /** The person's own terms in days; null for none. */
@@ -150,8 +182,23 @@ public class Person {
         return retiredFrom != null;
     }
 
-    public void retireFrom(LocalDate date) {
+    /** Retires the person from {@code date}, set on the sheet's {@code today}. */
+    public void retireFrom(LocalDate date, LocalDate today) {
         this.retiredFrom = date;
+        this.retiredOn = today;
+    }
+
+    /**
+     * Whether the person's retirement date is reached on {@code day} as things stood at its end:
+     * the retirement was set by then and its date is on or before the day.
+     */
+    public boolean isRetirementReachedAsOf(LocalDate day) {
+        return retiredFrom != null && (retiredOn == null || !retiredOn.isAfter(day)) && !day.isBefore(retiredFrom);
+    }
+
+    /** Whether one of the holds added by the end of {@code day} covers {@code date}. */
+    public boolean isHeldOn(LocalDate date, LocalDate day) {
+        return holds.stream().anyMatch(h -> h.madeBy(day) && h.covers(date));
     }
 
     /** True when a claim on {@code date} is after the person's retirement date. */
@@ -186,8 +233,8 @@ public class Person {
     }
 
     /** Adds a hold from {@code from} to {@code to} (null: open ended). */
-    public void addHold(LocalDate from, LocalDate to) {
-        holds.add(new PersonHold(from, to));
+    public void addHold(LocalDate from, LocalDate to, LocalDate today) {
+        holds.add(new PersonHold(from, to, today));
     }
 
     public long getVersion() {

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { usePersonRowAction } from '../people/usePersonRowAction';
@@ -9,12 +10,14 @@ function StatementHead() {
 
 /**
  * The person's statements: how many were taken, the last one's due-total and date (blank before
- * the first), the button that takes one and the button that cancels the last one. A refused
+ * the first), the date a statement is taken as of (blank: now) beside the button that takes one,
+ * and the button that cancels the last one. The date is cleared once the button is pressed. A refused
  * statement or cancel shows the person's error, which the next action on the row clears.
  */
 function PersonStatements({ sheetId, personId }: { sheetId: string; personId: number }) {
   const summary = (useStatements(sheetId).data ?? []).find((s) => s.personId === personId);
   const take = useTakeStatement(sheetId, personId);
+  const [asOf, setAsOf] = useState('');
   const takeOnce = useSubmitOnce(take);
   const cancel = useCancelStatement(sheetId, personId);
   const cancelOnce = useSubmitOnce(cancel);
@@ -27,13 +30,23 @@ function PersonStatements({ sheetId, personId }: { sheetId: string; personId: nu
       <span data-testid="person-statement-count">{summary?.count ?? 0}</span>{' '}
       last <span data-testid="person-stated-total">{summary ? (summary.dueTotal ?? 'n/a') : ''}</span>{' '}
       on <span data-testid="person-statement-date">{summary?.date ?? ''}</span>{' '}
+      <input
+        data-testid="person-statement-asof"
+        placeholder="as of yyyy-mm-dd"
+        value={asOf}
+        onChange={(e) => {
+          take.reset();
+          setAsOf(e.target.value);
+        }}
+      />{' '}
       <button
         type="button"
         data-testid="person-statement"
         disabled={take.isPending}
         onClick={() => {
           touchRow();
-          takeOnce(undefined);
+          takeOnce(asOf.trim());
+          setAsOf('');
         }}
       >
         Statement

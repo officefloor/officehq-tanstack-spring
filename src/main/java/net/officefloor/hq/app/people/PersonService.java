@@ -61,7 +61,7 @@ public class PersonService {
         sheets.load(sheetId);
         requireFree(sheetId, name, null);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
-        Person person = new Person(sheetId, name, grade);
+        Person person = new Person(sheetId, name, grade, sheets.today(sheetId));
         person.setTerms(terms);
         Person added = save(person);
         record("PERSON_ADDED", user, added, terms == null ? "" : " terms=" + terms);
@@ -89,7 +89,7 @@ public class PersonService {
         person.setName(name);
         // a save leaving the grade as the row showed it, with no from-date, records no grade
         if (!(from.isEmpty() && grade.equals(person.gradeOn(today)))) {
-            person.recordGrade(grade, fromDate);
+            person.recordGrade(grade, fromDate, today);
         }
         // the terms are recorded only when they differ from those the row showed
         boolean termsChanged = !Objects.equals(terms, person.getTerms());
@@ -113,7 +113,7 @@ public class PersonService {
         // once the retirement date is reached their unbound OPEN and PENDING claims leave the live
         // totals, so the figures that move are recorded
         Rollup.Snapshot before = rollup.snapshot(sheetId);
-        person.retireFrom(from);
+        person.retireFrom(from, sheets.today(sheetId));
         Person retired = save(person);
         audit.recordOnCommit("PERSON_RETIRED sheet=" + sheetId + " by=" + user
                 + " name=" + retired.getName() + " from=" + from);
@@ -139,7 +139,7 @@ public class PersonService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the to-date is before the from-date");
         }
         Rollup.Snapshot before = rollup.snapshot(sheetId);
-        person.addHold(from, to);
+        person.addHold(from, to, sheets.today(sheetId));
         Person saved = save(person);
         audit.recordOnCommit("PERSON_HELD sheet=" + sheetId
                 + " by=" + user + " name=" + saved.getName() + " from=" + from);

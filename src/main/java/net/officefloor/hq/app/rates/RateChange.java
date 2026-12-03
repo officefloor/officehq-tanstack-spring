@@ -1,0 +1,79 @@
+package net.officefloor.hq.app.rates;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+/**
+ * One rate set, as it was set: the grade, its from- and to-date, the percent, and the sheet's today
+ * when it was set (null: set before this was kept; it counts on every date). The rates as they
+ * stood at the end of a date are worked out from the sets made on or before it.
+ */
+@Entity
+@Table(name = "rate_change")
+public class RateChange {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "sheet_id", nullable = false)
+    private String sheetId;
+
+    @Column(name = "grade", nullable = false)
+    private String grade;
+
+    @Column(name = "from_date")
+    private LocalDate from;
+
+    @Column(name = "to_date")
+    private LocalDate to;
+
+    @Column(name = "rate", nullable = false, precision = 7, scale = 2)
+    private BigDecimal rate;
+
+    @Column(name = "made_on")
+    private LocalDate madeOn;
+
+    protected RateChange() {
+    }
+
+    public RateChange(Rate rate, LocalDate madeOn) {
+        this.sheetId = rate.getSheetId();
+        this.grade = rate.getGrade();
+        this.from = rate.getFrom();
+        this.to = rate.getTo();
+        this.rate = rate.getRate();
+        this.madeOn = madeOn;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public String getGrade() {
+        return grade;
+    }
+
+    public LocalDate getFrom() {
+        return from;
+    }
+
+    public LocalDate getTo() {
+        return to;
+    }
+
+    public BigDecimal getRate() {
+        return rate;
+    }
+
+    /** Whether the set was made while the sheet's today was on or before {@code day}. */
+    public boolean madeBy(LocalDate day) {
+        return madeOn == null || !madeOn.isAfter(day);
+    }
+}

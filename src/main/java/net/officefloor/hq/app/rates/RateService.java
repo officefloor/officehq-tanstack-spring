@@ -21,12 +21,15 @@ import org.springframework.web.server.ResponseStatusException;
 public class RateService {
 
     private final RateRepository rates;
+    private final RateChangeRepository changes;
     private final SheetService sheets;
     private final Audit audit;
     private final Rollup rollup;
 
-    public RateService(RateRepository rates, SheetService sheets, Audit audit, Rollup rollup) {
+    public RateService(RateRepository rates, RateChangeRepository changes, SheetService sheets, Audit audit,
+            Rollup rollup) {
         this.rates = rates;
+        this.changes = changes;
         this.sheets = sheets;
         this.audit = audit;
         this.rollup = rollup;
@@ -51,6 +54,8 @@ public class RateService {
         rate.setRate(value);
         rate.setTo(to);
         Rate saved = rates.saveAndFlush(rate);
+        // kept with the sheet's today, so the rates as they stood on an earlier date can be worked out
+        changes.saveAndFlush(new RateChange(saved, sheets.today(sheetId)));
         audit.recordOnCommit("RATE_SET sheet=" + sheetId + " by=" + user
                 + " grade=" + saved.getGrade() + " rate=" + saved.getRate().toPlainString()
                 + (from == null ? "" : " from=" + from)

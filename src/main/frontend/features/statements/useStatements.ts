@@ -20,12 +20,14 @@ export function useStatements(sheetId: string) {
 }
 
 /**
- * Take a statement of the person: it binds their counting claims to their figures now, so the
+ * Take a statement of the person: it binds their counting claims to their figures now (or as they
+ * stood at the end of `asOf`, a yyyy-mm-dd on or before the sheet's today; blank: now), so the
  * claims are re-read with the statements.
  */
 export function useTakeStatement(sheetId: string, personId: number) {
   return useMutation({
-    mutationFn: () => postJson<StatementSummary>(`${sheetPath(sheetId)}/people/${personId}/statement`, {}),
+    mutationFn: (asOf: string) =>
+      postJson<StatementSummary>(`${sheetPath(sheetId)}/people/${personId}/statement`, { asOf }),
     onSettled: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: statementsKey(sheetId) }),

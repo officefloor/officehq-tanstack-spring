@@ -23,12 +23,22 @@ public class PersonGrade {
     @Column(name = "grade", nullable = false)
     private String grade;
 
+    /** The sheet's today when the grade was recorded; null when not known (it counts on every date). */
+    @Column(name = "made_on")
+    private LocalDate madeOn;
+
     protected PersonGrade() {
     }
 
-    PersonGrade(LocalDate from, String grade) {
+    PersonGrade(LocalDate from, String grade, LocalDate madeOn) {
         this.from = from;
         this.grade = grade;
+        this.madeOn = madeOn;
+    }
+
+    /** Whether it was recorded while the sheet's today was on or before {@code day}. */
+    public boolean madeBy(LocalDate day) {
+        return madeOn == null || !madeOn.isAfter(day);
     }
 
     public LocalDate getFrom() {

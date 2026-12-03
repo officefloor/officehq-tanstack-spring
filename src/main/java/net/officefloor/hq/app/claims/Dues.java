@@ -6,7 +6,11 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import net.officefloor.hq.app.people.Person;
+import net.officefloor.hq.app.rates.RateChange;
+import net.officefloor.hq.app.rates.RateChangeRepository;
 import net.officefloor.hq.app.rates.RateRepository;
+import net.officefloor.hq.app.sheet.SheetSetting;
+import java.util.Map;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import net.officefloor.hq.app.sheet.SheetSettings;
@@ -17,11 +21,14 @@ import org.springframework.stereotype.Component;
 public class Dues {
 
     private final RateRepository rates;
+    private final RateChangeRepository rateChanges;
     private final SheetRepository sheets;
     private final ClaimRepository claims;
     private final SheetSettings settings;
 
-    public Dues(RateRepository rates, SheetRepository sheets, ClaimRepository claims, SheetSettings settings) {
+    public Dues(RateRepository rates, RateChangeRepository rateChanges, SheetRepository sheets, ClaimRepository claims,
+            SheetSettings settings) {
+        this.rateChanges = rateChanges;
         this.settings = settings;
         this.rates = rates;
         this.sheets = sheets;
@@ -173,6 +180,118 @@ public class Dues {
         }
         // the cap in force on the sheet's today
         BigDecimal cap = settings.capOn(sheetId, today);
+        return cap != null && sum.compareTo(cap) > 0 ? cap.setScale(2) : sum;
+    }
+
+    // ---- figures as they stood at the end of a past day ----
+
+    /**
+     * The sheet as it stood at the end of {@code day}: the rate sets and setting records made while
+     * its today was on or before the day. The day stands in for the sheet's today.
+     */
+    public record Past(LocalDate day, List<RateChange> rates, List<SheetSetting> settings) {
+    }
+
+    /** The sheet as it stood at the end of {@code day}. */
+    public Past past(String sheetId, LocalDate day) {
+        return new Past(day, rateChanges.findBySheetIdOrderByIdAsc(sheetId), settings.recordedBy(sheetId, day));
+    }
+
+    /** The claim's {@link #live} rate figure as the rates and grades stood at the end of the past day. */
+    public BigDecimal liveAsOf(String sheetId, Person person, Claim claim, Past past) {
+        String grade = person.gradeOn(claim.getDate(), past.day());
+        return RateChangeRepository.inForce(past.rates(), past.day(), grade, claim.getDate())
+                .map(rate -> claim.getAmount().multiply(rate)
+                        .divide(BigDecimal.valueOf(100))
+                        .setScale(2, rounding(sheetId, claim)))
+                .orElse(null);
+    }
+
+    /** Whether the claim, with {@code statusThen} its status at the end of the past day, kept a settled due then. */
+    private static boolean keptSettledDue(Claim claim, ClaimStatus statusThen) {
+        return statusThen == ClaimStatus.SETTLED && claim.getSettledDue() != null;
+    }
+
+    /** Whether the claim's binding held at the end of the past day: bound then and not PENDING. */
+    private static boolean boundThen(Claim claim, ClaimStatus statusThen, LocalDate day) {
+        return claim.statedAsOf(day) && statusThen != ClaimStatus.PENDING;
+    }
+
+    /** The claim's {@link #figure} at the end of the past day, {@code statusThen} its status then. */
+    public BigDecimal figureAsOf(String sheetId, Person person, Claim claim, ClaimStatus statusThen, Past past) {
+        if (keptSettledDue(claim, statusThen)) {
+            return claim.getSettledDue();
+        }
+        if (boundThen(claim, statusThen, past.day())) {
+            return claim.getStatedDue();
+        }
+        return liveAsOf(sheetId, person, claim, past);
+    }
+
+    /** The due the claim showed at the end of the past day ({@link #shown} with the day as today). */
+    public BigDecimal shownAsOf(String sheetId, Person person, Claim claim, ClaimStatus statusThen, Past past) {
+        if (keptSettledDue(claim, statusThen)) {
+            return claim.getSettledDue();
+        }
+        BigDecimal figure = figureAsOf(sheetId, person, claim, statusThen, past);
+        if (figure == null) {
+            return null;
+        }
+        BigDecimal withCharge = figure.add(statusThen != null && statusThen.isOpen()
+                ? chargeAsOf(sheetId, claim, figure, past) : BigDecimal.ZERO.setScale(2));
+        return claim.isCorrection() ? withCharge
+                : withCharge.max(SheetSettings.floorOn(past.settings(), claim.getDate()));
+    }
+
+    /** The late charge an OPEN claim had at the end of the past day, by the late percents set by then. */
+    private BigDecimal chargeAsOf(String sheetId, Claim claim, BigDecimal base, Past past) {
+        BigDecimal zero = BigDecimal.ZERO.setScale(2);
+        LocalDate today = past.day();
+        LocalDate dueBy = claim.getDueBy();
+        if (base == null || claim.isCorrection() || dueBy == null || !dueBy.isBefore(today)) {
+            return zero;
+        }
+        long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;
+        RoundingMode rounding = rounding(sheetId, claim);
+        BigDecimal sum = zero;
+        for (long k = 1; k <= periods; k++) {
+            BigDecimal latePct = SheetSettings.latePctOn(past.settings(), dueBy.plusDays(30 * k));
+            if (latePct.signum() == 0) {
+                continue;
+            }
+            sum = sum.add(base.multiply(latePct).divide(BigDecimal.valueOf(100)).setScale(2, rounding));
+        }
+        return sum;
+    }
+
+    /**
+     * The person's {@link #total} at the end of the past day: {@code counting} their claims that
+     * counted then, {@code statusThen} each one's status then (by id); the day stands in for the
+     * sheet's today (the grade and rate in force, the floor, late charges and the cap).
+     */
+    public BigDecimal totalAsOf(String sheetId, Person person, List<Claim> counting, Map<Long, ClaimStatus> statusThen,
+            Past past) {
+        LocalDate day = past.day();
+        String gradeThen = person.gradeOn(day, day);
+        boolean rateThen = RateChangeRepository.inForce(past.rates(), day, gradeThen, day).isPresent();
+        if (!rateThen && counting.stream().noneMatch(claim -> {
+            ClaimStatus status = statusThen.get(claim.getId());
+            BigDecimal live = liveAsOf(sheetId, person, claim, past);
+            return keptSettledDue(claim, status)
+                    || (boundThen(claim, status, day) && claim.getStatedDue() != null)
+                    || (!gradeThen.equals(person.gradeOn(claim.getDate(), day)) && live != null)
+                    || (!claim.getDate().isAfter(day) && live != null);
+        })) {
+            return null;
+        }
+        BigDecimal sum = BigDecimal.ZERO.setScale(2);
+        for (Claim claim : counting) {
+            BigDecimal shown = shownAsOf(sheetId, person, claim, statusThen.get(claim.getId()), past);
+            if (shown != null) {
+                sum = sum.add(shown);
+            }
+        }
+        BigDecimal cap = SheetSettings.capOn(past.settings(), day);
         return cap != null && sum.compareTo(cap) > 0 ? cap.setScale(2) : sum;
     }
 }
