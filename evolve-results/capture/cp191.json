@@ -1,0 +1,64 @@
+{
+  "checkpoint": 191,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp191_clerk-limit-per-grade",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The clerk limit can be set per grade (settings, SETTING_CHANGED key=clerk-limit-<grade>\nvalue=<amount>, dated like the floor; blank means none): for a claim, the limit in force is its\nperson's grade's limit on the sheet's today when one is set, else the sheet's.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe clerk limit can be set per grade (settings, SETTING_CHANGED key=clerk-limit-<grade>\nvalue=<amount>, dated like the floor; blank means none): for a claim, the limit in force is its\nperson's grade's limit on the sheet's today when one is set, else the sheet's.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "0c0f43c31e2c318e89bf5e82690d52630792daed",
+  "reset_sha": "",
+  "preagent_sha": "cc0b9f5608965d010af8a355763cb3c8a6a193fc",
+  "prev_sha": "cc0b9f5608965d010af8a355763cb3c8a6a193fc",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7925184000000001,
+    "input_tokens": 36,
+    "output_tokens": 8186,
+    "cache_read_tokens": 815752,
+    "cache_creation_tokens": 58188,
+    "num_turns": 18,
+    "duration_ms": 256474,
+    "duration_api_ms": 77876,
+    "model": "claude-opus-5-5",
+    "session_id": "3f8b8e2c-b04e-4598-86d2-04754511a31d",
+    "stop_reason": "success",
+    "result_text": "Each grade (A, B, C) can now have its own clerk limit, and all 4 acceptance tests in `bin/e2e` pass.\n\n**How it works:**\n- When a clerk settles a claim, the limit that applies is the grade limit in force on the sheet's today, using the grade the claim's person holds today. If that grade has no limit set, the sheet's limit applies.\n- Grade limits are saved under `clerk-limit-A`, `-B` and `-C`, with dates like the floor. Leaving one blank means the grade has no limit of its own. Each change writes the same `SETTING_CHANGED key=clerk-limit-<grade> value=<amount>` audit line as other settings, with `from=<date>` added when a date is given.\n\n**Server changes:**\n- `SheetSettings.java` looks up a grade's limit, falling back to the sheet's.\n- `SettingsRequest`/`SettingsView` gained the three grade limits and their dates.\n- `AccessService.java` saves them, shows them, and checks them when deciding whether a settle goes over the limit.\n- `ClaimService.java` passes in the person's grade.\n- I removed `refuseIfOverLimit`, which nothing called.\n\n**Screen changes:** the settings form has a limit field, a from-date field and a \"now\" value for each grade, next to the sheet's clerk limit. These are in `settings.slot.tsx` and `useAccess.ts`.\n\n**Your call:** the request didn't say whether the grade is the person's grade today or on the claim's date. I used today, to match \"on the sheet's today\". The proof threshold uses the grade on the claim's date instead, so the two only give different answers for someone whose grade changed after a claim was dated. If you want the claim's date, it's a one-line change in `ClaimService.java`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7925184000000001,
+        "num_turns": 18,
+        "duration_ms": 256474,
+        "duration_api_ms": 77876,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp191.agent.jsonl",
+  "agent_diff_file": "cp191.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
