@@ -11,6 +11,7 @@ import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
+import net.officefloor.hq.app.pools.PoolRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -23,7 +24,8 @@ import org.springframework.web.server.ResponseStatusException;
  * lead is a person of the sheet. A member is a person of the sheet, neither the crew's lead nor
  * already in the crew (409). A person may be in, or lead, several crews. The crew's due-total (the
  * lead's and the members' due-totals added up, n/a skipped) is worked by the screen from the
- * people's due-totals as it shows them.
+ * people's due-totals as it shows them. A crew's name is not a pool's (409): a crew is also shown
+ * as a pool (see the pool service).
  */
 @Service
 public class CrewService {
@@ -31,11 +33,13 @@ public class CrewService {
     private final CrewRepository crews;
     private final CrewMemberRepository members;
     private final PersonRepository people;
+    private final PoolRepository pools;
     private final SheetService sheets;
     private final Audit audit;
 
     public CrewService(CrewRepository crews, CrewMemberRepository members, PersonRepository people,
-            SheetService sheets, Audit audit) {
+            PoolRepository pools, SheetService sheets, Audit audit) {
+        this.pools = pools;
         this.crews = crews;
         this.members = members;
         this.people = people;
@@ -79,6 +83,9 @@ public class CrewService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         if (crews.existsBySheetIdAndName(sheetId, text)) {
             throw nameUsed();
+        }
+        if (pools.existsBySheetIdAndName(sheetId, text)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a pool by that name is already on the sheet");
         }
         Crew added;
         try {

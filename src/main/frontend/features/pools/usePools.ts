@@ -19,8 +19,17 @@ export type PoolMember = {
   to: string | null;
 };
 /** A pool: its members in the order added, the total share (a retired member's counting as given) and
- *  whether the total is exactly 100.00. */
-export type Pool = { id: number; name: string; members: PoolMember[]; totalShare: string; balanced: boolean };
+ *  whether the total is exactly 100.00. A crew is also shown as a pool (crew true, its id the
+ *  crew's), after the pools: the lead and the members at equal shares; members are not added to it
+ *  here and it joins no pool. */
+export type Pool = {
+  id: number;
+  name: string;
+  members: PoolMember[];
+  totalShare: string;
+  balanced: boolean;
+  crew: boolean;
+};
 
 const poolsPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/pools`;
 const poolsKey = (sheetId: string) => ['sheet', sheetId, 'pools'];

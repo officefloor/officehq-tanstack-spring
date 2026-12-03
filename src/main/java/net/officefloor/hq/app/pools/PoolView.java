@@ -4,9 +4,11 @@ import java.util.List;
 
 /**
  * A pool as the screen sees it: its members in the order added, the total share (a retired
- * member's share counting as given) and whether that total is exactly 100.00.
+ * member's share counting as given) and whether that total is exactly 100.00; {@code crew} when
+ * it is a crew shown as a pool (its id the crew's; no members are added to it as a pool).
  */
-public record PoolView(Long id, String name, List<Member> members, String totalShare, boolean balanced) {
+public record PoolView(Long id, String name, List<Member> members, String totalShare, boolean balanced,
+        boolean crew) {
 
     /**
      * A member: the person's id and name (or, for a pool as a member, null and the pool's name with

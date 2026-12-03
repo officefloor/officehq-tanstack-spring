@@ -17,6 +17,10 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.crews.Crew;
+import net.officefloor.hq.app.crews.CrewMember;
+import net.officefloor.hq.app.crews.CrewMemberRepository;
+import net.officefloor.hq.app.crews.CrewRepository;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -54,6 +58,12 @@ import org.springframework.web.server.ResponseStatusException;
  * A membership may carry a from-date and a to-date (inclusive, either open; a to-date before the
  * from-date is 400). A member whose dates do not include the sheet's today is left out entirely:
  * not in the total share, not in the balance, and no cut (shown as none).
+ * <p>
+ * A crew is also a pool, listed after the pools (crews in the order added) under the crew's name:
+ * its members are the lead then the crew's members in the order added, at equal shares of 100.00
+ * (each rounded half to even to two decimals, the remainder on the lead). It is a member of no
+ * pool, has the sheet's pot and its cuts are worked as any pool's; members cannot be added to it
+ * here (it is shown with {@code crew} set). A pool cannot take a crew's name, nor a crew a pool's.
  */
 @Service
 public class PoolService {
@@ -66,14 +76,18 @@ public class PoolService {
     private final PoolRepository pools;
     private final PoolMemberRepository members;
     private final PersonRepository people;
+    private final CrewRepository crews;
+    private final CrewMemberRepository crewMembers;
     private final SheetService sheets;
     private final Audit audit;
 
     public PoolService(PoolRepository pools, PoolMemberRepository members, PersonRepository people,
-            SheetService sheets, Audit audit) {
+            CrewRepository crews, CrewMemberRepository crewMembers, SheetService sheets, Audit audit) {
         this.pools = pools;
         this.members = members;
         this.people = people;
+        this.crews = crews;
+        this.crewMembers = crewMembers;
         this.sheets = sheets;
         this.audit = audit;
     }
@@ -172,7 +186,54 @@ public class PoolService {
                 }
             }
             out.add(new PoolView(pool.getId(), pool.getName(), shown, total.setScale(2).toPlainString(),
-                    total.compareTo(HUNDRED) == 0));
+                    total.compareTo(HUNDRED) == 0, false));
+        }
+        out.addAll(crewPools(sheetId, byId, pot, today));
+        return out;
+    }
+
+    /** Each crew as a pool: the lead and the members at equal shares, with the sheet's pot. */
+    private List<PoolView> crewPools(String sheetId, Map<Long, Person> byId, BigDecimal pot, LocalDate today) {
+        Map<Long, List<Long>> membersOf = new HashMap<>();
+        for (CrewMember m : crewMembers.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (byId.containsKey(m.getPersonId())) {
+                membersOf.computeIfAbsent(m.getCrewId(), k -> new ArrayList<>()).add(m.getPersonId());
+            }
+        }
+        List<PoolView> out = new ArrayList<>();
+        for (Crew crew : crews.findBySheetIdOrderByIdAsc(sheetId)) {
+            List<Long> ids = new ArrayList<>();
+            if (byId.containsKey(crew.getLeadPersonId())) {
+                ids.add(crew.getLeadPersonId());
+            }
+            for (Long id : membersOf.getOrDefault(crew.getId(), List.of())) {
+                if (!ids.contains(id)) {
+                    ids.add(id);
+                }
+            }
+            List<PoolMember> list = new ArrayList<>();
+            BigDecimal total = BigDecimal.ZERO.setScale(2);
+            if (!ids.isEmpty()) {
+                BigDecimal n = BigDecimal.valueOf(ids.size());
+                BigDecimal each = HUNDRED.divide(n, 2, RoundingMode.HALF_EVEN);
+                BigDecimal remainder = HUNDRED.subtract(each.multiply(n));
+                for (int i = 0; i < ids.size(); i++) {
+                    BigDecimal share = (i == 0 ? each.add(remainder) : each).setScale(2);
+                    list.add(new PoolMember(sheetId, crew.getId(), ids.get(i), share));
+                    total = total.add(share);
+                }
+            }
+            boolean balanced = total.compareTo(HUNDRED) == 0;
+            boolean allRetired = !list.isEmpty() && list.stream().allMatch(m -> retired(m, byId));
+            List<BigDecimal> cuts = balanced && pot != null && !allRetired ? cuts(pot, list, byId, today) : null;
+            List<PoolView.Member> shown = new ArrayList<>();
+            for (int i = 0; i < list.size(); i++) {
+                Person person = byId.get(list.get(i).getPersonId());
+                shown.add(new PoolView.Member(person.getId(), null, person.getName(),
+                        list.get(i).getShare().toPlainString(), person.isRetired(),
+                        cuts == null ? null : cuts.get(i).toPlainString(), null, null));
+            }
+            out.add(new PoolView(crew.getId(), crew.getName(), shown, total.toPlainString(), balanced, true));
         }
         return out;
     }
@@ -239,6 +300,9 @@ public class PoolService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a pool's name cannot be blank");
         }
         sheets.lock(sheetId);
+        if (crews.existsBySheetIdAndName(sheetId, text)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a crew by that name is already on the sheet");
+        }
         if (pools.existsBySheetIdAndName(sheetId, text)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a pool by that name is already on the sheet");
         }
