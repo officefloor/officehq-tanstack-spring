@@ -1,0 +1,64 @@
+{
+  "checkpoint": 113,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp113_import-people",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "People can be pasted in as lines of name,grade,terms,contact into an import box (the last two may\nbe absent or blank). Every line is checked first with exactly the person form's rules (names, aliases,\ncontacts, grades, terms; a name or contact repeated within the paste is an error): if any line\nfails, an error shows on the box and nothing is imported; otherwise every person is added in order,\neach as the form would add them (PERSON_ADDED with the same fields). Show how many were added.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nPeople can be pasted in as lines of name,grade,terms,contact into an import box (the last two may\nbe absent or blank). Every line is checked first with exactly the person form's rules (names, aliases,\ncontacts, grades, terms; a name or contact repeated within the paste is an error): if any line\nfails, an error shows on the box and nothing is imported; otherwise every person is added in order,\neach as the form would add them (PERSON_ADDED with the same fields). Show how many were added.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "76d79b0b7c64f2dbabaa0d96d78ee3146dcf8350",
+  "reset_sha": "",
+  "preagent_sha": "65a937a84dee233a530b55f129fb96ef15cdc20b",
+  "prev_sha": "65a937a84dee233a530b55f129fb96ef15cdc20b",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6548278000000001,
+    "input_tokens": 30,
+    "output_tokens": 7579,
+    "cache_read_tokens": 582519,
+    "cache_creation_tokens": 48328,
+    "num_turns": 16,
+    "duration_ms": 262611,
+    "duration_api_ms": 69698,
+    "model": "claude-opus-5-5",
+    "session_id": "11329a4b-3dbd-46e1-b2d7-96c494fbc4a9",
+    "stop_reason": "success",
+    "result_text": "You can now paste people into an import box. All four acceptance tests pass on the first `bin/e2e` run.\n\n**How it behaves**\n- Each line is `name,grade,terms,contact`, and terms and contact can be missing or blank. Blank lines are skipped, and spaces around a name are trimmed, so ` Cam ` is added as `Cam`.\n- Every line is checked before anything is written. The field rules are the person form's own. A name that's already a name or alias on the sheet or its related sheets is refused, and so is a contact already in use. A name or contact repeated within the paste (ignoring case) is refused too.\n- If any line fails, or the box is empty, the box shows an error and nothing is added. No records go to the audit file either.\n- Otherwise each person is added in order through the same code the person form uses. That writes the same `PERSON_ADDED` records, plus the `ROLLUP` lines that adding a person normally writes. The whole import is saved together or not at all.\n- The box then shows how many were added. That number disappears when you press the button again, and an error disappears when you edit the text.\n- Viewers and archived sheets are refused by the existing access check, with no extra code.\n\n**What changed**\n- **Server:** new `ImportPeopleService`, `ImportPeopleRequest` and `ImportPeopleResult`. There's a new `POST /api/sheets/{id}/people/import` endpoint in `PersonController`. I also added a small `requireAddable` method to `PersonService` so the import can check names and contacts against the sheet before adding anyone.\n- **Front end:** `features/people/useImportPeople.ts` and `features/people/importPeople.slot.tsx`. The box sits just below the people list.\n\nNo database change was needed.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6548278000000001,
+        "num_turns": 16,
+        "duration_ms": 262611,
+        "duration_api_ms": 69698,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp113.agent.jsonl",
+  "agent_diff_file": "cp113.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

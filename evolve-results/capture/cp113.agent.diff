@@ -1,0 +1,252 @@
+diff --git a/src/main/frontend/features/people/importPeople.slot.tsx b/src/main/frontend/features/people/importPeople.slot.tsx
+new file mode 100644
+index 00000000..496dcdc6
+--- /dev/null
++++ b/src/main/frontend/features/people/importPeople.slot.tsx
+@@ -0,0 +1,52 @@
++import { useState, type FormEvent } from 'react';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
++import { SheetView } from '../../slots/defs/sheetView';
++import { useImportPeople } from './useImportPeople';
++
++/**
++ * The import box: one person per line as name,grade,terms,contact. Shows how many were added; the
++ * count is cleared as soon as the button is pressed again, the error as soon as the box changes.
++ */
++function ImportPeople({ sheetId }: { sheetId: string }) {
++  const importPeople = useImportPeople(sheetId);
++  const submitOnce = useSubmitOnce(importPeople);
++  const [text, setText] = useState('');
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    submitOnce(text);
++  };
++
++  return (
++    <form data-testid="import-box" onSubmit={submit}>
++      <label>
++        Import people (name,grade,terms,contact per line){' '}
++        <textarea
++          data-testid="import-people"
++          rows={4}
++          value={text}
++          onChange={(e) => {
++            setText(e.target.value);
++            importPeople.reset();
++          }}
++        />
++      </label>{' '}
++      <button type="submit" data-testid="import-submit" disabled={importPeople.isPending}>
++        Import people
++      </button>
++      {importPeople.isSuccess && (
++        <>
++          {' '}
++          Added <strong data-testid="import-added">{importPeople.data.added}</strong>
++        </>
++      )}
++      {importPeople.isError && (
++        <p role="alert" data-testid="import-error">
++          Nothing was imported: every line needs a person the person form would accept, with no name or contact repeated.
++        </p>
++      )}
++    </form>
++  );
++}
++
++export const contribution = SheetView.fill({ order: 10.7, Component: ImportPeople });
+diff --git a/src/main/frontend/features/people/useImportPeople.ts b/src/main/frontend/features/people/useImportPeople.ts
+new file mode 100644
+index 00000000..8767e30b
+--- /dev/null
++++ b/src/main/frontend/features/people/useImportPeople.ts
+@@ -0,0 +1,20 @@
++import { useMutation } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { queryClient } from '../../query/queryClient';
++
++export type ImportPeopleResult = { added: number };
++
++/**
++ * Import people: lines of name,grade,terms,contact add a person each, in order, as the person
++ * form would. All or none: any line the form would refuse, or a name or contact repeated within
++ * the import, refuses the whole import and adds nothing.
++ */
++export function useImportPeople(sheetId: string) {
++  return useMutation({
++    mutationFn: (text: string) =>
++      postJson<ImportPeopleResult>(`/api/sheets/${encodeURIComponent(sheetId)}/people/import`, { text }),
++    onSuccess: () => {
++      void queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
++    },
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/people/ImportPeopleRequest.java b/src/main/java/net/officefloor/hq/app/people/ImportPeopleRequest.java
+new file mode 100644
+index 00000000..24489a19
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/people/ImportPeopleRequest.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.people;
++
++/** The import box: lines of name,grade,terms,contact (terms and contact may be absent or blank). */
++public record ImportPeopleRequest(String text) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/people/ImportPeopleResult.java b/src/main/java/net/officefloor/hq/app/people/ImportPeopleResult.java
+new file mode 100644
+index 00000000..0dc66fc5
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/people/ImportPeopleResult.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.people;
++
++/** How many people an import added. */
++public record ImportPeopleResult(int added) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/people/ImportPeopleService.java b/src/main/java/net/officefloor/hq/app/people/ImportPeopleService.java
+new file mode 100644
+index 00000000..0ab6beb2
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/people/ImportPeopleService.java
+@@ -0,0 +1,86 @@
++package net.officefloor.hq.app.people;
++
++import jakarta.validation.Validator;
++import java.util.ArrayList;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Import people: each non-blank line is name,grade,terms,contact (terms and contact may be absent
++ * or blank). Every line is checked first with the person form's rules — its field rules, a name
++ * already used as a name or alias across the sheet's tree, a contact already in use — and a name
++ * or contact repeated within the import is refused too. Any refusal (or no lines at all) adds
++ * nothing (400/409). Otherwise each person is added in order exactly as the person form would add
++ * them, as one change: the people and their records commit together.
++ */
++@Service
++public class ImportPeopleService {
++
++    private final PersonService people;
++    private final Validator validator;
++
++    public ImportPeopleService(PersonService people, Validator validator) {
++        this.people = people;
++        this.validator = validator;
++    }
++
++    /** Adds a person per line, in order; returns how many were added. */
++    @Transactional
++    public int importPeople(String sheetId, String user, String text) {
++        List<PersonRequest> lines = parse(text == null ? "" : text);
++        if (lines.isEmpty()) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "nothing to import");
++        }
++        Set<String> names = new HashSet<>();
++        Set<String> contacts = new HashSet<>();
++        int n = 0;
++        for (PersonRequest line : lines) {
++            n++;
++            if (!names.add(Person.keyOf(line.name()))) {
++                throw new ResponseStatusException(HttpStatus.CONFLICT, "person " + n + ": name repeated");
++            }
++            String contact = line.contactValue();
++            if (contact != null && !contacts.add(contact)) {
++                throw new ResponseStatusException(HttpStatus.CONFLICT, "person " + n + ": contact repeated");
++            }
++            people.requireAddable(sheetId, line.name(), contact);
++        }
++        // each goes through the person form's own add; a refusal of any rolls back them all
++        for (PersonRequest line : lines) {
++            people.add(sheetId, user, line.name(), line.grade(), line.termsValue(), line.contactValue());
++        }
++        return lines.size();
++    }
++
++    /** The lines as person forms, each passing the form's field rules; else 400. */
++    private List<PersonRequest> parse(String text) {
++        List<PersonRequest> lines = new ArrayList<>();
++        int n = 0;
++        for (String raw : text.split("\\r?\\n")) {
++            n++;
++            if (raw.isBlank()) {
++                continue;
++            }
++            String[] f = raw.split(",", 4);
++            if (f.length < 2) {
++                throw refused(n, "expected name,grade,terms,contact");
++            }
++            PersonRequest request = new PersonRequest(f[0].strip(), f[1].strip(), null, null,
++                    f.length > 2 ? f[2] : "", f.length > 3 ? f[3] : "");
++            if (!validator.validate(request).isEmpty()) {
++                throw refused(n, "not a valid person");
++            }
++            lines.add(request);
++        }
++        return lines;
++    }
++
++    private static ResponseStatusException refused(int line, String why) {
++        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "line " + line + ": " + why);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonController.java b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+index 9db34446..9ea25e43 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+@@ -26,9 +26,11 @@ public class PersonController {
+     private final AccessService access;
+     private final MergeService merges;
+     private final TransferService transfers;
++    private final ImportPeopleService imports;
+ 
+     public PersonController(PersonService people, CurrentUser currentUser, AccessService access,
+-            MergeService merges, TransferService transfers) {
++            MergeService merges, TransferService transfers, ImportPeopleService imports) {
++        this.imports = imports;
+         this.transfers = transfers;
+         this.merges = merges;
+         this.access = access;
+@@ -60,6 +62,18 @@ public class PersonController {
+                 request.contactValue()));
+     }
+ 
++    /**
++     * The import box: a person per pasted line of name,grade,terms,contact, all or none, each added
++     * as the person form would. Any line the form would refuse, or a name or contact repeated within
++     * the import, refuses it all and adds nothing.
++     */
++    @PostMapping("/import")
++    public ImportPeopleResult importPeople(@PathVariable String sheetId, @RequestBody ImportPeopleRequest request,
++            HttpSession session) {
++        String user = currentUser.require(session);
++        return new ImportPeopleResult(imports.importPeople(sheetId, user, request.text()));
++    }
++
+     @PutMapping("/{personId}")
+     public PersonView update(@PathVariable String sheetId, @PathVariable long personId,
+             @Valid @RequestBody PersonRequest request, HttpSession session) {
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonService.java b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+index de1166ad..688b0389 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+@@ -89,6 +89,13 @@ public class PersonService {
+         return added;
+     }
+ 
++    /** Refuses, as {@link #add} would, a name or contact a new person on the sheet may not have (409). */
++    @Transactional
++    public void requireAddable(String sheetId, String name, String contact) {
++        requireFree(sheetId, name, null);
++        requireContactFree(sheetId, contact, null);
++    }
++
+     @Transactional
+     public Person update(String sheetId, String user, long personId, Long version, String name,
+             String grade, String gradeFrom, Integer terms, String contact) {
