@@ -1,0 +1,78 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index ef9d61d4..48980f76 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -1,6 +1,6 @@
+ import { useState, type FormEvent } from 'react';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+-import { countsLive, heldIdsOf, useClaims } from '../claims/useClaims';
++import { countsLive, heldIdsOf, isOpen, useClaims } from '../claims/useClaims';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+ import { SheetView } from '../../slots/defs/sheetView';
+ import { gradeOn, GRADES, usePeople, type Grade } from '../people/usePeople';
+@@ -247,7 +247,65 @@ function SheetDueTotal({ sheetId }: { sheetId: string }) {
+   );
+ }
+ 
++/** A person's settled-total and open-total in hundredths: the dues shown of their SETTLED, and of
++ *  their OPEN and PENDING, claims that count live (n/a ones add nothing). Together they make the
++ *  uncapped due-total. */
++export function useSplitTotals(sheetId: string): (personId: number) => { settled: bigint; open: bigint } {
++  const people = usePeople(sheetId).data ?? [];
++  const claims = useClaims(sheetId).data ?? [];
++  const dueOfClaim = useClaimDue(sheetId);
++  return (personId) => {
++    const person = people.find((p) => p.id === personId);
++    const heldIds = heldIdsOf(person ? [person] : []);
++    let settled = 0n;
++    let open = 0n;
++    for (const c of claims) {
++      if (c.personId !== personId || !countsLive(c, heldIds)) continue;
++      const due = dueOfClaim(c, gradeOn(person, c.date)) ?? 0n;
++      if (c.status === 'SETTLED') settled += due;
++      else if (isOpen(c)) open += due;
++    }
++    return { settled, open };
++  };
++}
++
++function SplitTotalHead() {
++  return (
++    <>
++      <th>Settled</th>
++      <th>Open</th>
++    </>
++  );
++}
++
++/** The person's settled-total and open-total. */
++function PersonSplitTotals({ sheetId, personId }: { sheetId: string; personId: number }) {
++  const { settled, open } = useSplitTotals(sheetId)(personId);
++  return (
++    <>
++      <td data-testid="person-settled-total">{money(settled)}</td>
++      <td data-testid="person-open-total">{money(open)}</td>
++    </>
++  );
++}
++
++/** The sheet's settled-total and open-total: everyone's added up (not trimmed). */
++function SheetSplitTotals({ sheetId }: { sheetId: string }) {
++  const people = usePeople(sheetId).data ?? [];
++  const splitOf = useSplitTotals(sheetId);
++  const all = people.map((p) => splitOf(p.id));
++  return (
++    <p>
++      Settled total: <strong data-testid="rollup-settled-total">{money(all.reduce((s, t) => s + t.settled, 0n))}</strong>,
++      open total: <strong data-testid="rollup-open-total">{money(all.reduce((s, t) => s + t.open, 0n))}</strong>
++    </p>
++  );
++}
++
+ export const contributions = [
++  PersonHead.fill({ order: 15.5, Component: SplitTotalHead }),
++  PersonRow.fill({ order: 15.5, Component: PersonSplitTotals }),
++  SheetView.fill({ order: 21.5, Component: SheetSplitTotals }),
+   SheetView.fill({ order: 5, Component: Rates }),
+   PersonHead.fill({ order: 15, Component: DueTotalHead }),
+   PersonRow.fill({ order: 15, Component: PersonDueTotal }),
