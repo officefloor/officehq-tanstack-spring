@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.claims.Rollup;
 import net.officefloor.hq.app.sheet.SheetParents;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -47,10 +48,12 @@ public class PersonService {
     private final PersonAliasRepository aliases;
     private final SheetParents tree;
     private final SheetTagRepository sheetTags;
+    private final AccessService access;
 
     public PersonService(PersonRepository people, SheetService sheets, Audit audit, Rollup rollup,
             PersonPatronRepository patrons, PersonWatchRepository watches, PersonAliasRepository aliases,
-            SheetParents tree, SheetTagRepository sheetTags) {
+            SheetParents tree, SheetTagRepository sheetTags, AccessService access) {
+        this.access = access;
         this.sheetTags = sheetTags;
         this.tree = tree;
         this.people = people;
@@ -391,6 +394,30 @@ public class PersonService {
         audit.recordOnCommit("PERSON_HELD sheet=" + sheetId
                 + " by=" + user + " name=" + saved.getName() + " from=" + from);
         rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
+    /**
+     * A steward flags the person with {@code reason} until {@code until} (blank: the sheet's today),
+     * replacing any flag: while the sheet's today is on or before that date only a steward may open
+     * the person's claims. Not a steward: 403; a blank reason or an until-date that is not
+     * yyyy-mm-dd: 400.
+     */
+    @Transactional
+    public Person flag(String sheetId, String user, long personId, String reasonText, String untilText) {
+        access.refuseUnlessSteward(sheetId, user, "flag a person");
+        Person person = people.lockByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        String reason = reasonText == null ? "" : reasonText.strip();
+        if (reason.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a flag needs a reason");
+        }
+        String u = untilText == null ? "" : untilText.strip();
+        LocalDate until = u.isEmpty() ? sheets.today(sheetId) : parseDate(u);
+        person.flag(reason, until);
+        Person saved = save(person);
+        audit.recordOnCommit("PERSON_FLAGGED sheet=" + sheetId + " by=" + user
+                + " name=" + saved.getName() + " reason=" + reason + " until=" + until);
         return saved;
     }
 

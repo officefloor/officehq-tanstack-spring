@@ -15,13 +15,14 @@ import java.util.List;
  * from by a transfer (null for anyone not transferred), their past retirements by from-date, and
  * whether they are the signed-in user: the person on the sheet with the user's name or alias,
  * compared as names are, and their tags, sorted (empty when none), and the SNAPSHOTs written for
- * them, oldest first.
+ * them, oldest first, and the reason they are flagged while the flag is in force on the sheet's
+ * today (null otherwise).
  */
 public record PersonView(long id, String name, String grade, Integer terms, Integer ownTerms, long version, boolean retired,
         String retiredFrom, boolean retirementReached, boolean held, List<HoldView> holds, List<String> patrons, List<GradeView> grades,
         boolean watched, String contact, List<String> aliases, List<PatronShareView> patronShares, boolean clashing, String origin,
         List<RetirementView> pastRetirements, boolean me, List<String> tags,
-        List<SnapshotView> snapshots) {
+        List<SnapshotView> snapshots, String flag) {
 
     /** A SNAPSHOT written for the person: the day being left and their due-total on it. */
     public record SnapshotView(String day, String dueTotal) {
@@ -63,6 +64,7 @@ public record PersonView(long id, String name, String grade, Integer terms, Inte
                 me, person.getTags(),
                 person.getSnapshots().stream()
                         .map(s -> new SnapshotView(s.getDay().toString(), s.getDueTotal()))
-                        .toList());
+                        .toList(),
+                person.flagReasonOn(today));
     }
 }

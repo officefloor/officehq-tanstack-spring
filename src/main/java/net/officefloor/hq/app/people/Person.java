@@ -85,6 +85,16 @@ public class Person {
     @JoinColumn(name = "person_id", nullable = false)
     private Set<PersonHold> holds = new LinkedHashSet<>();
 
+    /** The reason the person is flagged; null when never flagged. */
+    @Column(name = "flag_reason")
+    @org.hibernate.annotations.OptimisticLock(excluded = true)
+    private String flagReason;
+
+    /** The last day (inclusive) the flag is in force; null when never flagged. */
+    @Column(name = "flag_until")
+    @org.hibernate.annotations.OptimisticLock(excluded = true)
+    private LocalDate flagUntil;
+
     /** The person's past retirements, each ended by unretiring them. */
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @JoinColumn(name = "person_id", nullable = false)
@@ -409,6 +419,22 @@ public class Person {
 
     public void setPosition(long position) {
         this.position = position;
+    }
+
+    /** Flags the person with {@code reason} until {@code until} (inclusive), replacing any flag. */
+    public void flag(String reason, LocalDate until) {
+        this.flagReason = reason;
+        this.flagUntil = until;
+    }
+
+    /** Whether the person's flag is in force on {@code day}: on or before its until-date. */
+    public boolean isFlaggedOn(LocalDate day) {
+        return flagReason != null && flagUntil != null && day != null && !day.isAfter(flagUntil);
+    }
+
+    /** The flag's reason while it is in force on {@code day}; null otherwise. */
+    public String flagReasonOn(LocalDate day) {
+        return isFlaggedOn(day) ? flagReason : null;
     }
 
     public long getVersion() {

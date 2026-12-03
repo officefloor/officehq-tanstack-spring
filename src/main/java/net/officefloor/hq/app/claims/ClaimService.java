@@ -303,6 +303,10 @@ public class ClaimService implements TodayListener {
             case VOID -> access.refuseUnlessAllowed(sheetId, user, "void", "void a claim");
             default -> { }
         }
+        // a person flagged on the sheet's today: only a steward may open their claims
+        if (next == ClaimStatus.OPEN && personOf(sheetId, claim).isFlaggedOn(sheets.today(sheetId))) {
+            access.refuseUnlessSteward(sheetId, user, "open a claim of a flagged person");
+        }
         refuseIfClosed(sheetId, claim.getDueBy());
         if (!claim.getStatus().canBecome(next)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,

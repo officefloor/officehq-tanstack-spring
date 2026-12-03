@@ -62,6 +62,9 @@ export type Person = {
   /** Whether the person is the signed-in user: the one with the user's name or alias, compared
    *  as names are. */
   me: boolean;
+  /** The reason the person is flagged while the flag is in force on the sheet's today; null
+   *  otherwise (only a steward may then open their claims). */
+  flag: string | null;
 };
 /** A patron by name with their share of a person's 100.00 (two decimals). */
 export type PatronShare = { name: string; share: string };
@@ -175,6 +178,17 @@ export function useMovePerson(sheetId: string, personId: number) {
 export function useHoldPerson(sheetId: string, personId: number) {
   return useMutation({
     mutationFn: (hold: { from: string; to: string }) => postJson<Person>(`${peoplePath(sheetId)}/${personId}/hold`, hold),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
+
+/** A steward flags the person with a reason until a date (blank: the sheet's today); anyone else
+ *  (403) or a blank reason (400) is refused. */
+export function useFlagPerson(sheetId: string, personId: number) {
+  return useMutation({
+    mutationFn: (flag: { reason: string; until: string }) => postJson<Person>(`${peoplePath(sheetId)}/${personId}/flag`, flag),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
     },

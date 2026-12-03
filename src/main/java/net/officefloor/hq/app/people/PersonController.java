@@ -133,6 +133,17 @@ public class PersonController {
     }
 
     /**
+     * A steward flags the person with a reason until a date (blank: the sheet's today). Not a
+     * steward: 403; a blank reason or a bad date: 400.
+     */
+    @PostMapping("/{personId}/flag")
+    public PersonView flag(@PathVariable String sheetId, @PathVariable long personId,
+            @RequestBody FlagRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return view(sheetId, user, people.flag(sheetId, user, personId, request.reason(), request.until()));
+    }
+
+    /**
      * Name another person on the sheet as the person's patron. Naming themselves, someone not on
      * the sheet, or someone already their patron is refused (409).
      */
