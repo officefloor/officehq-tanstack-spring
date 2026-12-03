@@ -6,7 +6,7 @@ const auditPath = (sheetId: string, name: string) =>
 
 /**
  * Read the sheet's audit lines as the file holds them now, newest first; with a name, only the
- * lines about that person. Run on demand (the show button), so each press re-reads the file.
+ * lines about that person, then those on the sheet's descendants (by sheet id). Run on demand (the show button), so each press re-reads the file.
  */
 export function useAuditView(sheetId: string) {
   return useMutation({ mutationFn: (name: string) => getJson<string[]>(auditPath(sheetId, name)) });

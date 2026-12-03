@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
+import net.officefloor.hq.app.sheet.SheetParents;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
  * followed by the lines about them from the sheet they came from (up to the line recording that they
  * left it), newest first, each as the file holds it — and so on back, when they had arrived there by
  * a transfer too.
+ *
+ * <p>Filtered by a name, the sheet's own lines are followed by the matching lines of each of its
+ * descendants (sheets by id, each newest first), before those from the sheet the person came from.
  */
 @Service
 public class AuditViewService {
@@ -34,15 +38,18 @@ public class AuditViewService {
 
     private final Audit audit;
     private final PersonRepository people;
+    private final SheetParents parents;
 
-    public AuditViewService(Audit audit, PersonRepository people) {
+    public AuditViewService(Audit audit, PersonRepository people, SheetParents parents) {
         this.audit = audit;
         this.people = people;
+        this.parents = parents;
     }
 
     /**
      * The sheet's lines, newest first; only those about {@code name} when it is not blank, followed
-     * (for a transferred person) by those about them from the sheet they came from.
+     * by those about them on the sheet's descendants (by sheet id) and then (for a transferred
+     * person) by those about them from the sheet they came from.
      */
     @Transactional(readOnly = true)
     public List<String> lines(String sheetId, String name) {
@@ -51,6 +58,12 @@ public class AuditViewService {
         List<String> out = new ArrayList<>(newestFirst(all, sheetId, key, all.size()));
         if (key == null) {
             return out;
+        }
+        // the lines about them on the sheet's descendants: sheets by id, each newest first
+        List<String> descendants = new ArrayList<>(parents.descendants(sheetId));
+        descendants.sort(null);
+        for (String child : descendants) {
+            out.addAll(newestFirst(all, child, key, all.size()));
         }
         String origin = people.findBySheetIdAndNameKey(sheetId, key).map(Person::getOriginSheetId).orElse(null);
         Set<String> seen = new HashSet<>();
