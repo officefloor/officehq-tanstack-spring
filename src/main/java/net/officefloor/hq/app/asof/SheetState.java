@@ -51,7 +51,11 @@ public class SheetState {
     }
 
     /** A sheet-scoped table and the condition (one parameter: the sheet id) picking the sheet's rows. */
-    private record Scoped(String name, String where) {
+    private record Scoped(String name, String where, boolean hasId, List<Ref> refs) {
+    }
+
+    /** A foreign key: {@code column} holds the id of a row of {@code parent}. */
+    private record Ref(String column, String parent) {
     }
 
     private final DataSource dataSource;
@@ -116,6 +120,7 @@ public class SheetState {
             }
         }
         if (saved != null) {
+            displace(scoped, saved);
             for (Scoped t : scoped) {
                 List<String> cols = saved.columns().get(t.name());
                 List<Object[]> rows = saved.rows().get(t.name());
@@ -143,6 +148,62 @@ public class SheetState {
             }
         }
         jdbc.update("UPDATE sheet SET today = ? WHERE id = ?", today, sheetId);
+    }
+
+    /**
+     * Rows the saved state holds may since have moved to another sheet (a transfer keeps their
+     * ids): those rows, and every row that depends on them, are taken out of the way first, so the
+     * saved rows can go back. Only ever on the rolled-back transaction a restore runs on.
+     */
+    private void displace(List<Scoped> scoped, Rows saved) {
+        Map<String, Scoped> byName = new HashMap<>();
+        scoped.forEach(t -> byName.put(t.name(), t));
+        // the ids each table must give up, parents first
+        Map<String, Set<Object>> displaced = new LinkedHashMap<>();
+        for (Scoped t : scoped) {
+            if (!t.hasId() || t.name().equals("SHEET")) {
+                continue;
+            }
+            Set<Object> ids = new LinkedHashSet<>();
+            List<String> cols = saved.columns().get(t.name());
+            List<Object[]> rows = saved.rows().get(t.name());
+            if (cols != null && rows != null) {
+                int at = cols.stream().map(c -> c.toUpperCase(Locale.ROOT)).toList().indexOf("ID");
+                if (at >= 0) {
+                    for (Object[] row : rows) {
+                        ids.addAll(jdbc.queryForList("SELECT id FROM " + t.name() + " WHERE id = ?", Object.class,
+                                row[at]));
+                    }
+                }
+            }
+            for (Ref ref : t.refs()) {
+                Set<Object> parents = displaced.get(ref.parent());
+                if (parents == null || parents.isEmpty() || !byName.containsKey(ref.parent())) {
+                    continue;
+                }
+                for (Object parent : parents) {
+                    ids.addAll(jdbc.queryForList("SELECT id FROM " + t.name() + " WHERE " + ref.column() + " = ?",
+                            Object.class, parent));
+                }
+            }
+            displaced.put(t.name(), ids);
+        }
+        // children first, as the foreign keys require
+        for (int i = scoped.size() - 1; i >= 0; i--) {
+            Scoped t = scoped.get(i);
+            if (!t.hasId()) {
+                // a table without ids of its own: its rows go with the parents they belong to
+                for (Ref ref : t.refs()) {
+                    for (Object parent : displaced.getOrDefault(ref.parent(), Set.of())) {
+                        jdbc.update("DELETE FROM " + t.name() + " WHERE " + ref.column() + " = ?", parent);
+                    }
+                }
+                continue;
+            }
+            for (Object id : displaced.getOrDefault(t.name(), Set.of())) {
+                jdbc.update("DELETE FROM " + t.name() + " WHERE id = ?", id);
+            }
+        }
     }
 
     /** The sheet-scoped tables, parents before children; found from the schema once. */
@@ -196,16 +257,18 @@ public class SheetState {
                     LOG.warn("table {} is not kept per sheet: an as-of view shows it as it is now", name);
                     continue;
                 }
-                scoped.put(name, new Scoped(name, where));
                 Set<String> ps = new LinkedHashSet<>();
+                List<Ref> refs = new ArrayList<>();
                 try (ResultSet rs = md.getImportedKeys(null, schema, name)) {
                     while (rs.next()) {
                         String parent = rs.getString("PKTABLE_NAME").toUpperCase(Locale.ROOT);
                         if (!parent.equals(name)) {
                             ps.add(parent);
+                            refs.add(new Ref(rs.getString("FKCOLUMN_NAME").toUpperCase(Locale.ROOT), parent));
                         }
                     }
                 }
+                scoped.put(name, new Scoped(name, where, cols.contains("ID"), List.copyOf(refs)));
                 parents.put(name, ps);
             }
             // parents first; ties by name, so the order is the same on every run

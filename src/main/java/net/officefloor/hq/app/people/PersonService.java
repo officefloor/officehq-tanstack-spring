@@ -226,6 +226,20 @@ public class PersonService {
     }
 
     /**
+     * The row's grade select: gives the person {@code grade} from the sheet's today exactly as the
+     * person form would, keeping their name, terms, contact and tags (PERSON_EDITED and the rollup
+     * lines that move). Refused as the form's save would be: a version no longer current (412), a
+     * clashing name (409).
+     */
+    @Transactional
+    public Person inlineGrade(String sheetId, String user, long personId, Long version, String grade) {
+        Person person = people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        return update(sheetId, user, personId, version, person.getName(), grade, "", person.getTerms(),
+                person.getContact());
+    }
+
+    /**
      * Gives the selected people {@code grade} from {@code fromText} (blank: the sheet's today),
      * each in list order (by position) exactly as the person form would, keeping their name
      * and terms: each records its PERSON_EDITED and the rollup lines that move. All or nothing: a

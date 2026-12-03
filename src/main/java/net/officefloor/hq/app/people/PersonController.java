@@ -86,6 +86,17 @@ public class PersonController {
                 request.tagsValue()));
     }
 
+    /**
+     * The row's grade select: record the grade from the sheet's today exactly as the person form
+     * would, refused as its save would be (a version no longer current: 412).
+     */
+    @PostMapping("/{personId}/grade")
+    public PersonView inlineGrade(@PathVariable String sheetId, @PathVariable long personId,
+            @Valid @RequestBody InlineGradeRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return view(sheetId, user, people.inlineGrade(sheetId, user, personId, request.version(), request.grade()));
+    }
+
     @PostMapping("/{personId}/retire")
     public PersonView retire(@PathVariable String sheetId, @PathVariable long personId,
             @RequestBody RetireRequest request, HttpSession session) {

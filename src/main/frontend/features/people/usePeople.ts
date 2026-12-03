@@ -234,3 +234,16 @@ export function useBulkRetire(sheetId: string) {
     },
   });
 }
+
+/** The row's grade select: record the grade from the sheet's today exactly as the person form
+ *  would, sending the version the row showed; refused as the form's save would be (a version no
+ *  longer current: 412). Every figure under the sheet may move, so it is all fetched afresh. */
+export function useInlineGrade(sheetId: string, personId: number) {
+  return useMutation({
+    mutationFn: (req: { grade: Grade; version: number }) =>
+      postJson<Person>(`${peoplePath(sheetId)}/${personId}/grade`, req),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
