@@ -10,7 +10,7 @@ function PlansHead() {
 }
 
 /**
- * The person's plans (each its amount, start, every N days, end and how many claims it has made so
+ * The person's plans (each its amount, start, every N days or monthly day, end and how many claims it has made so
  * far) and the form that adds one. A refused addition shows the row's plan error, which the next
  * change to the form or the next action on the row clears.
  */
@@ -22,6 +22,7 @@ function PersonPlans({ sheetId, personId }: { sheetId: string; personId: number 
   const [amount, setAmount] = useState('');
   const [start, setStart] = useState('');
   const [every, setEvery] = useState('');
+  const [day, setDay] = useState('');
   const [end, setEnd] = useState('');
 
   const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {
@@ -32,11 +33,12 @@ function PersonPlans({ sheetId, personId }: { sheetId: string; personId: number 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     touchRow();
-    addOnce({ amount, start, every, end }, {
+    addOnce({ amount, start, every, day, end }, {
       onSuccess: () => {
         setAmount('');
         setStart('');
         setEvery('');
+        setDay('');
         setEnd('');
       },
     });
@@ -48,8 +50,17 @@ function PersonPlans({ sheetId, personId }: { sheetId: string; personId: number 
         {plans.map((p) => (
           <li key={p.id} data-testid={`plan-row-${p.id}`}>
             <span data-testid="plan-amount-shown">{p.amount}</span> from{' '}
-            <span data-testid="plan-start">{p.start}</span> every <span data-testid="plan-every">{p.every}</span>{' '}
-            days to <span data-testid="plan-end">{p.end}</span>; made{' '}
+            <span data-testid="plan-start">{p.start}</span>{' '}
+            {p.day != null ? (
+              <>
+                monthly on day <span data-testid="plan-day">{p.day}</span>
+              </>
+            ) : (
+              <>
+                every <span data-testid="plan-every">{p.every}</span> days
+              </>
+            )}{' '}
+            to <span data-testid="plan-end">{p.end}</span>; made{' '}
             <span data-testid="plan-generated">{p.generated}</span>
           </li>
         ))}
@@ -58,14 +69,15 @@ function PersonPlans({ sheetId, personId }: { sheetId: string; personId: number 
         <input data-testid="plan-form-amount" placeholder="0.00" value={amount} onChange={field(setAmount)} />{' '}
         <input data-testid="plan-form-start" type="date" value={start} onChange={field(setStart)} />{' '}
         <input data-testid="plan-form-every" placeholder="every N days" value={every} onChange={field(setEvery)} />{' '}
+        <input data-testid="plan-form-day" placeholder="or day of month" value={day} onChange={field(setDay)} />{' '}
         <input data-testid="plan-form-end" type="date" value={end} onChange={field(setEnd)} />{' '}
         <button type="submit" data-testid="plan-form-submit" disabled={add.isPending}>
           Add plan
         </button>
         {add.isError && (
           <p role="alert" data-testid="plan-error">
-            Enter an amount with up to two decimals, a start, every N days (a whole number, at least 1) and an end
-            not before the start.
+            Enter an amount with up to two decimals, a start, either every N days (a whole number, at least 1) or a
+            day of the month (1 to 31), and an end not before the start.
           </p>
         )}
       </form>

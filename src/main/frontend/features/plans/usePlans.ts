@@ -2,10 +2,19 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { getJson, postJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 
-/** A person's plan: an amount (two decimals), start and end dates (yyyy-MM-dd), every N days, and
- *  how many claims it has made so far. */
-export type Plan = { id: number; personId: number; amount: string; start: string; every: number; end: string; generated: number };
-export type PlanInput = { amount: string; start: string; every: string; end: string };
+/** A person's plan: an amount (two decimals), start and end dates (yyyy-MM-dd), every N days or
+ *  (monthly) a day of the month — the other null — and how many claims it has made so far. */
+export type Plan = {
+  id: number;
+  personId: number;
+  amount: string;
+  start: string;
+  every: number | null;
+  day: number | null;
+  end: string;
+  generated: number;
+};
+export type PlanInput = { amount: string; start: string; every: string; day: string; end: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
 const plansKey = (sheetId: string) => ['sheet', sheetId, 'plans'];

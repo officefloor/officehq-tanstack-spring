@@ -64,7 +64,7 @@ public class PlanService {
 
     static PlanView view(Plan p, long generated) {
         return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                p.getStart().toString(), p.getEvery(), p.getEnd().toString(), generated);
+                p.getStart().toString(), p.getEvery(), p.getDay(), p.getEnd().toString(), generated);
     }
 
     /** Adds a plan to the person; an end before the start, or a date that is not one, is 400. */
@@ -75,17 +75,25 @@ public class PlanService {
         BigDecimal amount = new BigDecimal(request.amount().strip()).setScale(2, RoundingMode.UNNECESSARY);
         LocalDate start = dateOf(request.start());
         LocalDate end = dateOf(request.end());
-        int every = Integer.parseInt(request.every().strip());
-        if (every < 1) {
+        Integer every = wholeOrNull(request.every());
+        Integer day = wholeOrNull(request.day());
+        if ((every == null) == (day == null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "give either every N days or a day of the month");
+        }
+        if (every != null && every < 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "every must be a whole number, at least 1");
+        }
+        if (day != null && (day < 1 || day > 31)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "day must be a whole number, 1 to 31");
         }
         if (end.isBefore(start)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a plan's end cannot be before its start");
         }
         sheets.lock(sheetId);
-        Plan saved = plans.saveAndFlush(new Plan(sheetId, person.getId(), amount, start, every, end));
+        Plan saved = plans.saveAndFlush(new Plan(sheetId, person.getId(), amount, start, every, day, end));
         audit.recordOnCommit("PLAN_ADDED sheet=" + sheetId + " by=" + user + " name=" + person.getName()
-                + " amount=" + amount.toPlainString() + " start=" + start + " every=" + every + " end=" + end);
+                + " amount=" + amount.toPlainString() + " start=" + start
+                + (day != null ? " day=" + day : " every=" + every) + " end=" + end);
         return saved;
     }
 
@@ -114,6 +122,10 @@ public class PlanService {
             }
         }
         return made;
+    }
+
+    private static Integer wholeOrNull(String text) {
+        return text == null || text.isBlank() ? null : Integer.valueOf(text.strip());
     }
 
     private static LocalDate dateOf(String text) {
