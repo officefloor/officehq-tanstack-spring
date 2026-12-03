@@ -209,7 +209,7 @@ type DueClaim = { amount: string; status: string; settledDue: string | null; sta
  * claim bound by its person's last statement (PENDING like any other) shows the figure, late charge included, it was bound to
  * (null: n/a then); any other claim's (and a settled one's whose grade had no rate then, so nothing
  * was fixed) is live, its amount at the rate given — null, n/a, with no rate. No floor: the floor
- * is applied last, after the late charge (see {@link useClaimDue}).
+ * is applied before the late charge (see {@link useClaimDue}).
  */
 export function claimDue(claim: DueClaim, rate: string | null, halfUp = false): bigint | null {
   if (keepsSettledDue(claim)) return hundredths(claim.settledDue);
@@ -238,10 +238,10 @@ export function roundsHalfUp(claim: RoundedClaim, policyDate: string, corrected?
 
 /**
  * A claim's due as its row shows it, given its person's grade: a settled claim's fixed due; else the
- * greater of the floor in force on its date and its figure (as {@link claimDue}, at the rate in force
- * on its date) plus its {@link lateCharge} (on that figure, at the late percent in force on each
- * 30-day boundary) on the sheet's today, each rounded as {@link roundsHalfUp} says (a correction has
- * no floor); null (n/a) when it has no figure.
+ * figure a statement bound it to; else the greater of the floor in force on its date and its figure
+ * (as {@link claimDue}, at the rate in force on its date) plus its {@link lateCharge} (on that floored
+ * figure, at the late percent in force on each 30-day boundary) on the sheet's today, each rounded as
+ * {@link roundsHalfUp} says (a correction has no floor); null (n/a) when it has no figure.
  */
 export function useClaimDue(
   sheetId: string,
@@ -268,11 +268,11 @@ export function useClaimDue(
     const figure = claimDue(claim, (rateFor ?? ((g: string, d: string) => rateOf(g, d, claim.id)))(grade, claim.date), halfUp);
     if (figure === null) return null;
     if (keepsSettledDue(claim)) return figure;
-    // a figure a statement bound already holds its late charge: it no longer follows today
-    const due = boundNow(claim) ? figure : figure + lateCharge(claim, figure, latePctOn, today, halfUp, graceOn(settings, grade, claim.date));
-    // the floor is applied last; a correction (a negative amount) has no floor
-    if (hundredths(claim.amount) < 0n) return due;
-    return due < floorH ? floorH : due;
+    // the floor is applied before the late charge; a correction (a negative amount) has no floor
+    const base = hundredths(claim.amount) < 0n || figure >= floorH ? figure : floorH;
+    // a figure a statement bound already holds its floor and late charge: it no longer follows today
+    if (boundNow(claim)) return base;
+    return base + lateCharge(claim, base, latePctOn, today, halfUp, graceOn(settings, grade, claim.date));
   };
 }
 

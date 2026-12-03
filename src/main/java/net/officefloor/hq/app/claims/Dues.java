@@ -62,7 +62,7 @@ public class Dues {
     /**
      * The claim's rate figure: its amount at the rate of its person's grade in force on the claim's
      * date (a percent), rounded to two decimals as {@link #rounding} says; null (n/a) when no rate
-     * applies then. No floor: the floor is applied last, in {@link #shown}.
+     * applies then. No floor: the floor is applied to it before the late charge, in {@link #floored}.
      */
     public BigDecimal live(String sheetId, Person person, Claim claim) {
         return rates.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate(), claim.getId())
@@ -73,11 +73,12 @@ public class Dues {
     }
 
     /**
-     * The floor applied last: (unless a correction, which has no floor) the greater of the floor in
-     * force on the claim's date and the figure plus its late charge.
+     * The floor applied before the late charge: (unless a correction, which has no floor) the greater
+     * of the floor in force on the claim's date and its rate figure. The late charge is worked out on
+     * this floored figure.
      */
-    private BigDecimal floored(String sheetId, Claim claim, BigDecimal withCharge) {
-        return claim.isCorrection() ? withCharge : withCharge.max(settings.floorOn(sheetId, claim.getDate()));
+    private BigDecimal floored(String sheetId, Claim claim, BigDecimal figure) {
+        return claim.isCorrection() ? figure : figure.max(settings.floorOn(sheetId, claim.getDate()));
     }
 
     /**
@@ -158,8 +159,9 @@ public class Dues {
 
     /**
      * The due the claim shows on the sheet's {@code today}: a settled claim's fixed due (it already
-     * holds its charge and floor); else the greater of the floor in force on its date and its
-     * {@link #figure} plus its late {@link #charge} (worked out on the figure). Null is n/a.
+     * holds its charge and floor); else the figure a statement bound it to (it already holds its floor
+     * and charge); else its {@link #figure} floored (the greater of it and the floor in force on its
+     * date) plus its late {@link #charge} worked out on that floored figure. Null is n/a.
      */
     public BigDecimal shown(String sheetId, Person person, Claim claim, LocalDate today) {
         if (claim.keepsSettledDue()) {
@@ -169,30 +171,40 @@ public class Dues {
         if (figure == null) {
             return null;
         }
-        // a figure a statement bound already holds its late charge: it no longer follows today
-        return floored(sheetId, claim, claim.boundNow() ? figure : figure.add(charge(sheetId, person, claim, figure, today)));
+        // a figure a statement bound already holds its floor and late charge: it no longer follows today
+        if (claim.boundNow()) {
+            return floored(sheetId, claim, figure);
+        }
+        BigDecimal base = floored(sheetId, claim, figure);
+        return base.add(charge(sheetId, person, claim, base, today));
     }
 
     /**
-     * The figure a statement binds the claim to on {@code today}: its {@link #figure} plus its late
-     * {@link #charge} (a figure already bound stays as it is; the floor is never bound). Null is n/a.
+     * The figure a statement binds the claim to on {@code today}: its floored {@link #figure} plus its
+     * late {@link #charge} worked out on that floored figure (a figure already bound stays as it is).
+     * Null is n/a.
      */
     public BigDecimal bindable(String sheetId, Person person, Claim claim, LocalDate today) {
         BigDecimal figure = figure(sheetId, person, claim);
         if (figure == null || claim.keepsSettledDue() || claim.boundNow()) {
             return figure;
         }
-        return figure.add(charge(sheetId, person, claim, figure, today));
+        BigDecimal base = floored(sheetId, claim, figure);
+        return base.add(charge(sheetId, person, claim, base, today));
     }
 
     /**
      * The due the claim would show on {@code today} as an OPEN claim bound by no statement: the
      * greater of the floor and its {@link #live} figure (today's rates and grades) plus the late
-     * charge as of today. Null is n/a.
+     * charge as of today worked out on that floored figure. Null is n/a.
      */
     public BigDecimal asOpenUnbound(String sheetId, Person person, Claim claim, LocalDate today) {
         BigDecimal live = live(sheetId, person, claim);
-        return live == null ? null : floored(sheetId, claim, live.add(chargeAsOpen(sheetId, person, claim, live, today)));
+        if (live == null) {
+            return null;
+        }
+        BigDecimal base = floored(sheetId, claim, live);
+        return base.add(chargeAsOpen(sheetId, person, claim, base, today));
     }
 
     /** Whether the claim keeps a figure of its own, whatever the rates do. */
@@ -285,16 +297,21 @@ public class Dues {
         if (figure == null) {
             return null;
         }
-        BigDecimal withCharge = figure.add(statusThen != null && statusThen.isOpen()
+        BigDecimal base = flooredAsOf(claim, figure, past);
+        return base.add(statusThen != null && statusThen.isOpen()
                 && !boundThen(claim, statusThen, past.day())
-                ? chargeAsOf(sheetId, person, claim, figure, past) : BigDecimal.ZERO.setScale(2));
-        return claim.isCorrection() ? withCharge
-                : withCharge.max(SheetSettings.floorOn(past.settings(), claim.getDate()));
+                ? chargeAsOf(sheetId, person, claim, base, past) : BigDecimal.ZERO.setScale(2));
+    }
+
+    /** The figure {@link #floored} by the floor as set at the end of the past day. */
+    private static BigDecimal flooredAsOf(Claim claim, BigDecimal figure, Past past) {
+        return claim.isCorrection() ? figure : figure.max(SheetSettings.floorOn(past.settings(), claim.getDate()));
     }
 
     /**
-     * The figure a statement as of the past day binds the claim to: its {@link #figureAsOf} plus the
-     * late charge it had then (a figure bound then stays as it was). Null is n/a.
+     * The figure a statement as of the past day binds the claim to: its floored {@link #figureAsOf}
+     * plus the late charge it had then on that floored figure (a figure bound then stays as it was).
+     * Null is n/a.
      */
     public BigDecimal bindableAsOf(String sheetId, Person person, Claim claim, ClaimStatus statusThen, Past past) {
         BigDecimal figure = figureAsOf(sheetId, person, claim, statusThen, past);
@@ -302,7 +319,8 @@ public class Dues {
                 || statusThen == null || !statusThen.isOpen()) {
             return figure;
         }
-        return figure.add(chargeAsOf(sheetId, person, claim, figure, past));
+        BigDecimal base = flooredAsOf(claim, figure, past);
+        return base.add(chargeAsOf(sheetId, person, claim, base, past));
     }
 
     /** The late charge an OPEN claim had at the end of the past day, by the late percents set by then. */
