@@ -1,7 +1,7 @@
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { usePersonRowAction } from '../people/usePersonRowAction';
-import { useStatements, useTakeStatement } from './useStatements';
+import { useCancelStatement, useStatements, useTakeStatement } from './useStatements';
 
 function StatementHead() {
   return <th>Statements</th>;
@@ -9,14 +9,19 @@ function StatementHead() {
 
 /**
  * The person's statements: how many were taken, the last one's due-total and date (blank before
- * the first), and the button that takes one. A refused statement shows the person's error, which
- * the next press clears.
+ * the first), the button that takes one and the button that cancels the last one. A refused
+ * statement or cancel shows the person's error, which the next action on the row clears.
  */
 function PersonStatements({ sheetId, personId }: { sheetId: string; personId: number }) {
   const summary = (useStatements(sheetId).data ?? []).find((s) => s.personId === personId);
   const take = useTakeStatement(sheetId, personId);
   const takeOnce = useSubmitOnce(take);
-  const touchRow = usePersonRowAction(sheetId, personId, take.reset);
+  const cancel = useCancelStatement(sheetId, personId);
+  const cancelOnce = useSubmitOnce(cancel);
+  const touchRow = usePersonRowAction(sheetId, personId, () => {
+    take.reset();
+    cancel.reset();
+  });
   return (
     <td data-testid="person-statements">
       <span data-testid="person-statement-count">{summary?.count ?? 0}</span>{' '}
@@ -32,10 +37,26 @@ function PersonStatements({ sheetId, personId }: { sheetId: string; personId: nu
         }}
       >
         Statement
+      </button>{' '}
+      <button
+        type="button"
+        data-testid="person-unstate"
+        disabled={cancel.isPending}
+        onClick={() => {
+          touchRow();
+          cancelOnce(undefined);
+        }}
+      >
+        Cancel statement
       </button>
       {take.isError && (
         <p role="alert" data-testid="person-error">
           The statement could not be taken.
+        </p>
+      )}
+      {cancel.isError && (
+        <p role="alert" data-testid="person-error">
+          The statement could not be cancelled.
         </p>
       )}
     </td>

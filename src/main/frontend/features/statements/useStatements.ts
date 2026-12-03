@@ -34,3 +34,19 @@ export function useTakeStatement(sheetId: string, personId: number) {
     },
   });
 }
+
+/**
+ * Cancel the person's last statement (a steward only): the claims it bound are live again, so the
+ * claims are re-read with the statements.
+ */
+export function useCancelStatement(sheetId: string, personId: number) {
+  return useMutation({
+    mutationFn: () => postJson<StatementSummary>(`${sheetPath(sheetId)}/people/${personId}/statement/cancel`, {}),
+    onSettled: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: statementsKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: ['sheet', sheetId, 'claims'] }),
+      ]);
+    },
+  });
+}

@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.claims.Claim;
 import net.officefloor.hq.app.claims.ClaimRepository;
 import net.officefloor.hq.app.claims.Dues;
@@ -35,9 +36,11 @@ public class StatementService {
     private final Dues dues;
     private final Audit audit;
     private final Rollup rollup;
+    private final AccessService access;
 
     public StatementService(StatementRepository statements, PersonRepository people, ClaimRepository claims,
-            SheetService sheets, Dues dues, Audit audit, Rollup rollup) {
+            SheetService sheets, Dues dues, Audit audit, Rollup rollup, AccessService access) {
+        this.access = access;
         this.statements = statements;
         this.people = people;
         this.claims = claims;
@@ -91,6 +94,43 @@ public class StatementService {
         long count = statements.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .filter(s -> s.getPersonId().equals(personId)).count();
         return summaryOf(taken, count);
+    }
+
+    /**
+     * A steward cancels the person's last statement: the claims it bound become live again (a figure
+     * an earlier statement bound is not restored), and the statement before it, if any, is the last.
+     * Anyone else, or a person with no statement, is refused and nothing changes. Returns the
+     * person's summary now (count 0 and no figures when none is left).
+     */
+    @Transactional
+    public StatementSummary cancel(String sheetId, String user, long personId) {
+        Person person = people.lockByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        access.refuseUnlessSteward(sheetId, user, "cancel a statement");
+        List<Statement> theirStatements = statements.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .filter(s -> s.getPersonId().equals(personId)).toList();
+        if (theirStatements.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "the person has no statement");
+        }
+        Statement last = theirStatements.get(theirStatements.size() - 1);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        List<Claim> theirs = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId);
+        for (Claim claim : theirs) {
+            if (claim.isStated()) {
+                claim.unbind();
+            }
+        }
+        claims.saveAll(theirs);
+        statements.delete(last);
+        statements.flush();
+        audit.recordOnCommit("STATEMENT_CANCELLED sheet=" + sheetId + " by=" + user
+                + " name=" + person.getName()
+                + " due-total=" + (last.getDueTotal() == null ? "n/a" : last.getDueTotal().toPlainString()));
+        rollup.recordChanges(sheetId, user, before);
+        if (theirStatements.size() == 1) {
+            return new StatementSummary(personId, 0, null, null);
+        }
+        return summaryOf(theirStatements.get(theirStatements.size() - 2), theirStatements.size() - 1);
     }
 
     private static StatementSummary summaryOf(Statement s, long count) {

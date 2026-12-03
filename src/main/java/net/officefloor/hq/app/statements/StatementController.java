@@ -33,4 +33,10 @@ public class StatementController {
         String user = currentUser.require(session);
         return statements.take(sheetId, user, personId);
     }
+
+    @PostMapping("/people/{personId}/statement/cancel")
+    public StatementSummary cancel(@PathVariable String sheetId, @PathVariable long personId, HttpSession session) {
+        String user = currentUser.require(session);
+        return statements.cancel(sheetId, user, personId);
+    }
 }

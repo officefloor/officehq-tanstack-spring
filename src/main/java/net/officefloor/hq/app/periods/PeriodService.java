@@ -202,7 +202,7 @@ public class PeriodService implements TodayListener {
             return;
         }
         List<Period> due = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
-                .filter(p -> !p.isClosed() && p.getTo().plusDays(grace).isBefore(today))
+                .filter(p -> !p.isFixed() && p.getTo().plusDays(grace).isBefore(today))
                 .sorted(Comparator.comparing(Period::getTo))
                 .toList();
         for (Period period : due) {
