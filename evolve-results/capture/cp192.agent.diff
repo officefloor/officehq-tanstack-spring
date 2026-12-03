@@ -1,0 +1,154 @@
+diff --git a/src/main/frontend/features/crews/crews.slot.tsx b/src/main/frontend/features/crews/crews.slot.tsx
+index e863a9c4..330290f8 100644
+--- a/src/main/frontend/features/crews/crews.slot.tsx
++++ b/src/main/frontend/features/crews/crews.slot.tsx
+@@ -21,6 +21,8 @@ function CrewRow({ sheetId, crew }: { sheetId: string; crew: Crew }) {
+   const add = useAddCrewMember(sheetId, crew.id);
+   const submitOnce = useSubmitOnce(add);
+   const [member, setMember] = useState('');
++  const leadGrade = crew.lead === null ? undefined : people.find((p) => p.id === crew.lead!.id)?.grade;
++  const leadLabel = crew.lead === null ? '' : leadGrade ? `${crew.lead.name} (${leadGrade})` : crew.lead.name;
+ 
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+@@ -30,7 +32,7 @@ function CrewRow({ sheetId, crew }: { sheetId: string; crew: Crew }) {
+   return (
+     <li data-testid={`crew-row-${crew.name}`}>
+       <strong data-testid="crew-name">{crew.name}</strong> — lead{' '}
+-      <span data-testid="crew-lead">{crew.lead?.name ?? ''}</span>, due-total{' '}
++      <span data-testid="crew-lead">{leadLabel}</span>, due-total{' '}
+       <span data-testid="crew-due-total"><Fig v={money(dueTotal)} /></span>
+       <ul>
+         {crew.members.map((m) => (
+diff --git a/src/main/frontend/features/patrons/patrons.slot.tsx b/src/main/frontend/features/patrons/patrons.slot.tsx
+index 4bf0576e..2a0d85c6 100644
+--- a/src/main/frontend/features/patrons/patrons.slot.tsx
++++ b/src/main/frontend/features/patrons/patrons.slot.tsx
+@@ -68,7 +68,7 @@ function PersonPatrons({ sheetId, personId }: { sheetId: string; personId: numbe
+   return (
+     <>
+       <td data-testid="person-patronage">
+-        {showPatrons && <span data-testid="person-patrons">{patronShares.map((ps) => `${ps.name} ${ps.share}`).join(', ')}</span>}{' '}
++        {showPatrons && <span data-testid="person-patrons">{patronShares.map((ps) => `${ps.name}${ps.grade ? ` (${ps.grade})` : ''} ${ps.share}`).join(', ')}</span>}{' '}
+         <select
+           data-testid="person-patron-select"
+           value={chosen}
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index dd5c9426..0b0aea4c 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -263,7 +263,7 @@ function People({ sheetId }: { sheetId: string }) {
+         <tbody>
+           {shown.map((p) => (
+             <tr key={p.id} data-testid={`person-row-${p.id}`}>
+-              <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
++              <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{`${p.name} (${p.grade})`}</td>
+               <td data-testid="person-grade">{p.grade}</td>
+               {showTerms && <td data-testid="person-terms">{p.terms ?? ''}</td>}
+               {showContact && <td data-testid="person-contact">{p.contact ?? ''}</td>}
+diff --git a/src/main/frontend/features/people/usePeople.ts b/src/main/frontend/features/people/usePeople.ts
+index e706cf49..4d0f2d00 100644
+--- a/src/main/frontend/features/people/usePeople.ts
++++ b/src/main/frontend/features/people/usePeople.ts
+@@ -66,8 +66,8 @@ export type Person = {
+    *  otherwise (only a steward may then open their claims). */
+   flag: string | null;
+ };
+-/** A patron by name with their share of a person's 100.00 (two decimals). */
+-export type PatronShare = { name: string; share: string };
++/** A patron by name with their share of a person's 100.00 (two decimals) and their grade in force on the sheet's today. */
++export type PatronShare = { name: string; share: string; grade: string | null };
+ /** A hold on a person from `from` to `to` (null: open ended), both inclusive (yyyy-mm-dd). */
+ export type Hold = { from: string; to: string | null };
+ /** The person form: `grade` applies from `gradeFrom` (blank: the sheet's today; a person's first
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonService.java b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+index a5669b76..5d2e06f2 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+@@ -447,8 +447,11 @@ public class PersonService {
+     @Transactional(readOnly = true)
+     public Map<Long, List<PersonView.PatronShareView>> patronShares(String sheetId) {
+         Map<Long, String> names = new HashMap<>();
++        Map<String, String> gradeOf = new HashMap<>();
++        LocalDate today = sheets.today(sheetId);
+         for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+             names.put(person.getId(), person.getName());
++            gradeOf.put(person.getName(), person.gradeOn(today));
+         }
+         Map<Long, List<String>> named = new HashMap<>();
+         List<PersonPatron> links = new ArrayList<>(patrons.findBySheetId(sheetId));
+@@ -468,7 +471,8 @@ public class PersonService {
+             List<PersonView.PatronShareView> shares = new ArrayList<>();
+             for (int i = 0; i < inOrder.size(); i++) {
+                 java.math.BigDecimal share = i == 0 ? each.add(remainder) : each;
+-                shares.add(new PersonView.PatronShareView(inOrder.get(i), share.setScale(2).toPlainString()));
++                shares.add(new PersonView.PatronShareView(inOrder.get(i), share.setScale(2).toPlainString(),
++                        gradeOf.get(inOrder.get(i))));
+             }
+             shares.sort(Comparator.comparing(PersonView.PatronShareView::name));
+             result.put(personId, shares);
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonView.java b/src/main/java/net/officefloor/hq/app/people/PersonView.java
+index 026cf276..44e9628f 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonView.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonView.java
+@@ -28,8 +28,8 @@ public record PersonView(long id, String name, String grade, Integer terms, Inte
+     public record SnapshotView(String day, String dueTotal) {
+     }
+ 
+-    /** A patron by name with their share (two decimals) of the person's 100.00. */
+-    public record PatronShareView(String name, String share) {
++    /** A patron by name with their share (two decimals) of the person's 100.00, and their grade in force on the sheet's today. */
++    public record PatronShareView(String name, String share, String grade) {
+     }
+ 
+     /** A hold on the person, from {@code from} to {@code to} (null: open ended), both inclusive. */
+diff --git a/src/main/java/net/officefloor/hq/app/treesearch/TreeSearchService.java b/src/main/java/net/officefloor/hq/app/treesearch/TreeSearchService.java
+index 0f171770..2b188557 100644
+--- a/src/main/java/net/officefloor/hq/app/treesearch/TreeSearchService.java
++++ b/src/main/java/net/officefloor/hq/app/treesearch/TreeSearchService.java
+@@ -13,13 +13,14 @@ import net.officefloor.hq.app.people.PersonAlias;
+ import net.officefloor.hq.app.people.PersonAliasRepository;
+ import net.officefloor.hq.app.people.PersonRepository;
+ import net.officefloor.hq.app.sheet.SheetParents;
++import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+ /**
+  * Searches the sheet's tree (the sheet, its ancestors and its descendants) for the people whose
+  * name or one of whose aliases contains the text, case ignored (blank: everyone). One line per
+- * person, "&lt;sheet id&gt; &lt;name&gt; &lt;due-total&gt;": the sheet's own people first in list
++ * person, "&lt;sheet id&gt; &lt;name&gt; (&lt;grade in force on that sheet's today&gt;) &lt;due-total&gt;": the sheet's own people first in list
+  * order, then the other sheets' (sheets by id, each in list order).
+  */
+ @Service
+@@ -29,9 +30,11 @@ public class TreeSearchService {
+     private final PersonRepository people;
+     private final PersonAliasRepository aliases;
+     private final Rollup rollup;
++    private final SheetService sheetService;
+ 
+     public TreeSearchService(SheetParents parents, PersonRepository people, PersonAliasRepository aliases,
+-            Rollup rollup) {
++            Rollup rollup, SheetService sheetService) {
++        this.sheetService = sheetService;
+         this.parents = parents;
+         this.people = people;
+         this.aliases = aliases;
+@@ -53,6 +56,7 @@ public class TreeSearchService {
+                 aliasesOf.computeIfAbsent(a.getPersonId(), id -> new ArrayList<>()).add(a.getAlias());
+             }
+             Map<Long, Rollup.Figures> figures = rollup.snapshot(sheet).people();
++            java.time.LocalDate today = sheetService.today(sheet);
+             Set<Long> listed = new HashSet<>();
+             for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheet)) {
+                 if (!listed.add(person.getId())) {
+@@ -62,7 +66,7 @@ public class TreeSearchService {
+                         || aliasesOf.getOrDefault(person.getId(), List.of()).stream().anyMatch(a -> contains(a, needle));
+                 if (match) {
+                     Rollup.Figures f = figures.get(person.getId());
+-                    out.add(sheet + " " + person.getName() + " " + (f == null ? "n/a" : f.dueTotal()));
++                    out.add(sheet + " " + person.getName() + " (" + person.gradeOn(today) + ") " + (f == null ? "n/a" : f.dueTotal()));
+                 }
+             }
+         }
