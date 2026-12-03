@@ -61,16 +61,19 @@ public class RateLookup {
     /** Of the sets made by the end of the day, the last for each grade and from-date. */
     private static List<RateView> standing(List<RateChange> sets, LocalDate day) {
         java.util.Map<String, RateChange> last = new java.util.LinkedHashMap<>();
+        java.util.Map<String, Integer> count = new java.util.HashMap<>();
         for (RateChange set : sets) {
             if (set.madeBy(day)) {
                 last.put(set.getGrade() + "|" + set.getFrom(), set);
+                count.merge(set.getGrade() + "|" + set.getFrom(), 1, Integer::sum);
             }
         }
         return last.values().stream()
                 .sorted(java.util.Comparator.comparing(RateChange::getGrade))
                 .map(r -> new RateView(r.getGrade(), r.getRate().toPlainString(),
                         r.getFrom() == null ? null : r.getFrom().toString(),
-                        r.getTo() == null ? null : r.getTo().toString()))
+                        r.getTo() == null ? null : r.getTo().toString(),
+                        count.get(r.getGrade() + "|" + r.getFrom())))
                 .toList();
     }
 

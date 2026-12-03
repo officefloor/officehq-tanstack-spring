@@ -10,7 +10,7 @@ import { hundredths, keepsFigure, useClaimDue, money, trimmedSum, useRateOf, use
 
 /**
  * Each grade's rate in force on the sheet's today (n/a when none applies), every rate set with its
- * from-date and to-date, and the form that sets one.
+ * from-date, to-date and version count, and the form that sets one.
  */
 function Rates({ sheetId }: { sheetId: string }) {
   const rateOf = useRateOf(sheetId);
@@ -129,6 +129,7 @@ function Rates({ sheetId }: { sheetId: string }) {
             <th>From</th>
             <th>To</th>
             <th>Rate %</th>
+            <th>Versions</th>
           </tr>
         </thead>
         <tbody>
@@ -140,6 +141,7 @@ function Rates({ sheetId }: { sheetId: string }) {
                 <td data-testid="rate-from">{r.from ?? 'start'}</td>
                 <td data-testid="rate-to">{r.to ?? ''}</td>
                 <td data-testid="rate-pct">{r.rate}</td>
+                <td data-testid="rate-version">{r.versions}</td>
               </tr>
             ))}
         </tbody>

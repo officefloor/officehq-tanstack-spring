@@ -9,9 +9,9 @@ import { isOpen, useClaims } from '../claims/useClaims';
 /**
  * A grade's rate as the server reports it: a percent, always with two decimals, applying from its
  * from-date (yyyy-mm-dd; null when it applies from the beginning of time) through its to-date
- * (yyyy-mm-dd; null when it has none).
+ * (yyyy-mm-dd; null when it has none), and how many versions it has (the newest, this one, in force).
  */
-export type Rate = { grade: Grade; rate: string; from: string | null; to: string | null };
+export type Rate = { grade: Grade; rate: string; from: string | null; to: string | null; versions: number };
 /** The rate form: a blank from-date sets the rate that applies from the beginning of time. */
 export type RateInput = { grade: Grade; rate: string; from: string; to: string };
 
@@ -67,7 +67,7 @@ export function useRateOf(sheetId: string): (grade: string, date?: string) => st
   };
 }
 
-/** Set a grade's rate from a from-date, replacing the one it had for that from-date. */
+/** Set a grade's rate from a from-date: a new version of the one it had for that from-date, if any. */
 export function useSetRate(sheetId: string) {
   return useMutation({
     mutationFn: (input: RateInput) => putJson<Rate>(ratesPath(sheetId), input),

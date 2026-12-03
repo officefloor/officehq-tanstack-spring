@@ -11,7 +11,8 @@ import java.time.LocalDate;
 
 /**
  * One of the sheet's rates for a grade: a percent with two decimals, 0.00 or more, applying from
- * its from-date (null: from the beginning of time) through its to-date (null: with no end).
+ * its from-date (null: from the beginning of time) through its to-date (null: with no end). Kept as
+ * versions: this row is the newest, in force; every version is kept in {@link RateVersion}.
  */
 @Entity
 @Table(name = "rate")
@@ -35,6 +36,10 @@ public class Rate {
 
     @Column(name = "rate", nullable = false, precision = 7, scale = 2)
     private BigDecimal rate;
+
+    /** How many versions the rate has; the newest (this row's percent and to-date) is in force. */
+    @Column(name = "versions", nullable = false)
+    private int versions = 1;
 
     protected Rate() {
     }
@@ -81,6 +86,20 @@ public class Rate {
 
     public void setRate(BigDecimal rate) {
         this.rate = rate;
+    }
+
+    public int getVersions() {
+        return versions;
+    }
+
+    /**
+     * Sets a new version: the value it replaces stays kept as an older version (in rate_version),
+     * and this becomes the newest, the one in force.
+     */
+    public void newVersion(BigDecimal rate, LocalDate to) {
+        this.versions++;
+        this.rate = rate;
+        this.to = to;
     }
 
     /** Whether this rate applies on the date: it has no from-date, or its from-date is on or before it. */

@@ -15,21 +15,24 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The sheet's rates for each grade, each from a from-date (or from the beginning of time). Setting
- * a grade's rate for a from-date it already has replaces that rate.
+ * a grade's rate for a from-date it already has keeps the value it replaces as an older version and
+ * adds a new one; the newest version is the one in force.
  */
 @Service
 public class RateService {
 
     private final RateRepository rates;
     private final RateChangeRepository changes;
+    private final RateVersionRepository versions;
     private final SheetService sheets;
     private final Audit audit;
     private final Rollup rollup;
 
-    public RateService(RateRepository rates, RateChangeRepository changes, SheetService sheets, Audit audit,
-            Rollup rollup) {
+    public RateService(RateRepository rates, RateChangeRepository changes,
+            RateVersionRepository versions, SheetService sheets, Audit audit, Rollup rollup) {
         this.rates = rates;
         this.changes = changes;
+        this.versions = versions;
         this.sheets = sheets;
         this.audit = audit;
         this.rollup = rollup;
@@ -50,10 +53,18 @@ public class RateService {
         }
         sheets.load(sheetId);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
-        Rate rate = rates.findExact(sheetId, grade, from).orElseGet(() -> new Rate(sheetId, grade, from, value));
-        rate.setRate(value);
-        rate.setTo(to);
-        Rate saved = rates.saveAndFlush(rate);
+        Rate saved = rates.findExact(sheetId, grade, from)
+                .map(existing -> {
+                    // the value it replaces stays kept as an older version
+                    existing.newVersion(value, to);
+                    return rates.saveAndFlush(existing);
+                })
+                .orElseGet(() -> {
+                    Rate fresh = new Rate(sheetId, grade, from, value);
+                    fresh.setTo(to);
+                    return rates.saveAndFlush(fresh);
+                });
+        versions.saveAndFlush(new RateVersion(saved));
         // kept with the sheet's today, so the rates as they stood on an earlier date can be worked out
         changes.saveAndFlush(new RateChange(saved, sheets.today(sheetId)));
         audit.recordOnCommit("RATE_SET sheet=" + sheetId + " by=" + user

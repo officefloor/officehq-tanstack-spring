@@ -101,7 +101,11 @@ public class SheetCloneService {
         copy("sheet_setting", sheetId, row -> row.put("SHEET_ID", to));
         copy("setting_change", sheetId, row -> row.put("SHEET_ID", to));
         copy("sheet_role", sheetId, row -> row.put("SHEET_ID", to));
-        copy("rate", sheetId, row -> row.put("SHEET_ID", to));
+        Map<Long, Long> rateIds = copy("rate", sheetId, row -> row.put("SHEET_ID", to));
+        copy("rate_version", sheetId, row -> {
+            row.put("SHEET_ID", to);
+            remap(row, "RATE_ID", rateIds);
+        });
         copy("rate_change", sheetId, row -> row.put("SHEET_ID", to));
         copy("holiday", sheetId, row -> row.put("SHEET_ID", to));
         copy("void_reason", sheetId, row -> row.put("SHEET_ID", to));

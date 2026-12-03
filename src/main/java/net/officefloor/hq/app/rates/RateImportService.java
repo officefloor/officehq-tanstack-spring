@@ -14,7 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
  * The rate import box: each non-blank line is grade,rate,from,to (from and to may be absent or
  * blank). Every line is checked first with the rate form's rules; any refusal (a line the form
  * would refuse, or no lines at all) sets nothing. Otherwise every line is set in order exactly as
- * the rate form sets it (replacing a rate for the same grade and from-date, writing RATE_SET), as
+ * the rate form sets it (a new version of a rate for the same grade and from-date, writing RATE_SET), as
  * one change: all commit together or not at all.
  */
 @Service
