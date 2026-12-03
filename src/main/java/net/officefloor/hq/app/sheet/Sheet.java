@@ -84,6 +84,16 @@ public class Sheet {
         return ++lastClaimNumber;
     }
 
+    /** The last claim number this sheet gave (0: none yet). */
+    public long getLastClaimNumber() {
+        return lastClaimNumber;
+    }
+
+    /** Records the last claim number this sheet gave. */
+    public void setLastClaimNumber(long lastClaimNumber) {
+        this.lastClaimNumber = lastClaimNumber;
+    }
+
     /** Takes the sheet's next settle batch number: one more than the last one given. */
     public long takeSettleBatch() {
         return ++lastSettleBatch;

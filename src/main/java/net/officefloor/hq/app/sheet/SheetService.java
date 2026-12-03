@@ -21,11 +21,14 @@ public class SheetService {
 
     private final SheetRepository sheets;
     private final Rollup rollup;
+    private final SheetParents tree;
 
     private final ObjectProvider<TodayListener> listeners;
 
-    public SheetService(SheetRepository sheets, Rollup rollup, ObjectProvider<TodayListener> listeners) {
+    public SheetService(SheetRepository sheets, Rollup rollup, ObjectProvider<TodayListener> listeners,
+            SheetParents tree) {
         this.listeners = listeners;
+        this.tree = tree;
         this.sheets = sheets;
         this.rollup = rollup;
     }
@@ -70,14 +73,30 @@ public class SheetService {
     }
 
     /**
-     * Takes the sheet's next claim number (1 for the first, then 2, ...), with the sheet locked
-     * until the caller's transaction ends so two claims opened at once never share a number.
+     * Takes the next claim number of the sheet's tree (the sheet, its ancestors and descendants
+     * share one sequence): one more than the last number given on any sheet of the tree. Every
+     * sheet of the tree is locked (in id order) until the caller's transaction ends, so two claims
+     * opened at once anywhere in the tree never share a number.
      */
     @Transactional
     public long takeClaimNumber(String id) {
         load(id);
-        Sheet sheet = sheets.lockById(id).orElseThrow();
-        long number = sheet.takeClaimNumber();
+        java.util.TreeSet<String> ids = new java.util.TreeSet<>(tree.treeOf(id));
+        ids.add(id);
+        Sheet sheet = null;
+        long last = 0;
+        for (String each : ids) {
+            Sheet locked = sheets.lockById(each).orElse(null);
+            if (locked == null) {
+                continue;
+            }
+            last = Math.max(last, locked.getLastClaimNumber());
+            if (each.equals(id)) {
+                sheet = locked;
+            }
+        }
+        long number = last + 1;
+        sheet.setLastClaimNumber(number);
         sheets.saveAndFlush(sheet);
         return number;
     }
