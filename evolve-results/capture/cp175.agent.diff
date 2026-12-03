@@ -1,0 +1,137 @@
+diff --git a/src/main/frontend/features/transfer/undoTransfer.slot.tsx b/src/main/frontend/features/transfer/undoTransfer.slot.tsx
+new file mode 100644
+index 00000000..cad332db
+--- /dev/null
++++ b/src/main/frontend/features/transfer/undoTransfer.slot.tsx
+@@ -0,0 +1,47 @@
++import { HttpError } from '../../api/http';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
++import { PersonHead, PersonRow } from '../../slots/defs/personRow';
++import { usePersonRowAction } from '../people/usePersonRowAction';
++import { useUndoTransfer } from './useUndoTransfer';
++
++function UndoTransferHead() {
++  return <th>Undo transfer</th>;
++}
++
++/**
++ * Undoes the transfer that brought the person here, on the sheet-today they arrived: they go back
++ * to the sheet they came from and leave this list. A refused undo (not a steward, a later day, or a
++ * person who did not arrive by transfer) shows the person's error, which the next press clears.
++ */
++function PersonUndoTransfer({ sheetId, personId }: { sheetId: string; personId: number }) {
++  const undo = useUndoTransfer(sheetId, personId);
++  const undoOnce = useSubmitOnce(undo);
++  const touchRow = usePersonRowAction(sheetId, personId, undo.reset);
++  return (
++    <td data-testid="person-transfer-undoing">
++      <button
++        type="button"
++        data-testid="person-transfer-undo"
++        disabled={undo.isPending}
++        onClick={() => {
++          touchRow();
++          undoOnce(undefined);
++        }}
++      >
++        Undo transfer
++      </button>
++      {undo.isError && (
++        <p role="alert" data-testid="person-error">
++          {undo.error instanceof HttpError && undo.error.status === 403
++            ? 'Only a steward may undo a transfer.'
++            : 'The transfer could not be undone: only on the day the person arrived by it.'}
++        </p>
++      )}
++    </td>
++  );
++}
++
++export const contributions = [
++  PersonHead.fill({ order: 97, Component: UndoTransferHead }),
++  PersonRow.fill({ order: 97, Component: PersonUndoTransfer }),
++];
+diff --git a/src/main/frontend/features/transfer/useUndoTransfer.ts b/src/main/frontend/features/transfer/useUndoTransfer.ts
+new file mode 100644
+index 00000000..b3941e10
+--- /dev/null
++++ b/src/main/frontend/features/transfer/useUndoTransfer.ts
+@@ -0,0 +1,18 @@
++import { useMutation } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { queryClient } from '../../query/queryClient';
++
++/**
++ * Undo the transfer that brought the person to this sheet: a steward only (403), on the
++ * sheet-today they arrived, for a person who arrived by transfer (409). They go back to the sheet
++ * they came from, so the whole sheet is re-read either way.
++ */
++export function useUndoTransfer(sheetId: string, personId: number) {
++  return useMutation({
++    mutationFn: () =>
++      postJson<unknown>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${personId}/transfer-undo`, {}),
++    onSettled: async () => {
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
++    },
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonController.java b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+index b3140779..9b93ba7a 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+@@ -176,6 +176,18 @@ public class PersonController {
+         transfers.transfer(sheetId, user, personId, request.toSheet());
+     }
+ 
++    /**
++     * A steward undoes the transfer that brought the person here, on the sheet-today they arrived:
++     * they go back to the sheet they came from. Not a steward: 403; not arrived by transfer, or on
++     * another day: 409.
++     */
++    @PostMapping("/{personId}/transfer-undo")
++    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
++    public void transferUndo(@PathVariable String sheetId, @PathVariable long personId, HttpSession session) {
++        String user = currentUser.require(session);
++        transfers.undo(sheetId, user, personId);
++    }
++
+     /** Start or stop watching the person as the signed-in user. */
+     @PostMapping("/{personId}/watch")
+     public PersonView watch(@PathVariable String sheetId, @PathVariable long personId,
+diff --git a/src/main/java/net/officefloor/hq/app/people/TransferService.java b/src/main/java/net/officefloor/hq/app/people/TransferService.java
+index c2ca5b23..70f390cb 100644
+--- a/src/main/java/net/officefloor/hq/app/people/TransferService.java
++++ b/src/main/java/net/officefloor/hq/app/people/TransferService.java
+@@ -287,4 +287,32 @@ public class TransferService {
+         asOf.record(toSheet);
+         return people.findById(arrived.getId()).orElseThrow();
+     }
++
++    /**
++     * A steward undoes the transfer that brought the person to this sheet, on the same sheet-today
++     * they arrived: they are transferred back to the sheet they came from exactly as a transfer
++     * would, then PERSON_TRANSFER_UNDONE is written here. Not a steward: 403; a person who did not
++     * arrive by transfer, or arrived on another day: 409; anything the transfer refuses as it would.
++     */
++    @Transactional
++    public void undo(String sheetId, String user, long personId) {
++        access.refuseUnlessSteward(sheetId, user, "undo transfers");
++        Person person = people.findByIdAndSheetId(personId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        String origin = person.getOriginSheetId();
++        if (origin == null) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the person did not arrive by a transfer");
++        }
++        LocalDate today = sheets.today(sheetId);
++        if (person.getAddedOn() == null || !person.getAddedOn().equals(today)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "a transfer can only be undone on the day the person arrived");
++        }
++        String name = person.getName();
++        Rollup.Snapshot before = rollup.snapshot(sheetId);
++        transfer(sheetId, user, personId, origin);
++        audit.recordOnCommit("PERSON_TRANSFER_UNDONE sheet=" + sheetId + " by=" + user + " name=" + name
++                + " to=" + origin);
++        rollup.recordChanges(sheetId, user, before);
++    }
+ }
