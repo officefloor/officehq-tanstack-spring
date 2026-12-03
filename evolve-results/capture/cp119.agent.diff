@@ -1,0 +1,54 @@
+diff --git a/src/main/frontend/features/pools/cutTotals.slot.tsx b/src/main/frontend/features/pools/cutTotals.slot.tsx
+new file mode 100644
+index 00000000..1c504acd
+--- /dev/null
++++ b/src/main/frontend/features/pools/cutTotals.slot.tsx
+@@ -0,0 +1,48 @@
++import { PersonHead, PersonRow } from '../../slots/defs/personRow';
++import { SheetView } from '../../slots/defs/sheetView';
++import { usePeople } from '../people/usePeople';
++import { hundredths, money } from '../rates/useRates';
++import { usePools } from './usePools';
++
++/**
++ * A person's cut total in hundredths: their cuts (as shown) across every pool they are a member
++ * of, added up; a pool that shows no cuts adds nothing.
++ */
++export function useCutTotals(sheetId: string): (personId: number) => bigint {
++  const pools = usePools(sheetId).data ?? [];
++  return (personId) => {
++    let total = 0n;
++    for (const pool of pools) {
++      for (const m of pool.members) {
++        if (m.personId === personId && m.cut !== null) total += hundredths(m.cut);
++      }
++    }
++    return total;
++  };
++}
++
++function CutTotalHead() {
++  return <th>Cut total</th>;
++}
++
++function PersonCutTotal({ sheetId, personId }: { sheetId: string; personId: number }) {
++  const cutOf = useCutTotals(sheetId);
++  return <td data-testid="person-cut-total">{money(cutOf(personId))}</td>;
++}
++
++/** The sheet's cut total: everyone's cut total added up. */
++function SheetCutTotal({ sheetId }: { sheetId: string }) {
++  const people = usePeople(sheetId).data ?? [];
++  const cutOf = useCutTotals(sheetId);
++  return (
++    <p>
++      Cut total: <strong data-testid="rollup-cut-total">{money(people.reduce((s, p) => s + cutOf(p.id), 0n))}</strong>
++    </p>
++  );
++}
++
++export const contributions = [
++  PersonHead.fill({ order: 15.7, Component: CutTotalHead }),
++  PersonRow.fill({ order: 15.7, Component: PersonCutTotal }),
++  SheetView.fill({ order: 21.6, Component: SheetCutTotal }),
++];
