@@ -201,7 +201,13 @@ export function roundsHalfUp(claim: RoundedClaim, policyDate: string, corrected?
  * 30-day boundary) on the sheet's today, each rounded as {@link roundsHalfUp} says (a correction has
  * no floor); null (n/a) when it has no figure.
  */
-export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim & { dueBy: string }, grade: string) => bigint | null {
+export function useClaimDue(
+  sheetId: string,
+): (
+  claim: DueClaim & RoundedClaim & { dueBy: string },
+  grade: string,
+  rateFor?: (grade: string, date: string) => string | null,
+) => bigint | null {
   const rateOf = useRateOf(sheetId);
   const settings = useSettings(sheetId).data;
   const today = useSheetToday(sheetId);
@@ -211,12 +217,13 @@ export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim & 
     claim.corrects == null
       ? undefined
       : claims.find((c) => c.personId === claim.personId && c.number === claim.corrects)?.date;
-  return (claim, grade) => {
+  // `rateFor` replaces the sheet's rates (a preview of a rate not yet set)
+  return (claim, grade, rateFor) => {
     // the floor in force on the claim's date; the late percent in force on each 30-day boundary
     const floorH = hundredths(settingOn(settings, 'floor', claim.date, '1.00') ?? '1.00');
     const latePctOn = (date: string) => hundredths(settingOn(settings, 'late-pct', date, '0.00') ?? '0.00');
     const halfUp = roundsHalfUp(claim, policyDate, correctedDate(claim));
-    const figure = claimDue(claim, rateOf(grade, claim.date), halfUp);
+    const figure = claimDue(claim, (rateFor ?? rateOf)(grade, claim.date), halfUp);
     if (figure === null) return null;
     if (keepsSettledDue(claim)) return figure;
     const due = figure + lateCharge(claim, figure, latePctOn, today, halfUp, graceOn(settings, grade, claim.date));

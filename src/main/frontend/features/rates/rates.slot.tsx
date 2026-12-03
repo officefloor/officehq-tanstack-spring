@@ -6,7 +6,7 @@ import { SheetView } from '../../slots/defs/sheetView';
 import { gradeOn, GRADES, usePeople, type Grade } from '../people/usePeople';
 import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
-import { keepsFigure, useClaimDue, money, trimmedSum, useRateOf, useRates, useSetRate } from './useRates';
+import { hundredths, keepsFigure, useClaimDue, money, trimmedSum, useRateOf, useRates, useSetRate } from './useRates';
 
 /**
  * Each grade's rate in force on the sheet's today (n/a when none applies), every rate set with its
@@ -105,6 +105,7 @@ function Rates({ sheetId }: { sheetId: string }) {
           </p>
         )}
       </form>
+      <RatePreview sheetId={sheetId} />
       <table data-testid="rate-current">
         <thead>
           <tr>
@@ -144,6 +145,100 @@ function Rates({ sheetId }: { sheetId: string }) {
         </tbody>
       </table>
     </section>
+  );
+}
+
+/**
+ * A preview of a rate for a grade: how many OPEN and PENDING claims of people on that grade (the
+ * grade in force on the claim's date) would show a different due were the rate to apply to the
+ * grade on every date, and the sum of the differences (new due minus current due). A claim bound
+ * by a statement keeps its figure, so it does not change; a settled claim is not counted.
+ * Nothing is saved.
+ */
+function RatePreview({ sheetId }: { sheetId: string }) {
+  const people = usePeople(sheetId).data ?? [];
+  const claims = useClaims(sheetId).data ?? [];
+  const dueOfClaim = useClaimDue(sheetId);
+  const [grade, setGrade] = useState<Grade>('A');
+  const [pct, setPct] = useState('');
+  const [result, setResult] = useState<{ count: number; diff: bigint } | null>(null);
+  const [error, setError] = useState(false);
+
+  const preview = () => {
+    setResult(null);
+    setError(false);
+    const rate = pct.trim();
+    // a rate that is not a percent of 0.00 or more with up to two decimals is refused
+    if (!/^\d+(\.\d{1,2})?$/.test(rate)) {
+      setError(true);
+      return;
+    }
+    const candidate = money(hundredths(rate));
+    let count = 0;
+    let diff = 0n;
+    for (const c of claims) {
+      if (!isOpen(c)) continue;
+      const person = people.find((p) => p.id === c.personId);
+      const g = gradeOn(person, c.date);
+      if (g !== grade) continue;
+      const now = dueOfClaim(c, g);
+      const next = dueOfClaim(c, g, () => candidate);
+      if (now === next) continue;
+      count += 1;
+      diff += (next ?? 0n) - (now ?? 0n);
+    }
+    const shown = { count, diff };
+    // the old count is gone while the preview runs
+    setTimeout(() => setResult(shown), 0);
+  };
+
+  return (
+    <div data-testid="rate-preview-panel">
+      <label>
+        Preview grade{' '}
+        <select
+          data-testid="rate-preview-grade"
+          value={grade}
+          onChange={(e) => {
+            setGrade(e.target.value as Grade);
+            setError(false);
+          }}
+        >
+          {GRADES.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </select>
+      </label>{' '}
+      <label>
+        Rate %{' '}
+        <input
+          data-testid="rate-preview-pct"
+          placeholder="0.00"
+          value={pct}
+          onChange={(e) => {
+            setPct(e.target.value);
+            setError(false);
+          }}
+        />
+      </label>{' '}
+      <button type="button" data-testid="rate-preview" onClick={preview}>
+        Preview
+      </button>
+      {result !== null && (
+        <span>
+          {' '}
+          Claims changed: <strong data-testid="rate-preview-count">{result.count}</strong>, difference:{' '}
+          <strong data-testid="rate-preview-diff">{money(result.diff)}</strong>
+        </span>
+      )}
+      {error && (
+        <p role="alert" data-testid="rate-preview-error">
+          Enter a rate of 0.00 or more with up to two decimals.
+        </p>
+      )}
+    </div>
   );
 }
 
