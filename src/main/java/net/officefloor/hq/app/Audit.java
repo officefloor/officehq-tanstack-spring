@@ -29,7 +29,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class Audit {
 
     /** The lines that only report figures: they never carry for=&lt;steward&gt;. */
-    private static final Set<String> REPORTS = Set.of("ROLLUP", "TOTALS", "ALERT");
+    private static final Set<String> REPORTS = Set.of("ROLLUP", "TOTALS", "ALERT", "SNAPSHOT");
     private static final Pattern SHEET_BY = Pattern.compile(" sheet=(\\S+) by=(\\S+)");
 
     private final Path file;

@@ -113,6 +113,15 @@ public class Rollup {
         return sum;
     }
 
+    /**
+     * Records (on commit) one SNAPSHOT line per person, in list order, with their due-total as it
+     * stood in {@code before} — written when the sheet's today changes, for the day being left.
+     */
+    public void recordSnapshot(String sheetId, String user, Snapshot before) {
+        before.people().values().forEach(figures -> audit.recordOnCommit("SNAPSHOT sheet=" + sheetId
+                + " by=" + user + " name=" + figures.name() + " due-total=" + figures.dueTotal()));
+    }
+
     /** Records (on commit) the figures that moved since {@code before}. */
     public void recordChanges(String sheetId, String user, Snapshot before) {
         Snapshot after = snapshot(sheetId);

@@ -84,7 +84,7 @@ public class SheetService {
 
     /**
      * Change the sheet's today; a date that is not a real yyyy-MM-dd date is refused (400). The
-     * figures that move with it are recorded (by {@code user}); the change has no audit line of its own.
+     * figures that move with it are recorded (by {@code user}); each person's due-total on the day being left is recorded first (SNAPSHOT lines).
      */
     @Transactional
     public Sheet setToday(String id, String user, String today) {
@@ -96,6 +96,8 @@ public class SheetService {
         }
         Sheet sheet = lock(id);
         Rollup.Snapshot before = rollup.snapshot(id);
+        // each person's due-total on the day being left, before anything the change sets off
+        rollup.recordSnapshot(id, user, before);
         sheet.setToday(date);
         Sheet saved = sheets.saveAndFlush(sheet);
         // what the new today sets off (periods closing past their grace days) comes before the
