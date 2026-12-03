@@ -1,0 +1,205 @@
+diff --git a/src/main/frontend/features/patrons/patrons.slot.tsx b/src/main/frontend/features/patrons/patrons.slot.tsx
+index 601c300e..0b1d7600 100644
+--- a/src/main/frontend/features/patrons/patrons.slot.tsx
++++ b/src/main/frontend/features/patrons/patrons.slot.tsx
+@@ -9,6 +9,16 @@ import { useSheetToday } from '../sheet/useSheet';
+ /** How many days, up to and including the sheet's today, a settled claim counts toward backing. */
+ const BACKING_WINDOW_DAYS = 90;
+ 
++/** n / d (d > 0) rounded half to even. */
++function divideHalfEven(n: bigint, d: bigint): bigint {
++  const negative = n < 0n;
++  const abs = negative ? -n : n;
++  let q = abs / d;
++  const r2 = (abs % d) * 2n;
++  if (r2 > d || (r2 === d && q % 2n === 1n)) q += 1n;
++  return negative ? -q : q;
++}
++
+ function PatronsHead() {
+   return (
+     <>
+@@ -19,9 +29,10 @@ function PatronsHead() {
+ }
+ 
+ /**
+- * The person's patrons (names, sorted) and the control that names one more from the other people
+- * on the sheet; then their backing: their patrons' settled figures (the due frozen when each was settled) over their
+- * SETTLED claims dated within the 90 days up to and including the sheet's today, 0.00 with none. A refused addition shows the row's patron error, which the next choice or press clears.
++ * The person's patrons (each as name and share, sorted by name) and the control that names one more
++ * from the other people on the sheet; then their backing: the sum over their patrons of the patron's
++ * settled figure (the due frozen when each was settled, over their SETTLED claims dated within the 90
++ * days up to and including the sheet's today) times their share / 100, rounded half to even; 0.00 with none. A refused addition shows the row's patron error, which the next choice or press clears.
+  */
+ function PersonPatrons({ sheetId, personId }: { sheetId: string; personId: number }) {
+   const people = usePeople(sheetId).data ?? [];
+@@ -31,20 +42,28 @@ function PersonPatrons({ sheetId, personId }: { sheetId: string; personId: numbe
+   const add = useAddPatron(sheetId, personId);
+   const addOnce = useSubmitOnce(add);
+   const [chosen, setChosen] = useState('');
+-  const patronNames = person?.patrons ?? [];
+-  const patronIds = new Set(
+-    patronNames.map((name) => people.find((p) => p.name === name)?.id).filter((id) => id !== undefined),
+-  );
+-  const backing = claims.reduce((sum, c) => {
+-    if (today === '' || !patronIds.has(c.personId) || c.status !== 'SETTLED' || c.settledDue === null) return sum;
++  const patronShares = person?.patronShares ?? [];
++  const idByName = new Map(people.map((p) => [p.name, p.id]));
++  // each patron's settled figure (hundredths) over the window, times their share (hundredths)
++  const figures = new Map<number, bigint>();
++  for (const c of claims) {
++    if (today === '' || c.status !== 'SETTLED' || c.settledDue === null) continue;
+     const age = daysBetween(c.date, today);
+-    return age >= 0 && age < BACKING_WINDOW_DAYS ? sum + hundredths(c.settledDue) : sum;
++    if (age >= 0 && age < BACKING_WINDOW_DAYS) {
++      figures.set(c.personId, (figures.get(c.personId) ?? 0n) + hundredths(c.settledDue));
++    }
++  }
++  // sum of figure × share in hundredths × hundredths, divided by 100 × 100 rounded half to even
++  const scaled = patronShares.reduce((sum, ps) => {
++    const id = idByName.get(ps.name);
++    return id === undefined ? sum : sum + (figures.get(id) ?? 0n) * hundredths(ps.share);
+   }, 0n);
++  const backing = divideHalfEven(scaled, 10000n);
+   const others = people.filter((p) => p.id !== personId);
+   return (
+     <>
+       <td data-testid="person-patronage">
+-        <span data-testid="person-patrons">{patronNames.join(', ')}</span>{' '}
++        <span data-testid="person-patrons">{patronShares.map((ps) => `${ps.name} ${ps.share}`).join(', ')}</span>{' '}
+         <select
+           data-testid="person-patron-select"
+           value={chosen}
+diff --git a/src/main/frontend/features/people/usePeople.ts b/src/main/frontend/features/people/usePeople.ts
+index b2efe375..c9910d73 100644
+--- a/src/main/frontend/features/people/usePeople.ts
++++ b/src/main/frontend/features/people/usePeople.ts
+@@ -37,7 +37,12 @@ export type Person = {
+   contact: string | null;
+   /** The person's aliases, sorted as names are compared. */
+   aliases: string[];
++  /** The person's patrons, sorted by name, each with their share (two decimals) of 100.00:
++   *  split equally in the order they were named, the remainder to the first-named. */
++  patronShares: PatronShare[];
+ };
++/** A patron by name with their share of a person's 100.00 (two decimals). */
++export type PatronShare = { name: string; share: string };
+ /** A hold on a person from `from` to `to` (null: open ended), both inclusive (yyyy-mm-dd). */
+ export type Hold = { from: string; to: string | null };
+ /** The person form: `grade` applies from `gradeFrom` (blank: the sheet's today; a person's first
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonController.java b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+index 5ee33f1d..202aa6c6 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+@@ -40,10 +40,12 @@ public class PersonController {
+         Map<Long, List<String>> patrons = people.patronNames(sheetId);
+         Set<Long> watched = people.watchedBy(sheetId, user);
+         Map<Long, List<String>> aliases = people.aliasNames(sheetId);
++        Map<Long, List<PersonView.PatronShareView>> shares = people.patronShares(sheetId);
+         LocalDate today = people.today(sheetId);
+         return people.list(sheetId).stream()
+                 .map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of()),
+-                        watched.contains(p.getId()), aliases.getOrDefault(p.getId(), List.of())))
++                        watched.contains(p.getId()), aliases.getOrDefault(p.getId(), List.of()),
++                        shares.getOrDefault(p.getId(), List.of())))
+                 .toList();
+     }
+ 
+@@ -139,6 +141,7 @@ public class PersonController {
+         return PersonView.of(person, people.today(sheetId),
+                 people.patronNames(sheetId).getOrDefault(person.getId(), List.of()),
+                 people.watchedBy(sheetId, user).contains(person.getId()),
+-                people.aliasNames(sheetId).getOrDefault(person.getId(), List.of()));
++                people.aliasNames(sheetId).getOrDefault(person.getId(), List.of()),
++                people.patronShares(sheetId).getOrDefault(person.getId(), List.of()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonService.java b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+index f4bc7acb..6ebb3113 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+@@ -208,6 +208,43 @@ public class PersonService {
+         return result;
+     }
+ 
++    /**
++     * Each person's patrons with their shares (by person id), sorted by name: 100.00 split equally
++     * among the patrons in the order they were named, each share rounded half to even to two
++     * decimals, the remainder going to the first-named patron.
++     */
++    @Transactional(readOnly = true)
++    public Map<Long, List<PersonView.PatronShareView>> patronShares(String sheetId) {
++        Map<Long, String> names = new HashMap<>();
++        for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
++            names.put(person.getId(), person.getName());
++        }
++        Map<Long, List<String>> named = new HashMap<>();
++        List<PersonPatron> links = new ArrayList<>(patrons.findBySheetId(sheetId));
++        links.sort(Comparator.comparing(PersonPatron::getId));
++        for (PersonPatron link : links) {
++            String name = names.get(link.getPatronId());
++            if (name != null) {
++                named.computeIfAbsent(link.getPersonId(), id -> new ArrayList<>()).add(name);
++            }
++        }
++        Map<Long, List<PersonView.PatronShareView>> result = new HashMap<>();
++        java.math.BigDecimal hundred = new java.math.BigDecimal("100.00");
++        named.forEach((personId, inOrder) -> {
++            java.math.BigDecimal each = hundred.divide(java.math.BigDecimal.valueOf(inOrder.size()), 2,
++                    java.math.RoundingMode.HALF_EVEN);
++            java.math.BigDecimal remainder = hundred.subtract(each.multiply(java.math.BigDecimal.valueOf(inOrder.size())));
++            List<PersonView.PatronShareView> shares = new ArrayList<>();
++            for (int i = 0; i < inOrder.size(); i++) {
++                java.math.BigDecimal share = i == 0 ? each.add(remainder) : each;
++                shares.add(new PersonView.PatronShareView(inOrder.get(i), share.setScale(2).toPlainString()));
++            }
++            shares.sort(Comparator.comparing(PersonView.PatronShareView::name));
++            result.put(personId, shares);
++        });
++        return result;
++    }
++
+     /**
+      * Names another person on the sheet as the person's patron. Naming themselves, or someone
+      * already their patron, is refused (409); a patron not on the sheet is refused (404).
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonView.java b/src/main/java/net/officefloor/hq/app/people/PersonView.java
+index 74e7963b..c2c7fda7 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonView.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonView.java
+@@ -9,11 +9,16 @@ import java.util.List;
+  * sends back when it saves, the date they are retired from (null while not retired), whether that date is reached on the
+  * sheet's today (their unbound OPEN and PENDING claims then count in no live total), whether they
+  * have any hold, their holds, the names of their patrons (sorted), every grade recorded with its from-date,
+- * whether the signed-in user watches them, their contact (null: none), and their aliases (sorted as names are compared).
++ * whether the signed-in user watches them, their contact (null: none), their aliases (sorted as names are compared),
++ * and their patrons with each one's share of 100.00 (sorted by name).
+  */
+ public record PersonView(long id, String name, String grade, Integer terms, long version, boolean retired,
+         String retiredFrom, boolean retirementReached, boolean held, List<HoldView> holds, List<String> patrons, List<GradeView> grades,
+-        boolean watched, String contact, List<String> aliases) {
++        boolean watched, String contact, List<String> aliases, List<PatronShareView> patronShares) {
++
++    /** A patron by name with their share (two decimals) of the person's 100.00. */
++    public record PatronShareView(String name, String share) {
++    }
+ 
+     /** A hold on the person, from {@code from} to {@code to} (null: open ended), both inclusive. */
+     public record HoldView(String from, String to) {
+@@ -23,7 +28,8 @@ public record PersonView(long id, String name, String grade, Integer terms, long
+     public record GradeView(String from, String grade) {
+     }
+ 
+-    static PersonView of(Person person, LocalDate today, List<String> patrons, boolean watched, List<String> aliases) {
++    static PersonView of(Person person, LocalDate today, List<String> patrons, boolean watched, List<String> aliases,
++            List<PatronShareView> patronShares) {
+         return new PersonView(person.getId(), person.getName(), person.gradeOn(today), person.getTerms(), person.getVersion(),
+                 person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
+                 person.isRetirementReachedOn(today),
+@@ -35,6 +41,6 @@ public record PersonView(long id, String name, String grade, Integer terms, long
+                 person.getGrades().stream()
+                         .map(g -> new GradeView(g.getFrom() == null ? null : g.getFrom().toString(), g.getGrade()))
+                         .toList(),
+-                watched, person.getContact(), aliases);
++                watched, person.getContact(), aliases, patronShares);
+     }
+ }
