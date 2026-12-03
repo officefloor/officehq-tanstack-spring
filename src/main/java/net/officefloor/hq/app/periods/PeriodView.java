@@ -13,11 +13,12 @@ import net.officefloor.hq.app.sheet.SheetSettings;
  * null for both. {@code cap} is the most OPEN or PENDING claims a person may have in it (null: none). {@code fy} is the fiscal year its from-date falls in (FY&lt;yyyy&gt;, by the calendar
  * year of the fiscal year's first day, the sheet's fiscal start month). {@code personOpening} is each
  * person's opening balance for it, the sum of the pasted lines, by person id (a person with none is left
- * out), open or closed: while open it is added to their live carried figure.
+ * out), open or closed: while open it is added to their live carried figure. {@code locked}: a steward
+ * has locked it, so it cannot be reopened.
  */
 public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal,
         Map<String, String> personTotals, boolean soft, String fy, Integer cap, Map<String, String> personCarried,
-        Map<String, String> personOpening) {
+        Map<String, String> personOpening, boolean locked) {
 
     static PeriodView of(Period period, List<PeriodPersonTotal> fixed, int fiscalStartMonth,
             List<OpeningBalance> openings) {
@@ -48,6 +49,6 @@ public record PeriodView(long id, String name, String from, String to, boolean c
                 period.getClosedTotal() == null ? null : period.getClosedTotal().toPlainString(), personTotals,
                 period.isSoftClosed(),
                 "FY" + SheetSettings.fiscalYearOf(period.getFrom(), fiscalStartMonth),
-                period.getCap(), personCarried, personOpening);
+                period.getCap(), personCarried, personOpening, period.isLocked());
     }
 }

@@ -74,4 +74,18 @@ public class PeriodController {
         String user = currentUser.require(session);
         return periods.view(periods.reopen(sheetId, user, name));
     }
+
+    /** Lock a period so it cannot be reopened, by a steward only (403); unknown 404, already locked 409. */
+    @PostMapping("/{name}/lock")
+    public PeriodView lock(@PathVariable String sheetId, @PathVariable String name, HttpSession session) {
+        String user = currentUser.require(session);
+        return periods.view(periods.lock(sheetId, user, name, true));
+    }
+
+    /** Unlock a locked period, by a steward only (403); unknown 404, not locked 409. */
+    @PostMapping("/{name}/unlock")
+    public PeriodView unlock(@PathVariable String sheetId, @PathVariable String name, HttpSession session) {
+        String user = currentUser.require(session);
+        return periods.view(periods.lock(sheetId, user, name, false));
+    }
 }

@@ -5,7 +5,7 @@ import { SheetView } from '../../slots/defs/sheetView';
 import { countsAtEnd, heldIdsOf, isOpen, statusAt, useClaims } from '../claims/useClaims';
 import { gradeOn, usePeople } from '../people/usePeople';
 import { hundredths, money, useClaimDue } from '../rates/useRates';
-import { useAddPeriod, useClosePeriod, useGeneratePeriods, usePeriods, useReopenPeriod, useSoftClosePeriod, type Period } from './usePeriods';
+import { useAddPeriod, useClosePeriod, useGeneratePeriods, useLockPeriod, usePeriods, useReopenPeriod, useSoftClosePeriod, type Period } from './usePeriods';
 import { Fig } from '../locale/Fig';
 
 /**
@@ -112,7 +112,7 @@ function PersonPeriods({ sheetId, personId }: { sheetId: string; personId: numbe
   );
 }
 
-/** One period's row: its dates, due-total (fixed once closed), closed yes/soft/no and the close, soft-close and reopen buttons. */
+/** One period's row: its dates, due-total (fixed once closed), closed yes/soft/no, locked yes/no and the close, soft-close, reopen, lock and unlock buttons. */
 function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Period; dueTotal: bigint }) {
   const close = useClosePeriod(sheetId, period.name);
   const closeOnce = useSubmitOnce(close);
@@ -120,6 +120,18 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
   const softCloseOnce = useSubmitOnce(softClose);
   const reopen = useReopenPeriod(sheetId, period.name);
   const reopenOnce = useSubmitOnce(reopen);
+  const lock = useLockPeriod(sheetId, period.name, true);
+  const lockOnce = useSubmitOnce(lock);
+  const unlock = useLockPeriod(sheetId, period.name, false);
+  const unlockOnce = useSubmitOnce(unlock);
+  // the next action on the row clears the error the last one left
+  const resetAll = () => {
+    close.reset();
+    softClose.reset();
+    reopen.reset();
+    lock.reset();
+    unlock.reset();
+  };
   return (
     <tr data-testid={`period-row-${period.name}`}>
       <td data-testid="period-name">{period.name}</td>
@@ -129,14 +141,14 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
       <td data-testid="period-closed">{period.closed ? 'yes' : period.soft ? 'soft' : 'no'}</td>
       <td data-testid="period-fy">{period.fy}</td>
       <td data-testid="period-cap"><Fig v={period.cap} /></td>
+      <td data-testid="period-locked">{period.locked ? 'yes' : 'no'}</td>
       <td>
         <button
           type="button"
           data-testid="period-close"
           disabled={close.isPending}
           onClick={() => {
-            reopen.reset();
-            softClose.reset();
+            resetAll();
             closeOnce(undefined);
           }}
         >
@@ -147,8 +159,7 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
           data-testid="period-soft-close"
           disabled={softClose.isPending}
           onClick={() => {
-            close.reset();
-            reopen.reset();
+            resetAll();
             softCloseOnce(undefined);
           }}
         >
@@ -159,12 +170,33 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
           data-testid="period-reopen"
           disabled={reopen.isPending}
           onClick={() => {
-            close.reset();
-            softClose.reset();
+            resetAll();
             reopenOnce(undefined);
           }}
         >
           Reopen
+        </button>{' '}
+        <button
+          type="button"
+          data-testid="period-lock"
+          disabled={lock.isPending}
+          onClick={() => {
+            resetAll();
+            lockOnce(undefined);
+          }}
+        >
+          Lock
+        </button>{' '}
+        <button
+          type="button"
+          data-testid="period-unlock"
+          disabled={unlock.isPending}
+          onClick={() => {
+            resetAll();
+            unlockOnce(undefined);
+          }}
+        >
+          Unlock
         </button>
         {close.isError && (
           <p role="alert" data-testid="period-error">
@@ -178,7 +210,17 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
         )}
         {reopen.isError && (
           <p role="alert" data-testid="period-error">
-            Your role may not reopen a period, or this period is not closed.
+            Your role may not reopen a period, or this period is not closed or is locked.
+          </p>
+        )}
+        {lock.isError && (
+          <p role="alert" data-testid="period-error">
+            Only a steward may lock a period, and this period may already be locked.
+          </p>
+        )}
+        {unlock.isError && (
+          <p role="alert" data-testid="period-error">
+            Only a steward may unlock a period, and this period may not be locked.
           </p>
         )}
       </td>
@@ -315,6 +357,7 @@ function Periods({ sheetId }: { sheetId: string }) {
             <th>Closed</th>
             <th>Fiscal year</th>
             <th>Cap</th>
+            <th>Locked</th>
             <th></th>
           </tr>
         </thead>

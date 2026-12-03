@@ -20,7 +20,9 @@ export type Period = { id: number; name: string; from: string; to: string;
   /** The fiscal year its from-date falls in: FY<yyyy>, by the calendar year of that fiscal year's first day. */
   fy: string;
   /** The most OPEN or PENDING claims a person may have in it; null: no cap. */
-  cap: number | null };
+  cap: number | null;
+  /** Whether a steward has locked it: a locked period cannot be reopened. */
+  locked: boolean };
 /** The period form: a blank from-date is the sheet's today; a blank cap is none. */
 export type PeriodInput = { name: string; from: string; to: string; cap: string };
 
@@ -97,6 +99,17 @@ export function useReopenPeriod(sheetId: string, name: string) {
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
       await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId, 'claims'] });
+    },
+  });
+}
+
+/** Lock a period so it cannot be reopened (lock true) or unlock it (lock false); only a steward may (403),
+ *  and locking a locked period or unlocking an unlocked one is refused (409). */
+export function useLockPeriod(sheetId: string, name: string, lock: boolean) {
+  return useMutation({
+    mutationFn: () => postJson<Period>(`${periodsPath(sheetId)}/${encodeURIComponent(name)}/${lock ? 'lock' : 'unlock'}`, {}),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
     },
   });
 }

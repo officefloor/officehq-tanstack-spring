@@ -305,7 +305,7 @@ public class PeriodService implements TodayListener {
 
     /**
      * Reopen a closed or soft-closed period, by a steward only (403 otherwise): its due-total is live again, the
-     * claims in it at their current figures. Unknown: 404; not closed: 409.
+     * claims in it at their current figures. Unknown: 404; not closed or locked: 409.
      */
     @Transactional
     public Period reopen(String sheetId, String user, String name) {
@@ -316,11 +316,34 @@ public class PeriodService implements TodayListener {
         if (!period.isFixed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "period not closed");
         }
+        if (period.isLocked()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "period locked");
+        }
         period.reopen();
         personTotals.deleteByPeriod(period.getId());
         Period reopened = periods.saveAndFlush(period);
         audit.recordOnCommit("PERIOD_REOPENED sheet=" + sheetId + " by=" + user + " period=" + reopened.getName());
         return reopened;
+    }
+
+    /**
+     * Lock the period (it cannot then be reopened) or unlock it, by a steward only (403 otherwise).
+     * Unknown: 404; locking a locked period or unlocking an unlocked one: 409.
+     */
+    @Transactional
+    public Period lock(String sheetId, String user, String name, boolean lock) {
+        sheets.lock(sheetId);
+        Period period = periods.findBySheetIdAndName(sheetId, name)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
+        access.refuseUnlessSteward(sheetId, user, lock ? "lock a period" : "unlock a period");
+        if (period.isLocked() == lock) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, lock ? "period already locked" : "period not locked");
+        }
+        period.setLocked(lock);
+        Period saved = periods.saveAndFlush(period);
+        audit.recordOnCommit((lock ? "PERIOD_LOCKED" : "PERIOD_UNLOCKED") + " sheet=" + sheetId + " by=" + user
+                + " period=" + saved.getName());
+        return saved;
     }
 
     /** A period's cap: blank for none, else a whole number of at least 1 (400 otherwise). */

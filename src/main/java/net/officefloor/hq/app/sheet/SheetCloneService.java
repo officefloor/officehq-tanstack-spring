@@ -149,12 +149,13 @@ public class SheetCloneService {
             remap(row, "PERSON_ID", personIds);
         });
 
-        // every period arrives open
+        // every period arrives open and unlocked
         copy("period", sheetId, row -> {
             row.put("SHEET_ID", to);
             row.put("CLOSED", false);
             row.put("SOFT_CLOSED", false);
             row.put("CLOSED_TOTAL", null);
+            row.put("LOCKED", false);
         });
 
         long lastClaimBefore = claims.lastId();
