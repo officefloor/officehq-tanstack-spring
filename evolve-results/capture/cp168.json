@@ -1,0 +1,71 @@
+{
+  "checkpoint": 168,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp168_crews-are-pools",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    166,
+    167
+  ],
+  "replaced_tests": [
+    "cp166_crews.spec.ts::crews",
+    "cp166_crews.spec.ts::crews scenario 1",
+    "cp167_crew-lead-total.spec.ts::crew lead total scenario 1"
+  ],
+  "request": {
+    "spec": "A crew is now also a pool: it appears among the pools under its name, with the lead and the\nmembers as its members at equal shares (100.00 split as patrons' shares are, the remainder on the\nlead), and receives cuts like any pool. A pool cannot be added with a crew's name nor a crew with a\npool's name. Crew totals stay as they are.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA crew is now also a pool: it appears among the pools under its name, with the lead and the\nmembers as its members at equal shares (100.00 split as patrons' shares are, the remainder on the\nlead), and receives cuts like any pool. A pool cannot be added with a crew's name nor a crew with a\npool's name. Crew totals stay as they are.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "bad2acbf15968acf0a0f6338063407b916932e23",
+  "reset_sha": "",
+  "preagent_sha": "d0c6261493307779d714fd9406c573d097adebc1",
+  "prev_sha": "d0c6261493307779d714fd9406c573d097adebc1",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7575362,
+    "input_tokens": 28,
+    "output_tokens": 8614,
+    "cache_read_tokens": 609761,
+    "cache_creation_tokens": 57899,
+    "num_turns": 15,
+    "duration_ms": 334797,
+    "duration_api_ms": 78634,
+    "model": "claude-opus-5-5",
+    "session_id": "b6fa6774-4b96-43a9-998b-048df0a1637e",
+    "stop_reason": "success",
+    "result_text": "Crews now show up as pools, and all 4 tests in `bin/e2e` pass.\n\n**Server**\n- **`PoolService`**: the pool list now adds one pool per crew, after the real pools and under the crew's name. Its members are the lead, then the crew's members in the order they were added. Each gets an equal share of 100.00, rounded the same way patrons' shares are, and any leftover goes to the lead (3 people \u2192 33.34 / 33.33 / 33.33). Its cuts come from the sheet's pot using the same rules as any other pool, including retired and held members. Adding a pool with a crew's name is now refused.\n- **`CrewService`**: adding a crew with a pool's name is now refused, with no audit record. Crew totals are unchanged.\n- **`PoolView`**: has a new `crew` flag so the screen can tell crew pools apart from real ones.\n\n**Front end** (`pools.slot.tsx`, `usePools.ts`)\n- Crew pools show the same `pool-row-<name>` and `pool-member-<name>-<id>` elements as other pools.\n- They have no \"add member\" form, and they don't appear in the pool picker when adding a member to another pool.\n- Each crew pool's id is the crew's own id, which can match a real pool's id, so list rows use separate keys for the two kinds.\n- The pools export and the per-person and sheet cut totals pick up crew pools without any changes, because they read the same pool list.\n\n**Choices the request didn't spell out:**\n- Crew pools come after all real pools rather than in creation order. The test's expected export has P1 before Red even though Red was created first.\n- A crew pool is always top-level and gets the full sheet pot. It can't be put inside another pool, and you can't add members to it through the pools screen.\n- Nothing new is stored: a crew pool is worked out from the crew each time the list loads, so no database migration was needed.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7575362,
+        "num_turns": 15,
+        "duration_ms": 334797,
+        "duration_api_ms": 78634,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp168.agent.jsonl",
+  "agent_diff_file": "cp168.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
