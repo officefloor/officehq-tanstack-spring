@@ -2,6 +2,7 @@ import { SheetView } from '../../slots/defs/sheetView';
 import { gradeOn, usePeople } from '../people/usePeople';
 import { money, useClaimDue } from '../rates/useRates';
 import { countsLive, heldIdsOf, useClaims, useSheetTags } from './useClaims';
+import { Fig } from '../locale/Fig';
 
 /**
  * For every tag ever used on the sheet, its due-total: the dues shown of the claims that count
@@ -36,7 +37,7 @@ function TagTotals({ sheetId }: { sheetId: string }) {
         {[...totals.keys()].sort().map((t) => (
           <tr key={t}>
             <td>{t}</td>
-            <td data-testid={`tag-${t}-due-total`}>{money(totals.get(t)!)}</td>
+            <td data-testid={`tag-${t}-due-total`}><Fig v={money(totals.get(t)!)} /></td>
           </tr>
         ))}
       </tbody>

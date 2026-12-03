@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.claims.Claim;
 import net.officefloor.hq.app.claims.ClaimRequest;
 import net.officefloor.hq.app.claims.ClaimService;
@@ -40,9 +41,12 @@ public class PlanService {
     private final SheetService sheets;
     private final Audit audit;
     private final TransactionTemplate eachClaim;
+    private final AccessService access;
 
     public PlanService(PlanRepository plans, PlanClaimRepository planClaims, PersonRepository people,
-            ClaimService claims, SheetService sheets, Audit audit, PlatformTransactionManager transactionManager) {
+            ClaimService claims, SheetService sheets, Audit audit, PlatformTransactionManager transactionManager,
+            AccessService access) {
+        this.access = access;
         this.plans = plans;
         this.planClaims = planClaims;
         this.people = people;
@@ -113,6 +117,11 @@ public class PlanService {
      * claim is added on its own, so one the claim form refuses leaves the others made.
      */
     public int generate(String sheetId, String user) {
+        // a viewer changes nothing: the press goes through with every claim refused; so does
+        // anyone on an archived sheet
+        if (access.isViewer(sheetId, user) || access.isArchived(sheetId)) {
+            return 0;
+        }
         LocalDate today = sheets.today(sheetId);
         int made = 0;
         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {

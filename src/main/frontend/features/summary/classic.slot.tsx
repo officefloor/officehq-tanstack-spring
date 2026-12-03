@@ -4,6 +4,7 @@ import { usePeriods, type Period } from '../periods/usePeriods';
 import { gradeOn, usePeople } from '../people/usePeople';
 import { useDueTotals } from '../rates/rates.slot';
 import { hundredths, money, useClaimDue } from '../rates/useRates';
+import { Fig } from '../locale/Fig';
 
 /**
  * A period's classic due-total in hundredths: the figures (as each claim row shows them now) of the
@@ -53,13 +54,13 @@ function ClassicSummary({ sheetId }: { sheetId: string }) {
           {periods.map((period) => (
             <tr key={period.id}>
               <td>{period.name}</td>
-              <td data-testid={`classic-period-${period.name}-due-total`}>{money(dueOfPeriod(period))}</td>
+              <td data-testid={`classic-period-${period.name}-due-total`}><Fig v={money(dueOfPeriod(period))} /></td>
             </tr>
           ))}
         </tbody>
       </table>
       <p>
-        Due total: <strong data-testid="classic-due-total">{money(total)}</strong>
+        Due total: <strong data-testid="classic-due-total"><Fig v={money(total)} /></strong>
       </p>
     </section>
   );

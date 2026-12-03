@@ -6,6 +6,7 @@ import { countsAtEnd, heldIdsOf, useClaims } from '../claims/useClaims';
 import { gradeOn, usePeople } from '../people/usePeople';
 import { hundredths, money, useClaimDue } from '../rates/useRates';
 import { useAddPeriod, useClosePeriod, useGeneratePeriods, usePeriods, useReopenPeriod, useSoftClosePeriod, type Period } from './usePeriods';
+import { Fig } from '../locale/Fig';
 
 /**
  * A person's due-total for a period in hundredths. While the period is open: the figures (as each
@@ -62,7 +63,7 @@ function PersonPeriods({ sheetId, personId }: { sheetId: string; personId: numbe
     <>
       {periods.map((p) => (
         <td key={p.id} data-testid={`person-period-${p.name}-due-total`}>
-          {money(due(p, personId))}
+          <Fig v={money(due(p, personId))} />
         </td>
       ))}
     </>
@@ -82,10 +83,10 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
       <td data-testid="period-name">{period.name}</td>
       <td data-testid="period-from">{period.from}</td>
       <td data-testid="period-to">{period.to}</td>
-      <td data-testid="period-due-total">{money(dueTotal)}</td>
+      <td data-testid="period-due-total"><Fig v={money(dueTotal)} /></td>
       <td data-testid="period-closed">{period.closed ? 'yes' : period.soft ? 'soft' : 'no'}</td>
       <td data-testid="period-fy">{period.fy}</td>
-      <td data-testid="period-cap">{period.cap ?? ''}</td>
+      <td data-testid="period-cap"><Fig v={period.cap} /></td>
       <td>
         <button
           type="button"

@@ -4,6 +4,7 @@ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
 import { usePersonRowAction } from '../people/usePersonRowAction';
 import { useAddPlan, useGeneratePlans, usePlans } from './usePlans';
+import { Fig } from '../locale/Fig';
 
 function PlansHead() {
   return <th>Plans</th>;
@@ -49,7 +50,7 @@ function PersonPlans({ sheetId, personId }: { sheetId: string; personId: number 
       <ul data-testid="plan-list">
         {plans.map((p) => (
           <li key={p.id} data-testid={`plan-row-${p.id}`}>
-            <span data-testid="plan-amount-shown">{p.amount}</span> from{' '}
+            <span data-testid="plan-amount-shown"><Fig v={p.amount} /></span> from{' '}
             <span data-testid="plan-start">{p.start}</span>{' '}
             {p.day != null ? (
               <>

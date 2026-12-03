@@ -3,6 +3,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { usePersonRowAction } from '../people/usePersonRowAction';
 import { useCancelStatement, useStatements, useTakeStatement } from './useStatements';
+import { Fig } from '../locale/Fig';
 
 function StatementHead() {
   return <th>Statements</th>;
@@ -28,7 +29,7 @@ function PersonStatements({ sheetId, personId }: { sheetId: string; personId: nu
   return (
     <td data-testid="person-statements">
       <span data-testid="person-statement-count">{summary?.count ?? 0}</span>{' '}
-      last <span data-testid="person-stated-total">{summary ? (summary.dueTotal ?? 'n/a') : ''}</span>{' '}
+      last <span data-testid="person-stated-total"><Fig v={summary ? (summary.dueTotal ?? 'n/a') : ''} /></span>{' '}
       on <span data-testid="person-statement-date">{summary?.date ?? ''}</span>{' '}
       <input
         data-testid="person-statement-asof"

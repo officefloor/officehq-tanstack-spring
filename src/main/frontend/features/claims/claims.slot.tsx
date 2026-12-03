@@ -12,6 +12,7 @@ import { useVoidReasons } from '../voidreasons/useVoidReasons';
 import { useClaimFromTemplate, useTemplates } from '../templates/useTemplates';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
 import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
+import { Fig } from '../locale/Fig';
 
 function ClaimedHead() {
   return <th>Claimed</th>;
@@ -23,7 +24,7 @@ function PersonClaimed({ sheetId, personId }: { sheetId: string; personId: numbe
   const claims = useClaims(sheetId);
   const heldIds = heldIdsOf(usePeople(sheetId).data ?? []);
   const mine = (claims.data ?? []).filter((c) => c.personId === personId);
-  return <td data-testid="person-claimed">{claimed(mine, heldIds)}</td>;
+  return <td data-testid="person-claimed"><Fig v={claimed(mine, heldIds)} /></td>;
 }
 
 const LOCKED = 'Another user is editing this claim: it is locked until they save or cancel.';
@@ -147,11 +148,11 @@ function ClaimRow({
         checked={selected}
         onChange={(e) => selectClaim(sheetId, c.id, e.target.checked)}
       />{' '}
-      <span data-testid="claim-amount">{c.amount}</span>{' '}
+      <span data-testid="claim-amount"><Fig v={c.amount} /></span>{' '}
       <span data-testid="claim-date">{c.date}</span>{' '}
       <span data-testid="claim-period">{period?.name ?? ''}</span>{' '}
       <span data-testid="claim-note">{c.note}</span>{' '}
-      <span data-testid="claim-due">{due}</span>{' '}
+      <span data-testid="claim-due"><Fig v={due} /></span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
       due by <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
       overdue <span data-testid="claim-overdue">{isOverdue(c, today, overdueFrom) ? 'yes' : 'no'}</span>{' '}

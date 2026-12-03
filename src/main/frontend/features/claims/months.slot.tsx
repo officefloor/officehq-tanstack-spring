@@ -2,6 +2,7 @@ import { SheetView } from '../../slots/defs/sheetView';
 import { gradeOn, usePeople } from '../people/usePeople';
 import { money, useClaimDue } from '../rates/useRates';
 import { countsLive, heldIdsOf, useClaims } from './useClaims';
+import { Fig } from '../locale/Fig';
 
 /**
  * For every calendar month (yyyy-mm) any claim on the sheet is dated in, its due-total: the dues
@@ -36,7 +37,7 @@ function MonthTotals({ sheetId }: { sheetId: string }) {
         {[...totals.keys()].sort().map((m) => (
           <tr key={m}>
             <td>{m}</td>
-            <td data-testid={`month-${m}-due-total`}>{money(totals.get(m)!)}</td>
+            <td data-testid={`month-${m}-due-total`}><Fig v={money(totals.get(m)!)} /></td>
           </tr>
         ))}
       </tbody>

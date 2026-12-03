@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetView } from '../../slots/defs/sheetView';
 import { useSaveTemplate, useTemplates } from './useTemplates';
+import { Fig } from '../locale/Fig';
 
 /** The sheet's claim templates and the form that saves one. Each person's row adds a claim from one. */
 function Templates({ sheetId }: { sheetId: string }) {
@@ -48,7 +49,7 @@ function Templates({ sheetId }: { sheetId: string }) {
         {templates.map((t) => (
           <li key={t.name} data-testid={`template-row-${t.name}`}>
             <span data-testid="template-name">{t.name}</span>{' '}
-            <span data-testid="template-amount">{t.amount}</span>{' '}
+            <span data-testid="template-amount"><Fig v={t.amount} /></span>{' '}
             <span data-testid="template-note">{t.note}</span>
           </li>
         ))}

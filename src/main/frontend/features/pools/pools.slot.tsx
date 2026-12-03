@@ -3,6 +3,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetView } from '../../slots/defs/sheetView';
 import { usePeople } from '../people/usePeople';
 import { useAddPool, useAddPoolMember, usePools, type Pool } from './usePools';
+import { Fig } from '../locale/Fig';
 
 /** One pool: its total share, whether it is balanced, its members and the entry adding one. */
 function PoolRow({ sheetId, pool }: { sheetId: string; pool: Pool }) {
@@ -39,7 +40,7 @@ function PoolRow({ sheetId, pool }: { sheetId: string; pool: Pool }) {
   return (
     <li data-testid={`pool-row-${pool.name}`}>
       <strong data-testid="pool-name">{pool.name}</strong> — total{' '}
-      <span data-testid="pool-total-share">{pool.totalShare}</span>, balanced{' '}
+      <span data-testid="pool-total-share"><Fig v={pool.totalShare} /></span>, balanced{' '}
       <span data-testid="pool-balanced">{pool.balanced ? 'yes' : 'no'}</span>
       <ul>
         {pool.members.map((m) => (
@@ -48,9 +49,9 @@ function PoolRow({ sheetId, pool }: { sheetId: string; pool: Pool }) {
             data-testid={`pool-member-${pool.name}-${m.poolId !== null ? `pool-${m.name}` : m.personId}`}
           >
             <span data-testid="pool-member-name">{m.poolId !== null ? `pool:${m.name}` : m.name}</span>{' '}
-            <span data-testid="pool-share">{m.share}</span>
+            <span data-testid="pool-share"><Fig v={m.share} /></span>
             {m.retired && ' (retired)'}
-            {(m.from !== null || m.to !== null) && ` (${m.from ?? '…'} to ${m.to ?? '…'})`} cut <span data-testid="pool-cut">{m.cut ?? ''}</span>
+            {(m.from !== null || m.to !== null) && ` (${m.from ?? '…'} to ${m.to ?? '…'})`} cut <span data-testid="pool-cut"><Fig v={m.cut} /></span>
           </li>
         ))}
       </ul>

@@ -3,6 +3,7 @@ import { gradeOn, usePeople } from '../people/usePeople';
 import { daysBetween, money, useClaimDue } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+import { Fig } from '../locale/Fig';
 
 /** A person's dues by the age of the claim, in hundredths. */
 type Aged = { upTo30: bigint; upTo60: bigint; over60: bigint };
@@ -48,9 +49,9 @@ function PersonAged({ sheetId, personId }: { sheetId: string; personId: number }
   const { upTo30, upTo60, over60 } = useAged(sheetId)(personId);
   return (
     <>
-      <td data-testid="person-aged-0-30">{money(upTo30)}</td>
-      <td data-testid="person-aged-31-60">{money(upTo60)}</td>
-      <td data-testid="person-aged-61">{money(over60)}</td>
+      <td data-testid="person-aged-0-30"><Fig v={money(upTo30)} /></td>
+      <td data-testid="person-aged-31-60"><Fig v={money(upTo60)} /></td>
+      <td data-testid="person-aged-61"><Fig v={money(over60)} /></td>
     </>
   );
 }

@@ -7,6 +7,7 @@ import { useSheetOverdue } from '../overdue/overdue.slot';
 import type { Person } from '../people/usePeople';
 import { useSheetDueTotal } from '../rates/rates.slot';
 import { hundredths, money } from '../rates/useRates';
+import { Fig } from '../locale/Fig';
 
 /** A sheet's own figures, as its header shows them; null until its people have been read. */
 type Figures = { people: number; due: bigint; overdue: bigint } | null;
@@ -86,8 +87,8 @@ function Consolidated({ sheetId }: { sheetId: string }) {
       <p>
         Consolidated ({sheets.length} sheet{sheets.length === 1 ? '' : 's'}): people{' '}
         <strong data-testid="consolidated-people-count">{ready ? sum((f) => BigInt(f.people)).toString() : ''}</strong>, due
-        total <strong data-testid="consolidated-due-total">{ready ? money(sum((f) => f.due)) : ''}</strong>, overdue
-        total <strong data-testid="consolidated-overdue-total">{ready ? money(sum((f) => f.overdue)) : ''}</strong>
+        total <strong data-testid="consolidated-due-total"><Fig v={ready ? money(sum((f) => f.due)) : ''} /></strong>, overdue
+        total <strong data-testid="consolidated-overdue-total"><Fig v={ready ? money(sum((f) => f.overdue)) : ''} /></strong>
       </p>
     </section>
   );

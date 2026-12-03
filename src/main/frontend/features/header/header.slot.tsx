@@ -4,6 +4,7 @@ import { usePeople } from '../people/usePeople';
 import { useDueTotals, useSheetDueTotal } from '../rates/rates.slot';
 import { money } from '../rates/useRates';
 import { STATUSES, useStatusCounts } from '../summary/summary.slot';
+import { Fig } from '../locale/Fig';
 
 /**
  * The sheet's header counters, shown at the top at all times. Each repeats a figure shown
@@ -36,19 +37,19 @@ function HeaderCounters({ sheetId }: { sheetId: string }) {
       ))}
       <span>
         {' '}
-        Due total: <strong data-testid="header-due-total">{money(due)}</strong>
+        Due total: <strong data-testid="header-due-total"><Fig v={money(due)} /></strong>
       </span>
       <span>
         {' '}
-        Overdue total: <strong data-testid="header-overdue-total">{money(overdue)}</strong>
+        Overdue total: <strong data-testid="header-overdue-total"><Fig v={money(overdue)} /></strong>
       </span>
       <span>
         {' '}
-        My due: <strong data-testid="my-due-total">{myDueText}</strong>
+        My due: <strong data-testid="my-due-total"><Fig v={myDueText} /></strong>
       </span>
       <span>
         {' '}
-        My overdue: <strong data-testid="my-overdue-total">{myOverdueText}</strong>
+        My overdue: <strong data-testid="my-overdue-total"><Fig v={myOverdueText} /></strong>
       </span>
     </header>
   );

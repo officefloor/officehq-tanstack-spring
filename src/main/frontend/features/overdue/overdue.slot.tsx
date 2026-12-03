@@ -4,6 +4,7 @@ import { money, trimmedSum, useClaimDue, useOverdueFrom } from '../rates/useRate
 import { useSheetToday } from '../sheet/useSheet';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
+import { Fig } from '../locale/Fig';
 
 type Overdue = { count: number; total: bigint };
 
@@ -41,7 +42,7 @@ function PersonOverdue({ sheetId, personId }: { sheetId: string; personId: numbe
   return (
     <td>
       <span data-testid="person-overdue-count">{count}</span>{' '}
-      <span data-testid="person-overdue-total">{money(total)}</span>
+      <span data-testid="person-overdue-total"><Fig v={money(total)} /></span>
     </td>
   );
 }
@@ -65,7 +66,7 @@ function SheetOverdue({ sheetId }: { sheetId: string }) {
   return (
     <p>
       Overdue: <strong data-testid="rollup-overdue-count">{count}</strong>, total{' '}
-      <strong data-testid="rollup-overdue-total">{money(total)}</strong>
+      <strong data-testid="rollup-overdue-total"><Fig v={money(total)} /></strong>
     </p>
   );
 }

@@ -25,7 +25,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * PATCH or DELETE under {@code /api/sheets/<id>/}) is refused (403) before it reaches its handler,
  * so nothing is written and nothing audited. Loading a sheet is not a change. A bulk button is let
  * through: it takes each selected item exactly as its own button would, so a viewer's bulk press
- * goes through with every selected item refused and nothing done.
+ * goes through with every selected item refused and nothing done. Generating plan claims is the
+ * same: a viewer's press goes through and makes nothing.
  */
 @Configuration
 public class ViewerGuard implements WebMvcConfigurer, HandlerInterceptor {
@@ -34,7 +35,7 @@ public class ViewerGuard implements WebMvcConfigurer, HandlerInterceptor {
     private static final Set<String> CHANGES = Set.of("POST", "PUT", "PATCH", "DELETE");
     /** The bulk buttons: each selected item is refused on its own, so the press goes through. */
     private static final Set<String> BULK = Set.of("/claims/bulk-open", "/claims/bulk-settle", "/people/bulk-grade",
-            "/people/bulk-retire");
+            "/people/bulk-retire", "/plans/generate");
 
     private final AccessService access;
     private final CurrentUser currentUser;

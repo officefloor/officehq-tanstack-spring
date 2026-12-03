@@ -3,6 +3,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetView } from '../../slots/defs/sheetView';
 import { GRADES } from '../people/usePeople';
 import { PERM_ACTIONS, useSaveSettings, useSettings, type PermAction, type SettingsInput } from './useAccess';
+import { Fig } from '../locale/Fig';
 
 type Key = keyof SettingsInput;
 /** The settings that carry a figure: each is saved from a from-date. */
@@ -81,21 +82,21 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
         <label>
           from {field('clerkLimitFrom', 'setting-clerk-limit-from', 'yyyy-mm-dd (blank: today)')}
         </label>{' '}
-        now <span data-testid="setting-clerk-limit-current">{current?.clerkLimit ?? ''}</span>{' '}
+        now <span data-testid="setting-clerk-limit-current"><Fig v={current?.clerkLimit} /></span>{' '}
         <label>
           Floor {field('floor', 'setting-floor', '1.00')}
         </label>{' '}
         <label>
           from {field('floorFrom', 'setting-floor-from', 'yyyy-mm-dd (blank: today)')}
         </label>{' '}
-        now <span data-testid="setting-floor-current">{current?.floor ?? ''}</span>{' '}
+        now <span data-testid="setting-floor-current"><Fig v={current?.floor} /></span>{' '}
         <label>
           Terms (business days) {field('terms', 'setting-terms', '14')}
         </label>{' '}
         <label>
           from {field('termsFrom', 'setting-terms-from', 'yyyy-mm-dd (blank: today)')}
         </label>{' '}
-        now <span data-testid="setting-terms-current">{current?.terms ?? ''}</span>{' '}
+        now <span data-testid="setting-terms-current"><Fig v={current?.terms} /></span>{' '}
         {GRADES.map((g) => {
           const key = `terms${g}` as const;
           return (
@@ -106,7 +107,7 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
               <label>
                 from {field(`terms${g}From`, `setting-terms-${g}-from`, 'yyyy-mm-dd (blank: today)')}
               </label>{' '}
-              now <span data-testid={`setting-terms-${g}-current`}>{current?.[key] ?? ''}</span>{' '}
+              now <span data-testid={`setting-terms-${g}-current`}><Fig v={current?.[key]} /></span>{' '}
             </span>
           );
         })}
@@ -116,36 +117,36 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
         <label>
           from {field('latePctFrom', 'setting-late-pct-from', 'yyyy-mm-dd (blank: today)')}
         </label>{' '}
-        now <span data-testid="setting-late-pct-current">{current?.latePct ?? ''}</span>{' '}
+        now <span data-testid="setting-late-pct-current"><Fig v={current?.latePct} /></span>{' '}
         <label>
           Policy date {field('policyDate', 'setting-policy-date', 'yyyy-mm-dd (blank: today)')}
         </label>{' '}
-        now <span data-testid="setting-policy-date-current">{current?.policyDate ?? ''}</span>{' '}
+        now <span data-testid="setting-policy-date-current"><Fig v={current?.policyDate} /></span>{' '}
         <label>
           Rounding {field('rounding', 'setting-rounding', 'half-up or half-even (blank: by the policy date)')}
         </label>{' '}
         <label>
           from {field('roundingFrom', 'setting-rounding-from', 'yyyy-mm-dd (blank: today)')}
         </label>{' '}
-        now <span data-testid="setting-rounding-current">{current?.rounding ?? ''}</span>{' '}
+        now <span data-testid="setting-rounding-current"><Fig v={current?.rounding} /></span>{' '}
         <label>
           Period numbering from {field('periodNumberingFrom', 'setting-period-numbering-from', 'yyyy-mm-dd (blank: off)')}
         </label>{' '}
-        now <span data-testid="setting-period-numbering-from-current">{current?.periodNumberingFrom ?? ''}</span>{' '}
+        now <span data-testid="setting-period-numbering-from-current"><Fig v={current?.periodNumberingFrom} /></span>{' '}
         <label>
           Cap {field('cap', 'setting-cap', '0.00 (blank: none)')}
         </label>{' '}
         <label>
           from {field('capFrom', 'setting-cap-from', 'yyyy-mm-dd (blank: today)')}
         </label>{' '}
-        now <span data-testid="setting-cap-current">{current?.cap ?? ''}</span>{' '}
+        now <span data-testid="setting-cap-current"><Fig v={current?.cap} /></span>{' '}
         <label>
           Proof threshold {field('proofThreshold', 'setting-proof-threshold', '0.00 (blank: none)')}
         </label>{' '}
         <label>
           from {field('proofThresholdFrom', 'setting-proof-threshold-from', 'yyyy-mm-dd (blank: today)')}
         </label>{' '}
-        now <span data-testid="setting-proof-threshold-current">{current?.proofThreshold ?? ''}</span>{' '}
+        now <span data-testid="setting-proof-threshold-current"><Fig v={current?.proofThreshold} /></span>{' '}
         {GRADES.map((g) => {
           const key = `proofThreshold${g}` as const;
           return (
@@ -156,7 +157,7 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
               <label>
                 from {field(`proofThreshold${g}From`, `setting-proof-threshold-${g}-from`, 'yyyy-mm-dd (blank: today)')}
               </label>{' '}
-              now <span data-testid={`setting-proof-threshold-${g}-current`}>{current?.[key] ?? ''}</span>{' '}
+              now <span data-testid={`setting-proof-threshold-${g}-current`}><Fig v={current?.[key]} /></span>{' '}
             </span>
           );
         })}
@@ -166,26 +167,26 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
         <label>
           from {field('noteThresholdFrom', 'setting-note-threshold-from', 'yyyy-mm-dd (blank: today)')}
         </label>{' '}
-        now <span data-testid="setting-note-threshold-current">{current?.noteThreshold ?? ''}</span>{' '}
+        now <span data-testid="setting-note-threshold-current"><Fig v={current?.noteThreshold} /></span>{' '}
         <label>
           Review threshold {field('reviewThreshold', 'setting-review-threshold', '0.00 (blank: none)')}
         </label>{' '}
         <label>
           from {field('reviewThresholdFrom', 'setting-review-threshold-from', 'yyyy-mm-dd (blank: today)')}
         </label>{' '}
-        now <span data-testid="setting-review-threshold-current">{current?.reviewThreshold ?? ''}</span>{' '}
+        now <span data-testid="setting-review-threshold-current"><Fig v={current?.reviewThreshold} /></span>{' '}
         <label>
           Pot {field('pot', 'setting-pot', '0.00 (blank: none)')}
         </label>{' '}
-        now <span data-testid="setting-pot-current">{current?.pot ?? ''}</span>{' '}
+        now <span data-testid="setting-pot-current"><Fig v={current?.pot} /></span>{' '}
         <label>
           Parent sheet {field('parent', 'setting-parent', 'sheet id (blank: none)')}
         </label>{' '}
-        now <span data-testid="setting-parent-current">{current?.parent ?? ''}</span>{' '}
+        now <span data-testid="setting-parent-current"><Fig v={current?.parent} /></span>{' '}
         <label>
           Grace days {field('graceDays', 'setting-grace-days', 'whole days (blank: off)')}
         </label>{' '}
-        now <span data-testid="setting-grace-days-current">{current?.graceDays ?? ''}</span>{' '}
+        now <span data-testid="setting-grace-days-current"><Fig v={current?.graceDays} /></span>{' '}
         {GRADES.map((g) => {
           const key = `grace${g}` as const;
           return (
@@ -196,22 +197,22 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
               <label>
                 from {field(`grace${g}From`, `setting-grace-${g}-from`, 'yyyy-mm-dd (blank: today)')}
               </label>{' '}
-              now <span data-testid={`setting-grace-${g}-current`}>{current?.[key] ?? ''}</span>{' '}
+              now <span data-testid={`setting-grace-${g}-current`}><Fig v={current?.[key]} /></span>{' '}
             </span>
           );
         })}
         <label>
           Entry date {field('entryDate', 'setting-entry-date', 'yyyy-mm-dd (blank: off, new claims dated today)')}
         </label>{' '}
-        now <span data-testid="setting-entry-date-current">{current?.entryDate ?? ''}</span>{' '}
+        now <span data-testid="setting-entry-date-current"><Fig v={current?.entryDate} /></span>{' '}
         <label>
           Fiscal year starts in month {field('fiscalStartMonth', 'setting-fiscal-start-month', '1 to 12 (1: January)')}
         </label>{' '}
-        now <span data-testid="setting-fiscal-start-month-current">{current?.fiscalStartMonth ?? ''}</span>{' '}
+        now <span data-testid="setting-fiscal-start-month-current"><Fig v={current?.fiscalStartMonth} /></span>{' '}
         <label>
           Alert threshold {field('alertThreshold', 'setting-alert-threshold', '0.00 (blank: off)')}
         </label>{' '}
-        now <span data-testid="setting-alert-threshold-current">{current?.alertThreshold ?? ''}</span>{' '}
+        now <span data-testid="setting-alert-threshold-current"><Fig v={current?.alertThreshold} /></span>{' '}
         <fieldset data-testid="settings-perms">
           <legend>Who may (roles, comma separated; blank: open, settle, void and close by clerk and steward, reassign and reopen by steward)</legend>
           {PERM_ACTIONS.map((a) => (
@@ -219,7 +220,7 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
               <label>
                 {a} {field(permKey(a), `setting-perm-${a}`, 'clerk,steward')}
               </label>{' '}
-              now <span data-testid={`setting-perm-${a}-current`}>{current?.perms?.[a] ?? ''}</span>{' '}
+              now <span data-testid={`setting-perm-${a}-current`}><Fig v={current?.perms?.[a]} /></span>{' '}
             </span>
           ))}
         </fieldset>

@@ -7,6 +7,7 @@ import { gradeOn, GRADES, usePeople, type Grade } from '../people/usePeople';
 import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
 import { hundredths, keepsFigure, useClaimDue, money, trimmedSum, useRateOf, useRates, useSetRate } from './useRates';
+import { Fig } from '../locale/Fig';
 
 /**
  * Each grade's rate in force on the sheet's today (n/a when none applies), every rate set with its
@@ -117,7 +118,7 @@ function Rates({ sheetId }: { sheetId: string }) {
           {GRADES.map((g) => (
             <tr key={g}>
               <td>{g}</td>
-              <td data-testid={`rate-current-${g}`}>{rateOf(g) ?? 'n/a'}</td>
+              <td data-testid={`rate-current-${g}`}><Fig v={rateOf(g) ?? 'n/a'} /></td>
             </tr>
           ))}
         </tbody>
@@ -140,7 +141,7 @@ function Rates({ sheetId }: { sheetId: string }) {
                 <td data-testid="rate-grade">{r.grade}</td>
                 <td data-testid="rate-from">{r.from ?? 'start'}</td>
                 <td data-testid="rate-to">{r.to ?? ''}</td>
-                <td data-testid="rate-pct">{r.rate}</td>
+                <td data-testid="rate-pct"><Fig v={r.rate} /></td>
                 <td data-testid="rate-version">{r.versions}</td>
               </tr>
             ))}
@@ -243,7 +244,7 @@ function RatePreview({ sheetId }: { sheetId: string }) {
         <span>
           {' '}
           Claims changed: <strong data-testid="rate-preview-count">{result.count}</strong>, difference:{' '}
-          <strong data-testid="rate-preview-diff">{money(result.diff)}</strong>
+          <strong data-testid="rate-preview-diff"><Fig v={money(result.diff)} /></strong>
         </span>
       )}
       {error && (
@@ -330,8 +331,8 @@ function PersonDueTotal({ sheetId, personId }: { sheetId: string; personId: numb
   const excess = useExcess(sheetId)(personId);
   return (
     <>
-      <td data-testid="person-due-total">{due === null ? 'n/a' : money(due)}</td>
-      <td data-testid="person-excess">{money(excess)}</td>
+      <td data-testid="person-due-total"><Fig v={due === null ? 'n/a' : money(due)} /></td>
+      <td data-testid="person-excess"><Fig v={money(excess)} /></td>
     </>
   );
 }
@@ -350,7 +351,7 @@ function SheetDueTotal({ sheetId }: { sheetId: string }) {
   const total = useSheetDueTotal(sheetId);
   return (
     <p>
-      Due total: <strong data-testid="rollup-due-total">{money(total)}</strong>
+      Due total: <strong data-testid="rollup-due-total"><Fig v={money(total)} /></strong>
     </p>
   );
 }
@@ -391,8 +392,8 @@ function PersonSplitTotals({ sheetId, personId }: { sheetId: string; personId: n
   const { settled, open } = useSplitTotals(sheetId)(personId);
   return (
     <>
-      <td data-testid="person-settled-total">{money(settled)}</td>
-      <td data-testid="person-open-total">{money(open)}</td>
+      <td data-testid="person-settled-total"><Fig v={money(settled)} /></td>
+      <td data-testid="person-open-total"><Fig v={money(open)} /></td>
     </>
   );
 }
@@ -404,8 +405,8 @@ function SheetSplitTotals({ sheetId }: { sheetId: string }) {
   const all = people.map((p) => splitOf(p.id));
   return (
     <p>
-      Settled total: <strong data-testid="rollup-settled-total">{money(all.reduce((s, t) => s + t.settled, 0n))}</strong>,
-      open total: <strong data-testid="rollup-open-total">{money(all.reduce((s, t) => s + t.open, 0n))}</strong>
+      Settled total: <strong data-testid="rollup-settled-total"><Fig v={money(all.reduce((s, t) => s + t.settled, 0n))} /></strong>,
+      open total: <strong data-testid="rollup-open-total"><Fig v={money(all.reduce((s, t) => s + t.open, 0n))} /></strong>
     </p>
   );
 }

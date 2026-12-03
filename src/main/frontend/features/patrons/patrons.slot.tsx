@@ -5,6 +5,7 @@ import { useAddPatron, usePeople } from '../people/usePeople';
 import { useClaims } from '../claims/useClaims';
 import { daysBetween, hundredths, money } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
+import { Fig } from '../locale/Fig';
 
 /** How many days, up to and including the sheet's today, a settled claim counts toward backing. */
 const BACKING_WINDOW_DAYS = 90;
@@ -93,7 +94,7 @@ function PersonPatrons({ sheetId, personId }: { sheetId: string; personId: numbe
           </p>
         )}
       </td>
-      <td data-testid="person-backing">{money(backing)}</td>
+      <td data-testid="person-backing"><Fig v={money(backing)} /></td>
     </>
   );
 }

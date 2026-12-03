@@ -3,6 +3,7 @@ import { SheetView } from '../../slots/defs/sheetView';
 import { usePeople } from '../people/usePeople';
 import { hundredths, money } from '../rates/useRates';
 import { usePools } from './usePools';
+import { Fig } from '../locale/Fig';
 
 /**
  * A person's cut total in hundredths: their cuts (as shown) across every pool they are a member
@@ -27,7 +28,7 @@ function CutTotalHead() {
 
 function PersonCutTotal({ sheetId, personId }: { sheetId: string; personId: number }) {
   const cutOf = useCutTotals(sheetId);
-  return <td data-testid="person-cut-total">{money(cutOf(personId))}</td>;
+  return <td data-testid="person-cut-total"><Fig v={money(cutOf(personId))} /></td>;
 }
 
 /** The sheet's cut total: everyone's cut total added up. */
@@ -36,7 +37,7 @@ function SheetCutTotal({ sheetId }: { sheetId: string }) {
   const cutOf = useCutTotals(sheetId);
   return (
     <p>
-      Cut total: <strong data-testid="rollup-cut-total">{money(people.reduce((s, p) => s + cutOf(p.id), 0n))}</strong>
+      Cut total: <strong data-testid="rollup-cut-total"><Fig v={money(people.reduce((s, p) => s + cutOf(p.id), 0n))} /></strong>
     </p>
   );
 }

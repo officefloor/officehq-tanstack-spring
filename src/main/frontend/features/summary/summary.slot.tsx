@@ -7,6 +7,7 @@ import { GRADES, usePeople } from '../people/usePeople';
 import { useDueTotals } from '../rates/rates.slot';
 import { money } from '../rates/useRates';
 import { useVoidReasons } from '../voidreasons/useVoidReasons';
+import { Fig } from '../locale/Fig';
 
 /** Every status the summary counts; one no claim has counts 0. */
 export const STATUSES: string[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'];
@@ -54,7 +55,7 @@ function Summary({ sheetId }: { sheetId: string }) {
               <tr key={g}>
                 <td>{g}</td>
                 <td data-testid={`summary-grade-${g}-count`}>{onGrade.length}</td>
-                <td data-testid={`summary-grade-${g}-due-total`}>{money(due)}</td>
+                <td data-testid={`summary-grade-${g}-due-total`}><Fig v={money(due)} /></td>
                 <td data-testid={`summary-grade-${g}-active`}>{onGrade.filter((p) => isActive(p.id)).length}</td>
               </tr>
             );
@@ -77,9 +78,9 @@ function Summary({ sheetId }: { sheetId: string }) {
             return (
               <tr key={period.id}>
                 <td>{period.name}</td>
-                <td data-testid={`summary-period-${period.name}-due-total`}>{money(dueOfPeriod(period))}</td>
+                <td data-testid={`summary-period-${period.name}-due-total`}><Fig v={money(dueOfPeriod(period))} /></td>
                 <td data-testid={`summary-period-${period.name}-change`}>
-                  {previous === undefined ? '' : money(dueOfPeriod(period) - dueOfPeriod(previous))}
+                  <Fig v={previous === undefined ? '' : money(dueOfPeriod(period) - dueOfPeriod(previous))} />
                 </td>
               </tr>
             );
