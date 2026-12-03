@@ -690,7 +690,67 @@ public class ClaimService implements TodayListener {
     }
 
     /**
-     * Raises the claim's proofs count by one. A SETTLED or VOID claim, or one dated inside a closed
+     * Deletes a DRAFT claim: it becomes DELETED, counts nowhere and cannot be edited, opened or
+     * voided. Any other status, or a claim whose due-by is inside a closed period, is refused (409).
+     */
+    @Transactional
+    public Claim delete(String sheetId, String user, long claimId) {
+        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        refuseIfClosed(sheetId, claim.getDueBy());
+        if (!claim.getStatus().canBecome(ClaimStatus.DELETED)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be deleted; only a DRAFT can");
+        }
+        refuseIfLockedByOther(sheetId, user, claim);
+        Person person = personOf(sheetId, claim);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        claim.setStatus(ClaimStatus.DELETED);
+        claim.unlock();
+        Claim deleted = claims.saveAndFlush(claim);
+        logStatus(user, person, deleted);
+        record("CLAIM_DELETED", user, person, deleted);
+        rollup.recordChanges(sheetId, user, before);
+        return deleted;
+    }
+
+    /**
+     * Restores a DELETED claim to DRAFT, on the same sheet-today it was deleted. A claim that is
+     * not DELETED, one deleted on an earlier sheet-today, or one whose due-by is inside a closed
+     * period is refused (409).
+     */
+    @Transactional
+    public Claim restore(String sheetId, String user, long claimId) {
+        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        refuseIfClosed(sheetId, claim.getDueBy());
+        if (claim.getStatus() != ClaimStatus.DELETED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be restored; only a DELETED one can");
+        }
+        LocalDate today = sheets.today(sheetId);
+        LocalDate deletedOn = null;
+        for (ClaimLogEntry e : log.findByClaimIdOrderByIdAsc(claim.getId())) {
+            if (e.getStatus() == ClaimStatus.DELETED) {
+                deletedOn = e.getOn();
+            }
+        }
+        if (deletedOn == null || !deletedOn.equals(today)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a claim can be restored only on the sheet-today it was deleted");
+        }
+        Person person = personOf(sheetId, claim);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        claim.setStatus(ClaimStatus.DRAFT);
+        Claim restored = claims.saveAndFlush(claim);
+        logStatus(user, person, restored);
+        record("CLAIM_RESTORED", user, person, restored);
+        rollup.recordChanges(sheetId, user, before);
+        return restored;
+    }
+
+    /**
+     * Raises the claim's proofs count by one. A SETTLED, VOID or DELETED claim, or one dated inside a closed
      * period, is refused (409).
      */
     @Transactional
@@ -698,7 +758,8 @@ public class ClaimService implements TodayListener {
         Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         refuseIfClosed(sheetId, claim.getDueBy());
-        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID) {
+        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID
+                || claim.getStatus() == ClaimStatus.DELETED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim cannot take a proof");
         }

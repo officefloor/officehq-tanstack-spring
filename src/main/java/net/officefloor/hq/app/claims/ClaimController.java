@@ -95,6 +95,20 @@ public class ClaimController {
                 request == null ? null : request.reason()));
     }
 
+    /** Delete a DRAFT claim (it becomes DELETED); any other status, or a closed period, is refused (409). */
+    @PostMapping("/claims/{claimId}/delete")
+    public ClaimView delete(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {
+        String user = currentUser.require(session);
+        return claims.view(claims.delete(sheetId, user, claimId));
+    }
+
+    /** Restore a DELETED claim to DRAFT on the sheet-today it was deleted; otherwise refused (409). */
+    @PostMapping("/claims/{claimId}/restore")
+    public ClaimView restore(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {
+        String user = currentUser.require(session);
+        return claims.view(claims.restore(sheetId, user, claimId));
+    }
+
     /** Defer an OPEN claim until a date after the sheet's today; anything else is refused (400/409). */
     @PostMapping("/claims/{claimId}/defer")
     public ClaimView defer(@PathVariable String sheetId, @PathVariable long claimId,

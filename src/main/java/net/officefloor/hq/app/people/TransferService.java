@@ -199,7 +199,8 @@ public class TransferService {
     /** The sheet's today when the claim was opened, by its log; its date when the log does not say. */
     private static LocalDate openedOn(Claim claim, List<ClaimLogEntry> lines) {
         for (ClaimLogEntry e : lines) {
-            if (e.getStatus() != ClaimStatus.DRAFT && e.getStatus() != ClaimStatus.VOID) {
+            if (e.getStatus() != ClaimStatus.DRAFT && e.getStatus() != ClaimStatus.VOID
+                    && e.getStatus() != ClaimStatus.DELETED) {
                 return e.getOn();
             }
         }

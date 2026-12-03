@@ -35,6 +35,8 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
   { action: 'settle', label: 'Settle' },
   { action: 'void', label: 'Void' },
   { action: 'approve', label: 'Approve' },
+  { action: 'delete', label: 'Delete' },
+  { action: 'restore', label: 'Restore' },
 ];
 
 /**
@@ -612,8 +614,9 @@ function ClaimRow({
         <p role="alert" data-testid="claim-error">
           A {c.status} claim cannot be changed that way: a draft can be opened or voided, an open claim
           settled or voided, a pending claim approved, rejected (with a reason) or voided, a settled claim
-          voided only by a steward within 7 days of its settlement, and a voided claim not at all; and no
-          claim whose due-by is inside a closed period can be changed.
+          voided only by a steward within 7 days of its settlement, and a voided claim not at all; a draft
+          can be deleted, and a deleted claim restored only on the day it was deleted; and no claim whose
+          due-by is inside a closed period can be changed.
         </p>
       )}
       <ol data-testid="claim-log">

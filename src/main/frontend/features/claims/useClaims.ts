@@ -3,7 +3,7 @@ import { getJson, postJson, putJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 
 /** A claim as the server reports it; `amount` always has two decimals, `date` is yyyy-MM-dd. */
-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED';
 export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus;
   /** The number given when opened: the sheet's next ("1", "2", ...), or with period numbering
    *  "<period>-<n>" / "X-<n>"; null for a draft (a voided claim keeps the one it had). */
@@ -51,7 +51,7 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   voidReason: string | null;
   /** The claim's comments, oldest first: "<user> on <date>: <text>" (the sheet's today when written). */
   comments: string[] };
-export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
+export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'delete' | 'restore';
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
