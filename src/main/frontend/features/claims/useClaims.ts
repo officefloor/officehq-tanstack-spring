@@ -308,10 +308,16 @@ function cents(amount: string): number {
   return negative ? -c : c;
 }
 
+/** Whether the claim corrects another claim. */
+export function correctsAnother(claim: Claim): boolean {
+  return claim.corrects != null && claim.corrects.trim() !== '';
+}
+
 /** The sum of the amounts of these claims that count live (OPEN and SETTLED, less the OPEN claims
- *  unbound by a statement and dated within their person's holds), with two decimals; summed in whole cents. */
+ *  unbound by a statement and dated within their person's holds), leaving out corrections, with two
+ *  decimals; summed in whole cents. */
 export function claimed(claims: Claim[], heldIds: HeldIds): string {
-  const total = claims.filter((c) => countsLive(c, heldIds)).reduce((sum, c) => sum + cents(c.amount), 0);
+  const total = claims.filter((c) => countsLive(c, heldIds) && !correctsAnother(c)).reduce((sum, c) => sum + cents(c.amount), 0);
   const abs = Math.abs(total);
   return `${total < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
 }

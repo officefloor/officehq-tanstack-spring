@@ -72,7 +72,8 @@ public class Rollup {
                     .filter(claim -> claim.countsLive(person, today)).toList();
             BigDecimal claimed = BigDecimal.ZERO.setScale(2);
             for (Claim claim : theirs) {
-                if (claim.counts()) {
+                // a correction (one that corrects another claim) is left out of claimed
+                if (claim.counts() && !claim.correctsAnother()) {
                     claimed = claimed.add(claim.getAmount());
                 }
             }

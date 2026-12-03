@@ -201,6 +201,11 @@ public class Claim {
         return corrects;
     }
 
+    /** Whether the claim corrects another claim; a correction is left out of claimed. */
+    public boolean correctsAnother() {
+        return corrects != null && !corrects.isBlank();
+    }
+
     public void setCorrects(String corrects) {
         this.corrects = corrects;
     }

@@ -18,7 +18,7 @@ function ClaimedHead() {
 }
 
 /** The person's claimed: the sum of their OPEN and SETTLED claims' amounts (only the SETTLED ones
- *  while they are on hold). */
+ *  while they are on hold), leaving out claims that correct another. */
 function PersonClaimed({ sheetId, personId }: { sheetId: string; personId: number }) {
   const claims = useClaims(sheetId);
   const heldIds = heldIdsOf(usePeople(sheetId).data ?? []);
