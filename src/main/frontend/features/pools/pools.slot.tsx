@@ -30,7 +30,7 @@ function PoolRow({ sheetId, pool }: { sheetId: string; pool: Pool }) {
           <li key={m.personId} data-testid={`pool-member-${pool.name}-${m.personId}`}>
             <span data-testid="pool-member-name">{m.name}</span>{' '}
             <span data-testid="pool-share">{m.share}</span>
-            {m.retired && ' (retired)'}
+            {m.retired && ' (retired)'} cut <span data-testid="pool-cut">{m.cut ?? ''}</span>
           </li>
         ))}
       </ul>

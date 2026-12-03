@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 
@@ -44,6 +45,10 @@ public class Sheet {
     /** The entry date: while set, the default date of a new claim in place of the sheet's today; null: off. */
     @Column(name = "entry_date")
     private LocalDate entryDate;
+
+    /** The pot (two decimals, not dated): each balanced pool shares it out; null: none. */
+    @Column(name = "pot", precision = 15, scale = 2)
+    private BigDecimal pot;
 
     /** Archived: everything stays visible and every change is refused. */
     @Column(name = "archived", nullable = false)
@@ -120,6 +125,14 @@ public class Sheet {
 
     public void setEntryDate(LocalDate entryDate) {
         this.entryDate = entryDate;
+    }
+
+    public BigDecimal getPot() {
+        return pot;
+    }
+
+    public void setPot(BigDecimal pot) {
+        this.pot = pot;
     }
 
     /** The default date of a new claim: the entry date while set, else the sheet's today. */

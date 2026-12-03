@@ -14,7 +14,7 @@ const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'te
 /** The permission matrix's field for the action: permOpen, permSettle, ... (not dated). */
 const permKey = (action: PermAction) => `perm${action[0].toUpperCase()}${action.slice(1)}` as Key;
 const EMPTY = Object.fromEntries(
-  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
+  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', 'pot', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
 ) as Record<Key, string>;
 
 /**
@@ -160,6 +160,10 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
           from {field('noteThresholdFrom', 'setting-note-threshold-from', 'yyyy-mm-dd (blank: today)')}
         </label>{' '}
         now <span data-testid="setting-note-threshold-current">{current?.noteThreshold ?? ''}</span>{' '}
+        <label>
+          Pot {field('pot', 'setting-pot', '0.00 (blank: none)')}
+        </label>{' '}
+        now <span data-testid="setting-pot-current">{current?.pot ?? ''}</span>{' '}
         <label>
           Grace days {field('graceDays', 'setting-grace-days', 'whole days (blank: off)')}
         </label>{' '}

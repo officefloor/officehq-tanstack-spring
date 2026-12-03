@@ -2,8 +2,10 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { getJson, postJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 
-/** A member of a pool: the person, their share (two decimals) and whether they are retired. */
-export type PoolMember = { personId: number; name: string; share: string; retired: boolean };
+/** A member of a pool: the person, their share (two decimals), whether they are retired, and their
+ *  cut of the sheet's pot (two decimals; a retired member's 0.00), null when the pool is not
+ *  balanced or there is no pot. */
+export type PoolMember = { personId: number; name: string; share: string; retired: boolean; cut: string | null };
 /** A pool: its members in the order added, the total share (a retired member's counting 0.00) and
  *  whether the total is exactly 100.00. */
 export type Pool = { id: number; name: string; members: PoolMember[]; totalShare: string; balanced: boolean };

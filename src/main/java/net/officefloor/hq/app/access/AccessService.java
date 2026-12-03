@@ -284,6 +284,14 @@ public class AccessService {
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
                     + SheetSettings.GRACE_DAYS + " value=" + (value == null ? "" : value));
         }
+        if (r.pot() != null) {
+            // not dated: each balanced pool shares it out among its members (blank: none)
+            String text = r.pot().strip();
+            BigDecimal value = text.isEmpty() ? null : new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
+            sheet.setPot(value);
+            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=pot value="
+                    + (value == null ? "" : value.toPlainString()));
+        }
         // a grade's grace days (blank: none): they put off when its claims are overdue and their late
         // charges, so the rollup lines follow them
         saveGradeGrace(sheet, by, "A", r.graceA(), graceAFrom);
@@ -429,7 +437,8 @@ public class AccessService {
                 settings.gradeGraceOn(sheetId, "C", today),
                 money(settings.gradeProofThresholdOn(sheetId, "A", today)),
                 money(settings.gradeProofThresholdOn(sheetId, "B", today)),
-                money(settings.gradeProofThresholdOn(sheetId, "C", today)));
+                money(settings.gradeProofThresholdOn(sheetId, "C", today)),
+                money(sheet.getPot()));
     }
 
     private static String money(BigDecimal value) {
