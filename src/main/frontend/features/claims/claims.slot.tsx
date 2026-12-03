@@ -11,7 +11,7 @@ import { useRoles, useSettings } from '../access/useAccess';
 import { useVoidReasons } from '../voidreasons/useVoidReasons';
 import { useClaimFromTemplate, useTemplates } from '../templates/useTemplates';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
-import { claimed, dueBy, heldIdsOf, isOverdue, isReviewLate, useClaimAction, useAddProof, useClaims, PROOF_KINDS, type ProofKind, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useWaiveClaim, useHoldClaim, useCommentClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
+import { claimed, dueBy, heldIdsOf, isOverdue, isReviewLate, useClaimAction, useAddProof, useClaims, PROOF_KINDS, type ProofKind, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useWaiveClaim, useHoldClaim, useCommentClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, useSettlePart, type Claim, type ClaimAction } from './useClaims';
 import { Fig } from '../locale/Fig';
 import { ClaimTimeline } from '../auditview/ClaimTimeline';
 import { useColumnShown } from '../columns/useColumns';
@@ -125,6 +125,9 @@ function ClaimRow({
   const split = useSplitClaim(sheetId, c.id);
   const splitOnce = useSubmitOnce(split);
   const [splitAmount, setSplitAmount] = useState('');
+  const settlePart = useSettlePart(sheetId, c.id);
+  const settlePartOnce = useSubmitOnce(settlePart);
+  const [settlePartAmount, setSettlePartAmount] = useState('');
   const redate = useRedateClaim(sheetId, c.id);
   const redateOnce = useSubmitOnce(redate);
   const [newDate, setNewDate] = useState('');
@@ -142,6 +145,7 @@ function ClaimRow({
     comment.reset();
     proof.reset();
     split.reset();
+    settlePart.reset();
     redate.reset();
     inline.reset();
     addLine.reset();
@@ -215,6 +219,7 @@ function ClaimRow({
           comment.reset();
           proof.reset();
           split.reset();
+          settlePart.reset();
           redate.reset();
           inline.reset();
           addLine.reset();
@@ -237,6 +242,7 @@ function ClaimRow({
             comment.reset();
             proof.reset();
             split.reset();
+            settlePart.reset();
             redate.reset();
           inline.reset();
           addLine.reset();
@@ -260,6 +266,7 @@ function ClaimRow({
             comment.reset();
             proof.reset();
             split.reset();
+            settlePart.reset();
             redate.reset();
           inline.reset();
           addLine.reset();
@@ -314,6 +321,7 @@ function ClaimRow({
           comment.reset();
           proof.reset();
           split.reset();
+          settlePart.reset();
           redate.reset();
           inline.reset();
           addLine.reset();
@@ -334,6 +342,7 @@ function ClaimRow({
           comment.reset();
           proof.reset();
           split.reset();
+          settlePart.reset();
           redate.reset();
           inline.reset();
           addLine.reset();
@@ -389,6 +398,7 @@ function ClaimRow({
           comment.reset();
           proof.reset();
           split.reset();
+          settlePart.reset();
           redate.reset();
           inline.reset();
           addLine.reset();
@@ -412,6 +422,7 @@ function ClaimRow({
           comment.reset();
           proof.reset();
           split.reset();
+          settlePart.reset();
           redate.reset();
           inline.reset();
           addLine.reset();
@@ -432,6 +443,7 @@ function ClaimRow({
           comment.reset();
           proof.reset();
           split.reset();
+          settlePart.reset();
           redate.reset();
           inline.reset();
           addLine.reset();
@@ -455,6 +467,7 @@ function ClaimRow({
           comment.reset();
           proof.reset();
           split.reset();
+          settlePart.reset();
           redate.reset();
           inline.reset();
           addLine.reset();
@@ -478,6 +491,7 @@ function ClaimRow({
           comment.reset();
           proof.reset();
           split.reset();
+          settlePart.reset();
           redate.reset();
           inline.reset();
           addLine.reset();
@@ -501,6 +515,7 @@ function ClaimRow({
           comment.reset();
           proof.reset();
           split.reset();
+          settlePart.reset();
           redate.reset();
           inline.reset();
           addLine.reset();
@@ -524,6 +539,7 @@ function ClaimRow({
           comment.reset();
           proof.reset();
           split.reset();
+          settlePart.reset();
           redate.reset();
           inline.reset();
           addLine.reset();
@@ -551,6 +567,7 @@ function ClaimRow({
           comment.reset();
           proof.reset();
           split.reset();
+          settlePart.reset();
           redate.reset();
           inline.reset();
           addLine.reset();
@@ -576,6 +593,7 @@ function ClaimRow({
           comment.reset();
           proof.reset();
           split.reset();
+          settlePart.reset();
           redate.reset();
           inline.reset();
           addLine.reset();
@@ -596,6 +614,7 @@ function ClaimRow({
           comment.reset();
           proof.reset();
           split.reset();
+          settlePart.reset();
           redate.reset();
           inline.reset();
           addLine.reset();
@@ -603,6 +622,52 @@ function ClaimRow({
         }}
       >
         Split
+      </button>
+      <input
+        data-testid="claim-settle-part-amount"
+        placeholder="settle part 0.00"
+        value={settlePartAmount}
+        onChange={(e) => {
+          setSettlePartAmount(e.target.value);
+          setEditRefused(false);
+          change.reset();
+          reassign.reset();
+          defer.reset();
+          remind.reset();
+          waive.reset();
+          hold.reset();
+          comment.reset();
+          proof.reset();
+          split.reset();
+          settlePart.reset();
+          redate.reset();
+          inline.reset();
+          addLine.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-settle-part"
+        disabled={settlePart.isPending}
+        onClick={() => {
+          setEditRefused(false);
+          change.reset();
+          reassign.reset();
+          defer.reset();
+          remind.reset();
+          waive.reset();
+          hold.reset();
+          comment.reset();
+          proof.reset();
+          split.reset();
+          settlePart.reset();
+          redate.reset();
+          inline.reset();
+          addLine.reset();
+          settlePartOnce(settlePartAmount, { onSuccess: () => setSettlePartAmount('') });
+        }}
+      >
+        Settle part
       </button>
       <input
         data-testid="claim-date-new"
@@ -620,6 +685,7 @@ function ClaimRow({
           comment.reset();
           proof.reset();
           split.reset();
+          settlePart.reset();
           redate.reset();
           inline.reset();
           addLine.reset();
@@ -640,6 +706,7 @@ function ClaimRow({
           comment.reset();
           proof.reset();
           split.reset();
+          settlePart.reset();
           redate.reset();
           inline.reset();
           addLine.reset();
@@ -675,6 +742,15 @@ function ClaimRow({
           {split.error instanceof HttpError && split.error.status === 403
             ? 'Your role may not open a claim, so it may not split one.'
             : 'Only an open claim (not pending, deferred or settled) whose due-by is outside any closed period can be split, by an amount (up to two decimals) more than 0.00 and less than its own.'}
+        </p>
+      )}
+      {settlePart.isError && (
+        <p role="alert" data-testid="claim-error">
+          {settlePart.error instanceof HttpError && settlePart.error.status === 403
+            ? 'Your role may not split or settle this claim, or you opened or last edited it.'
+            : settlePart.error instanceof HttpError && settlePart.error.status === 422
+              ? 'The claim needs a proof before any part of it can be settled.'
+              : 'Only an open claim (not pending, deferred or settled) whose due-by is outside any closed period can be part-settled, by an amount (up to two decimals) more than 0.00 and less than its own.'}
         </p>
       )}
       {proof.isError && (
@@ -801,6 +877,7 @@ function ClaimRow({
           comment.reset();
           proof.reset();
           split.reset();
+          settlePart.reset();
           redate.reset();
           inline.reset();
           addLine.reset();
@@ -822,6 +899,7 @@ function ClaimRow({
           comment.reset();
           proof.reset();
           split.reset();
+          settlePart.reset();
           redate.reset();
           inline.reset();
           addLine.reset();
@@ -843,6 +921,7 @@ function ClaimRow({
           comment.reset();
           proof.reset();
           split.reset();
+          settlePart.reset();
           redate.reset();
           inline.reset();
           addLine.reset();
@@ -863,6 +942,7 @@ function ClaimRow({
           comment.reset();
           proof.reset();
           split.reset();
+          settlePart.reset();
           redate.reset();
           inline.reset();
           addLineOnce({ label: lineLabel, qty: lineQty, unit: lineUnit }, {
@@ -897,6 +977,7 @@ function ClaimRow({
           comment.reset();
           proof.reset();
           split.reset();
+          settlePart.reset();
           redate.reset();
           inline.reset();
           addLine.reset();
@@ -916,6 +997,7 @@ function ClaimRow({
           hold.reset();
           proof.reset();
           split.reset();
+          settlePart.reset();
           redate.reset();
           inline.reset();
           addLine.reset();

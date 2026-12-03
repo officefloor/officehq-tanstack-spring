@@ -298,6 +298,15 @@ public class ClaimService implements TodayListener {
      */
     @Transactional
     public Claim changeStatus(String sheetId, String user, long claimId, ClaimStatus next, String voidReason) {
+        return changeStatus(sheetId, user, claimId, next, voidReason, false);
+    }
+
+    /**
+     * As above; {@code judgedElsewhere} skips the four-eyes rules and the proof rule, already judged
+     * on the claim a part-settle split it from.
+     */
+    private Claim changeStatus(String sheetId, String user, long claimId, ClaimStatus next, String voidReason,
+            boolean judgedElsewhere) {
         Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         // the permission matrix: who may open, settle or void
@@ -322,13 +331,8 @@ public class ClaimService implements TodayListener {
                     "the claim is deferred until " + claim.getDeferredUntil());
         }
         // four eyes: the user who opened a claim, or last edited it, may not also settle it
-        if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "a claim cannot be settled by the user who opened it");
-        }
-        if (next == ClaimStatus.SETTLED && user.equals(claim.getEditedBy())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "a claim cannot be settled by the user who last edited it");
+        if (!judgedElsewhere) {
+            refuseFourEyes(user, claim, next);
         }
         boolean voidingSettled = next == ClaimStatus.VOID && claim.getStatus() == ClaimStatus.SETTLED;
         if (voidingSettled) {
@@ -350,7 +354,9 @@ public class ClaimService implements TodayListener {
         if (next == ClaimStatus.SETTLED) {
             due = dues.shown(sheetId, person, claim, sheets.today(sheetId));
             // a claim above the proof threshold needs a proof first, before the clerk limit is considered
-            refuseIfUnproven(sheetId, person, claim, due);
+            if (!judgedElsewhere) {
+                refuseIfUnproven(sheetId, person, claim, due);
+            }
             if (access.isOverLimit(sheetId, user, due)) {
                 next = ClaimStatus.PENDING;
             }
@@ -683,6 +689,38 @@ public class ClaimService implements TodayListener {
         record("CLAIM_OPENED", user, person, added);
         rollup.recordChanges(sheetId, user, before);
         return added;
+    }
+
+    /** Four eyes: the user who opened a claim, or last edited it, may not also settle it (403). */
+    private void refuseFourEyes(String user, Claim claim, ClaimStatus next) {
+        if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "a claim cannot be settled by the user who opened it");
+        }
+        if (next == ClaimStatus.SETTLED && user.equals(claim.getEditedBy())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "a claim cannot be settled by the user who last edited it");
+        }
+    }
+
+    /**
+     * Part-settles an OPEN claim: splits the amount off exactly as {@link #split} does, then settles
+     * the new claim at once as the user, exactly as a settle does (PENDING when the clerk limit says
+     * so). The four-eyes rules and the proof rule are judged on the original claim. Any refusal of
+     * the split or the settle refuses the whole action and changes nothing.
+     */
+    @Transactional
+    public Claim settlePart(String sheetId, String user, long claimId, String amountText) {
+        access.refuseUnlessAllowed(sheetId, user, "settle", "settle a claim");
+        Claim original = claims.lockByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        refuseFourEyes(user, original, ClaimStatus.SETTLED);
+        if (original.getStatus() == ClaimStatus.OPEN) {
+            Person person = personOf(sheetId, original);
+            refuseIfUnproven(sheetId, person, original, dues.shown(sheetId, person, original, sheets.today(sheetId)));
+        }
+        Claim part = split(sheetId, user, claimId, amountText);
+        return changeStatus(sheetId, user, part.getId(), ClaimStatus.SETTLED, null, true);
     }
 
     /**

@@ -169,6 +169,14 @@ public class ClaimController {
         return claims.view(claims.split(sheetId, user, claimId, request.amount()));
     }
 
+    /** Part-settle an OPEN claim: split the amount off and settle the new claim at once; refused whole otherwise. */
+    @PostMapping("/claims/{claimId}/settle-part")
+    public ClaimView settlePart(@PathVariable String sheetId, @PathVariable long claimId,
+            @RequestBody SplitRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return claims.view(claims.settlePart(sheetId, user, claimId, request.amount()));
+    }
+
     /**
      * Raise the claim's proofs count by one, a proof of the kind given (receipt or photo; none: a
      * receipt); any other kind is refused (400); a SETTLED or VOID claim, or one in a closed period, is refused (409).

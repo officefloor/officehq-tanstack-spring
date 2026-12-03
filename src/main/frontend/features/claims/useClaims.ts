@@ -231,6 +231,17 @@ export function useSplitClaim(sheetId: string, claimId: number) {
   });
 }
 
+/** Part-settle an OPEN claim: the amount is split off and the new claim settled at once (or made
+ *  PENDING by the clerk limit); a refusal of either refuses the whole action and changes nothing. */
+export function useSettlePart(sheetId: string, claimId: number) {
+  return useMutation({
+    mutationFn: (amount: string) => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/settle-part`, { amount }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
+
 /** A steward re-dates an OPEN or PENDING claim; anyone else (403), another status or a closed
  *  period old or new (409), a date after the person's retirement (422) or not a date (400) is refused. */
 export function useRedateClaim(sheetId: string, claimId: number) {
