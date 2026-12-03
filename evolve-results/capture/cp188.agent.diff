@@ -1,0 +1,154 @@
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index d0067210..5dfaefcf 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -35,7 +35,8 @@ export function useRates(sheetId: string) {
+ }
+ 
+ /**
+- * The rates of the sheet's parent, its parent's parent and so on (up to three levels up), nearest
++ * The rates of the sheet's parent, its parent's parent and so on (up to three levels up), then —
++ * for a cloned sheet — of the sheet it was cloned from and that sheet's parents and source, nearest
+  * first, under ['sheet', id, 'rates', 'inherited'] (re-read with the sheet's rates).
+  */
+ export function useInheritedRates(sheetId: string) {
+@@ -64,7 +65,8 @@ export function rateInForce(rates: Rate[], grade: string, date: string, claimId?
+ /**
+  * The rate (a two-decimal percent) for a grade in force on a date — the sheet's today when none
+  * is given — or null when no rate applies then. With none of its own in force then, the sheet
+- * takes its parent's rate for the grade and date, then the parent's parent's, up to three levels up.
++ * takes its parent's rate for the grade and date, then the parent's parent's, up to three levels up,
++ * then (a cloned sheet) the rate of the sheet it was cloned from, and so on up its parents and source.
+  * Given a claim (by id), forward-only rates saved after the claim was added are left out.
+  */
+ export function useRateOf(sheetId: string): (grade: string, date?: string, claimId?: number) => string | null {
+diff --git a/src/main/java/net/officefloor/hq/app/rates/RateLookup.java b/src/main/java/net/officefloor/hq/app/rates/RateLookup.java
+index 3b8bfe3e..a0ae9c05 100644
+--- a/src/main/java/net/officefloor/hq/app/rates/RateLookup.java
++++ b/src/main/java/net/officefloor/hq/app/rates/RateLookup.java
+@@ -11,7 +11,8 @@ import org.springframework.stereotype.Component;
+ /**
+  * The rate in force for a grade on a date on a sheet: the sheet's own, else (when it has none in
+  * force then) its parent's for that grade and date, then the parent's parent's, up to
+- * {@link SheetParents#LEVELS} levels up. A sheet shown as of a date takes its ancestors' rates as
++ * {@link SheetParents#LEVELS} levels up; then, for a cloned sheet, the sheet it was cloned from's
++ * (and so on up that sheet's parents and source) — see {@link SheetParents#rateSources(String)}. A sheet shown as of a date takes its ancestors' rates as
+  * they stood at the end of that date.
+  */
+ @Component
+@@ -42,7 +43,7 @@ public class RateLookup {
+             return own;
+         }
+         LocalDate asOf = AsOfFilter.currentDay();
+-        for (String up : parents.ancestors(sheetId)) {
++        for (String up : parents.rateSources(sheetId)) {
+             Optional<BigDecimal> found = asOf == null
+                     ? rates.findInForce(up, grade, date, claimId).map(Rate::getRate)
+                     : RateChangeRepository.inForce(changes.findBySheetIdOrderByIdAsc(up), asOf, grade, date, claimId);
+@@ -59,7 +60,7 @@ public class RateLookup {
+      */
+     public List<List<RateView>> ancestorRates(String sheetId) {
+         LocalDate asOf = AsOfFilter.currentDay();
+-        return parents.ancestors(sheetId).stream()
++        return parents.rateSources(sheetId).stream()
+                 .map(up -> asOf == null
+                         ? rates.findBySheetIdOrderByGradeAsc(up).stream().map(RateView::of).toList()
+                         : standing(changes.findBySheetIdOrderByIdAsc(up), asOf))
+@@ -87,7 +88,7 @@ public class RateLookup {
+ 
+     /** The rate sets of each of the sheet's ancestors, nearest first, for working out a past day. */
+     public List<List<RateChange>> ancestorChanges(String sheetId) {
+-        return parents.ancestors(sheetId).stream().map(changes::findBySheetIdOrderByIdAsc).toList();
++        return parents.rateSources(sheetId).stream().map(changes::findBySheetIdOrderByIdAsc).toList();
+     }
+ 
+     /**
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+index bbbbf6dd..f88335ff 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+@@ -246,7 +246,7 @@ public class SheetCloneService {
+         claims.flush();
+     }
+ 
+-    /** Copies the sheet's own row (and its parent) to the other id: made now, with no claim numbered yet. */
++    /** Copies the sheet's own row (and its parent) to the other id, naming this sheet as its source: made now, with no claim numbered yet. */
+     private void copySheet(String sheetId, String to) {
+         Map<String, Object> row = jdbc.queryForMap("SELECT * FROM sheet WHERE id = ?", sheetId);
+         row.put("ID", to);
+@@ -263,6 +263,8 @@ public class SheetCloneService {
+                 String.class, sheetId)) {
+             jdbc.update("INSERT INTO sheet_parent (child_id, parent_id) VALUES (?, ?)", to, parent);
+         }
++        // the clone takes the rates of the sheet it was cloned from when it and its parents have none
++        jdbc.update("INSERT INTO sheet_source (child_id, source_id) VALUES (?, ?)", to, sheetId);
+     }
+ 
+     /** Copies the table's rows of the sheet (by its sheet_id); returns each copied row's new id by its old one. */
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetParents.java b/src/main/java/net/officefloor/hq/app/sheet/SheetParents.java
+index 35bbc345..f8128d95 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetParents.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetParents.java
+@@ -5,6 +5,7 @@ import java.util.LinkedHashSet;
+ import java.util.List;
+ import java.util.Set;
+ import org.springframework.http.HttpStatus;
++import org.springframework.jdbc.core.JdbcTemplate;
+ import org.springframework.stereotype.Component;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+@@ -21,10 +22,40 @@ public class SheetParents {
+ 
+     private final SheetParentRepository parents;
+     private final SheetRepository sheets;
++    private final JdbcTemplate jdbc;
+ 
+-    public SheetParents(SheetParentRepository parents, SheetRepository sheets) {
++    public SheetParents(SheetParentRepository parents, SheetRepository sheets, JdbcTemplate jdbc) {
+         this.parents = parents;
+         this.sheets = sheets;
++        this.jdbc = jdbc;
++    }
++
++    /** The sheet the sheet was cloned from; null when it was not cloned. */
++    public String sourceOf(String sheetId) {
++        return jdbc.queryForList("SELECT source_id FROM sheet_source WHERE child_id = ?", String.class, sheetId)
++                .stream().findFirst().orElse(null);
++    }
++
++    /**
++     * The sheets a grade's rate is looked for on, after the sheet's own, nearest first: its
++     * ancestors (up to {@link #LEVELS}); then, for a cloned sheet, the sheet it was cloned from and
++     * that sheet's ancestors, then that sheet's own source, and so on. Each once, never the sheet itself.
++     */
++    public List<String> rateSources(String sheetId) {
++        List<String> found = new ArrayList<>();
++        Set<String> seen = new LinkedHashSet<>(List.of(sheetId));
++        Set<String> visited = new LinkedHashSet<>();
++        for (String at = sheetId; at != null && visited.add(at); at = sourceOf(at)) {
++            if (!at.equals(sheetId) && seen.add(at)) {
++                found.add(at);
++            }
++            for (String up : ancestors(at)) {
++                if (seen.add(up)) {
++                    found.add(up);
++                }
++            }
++        }
++        return found;
+     }
+ 
+     /** The sheet's parent sheet id; null when it names none. */
+diff --git a/src/main/resources/db/migration/V95__sheet_source.sql b/src/main/resources/db/migration/V95__sheet_source.sql
+new file mode 100644
+index 00000000..f29d6026
+--- /dev/null
++++ b/src/main/resources/db/migration/V95__sheet_source.sql
+@@ -0,0 +1,7 @@
++-- The sheet a sheet was cloned from: a grade with no rate in force on a date on the sheet nor on
++-- its parents takes the source's rate (then the source's parents', then its own source's, and so
++-- on). Like sheet_parent, the link is between sheets and carries no sheet_id.
++CREATE TABLE sheet_source (
++    child_id  VARCHAR(200) PRIMARY KEY REFERENCES sheet (id),
++    source_id VARCHAR(200) NOT NULL REFERENCES sheet (id)
++);
