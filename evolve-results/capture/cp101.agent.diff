@@ -1,0 +1,206 @@
+diff --git a/src/main/frontend/features/auditview/auditView.slot.tsx b/src/main/frontend/features/auditview/auditView.slot.tsx
+new file mode 100644
+index 00000000..d4c8b9b0
+--- /dev/null
++++ b/src/main/frontend/features/auditview/auditView.slot.tsx
+@@ -0,0 +1,53 @@
++import { useState, type FormEvent } from 'react';
++import { SheetView } from '../../slots/defs/sheetView';
++import { useAuditView } from './useAuditView';
++
++/**
++ * The audit viewer: a filter (blank: every line of the sheet; a name: the lines about that person)
++ * and the button that shows the lines the audit file holds, newest first. The old list is gone
++ * while the file is read again.
++ */
++function AuditViewer({ sheetId }: { sheetId: string }) {
++  const show = useAuditView(sheetId);
++  const [filter, setFilter] = useState('');
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    show.reset();
++    show.mutate(filter);
++  };
++
++  return (
++    <section data-testid="audit-viewer">
++      <h2>Audit</h2>
++      <form onSubmit={submit}>
++        <label>
++          Person{' '}
++          <input
++            data-testid="audit-filter"
++            placeholder="blank: everyone"
++            value={filter}
++            onChange={(e) => setFilter(e.target.value)}
++          />
++        </label>{' '}
++        <button type="submit" data-testid="audit-show" disabled={show.isPending}>
++          Show
++        </button>
++        {show.isError && (
++          <p role="alert" data-testid="audit-error">
++            The audit could not be read.
++          </p>
++        )}
++      </form>
++      <ol data-testid="audit-list">
++        {(show.data ?? []).map((line, i) => (
++          <li key={i} data-testid="audit-line">
++            {line}
++          </li>
++        ))}
++      </ol>
++    </section>
++  );
++}
++
++export const contribution = SheetView.fill({ order: 9.9, Component: AuditViewer });
+diff --git a/src/main/frontend/features/auditview/useAuditView.ts b/src/main/frontend/features/auditview/useAuditView.ts
+new file mode 100644
+index 00000000..ceec1682
+--- /dev/null
++++ b/src/main/frontend/features/auditview/useAuditView.ts
+@@ -0,0 +1,13 @@
++import { useMutation } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++
++const auditPath = (sheetId: string, name: string) =>
++  `/api/sheets/${encodeURIComponent(sheetId)}/audit?name=${encodeURIComponent(name)}`;
++
++/**
++ * Read the sheet's audit lines as the file holds them now, newest first; with a name, only the
++ * lines about that person. Run on demand (the show button), so each press re-reads the file.
++ */
++export function useAuditView(sheetId: string) {
++  return useMutation({ mutationFn: (name: string) => getJson<string[]>(auditPath(sheetId, name)) });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/Audit.java b/src/main/java/net/officefloor/hq/app/Audit.java
+index 65dbf7ce..333307a8 100644
+--- a/src/main/java/net/officefloor/hq/app/Audit.java
++++ b/src/main/java/net/officefloor/hq/app/Audit.java
+@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
+ import java.nio.file.Files;
+ import java.nio.file.Path;
+ import java.nio.file.StandardOpenOption;
++import java.util.List;
+ import java.util.Set;
+ import java.util.regex.Matcher;
+ import java.util.regex.Pattern;
+@@ -91,6 +92,15 @@ public class Audit {
+         }
+     }
+ 
++    /** Every line the file holds now, in the order written; none before the first record. */
++    public synchronized List<String> lines() {
++        try {
++            return Files.exists(file) ? Files.readAllLines(file, StandardCharsets.UTF_8) : List.of();
++        } catch (IOException e) {
++            throw new UncheckedIOException(e);
++        }
++    }
++
+     /** Remove the audit file. */
+     public synchronized void clear() {
+         try {
+diff --git a/src/main/java/net/officefloor/hq/app/auditview/AuditViewController.java b/src/main/java/net/officefloor/hq/app/auditview/AuditViewController.java
+new file mode 100644
+index 00000000..c005e47b
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/auditview/AuditViewController.java
+@@ -0,0 +1,31 @@
++package net.officefloor.hq.app.auditview;
++
++import jakarta.servlet.http.HttpSession;
++import java.util.List;
++import net.officefloor.hq.app.session.CurrentUser;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++
++/** The sheet's audit lines as the file holds them, newest first, optionally about one person. Signed-in only. */
++@RestController
++@RequestMapping("/api/sheets/{sheetId}/audit")
++public class AuditViewController {
++
++    private final AuditViewService view;
++    private final CurrentUser currentUser;
++
++    public AuditViewController(AuditViewService view, CurrentUser currentUser) {
++        this.view = view;
++        this.currentUser = currentUser;
++    }
++
++    @GetMapping
++    public List<String> lines(@PathVariable String sheetId, @RequestParam(defaultValue = "") String name,
++            HttpSession session) {
++        currentUser.require(session);
++        return view.lines(sheetId, name);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/auditview/AuditViewService.java b/src/main/java/net/officefloor/hq/app/auditview/AuditViewService.java
+new file mode 100644
+index 00000000..13f5741f
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/auditview/AuditViewService.java
+@@ -0,0 +1,57 @@
++package net.officefloor.hq.app.auditview;
++
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.List;
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.people.Person;
++import org.springframework.stereotype.Service;
++
++/**
++ * Reads the sheet's lines back out of the audit file — it keeps no record of its own. A line is the
++ * sheet's when it carries sheet=&lt;id&gt; by=...; one is about a person when it carries
++ * name=&lt;the name&gt; or person=&lt;the name&gt;, names compared as people's names are.
++ */
++@Service
++public class AuditViewService {
++
++    private static final Pattern SHEET_BY = Pattern.compile(" sheet=(\\S+) by=");
++    /** A name= or person= field: its value runs up to the next " key=" or the end of the line. */
++    private static final Pattern NAMED = Pattern.compile("(?:^| )(?:name|person)=(.*?)(?= [A-Za-z][\\w-]*=|$)");
++
++    private final Audit audit;
++
++    public AuditViewService(Audit audit) {
++        this.audit = audit;
++    }
++
++    /** The sheet's lines, newest first; only those about {@code name} when it is not blank. */
++    public List<String> lines(String sheetId, String name) {
++        String key = name == null || name.isBlank() ? null : Person.keyOf(name);
++        List<String> out = new ArrayList<>();
++        for (String line : audit.lines()) {
++            Matcher m = SHEET_BY.matcher(line);
++            if (!m.find() || !m.group(1).equals(sheetId)) {
++                continue;
++            }
++            if (key != null && !about(line, key)) {
++                continue;
++            }
++            out.add(line);
++        }
++        Collections.reverse(out);
++        return out;
++    }
++
++    private static boolean about(String line, String key) {
++        Matcher m = NAMED.matcher(line);
++        while (m.find()) {
++            if (Person.keyOf(m.group(1)).equals(key)) {
++                return true;
++            }
++        }
++        return false;
++    }
++}
