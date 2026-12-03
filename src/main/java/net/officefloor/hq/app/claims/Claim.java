@@ -34,8 +34,8 @@ public class Claim {
     private LocalDate date;
 
     /** The claim's due-by: fixed when it is created, the terms-th business day after its date (the
-     * person's own terms, else the terms of their grade then, else the sheet's), skipping weekends
-     * and the sheet's holidays then. */
+     * person's own terms, else the terms of their grade, else the sheet's, each as in force on the
+     * day it is created), skipping weekends and the sheet's holidays then. */
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
 
