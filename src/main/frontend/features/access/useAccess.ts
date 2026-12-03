@@ -22,6 +22,10 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   /** The grace days (whole days, not dated): an open period closes once its to-date plus them is
    *  before the sheet's today; null when blank (off). */
   graceDays: number | null;
+  /** The entry date (yyyy-mm-dd, not dated): while set, the default date of a new claim (the claim
+   *  form, the quick-add bar, a pasted line with a blank date, a correction) in place of the sheet's
+   *  today; null when blank (off). */
+  entryDate: string | null;
   recorded: RecordedSetting[];
   /** The permission matrix as entered, by action: the roles (comma separated) that may take it;
    *  '' when blank (the standing rule: open, settle, void and close by clerk and steward; reassign
@@ -52,7 +56,7 @@ export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: strin
   termsA?: string; termsB?: string; termsC?: string; cap?: string; proofThreshold?: string; noteThreshold?: string;
   clerkLimitFrom?: string; floorFrom?: string; termsFrom?: string; latePctFrom?: string;
   termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string; proofThresholdFrom?: string; noteThresholdFrom?: string;
-  graceDays?: string;
+  graceDays?: string; entryDate?: string;
   permOpen?: string; permSettle?: string; permVoid?: string; permReassign?: string; permClose?: string; permReopen?: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;

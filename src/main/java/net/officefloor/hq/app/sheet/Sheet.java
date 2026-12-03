@@ -37,6 +37,10 @@ public class Sheet {
     @Column(name = "period_numbering_from")
     private LocalDate periodNumberingFrom;
 
+    /** The entry date: while set, the default date of a new claim in place of the sheet's today; null: off. */
+    @Column(name = "entry_date")
+    private LocalDate entryDate;
+
     /** Archived: everything stays visible and every change is refused. */
     @Column(name = "archived", nullable = false)
     private boolean archived;
@@ -95,6 +99,19 @@ public class Sheet {
     /** Whether a claim opened now is numbered within its period: the setting is a date and today is on or after it. */
     public boolean numbersByPeriod() {
         return periodNumberingFrom != null && !today.isBefore(periodNumberingFrom);
+    }
+
+    public LocalDate getEntryDate() {
+        return entryDate;
+    }
+
+    public void setEntryDate(LocalDate entryDate) {
+        this.entryDate = entryDate;
+    }
+
+    /** The default date of a new claim: the entry date while set, else the sheet's today. */
+    public LocalDate defaultClaimDate() {
+        return entryDate == null ? today : entryDate;
     }
 
     public boolean isArchived() {

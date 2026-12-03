@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.session.CurrentUser;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,8 +23,10 @@ public class PersonController {
 
     private final PersonService people;
     private final CurrentUser currentUser;
+    private final AccessService access;
 
-    public PersonController(PersonService people, CurrentUser currentUser) {
+    public PersonController(PersonService people, CurrentUser currentUser, AccessService access) {
+        this.access = access;
         this.people = people;
         this.currentUser = currentUser;
     }
@@ -98,6 +101,11 @@ public class PersonController {
     public BulkGradeResult bulkGrade(@PathVariable String sheetId, @Valid @RequestBody BulkGradeRequest request,
             HttpSession session) {
         String user = currentUser.require(session);
+        // a bulk button: a viewer's press, or any press on an archived sheet, goes through with
+        // every selected person refused and nothing changed
+        if (access.isViewer(sheetId, user) || access.isArchived(sheetId)) {
+            return new BulkGradeResult(0);
+        }
         return new BulkGradeResult(people.bulkGrade(sheetId, user, request.personIds(), request.grade(),
                 request.from()));
     }

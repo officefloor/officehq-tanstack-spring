@@ -700,11 +700,14 @@ public class ClaimService implements TodayListener {
         return new BigDecimal(request.amount().strip()).setScale(2, RoundingMode.UNNECESSARY);
     }
 
-    /** The date given, or the sheet's today when blank; anything else is refused (400). */
+    /**
+     * The date given, or when blank the sheet's entry date while one is set, else its today;
+     * anything else is refused (400).
+     */
     private LocalDate dateOf(String sheetId, ClaimRequest request) {
         String date = request.date() == null ? "" : request.date().strip();
         if (date.isEmpty()) {
-            return sheets.today(sheetId);
+            return sheets.load(sheetId).defaultClaimDate();
         }
         try {
             return LocalDate.parse(date);

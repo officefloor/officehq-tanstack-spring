@@ -13,8 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Paste claims: each non-blank line is name,amount,date,note — the date may be blank (the sheet's
- * today), the note may be absent and may hold commas — and adds a DRAFT claim, in order, for the
+ * Paste claims: each non-blank line is name,amount,date,note — the date may be blank (the sheet's entry date
+ * while one is set, else its today), the note may be absent and may hold commas — and adds a DRAFT claim, in order, for the
  * person of that name on the sheet (matched as names are compared for uniqueness). Every line is
  * checked first with the claim form's rules; any refusal (an unknown name, a line the form would
  * refuse, or no lines at all) adds nothing. It is one change: the claims and their CLAIM_ADDED

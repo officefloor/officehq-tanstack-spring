@@ -6,7 +6,7 @@ import jakarta.validation.constraints.Size;
 
 /**
  * The claim form: an amount (required; a number with up to two decimals; negative only for a correction), a date
- * (yyyy-MM-dd; blank takes the sheet's today), a note (may be empty) and, for a correction (a
+ * (yyyy-MM-dd; blank takes the sheet's entry date while one is set, else its today), a note (may be empty) and, for a correction (a
  * negative amount), the number of the SETTLED claim of the same person it corrects.
  */
 public record ClaimRequest(

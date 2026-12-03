@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Quick-add: a DRAFT claim of the amount, dated the sheet's today with an empty note, for the
+ * Quick-add: a DRAFT claim of the amount, dated the sheet's entry date while one is set, else its today, with an empty note, for the
  * person of that name (matched as names are compared for uniqueness), who is first added with
  * grade A when not on the sheet. It is one change: the person and the claim go through the same
  * rules as their forms, and a refusal of either rolls back both (and their audit records).

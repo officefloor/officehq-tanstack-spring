@@ -15,12 +15,13 @@ import java.util.Map;
  * the value in force on the sheet's today. {@code recorded} is every dated value recorded, by key
  * and from-date (oldest first), so the screen can tell the value in force on a claim's date.
  * {@code perms} is the permission matrix as entered, by action (open, settle, void, reassign,
- * close, reopen): the roles that may take it, "" when blank (the standing rule).
+ * close, reopen): the roles that may take it, "" when blank (the standing rule). {@code entryDate}
+ * is the entry date (yyyy-MM-dd, not dated), null when blank (off: a new claim defaults to the sheet's today).
  */
 public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
         String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap,
         String proofThreshold, Integer graceDays, List<Recorded> recorded, Map<String, String> perms,
-        String noteThreshold) {
+        String noteThreshold, String entryDate) {
 
     /** One recorded value of a dated setting: its key, from-date (yyyy-MM-dd) and value (null: blank). */
     public record Recorded(String key, String from, String value) {

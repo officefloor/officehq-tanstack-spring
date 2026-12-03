@@ -169,6 +169,7 @@ public class AccessService {
         // a date that is not a real date is refused (400) before anything is saved
         LocalDate policy = dateOrNull(r.policyDate());
         LocalDate numberingFrom = dateOrNull(r.periodNumberingFrom());
+        LocalDate entryDate = dateOrNull(r.entryDate());
         LocalDate limitFrom = dateOrNull(r.clerkLimitFrom());
         LocalDate floorFrom = dateOrNull(r.floorFrom());
         LocalDate termsFrom = dateOrNull(r.termsFrom());
@@ -225,6 +226,12 @@ public class AccessService {
             sheet.setPeriodNumberingFrom(numberingFrom);
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by
                     + " key=period-numbering-from value=" + (numberingFrom == null ? "" : numberingFrom.toString()));
+        }
+        if (r.entryDate() != null) {
+            // not dated: while set, the default date of a new claim in place of the sheet's today
+            sheet.setEntryDate(entryDate);
+            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=entry-date value="
+                    + (entryDate == null ? "" : entryDate.toString()));
         }
         if (r.cap() != null) {
             // a person's due-total is at most the cap (blank: none), so its rollup lines follow it
@@ -369,7 +376,8 @@ public class AccessService {
                         .map(r -> new SettingsView.Recorded(r.getKey(), r.getFrom().toString(), r.getValue()))
                         .toList(),
                 permsView(sheetId),
-                noteThreshold == null ? null : noteThreshold.toPlainString());
+                noteThreshold == null ? null : noteThreshold.toPlainString(),
+                sheet.getEntryDate() == null ? null : sheet.getEntryDate().toString());
     }
 
     private Map<String, String> permsView(String sheetId) {
