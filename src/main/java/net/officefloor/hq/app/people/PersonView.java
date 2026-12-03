@@ -12,12 +12,14 @@ import java.util.List;
  * whether the signed-in user watches them, their contact (null: none), their aliases (sorted as names are compared),
  * their patrons with each one's share of 100.00 (sorted by name), and whether they clash: their name
  * or an alias is used as a name or alias on another sheet of the sheet's tree, the sheet they came
- * from by a transfer (null for anyone not transferred), and their past retirements by from-date.
+ * from by a transfer (null for anyone not transferred), their past retirements by from-date, and
+ * whether they are the signed-in user: the person on the sheet with the user's name or alias,
+ * compared as names are.
  */
 public record PersonView(long id, String name, String grade, Integer terms, long version, boolean retired,
         String retiredFrom, boolean retirementReached, boolean held, List<HoldView> holds, List<String> patrons, List<GradeView> grades,
         boolean watched, String contact, List<String> aliases, List<PatronShareView> patronShares, boolean clashing, String origin,
-        List<RetirementView> pastRetirements) {
+        List<RetirementView> pastRetirements, boolean me) {
 
     /** A patron by name with their share (two decimals) of the person's 100.00. */
     public record PatronShareView(String name, String share) {
@@ -36,7 +38,7 @@ public record PersonView(long id, String name, String grade, Integer terms, long
     }
 
     static PersonView of(Person person, LocalDate today, List<String> patrons, boolean watched, List<String> aliases,
-            List<PatronShareView> patronShares, boolean clashing) {
+            List<PatronShareView> patronShares, boolean clashing, boolean me) {
         return new PersonView(person.getId(), person.getName(), person.gradeOn(today), person.getTerms(), person.getVersion(),
                 person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
                 person.isRetirementReachedOn(today),
@@ -51,6 +53,7 @@ public record PersonView(long id, String name, String grade, Integer terms, long
                 watched, person.getContact(), aliases, patronShares, clashing, person.getOriginSheetId(),
                 person.getPastRetirements().stream()
                         .map(r -> new RetirementView(r.getFrom().toString(), r.getTo().toString()))
-                        .toList());
+                        .toList(),
+                me);
     }
 }

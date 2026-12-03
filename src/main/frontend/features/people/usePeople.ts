@@ -52,6 +52,9 @@ export type Person = {
   clashing: boolean;
   /** The sheet the person came from by a transfer; null for anyone not transferred. */
   origin: string | null;
+  /** Whether the person is the signed-in user: the one with the user's name or alias, compared
+   *  as names are. */
+  me: boolean;
 };
 /** A patron by name with their share of a person's 100.00 (two decimals). */
 export type PatronShare = { name: string; share: string };

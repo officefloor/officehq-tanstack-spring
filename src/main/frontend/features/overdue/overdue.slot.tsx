@@ -12,7 +12,7 @@ type Overdue = { count: number; total: bigint };
  * before the sheet's today), and the sum of those claims' dues (each as its row shows it; n/a ones
  * add nothing).
  */
-function useOverdue(sheetId: string): (personId: number) => Overdue {
+export function useOverdue(sheetId: string): (personId: number) => Overdue {
   const people = usePeople(sheetId).data ?? [];
   const claims = useClaims(sheetId).data ?? [];
   const today = useSheetToday(sheetId);
