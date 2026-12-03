@@ -61,4 +61,10 @@ public class AsOfService {
                 .orElse(null);
         state.restore(sheetId, then, day);
     }
+
+    /** Whether any state of the sheet was recorded while its today was on or before {@code day}. */
+    @Transactional(readOnly = true)
+    public boolean hasStateOn(String sheetId, LocalDate day) {
+        return snapshots.existsBySheetIdAndTodayLessThanEqual(sheetId, day);
+    }
 }

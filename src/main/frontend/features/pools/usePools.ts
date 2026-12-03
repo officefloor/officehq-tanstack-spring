@@ -17,6 +17,9 @@ export type PoolMember = {
    *  dates leave out the sheet's today is not in the total, the balance or the cuts (cut null). */
   from: string | null;
   to: string | null;
+  /** For every period whose to-date is on or before the sheet's today (in the periods' order), the
+   *  member's cut as it stood at the end of that period, null when there was none. */
+  periodCuts: { period: string; cut: string | null }[];
 };
 /** A pool: its members in the order added, the total share (a retired member's counting as given) and
  *  whether the total is exactly 100.00. A crew is also shown as a pool (crew true, its id the

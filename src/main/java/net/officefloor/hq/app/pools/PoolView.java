@@ -14,9 +14,25 @@ public record PoolView(Long id, String name, List<Member> members, String totalS
      * A member: the person's id and name (or, for a pool as a member, null and the pool's name with
      * its id as poolId), the share, whether retired, and the cut of the pool's pot (two decimals),
      * null when the pool is not balanced, has no pot, or the member's dates leave out the sheet's
-     * today; and the membership's from- and to-dates (null when open).
+     * today; the membership's from- and to-dates (null when open); and, for every period whose
+     * to-date is on or before the sheet's today, the member's cut as it stood at the end of that
+     * period (null when there was none).
      */
     public record Member(Long personId, Long poolId, String name, String share, boolean retired, String cut,
-            String from, String to) {
+            String from, String to, List<PeriodCut> periodCuts) {
+
+        public Member(Long personId, Long poolId, String name, String share, boolean retired, String cut,
+                String from, String to) {
+            this(personId, poolId, name, share, retired, cut, from, to, List.of());
+        }
+
+        /** This member with its cuts at the end of each ended period. */
+        public Member withPeriodCuts(List<PeriodCut> cuts) {
+            return new Member(personId, poolId, name, share, retired, cut, from, to, cuts);
+        }
+    }
+
+    /** A member's cut at the end of a period (two decimals), null when there was none. */
+    public record PeriodCut(String period, String cut) {
     }
 }

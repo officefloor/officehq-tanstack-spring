@@ -52,6 +52,12 @@ function PoolRow({ sheetId, pool }: { sheetId: string; pool: Pool }) {
             <span data-testid="pool-share"><Fig v={m.share} /></span>
             {m.retired && ' (retired)'}
             {(m.from !== null || m.to !== null) && ` (${m.from ?? '…'} to ${m.to ?? '…'})`} cut <span data-testid="pool-cut"><Fig v={m.cut} /></span>
+            {m.periodCuts.map((h) => (
+              <span key={h.period}>
+                {' '}
+                {h.period}: <span data-testid={`pool-cut-${h.period}`}><Fig v={h.cut} /></span>
+              </span>
+            ))}
           </li>
         ))}
       </ul>

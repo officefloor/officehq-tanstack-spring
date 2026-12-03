@@ -12,23 +12,25 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** List the sheet's pools, add one, and add a member to one. Signed-in only. */
+/** List the sheet's pools (each member with its cut at the end of each ended period), add one, and add a member to one. Signed-in only. */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/pools")
 public class PoolController {
 
     private final PoolService pools;
+    private final PoolHistoryService history;
     private final CurrentUser currentUser;
 
-    public PoolController(PoolService pools, CurrentUser currentUser) {
+    public PoolController(PoolService pools, PoolHistoryService history, CurrentUser currentUser) {
         this.pools = pools;
+        this.history = history;
         this.currentUser = currentUser;
     }
 
     @GetMapping
     public List<PoolView> list(@PathVariable String sheetId, HttpSession session) {
         currentUser.require(session);
-        return pools.views(sheetId);
+        return history.views(sheetId);
     }
 
     /** Add a pool; a blank name is 400, one already used 409. */

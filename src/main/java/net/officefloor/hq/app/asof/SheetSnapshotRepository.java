@@ -11,4 +11,7 @@ public interface SheetSnapshotRepository extends JpaRepository<SheetSnapshot, Lo
 
     /** The sheet's latest state recorded while its today was on or before {@code day}. */
     Optional<SheetSnapshot> findFirstBySheetIdAndTodayLessThanEqualOrderByIdDesc(String sheetId, LocalDate day);
+
+    /** Whether any state was recorded while the sheet's today was on or before {@code day}. */
+    boolean existsBySheetIdAndTodayLessThanEqual(String sheetId, LocalDate day);
 }
