@@ -59,8 +59,14 @@ public class AccessService {
      */
     @Transactional(readOnly = true)
     public Role roleOf(String sheetId, String user) {
+        return roleOn(sheetId, user, sheets.today(sheetId));
+    }
+
+    /** As {@link #roleOf}, with the delegations in force on the given day. */
+    @Transactional(readOnly = true)
+    public Role roleOn(String sheetId, String user, LocalDate day) {
         Role own = ownRoleOf(sheetId, user);
-        if (own != Role.STEWARD && delegatorOf(sheetId, user) != null) {
+        if (own != Role.STEWARD && delegatorOn(sheetId, user, day) != null) {
             return Role.STEWARD;
         }
         return own;
@@ -78,6 +84,12 @@ public class AccessService {
      */
     @Transactional(readOnly = true)
     public String delegatorOf(String sheetId, String user) {
+        return delegatorOn(sheetId, user, sheets.today(sheetId));
+    }
+
+    /** As {@link #delegatorOf}, on the given day rather than the sheet's today. */
+    @Transactional(readOnly = true)
+    public String delegatorOn(String sheetId, String user, LocalDate day) {
         if (user == null) {
             return null;
         }
@@ -85,8 +97,7 @@ public class AccessService {
         if (theirs.isEmpty() || ownRoleOf(sheetId, user) == Role.STEWARD) {
             return null;
         }
-        LocalDate today = sheets.today(sheetId);
-        return theirs.stream().filter(d -> d.covers(today)).map(Delegation::getDelegatedBy).findFirst().orElse(null);
+        return theirs.stream().filter(d -> d.covers(day)).map(Delegation::getDelegatedBy).findFirst().orElse(null);
     }
 
     @Transactional(readOnly = true)

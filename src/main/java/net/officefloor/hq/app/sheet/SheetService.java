@@ -82,6 +82,16 @@ public class SheetService {
         return number;
     }
 
+    /** Takes the sheet's next bulk settle batch number (1, 2, ...), the sheet locked as above. */
+    @Transactional
+    public long takeSettleBatch(String id) {
+        load(id);
+        Sheet sheet = sheets.lockById(id).orElseThrow();
+        long batch = sheet.takeSettleBatch();
+        sheets.saveAndFlush(sheet);
+        return batch;
+    }
+
     /**
      * Change the sheet's today; a date that is not a real yyyy-MM-dd date is refused (400). The
      * figures that move with it are recorded (by {@code user}); each person's due-total on the day being left is recorded first (SNAPSHOT lines).
@@ -98,11 +108,12 @@ public class SheetService {
         Rollup.Snapshot before = rollup.snapshot(id);
         // each person's due-total on the day being left, before anything the change sets off
         rollup.recordSnapshot(id, user, before);
+        LocalDate left = sheet.getToday();
         sheet.setToday(date);
         Sheet saved = sheets.saveAndFlush(sheet);
         // what the new today sets off (periods closing past their grace days) comes before the
         // figures that move with it
-        listeners.orderedStream().forEach(l -> l.todayChanged(id, user, date));
+        listeners.orderedStream().forEach(l -> l.todayChanged(id, user, date, left));
         rollup.recordChanges(id, user, before);
         return saved;
     }

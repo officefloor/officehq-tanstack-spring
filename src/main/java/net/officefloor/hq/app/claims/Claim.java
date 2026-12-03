@@ -78,6 +78,10 @@ public class Claim {
     @Column(name = "edited_by")
     private String editedBy;
 
+    /** The bulk settle batch that settled the claim (or made it PENDING); null when none. */
+    @Column(name = "settle_batch")
+    private Long settleBatch;
+
     /** Whether the person's last statement bound this claim (it counted then). */
     @Column(name = "stated", nullable = false)
     private boolean stated;
@@ -313,6 +317,14 @@ public class Claim {
 
     public void setOpenedBy(String openedBy) {
         this.openedBy = openedBy;
+    }
+
+    public Long getSettleBatch() {
+        return settleBatch;
+    }
+
+    public void setSettleBatch(Long settleBatch) {
+        this.settleBatch = settleBatch;
     }
 
     public String getEditedBy() {

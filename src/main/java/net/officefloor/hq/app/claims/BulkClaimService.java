@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.claims;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -38,8 +39,13 @@ public class BulkClaimService {
      * that a clerk's limit makes PENDING counts as settled, one that cannot be settled is refused.
      */
     public BulkSettleResult settle(String sheetId, String user, List<Long> claimIds) {
-        int[] counts = apply(sheetId, user, claimIds,
-                claim -> claims.changeStatus(sheetId, user, claim.getId(), ClaimStatus.SETTLED));
+        List<Long> settled = new ArrayList<>();
+        int[] counts = apply(sheetId, user, claimIds, claim -> {
+            claims.changeStatus(sheetId, user, claim.getId(), ClaimStatus.SETTLED);
+            settled.add(claim.getId());
+        });
+        // a press that settled at least one claim is a batch, numbered on the sheet
+        claims.markSettleBatch(sheetId, settled);
         return new BulkSettleResult(counts[0], counts[1]);
     }
 

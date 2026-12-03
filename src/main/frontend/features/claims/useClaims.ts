@@ -45,6 +45,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   ref: string | null;
   /** The claim's tags, sorted (trimmed, lower-cased, no repeats); empty when none. */
   tags: string[];
+  /** The number of the bulk settle batch that settled it (or made it PENDING); null when none. */
+  settleBatch: number | null;
   /** The reason the claim was voided with, from the sheet's list; null when none was given. */
   voidReason: string | null;
   /** The claim's comments, oldest first: "<user> on <date>: <text>" (the sheet's today when written). */

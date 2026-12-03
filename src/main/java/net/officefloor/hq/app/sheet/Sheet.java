@@ -29,6 +29,10 @@ public class Sheet {
     @Column(name = "last_claim_number", nullable = false)
     private long lastClaimNumber;
 
+    /** The last bulk settle batch number on this sheet (0 when none yet). */
+    @Column(name = "last_settle_batch", nullable = false)
+    private long lastSettleBatch;
+
     /** The rounding policy date: a claim dated before it rounds half up, on or after it half to even; null: the sheet's today. */
     @Column(name = "policy_date")
     private LocalDate policyDate;
@@ -73,6 +77,15 @@ public class Sheet {
     /** Takes the sheet's next claim number: one more than the last one given. */
     public long takeClaimNumber() {
         return ++lastClaimNumber;
+    }
+
+    /** Takes the sheet's next settle batch number: one more than the last one given. */
+    public long takeSettleBatch() {
+        return ++lastSettleBatch;
+    }
+
+    public long getLastSettleBatch() {
+        return lastSettleBatch;
     }
 
     public LocalDate getPolicyDate() {

@@ -18,14 +18,15 @@ import java.util.List;
  * lateEntry whether it was added while its period was soft-closed; reminded the last sheet-today
  * (yyyy-MM-dd) a reminder was written for it, null when never reminded; ref its external reference,
  * null when none; tags its tags, sorted (empty when none); voidReason the reason it was voided
- * with, null when none; comments its comments, oldest first: &lt;user&gt; on &lt;date&gt;: &lt;text&gt;.
+ * with, null when none; comments its comments, oldest first: &lt;user&gt; on &lt;date&gt;: &lt;text&gt;; settleBatch
+ * the bulk settle batch that settled it (or made it PENDING), null when none.
  */
 public record ClaimView(long id, long personId, String amount, String date, String note, String status,
         String number, String settledDue, String openedBy, boolean stated, String statedDue,
         String corrects, String dueBy, List<String> log, boolean deferred, String deferredUntil, int proofs,
         List<StatusChange> statuses, String splitFrom, String lockedBy,
         boolean lateEntry, String reminded, String ref, List<String> tags,
-        String voidReason, List<String> comments) {
+        String voidReason, List<String> comments, Long settleBatch) {
 
     /** One status a claim took, and the sheet's today (yyyy-MM-dd) when it did. */
     public record StatusChange(String status, String on) {
@@ -44,6 +45,7 @@ public record ClaimView(long id, long personId, String amount, String date, Stri
                 log.stream().map(e -> new StatusChange(e.getStatus().name(), e.getOn().toString())).toList(),
                 claim.getSplitFrom(), claim.lockHolderOn(today), claim.isLateEntry(),
                 claim.getRemindedOn() == null ? null : claim.getRemindedOn().toString(), claim.getRef(),
-                claim.getTags(), claim.getVoidReason(), comments.stream().map(ClaimComment::line).toList());
+                claim.getTags(), claim.getVoidReason(), comments.stream().map(ClaimComment::line).toList(),
+                claim.getSettleBatch());
     }
 }

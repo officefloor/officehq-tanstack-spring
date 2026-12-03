@@ -138,6 +138,7 @@ function ClaimRow({
       <span data-testid="claim-status">{c.status}</span>{' '}
       due by <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
       overdue <span data-testid="claim-overdue">{isOverdue(c, today, overdueFrom) ? 'yes' : 'no'}</span>{' '}
+      batch <span data-testid="claim-batch">{c.settleBatch ?? ''}</span>{' '}
       ref <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
       tags <span data-testid="claim-tags">{(c.tags ?? []).join(', ')}</span>{' '}
       corrects <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}

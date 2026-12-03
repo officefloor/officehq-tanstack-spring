@@ -254,7 +254,7 @@ public class ClaimService implements TodayListener {
 
     /** A new today releases every edit lock on the sheet. */
     @Override
-    public void todayChanged(String sheetId, String user, LocalDate today) {
+    public void todayChanged(String sheetId, String user, LocalDate today, LocalDate left) {
         claims.unlockAll(sheetId);
     }
 
@@ -607,6 +607,21 @@ public class ClaimService implements TodayListener {
         return changed;
     }
 
+    /** Marks the given claims as settled by the sheet's next bulk settle batch (none given: no batch). */
+    @Transactional
+    public void markSettleBatch(String sheetId, List<Long> claimIds) {
+        if (claimIds.isEmpty()) {
+            return;
+        }
+        long batch = sheets.takeSettleBatch(sheetId);
+        for (Long id : claimIds) {
+            claims.lockByIdAndSheetId(id, sheetId).ifPresent(c -> {
+                c.setSettleBatch(batch);
+                claims.saveAndFlush(c);
+            });
+        }
+    }
+
     /**
      * A steward rejects a PENDING claim with a reason: it is OPEN again, bound again by the last
      * statement if that statement bound it. Not PENDING: 409; not a steward: 403; no reason: 400.
@@ -622,6 +637,8 @@ public class ClaimService implements TodayListener {
         Person person = personOf(sheetId, claim);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         claim.setStatus(ClaimStatus.OPEN);
+        // back to OPEN, it is no longer settled by the batch that made it PENDING
+        claim.setSettleBatch(null);
         Claim changed = claims.saveAndFlush(claim);
         logStatus(user, person, changed);
         record("CLAIM_REJECTED", user, person, changed, changed.getNumber(), " reason=" + why);

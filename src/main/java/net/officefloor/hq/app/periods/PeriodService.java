@@ -193,12 +193,13 @@ public class PeriodService implements TodayListener {
      * with the sheet locked, once its today has changed.
      */
     @Override
-    public void todayChanged(String sheetId, String user, LocalDate today) {
+    public void todayChanged(String sheetId, String user, LocalDate today, LocalDate left) {
         Integer grace = settings.graceDays(sheetId);
         if (grace == null) {
             return;
         }
-        if (access.roleOf(sheetId, user) == Role.VIEWER) {
+        // the user changed the today in the role they had on the day being left
+        if (access.roleOn(sheetId, user, left) == Role.VIEWER) {
             return;
         }
         List<Period> due = periods.findBySheetIdOrderByFromAsc(sheetId).stream()

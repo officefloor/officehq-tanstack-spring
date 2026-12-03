@@ -7,9 +7,10 @@ import { peopleQuery } from '../people/usePeople';
 
 /**
  * A sheet as the server reports it; `today` (yyyy-MM-dd) is the sheet's own date. An archived
- * sheet stays visible and refuses every change.
+ * sheet stays visible and refuses every change. `lastSettleBatch` is the number of its last bulk
+ * settle batch, null when there has been none.
  */
-export type Sheet = { id: string; today: string; archived: boolean };
+export type Sheet = { id: string; today: string; archived: boolean; lastSettleBatch: number | null };
 
 /** The active sheet id, kept in the URL (`?sheet=`); '' when none is loaded. */
 export function useActiveSheet(): [string, (id: string | undefined) => void] {
