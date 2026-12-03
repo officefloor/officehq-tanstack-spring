@@ -11,7 +11,9 @@ export type Period = { id: number; name: string; from: string; to: string;
   /** The due-total fixed when it was closed or soft-closed (two decimals); null while open. */
   closedTotal: string | null;
   /** Each person's due-total for it fixed when it was closed or soft-closed, by person id (one not in it: 0.00); null while open. */
-  personTotals: Record<string, string> | null };
+  personTotals: Record<string, string> | null;
+  /** The fiscal year its from-date falls in: FY<yyyy>, by the calendar year of that fiscal year's first day. */
+  fy: string };
 /** The period form: a blank from-date is the sheet's today. */
 export type PeriodInput = { name: string; from: string; to: string };
 
@@ -38,12 +40,18 @@ export function useAddPeriod(sheetId: string) {
   });
 }
 
-/** Generate one period per calendar month between two dates (blank from: the sheet's today); a
- *  to-date before the from-date is refused (400). Reports how many were made. */
+/** What a generate press asks for: the months between two dates, or a fiscal year's twelve months. */
+export type GenerateInput = { from: string; to: string } | { year: string };
+
+/** Generate one period per calendar month between two dates (blank from: the sheet's today; a
+ *  to-date before the from-date is refused, 400), or the twelve months of the fiscal year
+ *  FY<year> (a year that is not yyyy is refused, 400). Reports how many were made. */
 export function useGeneratePeriods(sheetId: string) {
   return useMutation({
-    mutationFn: (input: { from: string; to: string }) =>
-      postJson<{ made: number }>(`${periodsPath(sheetId)}/generate`, input),
+    mutationFn: (input: GenerateInput) =>
+      'year' in input
+        ? postJson<{ made: number }>(`${periodsPath(sheetId)}/generate-fy`, input)
+        : postJson<{ made: number }>(`${periodsPath(sheetId)}/generate`, input),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
     },

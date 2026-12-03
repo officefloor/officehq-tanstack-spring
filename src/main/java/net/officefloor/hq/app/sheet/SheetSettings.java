@@ -29,6 +29,9 @@ public class SheetSettings {
     /** The sheet's grace days: a whole number of days (blank: off); not dated. */
     public static final String GRACE_DAYS = "grace-days";
 
+    /** The sheet's fiscal year start month: 1 to 12 (1 unless set); not dated. */
+    public static final String FISCAL_START_MONTH = "fiscal-start-month";
+
     /** The prefix of the permission matrix keys: perm-open, perm-settle, ... (not dated). */
     public static final String PERM = "perm-";
     /** The from-date an undated setting is recorded from: it holds on every date. */
@@ -134,6 +137,17 @@ public class SheetSettings {
     public Integer graceDays(String sheetId) {
         String value = undatedValue(sheetId, GRACE_DAYS);
         return value == null || value.isBlank() ? null : Integer.valueOf(value);
+    }
+
+    /** The sheet's fiscal year start month, 1 to 12; 1 unless set. */
+    public int fiscalStartMonth(String sheetId) {
+        String value = undatedValue(sheetId, FISCAL_START_MONTH);
+        return value == null || value.isBlank() ? 1 : Integer.parseInt(value.strip());
+    }
+
+    /** The calendar year of the first day of the fiscal year (starting in {@code startMonth}) the date falls in. */
+    public static int fiscalYearOf(LocalDate date, int startMonth) {
+        return date.getMonthValue() >= startMonth ? date.getYear() : date.getYear() - 1;
     }
 
     /** Every value recorded on the sheet, by key, then from-date. */

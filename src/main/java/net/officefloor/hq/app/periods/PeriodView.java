@@ -3,17 +3,19 @@ package net.officefloor.hq.app.periods;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.officefloor.hq.app.sheet.SheetSettings;
 
 /**
  * A period as the screen sees it; dates as yyyy-MM-dd. A closed period carries the due-total fixed
  * when it was closed (two decimals) and each person's due-total for it fixed then, by person id (a
  * person not in it shows 0.00); so does a soft-closed one (soft true, closed false); an open one
- * null for both.
+ * null for both. {@code fy} is the fiscal year its from-date falls in (FY&lt;yyyy&gt;, by the calendar
+ * year of the fiscal year's first day, the sheet's fiscal start month).
  */
 public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal,
-        Map<String, String> personTotals, boolean soft) {
+        Map<String, String> personTotals, boolean soft, String fy) {
 
-    static PeriodView of(Period period, List<PeriodPersonTotal> fixed) {
+    static PeriodView of(Period period, List<PeriodPersonTotal> fixed, int fiscalStartMonth) {
         Map<String, String> personTotals = null;
         if (period.isFixed()) {
             personTotals = new LinkedHashMap<>();
@@ -26,6 +28,7 @@ public record PeriodView(long id, String name, String from, String to, boolean c
         return new PeriodView(period.getId(), period.getName(), period.getFrom().toString(),
                 period.getTo().toString(), period.isClosed(),
                 period.getClosedTotal() == null ? null : period.getClosedTotal().toPlainString(), personTotals,
-                period.isSoftClosed());
+                period.isSoftClosed(),
+                "FY" + SheetSettings.fiscalYearOf(period.getFrom(), fiscalStartMonth));
     }
 }

@@ -74,14 +74,16 @@ public class PeriodService implements TodayListener {
         List<Period> all = periods.findBySheetIdOrderByFromAsc(sheetId);
         List<PeriodPersonTotal> fixed = personTotals.findByPeriodIdIn(
                 all.stream().filter(Period::isFixed).map(Period::getId).toList());
-        return all.stream().map(p -> PeriodView.of(p, fixed)).toList();
+        int start = settings.fiscalStartMonth(sheetId);
+        return all.stream().map(p -> PeriodView.of(p, fixed, start)).toList();
     }
 
     /** The period as the screen sees it, with its people's fixed figures when closed. */
     @Transactional(readOnly = true)
     public PeriodView view(Period period) {
         return PeriodView.of(period, period.isFixed()
-                ? personTotals.findByPeriodIdIn(List.of(period.getId())) : List.of());
+                ? personTotals.findByPeriodIdIn(List.of(period.getId())) : List.of(),
+                settings.fiscalStartMonth(period.getSheetId()));
     }
 
     @Transactional
@@ -130,6 +132,26 @@ public class PeriodService implements TodayListener {
         if (to.isBefore(from)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "to-date before from-date");
         }
+        return generateMonths(sheetId, user, from, to);
+    }
+
+    /**
+     * Make the twelve monthly periods of the fiscal year FY&lt;year&gt; (from the sheet's fiscal start
+     * month of that year), exactly as {@link #generate} makes them. A year that is not a whole
+     * year of four digits is refused (400). Returns how many were made.
+     */
+    @Transactional
+    public int generateFiscalYear(String sheetId, String user, String yearText) {
+        if (yearText == null || !yearText.strip().matches("\\d{4}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a year: " + yearText);
+        }
+        int year = Integer.parseInt(yearText.strip());
+        LocalDate from = LocalDate.of(year, settings.fiscalStartMonth(sheetId), 1);
+        LocalDate to = from.plusMonths(11);
+        return generateMonths(sheetId, user, from, to);
+    }
+
+    private int generateMonths(String sheetId, String user, LocalDate from, LocalDate to) {
         sheets.lock(sheetId);
         List<Period> existing = periods.findBySheetIdOrderByFromAsc(sheetId);
         int made = 0;

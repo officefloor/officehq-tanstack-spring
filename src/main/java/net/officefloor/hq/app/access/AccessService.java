@@ -208,6 +208,14 @@ public class AccessService {
         putPerm(perms, "reassign", r.permReassign());
         putPerm(perms, "close", r.permClose());
         putPerm(perms, "reopen", r.permReopen());
+        // a fiscal start month outside 1 to 12 is refused (400) before anything is saved
+        Integer fiscalStart = null;
+        if (r.fiscalStartMonth() != null) {
+            fiscalStart = Integer.valueOf(r.fiscalStartMonth().strip());
+            if (fiscalStart < 1 || fiscalStart > 12) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "fiscal start month not 1 to 12");
+            }
+        }
         Sheet sheet = sheets.lock(sheetId);
         // a parent that is this sheet, a sheet never loaded, or one with this sheet as an ancestor
         // is refused (400) before anything is saved
@@ -289,6 +297,12 @@ public class AccessService {
             settings.recordUndated(sheetId, SheetSettings.GRACE_DAYS, value);
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
                     + SheetSettings.GRACE_DAYS + " value=" + (value == null ? "" : value));
+        }
+        if (fiscalStart != null) {
+            // not dated: names the fiscal year each period falls in
+            settings.recordUndated(sheetId, SheetSettings.FISCAL_START_MONTH, fiscalStart.toString());
+            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
+                    + SheetSettings.FISCAL_START_MONTH + " value=" + fiscalStart);
         }
         if (r.parent() != null) {
             // not dated: a grade with no rate in force on a date takes the parent's (and up), so dues move
@@ -441,7 +455,8 @@ public class AccessService {
                 settings.graceDays(sheetId),
                 settings.recorded(sheetId).stream()
                         .filter(r -> !r.getKey().startsWith(SheetSettings.PERM)
-                                && !r.getKey().equals(SheetSettings.GRACE_DAYS))
+                                && !r.getKey().equals(SheetSettings.GRACE_DAYS)
+                                && !r.getKey().equals(SheetSettings.FISCAL_START_MONTH))
                         .map(r -> new SettingsView.Recorded(r.getKey(), r.getFrom().toString(), r.getValue()))
                         .toList(),
                 permsView(sheetId),
@@ -452,7 +467,8 @@ public class AccessService {
                 money(settings.gradeProofThresholdOn(sheetId, "A", today)),
                 money(settings.gradeProofThresholdOn(sheetId, "B", today)),
                 money(settings.gradeProofThresholdOn(sheetId, "C", today)),
-                money(sheet.getPot()), parents.parentOf(sheetId));
+                money(sheet.getPot()), parents.parentOf(sheetId),
+                settings.fiscalStartMonth(sheetId));
     }
 
     private static String money(BigDecimal value) {

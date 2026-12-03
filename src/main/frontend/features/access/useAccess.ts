@@ -40,6 +40,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
    *  form, the quick-add bar, a pasted line with a blank date, a correction) in place of the sheet's
    *  today; null when blank (off). */
   entryDate: string | null;
+  /** The fiscal year start month (1 to 12, not dated; 1 unless set): a fiscal year FY<yyyy> runs
+   *  twelve months from its first day in that month of yyyy. */
+  fiscalStartMonth: number;
   recorded: RecordedSetting[];
   /** The permission matrix as entered, by action: the roles (comma separated) that may take it;
    *  '' when blank (the standing rule: open, settle, void and close by clerk and steward; reassign
@@ -75,7 +78,7 @@ export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: strin
   termsA?: string; termsB?: string; termsC?: string; cap?: string; proofThreshold?: string; noteThreshold?: string;
   clerkLimitFrom?: string; floorFrom?: string; termsFrom?: string; latePctFrom?: string;
   termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string; proofThresholdFrom?: string; noteThresholdFrom?: string;
-  graceDays?: string; entryDate?: string; pot?: string; parent?: string;
+  graceDays?: string; entryDate?: string; fiscalStartMonth?: string; pot?: string; parent?: string;
   graceA?: string; graceB?: string; graceC?: string; graceAFrom?: string; graceBFrom?: string; graceCFrom?: string;
   proofThresholdA?: string; proofThresholdB?: string; proofThresholdC?: string;
   proofThresholdAFrom?: string; proofThresholdBFrom?: string; proofThresholdCFrom?: string;

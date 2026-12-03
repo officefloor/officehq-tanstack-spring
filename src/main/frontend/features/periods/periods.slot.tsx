@@ -84,6 +84,7 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
       <td data-testid="period-to">{period.to}</td>
       <td data-testid="period-due-total">{money(dueTotal)}</td>
       <td data-testid="period-closed">{period.closed ? 'yes' : period.soft ? 'soft' : 'no'}</td>
+      <td data-testid="period-fy">{period.fy}</td>
       <td>
         <button
           type="button"
@@ -141,13 +142,14 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
   );
 }
 
-/** Generates one period per calendar month between two dates and shows how many were made. The
+/** Generates one period per calendar month between two dates, or the twelve of a fiscal year, and shows how many were made. The
  *  count is cleared as soon as the button is pressed again. */
 function GeneratePeriods({ sheetId }: { sheetId: string }) {
   const generate = useGeneratePeriods(sheetId);
   const generateOnce = useSubmitOnce(generate);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [year, setYear] = useState('');
   const input = (testid: string, label: string, value: string, set: (v: string) => void, placeholder: string) => (
     <label>
       {label}{' '}
@@ -174,6 +176,15 @@ function GeneratePeriods({ sheetId }: { sheetId: string }) {
       {input('period-generate-to', 'to', to, setTo, 'yyyy-mm-dd')}{' '}
       <button type="submit" data-testid="period-generate" disabled={generate.isPending}>
         Generate monthly periods
+      </button>{' '}
+      {input('period-generate-fy-year', 'Fiscal year FY', year, setYear, 'yyyy')}{' '}
+      <button
+        type="button"
+        data-testid="period-generate-fy"
+        disabled={generate.isPending}
+        onClick={() => generateOnce({ year })}
+      >
+        Generate fiscal year
       </button>
       {generate.isSuccess && (
         <>
@@ -183,7 +194,7 @@ function GeneratePeriods({ sheetId }: { sheetId: string }) {
       )}
       {generate.isError && (
         <p role="alert" data-testid="period-generate-error">
-          Enter a from and to date (yyyy-mm-dd, to on or after from).
+          Enter a from and to date (yyyy-mm-dd, to on or after from), or a fiscal year (yyyy).
         </p>
       )}
     </form>
@@ -255,6 +266,7 @@ function Periods({ sheetId }: { sheetId: string }) {
             <th>To</th>
             <th>Due</th>
             <th>Closed</th>
+            <th>Fiscal year</th>
             <th></th>
           </tr>
         </thead>
