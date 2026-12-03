@@ -1,0 +1,306 @@
+diff --git a/src/main/frontend/features/access/settings.slot.tsx b/src/main/frontend/features/access/settings.slot.tsx
+index 4bfefda3..41f7c977 100644
+--- a/src/main/frontend/features/access/settings.slot.tsx
++++ b/src/main/frontend/features/access/settings.slot.tsx
+@@ -14,7 +14,7 @@ const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'te
+ /** The permission matrix's field for the action: permOpen, permSettle, ... (not dated). */
+ const permKey = (action: PermAction) => `perm${action[0].toUpperCase()}${action.slice(1)}` as Key;
+ const EMPTY = Object.fromEntries(
+-  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
++  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', 'pot', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
+ ) as Record<Key, string>;
+ 
+ /**
+@@ -160,6 +160,10 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
+           from {field('noteThresholdFrom', 'setting-note-threshold-from', 'yyyy-mm-dd (blank: today)')}
+         </label>{' '}
+         now <span data-testid="setting-note-threshold-current">{current?.noteThreshold ?? ''}</span>{' '}
++        <label>
++          Pot {field('pot', 'setting-pot', '0.00 (blank: none)')}
++        </label>{' '}
++        now <span data-testid="setting-pot-current">{current?.pot ?? ''}</span>{' '}
+         <label>
+           Grace days {field('graceDays', 'setting-grace-days', 'whole days (blank: off)')}
+         </label>{' '}
+diff --git a/src/main/frontend/features/access/useAccess.ts b/src/main/frontend/features/access/useAccess.ts
+index fc3dba5b..e3caa5bc 100644
+--- a/src/main/frontend/features/access/useAccess.ts
++++ b/src/main/frontend/features/access/useAccess.ts
+@@ -30,6 +30,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
+   /** The grace days (whole days, not dated): an open period closes once its to-date plus them is
+    *  before the sheet's today; null when blank (off). */
+   graceDays: number | null;
++  /** The pot (two decimals, not dated): each balanced pool shares it out among its members as
++   *  their cuts; null when blank (none). */
++  pot: string | null;
+   /** The entry date (yyyy-mm-dd, not dated): while set, the default date of a new claim (the claim
+    *  form, the quick-add bar, a pasted line with a blank date, a correction) in place of the sheet's
+    *  today; null when blank (off). */
+@@ -69,7 +72,7 @@ export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: strin
+   termsA?: string; termsB?: string; termsC?: string; cap?: string; proofThreshold?: string; noteThreshold?: string;
+   clerkLimitFrom?: string; floorFrom?: string; termsFrom?: string; latePctFrom?: string;
+   termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string; proofThresholdFrom?: string; noteThresholdFrom?: string;
+-  graceDays?: string; entryDate?: string;
++  graceDays?: string; entryDate?: string; pot?: string;
+   graceA?: string; graceB?: string; graceC?: string; graceAFrom?: string; graceBFrom?: string; graceCFrom?: string;
+   proofThresholdA?: string; proofThresholdB?: string; proofThresholdC?: string;
+   proofThresholdAFrom?: string; proofThresholdBFrom?: string; proofThresholdCFrom?: string;
+diff --git a/src/main/frontend/features/pools/pools.slot.tsx b/src/main/frontend/features/pools/pools.slot.tsx
+index 4aa868b0..5eddc5df 100644
+--- a/src/main/frontend/features/pools/pools.slot.tsx
++++ b/src/main/frontend/features/pools/pools.slot.tsx
+@@ -30,7 +30,7 @@ function PoolRow({ sheetId, pool }: { sheetId: string; pool: Pool }) {
+           <li key={m.personId} data-testid={`pool-member-${pool.name}-${m.personId}`}>
+             <span data-testid="pool-member-name">{m.name}</span>{' '}
+             <span data-testid="pool-share">{m.share}</span>
+-            {m.retired && ' (retired)'}
++            {m.retired && ' (retired)'} cut <span data-testid="pool-cut">{m.cut ?? ''}</span>
+           </li>
+         ))}
+       </ul>
+diff --git a/src/main/frontend/features/pools/usePools.ts b/src/main/frontend/features/pools/usePools.ts
+index e217281a..38fd7f1a 100644
+--- a/src/main/frontend/features/pools/usePools.ts
++++ b/src/main/frontend/features/pools/usePools.ts
+@@ -2,8 +2,10 @@ import { useMutation, useQuery } from '@tanstack/react-query';
+ import { getJson, postJson } from '../../api/http';
+ import { queryClient } from '../../query/queryClient';
+ 
+-/** A member of a pool: the person, their share (two decimals) and whether they are retired. */
+-export type PoolMember = { personId: number; name: string; share: string; retired: boolean };
++/** A member of a pool: the person, their share (two decimals), whether they are retired, and their
++ *  cut of the sheet's pot (two decimals; a retired member's 0.00), null when the pool is not
++ *  balanced or there is no pot. */
++export type PoolMember = { personId: number; name: string; share: string; retired: boolean; cut: string | null };
+ /** A pool: its members in the order added, the total share (a retired member's counting 0.00) and
+  *  whether the total is exactly 100.00. */
+ export type Pool = { id: number; name: string; members: PoolMember[]; totalShare: string; balanced: boolean };
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 5750dd57..7ce33ca7 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -284,6 +284,14 @@ public class AccessService {
+             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
+                     + SheetSettings.GRACE_DAYS + " value=" + (value == null ? "" : value));
+         }
++        if (r.pot() != null) {
++            // not dated: each balanced pool shares it out among its members (blank: none)
++            String text = r.pot().strip();
++            BigDecimal value = text.isEmpty() ? null : new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
++            sheet.setPot(value);
++            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=pot value="
++                    + (value == null ? "" : value.toPlainString()));
++        }
+         // a grade's grace days (blank: none): they put off when its claims are overdue and their late
+         // charges, so the rollup lines follow them
+         saveGradeGrace(sheet, by, "A", r.graceA(), graceAFrom);
+@@ -429,7 +437,8 @@ public class AccessService {
+                 settings.gradeGraceOn(sheetId, "C", today),
+                 money(settings.gradeProofThresholdOn(sheetId, "A", today)),
+                 money(settings.gradeProofThresholdOn(sheetId, "B", today)),
+-                money(settings.gradeProofThresholdOn(sheetId, "C", today)));
++                money(settings.gradeProofThresholdOn(sheetId, "C", today)),
++                money(sheet.getPot()));
+     }
+ 
+     private static String money(BigDecimal value) {
+diff --git a/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java b/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java
+index 48f8e379..68c13294 100644
+--- a/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java
++++ b/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java
+@@ -16,6 +16,7 @@ import jakarta.validation.constraints.Size;
+  * none), dated like the floor: each has a from-date (blank: the sheet's today).
+  * Each grade's proof threshold (proof-threshold-A, -B, -C) is 0.00 or more with up to two decimals
+  * (blank: none, the sheet's proof threshold applies), dated like the floor.
++ * The pot is 0.00 or more with up to two decimals (blank: none; not dated): each balanced pool shares it out.
+  * Each permission (perm-open, perm-settle, perm-void, perm-reassign, perm-close, perm-reopen) is a
+  * comma separated list of roles (clerk, steward) that may take that action; blank: the standing rule.
+  * Each figure setting (the clerk limit, the floor, the terms, each grade's terms, the late percent,
+@@ -63,5 +64,6 @@ public record SettingsRequest(
+         @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String proofThresholdC,
+         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String proofThresholdAFrom,
+         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String proofThresholdBFrom,
+-        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String proofThresholdCFrom) {
++        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String proofThresholdCFrom,
++        @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String pot) {
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/access/SettingsView.java b/src/main/java/net/officefloor/hq/app/access/SettingsView.java
+index 31400d9e..c2dc568c 100644
+--- a/src/main/java/net/officefloor/hq/app/access/SettingsView.java
++++ b/src/main/java/net/officefloor/hq/app/access/SettingsView.java
+@@ -20,13 +20,14 @@ import java.util.Map;
+  * {@code graceA}, {@code graceB}, {@code graceC} are each grade's grace days in force on the sheet's
+  * today (whole days), null when none. {@code proofThresholdA}, {@code proofThresholdB},
+  * {@code proofThresholdC} are each grade's own proof threshold in force on the sheet's today (two
+- * decimals), null when none (the sheet's applies).
++ * decimals), null when none (the sheet's applies). {@code pot} is the pot (two decimals, not dated),
++ * null when blank (none).
+  */
+ public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
+         String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap,
+         String proofThreshold, Integer graceDays, List<Recorded> recorded, Map<String, String> perms,
+         String noteThreshold, String entryDate, Integer graceA, Integer graceB, Integer graceC,
+-        String proofThresholdA, String proofThresholdB, String proofThresholdC) {
++        String proofThresholdA, String proofThresholdB, String proofThresholdC, String pot) {
+ 
+     /** One recorded value of a dated setting: its key, from-date (yyyy-MM-dd) and value (null: blank). */
+     public record Recorded(String key, String from, String value) {
+diff --git a/src/main/java/net/officefloor/hq/app/pools/PoolService.java b/src/main/java/net/officefloor/hq/app/pools/PoolService.java
+index f51f8207..2e9b3a21 100644
+--- a/src/main/java/net/officefloor/hq/app/pools/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pools/PoolService.java
+@@ -1,6 +1,7 @@
+ package net.officefloor.hq.app.pools;
+ 
+ import java.math.BigDecimal;
++import java.math.RoundingMode;
+ import java.util.ArrayList;
+ import java.util.List;
+ import java.util.Map;
+@@ -23,6 +24,11 @@ import org.springframework.web.server.ResponseStatusException;
+  * 100.00 (400); a person already in the pool is refused (409). A person may be in several pools.
+  * A pool's total counts a retired member's share (retirement date set, whatever the date) as 0.00;
+  * it is balanced when the total is exactly 100.00.
++ * <p>
++ * Each member of a balanced pool has a cut of the sheet's pot: the pot times their share divided by
++ * 100, rounded half to even to two decimals (a retired member's 0.00). The remainder, the pot less
++ * the cuts added up, goes to the member (not retired) with the largest share, the earliest added on
++ * a tie, so the cuts total exactly the pot. An unbalanced pool, or no pot, has no cuts.
+  */
+ @Service
+ public class PoolService {
+@@ -51,28 +57,64 @@ public class PoolService {
+                 .collect(Collectors.toMap(Person::getId, Function.identity()));
+         Map<Long, List<PoolMember>> byPool = members.findBySheetIdOrderByIdAsc(sheetId).stream()
+                 .collect(Collectors.groupingBy(PoolMember::getPoolId));
++        BigDecimal pot = sheets.load(sheetId).getPot();
+         List<PoolView> out = new ArrayList<>();
+         for (Pool pool : pools.findBySheetIdOrderByIdAsc(sheetId)) {
+             BigDecimal total = BigDecimal.ZERO.setScale(2);
+-            List<PoolView.Member> list = new ArrayList<>();
++            List<PoolMember> shown = new ArrayList<>();
++            List<Person> persons = new ArrayList<>();
+             for (PoolMember m : byPool.getOrDefault(pool.getId(), List.of())) {
+                 Person person = byId.get(m.getPersonId());
+                 if (person == null) {
+                     continue;
+                 }
+-                boolean retired = person.isRetired();
+-                if (!retired) {
++                shown.add(m);
++                persons.add(person);
++                if (!person.isRetired()) {
+                     total = total.add(m.getShare());
+                 }
+-                list.add(new PoolView.Member(person.getId(), person.getName(), m.getShare().setScale(2).toPlainString(),
+-                        retired));
+             }
+-            out.add(new PoolView(pool.getId(), pool.getName(), list, total.setScale(2).toPlainString(),
+-                    total.compareTo(HUNDRED) == 0));
++            boolean balanced = total.compareTo(HUNDRED) == 0;
++            List<BigDecimal> cuts = balanced && pot != null ? cuts(pot, shown, persons) : null;
++            List<PoolView.Member> list = new ArrayList<>();
++            for (int i = 0; i < shown.size(); i++) {
++                Person person = persons.get(i);
++                list.add(new PoolView.Member(person.getId(), person.getName(),
++                        shown.get(i).getShare().setScale(2).toPlainString(), person.isRetired(),
++                        cuts == null ? null : cuts.get(i).toPlainString()));
++            }
++            out.add(new PoolView(pool.getId(), pool.getName(), list, total.setScale(2).toPlainString(), balanced));
+         }
+         return out;
+     }
+ 
++    /**
++     * The cuts of a balanced pool's members (in the order given, the order added): the pot times the
++     * share over 100, half to even to two decimals (0.00 when retired); the remainder goes to the
++     * member not retired with the largest share, the earliest on a tie.
++     */
++    private static List<BigDecimal> cuts(BigDecimal pot, List<PoolMember> shown, List<Person> persons) {
++        List<BigDecimal> cuts = new ArrayList<>();
++        BigDecimal sum = BigDecimal.ZERO.setScale(2);
++        int largest = -1;
++        for (int i = 0; i < shown.size(); i++) {
++            BigDecimal share = shown.get(i).getShare();
++            BigDecimal cut = BigDecimal.ZERO.setScale(2);
++            if (!persons.get(i).isRetired()) {
++                cut = pot.multiply(share).divide(HUNDRED, 2, RoundingMode.HALF_EVEN);
++                if (largest < 0 || share.compareTo(shown.get(largest).getShare()) > 0) {
++                    largest = i;
++                }
++            }
++            cuts.add(cut);
++            sum = sum.add(cut);
++        }
++        if (largest >= 0) {
++            cuts.set(largest, cuts.get(largest).add(pot.subtract(sum)));
++        }
++        return cuts;
++    }
++
+     @Transactional
+     public Pool add(String sheetId, String user, String name) {
+         String text = name == null ? "" : name.strip();
+diff --git a/src/main/java/net/officefloor/hq/app/pools/PoolView.java b/src/main/java/net/officefloor/hq/app/pools/PoolView.java
+index 72badae0..48cafa3c 100644
+--- a/src/main/java/net/officefloor/hq/app/pools/PoolView.java
++++ b/src/main/java/net/officefloor/hq/app/pools/PoolView.java
+@@ -8,7 +8,10 @@ import java.util.List;
+  */
+ public record PoolView(Long id, String name, List<Member> members, String totalShare, boolean balanced) {
+ 
+-    /** A member: the person's id and name, their share, and whether they are retired. */
+-    public record Member(Long personId, String name, String share, boolean retired) {
++    /**
++     * A member: the person's id and name, their share, whether they are retired, and their cut of
++     * the sheet's pot (two decimals), null when the pool is not balanced or there is no pot.
++     */
++    public record Member(Long personId, String name, String share, boolean retired, String cut) {
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 648a79c0..1d5b268a 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
+ import jakarta.persistence.Entity;
+ import jakarta.persistence.Id;
+ import jakarta.persistence.Table;
++import java.math.BigDecimal;
+ import java.time.Instant;
+ import java.time.LocalDate;
+ 
+@@ -45,6 +46,10 @@ public class Sheet {
+     @Column(name = "entry_date")
+     private LocalDate entryDate;
+ 
++    /** The pot (two decimals, not dated): each balanced pool shares it out; null: none. */
++    @Column(name = "pot", precision = 15, scale = 2)
++    private BigDecimal pot;
++
+     /** Archived: everything stays visible and every change is refused. */
+     @Column(name = "archived", nullable = false)
+     private boolean archived;
+@@ -122,6 +127,14 @@ public class Sheet {
+         this.entryDate = entryDate;
+     }
+ 
++    public BigDecimal getPot() {
++        return pot;
++    }
++
++    public void setPot(BigDecimal pot) {
++        this.pot = pot;
++    }
++
+     /** The default date of a new claim: the entry date while set, else the sheet's today. */
+     public LocalDate defaultClaimDate() {
+         return entryDate == null ? today : entryDate;
+diff --git a/src/main/resources/db/migration/V64__sheet_pot.sql b/src/main/resources/db/migration/V64__sheet_pot.sql
+new file mode 100644
+index 00000000..1d662b1e
+--- /dev/null
++++ b/src/main/resources/db/migration/V64__sheet_pot.sql
+@@ -0,0 +1,2 @@
++-- The pot (two decimals, not dated): each balanced pool shares it out among its members; null: none.
++ALTER TABLE sheet ADD COLUMN pot DECIMAL(15, 2);
