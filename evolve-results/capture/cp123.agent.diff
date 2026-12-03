@@ -1,0 +1,191 @@
+diff --git a/src/main/frontend/features/people/bulkRetire.slot.tsx b/src/main/frontend/features/people/bulkRetire.slot.tsx
+new file mode 100644
+index 00000000..88f5c4ce
+--- /dev/null
++++ b/src/main/frontend/features/people/bulkRetire.slot.tsx
+@@ -0,0 +1,60 @@
++import { useState } from 'react';
++import { HttpError } from '../../api/http';
++import { useSubmitOnce } from '../../query/useSubmitOnce';
++import { SheetView } from '../../slots/defs/sheetView';
++import { useBulkRetire } from './usePeople';
++import { clearPersonSelection, usePersonSelection } from './usePersonSelection';
++
++/**
++ * Retires every selected person from a date (blank: the sheet's today) with one button, each in
++ * list order exactly as the row's retire would, and shows how many were retired. The count is
++ * cleared as soon as the button is pressed again; a refusal shows the error, which the next press
++ * or a change of the date clears.
++ */
++function BulkRetire({ sheetId }: { sheetId: string }) {
++  const selection = usePersonSelection(sheetId);
++  const bulk = useBulkRetire(sheetId);
++  const retireOnce = useSubmitOnce(bulk);
++  const [date, setDate] = useState('');
++  return (
++    <section data-testid="bulk-retire-bar">
++      <input
++        data-testid="bulk-retire-date"
++        placeholder="from yyyy-mm-dd"
++        value={date}
++        onChange={(e) => {
++          setDate(e.target.value);
++          bulk.reset();
++        }}
++      />{' '}
++      <button
++        type="button"
++        data-testid="bulk-retire"
++        disabled={bulk.isPending}
++        onClick={() =>
++          retireOnce(
++            { personIds: [...selection], date: date.trim() },
++            { onSuccess: () => clearPersonSelection(sheetId) },
++          )
++        }
++      >
++        Retire selected ({selection.size})
++      </button>
++      {bulk.isSuccess && (
++        <>
++          {' '}
++          Retired <strong data-testid="bulk-retired">{bulk.data.retired}</strong>
++        </>
++      )}
++      {bulk.isError && (
++        <p role="alert" data-testid="person-error">
++          {bulk.error instanceof HttpError && bulk.error.status === 400
++            ? 'Enter the retirement date as yyyy-mm-dd, or leave it blank for today.'
++            : 'The selected people could not be retired.'}
++        </p>
++      )}
++    </section>
++  );
++}
++
++export const contribution = SheetView.fill({ order: 10.55, Component: BulkRetire });
+diff --git a/src/main/frontend/features/people/usePeople.ts b/src/main/frontend/features/people/usePeople.ts
+index 1520b23d..197b01bd 100644
+--- a/src/main/frontend/features/people/usePeople.ts
++++ b/src/main/frontend/features/people/usePeople.ts
+@@ -194,3 +194,18 @@ export function useBulkGrade(sheetId: string) {
+     },
+   });
+ }
++
++export type BulkRetireResult = { retired: number };
++
++/** Retire the selected people from a date (blank: the sheet's today) together, each in list order
++ *  exactly as the row's retire would; the server reports how many were retired. A date not
++ *  yyyy-mm-dd is refused (400) and nothing changes. */
++export function useBulkRetire(sheetId: string) {
++  return useMutation({
++    mutationFn: (req: { personIds: number[]; date: string }) =>
++      postJson<BulkRetireResult>(`${peoplePath(sheetId)}/bulk-retire`, req),
++    onSettled: async () => {
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
++    },
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java b/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java
+index 38df4d70..292f5929 100644
+--- a/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java
++++ b/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java
+@@ -33,7 +33,8 @@ public class ViewerGuard implements WebMvcConfigurer, HandlerInterceptor {
+     private static final Pattern SHEET_PATH = Pattern.compile("^/api/sheets/([^/]+)(/.*)$");
+     private static final Set<String> CHANGES = Set.of("POST", "PUT", "PATCH", "DELETE");
+     /** The bulk buttons: each selected item is refused on its own, so the press goes through. */
+-    private static final Set<String> BULK = Set.of("/claims/bulk-open", "/claims/bulk-settle", "/people/bulk-grade");
++    private static final Set<String> BULK = Set.of("/claims/bulk-open", "/claims/bulk-settle", "/people/bulk-grade",
++            "/people/bulk-retire");
+ 
+     private final AccessService access;
+     private final CurrentUser currentUser;
+diff --git a/src/main/java/net/officefloor/hq/app/people/BulkRetireRequest.java b/src/main/java/net/officefloor/hq/app/people/BulkRetireRequest.java
+new file mode 100644
+index 00000000..4e364c4e
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/people/BulkRetireRequest.java
+@@ -0,0 +1,8 @@
++package net.officefloor.hq.app.people;
++
++import jakarta.validation.constraints.NotNull;
++import java.util.List;
++
++/** Retire the selected people together from a date (yyyy-mm-dd; blank: the sheet's today). */
++public record BulkRetireRequest(@NotNull List<Long> personIds, String date) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/people/BulkRetireResult.java b/src/main/java/net/officefloor/hq/app/people/BulkRetireResult.java
+new file mode 100644
+index 00000000..0b70b802
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/people/BulkRetireResult.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.people;
++
++/** How many of the selected people were retired. */
++public record BulkRetireResult(int retired) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonController.java b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+index 43ceaf2a..4a10621a 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonController.java
+@@ -180,6 +180,23 @@ public class PersonController {
+                 request.from()));
+     }
+ 
++    /**
++     * Retire the selected people from a date (blank: the sheet's today), each in list order exactly
++     * as the row's retire would: how many were retired. A date that is not yyyy-mm-dd is refused
++     * (400) and nothing changes.
++     */
++    @PostMapping("/bulk-retire")
++    public BulkRetireResult bulkRetire(@PathVariable String sheetId, @Valid @RequestBody BulkRetireRequest request,
++            HttpSession session) {
++        String user = currentUser.require(session);
++        // a bulk button: a viewer's press, or any press on an archived sheet, goes through with
++        // every selected person refused and nothing changed
++        if (access.isViewer(sheetId, user) || access.isArchived(sheetId)) {
++            return new BulkRetireResult(0);
++        }
++        return new BulkRetireResult(people.bulkRetire(sheetId, user, request.personIds(), request.date()));
++    }
++
+     private PersonView view(String sheetId, String user, Person person) {
+         return PersonView.of(person, people.today(sheetId),
+                 people.patronNames(sheetId).getOrDefault(person.getId(), List.of()),
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonService.java b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+index 532037ac..97e07fca 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+@@ -225,6 +225,30 @@ public class PersonService {
+         return changed;
+     }
+ 
++    /**
++     * Retires the selected people from {@code date} (blank: the sheet's today), each in list order
++     * (by position) exactly as the row's retire would: each records its PERSON_RETIRED and the
++     * rollup lines that move. All or nothing: a date that is not yyyy-mm-dd is refused (400) before
++     * anyone changes. A selected id not on the sheet is skipped. Returns how many were retired.
++     */
++    @Transactional
++    public int bulkRetire(String sheetId, String user, List<Long> personIds, String date) {
++        String d = date == null ? "" : date.strip();
++        if (!d.isEmpty()) {
++            parseDate(d);
++        }
++        Set<Long> selected = Set.copyOf(personIds);
++        int retired = 0;
++        for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
++            if (!selected.contains(person.getId())) {
++                continue;
++            }
++            retire(sheetId, user, person.getId(), d);
++            retired++;
++        }
++        return retired;
++    }
++
+     /**
+      * Retires the person from the date given (the sheet's today when blank); a date that is not
+      * yyyy-mm-dd is refused (400). They count as retired at once, whatever the date; from the
