@@ -50,6 +50,7 @@ function ClaimRow({
   onEdit,
   onCancel,
   onEditRefused,
+  formStamp,
 }: {
   sheetId: string;
   claim: Claim;
@@ -59,6 +60,9 @@ function ClaimRow({
   onCancel: () => void;
   /** The server refused the lock of an editor opened at once: close it. */
   onEditRefused: () => void;
+  /** Moves on each time the person's claim form is changed or submitted: the next action on the
+   *  row, which clears a refused edit's error. */
+  formStamp: number;
 }) {
   const change = useClaimAction(sheetId, c.id);
   const changeOnce = useSubmitOnce(change);
@@ -66,6 +70,9 @@ function ClaimRow({
   // edited: pressing edit on any other claim is refused with the claim's error and takes no lock
   const [editRefused, setEditRefused] = useState(false);
   const [editRefusal, setEditRefusal] = useState('');
+  useEffect(() => {
+    if (formStamp > 0) setEditRefused(false);
+  }, [formStamp]);
   const lock = useLockClaim(sheetId, c.id);
   const lockOnce = useSubmitOnce(lock);
   const me = useSession().data?.user ?? null;
@@ -682,6 +689,8 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
   const person = (usePeople(sheetId).data ?? []).find((p) => p.id === personId);
   const dueOfClaim = useClaimDue(sheetId);
   const [editId, setEditId] = useState<number | null>(null);
+  // moves on with each change or submit of the form, clearing a claim's refused-edit error
+  const [formStamp, setFormStamp] = useState(0);
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState('');
   const [note, setNote] = useState('');
@@ -731,6 +740,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
   const submit = (e: FormEvent) => {
     e.preventDefault();
     fromTemplate.reset();
+    setFormStamp((n) => n + 1);
     // an amount that is not a number with up to two decimals, 0.00 or more, or a date that is
     // not a date, is refused (400): the form keeps its values and shows its error
     submitOnce({ id: editId, input: { amount, date, note, corrects, ref, tags } }, { onSuccess: resetForm });
@@ -740,6 +750,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
     set(e.target.value);
     save.reset();
     fromTemplate.reset();
+    setFormStamp((n) => n + 1);
   };
 
   // a claim from a template: a DRAFT of its amount and note now, under every rule of the form
@@ -765,6 +776,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
               unlock.mutate(c.id);
               resetForm();
             }}
+            formStamp={formStamp}
             onEditRefused={() => {
               if (editIdRef.current === c.id) resetForm();
             }}
