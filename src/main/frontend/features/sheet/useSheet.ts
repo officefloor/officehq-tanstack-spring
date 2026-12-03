@@ -20,7 +20,8 @@ export function useActiveSheet(): [string, (id: string | undefined) => void] {
 /**
  * Load a sheet by id: the server makes it (empty) when it has never been loaded. Every query of
  * the sheet lives under ['sheet', id, ...], so loading it — again or for the first time — makes
- * the screen re-read it from the store.
+ * the screen re-read it from the store. Its consolidated figures take in other sheets (its
+ * descendants), so every sheet's cached queries are marked to be re-read too.
  */
 export function useLoadSheet() {
   const [, setActive] = useActiveSheet();
@@ -28,6 +29,7 @@ export function useLoadSheet() {
     mutationFn: (id: string) => postJson<Sheet>('/api/sheets/load', { id }),
     onSuccess: async (sheet) => {
       await queryClient.invalidateQueries({ queryKey: ['sheet', sheet.id] });
+      await queryClient.invalidateQueries({ queryKey: ['sheet'], refetchType: 'none' });
       // its people and claims are read before it becomes the active sheet, so the screen never
       // shows the sheet's id beside rows still to come
       await Promise.all([

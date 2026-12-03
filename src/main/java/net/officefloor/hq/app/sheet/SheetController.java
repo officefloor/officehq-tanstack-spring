@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.session.CurrentUser;
+import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,8 +21,11 @@ public class SheetController {
     private final SheetService sheets;
     private final CurrentUser currentUser;
     private final AccessService access;
+    private final SheetParents parents;
 
-    public SheetController(SheetService sheets, CurrentUser currentUser, AccessService access) {
+    public SheetController(SheetService sheets, CurrentUser currentUser, AccessService access,
+            SheetParents parents) {
+        this.parents = parents;
         this.sheets = sheets;
         this.access = access;
         this.currentUser = currentUser;
@@ -37,6 +41,16 @@ public class SheetController {
     public SheetView get(@PathVariable String id, HttpSession session) {
         currentUser.require(session);
         return SheetView.of(sheets.load(id));
+    }
+
+    /**
+     * The sheet's descendants (its children, their children and so on), nearest first: the sheets
+     * its consolidated figures take in besides its own.
+     */
+    @GetMapping("/{id}/descendants")
+    public List<String> descendants(@PathVariable String id, HttpSession session) {
+        currentUser.require(session);
+        return parents.descendants(id);
     }
 
     @PutMapping("/{id}/today")

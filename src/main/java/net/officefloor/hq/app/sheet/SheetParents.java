@@ -45,6 +45,24 @@ public class SheetParents {
     }
 
     /**
+     * The sheet's descendants — its children (the sheets naming it as their parent), their
+     * children and so on, all levels down — each once, nearest first; never the sheet itself.
+     */
+    public List<String> descendants(String sheetId) {
+        List<String> found = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>(List.of(sheetId));
+        for (int i = -1; i < found.size(); i++) {
+            String of = i < 0 ? sheetId : found.get(i);
+            for (SheetParent child : parents.findByParentIdOrderByChildIdAsc(of)) {
+                if (seen.add(child.getChildId())) {
+                    found.add(child.getChildId());
+                }
+            }
+        }
+        return found;
+    }
+
+    /**
      * Checks the parent the sheet is to name (blank: none): refused (400) when it is the sheet
      * itself, a sheet never loaded, or a sheet that has this sheet as an ancestor. Returns the
      * parent id to keep, null for none.
