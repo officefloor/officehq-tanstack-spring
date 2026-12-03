@@ -1,0 +1,272 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 46e7190a..ff63d8a7 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -134,6 +134,8 @@ function ClaimRow({
+   const inline = useInlineAmount(sheetId, c.id);
+   const inlineOnce = useSubmitOnce(inline);
+   const [inlineAmount, setInlineAmount] = useState('');
++  // the date a settle is taken as of (blank: the sheet's today)
++  const [settleOn, setSettleOn] = useState('');
+   const run = (action: ClaimAction) => {
+     setEditRefused(false);
+     setLastAction(action);
+@@ -149,9 +151,14 @@ function ClaimRow({
+     redate.reset();
+     inline.reset();
+     addLine.reset();
+-    changeOnce({ action, reason: action === 'reject' ? reason : action === 'void' ? voidReason : undefined }, {
++    changeOnce({
++      action,
++      reason: action === 'reject' ? reason : action === 'void' ? voidReason : undefined,
++      on: action === 'settle' ? settleOn.trim() : undefined,
++    }, {
+       onSuccess: () => {
+         if (action === 'reject') setReason('');
++        if (action === 'settle') setSettleOn('');
+       },
+     });
+   };
+@@ -351,6 +358,16 @@ function ClaimRow({
+       >
+         Save amount
+       </button>{' '}
++      <input
++        data-testid="claim-settle-date"
++        placeholder="settle as of yyyy-mm-dd"
++        aria-label="Settle as of"
++        value={settleOn}
++        onChange={(e) => {
++          setSettleOn(e.target.value);
++          change.reset();
++        }}
++      />{' '}
+       {ACTIONS.map(({ action, label }) => (
+         <button
+           key={action}
+@@ -843,6 +860,8 @@ function ClaimRow({
+         !(change.error instanceof HttpError && (change.error.status === 403 || change.error.status === 422)) &&
+         !(lastAction === 'void' && change.error instanceof HttpError && change.error.status === 400) && (
+         <p role="alert" data-testid="claim-error">
++          {lastAction === 'settle' && settleOn.trim() !== '' &&
++            'A claim can be settled as of a date (yyyy-mm-dd) on or before the sheet\'s today, and only one that existed by then. '}
+           A {c.status} claim cannot be changed that way: a draft can be opened or voided, an open claim
+           settled or voided, a pending claim approved, rejected (with a reason) or voided, a settled claim
+           voided only by a steward within 7 days of its settlement, and a voided claim not at all; a draft
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index c0f47e18..40a67048 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -138,12 +138,15 @@ export function useUnlockClaim(sheetId: string) {
+  *  SETTLED claim outside any closed period); a change its status does not allow is refused
+  *  (409), and the user who opened a claim settling or approving it, or a clerk approving or
+  *  rejecting one, is refused (403); a rejection without a reason, or a void without a reason from the
+- *  sheet's list while it has one, is refused (400). */
++ *  sheet's list while it has one, is refused (400). A settle may be taken as of a date `on`
++ *  (yyyy-mm-dd, on or before the sheet's today): its due is frozen as it stood at the end of that
++ *  day; a date after today, or a claim that did not exist then, is refused (409). */
+ export function useClaimAction(sheetId: string, claimId: number) {
+   return useMutation({
+-    mutationFn: ({ action, reason }: { action: ClaimAction; reason?: string }) =>
++    mutationFn: ({ action, reason, on }: { action: ClaimAction; reason?: string; on?: string }) =>
+       postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/${action}`,
+-        action === 'reject' || action === 'void' ? { reason: reason ?? '' } : {}),
++        action === 'reject' || action === 'void' ? { reason: reason ?? '' }
++          : action === 'settle' && on ? { on } : {}),
+     onSettled: async () => {
+       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+     },
+diff --git a/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java b/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java
+index 8ed8591c..d3cdb914 100644
+--- a/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java
++++ b/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java
+@@ -34,8 +34,8 @@ public class ViewerGuard implements WebMvcConfigurer, HandlerInterceptor {
+     private static final Pattern SHEET_PATH = Pattern.compile("^/api/sheets/([^/]+)(/.*)$");
+     private static final Set<String> CHANGES = Set.of("POST", "PUT", "PATCH", "DELETE");
+     /** The bulk buttons: each selected item is refused on its own, so the press goes through. */
+-    private static final Set<String> BULK = Set.of("/claims/bulk-open", "/claims/bulk-settle", "/people/bulk-grade",
+-            "/people/bulk-retire", "/plans/generate");
++    private static final Set<String> BULK = Set.of("/claims/bulk-open", "/claims/bulk-settle", "/claims/bulk-void",
++            "/people/bulk-grade", "/people/bulk-retire", "/plans/generate");
+ 
+     private final AccessService access;
+     private final CurrentUser currentUser;
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+index be0451e2..7b64dba5 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+@@ -20,8 +20,11 @@ public class ClaimController {
+     private final ClaimService claims;
+     private final BulkClaimService bulk;
+     private final CurrentUser currentUser;
++    private final SettleAsOf settleAsOf;
+ 
+-    public ClaimController(ClaimService claims, BulkClaimService bulk, CurrentUser currentUser) {
++    public ClaimController(ClaimService claims, BulkClaimService bulk, CurrentUser currentUser,
++            SettleAsOf settleAsOf) {
++        this.settleAsOf = settleAsOf;
+         this.claims = claims;
+         this.bulk = bulk;
+         this.currentUser = currentUser;
+@@ -90,9 +93,14 @@ public class ClaimController {
+     /** Move a claim to another status: open, settle or void; a change not allowed is refused (409). */
+     @PostMapping("/claims/{claimId}/{action:open|settle|void}")
+     public ClaimView changeStatus(@PathVariable String sheetId, @PathVariable long claimId,
+-            @PathVariable String action, @RequestBody(required = false) VoidRequest request,
++            @PathVariable String action, @RequestBody(required = false) StatusRequest request,
+             HttpSession session) {
+         String user = currentUser.require(session);
++        if (action.equals("settle") && request != null && request.on() != null && !request.on().isBlank()) {
++            // settled as of a date: the due frozen is the claim's due at the end of that day
++            SettleAsOf.Then then = settleAsOf.dueOn(sheetId, claimId, request.on());
++            return claims.view(claims.settleAsOf(sheetId, user, claimId, then.on(), then.due()));
++        }
+         ClaimStatus next = switch (action) {
+             case "open" -> ClaimStatus.OPEN;
+             case "settle" -> ClaimStatus.SETTLED;
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 8272b749..0dd7b169 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -307,6 +307,21 @@ public class ClaimService implements TodayListener {
+      */
+     private Claim changeStatus(String sheetId, String user, long claimId, ClaimStatus next, String voidReason,
+             boolean judgedElsewhere) {
++        return changeStatus(sheetId, user, claimId, next, voidReason, judgedElsewhere, null, null);
++    }
++
++    /**
++     * Settles the claim as of {@code on} (a day on or before the sheet's today): exactly as a settle,
++     * but the frozen figure is {@code dueThen}, the claim's due as it stood at the end of that day
++     * ({@link SettleAsOf}), and CLAIM_SETTLED gains on=&lt;date&gt; at its end.
++     */
++    @Transactional
++    public Claim settleAsOf(String sheetId, String user, long claimId, LocalDate on, BigDecimal dueThen) {
++        return changeStatus(sheetId, user, claimId, ClaimStatus.SETTLED, null, false, on, dueThen);
++    }
++
++    private Claim changeStatus(String sheetId, String user, long claimId, ClaimStatus next, String voidReason,
++            boolean judgedElsewhere, LocalDate settleOn, BigDecimal dueThen) {
+         Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+         // the permission matrix: who may open, settle or void
+@@ -352,7 +367,7 @@ public class ClaimService implements TodayListener {
+             next = ClaimStatus.REVIEW;
+         }
+         if (next == ClaimStatus.SETTLED) {
+-            due = dues.shown(sheetId, person, claim, sheets.today(sheetId));
++            due = settleOn != null ? dueThen : dues.shown(sheetId, person, claim, sheets.today(sheetId));
+             // a claim above the proof threshold needs a proof first, before the clerk limit is considered
+             if (!judgedElsewhere) {
+                 refuseIfUnproven(sheetId, person, claim, due);
+@@ -388,7 +403,7 @@ public class ClaimService implements TodayListener {
+             case REVIEW -> "CLAIM_REVIEW";
+             default -> "CLAIM_VOIDED";
+         };
+-        String extra = next == ClaimStatus.SETTLED ? dueField(changed)
++        String extra = next == ClaimStatus.SETTLED ? dueField(changed) + (settleOn != null ? " on=" + settleOn : "")
+                 : voidingSettled ? " reversed=" + (changed.getSettledDue() == null ? "n/a"
+                         : changed.getSettledDue().toPlainString())
+                 : "";
+diff --git a/src/main/java/net/officefloor/hq/app/claims/SettleAsOf.java b/src/main/java/net/officefloor/hq/app/claims/SettleAsOf.java
+new file mode 100644
+index 00000000..43488b4c
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claims/SettleAsOf.java
+@@ -0,0 +1,81 @@
++package net.officefloor.hq.app.claims;
++
++import jakarta.persistence.EntityManager;
++import java.math.BigDecimal;
++import java.time.LocalDate;
++import java.time.format.DateTimeParseException;
++import java.util.Optional;
++import net.officefloor.hq.app.asof.AsOfService;
++import net.officefloor.hq.app.people.Person;
++import net.officefloor.hq.app.people.PersonRepository;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.TransactionDefinition;
++import org.springframework.transaction.support.TransactionTemplate;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * A settle as of a date: the claim's due as it stood at the end of that day, worked out as the
++ * as-of view does ({@link AsOfService}) on a transaction of its own that is always rolled back.
++ */
++@Service
++public class SettleAsOf {
++
++    /** What the claim was at the end of the day: absent when it did not exist then. */
++    public record Then(LocalDate on, BigDecimal due) {
++    }
++
++    private final AsOfService asOf;
++    private final SheetService sheets;
++    private final ClaimRepository claims;
++    private final PersonRepository people;
++    private final Dues dues;
++    private final EntityManager entityManager;
++    private final TransactionTemplate rolledBack;
++
++    public SettleAsOf(AsOfService asOf, SheetService sheets, ClaimRepository claims, PersonRepository people,
++            Dues dues, EntityManager entityManager, PlatformTransactionManager transactionManager) {
++        this.asOf = asOf;
++        this.sheets = sheets;
++        this.claims = claims;
++        this.people = people;
++        this.dues = dues;
++        this.entityManager = entityManager;
++        this.rolledBack = new TransactionTemplate(transactionManager);
++        this.rolledBack.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
++    }
++
++    /**
++     * The claim's due at the end of {@code onText}. Not a date: 400; a date after the sheet's today,
++     * or a claim that did not exist then: 409.
++     */
++    public Then dueOn(String sheetId, long claimId, String onText) {
++        LocalDate on;
++        try {
++            on = LocalDate.parse(onText.trim());
++        } catch (DateTimeParseException e) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date: " + onText);
++        }
++        if (on.isAfter(sheets.today(sheetId))) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "a claim cannot be settled as of a day after today");
++        }
++        if (!asOf.hasStateOn(sheetId, on)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim did not exist on " + on);
++        }
++        Optional<Then> then = rolledBack.execute(tx -> {
++            tx.setRollbackOnly();
++            asOf.putBack(sheetId, on);
++            entityManager.clear();
++            Optional<Claim> claim = claims.findByIdAndSheetId(claimId, sheetId);
++            if (claim.isEmpty()) {
++                return Optional.<Then>empty();
++            }
++            Person person = people.findByIdAndSheetId(claim.get().getPersonId(), sheetId).orElse(null);
++            return Optional.of(new Then(on, dues.shown(sheetId, person, claim.get(), on)));
++        });
++        return then.orElseThrow(
++                () -> new ResponseStatusException(HttpStatus.CONFLICT, "the claim did not exist on " + on));
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/StatusRequest.java b/src/main/java/net/officefloor/hq/app/claims/StatusRequest.java
+new file mode 100644
+index 00000000..1c8f91b7
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claims/StatusRequest.java
+@@ -0,0 +1,9 @@
++package net.officefloor.hq.app.claims;
++
++/**
++ * The body of a status change: the reason a claim is voided with (chosen from the sheet's list;
++ * null or blank when none), and the date (yyyy-MM-dd) a settle is taken as of (null or blank: the
++ * sheet's today).
++ */
++public record StatusRequest(String reason, String on) {
++}
