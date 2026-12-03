@@ -465,3 +465,18 @@ export function useBulkRedate(sheetId: string) {
     },
   });
 }
+
+export type BulkVoidResult = { voided: number; refused: number };
+
+/** Void the selected claims together, in list order, each by the rules of voiding one (with the
+ *  reason chosen from the sheet's list); the server reports how many it voided and how many it
+ *  refused (left as they were). */
+export function useBulkVoid(sheetId: string) {
+  return useMutation({
+    mutationFn: ({ claimIds, reason }: { claimIds: number[]; reason: string }) =>
+      postJson<BulkVoidResult>(`${sheetPath(sheetId)}/claims/bulk-void`, { claimIds, reason }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}

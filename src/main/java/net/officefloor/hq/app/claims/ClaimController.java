@@ -265,4 +265,12 @@ public class ClaimController {
         String user = currentUser.require(session);
         return bulk.redate(sheetId, user, request.claimIds(), request.date());
     }
+
+    /** Void the selected claims, in list order; each that cannot be voided is refused and left as it is. */
+    @PostMapping("/claims/bulk-void")
+    public BulkVoidResult bulkVoid(@PathVariable String sheetId,
+            @Valid @RequestBody BulkVoidRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return bulk.voidAll(sheetId, user, request.claimIds(), request.reason());
+    }
 }

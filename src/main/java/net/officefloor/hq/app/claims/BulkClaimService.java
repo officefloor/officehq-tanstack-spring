@@ -106,6 +106,18 @@ public class BulkClaimService {
         return new BulkRedateResult(counts[0], counts[1]);
     }
 
+    /**
+     * Voids the selected claims, each exactly as its own void button would (who may, which
+     * statuses, closed periods, the reason rule, the same CLAIM_VOIDED and rollup lines), in list
+     * order; one that cannot be voided is refused and left as it is.
+     */
+    public BulkVoidResult voidAll(String sheetId, String user, List<Long> claimIds, String reason) {
+        String why = reason == null || reason.isBlank() ? null : reason;
+        int[] counts = apply(sheetId, user, claimIds,
+                claim -> claims.changeStatus(sheetId, user, claim.getId(), ClaimStatus.VOID, why));
+        return new BulkVoidResult(counts[0], counts[1]);
+    }
+
     /** The selected claims on this sheet in list order: people by position, each person's newest first. */
     private List<Claim> inListOrder(String sheetId, Set<Long> selected) {
         Map<Long, Integer> place = new HashMap<>();
