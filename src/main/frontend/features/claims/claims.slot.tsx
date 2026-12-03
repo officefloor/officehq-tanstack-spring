@@ -11,7 +11,7 @@ import { useRoles, useSettings } from '../access/useAccess';
 import { useVoidReasons } from '../voidreasons/useVoidReasons';
 import { useClaimFromTemplate, useTemplates } from '../templates/useTemplates';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
-import { claimed, dueBy, heldIdsOf, isOverdue, isReviewLate, useClaimAction, useAddProof, useClaims, PROOF_KINDS, type ProofKind, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useWaiveClaim, useCommentClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
+import { claimed, dueBy, heldIdsOf, isOverdue, isReviewLate, useClaimAction, useAddProof, useClaims, PROOF_KINDS, type ProofKind, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useWaiveClaim, useHoldClaim, useCommentClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
 import { Fig } from '../locale/Fig';
 import { ClaimTimeline } from '../auditview/ClaimTimeline';
 import { useColumnShown } from '../columns/useColumns';
@@ -109,6 +109,8 @@ function ClaimRow({
   const remindOnce = useSubmitOnce(remind);
   const waive = useWaiveClaim(sheetId, c.id);
   const waiveOnce = useSubmitOnce(waive);
+  const hold = useHoldClaim(sheetId, c.id);
+  const holdOnce = useSubmitOnce(hold);
   const comment = useCommentClaim(sheetId, c.id);
   const commentOnce = useSubmitOnce(comment);
   const [commentText, setCommentText] = useState('');
@@ -136,6 +138,7 @@ function ClaimRow({
     defer.reset();
     remind.reset();
     waive.reset();
+    hold.reset();
     comment.reset();
     proof.reset();
     split.reset();
@@ -194,6 +197,7 @@ function ClaimRow({
         ))}
       </select>{' '}
       split from <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
+      held <span data-testid="claim-held">{c.held ? 'yes' : 'no'}</span>{' '}
       waived <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
       late entry <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
       <button
@@ -207,6 +211,7 @@ function ClaimRow({
           defer.reset();
           remind.reset();
           waive.reset();
+          hold.reset();
           comment.reset();
           proof.reset();
           split.reset();
@@ -228,6 +233,7 @@ function ClaimRow({
             defer.reset();
             remind.reset();
             waive.reset();
+            hold.reset();
             comment.reset();
             proof.reset();
             split.reset();
@@ -250,6 +256,7 @@ function ClaimRow({
             defer.reset();
             remind.reset();
             waive.reset();
+            hold.reset();
             comment.reset();
             proof.reset();
             split.reset();
@@ -303,6 +310,7 @@ function ClaimRow({
           defer.reset();
           remind.reset();
           waive.reset();
+          hold.reset();
           comment.reset();
           proof.reset();
           split.reset();
@@ -322,6 +330,7 @@ function ClaimRow({
           defer.reset();
           remind.reset();
           waive.reset();
+          hold.reset();
           comment.reset();
           proof.reset();
           split.reset();
@@ -376,6 +385,7 @@ function ClaimRow({
           defer.reset();
           remind.reset();
           waive.reset();
+          hold.reset();
           comment.reset();
           proof.reset();
           split.reset();
@@ -398,6 +408,7 @@ function ClaimRow({
           defer.reset();
           remind.reset();
           waive.reset();
+          hold.reset();
           comment.reset();
           proof.reset();
           split.reset();
@@ -417,6 +428,7 @@ function ClaimRow({
           defer.reset();
           remind.reset();
           waive.reset();
+          hold.reset();
           comment.reset();
           proof.reset();
           split.reset();
@@ -439,6 +451,7 @@ function ClaimRow({
           defer.reset();
           remind.reset();
           waive.reset();
+          hold.reset();
           comment.reset();
           proof.reset();
           split.reset();
@@ -461,6 +474,7 @@ function ClaimRow({
           defer.reset();
           remind.reset();
           waive.reset();
+          hold.reset();
           comment.reset();
           proof.reset();
           split.reset();
@@ -471,6 +485,29 @@ function ClaimRow({
         }}
       >
         Waive late charge
+      </button>{' '}
+      <button
+        type="button"
+        data-testid="claim-hold"
+        disabled={hold.isPending}
+        onClick={() => {
+          setEditRefused(false);
+          change.reset();
+          reassign.reset();
+          defer.reset();
+          remind.reset();
+          waive.reset();
+          hold.reset();
+          comment.reset();
+          proof.reset();
+          split.reset();
+          redate.reset();
+          inline.reset();
+          addLine.reset();
+          holdOnce(undefined);
+        }}
+      >
+        {c.held ? 'Release' : 'Hold'}
       </button>{' '}
       <select
         data-testid="claim-reassign-to"
@@ -483,6 +520,7 @@ function ClaimRow({
           defer.reset();
           remind.reset();
           waive.reset();
+          hold.reset();
           comment.reset();
           proof.reset();
           split.reset();
@@ -509,6 +547,7 @@ function ClaimRow({
           defer.reset();
           remind.reset();
           waive.reset();
+          hold.reset();
           comment.reset();
           proof.reset();
           split.reset();
@@ -533,6 +572,7 @@ function ClaimRow({
           defer.reset();
           remind.reset();
           waive.reset();
+          hold.reset();
           comment.reset();
           proof.reset();
           split.reset();
@@ -552,6 +592,7 @@ function ClaimRow({
           defer.reset();
           remind.reset();
           waive.reset();
+          hold.reset();
           comment.reset();
           proof.reset();
           split.reset();
@@ -575,6 +616,7 @@ function ClaimRow({
           defer.reset();
           remind.reset();
           waive.reset();
+          hold.reset();
           comment.reset();
           proof.reset();
           split.reset();
@@ -594,6 +636,7 @@ function ClaimRow({
           defer.reset();
           remind.reset();
           waive.reset();
+          hold.reset();
           comment.reset();
           proof.reset();
           split.reset();
@@ -655,6 +698,13 @@ function ClaimRow({
           {comment.error instanceof HttpError && comment.error.status === 400
             ? 'A comment cannot be empty.'
             : 'The comment was refused: a viewer, an archived sheet or the as-of view cannot change anything.'}
+        </p>
+      )}
+      {hold.isError && (
+        <p role="alert" data-testid="claim-error">
+          {hold.error instanceof HttpError && hold.error.status === 409
+            ? 'Only an open or pending claim can be held or released.'
+            : 'The hold was refused: a viewer, an archived sheet or the as-of view cannot change anything.'}
         </p>
       )}
       {waive.isError && (
@@ -747,6 +797,7 @@ function ClaimRow({
           defer.reset();
           remind.reset();
           waive.reset();
+          hold.reset();
           comment.reset();
           proof.reset();
           split.reset();
@@ -767,6 +818,7 @@ function ClaimRow({
           defer.reset();
           remind.reset();
           waive.reset();
+          hold.reset();
           comment.reset();
           proof.reset();
           split.reset();
@@ -787,6 +839,7 @@ function ClaimRow({
           defer.reset();
           remind.reset();
           waive.reset();
+          hold.reset();
           comment.reset();
           proof.reset();
           split.reset();
@@ -806,6 +859,7 @@ function ClaimRow({
           defer.reset();
           remind.reset();
           waive.reset();
+          hold.reset();
           comment.reset();
           proof.reset();
           split.reset();
@@ -839,6 +893,7 @@ function ClaimRow({
           defer.reset();
           remind.reset();
           waive.reset();
+          hold.reset();
           comment.reset();
           proof.reset();
           split.reset();
@@ -858,6 +913,7 @@ function ClaimRow({
           defer.reset();
           remind.reset();
           waive.reset();
+          hold.reset();
           proof.reset();
           split.reset();
           redate.reset();

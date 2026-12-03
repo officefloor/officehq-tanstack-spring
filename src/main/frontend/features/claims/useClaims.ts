@@ -39,6 +39,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   photoProofs: number;
   /** Whether a steward waived the claim's late charge: it bears none from then on. */
   waived: boolean;
+  /** Whether the claim is held: while held (and unbound by a statement) an OPEN or PENDING claim
+   *  counts in no live total, as a held person's claims do. */
+  held: boolean;
   /** The status log as data, oldest first: each status the claim took and the sheet's today (yyyy-mm-dd) then. */
   statuses: { status: ClaimStatus; on: string }[];
   /** For a claim split off another: the number of the claim it was split from; else null. */
@@ -169,6 +172,16 @@ export function useRemindClaim(sheetId: string, claimId: number) {
   });
 }
 
+/** Hold an OPEN or PENDING claim, or release it when held; any other status is refused (409). */
+export function useHoldClaim(sheetId: string, claimId: number) {
+  return useMutation({
+    mutationFn: () => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/hold`, {}),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
+
 /** A steward waives an OPEN or PENDING claim's late charge, once; anyone else (403), any other
  *  status, or a claim already waived (409) is refused. */
 export function useWaiveClaim(sheetId: string, claimId: number) {
@@ -278,7 +291,7 @@ export type HeldIds = ReadonlyMap<number, ReadonlyArray<HoldSpan>>;
  *  today), nor a claim deferred on the sheet's today. `heldIds` are the
  *  people's holds, by person id. */
 export function countsLive(claim: Claim, heldIds: HeldIds): boolean {
-  return counts(claim) && !claim.deferred && !(isOpen(claim) && !claim.stated && isHeldOn(heldIds.get(claim.personId), claim.date));
+  return counts(claim) && !claim.deferred && !(isOpen(claim) && !claim.stated && (claim.held || isHeldOn(heldIds.get(claim.personId), claim.date)));
 }
 
 /** The status the claim had at the end of the day (yyyy-mm-dd), by its status log: that of the last
@@ -299,7 +312,7 @@ export function countsAtEnd(claim: Claim, end: string, heldIds: HeldIds): boolea
   if (status === null) return false;
   const asThen = { status };
   return (isOpen(asThen) || status === 'SETTLED') && !claim.deferred
-    && !(isOpen(asThen) && isOpen(claim) && !claim.stated && isHeldOn(heldIds.get(claim.personId), claim.date));
+    && !(isOpen(asThen) && isOpen(claim) && !claim.stated && (claim.held || isHeldOn(heldIds.get(claim.personId), claim.date)));
 }
 
 /** Whether one of these holds covers the date (yyyy-mm-dd). */

@@ -119,6 +119,11 @@ public class Claim {
     @Column(name = "waived_on")
     private LocalDate waivedOn;
 
+    /** The sheet's today the claim was held on; null when not held. A held OPEN or PENDING claim,
+     * unbound by a statement, counts in no live total, as a held person's claims do. */
+    @Column(name = "held_on")
+    private LocalDate heldOn;
+
     /** How many proofs the claim has: raised by one at a time. */
     @Column(name = "proofs", nullable = false)
     private int proofs;
@@ -432,6 +437,24 @@ public class Claim {
         return waivedOn != null;
     }
 
+    public LocalDate getHeldOn() {
+        return heldOn;
+    }
+
+    public void setHeldOn(LocalDate heldOn) {
+        this.heldOn = heldOn;
+    }
+
+    /** Whether the claim itself is held. */
+    public boolean isHeld() {
+        return heldOn != null;
+    }
+
+    /** Whether the claim had been held by the end of {@code day} (and still is). */
+    public boolean heldBy(LocalDate day) {
+        return heldOn != null && day != null && !heldOn.isAfter(day);
+    }
+
     /** Whether the claim's late charge had been waived by the end of {@code day}. */
     public boolean waivedBy(LocalDate day) {
         return waivedOn != null && day != null && !waivedOn.isAfter(day);
@@ -511,8 +534,8 @@ public class Claim {
      */
     public boolean countsLive(Person person, LocalDate today) {
         return counts() && !isDeferredOn(today)
-                && !(status.isOpen() && !stated && person != null
-                        && (person.isHeldOn(date) || person.isRetirementReachedOn(today)));
+                && !(status.isOpen() && !stated && (isHeld() || person != null
+                        && (person.isHeldOn(date) || person.isRetirementReachedOn(today))));
     }
 
     /**
@@ -525,8 +548,8 @@ public class Claim {
     public boolean countsAsOf(ClaimStatus statusThen, Person person, LocalDate day) {
         return statusThen != null && (statusThen.isOpen() || statusThen == ClaimStatus.SETTLED)
                 && !isDeferredOn(day)
-                && !(statusThen.isOpen() && !statedAsOf(day) && person != null
-                        && (person.isHeldOn(date, day) || person.isRetirementReachedAsOf(day)));
+                && !(statusThen.isOpen() && !statedAsOf(day) && (heldBy(day) || person != null
+                        && (person.isHeldOn(date, day) || person.isRetirementReachedAsOf(day))));
     }
 
     /**
@@ -539,8 +562,8 @@ public class Claim {
     public boolean countsAtEnd(ClaimStatus statusAtEnd, Person person, LocalDate today) {
         return statusAtEnd != null && (statusAtEnd.isOpen() || statusAtEnd == ClaimStatus.SETTLED)
                 && !isDeferredOn(today)
-                && !(statusAtEnd.isOpen() && status.isOpen() && !stated && person != null
-                        && (person.isHeldOn(date) || person.isRetirementReachedOn(today)));
+                && !(statusAtEnd.isOpen() && status.isOpen() && !stated && (isHeld() || person != null
+                        && (person.isHeldOn(date) || person.isRetirementReachedOn(today))));
     }
 
     /**

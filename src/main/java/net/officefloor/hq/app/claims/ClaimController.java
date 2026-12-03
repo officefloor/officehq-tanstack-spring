@@ -131,6 +131,13 @@ public class ClaimController {
         return claims.view(claims.remind(sheetId, user, claimId));
     }
 
+    /** Hold an OPEN or PENDING claim, or release it when held; anything else is refused (409). */
+    @PostMapping("/claims/{claimId}/hold")
+    public ClaimView hold(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {
+        String user = currentUser.require(session);
+        return claims.view(claims.toggleHold(sheetId, user, claimId));
+    }
+
     /** A steward waives an OPEN or PENDING claim's late charge, once; anything else is refused (403/409). */
     @PostMapping("/claims/{claimId}/waive")
     public ClaimView waive(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {

@@ -572,6 +572,29 @@ public class ClaimService implements TodayListener {
     }
 
     /**
+     * Holds an OPEN or PENDING claim, or releases it when held: while held and unbound by a
+     * statement it counts in no live total, as a held person's claims do; written as CLAIM_HELD or
+     * CLAIM_RELEASED. Any other status: 409.
+     */
+    @Transactional
+    public Claim toggleHold(String sheetId, String user, long claimId) {
+        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (!claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be held or released; only an OPEN or PENDING one can");
+        }
+        Person person = personOf(sheetId, claim);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        boolean hold = !claim.isHeld();
+        claim.setHeldOn(hold ? sheets.today(sheetId) : null);
+        Claim saved = claims.saveAndFlush(claim);
+        record(hold ? "CLAIM_HELD" : "CLAIM_RELEASED", user, person, saved);
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
+    /**
      * A steward waives an OPEN or PENDING claim's late charge: from then on it bears none, whatever
      * its overdue state; written as CLAIM_WAIVED. Not a steward: 403; any other status, or a claim
      * already waived: 409.
