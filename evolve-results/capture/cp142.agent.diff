@@ -1,0 +1,158 @@
+diff --git a/src/main/frontend/features/plans/plans.slot.tsx b/src/main/frontend/features/plans/plans.slot.tsx
+index a554853f..d8b7f915 100644
+--- a/src/main/frontend/features/plans/plans.slot.tsx
++++ b/src/main/frontend/features/plans/plans.slot.tsx
+@@ -10,8 +10,8 @@ function PlansHead() {
+ }
+ 
+ /**
+- * The person's plans (each its amount, start, every N days or monthly day, end and how many claims it has made so
+- * far) and the form that adds one. A refused addition shows the row's plan error, which the next
++ * The person's plans (each its amount, start, every N days or monthly day, end, how many claims it has made so
++ * far and its next five plan dates after the sheet's today) and the form that adds one. A refused addition shows the row's plan error, which the next
+  * change to the form or the next action on the row clears.
+  */
+ function PersonPlans({ sheetId, personId }: { sheetId: string; personId: number }) {
+@@ -61,7 +61,8 @@ function PersonPlans({ sheetId, personId }: { sheetId: string; personId: number
+               </>
+             )}{' '}
+             to <span data-testid="plan-end">{p.end}</span>; made{' '}
+-            <span data-testid="plan-generated">{p.generated}</span>
++            <span data-testid="plan-generated">{p.generated}</span>; next{' '}
++            <span data-testid="plan-next-dates">{p.nextDates}</span>
+           </li>
+         ))}
+       </ul>
+diff --git a/src/main/frontend/features/plans/usePlans.ts b/src/main/frontend/features/plans/usePlans.ts
+index 7ab1dbd1..c2b808ad 100644
+--- a/src/main/frontend/features/plans/usePlans.ts
++++ b/src/main/frontend/features/plans/usePlans.ts
+@@ -13,6 +13,8 @@ export type Plan = {
+   day: number | null;
+   end: string;
+   generated: number;
++  /** The next five (at most) plan dates after the sheet's today, comma and space separated. */
++  nextDates: string;
+ };
+ export type PlanInput = { amount: string; start: string; every: string; day: string; end: string };
+ 
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 7561279b..f9cce32a 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -211,6 +211,7 @@ function RatePreview({ sheetId }: { sheetId: string }) {
+           onChange={(e) => {
+             setGrade(e.target.value as Grade);
+             setError(false);
++            setResult(null);
+           }}
+         >
+           {GRADES.map((g) => (
+@@ -229,6 +230,7 @@ function RatePreview({ sheetId }: { sheetId: string }) {
+           onChange={(e) => {
+             setPct(e.target.value);
+             setError(false);
++            setResult(null);
+           }}
+         />
+       </label>{' '}
+diff --git a/src/main/java/net/officefloor/hq/app/plans/Plan.java b/src/main/java/net/officefloor/hq/app/plans/Plan.java
+index 8ab4d61a..23393c84 100644
+--- a/src/main/java/net/officefloor/hq/app/plans/Plan.java
++++ b/src/main/java/net/officefloor/hq/app/plans/Plan.java
+@@ -85,6 +85,34 @@ public class Plan {
+         return dates;
+     }
+ 
++    /** The first {@code limit} plan dates after {@code after} and on or before the end. */
++    public List<LocalDate> nextDates(LocalDate after, int limit) {
++        List<LocalDate> dates = new ArrayList<>();
++        if (day != null) {
++            for (YearMonth m = YearMonth.from(start); dates.size() < limit; m = m.plusMonths(1)) {
++                LocalDate d = m.atDay(Math.min(day, m.lengthOfMonth()));
++                if (d.isAfter(end)) {
++                    break;
++                }
++                if (!d.isBefore(start) && d.isAfter(after)) {
++                    dates.add(d);
++                }
++            }
++            return dates;
++        }
++        LocalDate d = start;
++        if (d.isBefore(after)) {
++            long steps = (java.time.temporal.ChronoUnit.DAYS.between(start, after) / every);
++            d = start.plusDays(steps * every);
++        }
++        for (; !d.isAfter(end) && dates.size() < limit; d = d.plusDays(every)) {
++            if (d.isAfter(after)) {
++                dates.add(d);
++            }
++        }
++        return dates;
++    }
++
+     public Long getId() {
+         return id;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/plans/PlanController.java b/src/main/java/net/officefloor/hq/app/plans/PlanController.java
+index ea5844aa..80424d2a 100644
+--- a/src/main/java/net/officefloor/hq/app/plans/PlanController.java
++++ b/src/main/java/net/officefloor/hq/app/plans/PlanController.java
+@@ -35,7 +35,7 @@ public class PlanController {
+     public PlanView add(@PathVariable String sheetId, @PathVariable long personId,
+             @Valid @RequestBody PlanRequest request, HttpSession session) {
+         String user = currentUser.require(session);
+-        return PlanService.view(plans.add(sheetId, user, personId, request), 0);
++        return plans.addedView(sheetId, plans.add(sheetId, user, personId, request));
+     }
+ 
+     /** Make the DRAFT claims every plan is due by the sheet's today; how many were made. */
+diff --git a/src/main/java/net/officefloor/hq/app/plans/PlanService.java b/src/main/java/net/officefloor/hq/app/plans/PlanService.java
+index 4a2e6867..600bd55f 100644
+--- a/src/main/java/net/officefloor/hq/app/plans/PlanService.java
++++ b/src/main/java/net/officefloor/hq/app/plans/PlanService.java
+@@ -57,14 +57,25 @@ public class PlanService {
+     public List<PlanView> views(String sheetId) {
+         Map<Long, Long> made = planClaims.findBySheetId(sheetId).stream()
+                 .collect(Collectors.groupingBy(PlanClaim::getPlanId, Collectors.counting()));
++        LocalDate today = sheets.today(sheetId);
+         return plans.findBySheetIdOrderByIdAsc(sheetId).stream()
+-                .map(p -> view(p, made.getOrDefault(p.getId(), 0L)))
++                .map(p -> view(p, made.getOrDefault(p.getId(), 0L), today))
+                 .toList();
+     }
+ 
+-    static PlanView view(Plan p, long generated) {
++    /** A just-added plan as the screen sees it: no claims made yet. */
++    @Transactional(readOnly = true)
++    public PlanView addedView(String sheetId, Plan plan) {
++        return view(plan, 0, sheets.today(sheetId));
++    }
++
++    /** How many next plan dates a plan shows. */
++    static final int NEXT_DATES = 5;
++
++    static PlanView view(Plan p, long generated, LocalDate today) {
++        String next = p.nextDates(today, NEXT_DATES).stream().map(LocalDate::toString).collect(Collectors.joining(", "));
+         return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+-                p.getStart().toString(), p.getEvery(), p.getDay(), p.getEnd().toString(), generated);
++                p.getStart().toString(), p.getEvery(), p.getDay(), p.getEnd().toString(), generated, next);
+     }
+ 
+     /** Adds a plan to the person; an end before the start, or a date that is not one, is 400. */
+diff --git a/src/main/java/net/officefloor/hq/app/plans/PlanView.java b/src/main/java/net/officefloor/hq/app/plans/PlanView.java
+index c94ce8d2..740bace2 100644
+--- a/src/main/java/net/officefloor/hq/app/plans/PlanView.java
++++ b/src/main/java/net/officefloor/hq/app/plans/PlanView.java
+@@ -2,7 +2,8 @@ package net.officefloor.hq.app.plans;
+ 
+ /**
+  * A plan as the screen sees it: two-decimal amount, yyyy-MM-dd dates, every N days or (monthly) the
+- * day of the month, the other null, and how many claims it made.
++ * day of the month, the other null, how many claims it made, and its next (up to five) plan dates
++ * after the sheet's today, comma and space separated.
+  */
+-public record PlanView(long id, long personId, String amount, String start, Integer every, Integer day, String end, long generated) {
++public record PlanView(long id, long personId, String amount, String start, Integer every, Integer day, String end, long generated, String nextDates) {
+ }
