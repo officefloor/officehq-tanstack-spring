@@ -53,6 +53,27 @@ public class AsOfFilter extends OncePerRequestFilter {
         this.entityManager = entityManager;
     }
 
+    /**
+     * The date the current request shows its sheet as of; null when it shows it as it is now (or
+     * there is no current request). Only the sheet itself is put back: anything read from another
+     * sheet (a parent's rates) has to be taken as it stood then by whoever reads it.
+     */
+    public static LocalDate currentDay() {
+        if (!(org.springframework.web.context.request.RequestContextHolder.getRequestAttributes()
+                instanceof org.springframework.web.context.request.ServletRequestAttributes attrs)) {
+            return null;
+        }
+        String header = attrs.getRequest().getHeader(HEADER);
+        if (header == null || header.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(header.trim());
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {

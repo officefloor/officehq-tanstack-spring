@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetView } from '../../slots/defs/sheetView';
+import { useSettings } from '../access/useAccess';
 import { useArchiveSheet, useSetToday, useSheetArchived, useSheetToday } from './useSheet';
 
 /**
@@ -16,6 +17,8 @@ function SheetToday({ sheetId }: { sheetId: string }) {
   const archived = useSheetArchived(sheetId);
   const archive = useArchiveSheet(sheetId);
   const archiveOnce = useSubmitOnce(archive);
+  // the parent sheet (not dated): its rates stand in for a grade with none in force here
+  const parent = useSettings(sheetId).data?.parent ?? '';
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -46,6 +49,9 @@ function SheetToday({ sheetId }: { sheetId: string }) {
       </button>{' '}
       <span>
         Archived: <strong data-testid="sheet-archived">{archived === undefined ? '' : archived ? 'yes' : 'no'}</strong>
+      </span>{' '}
+      <span>
+        Parent: <strong data-testid="sheet-parent">{parent}</strong>
       </span>{' '}
       <button
         type="button"

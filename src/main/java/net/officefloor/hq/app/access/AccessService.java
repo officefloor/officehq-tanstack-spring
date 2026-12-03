@@ -13,6 +13,7 @@ import java.util.Set;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claims.Rollup;
 import net.officefloor.hq.app.sheet.Sheet;
+import net.officefloor.hq.app.sheet.SheetParents;
 import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.sheet.SheetSettings;
 import org.springframework.http.HttpStatus;
@@ -37,10 +38,12 @@ public class AccessService {
     private final Rollup rollup;
     private final SheetSettings settings;
     private final DelegationRepository delegations;
+    private final SheetParents parents;
 
     public AccessService(SheetRoleRepository roles, SheetService sheets, Audit audit, Rollup rollup,
-            SheetSettings settings, DelegationRepository delegations) {
+            SheetSettings settings, DelegationRepository delegations, SheetParents parents) {
         this.delegations = delegations;
+        this.parents = parents;
         this.settings = settings;
         this.rollup = rollup;
         this.roles = roles;
@@ -206,6 +209,9 @@ public class AccessService {
         putPerm(perms, "close", r.permClose());
         putPerm(perms, "reopen", r.permReopen());
         Sheet sheet = sheets.lock(sheetId);
+        // a parent that is this sheet, a sheet never loaded, or one with this sheet as an ancestor
+        // is refused (400) before anything is saved
+        String parent = r.parent() == null ? null : parents.check(sheetId, r.parent());
         if (r.clerkLimit() != null) {
             String text = r.clerkLimit().strip();
             BigDecimal value = text.isEmpty() ? null : new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
@@ -283,6 +289,14 @@ public class AccessService {
             settings.recordUndated(sheetId, SheetSettings.GRACE_DAYS, value);
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
                     + SheetSettings.GRACE_DAYS + " value=" + (value == null ? "" : value));
+        }
+        if (r.parent() != null) {
+            // not dated: a grade with no rate in force on a date takes the parent's (and up), so dues move
+            Rollup.Snapshot before = rollup.snapshot(sheetId);
+            parents.set(sheetId, parent);
+            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=parent value="
+                    + (parent == null ? "" : parent));
+            rollup.recordChanges(sheetId, by, before);
         }
         if (r.pot() != null) {
             // not dated: each balanced pool shares it out among its members (blank: none)
@@ -438,7 +452,7 @@ public class AccessService {
                 money(settings.gradeProofThresholdOn(sheetId, "A", today)),
                 money(settings.gradeProofThresholdOn(sheetId, "B", today)),
                 money(settings.gradeProofThresholdOn(sheetId, "C", today)),
-                money(sheet.getPot()));
+                money(sheet.getPot()), parents.parentOf(sheetId));
     }
 
     private static String money(BigDecimal value) {

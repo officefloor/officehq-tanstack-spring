@@ -14,7 +14,7 @@ const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'te
 /** The permission matrix's field for the action: permOpen, permSettle, ... (not dated). */
 const permKey = (action: PermAction) => `perm${action[0].toUpperCase()}${action.slice(1)}` as Key;
 const EMPTY = Object.fromEntries(
-  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', 'pot', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
+  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', 'pot', 'parent', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
 ) as Record<Key, string>;
 
 /**
@@ -165,6 +165,10 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
         </label>{' '}
         now <span data-testid="setting-pot-current">{current?.pot ?? ''}</span>{' '}
         <label>
+          Parent sheet {field('parent', 'setting-parent', 'sheet id (blank: none)')}
+        </label>{' '}
+        now <span data-testid="setting-parent-current">{current?.parent ?? ''}</span>{' '}
+        <label>
           Grace days {field('graceDays', 'setting-grace-days', 'whole days (blank: off)')}
         </label>{' '}
         now <span data-testid="setting-grace-days-current">{current?.graceDays ?? ''}</span>{' '}
@@ -205,7 +209,7 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
             Enter a clerk limit of 0.00 or more with up to two decimals (blank: no limit), a floor
             of 0.00 or more with up to two decimals, terms of a whole number of business days, grade terms of a whole number of business days or blank, and a late percent
             of 0.00 or more with up to two decimals, a policy date of yyyy-mm-dd (blank: the sheet's today), and a period numbering
-            from-date of yyyy-mm-dd (blank: off), and a cap of 0.00 or more with up to two decimals (blank: none), and a proof threshold of 0.00 or more with up to two decimals (blank: none), each grade's proof threshold of 0.00 or more with up to two decimals (blank: none), a note threshold of 0.00 or more with up to two decimals (blank: none), grace days of a whole number of days (blank: off), each grade's grace days a whole number of days (blank: none), an entry date of yyyy-mm-dd (blank: off), and each permission a comma separated list of the roles clerk and steward (blank: the standing rule);
+            from-date of yyyy-mm-dd (blank: off), and a cap of 0.00 or more with up to two decimals (blank: none), and a proof threshold of 0.00 or more with up to two decimals (blank: none), each grade's proof threshold of 0.00 or more with up to two decimals (blank: none), a note threshold of 0.00 or more with up to two decimals (blank: none), grace days of a whole number of days (blank: off), each grade's grace days a whole number of days (blank: none), an entry date of yyyy-mm-dd (blank: off), a parent sheet that has been loaded, is not this sheet and does not have this sheet as an ancestor (blank: none), and each permission a comma separated list of the roles clerk and steward (blank: the standing rule);
             each from-date a yyyy-mm-dd date (blank: the sheet's today).
           </p>
         )}

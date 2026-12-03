@@ -8,7 +8,7 @@ import java.util.List;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.rates.RateChange;
 import net.officefloor.hq.app.rates.RateChangeRepository;
-import net.officefloor.hq.app.rates.RateRepository;
+import net.officefloor.hq.app.rates.RateLookup;
 import net.officefloor.hq.app.sheet.SheetSetting;
 import java.util.Map;
 import net.officefloor.hq.app.sheet.Sheet;
@@ -20,13 +20,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class Dues {
 
-    private final RateRepository rates;
+    private final RateLookup rates;
     private final RateChangeRepository rateChanges;
     private final SheetRepository sheets;
     private final ClaimRepository claims;
     private final SheetSettings settings;
 
-    public Dues(RateRepository rates, RateChangeRepository rateChanges, SheetRepository sheets, ClaimRepository claims,
+    public Dues(RateLookup rates, RateChangeRepository rateChanges, SheetRepository sheets, ClaimRepository claims,
             SheetSettings settings) {
         this.rateChanges = rateChanges;
         this.settings = settings;
@@ -60,8 +60,8 @@ public class Dues {
      * applies then. No floor: the floor is applied last, in {@link #shown}.
      */
     public BigDecimal live(String sheetId, Person person, Claim claim) {
-        return rates.findInForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
-                .map(rate -> claim.getAmount().multiply(rate.getRate())
+        return rates.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
+                .map(rate -> claim.getAmount().multiply(rate)
                         .divide(BigDecimal.valueOf(100))
                         .setScale(2, rounding(sheetId, claim)))
                 .orElse(null);
@@ -189,7 +189,7 @@ public class Dues {
     public BigDecimal total(String sheetId, Person person, List<Claim> theirs, LocalDate today) {
         List<Claim> counting = theirs.stream().filter(Claim::counts).toList();
         String gradeToday = person.gradeOn(today);
-        boolean rateToday = rates.findInForce(sheetId, gradeToday, today).isPresent();
+        boolean rateToday = rates.inForce(sheetId, gradeToday, today).isPresent();
         if (!rateToday && counting.stream().noneMatch(claim -> keepsFigure(claim)
                 || (!gradeToday.equals(person.gradeOn(claim.getDate())) && live(sheetId, person, claim) != null)
                 || (!claim.getDate().isAfter(today) && live(sheetId, person, claim) != null))) {
@@ -213,18 +213,20 @@ public class Dues {
      * The sheet as it stood at the end of {@code day}: the rate sets and setting records made while
      * its today was on or before the day. The day stands in for the sheet's today.
      */
-    public record Past(LocalDate day, List<RateChange> rates, List<SheetSetting> settings) {
+    public record Past(LocalDate day, List<RateChange> rates, List<SheetSetting> settings,
+            List<List<RateChange>> ancestorRates) {
     }
 
     /** The sheet as it stood at the end of {@code day}. */
     public Past past(String sheetId, LocalDate day) {
-        return new Past(day, rateChanges.findBySheetIdOrderByIdAsc(sheetId), settings.recordedBy(sheetId, day));
+        return new Past(day, rateChanges.findBySheetIdOrderByIdAsc(sheetId), settings.recordedBy(sheetId, day),
+                rates.ancestorChanges(sheetId));
     }
 
     /** The claim's {@link #live} rate figure as the rates and grades stood at the end of the past day. */
     public BigDecimal liveAsOf(String sheetId, Person person, Claim claim, Past past) {
         String grade = person.gradeOn(claim.getDate(), past.day());
-        return RateChangeRepository.inForce(past.rates(), past.day(), grade, claim.getDate())
+        return RateLookup.inForce(past.rates(), past.ancestorRates(), past.day(), grade, claim.getDate())
                 .map(rate -> claim.getAmount().multiply(rate)
                         .divide(BigDecimal.valueOf(100))
                         .setScale(2, rounding(sheetId, claim)))
@@ -303,7 +305,7 @@ public class Dues {
             Past past) {
         LocalDate day = past.day();
         String gradeThen = person.gradeOn(day, day);
-        boolean rateThen = RateChangeRepository.inForce(past.rates(), day, gradeThen, day).isPresent();
+        boolean rateThen = RateLookup.inForce(past.rates(), past.ancestorRates(), day, gradeThen, day).isPresent();
         if (!rateThen && counting.stream().noneMatch(claim -> {
             ClaimStatus status = statusThen.get(claim.getId());
             BigDecimal live = liveAsOf(sheetId, person, claim, past);

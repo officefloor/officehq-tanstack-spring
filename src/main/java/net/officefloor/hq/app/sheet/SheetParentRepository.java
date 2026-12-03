@@ -1,0 +1,6 @@
+package net.officefloor.hq.app.sheet;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface SheetParentRepository extends JpaRepository<SheetParent, String> {
+}

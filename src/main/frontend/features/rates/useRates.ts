@@ -24,6 +24,17 @@ export function useRates(sheetId: string) {
 }
 
 /**
+ * The rates of the sheet's parent, its parent's parent and so on (up to three levels up), nearest
+ * first, under ['sheet', id, 'rates', 'inherited'] (re-read with the sheet's rates).
+ */
+export function useInheritedRates(sheetId: string) {
+  return useQuery({
+    queryKey: [...ratesKey(sheetId), 'inherited'],
+    queryFn: () => getJson<Rate[][]>(`${ratesPath(sheetId)}/inherited`),
+  });
+}
+
+/**
  * The grade's rate in force on a date: the one whose from-date is the latest on or before it, a
  * rate with no from-date applying from the beginning of time; undefined when none applies, or when
  * that rate's to-date is before the date (an earlier rate does not take over again).
@@ -39,12 +50,21 @@ export function rateInForce(rates: Rate[], grade: string, date: string): Rate | 
 
 /**
  * The rate (a two-decimal percent) for a grade in force on a date — the sheet's today when none
- * is given — or null when no rate applies then.
+ * is given — or null when no rate applies then. With none of its own in force then, the sheet
+ * takes its parent's rate for the grade and date, then the parent's parent's, up to three levels up.
  */
 export function useRateOf(sheetId: string): (grade: string, date?: string) => string | null {
   const rates = useRates(sheetId).data ?? [];
+  const inherited = useInheritedRates(sheetId).data ?? [];
   const today = useSheetToday(sheetId);
-  return (grade, date) => rateInForce(rates, grade, date ?? today)?.rate ?? null;
+  return (grade, date) => {
+    const on = date ?? today;
+    for (const level of [rates, ...inherited]) {
+      const found = rateInForce(level, grade, on);
+      if (found !== undefined) return found.rate;
+    }
+    return null;
+  };
 }
 
 /** Set a grade's rate from a from-date, replacing the one it had for that from-date. */

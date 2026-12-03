@@ -16,6 +16,8 @@ import jakarta.validation.constraints.Size;
  * none), dated like the floor: each has a from-date (blank: the sheet's today).
  * Each grade's proof threshold (proof-threshold-A, -B, -C) is 0.00 or more with up to two decimals
  * (blank: none, the sheet's proof threshold applies), dated like the floor.
+ * The parent is the id of a sheet that has been loaded (blank: none; not dated): not this sheet,
+ * nor one that has this sheet as an ancestor.
  * The pot is 0.00 or more with up to two decimals (blank: none; not dated): each balanced pool shares it out.
  * Each permission (perm-open, perm-settle, perm-void, perm-reassign, perm-close, perm-reopen) is a
  * comma separated list of roles (clerk, steward) that may take that action; blank: the standing rule.
@@ -65,5 +67,6 @@ public record SettingsRequest(
         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String proofThresholdAFrom,
         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String proofThresholdBFrom,
         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String proofThresholdCFrom,
-        @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String pot) {
+        @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String pot,
+        @Size(max = 200) String parent) {
 }

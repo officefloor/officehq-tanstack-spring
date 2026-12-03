@@ -17,10 +17,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class RateController {
 
     private final RateService rates;
+    private final RateLookup lookup;
     private final CurrentUser currentUser;
 
-    public RateController(RateService rates, CurrentUser currentUser) {
+    public RateController(RateService rates, RateLookup lookup, CurrentUser currentUser) {
         this.rates = rates;
+        this.lookup = lookup;
         this.currentUser = currentUser;
     }
 
@@ -28,6 +30,16 @@ public class RateController {
     public List<RateView> list(@PathVariable String sheetId, HttpSession session) {
         currentUser.require(session);
         return rates.list(sheetId).stream().map(RateView::of).toList();
+    }
+
+    /**
+     * The rates of the sheet's parent, its parent's parent and so on (up to three levels up),
+     * nearest first: a grade with no rate in force on a date on this sheet takes theirs, in turn.
+     */
+    @GetMapping("/inherited")
+    public List<List<RateView>> inherited(@PathVariable String sheetId, HttpSession session) {
+        currentUser.require(session);
+        return lookup.ancestorRates(sheetId);
     }
 
     @PutMapping
