@@ -1,0 +1,126 @@
+package net.officefloor.hq.app.plans;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claims.Claim;
+import net.officefloor.hq.app.claims.ClaimRequest;
+import net.officefloor.hq.app.claims.ClaimService;
+import net.officefloor.hq.app.people.Person;
+import net.officefloor.hq.app.people.PersonRepository;
+import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * People's plans. A plan is an amount, a start date, every N days (1 or more) and an end date on or
+ * after the start. Generating goes through every plan on the sheet in the order they were added and,
+ * for each plan date (the start, then every N days) up to its end and the sheet's today that has no
+ * claim from the plan yet, adds a DRAFT claim of the plan's amount dated that day with an empty note,
+ * by the claim form's rules. A date the claim form refuses is skipped (nothing written) and tried
+ * again on the next generate.
+ */
+@Service
+public class PlanService {
+
+    private final PlanRepository plans;
+    private final PlanClaimRepository planClaims;
+    private final PersonRepository people;
+    private final ClaimService claims;
+    private final SheetService sheets;
+    private final Audit audit;
+    private final TransactionTemplate eachClaim;
+
+    public PlanService(PlanRepository plans, PlanClaimRepository planClaims, PersonRepository people,
+            ClaimService claims, SheetService sheets, Audit audit, PlatformTransactionManager transactionManager) {
+        this.plans = plans;
+        this.planClaims = planClaims;
+        this.people = people;
+        this.claims = claims;
+        this.sheets = sheets;
+        this.audit = audit;
+        this.eachClaim = new TransactionTemplate(transactionManager);
+        this.eachClaim.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PlanView> views(String sheetId) {
+        Map<Long, Long> made = planClaims.findBySheetId(sheetId).stream()
+                .collect(Collectors.groupingBy(PlanClaim::getPlanId, Collectors.counting()));
+        return plans.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .map(p -> view(p, made.getOrDefault(p.getId(), 0L)))
+                .toList();
+    }
+
+    static PlanView view(Plan p, long generated) {
+        return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                p.getStart().toString(), p.getEvery(), p.getEnd().toString(), generated);
+    }
+
+    /** Adds a plan to the person; an end before the start, or a date that is not one, is 400. */
+    @Transactional
+    public Plan add(String sheetId, String user, long personId, PlanRequest request) {
+        Person person = people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        BigDecimal amount = new BigDecimal(request.amount().strip()).setScale(2, RoundingMode.UNNECESSARY);
+        LocalDate start = dateOf(request.start());
+        LocalDate end = dateOf(request.end());
+        int every = Integer.parseInt(request.every().strip());
+        if (every < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "every must be a whole number, at least 1");
+        }
+        if (end.isBefore(start)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a plan's end cannot be before its start");
+        }
+        sheets.lock(sheetId);
+        Plan saved = plans.saveAndFlush(new Plan(sheetId, person.getId(), amount, start, every, end));
+        audit.recordOnCommit("PLAN_ADDED sheet=" + sheetId + " by=" + user + " name=" + person.getName()
+                + " amount=" + amount.toPlainString() + " start=" + start + " every=" + every + " end=" + end);
+        return saved;
+    }
+
+    /**
+     * Makes the claims every plan on the sheet is due by the sheet's today; how many were made. Each
+     * claim is added on its own, so one the claim form refuses leaves the others made.
+     */
+    public int generate(String sheetId, String user) {
+        LocalDate today = sheets.today(sheetId);
+        int made = 0;
+        for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
+            for (LocalDate day : plan.datesUpTo(today)) {
+                if (planClaims.existsByPlanIdAndPlanOn(plan.getId(), day)) {
+                    continue;
+                }
+                try {
+                    eachClaim.executeWithoutResult(tx -> {
+                        Claim claim = claims.add(sheetId, user, plan.getPersonId(),
+                                new ClaimRequest(plan.getAmount().toPlainString(), day.toString(), "", null));
+                        planClaims.saveAndFlush(new PlanClaim(sheetId, plan.getId(), claim.getId(), day));
+                    });
+                    made++;
+                } catch (ResponseStatusException refused) {
+                    // the claim form refuses this date now: skipped, tried again next time
+                }
+            }
+        }
+        return made;
+    }
+
+    private static LocalDate dateOf(String text) {
+        try {
+            return LocalDate.parse(text.strip());
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date: " + text);
+        }
+    }
+}

@@ -1,0 +1,37 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { getJson, postJson } from '../../api/http';
+import { queryClient } from '../../query/queryClient';
+
+/** A person's plan: an amount (two decimals), start and end dates (yyyy-MM-dd), every N days, and
+ *  how many claims it has made so far. */
+export type Plan = { id: number; personId: number; amount: string; start: string; every: number; end: string; generated: number };
+export type PlanInput = { amount: string; start: string; every: string; end: string };
+
+const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
+const plansKey = (sheetId: string) => ['sheet', sheetId, 'plans'];
+
+/** The sheet's plans, in the order they were added, under ['sheet', id, 'plans']. */
+export function usePlans(sheetId: string) {
+  return useQuery({ queryKey: plansKey(sheetId), queryFn: () => getJson<Plan[]>(`${sheetPath(sheetId)}/plans`) });
+}
+
+/** Add a plan to a person; a bad amount or interval, or an end before the start, is refused (400). */
+export function useAddPlan(sheetId: string, personId: number) {
+  return useMutation({
+    mutationFn: (input: PlanInput) => postJson<Plan>(`${sheetPath(sheetId)}/people/${personId}/plans`, input),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
+    },
+  });
+}
+
+/** Make the DRAFT claims every plan on the sheet is due by its today: how many were made. The
+ *  claims (and everything figured from them) change, so the whole sheet is re-read. */
+export function useGeneratePlans(sheetId: string) {
+  return useMutation({
+    mutationFn: () => postJson<{ made: number }>(`${sheetPath(sheetId)}/plans/generate`, {}),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
