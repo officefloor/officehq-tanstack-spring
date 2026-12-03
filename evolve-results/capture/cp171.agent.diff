@@ -1,0 +1,271 @@
+diff --git a/src/main/frontend/features/access/settings.slot.tsx b/src/main/frontend/features/access/settings.slot.tsx
+index 7e65ec10..93917e21 100644
+--- a/src/main/frontend/features/access/settings.slot.tsx
++++ b/src/main/frontend/features/access/settings.slot.tsx
+@@ -15,7 +15,7 @@ const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'te
+ /** The permission matrix's field for the action: permOpen, permSettle, ... (not dated). */
+ const permKey = (action: PermAction) => `perm${action[0].toUpperCase()}${action.slice(1)}` as Key;
+ const EMPTY = Object.fromEntries(
+-  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', 'fiscalStartMonth', 'alertThreshold', 'escalateAfter', 'pot', 'parent', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
++  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', 'fiscalStartMonth', 'alertThreshold', 'escalateAfter', 'reviewSla', 'pot', 'parent', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
+ ) as Record<Key, string>;
+ 
+ /**
+@@ -217,6 +217,10 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
+           Escalate after (days) {field('escalateAfter', 'setting-escalate-after', 'whole days (blank: off)')}
+         </label>{' '}
+         now <span data-testid="setting-escalate-after-current"><Fig v={current?.escalateAfter} /></span>{' '}
++        <label>
++          Review SLA (days) {field('reviewSla', 'setting-review-sla', 'whole days (blank: none)')}
++        </label>{' '}
++        now <span data-testid="setting-review-sla-current"><Fig v={current?.reviewSla} /></span>{' '}
+         <fieldset data-testid="settings-perms">
+           <legend>Who may (roles, comma separated; blank: open, settle, void and close by clerk and steward, reassign and reopen by steward)</legend>
+           {PERM_ACTIONS.map((a) => (
+@@ -236,7 +240,7 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
+             Enter a clerk limit of 0.00 or more with up to two decimals (blank: no limit), a floor
+             of 0.00 or more with up to two decimals, terms of a whole number of business days, grade terms of a whole number of business days or blank, and a late percent
+             of 0.00 or more with up to two decimals, a policy date of yyyy-mm-dd (blank: the sheet's today), a rounding mode of half-up or half-even (blank: none), and a period numbering
+-            from-date of yyyy-mm-dd (blank: off), and a cap of 0.00 or more with up to two decimals (blank: none), and a proof threshold of 0.00 or more with up to two decimals (blank: none), each grade's proof threshold of 0.00 or more with up to two decimals (blank: none), a note threshold of 0.00 or more with up to two decimals (blank: none), a review threshold of 0.00 or more with up to two decimals (blank: none), grace days of a whole number of days (blank: off), an escalation gap of a whole number of days (blank: off), each grade's grace days a whole number of days (blank: none), an entry date of yyyy-mm-dd (blank: off), a fiscal start month of 1 to 12, a parent sheet that has been loaded, is not this sheet and does not have this sheet as an ancestor (blank: none), and each permission a comma separated list of the roles clerk and steward (blank: the standing rule);
++            from-date of yyyy-mm-dd (blank: off), and a cap of 0.00 or more with up to two decimals (blank: none), and a proof threshold of 0.00 or more with up to two decimals (blank: none), each grade's proof threshold of 0.00 or more with up to two decimals (blank: none), a note threshold of 0.00 or more with up to two decimals (blank: none), a review threshold of 0.00 or more with up to two decimals (blank: none), grace days of a whole number of days (blank: off), an escalation gap of a whole number of days (blank: off), a review SLA of a whole number of days (blank: none), each grade's grace days a whole number of days (blank: none), an entry date of yyyy-mm-dd (blank: off), a fiscal start month of 1 to 12, a parent sheet that has been loaded, is not this sheet and does not have this sheet as an ancestor (blank: none), and each permission a comma separated list of the roles clerk and steward (blank: the standing rule);
+             each from-date a yyyy-mm-dd date (blank: the sheet's today).
+           </p>
+         )}
+diff --git a/src/main/frontend/features/access/useAccess.ts b/src/main/frontend/features/access/useAccess.ts
+index ae425b6d..301fd553 100644
+--- a/src/main/frontend/features/access/useAccess.ts
++++ b/src/main/frontend/features/access/useAccess.ts
+@@ -50,6 +50,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
+   /** The escalation gap (whole days, not dated): reminding a claim whose previous reminder was at
+    *  least this many days before the sheet's today escalates it, once ever; null when blank (off). */
+   escalateAfter: number | null;
++  /** The review SLA (whole days, not dated): a REVIEW claim whose review day (the sheet's today when
++   *  it went to REVIEW) plus it is before the sheet's today is review-late; null when blank (none). */
++  reviewSla: number | null;
+   /** The rounding mode in force on the sheet's today (half-up or half-even, dated like the floor,
+    *  key rounding): a claim whose date has one in force rounds its live figures by it; null when none. */
+   rounding: string | null;
+@@ -88,7 +91,7 @@ export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: strin
+   termsA?: string; termsB?: string; termsC?: string; cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string;
+   clerkLimitFrom?: string; floorFrom?: string; termsFrom?: string; latePctFrom?: string;
+   termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string; proofThresholdFrom?: string; noteThresholdFrom?: string; reviewThresholdFrom?: string;
+-  graceDays?: string; entryDate?: string; fiscalStartMonth?: string; alertThreshold?: string; escalateAfter?: string; pot?: string; parent?: string;
++  graceDays?: string; entryDate?: string; fiscalStartMonth?: string; alertThreshold?: string; escalateAfter?: string; reviewSla?: string; pot?: string; parent?: string;
+   graceA?: string; graceB?: string; graceC?: string; graceAFrom?: string; graceBFrom?: string; graceCFrom?: string;
+   proofThresholdA?: string; proofThresholdB?: string; proofThresholdC?: string;
+   proofThresholdAFrom?: string; proofThresholdBFrom?: string; proofThresholdCFrom?: string;
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 124e7159..be0abb32 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -7,11 +7,11 @@ import { periodOf, usePeriods } from '../periods/usePeriods';
+ import { money, useClaimDue, useOverdueFrom } from '../rates/useRates';
+ import { useSheetToday } from '../sheet/useSheet';
+ import { useSession } from '../session/useSession';
+-import { useRoles } from '../access/useAccess';
++import { useRoles, useSettings } from '../access/useAccess';
+ import { useVoidReasons } from '../voidreasons/useVoidReasons';
+ import { useClaimFromTemplate, useTemplates } from '../templates/useTemplates';
+ import { selectClaim, useClaimSelection } from './useClaimSelection';
+-import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
++import { claimed, dueBy, heldIdsOf, isOverdue, isReviewLate, useClaimAction, useAddProof, useClaims, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
+ import { Fig } from '../locale/Fig';
+ import { ClaimTimeline } from '../auditview/ClaimTimeline';
+ import { useColumnShown } from '../columns/useColumns';
+@@ -89,6 +89,7 @@ function ClaimRow({
+   const period = periodOf(usePeriods(sheetId).data ?? [], c.dueBy);
+   // due by the date fixed when it was created; overdue when OPEN and that is before the sheet's today
+   const today = useSheetToday(sheetId);
++  const reviewSla = useSettings(sheetId).data?.reviewSla;
+   // the grace days of the person's grade on the claim's date put off when it is overdue
+   const owner = (usePeople(sheetId).data ?? []).find((p) => p.id === c.personId);
+   const overdueFrom = useOverdueFrom(sheetId)(c, gradeOn(owner, c.date));
+@@ -160,6 +161,7 @@ function ClaimRow({
+       <span data-testid="claim-status">{c.status}</span>{' '}
+       due by <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
+       overdue <span data-testid="claim-overdue">{isOverdue(c, today, overdueFrom) ? 'yes' : 'no'}</span>{' '}
++      review late <span data-testid="claim-review-late">{isReviewLate(c, today, reviewSla) ? 'yes' : 'no'}</span>{' '}
+       batch <span data-testid="claim-batch">{c.settleBatch ?? ''}</span>{' '}
+       ref <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
+       tags <span data-testid="claim-tags">{(c.tags ?? []).join(', ')}</span>{' '}
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 311307db..ecea493d 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -329,6 +329,28 @@ export function dueBy(claim: Claim): string {
+ 
+ /** Whether a claim is overdue: it is OPEN or PENDING, not deferred, and its due-by (plus the grace
+  *  days of its person's grade on its date: `overdueFrom`, the due-by when not given) is before the sheet's today. */
++/** The claim's review day: the sheet's today when it last went to REVIEW; null when it never did. */
++export function reviewDay(claim: Claim): string | null {
++  let day: string | null = null;
++  for (const s of claim.statuses ?? []) if (s.status === 'REVIEW') day = s.on;
++  return day;
++}
++
++/** Adds whole days to a yyyy-mm-dd date. */
++function plusDays(date: string, days: number): string {
++  const d = new Date(`${date}T00:00:00Z`);
++  d.setUTCDate(d.getUTCDate() + days);
++  return d.toISOString().slice(0, 10);
++}
++
++/** Whether the claim is review-late: REVIEW, with a review SLA set, and its review day plus the SLA
++ *  days before the sheet's today. */
++export function isReviewLate(claim: Claim, today: string, reviewSla: number | null | undefined): boolean {
++  if (claim.status !== 'REVIEW' || reviewSla == null || today === '') return false;
++  const day = reviewDay(claim);
++  return day !== null && plusDays(day, reviewSla) < today;
++}
++
+ export function isOverdue(claim: Claim, today: string, overdueFrom: string = dueBy(claim)): boolean {
+   return isOpen(claim) && !claim.deferred && today !== '' && overdueFrom < today;
+ }
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 7635e473..89b981d2 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -1,6 +1,8 @@
+ import { SheetView } from '../../slots/defs/sheetView';
+ import { useIsActive } from '../active/active.slot';
+-import { useClaims } from '../claims/useClaims';
++import { isReviewLate, useClaims } from '../claims/useClaims';
++import { useSettings } from '../access/useAccess';
++import { useSheetToday } from '../sheet/useSheet';
+ import { usePeriodDueTotal } from '../periods/periods.slot';
+ import { Period, usePeriods } from '../periods/usePeriods';
+ import { GRADES, usePeople } from '../people/usePeople';
+@@ -23,7 +25,7 @@ export function useStatusCounts(sheetId: string): (status: string) => number {
+  * are on it today (retired people left out, whether or not they are listed) and their due-totals
+  * added up (n/a ones add nothing), and how many of them are active. Per period: its due-total, as its row shows it, and its change from the
+  * period before it by start date (none for the earliest). Per status: how
+- * many of the sheet's claims have it. Per reason on the sheet's void list: how many VOID claims were voided with it.
++ * many of the sheet's claims have it, and how many REVIEW claims are review-late. Per reason on the sheet's void list: how many VOID claims were voided with it.
+  */
+ function Summary({ sheetId }: { sheetId: string }) {
+   const people = usePeople(sheetId).data ?? [];
+@@ -35,6 +37,8 @@ function Summary({ sheetId }: { sheetId: string }) {
+   const active = people.filter((p) => !p.retired);
+   const claims = useClaims(sheetId).data ?? [];
+   const voidReasons = useVoidReasons(sheetId).data ?? [];
++  const today = useSheetToday(sheetId);
++  const reviewSla = useSettings(sheetId).data?.reviewSla;
+   return (
+     <section data-testid="summary">
+       <h2>Summary</h2>
+@@ -101,6 +105,10 @@ function Summary({ sheetId }: { sheetId: string }) {
+               <td data-testid={`summary-status-${s}-count`}>{countOf(s)}</td>
+             </tr>
+           ))}
++          <tr>
++            <td>REVIEW late</td>
++            <td data-testid="summary-review-late-count">{claims.filter((c) => isReviewLate(c, today, reviewSla)).length}</td>
++          </tr>
+         </tbody>
+       </table>
+       <table>
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 25962ca0..badbda5e 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -322,6 +322,14 @@ public class AccessService {
+             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
+                     + SheetSettings.ESCALATE_AFTER + " value=" + (value == null ? "" : value));
+         }
++        if (r.reviewSla() != null) {
++            // not dated: a REVIEW claim whose review day plus this many days is before the today is review-late (blank: none)
++            String text = r.reviewSla().strip();
++            String value = text.isEmpty() ? null : Integer.valueOf(text).toString();
++            settings.recordUndated(sheetId, SheetSettings.REVIEW_SLA, value);
++            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
++                    + SheetSettings.REVIEW_SLA + " value=" + (value == null ? "" : value));
++        }
+         if (r.alertThreshold() != null) {
+             // not dated: a person whose due-total crosses above it is alerted (blank: off)
+             String text = r.alertThreshold().strip();
+@@ -490,6 +498,7 @@ public class AccessService {
+                                 && !r.getKey().equals(SheetSettings.GRACE_DAYS)
+                                 && !r.getKey().equals(SheetSettings.ALERT_THRESHOLD)
+                                 && !r.getKey().equals(SheetSettings.ESCALATE_AFTER)
++                                && !r.getKey().equals(SheetSettings.REVIEW_SLA)
+                                 && !r.getKey().equals(SheetSettings.FISCAL_START_MONTH))
+                         .map(r -> new SettingsView.Recorded(r.getKey(), r.getFrom().toString(), r.getValue()))
+                         .toList(),
+@@ -505,7 +514,7 @@ public class AccessService {
+                 settings.fiscalStartMonth(sheetId), money(settings.alertThreshold(sheetId)),
+                 settings.valueOn(sheetId, SheetSettings.ROUNDING, today),
+                 money(settings.reviewThresholdOn(sheetId, today)),
+-                settings.escalateAfter(sheetId));
++                settings.escalateAfter(sheetId), settings.reviewSla(sheetId));
+     }
+ 
+     private static String money(BigDecimal value) {
+diff --git a/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java b/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java
+index 23580b9b..206abc2b 100644
+--- a/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java
++++ b/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java
+@@ -19,6 +19,7 @@ import jakarta.validation.constraints.Size;
+  * The parent is the id of a sheet that has been loaded (blank: none; not dated): not this sheet,
+  * nor one that has this sheet as an ancestor.
+  * The escalation gap is a whole number of days, 0 or more (blank: off; not dated).
++ * The review SLA is a whole number of days, 0 or more (blank: none; not dated).
+  * The alert threshold is 0.00 or more with up to two decimals (blank: off; not dated).
+  * The fiscal year start month is a whole month 1 to 12 (not dated; 1 unless set); anything else is refused.
+  * The rounding mode is half-up or half-even (blank: none, the policy date rounds), dated like the
+@@ -82,5 +83,6 @@ public record SettingsRequest(
+         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String roundingFrom,
+         @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String reviewThreshold,
+         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String reviewThresholdFrom,
+-        @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String escalateAfter) {
++        @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String escalateAfter,
++        @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String reviewSla) {
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/access/SettingsView.java b/src/main/java/net/officefloor/hq/app/access/SettingsView.java
+index 659be4a1..6c50cf8d 100644
+--- a/src/main/java/net/officefloor/hq/app/access/SettingsView.java
++++ b/src/main/java/net/officefloor/hq/app/access/SettingsView.java
+@@ -25,6 +25,7 @@ import java.util.Map;
+  * {@code fiscalStartMonth} is the fiscal year start month (1 to 12, not dated; 1 unless set).
+  * {@code alertThreshold} is the alert threshold (two decimals, not dated), null when blank (off).
+  * {@code escalateAfter} is the escalation gap (whole days, not dated), null when blank (off).
++ * {@code reviewSla} is the review SLA (whole days, not dated), null when blank (none).
+  * {@code rounding} is the rounding mode in force on the sheet's today (half-up or half-even), null when none.
+  * {@code reviewThreshold} is the review threshold in force on the sheet's today (two decimals), null when none.
+  */
+@@ -34,7 +35,7 @@ public record SettingsView(String clerkLimit, String floor, int terms, String la
+         String noteThreshold, String entryDate, Integer graceA, Integer graceB, Integer graceC,
+         String proofThresholdA, String proofThresholdB, String proofThresholdC, String pot, String parent,
+         int fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
+-        Integer escalateAfter) {
++        Integer escalateAfter, Integer reviewSla) {
+ 
+     /** One recorded value of a dated setting: its key, from-date (yyyy-MM-dd) and value (null: blank). */
+     public record Recorded(String key, String from, String value) {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java b/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java
+index a7100f1f..811d0c6d 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java
+@@ -37,6 +37,10 @@ public class SheetSettings {
+     /** The sheet's escalation gap: a whole number of days (blank: off); not dated. */
+     public static final String ESCALATE_AFTER = "escalate-after";
+ 
++    /** The sheet's review SLA: a whole number of days (blank: none); not dated. A REVIEW claim whose
++     *  review day plus it is before the sheet's today is review-late. */
++    public static final String REVIEW_SLA = "review-sla";
++
+     /** The sheet's alert threshold: 0.00 or more with two decimals (blank: off); not dated. */
+     public static final String ALERT_THRESHOLD = "alert-threshold";
+ 
+@@ -156,6 +160,12 @@ public class SheetSettings {
+         return value == null || value.isBlank() ? null : Integer.valueOf(value.strip());
+     }
+ 
++    /** The sheet's review SLA in days; null when blank (none). */
++    public Integer reviewSla(String sheetId) {
++        String value = undatedValue(sheetId, REVIEW_SLA);
++        return value == null || value.isBlank() ? null : Integer.valueOf(value.strip());
++    }
++
+     /** The sheet's alert threshold; null when blank (off). */
+     public BigDecimal alertThreshold(String sheetId) {
+         String value = undatedValue(sheetId, ALERT_THRESHOLD);
