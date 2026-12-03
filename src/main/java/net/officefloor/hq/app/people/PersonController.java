@@ -176,6 +176,18 @@ public class PersonController {
         transfers.transfer(sheetId, user, personId, request.toSheet());
     }
 
+    /**
+     * A steward undoes the transfer that brought the person here, on the sheet-today they arrived:
+     * they go back to the sheet they came from. Not a steward: 403; not arrived by transfer, or on
+     * another day: 409.
+     */
+    @PostMapping("/{personId}/transfer-undo")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void transferUndo(@PathVariable String sheetId, @PathVariable long personId, HttpSession session) {
+        String user = currentUser.require(session);
+        transfers.undo(sheetId, user, personId);
+    }
+
     /** Start or stop watching the person as the signed-in user. */
     @PostMapping("/{personId}/watch")
     public PersonView watch(@PathVariable String sheetId, @PathVariable long personId,

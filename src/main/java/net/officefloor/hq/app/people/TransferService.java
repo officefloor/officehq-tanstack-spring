@@ -287,4 +287,32 @@ public class TransferService {
         asOf.record(toSheet);
         return people.findById(arrived.getId()).orElseThrow();
     }
+
+    /**
+     * A steward undoes the transfer that brought the person to this sheet, on the same sheet-today
+     * they arrived: they are transferred back to the sheet they came from exactly as a transfer
+     * would, then PERSON_TRANSFER_UNDONE is written here. Not a steward: 403; a person who did not
+     * arrive by transfer, or arrived on another day: 409; anything the transfer refuses as it would.
+     */
+    @Transactional
+    public void undo(String sheetId, String user, long personId) {
+        access.refuseUnlessSteward(sheetId, user, "undo transfers");
+        Person person = people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        String origin = person.getOriginSheetId();
+        if (origin == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the person did not arrive by a transfer");
+        }
+        LocalDate today = sheets.today(sheetId);
+        if (person.getAddedOn() == null || !person.getAddedOn().equals(today)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a transfer can only be undone on the day the person arrived");
+        }
+        String name = person.getName();
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        transfer(sheetId, user, personId, origin);
+        audit.recordOnCommit("PERSON_TRANSFER_UNDONE sheet=" + sheetId + " by=" + user + " name=" + name
+                + " to=" + origin);
+        rollup.recordChanges(sheetId, user, before);
+    }
 }
