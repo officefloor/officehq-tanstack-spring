@@ -11,7 +11,7 @@ import { useRoles } from '../access/useAccess';
 import { useVoidReasons } from '../voidreasons/useVoidReasons';
 import { useClaimFromTemplate, useTemplates } from '../templates/useTemplates';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
-import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useCommentClaim, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
+import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useCommentClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
 
 function ClaimedHead() {
   return <th>Claimed</th>;
@@ -103,6 +103,11 @@ function ClaimRow({
   const comment = useCommentClaim(sheetId, c.id);
   const commentOnce = useSubmitOnce(comment);
   const [commentText, setCommentText] = useState('');
+  const addLine = useAddClaimLine(sheetId, c.id);
+  const addLineOnce = useSubmitOnce(addLine);
+  const [lineLabel, setLineLabel] = useState('');
+  const [lineQty, setLineQty] = useState('');
+  const [lineUnit, setLineUnit] = useState('');
   const proof = useAddProof(sheetId, c.id);
   const proofOnce = useSubmitOnce(proof);
   const split = useSplitClaim(sheetId, c.id);
@@ -125,6 +130,7 @@ function ClaimRow({
     split.reset();
     redate.reset();
     inline.reset();
+    addLine.reset();
     changeOnce({ action, reason: action === 'reject' ? reason : action === 'void' ? voidReason : undefined }, {
       onSuccess: () => {
         if (action === 'reject') setReason('');
@@ -176,6 +182,7 @@ function ClaimRow({
           split.reset();
           redate.reset();
           inline.reset();
+          addLine.reset();
           proofOnce(undefined);
         }}
       >
@@ -195,6 +202,7 @@ function ClaimRow({
             split.reset();
             redate.reset();
           inline.reset();
+          addLine.reset();
             setEditRefused(false);
             onCancel();
           }}
@@ -215,6 +223,7 @@ function ClaimRow({
             split.reset();
             redate.reset();
           inline.reset();
+          addLine.reset();
             setEditRefused(false);
             lock.reset();
             // what the screen already knows is refused at once, taking no lock
@@ -266,6 +275,7 @@ function ClaimRow({
           split.reset();
           redate.reset();
           inline.reset();
+          addLine.reset();
         }}
       />{' '}
       <button
@@ -283,6 +293,7 @@ function ClaimRow({
           split.reset();
           redate.reset();
           inline.reset();
+          addLine.reset();
           inlineOnce(inlineAmount, { onSuccess: () => setInlineAmount('') });
         }}
       >
@@ -335,6 +346,7 @@ function ClaimRow({
           split.reset();
           redate.reset();
           inline.reset();
+          addLine.reset();
         }}
       />{' '}
       <button type="button" data-testid="claim-reject" disabled={change.isPending} onClick={() => run('reject')}>
@@ -355,6 +367,7 @@ function ClaimRow({
           split.reset();
           redate.reset();
           inline.reset();
+          addLine.reset();
         }}
       />{' '}
       <button
@@ -372,6 +385,7 @@ function ClaimRow({
           split.reset();
           redate.reset();
           inline.reset();
+          addLine.reset();
           deferOnce(deferUntil, { onSuccess: () => setDeferUntil('') });
         }}
       >
@@ -392,6 +406,7 @@ function ClaimRow({
           split.reset();
           redate.reset();
           inline.reset();
+          addLine.reset();
           remindOnce(undefined);
         }}
       >
@@ -412,6 +427,7 @@ function ClaimRow({
           split.reset();
           redate.reset();
           inline.reset();
+          addLine.reset();
         }}
       >
         <option value="">move to…</option>
@@ -436,6 +452,7 @@ function ClaimRow({
           split.reset();
           redate.reset();
           inline.reset();
+          addLine.reset();
           if (moveTo === '') return;
           reassignOnce(Number(moveTo));
         }}
@@ -458,6 +475,7 @@ function ClaimRow({
           split.reset();
           redate.reset();
           inline.reset();
+          addLine.reset();
         }}
       />{' '}
       <button
@@ -475,6 +493,7 @@ function ClaimRow({
           split.reset();
           redate.reset();
           inline.reset();
+          addLine.reset();
           splitOnce(splitAmount, { onSuccess: () => setSplitAmount('') });
         }}
       >
@@ -496,6 +515,7 @@ function ClaimRow({
           split.reset();
           redate.reset();
           inline.reset();
+          addLine.reset();
         }}
       />{' '}
       <button
@@ -513,6 +533,7 @@ function ClaimRow({
           split.reset();
           redate.reset();
           inline.reset();
+          addLine.reset();
           redateOnce(newDate, { onSuccess: () => setNewDate('') });
         }}
       >
@@ -550,6 +571,17 @@ function ClaimRow({
       {proof.isError && (
         <p role="alert" data-testid="claim-error">
           Only a claim that is neither settled nor voided, whose due-by is outside any closed period, can take a proof.
+        </p>
+      )}
+      {addLine.isError && (
+        <p role="alert" data-testid="claim-error">
+          {addLine.error instanceof HttpError && addLine.error.status === 400
+            ? 'A line needs a label, a whole quantity of at least 1 and a unit amount with up to two decimals.'
+            : addLine.error instanceof HttpError && addLine.error.status === 423
+              ? LOCKED
+              : addLine.error instanceof HttpError && addLine.error.status === 409
+                ? 'Only a draft claim whose due-by is outside any closed period can take a line.'
+                : 'The line was refused: a viewer, an archived sheet or the as-of view cannot change anything.'}
         </p>
       )}
       {comment.isError && (
@@ -624,6 +656,94 @@ function ClaimRow({
           <li key={i} data-testid="claim-log-line">{line}</li>
         ))}
       </ol>
+      <ol data-testid="claim-lines">
+        {(c.lines ?? []).map((line, i) => (
+          <li key={i} data-testid="claim-lines-line">{line}</li>
+        ))}
+      </ol>
+      <input
+        data-testid="claim-line-label"
+        placeholder="line label"
+        value={lineLabel}
+        onChange={(e) => {
+          setLineLabel(e.target.value);
+          setEditRefused(false);
+          change.reset();
+          reassign.reset();
+          defer.reset();
+          remind.reset();
+          comment.reset();
+          proof.reset();
+          split.reset();
+          redate.reset();
+          inline.reset();
+          addLine.reset();
+        }}
+      />{' '}
+      <input
+        data-testid="claim-line-qty"
+        placeholder="qty" inputMode="numeric"
+        value={lineQty}
+        onChange={(e) => {
+          setLineQty(e.target.value);
+          setEditRefused(false);
+          change.reset();
+          reassign.reset();
+          defer.reset();
+          remind.reset();
+          comment.reset();
+          proof.reset();
+          split.reset();
+          redate.reset();
+          inline.reset();
+          addLine.reset();
+        }}
+      />{' '}
+      <input
+        data-testid="claim-line-unit"
+        placeholder="unit amount" inputMode="decimal"
+        value={lineUnit}
+        onChange={(e) => {
+          setLineUnit(e.target.value);
+          setEditRefused(false);
+          change.reset();
+          reassign.reset();
+          defer.reset();
+          remind.reset();
+          comment.reset();
+          proof.reset();
+          split.reset();
+          redate.reset();
+          inline.reset();
+          addLine.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-line-add"
+        disabled={addLine.isPending}
+        onClick={() => {
+          setEditRefused(false);
+          change.reset();
+          reassign.reset();
+          defer.reset();
+          remind.reset();
+          comment.reset();
+          proof.reset();
+          split.reset();
+          redate.reset();
+          inline.reset();
+          addLineOnce({ label: lineLabel, qty: lineQty, unit: lineUnit }, {
+            onSuccess: () => {
+              setLineLabel('');
+              setLineQty('');
+              setLineUnit('');
+            },
+          });
+        }}
+      >
+        Add line
+      </button>
       <ol data-testid="claim-comments">
         {c.comments.map((line, i) => (
           <li key={i} data-testid="claim-comments-line">{line}</li>
@@ -645,6 +765,7 @@ function ClaimRow({
           split.reset();
           redate.reset();
           inline.reset();
+          addLine.reset();
         }}
       />{' '}
       <button
@@ -661,6 +782,7 @@ function ClaimRow({
           split.reset();
           redate.reset();
           inline.reset();
+          addLine.reset();
           commentOnce(commentText, { onSuccess: () => setCommentText('') });
         }}
       >

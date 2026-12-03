@@ -139,6 +139,14 @@ public class ClaimController {
         return claims.view(claims.comment(sheetId, user, claimId, request.text()));
     }
 
+    /** Add a line to a DRAFT claim; refused otherwise (400 bad line, 409 not editable, 423 locked). */
+    @PostMapping("/claims/{claimId}/lines")
+    public ClaimView addLine(@PathVariable String sheetId, @PathVariable long claimId,
+            @RequestBody LineRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return claims.view(claims.addLine(sheetId, user, claimId, request));
+    }
+
     /** Split an amount off an OPEN claim into a new OPEN claim of the same person; refused otherwise. */
     @PostMapping("/claims/{claimId}/split")
     public ClaimView split(@PathVariable String sheetId, @PathVariable long claimId,

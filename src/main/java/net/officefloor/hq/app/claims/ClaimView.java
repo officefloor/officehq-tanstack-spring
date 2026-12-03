@@ -19,20 +19,22 @@ import java.util.List;
  * (yyyy-MM-dd) a reminder was written for it, null when never reminded; ref its external reference,
  * null when none; tags its tags, sorted (empty when none); voidReason the reason it was voided
  * with, null when none; comments its comments, oldest first: &lt;user&gt; on &lt;date&gt;: &lt;text&gt;; settleBatch
- * the bulk settle batch that settled it (or made it PENDING), null when none.
+ * the bulk settle batch that settled it (or made it PENDING), null when none; lines its lines, in the
+ * order added: &lt;label&gt; &lt;qty&gt; x &lt;unit&gt;.
  */
 public record ClaimView(long id, long personId, String amount, String date, String note, String status,
         String number, String settledDue, String openedBy, boolean stated, String statedDue,
         String corrects, String dueBy, List<String> log, boolean deferred, String deferredUntil, int proofs,
         List<StatusChange> statuses, String splitFrom, String lockedBy,
         boolean lateEntry, String reminded, String ref, List<String> tags,
-        String voidReason, List<String> comments, Long settleBatch) {
+        String voidReason, List<String> comments, Long settleBatch, List<String> lines) {
 
     /** One status a claim took, and the sheet's today (yyyy-MM-dd) when it did. */
     public record StatusChange(String status, String on) {
     }
 
-    public static ClaimView of(Claim claim, List<ClaimLogEntry> log, List<ClaimComment> comments, LocalDate today) {
+    public static ClaimView of(Claim claim, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines,
+            LocalDate today) {
         // a claim voided while deferred still shows as deferred until that date (a VOID claim counts
         // in no total, so this changes no figure)
         boolean deferred = claim.isDeferredOn(today)
@@ -50,6 +52,6 @@ public record ClaimView(long id, long personId, String amount, String date, Stri
                 claim.getSplitFrom(), claim.lockHolderOn(today), claim.isLateEntry(),
                 claim.getRemindedOn() == null ? null : claim.getRemindedOn().toString(), claim.getRef(),
                 claim.getTags(), claim.getVoidReason(), comments.stream().map(ClaimComment::line).toList(),
-                claim.getSettleBatch());
+                claim.getSettleBatch(), lines.stream().map(ClaimLine::line).toList());
     }
 }

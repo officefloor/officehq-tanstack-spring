@@ -14,6 +14,7 @@ import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.asof.AsOfService;
 import net.officefloor.hq.app.claims.Claim;
 import net.officefloor.hq.app.claims.ClaimCommentRepository;
+import net.officefloor.hq.app.claims.ClaimLineRepository;
 import net.officefloor.hq.app.claims.ClaimLogEntry;
 import net.officefloor.hq.app.claims.ClaimLogRepository;
 import net.officefloor.hq.app.claims.ClaimRepository;
@@ -56,6 +57,7 @@ public class TransferService {
     private final ClaimRepository claims;
     private final ClaimLogRepository log;
     private final ClaimCommentRepository comments;
+    private final ClaimLineRepository claimLines;
     private final ClaimService claimService;
     private final StatementService statementService;
     private final PoolMemberRepository poolMembers;
@@ -69,7 +71,7 @@ public class TransferService {
 
     public TransferService(PersonRepository people, PersonAliasRepository aliases, PersonPatronRepository patrons,
             PersonWatchRepository watches, ClaimRepository claims, ClaimLogRepository log,
-            ClaimCommentRepository comments, ClaimService claimService, StatementService statementService,
+            ClaimCommentRepository comments, ClaimLineRepository claimLines, ClaimService claimService, StatementService statementService,
             PoolMemberRepository poolMembers, PeriodPersonTotalRepository periodTotals, SheetService sheets,
             AccessService access, Rollup rollup, Audit audit, AsOfService asOf, PersonService personService) {
         this.personService = personService;
@@ -81,6 +83,7 @@ public class TransferService {
         this.claims = claims;
         this.log = log;
         this.comments = comments;
+        this.claimLines = claimLines;
         this.claimService = claimService;
         this.statementService = statementService;
         this.poolMembers = poolMembers;
@@ -216,11 +219,12 @@ public class TransferService {
         people.delete(from);
         people.flush();
 
-        // their claims' logs and comments go with them
+        // their claims' logs, comments and lines go with them
         List<Long> claimIds = theirs.stream().map(Claim::getId).toList();
         if (!claimIds.isEmpty()) {
             log.moveToSheet(toSheet, claimIds);
             comments.moveToSheet(toSheet, claimIds);
+            claimLines.moveToSheet(toSheet, claimIds);
         }
         if (into != null) {
             aliases.save(new PersonAlias(toSheet, intoId, name));

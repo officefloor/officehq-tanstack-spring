@@ -50,7 +50,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The reason the claim was voided with, from the sheet's list; null when none was given. */
   voidReason: string | null;
   /** The claim's comments, oldest first: "<user> on <date>: <text>" (the sheet's today when written). */
-  comments: string[] };
+  comments: string[];
+  /** The claim's lines, in the order added: "<label> <qty> x <unit>"; with lines, the amount is their sum. */
+  lines: string[] };
 export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'delete' | 'restore';
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
 
@@ -166,6 +168,20 @@ export function useRemindClaim(sheetId: string, claimId: number) {
 export function useCommentClaim(sheetId: string, claimId: number) {
   return useMutation({
     mutationFn: (text: string) => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/comments`, { text }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
+
+/** Add a line (label, quantity, unit amount) to a DRAFT claim: its amount becomes the sum of its lines.
+ *  A blank label, a quantity not a whole number of at least 1 or a unit amount not a number with up to
+ *  two decimals is refused (400); a claim that is not a DRAFT or dated inside a closed period (409), or
+ *  locked by another user's editor (423). */
+export function useAddClaimLine(sheetId: string, claimId: number) {
+  return useMutation({
+    mutationFn: (line: { label: string; qty: string; unit: string }) =>
+      postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/lines`, line),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
     },
