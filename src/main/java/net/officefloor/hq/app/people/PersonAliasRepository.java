@@ -10,5 +10,10 @@ public interface PersonAliasRepository extends JpaRepository<PersonAlias, Long> 
 
     List<PersonAlias> findByPersonId(Long personId);
 
-    Optional<PersonAlias> findBySheetIdAndAliasKey(String sheetId, String aliasKey);
+    Optional<PersonAlias> findFirstBySheetIdAndAliasKeyOrderByIdAsc(String sheetId, String aliasKey);
+
+    /** The first alias on the sheet with that key (one merged in by a transfer may repeat it). */
+    default Optional<PersonAlias> findBySheetIdAndAliasKey(String sheetId, String aliasKey) {
+        return findFirstBySheetIdAndAliasKeyOrderByIdAsc(sheetId, aliasKey);
+    }
 }

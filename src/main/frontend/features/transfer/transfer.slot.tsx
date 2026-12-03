@@ -11,8 +11,9 @@ function TransferHead() {
 
 /**
  * The control that transfers the person to another sheet named by id: once transferred they leave
- * the list. A refused transfer (not a steward, retired, this sheet, a name, alias or contact already
- * there) shows the person's error, which the next edit or press clears.
+ * the list (merged into whoever already has their name or an alias there). A refused transfer (not
+ * a steward, retired, this sheet, names of different people or a contact already there) shows the
+ * person's error, which the next edit or press clears.
  */
 function PersonTransfer({ sheetId, personId }: { sheetId: string; personId: number }) {
   const transfer = useTransferPerson(sheetId, personId);

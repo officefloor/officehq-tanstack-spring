@@ -502,6 +502,18 @@ public class PersonService {
      * other than {@code self}, has that name key as their name or one of their aliases.
      */
     @Transactional(readOnly = true)
+    public boolean usedInTree(String sheetId, String key, Long self, Long alsoSelf) {
+        for (String other : tree.treeOf(sheetId)) {
+            if (people.findBySheetIdAndNameKey(other, key)
+                    .filter(p -> !p.getId().equals(self) && !p.getId().equals(alsoSelf)).isPresent()
+                    || aliases.findBySheetId(other).stream().anyMatch(a -> a.getAliasKey().equals(key)
+                            && !a.getPersonId().equals(self) && !a.getPersonId().equals(alsoSelf))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public boolean usedInTree(String sheetId, String key, Long self) {
         for (String other : tree.treeOf(sheetId)) {
             if (people.findBySheetIdAndNameKey(other, key).filter(p -> !p.getId().equals(self)).isPresent()
