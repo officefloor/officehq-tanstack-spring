@@ -16,7 +16,7 @@ import net.officefloor.hq.app.periods.PeriodPersonTotal;
 import net.officefloor.hq.app.periods.PeriodPersonTotalRepository;
 import net.officefloor.hq.app.pools.PoolMember;
 import net.officefloor.hq.app.pools.PoolMemberRepository;
-import net.officefloor.hq.app.statements.StatementRepository;
+import net.officefloor.hq.app.statements.StatementService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,11 +25,12 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * A steward merges a person into another on the same sheet. The merged person's claims move to the
  * other (numbers and dates kept, listed after the other's claims in the order they were added, each
- * losing any figure a statement bound it to); their name and aliases become the other's aliases;
+ * keeping any figure a statement bound it to); their name and aliases become the other's aliases;
  * their patrons are added to the other's (not themselves, no repeats) and anyone naming them as a
  * patron names the other instead (no repeats); their pool memberships move to the other (shares
- * added when the other is already a member), as do their fixed period totals. Their statements,
- * holds, watchers and contact are dropped, and they leave the sheet. Not a steward: 403; the same
+ * added when the other is already a member), as do their fixed period totals. Their statements join
+ * the other's (the count is the two added; the other's last statement stays the last, or, having
+ * none, theirs becomes it). Their holds, watchers and contact are dropped, and they leave the sheet. Not a steward: 403; the same
  * person: 409; either retired: 422.
  */
 @Service
@@ -40,7 +41,7 @@ public class MergeService {
     private final PersonPatronRepository patrons;
     private final PersonWatchRepository watches;
     private final ClaimRepository claims;
-    private final StatementRepository statements;
+    private final StatementService statementService;
     private final PoolMemberRepository poolMembers;
     private final PeriodPersonTotalRepository periodTotals;
     private final AccessService access;
@@ -48,7 +49,7 @@ public class MergeService {
     private final Audit audit;
 
     public MergeService(PersonRepository people, PersonAliasRepository aliases, PersonPatronRepository patrons,
-            PersonWatchRepository watches, ClaimRepository claims, StatementRepository statements,
+            PersonWatchRepository watches, ClaimRepository claims, StatementService statementService,
             PoolMemberRepository poolMembers, PeriodPersonTotalRepository periodTotals, AccessService access,
             Rollup rollup, Audit audit) {
         this.people = people;
@@ -56,7 +57,7 @@ public class MergeService {
         this.patrons = patrons;
         this.watches = watches;
         this.claims = claims;
-        this.statements = statements;
+        this.statementService = statementService;
         this.poolMembers = poolMembers;
         this.periodTotals = periodTotals;
         this.access = access;
@@ -82,19 +83,17 @@ public class MergeService {
         Long fromId = from.getId();
         Long toId = into.getId();
 
-        // claims: listed after the other's, in the order they were added, unbound
+        // claims: listed after the other's, in the order they were added, keeping their bound figures
         long listed = claims.lastListed(sheetId);
         for (Claim claim : claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, fromId)) {
-            claim.reassign(toId);
+            claim.mergeInto(toId);
             claim.setListed(++listed);
             claims.save(claim);
         }
         claims.flush();
 
-        // statements and watchers are dropped
-        statements.deleteAll(statements.findBySheetIdOrderByIdAsc(sheetId).stream()
-                .filter(s -> fromId.equals(s.getPersonId())).toList());
-        statements.flush();
+        // statements join the other's; watchers are dropped
+        statementService.carryOver(sheetId, fromId, sheetId, toId);
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(fromId));
         watches.flush();
 

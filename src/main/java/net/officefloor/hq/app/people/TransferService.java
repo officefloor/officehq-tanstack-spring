@@ -23,7 +23,7 @@ import net.officefloor.hq.app.claims.Rollup;
 import net.officefloor.hq.app.periods.PeriodPersonTotalRepository;
 import net.officefloor.hq.app.pools.PoolMemberRepository;
 import net.officefloor.hq.app.sheet.SheetService;
-import net.officefloor.hq.app.statements.StatementRepository;
+import net.officefloor.hq.app.statements.StatementService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,12 +34,13 @@ import org.springframework.web.server.ResponseStatusException;
  * they were given (and its from-date), their terms, contact, aliases and tags, and their claims
  * with their status, dates, notes, frozen figures, logs and comments. Each claim that had a number
  * takes the other sheet's next one, in the order the claims were opened (by the sheet's today when
- * each was opened, then by the order they were added); any figure a statement bound is lost, the
- * statement count starts at 0 and references are not carried. When the other sheet already has a
+ * each was opened, then by the order they were added); any figure a statement bound is kept, their
+ * statements go with them (merged: they join the other person's, the count is the two added and the
+ * other's last statement stays the last, or, having none, theirs becomes it) and references are not carried. When the other sheet already has a
  * person with the person's name or one of their aliases (compared as names are), the person is
  * merged into them there as a merge does: the claims are listed after theirs, the name and aliases
  * join theirs, the contact is dropped. The person leaves this sheet
- * entirely: their patron links, pool memberships, statements, fixed period totals, holds and
+ * entirely: their patron links, pool memberships, fixed period totals, holds and
  * watches are dropped. Not a steward: 403; no other sheet given: 400; this sheet's own id, names
  * belonging to different people there, a name or alias used elsewhere in its tree, or (not merging)
  * a contact already there: 409; the person, or the one merged into, retired: 422; the other sheet
@@ -56,7 +57,7 @@ public class TransferService {
     private final ClaimLogRepository log;
     private final ClaimCommentRepository comments;
     private final ClaimService claimService;
-    private final StatementRepository statements;
+    private final StatementService statementService;
     private final PoolMemberRepository poolMembers;
     private final PeriodPersonTotalRepository periodTotals;
     private final SheetService sheets;
@@ -68,7 +69,7 @@ public class TransferService {
 
     public TransferService(PersonRepository people, PersonAliasRepository aliases, PersonPatronRepository patrons,
             PersonWatchRepository watches, ClaimRepository claims, ClaimLogRepository log,
-            ClaimCommentRepository comments, ClaimService claimService, StatementRepository statements,
+            ClaimCommentRepository comments, ClaimService claimService, StatementService statementService,
             PoolMemberRepository poolMembers, PeriodPersonTotalRepository periodTotals, SheetService sheets,
             AccessService access, Rollup rollup, Audit audit, AsOfService asOf, PersonService personService) {
         this.personService = personService;
@@ -81,7 +82,7 @@ public class TransferService {
         this.log = log;
         this.comments = comments;
         this.claimService = claimService;
-        this.statements = statements;
+        this.statementService = statementService;
         this.poolMembers = poolMembers;
         this.periodTotals = periodTotals;
         this.sheets = sheets;
@@ -199,9 +200,10 @@ public class TransferService {
             claims.saveAndFlush(claim);
         }
 
+        // their statements go with them
+        statementService.carryOver(sheetId, fromId, toSheet, arrived.getId());
+
         // the person leaves this sheet entirely
-        statements.deleteAll(statements.findBySheetIdOrderByIdAsc(sheetId).stream()
-                .filter(s -> fromId.equals(s.getPersonId())).toList());
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(fromId));
         patrons.deleteAll(patrons.findBySheetId(sheetId).stream()
                 .filter(l -> fromId.equals(l.getPersonId()) || fromId.equals(l.getPatronId())).toList());

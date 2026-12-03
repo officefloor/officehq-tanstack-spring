@@ -206,6 +206,34 @@ public class StatementService {
         return summaryOf(theirStatements.get(theirStatements.size() - 2), theirStatements.size() - 1);
     }
 
+    /**
+     * Carries a person's statements over to another person (on this or another sheet), as their
+     * person merges into or transfers to them: the receiving person's count becomes their own plus
+     * the other's, and their last statement stays theirs (having none, it becomes the other's).
+     * The statements keep their figures, dates and takers; the order is the other's, then the
+     * receiving person's own.
+     */
+    @Transactional
+    public void carryOver(String fromSheet, Long fromId, String toSheet, Long toId) {
+        List<Statement> theirs = statements.findBySheetIdOrderByIdAsc(fromSheet).stream()
+                .filter(s -> fromId.equals(s.getPersonId())).toList();
+        if (theirs.isEmpty()) {
+            return;
+        }
+        List<Statement> own = statements.findBySheetIdOrderByIdAsc(toSheet).stream()
+                .filter(s -> toId.equals(s.getPersonId())).toList();
+        statements.deleteAll(theirs);
+        statements.deleteAll(own);
+        statements.flush();
+        for (Statement s : theirs) {
+            statements.save(new Statement(toSheet, toId, s.getDueTotal(), s.getDate(), s.getTakenBy()));
+        }
+        for (Statement s : own) {
+            statements.save(new Statement(toSheet, toId, s.getDueTotal(), s.getDate(), s.getTakenBy()));
+        }
+        statements.flush();
+    }
+
     private static StatementSummary summaryOf(Statement s, long count) {
         return new StatementSummary(s.getPersonId(), count,
                 s.getDueTotal() == null ? null : s.getDueTotal().toPlainString(), s.getDate().toString());

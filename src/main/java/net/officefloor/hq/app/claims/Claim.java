@@ -231,15 +231,19 @@ public class Claim {
         unbind();
     }
 
+    /** Moves the claim, as merged with its person, to another person: it keeps any figure a statement bound it to. */
+    public void mergeInto(Long personId) {
+        this.personId = personId;
+    }
+
     /**
-     * Moves the claim, as transferred with its person, to another sheet: it loses any figure a
-     * statement bound it to, its reference, its settle batch, its edit lock and its number (it
+     * Moves the claim, as transferred with its person, to another sheet: it keeps any figure a
+     * statement bound it to, and loses its reference, its settle batch, its edit lock and its number (it
      * takes the other sheet's next one, if it had one).
      */
     public void transferTo(String otherSheetId, Long personId) {
         this.sheetId = otherSheetId;
         this.personId = personId;
-        unbind();
         this.ref = null;
         this.settleBatch = null;
         this.number = null;
