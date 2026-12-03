@@ -1,0 +1,323 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 68cc846f..6402cfda 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -9,7 +9,7 @@ import { useSheetToday } from '../sheet/useSheet';
+ import { useSession } from '../session/useSession';
+ import { useRoles } from '../access/useAccess';
+ import { selectClaim, useClaimSelection } from './useClaimSelection';
+-import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useLockClaim, useUnlockClaim, useDeferClaim, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
++import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
+ 
+ function ClaimedHead() {
+   return <th>Claimed</th>;
+@@ -82,6 +82,8 @@ function ClaimRow({
+   const defer = useDeferClaim(sheetId, c.id);
+   const deferOnce = useSubmitOnce(defer);
+   const [deferUntil, setDeferUntil] = useState('');
++  const remind = useRemindClaim(sheetId, c.id);
++  const remindOnce = useSubmitOnce(remind);
+   const proof = useAddProof(sheetId, c.id);
+   const proofOnce = useSubmitOnce(proof);
+   const split = useSplitClaim(sheetId, c.id);
+@@ -95,6 +97,7 @@ function ClaimRow({
+     setLastAction(action);
+     reassign.reset();
+     defer.reset();
++    remind.reset();
+     proof.reset();
+     split.reset();
+     redate.reset();
+@@ -127,6 +130,7 @@ function ClaimRow({
+       stated <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
+       deferred <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
+       until <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
++      reminded <span data-testid="claim-reminded">{c.reminded ?? ''}</span>{' '}
+       proofs <span data-testid="claim-proofs">{c.proofs}</span>{' '}
+       split from <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
+       late entry <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
+@@ -139,6 +143,7 @@ function ClaimRow({
+           change.reset();
+           reassign.reset();
+           defer.reset();
++          remind.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -155,6 +160,7 @@ function ClaimRow({
+             change.reset();
+             reassign.reset();
+             defer.reset();
++            remind.reset();
+             proof.reset();
+             split.reset();
+             redate.reset();
+@@ -172,6 +178,7 @@ function ClaimRow({
+             change.reset();
+             reassign.reset();
+             defer.reset();
++            remind.reset();
+             proof.reset();
+             split.reset();
+             redate.reset();
+@@ -232,6 +239,7 @@ function ClaimRow({
+           change.reset();
+           reassign.reset();
+           defer.reset();
++          remind.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -249,6 +257,7 @@ function ClaimRow({
+           change.reset();
+           reassign.reset();
+           defer.reset();
++          remind.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -263,6 +272,7 @@ function ClaimRow({
+           change.reset();
+           reassign.reset();
+           defer.reset();
++          remind.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -271,6 +281,24 @@ function ClaimRow({
+       >
+         Defer
+       </button>{' '}
++      <button
++        type="button"
++        data-testid="claim-remind"
++        disabled={remind.isPending}
++        onClick={() => {
++          setEditRefused(false);
++          change.reset();
++          reassign.reset();
++          defer.reset();
++          remind.reset();
++          proof.reset();
++          split.reset();
++          redate.reset();
++          remindOnce(undefined);
++        }}
++      >
++        Remind
++      </button>{' '}
+       <select
+         data-testid="claim-reassign-to"
+         aria-label="Move to"
+@@ -280,6 +308,7 @@ function ClaimRow({
+           change.reset();
+           reassign.reset();
+           defer.reset();
++          remind.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -301,6 +330,7 @@ function ClaimRow({
+           change.reset();
+           reassign.reset();
+           defer.reset();
++          remind.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -320,6 +350,7 @@ function ClaimRow({
+           change.reset();
+           reassign.reset();
+           defer.reset();
++          remind.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -334,6 +365,7 @@ function ClaimRow({
+           change.reset();
+           reassign.reset();
+           defer.reset();
++          remind.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -352,6 +384,7 @@ function ClaimRow({
+           change.reset();
+           reassign.reset();
+           defer.reset();
++          remind.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -366,6 +399,7 @@ function ClaimRow({
+           change.reset();
+           reassign.reset();
+           defer.reset();
++          remind.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -395,6 +429,11 @@ function ClaimRow({
+           Only a claim that is neither settled nor voided, whose due-by is outside any closed period, can take a proof.
+         </p>
+       )}
++      {remind.isError && (
++        <p role="alert" data-testid="claim-error">
++          Only an open or pending claim can be reminded, and only once per sheet's today.
++        </p>
++      )}
+       {defer.isError && (
+         <p role="alert" data-testid="claim-error">
+           Only an open claim whose due-by is outside any closed period can be deferred, and only to a date (yyyy-mm-dd) after
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 426e7ee7..e8e38d2e 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -29,6 +29,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
+   deferred: boolean;
+   /** The date (yyyy-MM-dd) the claim was last deferred until; null when never deferred. */
+   deferredUntil: string | null;
++  /** The last sheet-today (yyyy-MM-dd) a reminder was written for the claim; null when never reminded. */
++  reminded: string | null;
+   /** How many proofs the claim has. */
+   proofs: number;
+   /** The status log as data, oldest first: each status the claim took and the sheet's today (yyyy-mm-dd) then. */
+@@ -116,6 +118,17 @@ export function useDeferClaim(sheetId: string, claimId: number) {
+   });
+ }
+ 
++/** Remind an OPEN or PENDING claim, once per sheet-today; any other status, or a second
++ *  reminder on the same sheet-today, is refused (409). */
++export function useRemindClaim(sheetId: string, claimId: number) {
++  return useMutation({
++    mutationFn: () => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/remind`, {}),
++    onSettled: async () => {
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
++    },
++  });
++}
++
+ /** Split an amount off an OPEN claim into a new OPEN claim of the same person (the next number,
+  *  opened by the signed-in user). A claim that is not OPEN (or is deferred), one dated inside a closed
+  *  period, or an amount not more than 0.00 and less than the claim's is refused (409); a role that
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Claim.java b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+index f2a1832e..f898a1bf 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+@@ -92,6 +92,10 @@ public class Claim {
+     @Column(name = "deferred_until")
+     private LocalDate deferredUntil;
+ 
++    /** The last sheet-today a reminder was written for the claim; else null. */
++    @Column(name = "reminded_on")
++    private LocalDate remindedOn;
++
+     /** How many proofs the claim has: raised by one at a time. */
+     @Column(name = "proofs", nullable = false)
+     private int proofs;
+@@ -292,6 +296,14 @@ public class Claim {
+         return stated && (statedOn == null || !statedOn.isAfter(day));
+     }
+ 
++    public LocalDate getRemindedOn() {
++        return remindedOn;
++    }
++
++    public void setRemindedOn(LocalDate remindedOn) {
++        this.remindedOn = remindedOn;
++    }
++
+     public LocalDate getDeferredUntil() {
+         return deferredUntil;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+index bee5a369..b52ce3ab 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+@@ -86,6 +86,13 @@ public class ClaimController {
+         return claims.view(claims.defer(sheetId, user, claimId, request.until()));
+     }
+ 
++    /** Remind an OPEN or PENDING claim, once per sheet-today; anything else is refused (409). */
++    @PostMapping("/claims/{claimId}/remind")
++    public ClaimView remind(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {
++        String user = currentUser.require(session);
++        return claims.view(claims.remind(sheetId, user, claimId));
++    }
++
+     /** Split an amount off an OPEN claim into a new OPEN claim of the same person; refused otherwise. */
+     @PostMapping("/claims/{claimId}/split")
+     public ClaimView split(@PathVariable String sheetId, @PathVariable long claimId,
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index c0226a03..859c73ec 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -321,6 +321,29 @@ public class ClaimService implements TodayListener {
+         return deferred;
+     }
+ 
++    /**
++     * Reminds an OPEN or PENDING claim: writes REMIND and keeps the sheet's today as its reminded
++     * date. A claim in any other status, or one already reminded on the sheet's today: 409.
++     */
++    @Transactional
++    public Claim remind(String sheetId, String user, long claimId) {
++        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        if (!claim.getStatus().isOpen()) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "a " + claim.getStatus() + " claim cannot be reminded; only an OPEN or PENDING one can");
++        }
++        LocalDate today = sheets.today(sheetId);
++        if (today.equals(claim.getRemindedOn())) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim was already reminded today");
++        }
++        Person person = personOf(sheetId, claim);
++        claim.setRemindedOn(today);
++        Claim reminded = claims.saveAndFlush(claim);
++        record("REMIND", user, person, reminded);
++        return reminded;
++    }
++
+     /**
+      * Splits an amount off an OPEN claim: the claim keeps the rest of its amount and loses any figure
+      * a statement bound it to; a new OPEN claim of the same person with the split-off amount, the same
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimView.java b/src/main/java/net/officefloor/hq/app/claims/ClaimView.java
+index 61367638..de7b684f 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimView.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimView.java
+@@ -15,13 +15,14 @@ import java.util.List;
+  * proofs its proofs count; statuses its status log as data, oldest first: each status it took and
+  * the sheet's today (yyyy-MM-dd) when it did; splitFrom the number of the claim it was split off, null
+  * for any other claim; lockedBy the user whose open editor locks the claim, null when unlocked;
+- * lateEntry whether it was added while its period was soft-closed.
++ * lateEntry whether it was added while its period was soft-closed; reminded the last sheet-today
++ * (yyyy-MM-dd) a reminder was written for it, null when never reminded.
+  */
+ public record ClaimView(long id, long personId, String amount, String date, String note, String status,
+         String number, String settledDue, String openedBy, boolean stated, String statedDue,
+         String corrects, String dueBy, List<String> log, boolean deferred, String deferredUntil, int proofs,
+         List<StatusChange> statuses, String splitFrom, String lockedBy,
+-        boolean lateEntry) {
++        boolean lateEntry, String reminded) {
+ 
+     /** One status a claim took, and the sheet's today (yyyy-MM-dd) when it did. */
+     public record StatusChange(String status, String on) {
+@@ -38,6 +39,7 @@ public record ClaimView(long id, long personId, String amount, String date, Stri
+                 claim.getCorrects(), claim.getDueBy().toString(), log.stream().map(ClaimLogEntry::line).toList(),
+                 deferred, claim.getDeferredUntil() == null ? null : claim.getDeferredUntil().toString(), claim.getProofs(),
+                 log.stream().map(e -> new StatusChange(e.getStatus().name(), e.getOn().toString())).toList(),
+-                claim.getSplitFrom(), claim.lockHolderOn(today), claim.isLateEntry());
++                claim.getSplitFrom(), claim.lockHolderOn(today), claim.isLateEntry(),
++                claim.getRemindedOn() == null ? null : claim.getRemindedOn().toString());
+     }
+ }
+diff --git a/src/main/resources/db/migration/V50__claim_reminded.sql b/src/main/resources/db/migration/V50__claim_reminded.sql
+new file mode 100644
+index 00000000..13a78643
+--- /dev/null
++++ b/src/main/resources/db/migration/V50__claim_reminded.sql
+@@ -0,0 +1,3 @@
++-- An OPEN or PENDING claim can be reminded once per sheet-today: the last sheet-today a reminder
++-- was written for it. Null when never reminded.
++ALTER TABLE claim ADD COLUMN reminded_on DATE;
