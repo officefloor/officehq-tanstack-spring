@@ -1,4 +1,5 @@
 import { SheetView } from '../../slots/defs/sheetView';
+import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { usePeople } from '../people/usePeople';
 import { useDueTotals } from '../rates/rates.slot';
 import { money, useClaimDue } from '../rates/useRates';
@@ -123,7 +124,43 @@ function ExportPools({ sheetId }: { sheetId: string }) {
   );
 }
 
+/**
+ * Downloads the person's statement as a CSV file: a header line, then one line per claim of theirs
+ * bound by their last statement, oldest first, with the number, date, amount, the bound figure as
+ * the claim's row shows it (n/a when none) and status. Quoting and line ends as the people export.
+ */
+function PersonExportStatement({ sheetId, personId }: { sheetId: string; personId: number }) {
+  const person = (usePeople(sheetId).data ?? []).find((p) => p.id === personId);
+  // the server lists claims newest first
+  const claims = useClaims(sheetId).data ?? [];
+  const dueOfClaim = useClaimDue(sheetId);
+
+  const download = () => {
+    const lines = ['number,date,amount,figure,status'];
+    const bound = claims.filter((c) => c.personId === personId && c.stated).reverse();
+    for (const c of bound) {
+      const due = dueOfClaim(c, gradeOn(person, c.date));
+      lines.push([c.number ?? '', c.date, c.amount, due === null ? 'n/a' : money(due), c.status].map(csvValue).join(','));
+    }
+    downloadCsv(lines, `statement-${sheetId}-${personId}.csv`);
+  };
+
+  return (
+    <td>
+      <button type="button" data-testid="person-export-statement" onClick={download}>
+        Export statement (CSV)
+      </button>
+    </td>
+  );
+}
+
+function ExportStatementHead() {
+  return <th>Statement export</th>;
+}
+
 export const contributions = [
+  PersonHead.fill({ order: 31, Component: ExportStatementHead }),
+  PersonRow.fill({ order: 31, Component: PersonExportStatement }),
   SheetView.fill({ order: 11, Component: ExportPeople }),
   SheetView.fill({ order: 11.1, Component: ExportClaims }),
   SheetView.fill({ order: 11.2, Component: ExportPools }),
