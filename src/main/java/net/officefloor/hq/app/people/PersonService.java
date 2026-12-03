@@ -1,5 +1,8 @@
 package net.officefloor.hq.app.people;
 
+import net.officefloor.hq.app.claims.SheetTag;
+import net.officefloor.hq.app.claims.SheetTagRepository;
+
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -43,10 +46,12 @@ public class PersonService {
     private final PersonWatchRepository watches;
     private final PersonAliasRepository aliases;
     private final SheetParents tree;
+    private final SheetTagRepository sheetTags;
 
     public PersonService(PersonRepository people, SheetService sheets, Audit audit, Rollup rollup,
             PersonPatronRepository patrons, PersonWatchRepository watches, PersonAliasRepository aliases,
-            SheetParents tree) {
+            SheetParents tree, SheetTagRepository sheetTags) {
+        this.sheetTags = sheetTags;
         this.tree = tree;
         this.people = people;
         this.aliases = aliases;
@@ -75,6 +80,13 @@ public class PersonService {
     /** Adds a person with a contact (null: none); a contact another person on the sheet has is refused (409). */
     @Transactional
     public Person add(String sheetId, String user, String name, String grade, Integer terms, String contact) {
+        return add(sheetId, user, name, grade, terms, contact, List.of());
+    }
+
+    /** Adds a person with a contact (null: none) and tags (normalised; empty: none). */
+    @Transactional
+    public Person add(String sheetId, String user, String name, String grade, Integer terms, String contact,
+            List<String> tags) {
         sheets.load(sheetId);
         requireFree(sheetId, name, null);
         requireContactFree(sheetId, contact, null);
@@ -82,9 +94,11 @@ public class PersonService {
         Person person = new Person(sheetId, name, grade, sheets.today(sheetId));
         person.setTerms(terms);
         person.setContact(contact);
+        person.setTags(tags);
         // a new person goes to the end of the list
         person.setPosition(people.maxPosition(sheetId) + 1);
         Person added = save(person);
+        keepTags(sheetId, added);
         record("PERSON_ADDED", user, added, (terms == null ? "" : " terms=" + terms)
                 + (added.getContact() == null ? "" : " contact=" + added.getContact()));
         rollup.recordChanges(sheetId, user, before);
@@ -157,9 +171,17 @@ public class PersonService {
         requireContactFree(sheetId, contact, personId);
     }
 
+    /** As the person form's edit, keeping the person's tags. */
     @Transactional
     public Person update(String sheetId, String user, long personId, Long version, String name,
             String grade, String gradeFrom, Integer terms, String contact) {
+        return update(sheetId, user, personId, version, name, grade, gradeFrom, terms, contact, null);
+    }
+
+    /** As the person form's edit, giving the person these tags (normalised; null: keep theirs). */
+    @Transactional
+    public Person update(String sheetId, String user, long personId, Long version, String name,
+            String grade, String gradeFrom, Integer terms, String contact, List<String> tags) {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         if (version == null) {
@@ -192,7 +214,11 @@ public class PersonService {
         // the contact is recorded only when it differs from the one stored
         boolean contactChanged = !Objects.equals(Person.contactOf(contact), person.getContact());
         person.setContact(contact);
+        if (tags != null) {
+            person.setTags(tags);
+        }
         Person edited = save(person);
+        keepTags(sheetId, edited);
         record("PERSON_EDITED", user, edited, (termsChanged ? " terms=" + (terms == null ? "" : terms) : "")
                 + (contactChanged ? " contact=" + (edited.getContact() == null ? "" : edited.getContact()) : ""));
         rollup.recordChanges(sheetId, user, before);
@@ -569,6 +595,15 @@ public class PersonService {
                 .ifPresent(other -> {
                     throw nameInUse();
                 });
+    }
+
+    /** Keeps the person's tags among the tags ever used on the sheet. */
+    public void keepTags(String sheetId, Person person) {
+        for (String tag : person.getTags()) {
+            if (!sheetTags.existsBySheetIdAndTag(sheetId, tag)) {
+                sheetTags.saveAndFlush(new SheetTag(sheetId, tag));
+            }
+        }
     }
 
     /** A contact (null: none) another person on the sheet has is refused (409). */

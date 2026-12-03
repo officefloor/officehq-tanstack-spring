@@ -163,6 +163,7 @@ public class TransferService {
             // they go to the end of the other sheet's list
             arriving.setPosition(people.maxPosition(toSheet) + 1);
             arrived = people.saveAndFlush(arriving);
+            personService.keepTags(toSheet, arrived);
             for (PersonAlias a : theirAliases) {
                 aliases.save(new PersonAlias(toSheet, arrived.getId(), a.getAlias()));
             }

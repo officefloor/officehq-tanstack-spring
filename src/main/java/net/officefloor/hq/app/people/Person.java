@@ -55,6 +55,10 @@ public class Person {
     @Column(name = "contact")
     private String contact;
 
+    /** The person's tags: trimmed, lower-cased, no repeats, sorted, comma separated; null when none. */
+    @Column(name = "tags")
+    private String tags;
+
     /** The date the person is retired from; null while not retired. */
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
@@ -116,6 +120,7 @@ public class Person {
         }
         arrived.terms = terms;
         arrived.contact = contact;
+        arrived.tags = tags;
         return arrived;
     }
 
@@ -211,6 +216,27 @@ public class Person {
 
     public void setTerms(Integer terms) {
         this.terms = terms;
+    }
+
+    /** The person's tags, sorted; empty when none. */
+    public List<String> getTags() {
+        return tags == null || tags.isEmpty() ? List.of() : List.of(tags.split(","));
+    }
+
+    /** Keeps the tags as {@link #tagsOf(String)} gives them. */
+    public void setTags(List<String> tags) {
+        this.tags = tags == null || tags.isEmpty() ? null : String.join(",", tags);
+    }
+
+    /** Tags given comma separated: each trimmed and lower-cased, blanks and repeats dropped, sorted. */
+    public static List<String> tagsOf(String text) {
+        if (text == null) {
+            return List.of();
+        }
+        return java.util.Arrays.stream(text.split(","))
+                .map(t -> t.strip().toLowerCase(Locale.ROOT))
+                .filter(t -> !t.isEmpty())
+                .distinct().sorted().toList();
     }
 
     /** The person's contact; null for none. */

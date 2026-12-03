@@ -30,6 +30,8 @@ function People({ sheetId }: { sheetId: string }) {
   const [terms, setTerms] = useState('');
   // the person's contact (blank: none)
   const [contact, setContact] = useState('');
+  // the person's tags, comma separated (blank: none)
+  const [tags, setTags] = useState('');
 
   const resetForm = () => {
     editing.current = null;
@@ -40,6 +42,7 @@ function People({ sheetId }: { sheetId: string }) {
     setGradeFrom('');
     setTerms('');
     setContact('');
+    setTags('');
   };
 
   const openEditor = (p: Person) => {
@@ -52,6 +55,7 @@ function People({ sheetId }: { sheetId: string }) {
     setGradeFrom('');
     setTerms(p.terms === null ? '' : String(p.terms));
     setContact(p.contact ?? '');
+    setTags((p.tags ?? []).join(', '));
   };
 
   const submit = (e: FormEvent) => {
@@ -62,7 +66,7 @@ function People({ sheetId }: { sheetId: string }) {
     // other refused edit closes the editor, its error still shown.
     const id = editId;
     submitOnce(
-      { id, version, input: { name, grade, gradeFrom, terms, contact } },
+      { id, version, input: { name, grade, gradeFrom, terms, contact, tags } },
       {
         onSuccess: resetForm,
         onError: async (error) => {
@@ -80,6 +84,7 @@ function People({ sheetId }: { sheetId: string }) {
           setGrade(current.grade);
           setTerms(current.terms === null ? '' : String(current.terms));
           setContact(current.contact ?? '');
+          setTags((current.tags ?? []).join(', '));
         },
       },
     );
@@ -153,6 +158,18 @@ function People({ sheetId }: { sheetId: string }) {
             }}
           />
         </label>{' '}
+        <label>
+          Tags{' '}
+          <input
+            data-testid="person-form-tags"
+            placeholder="comma separated"
+            value={tags}
+            onChange={(e) => {
+              setTags(e.target.value);
+              save.reset();
+            }}
+          />
+        </label>{' '}
         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
           {editId === null ? 'Add' : 'Save'}
         </button>
@@ -198,6 +215,7 @@ function People({ sheetId }: { sheetId: string }) {
             <th>Grade</th>
             <th>Terms</th>
             <th>Contact</th>
+            <th>Tags</th>
             <th>From sheet</th>
             <th />
             <PersonHead.Slot sheetId={sheetId} />
@@ -210,6 +228,7 @@ function People({ sheetId }: { sheetId: string }) {
               <td data-testid="person-grade">{p.grade}</td>
               <td data-testid="person-terms">{p.terms ?? ''}</td>
               <td data-testid="person-contact">{p.contact ?? ''}</td>
+              <td data-testid="person-tags">{(p.tags ?? []).join(', ')}</td>
               <td data-testid="person-origin">{p.origin ?? ''}</td>
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>

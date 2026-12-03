@@ -100,7 +100,7 @@ public class ImportPeopleService {
                 throw refused(n, "expected name,grade,terms,contact");
             }
             PersonRequest request = new PersonRequest(f[0].strip(), f[1].strip(), null, null,
-                    f.length > 2 ? f[2] : "", f.length > 3 ? f[3] : "");
+                    f.length > 2 ? f[2] : "", f.length > 3 ? f[3] : "", null);
             if (!validator.validate(request).isEmpty()) {
                 throw refused(n, "not a valid person");
             }

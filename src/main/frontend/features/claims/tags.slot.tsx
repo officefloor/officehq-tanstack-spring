@@ -5,7 +5,8 @@ import { countsLive, heldIdsOf, useClaims, useSheetTags } from './useClaims';
 
 /**
  * For every tag ever used on the sheet, its due-total: the dues shown of the claims that count
- * live and carry the tag (n/a ones add nothing); a claim with two tags counts in both.
+ * live and carry the tag, or whose person carries it, counted once (n/a ones add nothing); a claim
+ * with two tags counts in both.
  */
 function TagTotals({ sheetId }: { sheetId: string }) {
   const tags = useSheetTags(sheetId).data ?? [];
@@ -15,10 +16,12 @@ function TagTotals({ sheetId }: { sheetId: string }) {
   const heldIds = heldIdsOf(people);
   const totals = new Map<string, bigint>(tags.map((t) => [t, 0n]));
   for (const c of claims) {
-    if (!countsLive(c, heldIds) || (c.tags ?? []).length === 0) continue;
+    if (!countsLive(c, heldIds)) continue;
     const person = people.find((p) => p.id === c.personId);
+    const carried = new Set([...(c.tags ?? []), ...(person?.tags ?? [])]);
+    if (carried.size === 0) continue;
     const due = dueOfClaim(c, gradeOn(person, c.date)) ?? 0n;
-    for (const t of c.tags) totals.set(t, (totals.get(t) ?? 0n) + due);
+    for (const t of carried) totals.set(t, (totals.get(t) ?? 0n) + due);
   }
   if (totals.size === 0) return null;
   return (

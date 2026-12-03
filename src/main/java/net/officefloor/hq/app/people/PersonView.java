@@ -14,12 +14,12 @@ import java.util.List;
  * or an alias is used as a name or alias on another sheet of the sheet's tree, the sheet they came
  * from by a transfer (null for anyone not transferred), their past retirements by from-date, and
  * whether they are the signed-in user: the person on the sheet with the user's name or alias,
- * compared as names are.
+ * compared as names are, and their tags, sorted (empty when none).
  */
 public record PersonView(long id, String name, String grade, Integer terms, long version, boolean retired,
         String retiredFrom, boolean retirementReached, boolean held, List<HoldView> holds, List<String> patrons, List<GradeView> grades,
         boolean watched, String contact, List<String> aliases, List<PatronShareView> patronShares, boolean clashing, String origin,
-        List<RetirementView> pastRetirements, boolean me) {
+        List<RetirementView> pastRetirements, boolean me, List<String> tags) {
 
     /** A patron by name with their share (two decimals) of the person's 100.00. */
     public record PatronShareView(String name, String share) {
@@ -54,6 +54,6 @@ public record PersonView(long id, String name, String grade, Integer terms, long
                 person.getPastRetirements().stream()
                         .map(r -> new RetirementView(r.getFrom().toString(), r.getTo().toString()))
                         .toList(),
-                me);
+                me, person.getTags());
     }
 }

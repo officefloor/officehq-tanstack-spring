@@ -41,6 +41,8 @@ export type Person = {
   watched: boolean;
   /** The person's contact, lower-cased; null for none. */
   contact: string | null;
+  /** The person's tags, sorted; empty when none. */
+  tags: string[];
   /** The person's aliases, sorted as names are compared. */
   aliases: string[];
   /** The person's patrons, sorted by name, each with their share (two decimals) of 100.00:
@@ -78,8 +80,9 @@ export function gradeOn(person: Pick<Person, 'grades'> | undefined, date: string
   return best?.grade ?? '';
 }
 
-/** `terms`: the person's own terms in days (blank: none); `contact`: blank for none. */
-export type PersonInput = { name: string; grade: Grade; gradeFrom: string; terms: string; contact: string };
+/** `terms`: the person's own terms in days (blank: none); `contact`: blank for none; `tags`: comma
+ *  separated (blank: none), trimmed, lower-cased and repeats dropped by the server. */
+export type PersonInput = { name: string; grade: Grade; gradeFrom: string; terms: string; contact: string; tags?: string };
 
 const peoplePath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/people`;
 const peopleKey = (sheetId: string) => ['sheet', sheetId, 'people'];
@@ -119,7 +122,9 @@ export function useSavePerson(sheetId: string) {
         ? postJson<Person>(peoplePath(sheetId), input)
         : putJson<Person>(`${peoplePath(sheetId)}/${id}`, { ...input, version }),
     onSuccess: async () => {
+      // a person's tags join the sheet's tags, so the tag totals are fetched afresh too
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId, 'claims', 'tags'] });
     },
   });
 }
