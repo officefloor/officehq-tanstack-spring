@@ -50,6 +50,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   /** The escalation gap (whole days, not dated): reminding a claim whose previous reminder was at
    *  least this many days before the sheet's today escalates it, once ever; null when blank (off). */
   escalateAfter: number | null;
+  /** The review SLA (whole days, not dated): a REVIEW claim whose review day (the sheet's today when
+   *  it went to REVIEW) plus it is before the sheet's today is review-late; null when blank (none). */
+  reviewSla: number | null;
   /** The rounding mode in force on the sheet's today (half-up or half-even, dated like the floor,
    *  key rounding): a claim whose date has one in force rounds its live figures by it; null when none. */
   rounding: string | null;
@@ -88,7 +91,7 @@ export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: strin
   termsA?: string; termsB?: string; termsC?: string; cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string;
   clerkLimitFrom?: string; floorFrom?: string; termsFrom?: string; latePctFrom?: string;
   termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string; proofThresholdFrom?: string; noteThresholdFrom?: string; reviewThresholdFrom?: string;
-  graceDays?: string; entryDate?: string; fiscalStartMonth?: string; alertThreshold?: string; escalateAfter?: string; pot?: string; parent?: string;
+  graceDays?: string; entryDate?: string; fiscalStartMonth?: string; alertThreshold?: string; escalateAfter?: string; reviewSla?: string; pot?: string; parent?: string;
   graceA?: string; graceB?: string; graceC?: string; graceAFrom?: string; graceBFrom?: string; graceCFrom?: string;
   proofThresholdA?: string; proofThresholdB?: string; proofThresholdC?: string;
   proofThresholdAFrom?: string; proofThresholdBFrom?: string; proofThresholdCFrom?: string;

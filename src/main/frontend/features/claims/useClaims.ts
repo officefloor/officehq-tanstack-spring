@@ -329,6 +329,28 @@ export function dueBy(claim: Claim): string {
 
 /** Whether a claim is overdue: it is OPEN or PENDING, not deferred, and its due-by (plus the grace
  *  days of its person's grade on its date: `overdueFrom`, the due-by when not given) is before the sheet's today. */
+/** The claim's review day: the sheet's today when it last went to REVIEW; null when it never did. */
+export function reviewDay(claim: Claim): string | null {
+  let day: string | null = null;
+  for (const s of claim.statuses ?? []) if (s.status === 'REVIEW') day = s.on;
+  return day;
+}
+
+/** Adds whole days to a yyyy-mm-dd date. */
+function plusDays(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Whether the claim is review-late: REVIEW, with a review SLA set, and its review day plus the SLA
+ *  days before the sheet's today. */
+export function isReviewLate(claim: Claim, today: string, reviewSla: number | null | undefined): boolean {
+  if (claim.status !== 'REVIEW' || reviewSla == null || today === '') return false;
+  const day = reviewDay(claim);
+  return day !== null && plusDays(day, reviewSla) < today;
+}
+
 export function isOverdue(claim: Claim, today: string, overdueFrom: string = dueBy(claim)): boolean {
   return isOpen(claim) && !claim.deferred && today !== '' && overdueFrom < today;
 }

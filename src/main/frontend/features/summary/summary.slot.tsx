@@ -1,6 +1,8 @@
 import { SheetView } from '../../slots/defs/sheetView';
 import { useIsActive } from '../active/active.slot';
-import { useClaims } from '../claims/useClaims';
+import { isReviewLate, useClaims } from '../claims/useClaims';
+import { useSettings } from '../access/useAccess';
+import { useSheetToday } from '../sheet/useSheet';
 import { usePeriodDueTotal } from '../periods/periods.slot';
 import { Period, usePeriods } from '../periods/usePeriods';
 import { GRADES, usePeople } from '../people/usePeople';
@@ -23,7 +25,7 @@ export function useStatusCounts(sheetId: string): (status: string) => number {
  * are on it today (retired people left out, whether or not they are listed) and their due-totals
  * added up (n/a ones add nothing), and how many of them are active. Per period: its due-total, as its row shows it, and its change from the
  * period before it by start date (none for the earliest). Per status: how
- * many of the sheet's claims have it. Per reason on the sheet's void list: how many VOID claims were voided with it.
+ * many of the sheet's claims have it, and how many REVIEW claims are review-late. Per reason on the sheet's void list: how many VOID claims were voided with it.
  */
 function Summary({ sheetId }: { sheetId: string }) {
   const people = usePeople(sheetId).data ?? [];
@@ -35,6 +37,8 @@ function Summary({ sheetId }: { sheetId: string }) {
   const active = people.filter((p) => !p.retired);
   const claims = useClaims(sheetId).data ?? [];
   const voidReasons = useVoidReasons(sheetId).data ?? [];
+  const today = useSheetToday(sheetId);
+  const reviewSla = useSettings(sheetId).data?.reviewSla;
   return (
     <section data-testid="summary">
       <h2>Summary</h2>
@@ -101,6 +105,10 @@ function Summary({ sheetId }: { sheetId: string }) {
               <td data-testid={`summary-status-${s}-count`}>{countOf(s)}</td>
             </tr>
           ))}
+          <tr>
+            <td>REVIEW late</td>
+            <td data-testid="summary-review-late-count">{claims.filter((c) => isReviewLate(c, today, reviewSla)).length}</td>
+          </tr>
         </tbody>
       </table>
       <table>

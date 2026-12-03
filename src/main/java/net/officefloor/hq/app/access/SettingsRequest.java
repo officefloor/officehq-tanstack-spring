@@ -19,6 +19,7 @@ import jakarta.validation.constraints.Size;
  * The parent is the id of a sheet that has been loaded (blank: none; not dated): not this sheet,
  * nor one that has this sheet as an ancestor.
  * The escalation gap is a whole number of days, 0 or more (blank: off; not dated).
+ * The review SLA is a whole number of days, 0 or more (blank: none; not dated).
  * The alert threshold is 0.00 or more with up to two decimals (blank: off; not dated).
  * The fiscal year start month is a whole month 1 to 12 (not dated; 1 unless set); anything else is refused.
  * The rounding mode is half-up or half-even (blank: none, the policy date rounds), dated like the
@@ -82,5 +83,6 @@ public record SettingsRequest(
         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String roundingFrom,
         @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String reviewThreshold,
         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String reviewThresholdFrom,
-        @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String escalateAfter) {
+        @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String escalateAfter,
+        @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String reviewSla) {
 }

@@ -25,6 +25,7 @@ import java.util.Map;
  * {@code fiscalStartMonth} is the fiscal year start month (1 to 12, not dated; 1 unless set).
  * {@code alertThreshold} is the alert threshold (two decimals, not dated), null when blank (off).
  * {@code escalateAfter} is the escalation gap (whole days, not dated), null when blank (off).
+ * {@code reviewSla} is the review SLA (whole days, not dated), null when blank (none).
  * {@code rounding} is the rounding mode in force on the sheet's today (half-up or half-even), null when none.
  * {@code reviewThreshold} is the review threshold in force on the sheet's today (two decimals), null when none.
  */
@@ -34,7 +35,7 @@ public record SettingsView(String clerkLimit, String floor, int terms, String la
         String noteThreshold, String entryDate, Integer graceA, Integer graceB, Integer graceC,
         String proofThresholdA, String proofThresholdB, String proofThresholdC, String pot, String parent,
         int fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
-        Integer escalateAfter) {
+        Integer escalateAfter, Integer reviewSla) {
 
     /** One recorded value of a dated setting: its key, from-date (yyyy-MM-dd) and value (null: blank). */
     public record Recorded(String key, String from, String value) {

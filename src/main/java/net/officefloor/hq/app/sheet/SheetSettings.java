@@ -37,6 +37,10 @@ public class SheetSettings {
     /** The sheet's escalation gap: a whole number of days (blank: off); not dated. */
     public static final String ESCALATE_AFTER = "escalate-after";
 
+    /** The sheet's review SLA: a whole number of days (blank: none); not dated. A REVIEW claim whose
+     *  review day plus it is before the sheet's today is review-late. */
+    public static final String REVIEW_SLA = "review-sla";
+
     /** The sheet's alert threshold: 0.00 or more with two decimals (blank: off); not dated. */
     public static final String ALERT_THRESHOLD = "alert-threshold";
 
@@ -153,6 +157,12 @@ public class SheetSettings {
     /** The sheet's escalation gap in days; null when blank (off). */
     public Integer escalateAfter(String sheetId) {
         String value = undatedValue(sheetId, ESCALATE_AFTER);
+        return value == null || value.isBlank() ? null : Integer.valueOf(value.strip());
+    }
+
+    /** The sheet's review SLA in days; null when blank (none). */
+    public Integer reviewSla(String sheetId) {
+        String value = undatedValue(sheetId, REVIEW_SLA);
         return value == null || value.isBlank() ? null : Integer.valueOf(value.strip());
     }
 

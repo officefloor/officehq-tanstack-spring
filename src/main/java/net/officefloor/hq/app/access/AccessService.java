@@ -322,6 +322,14 @@ public class AccessService {
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
                     + SheetSettings.ESCALATE_AFTER + " value=" + (value == null ? "" : value));
         }
+        if (r.reviewSla() != null) {
+            // not dated: a REVIEW claim whose review day plus this many days is before the today is review-late (blank: none)
+            String text = r.reviewSla().strip();
+            String value = text.isEmpty() ? null : Integer.valueOf(text).toString();
+            settings.recordUndated(sheetId, SheetSettings.REVIEW_SLA, value);
+            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
+                    + SheetSettings.REVIEW_SLA + " value=" + (value == null ? "" : value));
+        }
         if (r.alertThreshold() != null) {
             // not dated: a person whose due-total crosses above it is alerted (blank: off)
             String text = r.alertThreshold().strip();
@@ -490,6 +498,7 @@ public class AccessService {
                                 && !r.getKey().equals(SheetSettings.GRACE_DAYS)
                                 && !r.getKey().equals(SheetSettings.ALERT_THRESHOLD)
                                 && !r.getKey().equals(SheetSettings.ESCALATE_AFTER)
+                                && !r.getKey().equals(SheetSettings.REVIEW_SLA)
                                 && !r.getKey().equals(SheetSettings.FISCAL_START_MONTH))
                         .map(r -> new SettingsView.Recorded(r.getKey(), r.getFrom().toString(), r.getValue()))
                         .toList(),
@@ -505,7 +514,7 @@ public class AccessService {
                 settings.fiscalStartMonth(sheetId), money(settings.alertThreshold(sheetId)),
                 settings.valueOn(sheetId, SheetSettings.ROUNDING, today),
                 money(settings.reviewThresholdOn(sheetId, today)),
-                settings.escalateAfter(sheetId));
+                settings.escalateAfter(sheetId), settings.reviewSla(sheetId));
     }
 
     private static String money(BigDecimal value) {
