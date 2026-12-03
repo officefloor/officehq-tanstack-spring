@@ -1,0 +1,157 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 48980f76..70b2a35b 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -6,7 +6,7 @@ import { SheetView } from '../../slots/defs/sheetView';
+ import { gradeOn, GRADES, usePeople, type Grade } from '../people/usePeople';
+ import { useSettings } from '../access/useAccess';
+ import { useSheetToday } from '../sheet/useSheet';
+-import { keepsFigure, useClaimDue, money, trimmedSum, useRateOf, useRates, useSetRate } from './useRates';
++import { hundredths, keepsFigure, useClaimDue, money, trimmedSum, useRateOf, useRates, useSetRate } from './useRates';
+ 
+ /**
+  * Each grade's rate in force on the sheet's today (n/a when none applies), every rate set with its
+@@ -105,6 +105,7 @@ function Rates({ sheetId }: { sheetId: string }) {
+           </p>
+         )}
+       </form>
++      <RatePreview sheetId={sheetId} />
+       <table data-testid="rate-current">
+         <thead>
+           <tr>
+@@ -147,6 +148,100 @@ function Rates({ sheetId }: { sheetId: string }) {
+   );
+ }
+ 
++/**
++ * A preview of a rate for a grade: how many OPEN and PENDING claims of people on that grade (the
++ * grade in force on the claim's date) would show a different due were the rate to apply to the
++ * grade on every date, and the sum of the differences (new due minus current due). A claim bound
++ * by a statement keeps its figure, so it does not change; a settled claim is not counted.
++ * Nothing is saved.
++ */
++function RatePreview({ sheetId }: { sheetId: string }) {
++  const people = usePeople(sheetId).data ?? [];
++  const claims = useClaims(sheetId).data ?? [];
++  const dueOfClaim = useClaimDue(sheetId);
++  const [grade, setGrade] = useState<Grade>('A');
++  const [pct, setPct] = useState('');
++  const [result, setResult] = useState<{ count: number; diff: bigint } | null>(null);
++  const [error, setError] = useState(false);
++
++  const preview = () => {
++    setResult(null);
++    setError(false);
++    const rate = pct.trim();
++    // a rate that is not a percent of 0.00 or more with up to two decimals is refused
++    if (!/^\d+(\.\d{1,2})?$/.test(rate)) {
++      setError(true);
++      return;
++    }
++    const candidate = money(hundredths(rate));
++    let count = 0;
++    let diff = 0n;
++    for (const c of claims) {
++      if (!isOpen(c)) continue;
++      const person = people.find((p) => p.id === c.personId);
++      const g = gradeOn(person, c.date);
++      if (g !== grade) continue;
++      const now = dueOfClaim(c, g);
++      const next = dueOfClaim(c, g, () => candidate);
++      if (now === next) continue;
++      count += 1;
++      diff += (next ?? 0n) - (now ?? 0n);
++    }
++    const shown = { count, diff };
++    // the old count is gone while the preview runs
++    setTimeout(() => setResult(shown), 0);
++  };
++
++  return (
++    <div data-testid="rate-preview-panel">
++      <label>
++        Preview grade{' '}
++        <select
++          data-testid="rate-preview-grade"
++          value={grade}
++          onChange={(e) => {
++            setGrade(e.target.value as Grade);
++            setError(false);
++          }}
++        >
++          {GRADES.map((g) => (
++            <option key={g} value={g}>
++              {g}
++            </option>
++          ))}
++        </select>
++      </label>{' '}
++      <label>
++        Rate %{' '}
++        <input
++          data-testid="rate-preview-pct"
++          placeholder="0.00"
++          value={pct}
++          onChange={(e) => {
++            setPct(e.target.value);
++            setError(false);
++          }}
++        />
++      </label>{' '}
++      <button type="button" data-testid="rate-preview" onClick={preview}>
++        Preview
++      </button>
++      {result !== null && (
++        <span>
++          {' '}
++          Claims changed: <strong data-testid="rate-preview-count">{result.count}</strong>, difference:{' '}
++          <strong data-testid="rate-preview-diff">{money(result.diff)}</strong>
++        </span>
++      )}
++      {error && (
++        <p role="alert" data-testid="rate-preview-error">
++          Enter a rate of 0.00 or more with up to two decimals.
++        </p>
++      )}
++    </div>
++  );
++}
++
+ /**
+  * A person's due-total in hundredths: the sum of the already-rounded figures of their claims that
+  * count (each as its claim row shows it; n/a ones add nothing), 0.00 with none. Null (n/a) when
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index ae49079b..907f7b58 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -201,7 +201,13 @@ export function roundsHalfUp(claim: RoundedClaim, policyDate: string, corrected?
+  * 30-day boundary) on the sheet's today, each rounded as {@link roundsHalfUp} says (a correction has
+  * no floor); null (n/a) when it has no figure.
+  */
+-export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim & { dueBy: string }, grade: string) => bigint | null {
++export function useClaimDue(
++  sheetId: string,
++): (
++  claim: DueClaim & RoundedClaim & { dueBy: string },
++  grade: string,
++  rateFor?: (grade: string, date: string) => string | null,
++) => bigint | null {
+   const rateOf = useRateOf(sheetId);
+   const settings = useSettings(sheetId).data;
+   const today = useSheetToday(sheetId);
+@@ -211,12 +217,13 @@ export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim &
+     claim.corrects == null
+       ? undefined
+       : claims.find((c) => c.personId === claim.personId && c.number === claim.corrects)?.date;
+-  return (claim, grade) => {
++  // `rateFor` replaces the sheet's rates (a preview of a rate not yet set)
++  return (claim, grade, rateFor) => {
+     // the floor in force on the claim's date; the late percent in force on each 30-day boundary
+     const floorH = hundredths(settingOn(settings, 'floor', claim.date, '1.00') ?? '1.00');
+     const latePctOn = (date: string) => hundredths(settingOn(settings, 'late-pct', date, '0.00') ?? '0.00');
+     const halfUp = roundsHalfUp(claim, policyDate, correctedDate(claim));
+-    const figure = claimDue(claim, rateOf(grade, claim.date), halfUp);
++    const figure = claimDue(claim, (rateFor ?? rateOf)(grade, claim.date), halfUp);
+     if (figure === null) return null;
+     if (keepsSettledDue(claim)) return figure;
+     const due = figure + lateCharge(claim, figure, latePctOn, today, halfUp, graceOn(settings, grade, claim.date));
