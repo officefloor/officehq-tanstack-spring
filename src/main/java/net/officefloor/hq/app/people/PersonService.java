@@ -89,6 +89,13 @@ public class PersonService {
         return added;
     }
 
+    /** Refuses, as {@link #add} would, a name or contact a new person on the sheet may not have (409). */
+    @Transactional
+    public void requireAddable(String sheetId, String name, String contact) {
+        requireFree(sheetId, name, null);
+        requireContactFree(sheetId, contact, null);
+    }
+
     @Transactional
     public Person update(String sheetId, String user, long personId, Long version, String name,
             String grade, String gradeFrom, Integer terms, String contact) {

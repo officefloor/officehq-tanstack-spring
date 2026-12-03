@@ -26,9 +26,11 @@ public class PersonController {
     private final AccessService access;
     private final MergeService merges;
     private final TransferService transfers;
+    private final ImportPeopleService imports;
 
     public PersonController(PersonService people, CurrentUser currentUser, AccessService access,
-            MergeService merges, TransferService transfers) {
+            MergeService merges, TransferService transfers, ImportPeopleService imports) {
+        this.imports = imports;
         this.transfers = transfers;
         this.merges = merges;
         this.access = access;
@@ -58,6 +60,18 @@ public class PersonController {
         String user = currentUser.require(session);
         return view(sheetId, user, people.add(sheetId, user, request.name(), request.grade(), request.termsValue(),
                 request.contactValue()));
+    }
+
+    /**
+     * The import box: a person per pasted line of name,grade,terms,contact, all or none, each added
+     * as the person form would. Any line the form would refuse, or a name or contact repeated within
+     * the import, refuses it all and adds nothing.
+     */
+    @PostMapping("/import")
+    public ImportPeopleResult importPeople(@PathVariable String sheetId, @RequestBody ImportPeopleRequest request,
+            HttpSession session) {
+        String user = currentUser.require(session);
+        return new ImportPeopleResult(imports.importPeople(sheetId, user, request.text()));
     }
 
     @PutMapping("/{personId}")
