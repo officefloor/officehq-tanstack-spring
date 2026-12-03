@@ -9,6 +9,7 @@ import { useSheetToday } from '../sheet/useSheet';
 import { useSession } from '../session/useSession';
 import { useRoles } from '../access/useAccess';
 import { useVoidReasons } from '../voidreasons/useVoidReasons';
+import { useClaimFromTemplate, useTemplates } from '../templates/useTemplates';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
 import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useCommentClaim, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
 
@@ -672,6 +673,10 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
   const mine = (claims.data ?? []).filter((c) => c.personId === personId);
   const save = useSaveClaim(sheetId, personId);
   const submitOnce = useSubmitOnce(save);
+  const templates = useTemplates(sheetId).data ?? [];
+  const fromTemplate = useClaimFromTemplate(sheetId, personId);
+  const fromTemplateOnce = useSubmitOnce(fromTemplate);
+  const [template, setTemplate] = useState('');
   // each claim's due: its amount at the rate for its person's grade in force on the claim's date,
   // n/a when none applies then; a settled claim's is the figure fixed when it was settled
   const person = (usePeople(sheetId).data ?? []).find((p) => p.id === personId);
@@ -703,6 +708,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
     // opening another claim's editor cancels the one open before: its lock is released
     if (editId !== null && editId !== c.id) unlock.mutate(editId);
     save.reset();
+    fromTemplate.reset();
     setEditId(c.id);
     setAmount(c.amount);
     setDate(c.date);
@@ -724,6 +730,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    fromTemplate.reset();
     // an amount that is not a number with up to two decimals, 0.00 or more, or a date that is
     // not a date, is refused (400): the form keeps its values and shows its error
     submitOnce({ id: editId, input: { amount, date, note, corrects, ref, tags } }, { onSuccess: resetForm });
@@ -732,6 +739,13 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
   const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {
     set(e.target.value);
     save.reset();
+    fromTemplate.reset();
+  };
+
+  // a claim from a template: a DRAFT of its amount and note now, under every rule of the form
+  const addFromTemplate = () => {
+    save.reset();
+    fromTemplateOnce(template);
   };
 
   return (
@@ -747,6 +761,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
             onEdit={() => openEditor(c)}
             onCancel={() => {
               save.reset();
+              fromTemplate.reset();
               unlock.mutate(c.id);
               resetForm();
             }}
@@ -765,7 +780,34 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
         <input data-testid="claim-form-tags" placeholder="tags, comma separated" value={tags} onChange={field(setTags)} />{' '}
         <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
           {editId === null ? 'Add claim' : 'Save claim'}
+        </button>{' '}
+        <select
+          data-testid="claim-template-select"
+          value={template}
+          onChange={(e) => {
+            setTemplate(e.target.value);
+            fromTemplate.reset();
+          }}
+        >
+          <option value="">(template)</option>
+          {templates.map((t) => (
+            <option key={t.name} value={t.name}>
+              {t.name}
+            </option>
+          ))}
+        </select>{' '}
+        <button type="button" data-testid="claim-template-add" disabled={fromTemplate.isPending} onClick={addFromTemplate}>
+          Add from template
         </button>
+        {fromTemplate.isError && !save.isError && (
+          <p role="alert" data-testid="claim-form-error">
+            {fromTemplate.error instanceof HttpError && fromTemplate.error.status === 422
+              ? "The claim is dated after the person's retirement date."
+              : fromTemplate.error instanceof HttpError && fromTemplate.error.status === 404
+                ? 'Choose a template.'
+                : "The template's claim was refused: its date's due-by (the date plus its terms) must be outside any closed period."}
+          </p>
+        )}
         {save.isError && save.error instanceof HttpError && save.error.status === 409 && editId !== null && (
           <p role="alert" data-testid="claim-form-error">
             Only a draft claim whose due-by is outside any closed period can be edited: to change an open claim, void it and
