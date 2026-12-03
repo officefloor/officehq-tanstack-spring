@@ -1,0 +1,475 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 32df3836..907f0c1c 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -10,7 +10,7 @@ import { useSession } from '../session/useSession';
+ import { useRoles } from '../access/useAccess';
+ import { useVoidReasons } from '../voidreasons/useVoidReasons';
+ import { selectClaim, useClaimSelection } from './useClaimSelection';
+-import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
++import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useCommentClaim, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
+ 
+ function ClaimedHead() {
+   return <th>Claimed</th>;
+@@ -90,6 +90,9 @@ function ClaimRow({
+   const [deferUntil, setDeferUntil] = useState('');
+   const remind = useRemindClaim(sheetId, c.id);
+   const remindOnce = useSubmitOnce(remind);
++  const comment = useCommentClaim(sheetId, c.id);
++  const commentOnce = useSubmitOnce(comment);
++  const [commentText, setCommentText] = useState('');
+   const proof = useAddProof(sheetId, c.id);
+   const proofOnce = useSubmitOnce(proof);
+   const split = useSplitClaim(sheetId, c.id);
+@@ -107,6 +110,7 @@ function ClaimRow({
+     reassign.reset();
+     defer.reset();
+     remind.reset();
++    comment.reset();
+     proof.reset();
+     split.reset();
+     redate.reset();
+@@ -156,6 +160,7 @@ function ClaimRow({
+           reassign.reset();
+           defer.reset();
+           remind.reset();
++          comment.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -174,6 +179,7 @@ function ClaimRow({
+             reassign.reset();
+             defer.reset();
+             remind.reset();
++            comment.reset();
+             proof.reset();
+             split.reset();
+             redate.reset();
+@@ -193,6 +199,7 @@ function ClaimRow({
+             reassign.reset();
+             defer.reset();
+             remind.reset();
++            comment.reset();
+             proof.reset();
+             split.reset();
+             redate.reset();
+@@ -243,6 +250,7 @@ function ClaimRow({
+           reassign.reset();
+           defer.reset();
+           remind.reset();
++          comment.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -259,6 +267,7 @@ function ClaimRow({
+           reassign.reset();
+           defer.reset();
+           remind.reset();
++          comment.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -310,6 +319,7 @@ function ClaimRow({
+           reassign.reset();
+           defer.reset();
+           remind.reset();
++          comment.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -329,6 +339,7 @@ function ClaimRow({
+           reassign.reset();
+           defer.reset();
+           remind.reset();
++          comment.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -345,6 +356,7 @@ function ClaimRow({
+           reassign.reset();
+           defer.reset();
+           remind.reset();
++          comment.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -364,6 +376,7 @@ function ClaimRow({
+           reassign.reset();
+           defer.reset();
+           remind.reset();
++          comment.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -383,6 +396,7 @@ function ClaimRow({
+           reassign.reset();
+           defer.reset();
+           remind.reset();
++          comment.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -406,6 +420,7 @@ function ClaimRow({
+           reassign.reset();
+           defer.reset();
+           remind.reset();
++          comment.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -427,6 +442,7 @@ function ClaimRow({
+           reassign.reset();
+           defer.reset();
+           remind.reset();
++          comment.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -443,6 +459,7 @@ function ClaimRow({
+           reassign.reset();
+           defer.reset();
+           remind.reset();
++          comment.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -463,6 +480,7 @@ function ClaimRow({
+           reassign.reset();
+           defer.reset();
+           remind.reset();
++          comment.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -479,6 +497,7 @@ function ClaimRow({
+           reassign.reset();
+           defer.reset();
+           remind.reset();
++          comment.reset();
+           proof.reset();
+           split.reset();
+           redate.reset();
+@@ -522,6 +541,13 @@ function ClaimRow({
+           Only a claim that is neither settled nor voided, whose due-by is outside any closed period, can take a proof.
+         </p>
+       )}
++      {comment.isError && (
++        <p role="alert" data-testid="claim-error">
++          {comment.error instanceof HttpError && comment.error.status === 400
++            ? 'A comment cannot be empty.'
++            : 'The comment was refused: a viewer, an archived sheet or the as-of view cannot change anything.'}
++        </p>
++      )}
+       {remind.isError && (
+         <p role="alert" data-testid="claim-error">
+           Only an open or pending claim can be reminded, and only once per sheet's today.
+@@ -586,6 +612,48 @@ function ClaimRow({
+           <li key={i} data-testid="claim-log-line">{line}</li>
+         ))}
+       </ol>
++      <ol data-testid="claim-comments">
++        {c.comments.map((line, i) => (
++          <li key={i} data-testid="claim-comments-line">{line}</li>
++        ))}
++      </ol>
++      <input
++        data-testid="claim-comment-text"
++        placeholder="comment"
++        value={commentText}
++        onChange={(e) => {
++          setCommentText(e.target.value);
++          setEditRefused(false);
++          change.reset();
++          reassign.reset();
++          defer.reset();
++          remind.reset();
++          comment.reset();
++          proof.reset();
++          split.reset();
++          redate.reset();
++          inline.reset();
++        }}
++      />{' '}
++      <button
++        type="button"
++        data-testid="claim-comment-add"
++        disabled={comment.isPending}
++        onClick={() => {
++          setEditRefused(false);
++          change.reset();
++          reassign.reset();
++          defer.reset();
++          remind.reset();
++          proof.reset();
++          split.reset();
++          redate.reset();
++          inline.reset();
++          commentOnce(commentText, { onSuccess: () => setCommentText('') });
++        }}
++      >
++        Comment
++      </button>
+     </li>
+   );
+ }
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index a13258ad..c53f6156 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -46,7 +46,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
+   /** The claim's tags, sorted (trimmed, lower-cased, no repeats); empty when none. */
+   tags: string[];
+   /** The reason the claim was voided with, from the sheet's list; null when none was given. */
+-  voidReason: string | null };
++  voidReason: string | null;
++  /** The claim's comments, oldest first: "<user> on <date>: <text>" (the sheet's today when written). */
++  comments: string[] };
+ export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
+ export type ClaimInput = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
+ 
+@@ -157,6 +159,17 @@ export function useRemindClaim(sheetId: string, claimId: number) {
+   });
+ }
+ 
++/** Comment on a claim; a blank comment is refused (400), as is any change by a viewer, on an
++ *  archived sheet or in the as-of view. */
++export function useCommentClaim(sheetId: string, claimId: number) {
++  return useMutation({
++    mutationFn: (text: string) => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/comments`, { text }),
++    onSettled: async () => {
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
++    },
++  });
++}
++
+ /** Split an amount off an OPEN claim into a new OPEN claim of the same person (the next number,
+  *  opened by the signed-in user). A claim that is not OPEN (or is deferred), one dated inside a closed
+  *  period, or an amount not more than 0.00 and less than the claim's is refused (409); a role that
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimComment.java b/src/main/java/net/officefloor/hq/app/claims/ClaimComment.java
+new file mode 100644
+index 00000000..17ef4170
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimComment.java
+@@ -0,0 +1,54 @@
++package net.officefloor.hq.app.claims;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.time.LocalDate;
++
++/** One comment on a claim: its text, the user who wrote it and the sheet's today when it was written. */
++@Entity
++@Table(name = "claim_comment")
++public class ClaimComment {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "claim_id", nullable = false)
++    private Long claimId;
++
++    @Column(name = "written_by", nullable = false)
++    private String by;
++
++    @Column(name = "written_on", nullable = false)
++    private LocalDate on;
++
++    @Column(name = "text", nullable = false)
++    private String text;
++
++    protected ClaimComment() {
++    }
++
++    public ClaimComment(String sheetId, Long claimId, String by, LocalDate on, String text) {
++        this.sheetId = sheetId;
++        this.claimId = claimId;
++        this.by = by;
++        this.on = on;
++        this.text = text;
++    }
++
++    public Long getClaimId() {
++        return claimId;
++    }
++
++    /** The line as the screen shows it: &lt;user&gt; on &lt;date&gt;: &lt;text&gt;. */
++    public String line() {
++        return by + " on " + on + ": " + text;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimCommentRepository.java b/src/main/java/net/officefloor/hq/app/claims/ClaimCommentRepository.java
+new file mode 100644
+index 00000000..67af3487
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimCommentRepository.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.claims;
++
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface ClaimCommentRepository extends JpaRepository<ClaimComment, Long> {
++
++    /** The sheet's comments, oldest first. */
++    List<ClaimComment> findBySheetIdOrderByIdAsc(String sheetId);
++
++    /** The claim's comments, oldest first. */
++    List<ClaimComment> findByClaimIdOrderByIdAsc(Long claimId);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+index 13c7eb7e..d8746df3 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+@@ -110,6 +110,14 @@ public class ClaimController {
+         return claims.view(claims.remind(sheetId, user, claimId));
+     }
+ 
++    /** Comment on a claim; a blank comment is refused (400). */
++    @PostMapping("/claims/{claimId}/comments")
++    public ClaimView comment(@PathVariable String sheetId, @PathVariable long claimId,
++            @RequestBody CommentRequest request, HttpSession session) {
++        String user = currentUser.require(session);
++        return claims.view(claims.comment(sheetId, user, claimId, request.text()));
++    }
++
+     /** Split an amount off an OPEN claim into a new OPEN claim of the same person; refused otherwise. */
+     @PostMapping("/claims/{claimId}/split")
+     public ClaimView split(@PathVariable String sheetId, @PathVariable long claimId,
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index e9d24463..d1be3e40 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -45,11 +45,14 @@ public class ClaimService implements TodayListener {
+     private final HolidayService holidays;
+     private final SheetTagRepository tags;
+     private final VoidReasonService voidReasons;
++    private final ClaimCommentRepository comments;
+ 
+     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
+             Dues dues, Rollup rollup, PeriodRepository periods, AccessService access, ClaimLogRepository log,
+             SheetSettings settings, PersonWatchRepository watches, RetiredNumberRepository retired,
+-            HolidayService holidays, SheetTagRepository tags, VoidReasonService voidReasons) {
++            HolidayService holidays, SheetTagRepository tags, VoidReasonService voidReasons,
++            ClaimCommentRepository comments) {
++        this.comments = comments;
+         this.voidReasons = voidReasons;
+         this.tags = tags;
+         this.holidays = holidays;
+@@ -77,15 +80,19 @@ public class ClaimService implements TodayListener {
+     public List<ClaimView> views(String sheetId) {
+         Map<Long, List<ClaimLogEntry>> lines = log.findBySheetIdOrderByIdAsc(sheetId).stream()
+                 .collect(Collectors.groupingBy(ClaimLogEntry::getClaimId));
++        Map<Long, List<ClaimComment>> said = comments.findBySheetIdOrderByIdAsc(sheetId).stream()
++                .collect(Collectors.groupingBy(ClaimComment::getClaimId));
+         LocalDate today = sheets.today(sheetId);
+         return list(sheetId).stream()
+-                .map(c -> ClaimView.of(c, lines.getOrDefault(c.getId(), List.of()), today)).toList();
++                .map(c -> ClaimView.of(c, lines.getOrDefault(c.getId(), List.of()),
++                        said.getOrDefault(c.getId(), List.of()), today)).toList();
+     }
+ 
+     /** The claim as the screen sees it, with its status log. */
+     @Transactional(readOnly = true)
+     public ClaimView view(Claim claim) {
+         return ClaimView.of(claim, log.findByClaimIdOrderByIdAsc(claim.getId()),
++                comments.findByClaimIdOrderByIdAsc(claim.getId()),
+                 sheets.today(claim.getSheetId()));
+     }
+ 
+@@ -376,6 +383,24 @@ public class ClaimService implements TodayListener {
+         return deferred;
+     }
+ 
++    /**
++     * Comments on a claim, in any status: kept with the user and the sheet's today, and written as
++     * COMMENT_ADDED ending text=&lt;text&gt;. A blank comment: 400.
++     */
++    @Transactional
++    public Claim comment(String sheetId, String user, long claimId, String text) {
++        String said = text == null ? "" : text.strip();
++        if (said.isEmpty()) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a comment cannot be empty");
++        }
++        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        Person person = personOf(sheetId, claim);
++        comments.saveAndFlush(new ClaimComment(sheetId, claim.getId(), user, sheets.today(sheetId), said));
++        record("COMMENT_ADDED", user, person, claim, claim.getNumber(), " text=" + said);
++        return claim;
++    }
++
+     /**
+      * Reminds an OPEN or PENDING claim: writes REMIND and keeps the sheet's today as its reminded
+      * date. A claim in any other status, or one already reminded on the sheet's today: 409.
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimView.java b/src/main/java/net/officefloor/hq/app/claims/ClaimView.java
+index fdc34a30..a51519a9 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimView.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimView.java
+@@ -18,20 +18,20 @@ import java.util.List;
+  * lateEntry whether it was added while its period was soft-closed; reminded the last sheet-today
+  * (yyyy-MM-dd) a reminder was written for it, null when never reminded; ref its external reference,
+  * null when none; tags its tags, sorted (empty when none); voidReason the reason it was voided
+- * with, null when none.
++ * with, null when none; comments its comments, oldest first: &lt;user&gt; on &lt;date&gt;: &lt;text&gt;.
+  */
+ public record ClaimView(long id, long personId, String amount, String date, String note, String status,
+         String number, String settledDue, String openedBy, boolean stated, String statedDue,
+         String corrects, String dueBy, List<String> log, boolean deferred, String deferredUntil, int proofs,
+         List<StatusChange> statuses, String splitFrom, String lockedBy,
+         boolean lateEntry, String reminded, String ref, List<String> tags,
+-        String voidReason) {
++        String voidReason, List<String> comments) {
+ 
+     /** One status a claim took, and the sheet's today (yyyy-MM-dd) when it did. */
+     public record StatusChange(String status, String on) {
+     }
+ 
+-    public static ClaimView of(Claim claim, List<ClaimLogEntry> log, LocalDate today) {
++    public static ClaimView of(Claim claim, List<ClaimLogEntry> log, List<ClaimComment> comments, LocalDate today) {
+         boolean deferred = claim.isDeferredOn(today);
+         return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
+                 claim.getDate().toString(), claim.getNote(),
+@@ -44,6 +44,6 @@ public record ClaimView(long id, long personId, String amount, String date, Stri
+                 log.stream().map(e -> new StatusChange(e.getStatus().name(), e.getOn().toString())).toList(),
+                 claim.getSplitFrom(), claim.lockHolderOn(today), claim.isLateEntry(),
+                 claim.getRemindedOn() == null ? null : claim.getRemindedOn().toString(), claim.getRef(),
+-                claim.getTags(), claim.getVoidReason());
++                claim.getTags(), claim.getVoidReason(), comments.stream().map(ClaimComment::line).toList());
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/CommentRequest.java b/src/main/java/net/officefloor/hq/app/claims/CommentRequest.java
+new file mode 100644
+index 00000000..1571ffa0
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claims/CommentRequest.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.claims;
++
++/** A comment's text; a blank one is refused. */
++public record CommentRequest(String text) {
++}
+diff --git a/src/main/resources/db/migration/V56__claim_comment.sql b/src/main/resources/db/migration/V56__claim_comment.sql
+new file mode 100644
+index 00000000..42eadde5
+--- /dev/null
++++ b/src/main/resources/db/migration/V56__claim_comment.sql
+@@ -0,0 +1,11 @@
++-- A claim's comments, oldest first (by id): the text, the user who wrote it and the sheet's today
++-- when it was written.
++CREATE TABLE claim_comment (
++    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id    VARCHAR(200)  NOT NULL,
++    claim_id    BIGINT        NOT NULL REFERENCES claim (id),
++    written_by  VARCHAR(255)  NOT NULL,
++    written_on  DATE          NOT NULL,
++    text        VARCHAR(4000) NOT NULL
++);
++CREATE INDEX claim_comment_sheet ON claim_comment (sheet_id, claim_id, id);
