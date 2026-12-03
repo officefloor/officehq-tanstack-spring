@@ -2,7 +2,7 @@ import { SheetView } from '../../slots/defs/sheetView';
 import { useIsActive } from '../active/active.slot';
 import { useClaims } from '../claims/useClaims';
 import { usePeriodDueTotal } from '../periods/periods.slot';
-import { usePeriods } from '../periods/usePeriods';
+import { Period, usePeriods } from '../periods/usePeriods';
 import { GRADES, usePeople } from '../people/usePeople';
 import { useDueTotals } from '../rates/rates.slot';
 import { money } from '../rates/useRates';
@@ -20,7 +20,8 @@ export function useStatusCounts(sheetId: string): (status: string) => number {
 /**
  * The sheet's summary, worked out from the same figures the lists show. Per grade: how many people
  * are on it today (retired people left out, whether or not they are listed) and their due-totals
- * added up (n/a ones add nothing), and how many of them are active. Per period: its due-total, as its row shows it. Per status: how
+ * added up (n/a ones add nothing), and how many of them are active. Per period: its due-total, as its row shows it, and its change from the
+ * period before it by start date (none for the earliest). Per status: how
  * many of the sheet's claims have it. Per reason on the sheet's void list: how many VOID claims were voided with it.
  */
 function Summary({ sheetId }: { sheetId: string }) {
@@ -65,15 +66,24 @@ function Summary({ sheetId }: { sheetId: string }) {
           <tr>
             <th>Period</th>
             <th>Due total</th>
+            <th>Change</th>
           </tr>
         </thead>
         <tbody>
-          {periods.map((period) => (
-            <tr key={period.id}>
-              <td>{period.name}</td>
-              <td data-testid={`summary-period-${period.name}-due-total`}>{money(dueOfPeriod(period))}</td>
-            </tr>
-          ))}
+          {periods.map((period) => {
+            const previous = periods
+              .filter((p) => p.from < period.from)
+              .reduce<Period | undefined>((best, p) => (best === undefined || p.from > best.from ? p : best), undefined);
+            return (
+              <tr key={period.id}>
+                <td>{period.name}</td>
+                <td data-testid={`summary-period-${period.name}-due-total`}>{money(dueOfPeriod(period))}</td>
+                <td data-testid={`summary-period-${period.name}-change`}>
+                  {previous === undefined ? '' : money(dueOfPeriod(period) - dueOfPeriod(previous))}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       <table>
