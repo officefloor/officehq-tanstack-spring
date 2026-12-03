@@ -1,0 +1,714 @@
+diff --git a/src/main/frontend/api/asOf.ts b/src/main/frontend/api/asOf.ts
+new file mode 100644
+index 00000000..84dbc5ac
+--- /dev/null
++++ b/src/main/frontend/api/asOf.ts
+@@ -0,0 +1,28 @@
++import { useSyncExternalStore } from 'react';
++
++// The as-of date this screen shows the sheet as of ('' when none): yyyy-MM-dd. It belongs to this
++// screen alone — it is never stored on the server — so every request this screen makes carries it
++// (api/http.ts sends it as the X-As-Of header): a read is answered as the sheet stood then, and a
++// change is refused while it is set.
++let asOf = '';
++const listeners = new Set<() => void>();
++
++export function getAsOf(): string {
++  return asOf;
++}
++
++export function setAsOfDate(date: string): void {
++  if (date === asOf) return;
++  asOf = date;
++  listeners.forEach((l) => l());
++}
++
++function subscribe(listener: () => void): () => void {
++  listeners.add(listener);
++  return () => listeners.delete(listener);
++}
++
++/** The as-of date this screen shows ('' when none), re-rendering when it changes. */
++export function useAsOf(): string {
++  return useSyncExternalStore(subscribe, getAsOf);
++}
+diff --git a/src/main/frontend/api/http.ts b/src/main/frontend/api/http.ts
+index 85d4f7ad..17d5844f 100644
+--- a/src/main/frontend/api/http.ts
++++ b/src/main/frontend/api/http.ts
+@@ -1,3 +1,5 @@
++import { getAsOf } from './asOf';
++
+ // The app's fetch surface. A non-2xx REJECTS, so useQuery/useMutation surface the failure instead
+ // of a silent `if (res.ok)` that leaves the UI showing stale data.
+ /** A refused request: carries the HTTP status so a screen can say why it was refused. */
+@@ -8,7 +10,11 @@ export class HttpError extends Error {
+ }
+ 
+ async function send<T>(path: string, init?: RequestInit): Promise<T> {
+-  const res = await fetch(path, init);
++  // a screen showing the sheet as of a date says so on every request (api/asOf.ts)
++  const asOf = getAsOf();
++  const headers = new Headers(init?.headers);
++  if (asOf !== '') headers.set('X-As-Of', asOf);
++  const res = await fetch(path, { ...init, headers });
+   if (!res.ok) {
+     throw new HttpError(`${init?.method ?? 'GET'} ${path} -> ${res.status}`, res.status);
+   }
+diff --git a/src/main/frontend/features/asof/asof.slot.tsx b/src/main/frontend/features/asof/asof.slot.tsx
+new file mode 100644
+index 00000000..9c31d7ea
+--- /dev/null
++++ b/src/main/frontend/features/asof/asof.slot.tsx
+@@ -0,0 +1,80 @@
++import { useState, type FormEvent } from 'react';
++import { setAsOfDate, useAsOf } from '../../api/asOf';
++import { queryClient } from '../../query/queryClient';
++import { SheetView } from '../../slots/defs/sheetView';
++
++/** A real yyyy-MM-dd date. */
++function isDate(s: string): boolean {
++  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
++  const d = new Date(`${s}T00:00:00Z`);
++  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
++}
++
++/**
++ * The as-of view: set a date and this screen shows the sheet as it stood at the end of that day
++ * (every figure, flag, list and line), with the date standing in for the sheet's today; clear it
++ * and the screen shows the sheet as it is. While it is set every change is refused. Other users'
++ * screens are unaffected.
++ */
++function AsOf() {
++  const asOf = useAsOf();
++  const [date, setDate] = useState('');
++  const [invalid, setInvalid] = useState(false);
++
++  const show = async (next: string) => {
++    setAsOfDate(next);
++    // everything on the screen is re-read as of the new date (or as it is now)
++    await queryClient.invalidateQueries();
++  };
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    const d = date.trim();
++    if (!isDate(d)) {
++      setInvalid(true);
++      return;
++    }
++    setInvalid(false);
++    void show(d);
++  };
++
++  return (
++    <form data-testid="asof-form" onSubmit={submit}>
++      <span>
++        As of: <strong data-testid="sheet-asof">{asOf}</strong>
++      </span>{' '}
++      <label>
++        Show as of{' '}
++        <input
++          data-testid="asof-date"
++          placeholder="yyyy-mm-dd"
++          value={date}
++          onChange={(e) => {
++            setDate(e.target.value);
++            setInvalid(false);
++          }}
++        />
++      </label>{' '}
++      <button type="submit" data-testid="asof-set">
++        Set
++      </button>{' '}
++      <button
++        type="button"
++        data-testid="asof-clear"
++        onClick={() => {
++          setInvalid(false);
++          void show('');
++        }}
++      >
++        Clear
++      </button>
++      {invalid && (
++        <p role="alert" data-testid="asof-error">
++          Enter a date as yyyy-mm-dd.
++        </p>
++      )}
++    </form>
++  );
++}
++
++export const contribution = SheetView.fill({ order: 1, Component: AsOf });
+diff --git a/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java b/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
+new file mode 100644
+index 00000000..d74859fd
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
+@@ -0,0 +1,134 @@
++package net.officefloor.hq.app.asof;
++
++import jakarta.persistence.EntityManager;
++import jakarta.servlet.FilterChain;
++import jakarta.servlet.ServletException;
++import jakarta.servlet.http.HttpServletRequest;
++import jakarta.servlet.http.HttpServletResponse;
++import java.io.IOException;
++import java.net.URLDecoder;
++import java.nio.charset.StandardCharsets;
++import java.time.LocalDate;
++import java.time.format.DateTimeParseException;
++import java.util.Set;
++import java.util.concurrent.ConcurrentHashMap;
++import java.util.concurrent.locks.ReentrantLock;
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Component;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.support.TransactionTemplate;
++import org.springframework.web.filter.OncePerRequestFilter;
++import org.springframework.web.util.ContentCachingResponseWrapper;
++
++/**
++ * The as-of view, for every request on a sheet ({@code /api/sheets/<id>} and below).
++ *
++ * A screen showing the sheet as of a date sends it in the {@value #HEADER} header (yyyy-MM-dd).
++ * A read with it is answered from the sheet as of that date ({@link AsOfService#putBack}) inside a
++ * transaction that is rolled back, so nothing it does is kept or audited; every change asked with
++ * it is refused (409) before it reaches its handler.
++ *
++ * Every change taken without it has the sheet's state recorded right after it, before its answer
++ * is sent: changes to one sheet are taken one at a time here, so each recorded state is exactly
++ * the sheet after that change, with the today it was made on.
++ */
++@Component
++public class AsOfFilter extends OncePerRequestFilter {
++
++    public static final String HEADER = "X-As-Of";
++
++    private static final Pattern SHEET_PATH = Pattern.compile("^/api/sheets/([^/]+)(/.*)?$");
++    private static final Set<String> CHANGES = Set.of("POST", "PUT", "PATCH", "DELETE");
++
++    private final AsOfService asOf;
++    private final TransactionTemplate transactions;
++    private final EntityManager entityManager;
++    private final ConcurrentHashMap<String, ReentrantLock> locks = new ConcurrentHashMap<>();
++
++    public AsOfFilter(AsOfService asOf, PlatformTransactionManager transactionManager, EntityManager entityManager) {
++        this.asOf = asOf;
++        this.transactions = new TransactionTemplate(transactionManager);
++        this.entityManager = entityManager;
++    }
++
++    @Override
++    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
++            throws ServletException, IOException {
++        String path = request.getRequestURI().substring(request.getContextPath().length());
++        Matcher m = SHEET_PATH.matcher(path);
++        boolean change = CHANGES.contains(request.getMethod());
++        if (!m.matches() || (change && m.group(2) == null)) {
++            // not on a sheet (loading one by id is not a change to it)
++            chain.doFilter(request, response);
++            return;
++        }
++        String sheetId = URLDecoder.decode(m.group(1), StandardCharsets.UTF_8);
++        String header = request.getHeader(HEADER);
++        boolean viewingAsOf = header != null && !header.isBlank();
++        if (change) {
++            if (viewingAsOf) {
++                response.sendError(HttpStatus.CONFLICT.value(), "nothing may change while the sheet is shown as of a date");
++                return;
++            }
++            takeChange(sheetId, request, response, chain);
++            return;
++        }
++        if (!viewingAsOf) {
++            chain.doFilter(request, response);
++            return;
++        }
++        LocalDate day;
++        try {
++            day = LocalDate.parse(header.trim());
++        } catch (DateTimeParseException e) {
++            response.sendError(HttpStatus.BAD_REQUEST.value(), "not a date: " + header);
++            return;
++        }
++        readAsOf(sheetId, day, request, response, chain);
++    }
++
++    private void takeChange(String sheetId, HttpServletRequest request, HttpServletResponse response, FilterChain chain)
++            throws ServletException, IOException {
++        ContentCachingResponseWrapper held = new ContentCachingResponseWrapper(response);
++        ReentrantLock lock = locks.computeIfAbsent(sheetId, k -> new ReentrantLock());
++        lock.lock();
++        try {
++            chain.doFilter(request, held);
++            int status = held.getStatus();
++            if (status >= 200 && status < 300) {
++                asOf.record(sheetId);
++            }
++        } finally {
++            lock.unlock();
++            held.copyBodyToResponse();
++        }
++    }
++
++    private void readAsOf(String sheetId, LocalDate day, HttpServletRequest request, HttpServletResponse response,
++            FilterChain chain) throws ServletException, IOException {
++        ContentCachingResponseWrapper held = new ContentCachingResponseWrapper(response);
++        try {
++            transactions.executeWithoutResult(tx -> {
++                tx.setRollbackOnly();
++                asOf.putBack(sheetId, day);
++                entityManager.clear();
++                try {
++                    chain.doFilter(request, held);
++                } catch (IOException | ServletException e) {
++                    throw new IllegalStateException(e);
++                }
++            });
++        } catch (IllegalStateException e) {
++            if (e.getCause() instanceof IOException io) {
++                throw io;
++            }
++            if (e.getCause() instanceof ServletException se) {
++                throw se;
++            }
++            throw e;
++        }
++        held.copyBodyToResponse();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/asof/AsOfService.java b/src/main/java/net/officefloor/hq/app/asof/AsOfService.java
+new file mode 100644
+index 00000000..d04f1e35
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/asof/AsOfService.java
+@@ -0,0 +1,64 @@
++package net.officefloor.hq.app.asof;
++
++import java.time.LocalDate;
++import java.util.Arrays;
++import java.util.Optional;
++import net.officefloor.hq.app.sheet.Sheet;
++import net.officefloor.hq.app.sheet.SheetRepository;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * A sheet as of a date: as it stood at the end of the last day on or before it, counting every
++ * change made while the sheet's today was on or before the date and none made later, with the
++ * date standing in for the sheet's today.
++ *
++ * Its history is the sheet's state recorded after every change taken on it ({@link #record}); a
++ * view as of a date puts the last state recorded while today was on or before it back on the
++ * sheet ({@link #putBack}) inside a transaction that is always rolled back, so the store, the
++ * audit file and every other user are unaffected.
++ */
++@Service
++public class AsOfService {
++
++    private final SheetSnapshotRepository snapshots;
++    private final SheetRepository sheets;
++    private final SheetState state;
++
++    public AsOfService(SheetSnapshotRepository snapshots, SheetRepository sheets, SheetState state) {
++        this.snapshots = snapshots;
++        this.sheets = sheets;
++        this.state = state;
++    }
++
++    /** Records the sheet's state now, with its today (unless it is just as last recorded). */
++    @Transactional
++    public void record(String sheetId) {
++        Optional<Sheet> sheet = sheets.findById(sheetId);
++        if (sheet.isEmpty()) {
++            return;
++        }
++        LocalDate today = sheet.get().getToday();
++        byte[] now = state.capture(sheetId);
++        Optional<SheetSnapshot> last = snapshots.findFirstBySheetIdOrderByIdDesc(sheetId);
++        if (last.isPresent() && last.get().getToday().equals(today) && Arrays.equals(last.get().getState(), now)) {
++            return;
++        }
++        snapshots.save(new SheetSnapshot(sheetId, today, now));
++    }
++
++    /**
++     * Puts the sheet as of {@code day} in place of the sheet itself, on the caller's transaction —
++     * which must be rolled back. A sheet never loaded is left as it is.
++     */
++    @Transactional
++    public void putBack(String sheetId, LocalDate day) {
++        if (sheets.findById(sheetId).isEmpty()) {
++            return;
++        }
++        byte[] then = snapshots.findFirstBySheetIdAndTodayLessThanEqualOrderByIdDesc(sheetId, day)
++                .map(SheetSnapshot::getState)
++                .orElse(null);
++        state.restore(sheetId, then, day);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/asof/SheetSnapshot.java b/src/main/java/net/officefloor/hq/app/asof/SheetSnapshot.java
+new file mode 100644
+index 00000000..e951ddb1
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/asof/SheetSnapshot.java
+@@ -0,0 +1,62 @@
++package net.officefloor.hq.app.asof;
++
++import jakarta.persistence.Basic;
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.FetchType;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Lob;
++import jakarta.persistence.Table;
++import java.time.LocalDate;
++
++/**
++ * The whole state of a sheet (every row kept for it, see {@link SheetState}) as it stood right
++ * after a change taken on it, with the sheet's today then. Oldest first by id.
++ */
++@Entity
++@Table(name = "sheet_snapshot")
++public class SheetSnapshot {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    /** The sheet's today when the state was recorded. */
++    @Column(name = "today", nullable = false)
++    private LocalDate today;
++
++    @Lob
++    @Basic(fetch = FetchType.LAZY)
++    @Column(name = "state", nullable = false)
++    private byte[] state;
++
++    protected SheetSnapshot() {
++    }
++
++    public SheetSnapshot(String sheetId, LocalDate today, byte[] state) {
++        this.sheetId = sheetId;
++        this.today = today;
++        this.state = state;
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public String getSheetId() {
++        return sheetId;
++    }
++
++    public LocalDate getToday() {
++        return today;
++    }
++
++    public byte[] getState() {
++        return state;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/asof/SheetSnapshotRepository.java b/src/main/java/net/officefloor/hq/app/asof/SheetSnapshotRepository.java
+new file mode 100644
+index 00000000..bab174de
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/asof/SheetSnapshotRepository.java
+@@ -0,0 +1,14 @@
++package net.officefloor.hq.app.asof;
++
++import java.time.LocalDate;
++import java.util.Optional;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface SheetSnapshotRepository extends JpaRepository<SheetSnapshot, Long> {
++
++    /** The sheet's latest recorded state. */
++    Optional<SheetSnapshot> findFirstBySheetIdOrderByIdDesc(String sheetId);
++
++    /** The sheet's latest state recorded while its today was on or before {@code day}. */
++    Optional<SheetSnapshot> findFirstBySheetIdAndTodayLessThanEqualOrderByIdDesc(String sheetId, LocalDate day);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/asof/SheetState.java b/src/main/java/net/officefloor/hq/app/asof/SheetState.java
+new file mode 100644
+index 00000000..9fe62927
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/asof/SheetState.java
+@@ -0,0 +1,251 @@
++package net.officefloor.hq.app.asof;
++
++import java.io.ByteArrayInputStream;
++import java.io.ByteArrayOutputStream;
++import java.io.IOException;
++import java.io.ObjectInputStream;
++import java.io.ObjectOutputStream;
++import java.io.UncheckedIOException;
++import java.sql.Connection;
++import java.sql.DatabaseMetaData;
++import java.sql.ResultSet;
++import java.sql.ResultSetMetaData;
++import java.sql.SQLException;
++import java.time.LocalDate;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.LinkedHashMap;
++import java.util.LinkedHashSet;
++import java.util.List;
++import java.util.Locale;
++import java.util.Map;
++import java.util.Set;
++import java.util.stream.Collectors;
++import javax.sql.DataSource;
++import org.slf4j.Logger;
++import org.slf4j.LoggerFactory;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.stereotype.Component;
++
++/**
++ * Every row kept for one sheet, across every table, read out as one value and put back.
++ *
++ * The tables are found from the schema, so a table a later change adds is covered without
++ * listing it here: a table belongs to a sheet through its {@code sheet_id}, or through the person,
++ * period or claim it belongs to; the sheet's own row is the {@code sheet} table's. Rows are put
++ * back parents first (and removed children first), as the foreign keys require.
++ *
++ * Reading and putting back both run on the caller's transaction.
++ */
++@Component
++public class SheetState {
++
++    private static final Logger LOG = LoggerFactory.getLogger(SheetState.class);
++
++    /** Tables that are not part of a sheet's state. */
++    private static final Set<String> NOT_STATE = Set.of("SHEET_SNAPSHOT", "FLYWAY_SCHEMA_HISTORY");
++
++    /** A sheet's rows: table name to its column names and rows, parents first. */
++    public record Rows(LinkedHashMap<String, List<String>> columns, LinkedHashMap<String, List<Object[]>> rows)
++            implements java.io.Serializable {
++    }
++
++    /** A sheet-scoped table and the condition (one parameter: the sheet id) picking the sheet's rows. */
++    private record Scoped(String name, String where) {
++    }
++
++    private final DataSource dataSource;
++    private final JdbcTemplate jdbc;
++    private volatile List<Scoped> tables;
++
++    public SheetState(DataSource dataSource) {
++        this.dataSource = dataSource;
++        this.jdbc = new JdbcTemplate(dataSource);
++    }
++
++    /** The sheet's state now: every row of it, as one serialized value. */
++    public byte[] capture(String sheetId) {
++        LinkedHashMap<String, List<String>> columns = new LinkedHashMap<>();
++        LinkedHashMap<String, List<Object[]>> rows = new LinkedHashMap<>();
++        for (Scoped t : tables()) {
++            jdbc.query("SELECT * FROM " + t.name() + " WHERE " + t.where(), rs -> {
++                ResultSetMetaData md = rs.getMetaData();
++                List<String> cols = new ArrayList<>();
++                for (int i = 1; i <= md.getColumnCount(); i++) {
++                    cols.add(md.getColumnName(i));
++                }
++                List<Object[]> list = new ArrayList<>();
++                while (rs.next()) {
++                    Object[] row = new Object[cols.size()];
++                    for (int i = 0; i < row.length; i++) {
++                        row[i] = rs.getObject(i + 1);
++                    }
++                    list.add(row);
++                }
++                columns.put(t.name(), cols);
++                rows.put(t.name(), list);
++                return null;
++            }, sheetId);
++        }
++        return serialize(new Rows(columns, rows));
++    }
++
++    /**
++     * Puts the sheet back as {@code state} has it (null: as it stood before anything was changed
++     * on it), with {@code today} as its today. Meant for a transaction that is rolled back.
++     */
++    public void restore(String sheetId, byte[] state, LocalDate today) {
++        List<Scoped> scoped = tables();
++        Rows saved = state == null ? null : deserialize(state);
++        for (int i = scoped.size() - 1; i >= 0; i--) {
++            Scoped t = scoped.get(i);
++            if (!t.name().equals("SHEET")) {
++                jdbc.update("DELETE FROM " + t.name() + " WHERE " + t.where(), sheetId);
++            }
++        }
++        if (saved == null || !saved.rows().containsKey("SHEET") || saved.rows().get("SHEET").isEmpty()) {
++            List<String> cols = jdbc.queryForList(
++                    "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = SCHEMA() AND TABLE_NAME = 'SHEET'",
++                    String.class);
++            String set = cols.stream()
++                    .filter(c -> !Set.of("ID", "CREATED_AT", "TODAY").contains(c.toUpperCase(Locale.ROOT)))
++                    .map(c -> c + " = DEFAULT")
++                    .collect(Collectors.joining(", "));
++            if (!set.isEmpty()) {
++                jdbc.update("UPDATE sheet SET " + set + " WHERE id = ?", sheetId);
++            }
++        }
++        if (saved != null) {
++            for (Scoped t : scoped) {
++                List<String> cols = saved.columns().get(t.name());
++                List<Object[]> rows = saved.rows().get(t.name());
++                if (cols == null || rows == null || rows.isEmpty()) {
++                    continue;
++                }
++                if (t.name().equals("SHEET")) {
++                    List<String> set = cols.stream().filter(c -> !c.equalsIgnoreCase("ID")).toList();
++                    Object[] row = rows.get(0);
++                    Object[] args = new Object[set.size() + 1];
++                    int a = 0;
++                    for (int i = 0; i < cols.size(); i++) {
++                        if (!cols.get(i).equalsIgnoreCase("ID")) {
++                            args[a++] = row[i];
++                        }
++                    }
++                    args[a] = sheetId;
++                    jdbc.update("UPDATE sheet SET " + set.stream().map(c -> c + " = ?").collect(Collectors.joining(", "))
++                            + " WHERE id = ?", args);
++                } else {
++                    String sql = "INSERT INTO " + t.name() + " (" + String.join(", ", cols) + ") VALUES ("
++                            + cols.stream().map(c -> "?").collect(Collectors.joining(", ")) + ")";
++                    jdbc.batchUpdate(sql, rows);
++                }
++            }
++        }
++        jdbc.update("UPDATE sheet SET today = ? WHERE id = ?", today, sheetId);
++    }
++
++    /** The sheet-scoped tables, parents before children; found from the schema once. */
++    private List<Scoped> tables() {
++        List<Scoped> found = tables;
++        if (found == null) {
++            synchronized (this) {
++                if (tables == null) {
++                    tables = discover();
++                }
++                found = tables;
++            }
++        }
++        return found;
++    }
++
++    private List<Scoped> discover() {
++        try (Connection c = dataSource.getConnection()) {
++            DatabaseMetaData md = c.getMetaData();
++            String schema = c.getSchema();
++            List<String> names = new ArrayList<>();
++            try (ResultSet rs = md.getTables(null, schema, "%", new String[] { "TABLE", "BASE TABLE" })) {
++                while (rs.next()) {
++                    names.add(rs.getString("TABLE_NAME").toUpperCase(Locale.ROOT));
++                }
++            }
++            Map<String, Scoped> scoped = new HashMap<>();
++            Map<String, Set<String>> parents = new HashMap<>();
++            for (String name : names) {
++                if (NOT_STATE.contains(name)) {
++                    continue;
++                }
++                Set<String> cols = new LinkedHashSet<>();
++                try (ResultSet rs = md.getColumns(null, schema, name, "%")) {
++                    while (rs.next()) {
++                        cols.add(rs.getString("COLUMN_NAME").toUpperCase(Locale.ROOT));
++                    }
++                }
++                String where;
++                if (name.equals("SHEET")) {
++                    where = "ID = ?";
++                } else if (cols.contains("SHEET_ID")) {
++                    where = "SHEET_ID = ?";
++                } else if (cols.contains("PERSON_ID")) {
++                    where = "PERSON_ID IN (SELECT id FROM person WHERE sheet_id = ?)";
++                } else if (cols.contains("CLAIM_ID")) {
++                    where = "CLAIM_ID IN (SELECT id FROM claim WHERE sheet_id = ?)";
++                } else if (cols.contains("PERIOD_ID")) {
++                    where = "PERIOD_ID IN (SELECT id FROM period WHERE sheet_id = ?)";
++                } else {
++                    LOG.warn("table {} is not kept per sheet: an as-of view shows it as it is now", name);
++                    continue;
++                }
++                scoped.put(name, new Scoped(name, where));
++                Set<String> ps = new LinkedHashSet<>();
++                try (ResultSet rs = md.getImportedKeys(null, schema, name)) {
++                    while (rs.next()) {
++                        String parent = rs.getString("PKTABLE_NAME").toUpperCase(Locale.ROOT);
++                        if (!parent.equals(name)) {
++                            ps.add(parent);
++                        }
++                    }
++                }
++                parents.put(name, ps);
++            }
++            // parents first; ties by name, so the order is the same on every run
++            List<Scoped> ordered = new ArrayList<>();
++            Set<String> placed = new LinkedHashSet<>();
++            List<String> pending = new ArrayList<>(scoped.keySet());
++            pending.sort(null);
++            while (!pending.isEmpty()) {
++                String next = pending.stream()
++                        .filter(n -> parents.get(n).stream().allMatch(p -> placed.contains(p) || !scoped.containsKey(p)))
++                        .findFirst()
++                        .orElseThrow(() -> new IllegalStateException("tables refer to each other in a cycle"));
++                pending.remove(next);
++                placed.add(next);
++                ordered.add(scoped.get(next));
++            }
++            return List.copyOf(ordered);
++        } catch (SQLException e) {
++            throw new IllegalStateException("cannot read the schema", e);
++        }
++    }
++
++    private static byte[] serialize(Rows rows) {
++        try (ByteArrayOutputStream bytes = new ByteArrayOutputStream();
++                ObjectOutputStream out = new ObjectOutputStream(bytes)) {
++            out.writeObject(rows);
++            out.flush();
++            return bytes.toByteArray();
++        } catch (IOException e) {
++            throw new UncheckedIOException(e);
++        }
++    }
++
++    private static Rows deserialize(byte[] state) {
++        try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(state))) {
++            return (Rows) in.readObject();
++        } catch (IOException e) {
++            throw new UncheckedIOException(e);
++        } catch (ClassNotFoundException e) {
++            throw new IllegalStateException(e);
++        }
++    }
++}
+diff --git a/src/main/resources/db/migration/V48__sheet_snapshot.sql b/src/main/resources/db/migration/V48__sheet_snapshot.sql
+new file mode 100644
+index 00000000..c0b36c21
+--- /dev/null
++++ b/src/main/resources/db/migration/V48__sheet_snapshot.sql
+@@ -0,0 +1,10 @@
++-- A sheet can be shown as of a past date: as it stood at the end of that day, counting only the
++-- changes made while the sheet's today was on or before it. After every change taken on a sheet,
++-- the sheet's whole state (every row kept for it) is recorded with the sheet's today then.
++CREATE TABLE sheet_snapshot (
++    id       BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id VARCHAR(200) NOT NULL REFERENCES sheet (id),
++    today    DATE         NOT NULL,
++    state    BLOB         NOT NULL
++);
++CREATE INDEX sheet_snapshot_sheet ON sheet_snapshot (sheet_id, id);
