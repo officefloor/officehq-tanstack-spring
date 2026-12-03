@@ -308,7 +308,7 @@ function useUncappedDueTotals(sheetId: string): (personId: number) => bigint | n
   return (personId) => {
     const person = people.find((p) => p.id === personId);
     const grade = person?.grade ?? '';
-    // a person's OPEN claims dated within one of their holds (and unbound) count in no live total
+    // a hold leaves a claim in every total; only a reached retirement takes unbound OPEN claims out
     const heldIds = heldIdsOf(person ? [person] : []);
     const mine = claims.filter((c) => c.personId === personId && countsLive(c, heldIds));
     const keptFigure = mine.some(

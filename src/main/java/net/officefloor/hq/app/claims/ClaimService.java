@@ -594,8 +594,8 @@ public class ClaimService implements TodayListener {
     }
 
     /**
-     * Holds an OPEN or PENDING claim, or releases it when held: while held and unbound by a
-     * statement it counts in no live due total (it stays in claimed), as a held person's claims do; written as CLAIM_HELD or
+     * Holds an OPEN or PENDING claim, or releases it when held: a hold no longer takes it out
+     * of any total; written as CLAIM_HELD or
      * CLAIM_RELEASED. Any other status: 409.
      */
     @Transactional

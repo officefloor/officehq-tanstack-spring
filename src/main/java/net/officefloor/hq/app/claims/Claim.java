@@ -529,20 +529,19 @@ public class Claim {
     /**
      * Whether the claim counts toward the live due totals (due-total, the sheet's totals, an
      * open period's total): it counts, and it is not an OPEN or PENDING claim, unbound by a
-     * statement, dated within one of its person's holds or whose person's retirement date is reached on
-     * {@code today}; nor a claim deferred on the sheet's {@code today}.
+     * statement, whose person's retirement date is reached on
+     * {@code today} (a hold, the person's or the claim's, leaves it counting); nor a claim deferred on the sheet's {@code today}.
      */
     public boolean countsLive(Person person, LocalDate today) {
         return counts() && !isDeferredOn(today)
-                && !(status.isOpen() && !stated && (isHeld() || person != null
-                        && (person.isHeldOn(date) || person.isRetirementReachedOn(today))));
+                && !(status.isOpen() && !stated && person != null && person.isRetirementReachedOn(today));
     }
 
     /**
      * Whether the claim counts toward claimed (and the claimed-total): it counts, it is not deferred
      * on the sheet's {@code today}, and it is not an OPEN or PENDING claim, unbound by a statement,
      * whose person's retirement date is reached on {@code today}. A hold (the person's or the
-     * claim's) does not take it out of claimed; only its due figures leave the totals while held.
+     * claim's) does not take it out of any total.
      */
     public boolean countsClaimed(Person person, LocalDate today) {
         return counts() && !isDeferredOn(today)
@@ -553,28 +552,26 @@ public class Claim {
      * Whether the claim counted at the end of {@code day}, with {@code statusThen} the status it had
      * then (null: not yet added): that status counts (OPEN, PENDING or SETTLED), the claim is not
      * deferred on the day, and it is not an OPEN or PENDING claim, unbound by a statement then,
-     * dated within one of its person's holds added by then or whose person's retirement, set by
-     * then, is reached on the day.
+     * whose person's retirement, set by then, is reached on the day (a hold leaves it counting).
      */
     public boolean countsAsOf(ClaimStatus statusThen, Person person, LocalDate day) {
         return statusThen != null && (statusThen.isOpen() || statusThen == ClaimStatus.SETTLED)
                 && !isDeferredOn(day)
-                && !(statusThen.isOpen() && !statedAsOf(day) && (heldBy(day) || person != null
-                        && (person.isHeldOn(date, day) || person.isRetirementReachedAsOf(day))));
+                && !(statusThen.isOpen() && !statedAsOf(day) && person != null && person.isRetirementReachedAsOf(day));
     }
 
     /**
      * Whether the claim counts toward a period's total, taken by {@code statusAtEnd}, the status it
      * had at the end of the period's last day (null: not yet added then): that status counts (OPEN,
      * PENDING or SETTLED), the claim is not deferred on the sheet's {@code today}, and it is not, as
-     * it was then and still is, an OPEN or PENDING claim, unbound by a statement, dated within one of its
-     * person's holds or whose person's retirement date is reached on {@code today}.
+     * it was then and still is, an OPEN or PENDING claim, unbound by a statement, whose
+     * person's retirement date is reached on {@code today} (a hold leaves it counting).
      */
     public boolean countsAtEnd(ClaimStatus statusAtEnd, Person person, LocalDate today) {
         return statusAtEnd != null && (statusAtEnd.isOpen() || statusAtEnd == ClaimStatus.SETTLED)
                 && !isDeferredOn(today)
-                && !(statusAtEnd.isOpen() && status.isOpen() && !stated && (isHeld() || person != null
-                        && (person.isHeldOn(date) || person.isRetirementReachedOn(today))));
+                && !(statusAtEnd.isOpen() && status.isOpen() && !stated && person != null
+                        && person.isRetirementReachedOn(today));
     }
 
     /**

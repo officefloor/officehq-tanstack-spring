@@ -15,7 +15,7 @@ function daysBefore(day: string, days: number): string {
 
 /**
  * Whether each person is active: they have an OPEN or PENDING claim that counts (live: not
- * deferred, not dated within one of their holds while unbound) dated within the 30 days up to and
+ * deferred, not of a person whose retirement is reached while unbound) dated within the 30 days up to and
  * including the sheet's today.
  */
 export function useIsActive(sheetId: string): (personId: number) => boolean {

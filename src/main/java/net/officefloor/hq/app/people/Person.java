@@ -80,7 +80,7 @@ public class Person {
     @Column(name = "retired_on")
     private LocalDate retiredOn;
 
-    /** The person's holds: their OPEN claims dated within one count in no live total. */
+    /** The person's holds: while one is in force on the sheet's today they get no cut in the pools (their claims still count in every total). */
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @JoinColumn(name = "person_id", nullable = false)
     private Set<PersonHold> holds = new LinkedHashSet<>();

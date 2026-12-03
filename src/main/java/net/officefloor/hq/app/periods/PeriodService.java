@@ -207,7 +207,7 @@ public class PeriodService implements TodayListener {
     /**
      * Close the period: its due-total now (the figures shown now of the claims whose due-by falls inside it that
      * counted by the status they had at the end of its last day, as their status logs record it,
-     * less deferred claims and the unbound OPEN claims dated within their person's holds;
+     * less deferred claims and the unbound OPEN claims of a person whose retirement is reached;
      * n/a ones add nothing) is fixed and kept whatever the rates do later. Unknown: 404; already
      * closed: 409.
      */
@@ -298,7 +298,7 @@ public class PeriodService implements TodayListener {
             Person person = persons.get(claim.getPersonId());
             ClaimStatus atEnd = ClaimLogEntry.statusAt(logs.get(claim.getId()), period.getTo(), claim.getStatus());
             if (person == null || !claim.countsAtEnd(atEnd, person, today)) {
-                continue;   // not counting then, deferred, or an unbound OPEN claim dated within a hold
+                continue;   // not counting then, deferred, or an unbound OPEN claim of a retired person
             }
             if (carried && !atEnd.isOpen()) {
                 continue;   // carried only while still OPEN or PENDING at the end of the period

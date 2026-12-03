@@ -300,18 +300,16 @@ type HoldSpan = { from: string; to: string | null };
 export type HeldIds = ReadonlyMap<number, ReadonlyArray<HoldSpan>>;
 
 /** Whether a claim counts toward the live due totals (due-total, the sheet's totals, an open
- *  period's total): it counts, and it is not an OPEN or PENDING claim, unbound by a statement, dated
- *  within one of its person's holds (or of a person whose retirement date is reached on the sheet's
- *  today), nor a claim deferred on the sheet's today. `heldIds` are the
- *  people's holds, by person id. */
+ *  period's total): it counts, and it is not an OPEN or PENDING claim, unbound by a statement, of a
+ *  person whose retirement date is reached on the sheet's today, nor a claim deferred on the sheet's
+ *  today; a hold leaves it counting. `heldIds` are from `heldIdsOf`. */
 export function countsLive(claim: Claim, heldIds: HeldIds): boolean {
-  return counts(claim) && !claim.deferred && !(isOpen(claim) && !claim.stated && (claim.held || isHeldOn(heldIds.get(claim.personId), claim.date)));
+  return counts(claim) && !claim.deferred && !(isOpen(claim) && !claim.stated && isHeldOn(heldIds.get(claim.personId), claim.date));
 }
 
 /** Whether a claim counts toward claimed (and the claimed-total): it counts, it is not deferred on
  *  the sheet's today, and it is not an OPEN or PENDING claim, unbound by a statement, of a person
- *  whose retirement date is reached. A hold (the person's or the claim's) leaves it in claimed; only
- *  its due figures leave the totals while held. */
+ *  whose retirement date is reached. A hold (the person's or the claim's) leaves it in every total. */
 export function countsClaimed(claim: Claim, heldIds: HeldIds): boolean {
   return counts(claim) && !claim.deferred
     && !(isOpen(claim) && !claim.stated && (heldIds.get(claim.personId) ?? []).includes(EVERY_DATE));
@@ -328,14 +326,14 @@ export function statusAt(claim: Claim, day: string): ClaimStatus | null {
 
 /** Whether the claim counts toward a period's total ending on `end`: by the status it had at the end
  *  of that day it counted (OPEN, PENDING or SETTLED); it is not deferred on the sheet's today; and it
- *  was not then, and is not still, an OPEN or PENDING claim, unbound by a statement, dated within one of its
- *  person's holds. */
+ *  was not then, and is not still, an OPEN or PENDING claim, unbound by a statement, of a
+ *  person whose retirement date is reached; a hold leaves it counting. */
 export function countsAtEnd(claim: Claim, end: string, heldIds: HeldIds): boolean {
   const status = statusAt(claim, end);
   if (status === null) return false;
   const asThen = { status };
   return (isOpen(asThen) || status === 'SETTLED') && !claim.deferred
-    && !(isOpen(asThen) && isOpen(claim) && !claim.stated && (claim.held || isHeldOn(heldIds.get(claim.personId), claim.date)));
+    && !(isOpen(asThen) && isOpen(claim) && !claim.stated && isHeldOn(heldIds.get(claim.personId), claim.date));
 }
 
 /** Whether one of these holds covers the date (yyyy-mm-dd). */
@@ -347,14 +345,15 @@ function isHeldOn(holds: ReadonlyArray<HoldSpan> | undefined, date: string): boo
  *  their unbound OPEN and PENDING claims leave the live totals, whatever their dates, as a hold's would. */
 const EVERY_DATE: HoldSpan = { from: '', to: null };
 
-/** The people's holds, by person id; a person whose retirement date is reached is held on every date. */
+/** The people whose retirement date is reached, by person id, each held on every date: a hold no
+ *  longer takes a claim out of any total (it only takes the person's cut in the pools). */
 export function heldIdsOf(
   people: ReadonlyArray<{ id: number; holds: HoldSpan[]; retirementReached?: boolean }>,
 ): Map<number, HoldSpan[]> {
   return new Map(
     people
-      .filter((p) => p.holds.length > 0 || p.retirementReached)
-      .map((p) => [p.id, p.retirementReached ? [EVERY_DATE] : p.holds]),
+      .filter((p) => p.retirementReached)
+      .map((p) => [p.id, [EVERY_DATE]]),
   );
 }
 

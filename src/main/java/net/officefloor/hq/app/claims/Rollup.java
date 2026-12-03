@@ -67,10 +67,9 @@ public class Rollup {
         List<BigDecimal> dueFigures = new ArrayList<>();
         List<BigDecimal> overdueFigures = new ArrayList<>();
         for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
-            // a person's OPEN claims dated within one of their holds (and unbound) count in no live total
+            // a hold leaves a claim in every total; only a reached retirement takes unbound OPEN claims out
             List<Claim> all = byPerson.getOrDefault(person.getId(), List.<Claim>of());
             List<Claim> theirs = all.stream().filter(claim -> claim.countsLive(person, today)).toList();
-            // a hold leaves claimed as it is: only the due figures leave the totals while held
             BigDecimal claimed = BigDecimal.ZERO.setScale(2);
             for (Claim claim : all) {
                 if (!claim.countsClaimed(person, today)) {

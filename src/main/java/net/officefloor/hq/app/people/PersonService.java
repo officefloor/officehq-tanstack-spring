@@ -373,8 +373,8 @@ public class PersonService {
 
     /**
      * Adds a hold on the person from {@code from} (blank: the sheet's today) to {@code to} (blank:
-     * open ended); the hold ends on its to-date. Their OPEN claims dated within it, not bound by a
-     * statement, count in no live total, so the figures that move are recorded. A date that is not
+     * open ended); the hold ends on its to-date. While in force on the sheet's today the
+     * person gets no cut in the pools; their claims still count in every total. A date that is not
      * yyyy-mm-dd, or a to-date before the from-date, is refused (400).
      */
     @Transactional

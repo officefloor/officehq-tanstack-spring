@@ -34,8 +34,8 @@ export type Person = {
   pastRetirements: Retirement[];
   /** Whether the person has any hold, whatever its dates. */
   held: boolean;
-  /** The person's holds, by from-date: their OPEN claims dated within one (and not bound by a
-   *  statement) count in no live total. */
+  /** The person's holds, by from-date: while one is in force on the sheet's today they get no
+   *  cut in the pools (their claims still count in every total). */
   holds: Hold[];
   /** The names of the person's patrons, sorted. */
   patrons: string[];

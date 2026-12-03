@@ -26,7 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Statements of people's dues. Taking one records the person's due-total now and binds each of
- * their claims that counts live now (not an OPEN claim of a person on hold) to the figure it has
+ * their claims that counts live now (not an unbound OPEN claim of a person whose retirement is reached) to the figure it has
  * now (its figure plus its late charge, which then no longer follows the sheet's today; the floor is never bound), and leaves any other unbound, live again, until their next
  * statement.
  */
@@ -96,7 +96,7 @@ public class StatementService {
         }
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         List<Claim> theirs = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId);
-        // OPEN claims dated within a hold (and unbound) count in no live total, and a statement binds none of them
+        // unbound OPEN claims of a person whose retirement is reached count in no live total, and a statement binds none of them
         BigDecimal total = dues.total(sheetId, person,
                 theirs.stream().filter(claim -> claim.countsLive(person, today)).toList(), today);
         int bound = 0;
