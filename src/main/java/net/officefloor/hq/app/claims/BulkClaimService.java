@@ -4,6 +4,7 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 import net.officefloor.hq.app.access.AccessService;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -27,7 +28,8 @@ public class BulkClaimService {
     }
 
     public BulkOpenResult open(String sheetId, String user, List<Long> claimIds) {
-        int[] counts = apply(sheetId, user, claimIds, ClaimStatus.OPEN);
+        int[] counts = apply(sheetId, user, claimIds,
+                claim -> claims.changeStatus(sheetId, user, claim.getId(), ClaimStatus.OPEN));
         return new BulkOpenResult(counts[0], counts[1]);
     }
 
@@ -36,12 +38,23 @@ public class BulkClaimService {
      * that a clerk's limit makes PENDING counts as settled, one that cannot be settled is refused.
      */
     public BulkSettleResult settle(String sheetId, String user, List<Long> claimIds) {
-        int[] counts = apply(sheetId, user, claimIds, ClaimStatus.SETTLED);
+        int[] counts = apply(sheetId, user, claimIds,
+                claim -> claims.changeStatus(sheetId, user, claim.getId(), ClaimStatus.SETTLED));
         return new BulkSettleResult(counts[0], counts[1]);
     }
 
-    /** Moves each selected claim to {@code next} in list order: how many went through, how many were refused. */
-    private int[] apply(String sheetId, String user, List<Long> claimIds, ClaimStatus next) {
+    /**
+     * Moves the selected claims to another person, each exactly as its own reassign button would
+     * (same CLAIM_REASSIGNED and rollup lines), in list order; one that cannot be moved is refused.
+     */
+    public BulkReassignResult reassign(String sheetId, String user, List<Long> claimIds, long toPersonId) {
+        int[] counts = apply(sheetId, user, claimIds,
+                claim -> claims.reassign(sheetId, user, claim.getId(), toPersonId, true));
+        return new BulkReassignResult(counts[0], counts[1]);
+    }
+
+    /** Applies {@code action} to each selected claim in list order: how many went through, how many were refused. */
+    private int[] apply(String sheetId, String user, List<Long> claimIds, Consumer<Claim> action) {
         Set<Long> selected = new LinkedHashSet<>(claimIds);
         // a viewer changes nothing: the press goes through with every selected claim refused
         // so does anyone on an archived sheet
@@ -58,7 +71,7 @@ public class BulkClaimService {
         int done = 0;
         for (Claim claim : ordered) {
             try {
-                claims.changeStatus(sheetId, user, claim.getId(), next);
+                action.accept(claim);
                 done++;
             } catch (ResponseStatusException e) {
                 refused++;

@@ -186,4 +186,12 @@ public class ClaimController {
         String user = currentUser.require(session);
         return bulk.settle(sheetId, user, request.claimIds());
     }
+
+    /** Move the selected claims to another person, in list order; each that cannot be moved is refused and left as it is. */
+    @PostMapping("/claims/bulk-reassign")
+    public BulkReassignResult bulkReassign(@PathVariable String sheetId,
+            @Valid @RequestBody BulkReassignRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return bulk.reassign(sheetId, user, request.claimIds(), request.personId());
+    }
 }

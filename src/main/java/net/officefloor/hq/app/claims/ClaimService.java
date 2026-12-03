@@ -502,6 +502,15 @@ public class ClaimService implements TodayListener {
      */
     @Transactional
     public Claim reassign(String sheetId, String user, long claimId, long toPersonId) {
+        return reassign(sheetId, user, claimId, toPersonId, false);
+    }
+
+    /**
+     * As {@link #reassign(String, String, long, long)}; when {@code sameAllowed} (a bulk move) a claim
+     * already the person's is moved to them again (relisted as their newest) rather than refused.
+     */
+    @Transactional
+    public Claim reassign(String sheetId, String user, long claimId, long toPersonId, boolean sameAllowed) {
         access.refuseUnlessAllowed(sheetId, user, "reassign", "reassign a claim");
         Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
@@ -513,7 +522,7 @@ public class ClaimService implements TodayListener {
         Person from = personOf(sheetId, claim);
         Person to = people.findByIdAndSheetId(toPersonId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
-        if (from.getId().equals(to.getId())) {
+        if (!sameAllowed && from.getId().equals(to.getId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim is already that person's");
         }
         refuseIfRetired(to, claim.getDate());

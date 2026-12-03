@@ -336,3 +336,17 @@ export function useBulkSettle(sheetId: string) {
     },
   });
 }
+
+export type BulkReassignResult = { reassigned: number; refused: number };
+
+/** Move the selected claims to another person together, in list order, each by the rules of
+ *  moving one; the server reports how many it moved and how many it refused (left as they were). */
+export function useBulkReassign(sheetId: string) {
+  return useMutation({
+    mutationFn: ({ claimIds, personId }: { claimIds: number[]; personId: number }) =>
+      postJson<BulkReassignResult>(`${sheetPath(sheetId)}/claims/bulk-reassign`, { claimIds, personId }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
