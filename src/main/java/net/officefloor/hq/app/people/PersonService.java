@@ -447,8 +447,11 @@ public class PersonService {
     @Transactional(readOnly = true)
     public Map<Long, List<PersonView.PatronShareView>> patronShares(String sheetId) {
         Map<Long, String> names = new HashMap<>();
+        Map<String, String> gradeOf = new HashMap<>();
+        LocalDate today = sheets.today(sheetId);
         for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             names.put(person.getId(), person.getName());
+            gradeOf.put(person.getName(), person.gradeOn(today));
         }
         Map<Long, List<String>> named = new HashMap<>();
         List<PersonPatron> links = new ArrayList<>(patrons.findBySheetId(sheetId));
@@ -468,7 +471,8 @@ public class PersonService {
             List<PersonView.PatronShareView> shares = new ArrayList<>();
             for (int i = 0; i < inOrder.size(); i++) {
                 java.math.BigDecimal share = i == 0 ? each.add(remainder) : each;
-                shares.add(new PersonView.PatronShareView(inOrder.get(i), share.setScale(2).toPlainString()));
+                shares.add(new PersonView.PatronShareView(inOrder.get(i), share.setScale(2).toPlainString(),
+                        gradeOf.get(inOrder.get(i))));
             }
             shares.sort(Comparator.comparing(PersonView.PatronShareView::name));
             result.put(personId, shares);

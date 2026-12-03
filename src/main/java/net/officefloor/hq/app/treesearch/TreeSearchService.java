@@ -13,13 +13,14 @@ import net.officefloor.hq.app.people.PersonAlias;
 import net.officefloor.hq.app.people.PersonAliasRepository;
 import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetParents;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Searches the sheet's tree (the sheet, its ancestors and its descendants) for the people whose
  * name or one of whose aliases contains the text, case ignored (blank: everyone). One line per
- * person, "&lt;sheet id&gt; &lt;name&gt; &lt;due-total&gt;": the sheet's own people first in list
+ * person, "&lt;sheet id&gt; &lt;name&gt; (&lt;grade in force on that sheet's today&gt;) &lt;due-total&gt;": the sheet's own people first in list
  * order, then the other sheets' (sheets by id, each in list order).
  */
 @Service
@@ -29,9 +30,11 @@ public class TreeSearchService {
     private final PersonRepository people;
     private final PersonAliasRepository aliases;
     private final Rollup rollup;
+    private final SheetService sheetService;
 
     public TreeSearchService(SheetParents parents, PersonRepository people, PersonAliasRepository aliases,
-            Rollup rollup) {
+            Rollup rollup, SheetService sheetService) {
+        this.sheetService = sheetService;
         this.parents = parents;
         this.people = people;
         this.aliases = aliases;
@@ -53,6 +56,7 @@ public class TreeSearchService {
                 aliasesOf.computeIfAbsent(a.getPersonId(), id -> new ArrayList<>()).add(a.getAlias());
             }
             Map<Long, Rollup.Figures> figures = rollup.snapshot(sheet).people();
+            java.time.LocalDate today = sheetService.today(sheet);
             Set<Long> listed = new HashSet<>();
             for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheet)) {
                 if (!listed.add(person.getId())) {
@@ -62,7 +66,7 @@ public class TreeSearchService {
                         || aliasesOf.getOrDefault(person.getId(), List.of()).stream().anyMatch(a -> contains(a, needle));
                 if (match) {
                     Rollup.Figures f = figures.get(person.getId());
-                    out.add(sheet + " " + person.getName() + " " + (f == null ? "n/a" : f.dueTotal()));
+                    out.add(sheet + " " + person.getName() + " (" + person.gradeOn(today) + ") " + (f == null ? "n/a" : f.dueTotal()));
                 }
             }
         }

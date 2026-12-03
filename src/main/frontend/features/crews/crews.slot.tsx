@@ -21,6 +21,8 @@ function CrewRow({ sheetId, crew }: { sheetId: string; crew: Crew }) {
   const add = useAddCrewMember(sheetId, crew.id);
   const submitOnce = useSubmitOnce(add);
   const [member, setMember] = useState('');
+  const leadGrade = crew.lead === null ? undefined : people.find((p) => p.id === crew.lead!.id)?.grade;
+  const leadLabel = crew.lead === null ? '' : leadGrade ? `${crew.lead.name} (${leadGrade})` : crew.lead.name;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -30,7 +32,7 @@ function CrewRow({ sheetId, crew }: { sheetId: string; crew: Crew }) {
   return (
     <li data-testid={`crew-row-${crew.name}`}>
       <strong data-testid="crew-name">{crew.name}</strong> — lead{' '}
-      <span data-testid="crew-lead">{crew.lead?.name ?? ''}</span>, due-total{' '}
+      <span data-testid="crew-lead">{leadLabel}</span>, due-total{' '}
       <span data-testid="crew-due-total"><Fig v={money(dueTotal)} /></span>
       <ul>
         {crew.members.map((m) => (

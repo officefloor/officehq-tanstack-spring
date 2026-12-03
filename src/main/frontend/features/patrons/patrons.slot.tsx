@@ -68,7 +68,7 @@ function PersonPatrons({ sheetId, personId }: { sheetId: string; personId: numbe
   return (
     <>
       <td data-testid="person-patronage">
-        {showPatrons && <span data-testid="person-patrons">{patronShares.map((ps) => `${ps.name} ${ps.share}`).join(', ')}</span>}{' '}
+        {showPatrons && <span data-testid="person-patrons">{patronShares.map((ps) => `${ps.name}${ps.grade ? ` (${ps.grade})` : ''} ${ps.share}`).join(', ')}</span>}{' '}
         <select
           data-testid="person-patron-select"
           value={chosen}

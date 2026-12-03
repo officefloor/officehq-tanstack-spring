@@ -66,8 +66,8 @@ export type Person = {
    *  otherwise (only a steward may then open their claims). */
   flag: string | null;
 };
-/** A patron by name with their share of a person's 100.00 (two decimals). */
-export type PatronShare = { name: string; share: string };
+/** A patron by name with their share of a person's 100.00 (two decimals) and their grade in force on the sheet's today. */
+export type PatronShare = { name: string; share: string; grade: string | null };
 /** A hold on a person from `from` to `to` (null: open ended), both inclusive (yyyy-mm-dd). */
 export type Hold = { from: string; to: string | null };
 /** The person form: `grade` applies from `gradeFrom` (blank: the sheet's today; a person's first

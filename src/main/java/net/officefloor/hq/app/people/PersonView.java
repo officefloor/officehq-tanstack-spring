@@ -28,8 +28,8 @@ public record PersonView(long id, String name, String grade, Integer terms, Inte
     public record SnapshotView(String day, String dueTotal) {
     }
 
-    /** A patron by name with their share (two decimals) of the person's 100.00. */
-    public record PatronShareView(String name, String share) {
+    /** A patron by name with their share (two decimals) of the person's 100.00, and their grade in force on the sheet's today. */
+    public record PatronShareView(String name, String share, String grade) {
     }
 
     /** A hold on the person, from {@code from} to {@code to} (null: open ended), both inclusive. */

@@ -263,7 +263,7 @@ function People({ sheetId }: { sheetId: string }) {
         <tbody>
           {shown.map((p) => (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
-              <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
+              <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{`${p.name} (${p.grade})`}</td>
               <td data-testid="person-grade">{p.grade}</td>
               {showTerms && <td data-testid="person-terms">{p.terms ?? ''}</td>}
               {showContact && <td data-testid="person-contact">{p.contact ?? ''}</td>}
