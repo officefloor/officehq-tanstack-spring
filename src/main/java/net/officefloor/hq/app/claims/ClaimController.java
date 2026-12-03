@@ -131,6 +131,13 @@ public class ClaimController {
         return claims.view(claims.remind(sheetId, user, claimId));
     }
 
+    /** A steward waives an OPEN or PENDING claim's late charge, once; anything else is refused (403/409). */
+    @PostMapping("/claims/{claimId}/waive")
+    public ClaimView waive(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {
+        String user = currentUser.require(session);
+        return claims.view(claims.waive(sheetId, user, claimId));
+    }
+
     /** Comment on a claim; a blank comment is refused (400). */
     @PostMapping("/claims/{claimId}/comments")
     public ClaimView comment(@PathVariable String sheetId, @PathVariable long claimId,

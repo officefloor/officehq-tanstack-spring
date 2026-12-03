@@ -100,7 +100,8 @@ public class Dues {
      * 30 days it is overdue the late percent in force on that boundary date (the due-by plus the grace plus
      * 30, 60, 90 ... days) of {@code base} plus the charges of the boundaries before it (compounding), each rounded to
      * two decimals as {@link #rounding} says, added up (a boundary at 0.00 adds nothing); 0.00 otherwise.
-     * Never bound by a statement: it follows the sheet's today until the claim is settled.
+     * Never bound by a statement: it follows the sheet's today until the claim is settled. A claim whose
+     * late charge a steward waived has none.
      */
     public BigDecimal charge(String sheetId, Person person, Claim claim, BigDecimal base, LocalDate today) {
         return claim.getStatus().isOpen() ? chargeAsOpen(sheetId, person, claim, base, today) : BigDecimal.ZERO.setScale(2);
@@ -131,8 +132,8 @@ public class Dues {
     /** The late {@link #charge} the claim would have on {@code today} were it OPEN. */
     private BigDecimal chargeAsOpen(String sheetId, Person person, Claim claim, BigDecimal base, LocalDate today) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
-        // a correction (a negative amount) has no late charge
-        if (base == null || today == null || claim.isCorrection()) {
+        // a correction (a negative amount) has no late charge, nor has a claim whose charge was waived
+        if (base == null || today == null || claim.isCorrection() || claim.isWaived()) {
             return zero;
         }
         // one charge per full 30 days overdue: the late percent in force on each boundary date
@@ -284,7 +285,7 @@ public class Dues {
             String grade = person == null ? null : person.gradeOn(claim.getDate(), today);
             dueBy = dueBy.plusDays(SheetSettings.gradeGraceOn(past.settings(), grade, claim.getDate()));
         }
-        if (base == null || claim.isCorrection() || dueBy == null || !dueBy.isBefore(today)) {
+        if (base == null || claim.isCorrection() || claim.waivedBy(today) || dueBy == null || !dueBy.isBefore(today)) {
             return zero;
         }
         long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;

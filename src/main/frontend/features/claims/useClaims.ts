@@ -33,6 +33,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   reminded: string | null;
   /** How many proofs the claim has. */
   proofs: number;
+  /** Whether a steward waived the claim's late charge: it bears none from then on. */
+  waived: boolean;
   /** The status log as data, oldest first: each status the claim took and the sheet's today (yyyy-mm-dd) then. */
   statuses: { status: ClaimStatus; on: string }[];
   /** For a claim split off another: the number of the claim it was split from; else null. */
@@ -157,6 +159,17 @@ export function useDeferClaim(sheetId: string, claimId: number) {
 export function useRemindClaim(sheetId: string, claimId: number) {
   return useMutation({
     mutationFn: () => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/remind`, {}),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
+
+/** A steward waives an OPEN or PENDING claim's late charge, once; anyone else (403), any other
+ *  status, or a claim already waived (409) is refused. */
+export function useWaiveClaim(sheetId: string, claimId: number) {
+  return useMutation({
+    mutationFn: () => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/waive`, {}),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
     },

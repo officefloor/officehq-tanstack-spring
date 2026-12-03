@@ -564,6 +564,32 @@ public class ClaimService implements TodayListener {
     }
 
     /**
+     * A steward waives an OPEN or PENDING claim's late charge: from then on it bears none, whatever
+     * its overdue state; written as CLAIM_WAIVED. Not a steward: 403; any other status, or a claim
+     * already waived: 409.
+     */
+    @Transactional
+    public Claim waive(String sheetId, String user, long claimId) {
+        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        access.refuseUnlessSteward(sheetId, user, "waive a claim's late charge");
+        if (!claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim's late charge cannot be waived; only an OPEN or PENDING one's can");
+        }
+        if (claim.isWaived()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim's late charge was already waived");
+        }
+        Person person = personOf(sheetId, claim);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        claim.setWaivedOn(sheets.today(sheetId));
+        Claim waived = claims.saveAndFlush(claim);
+        record("CLAIM_WAIVED", user, person, waived);
+        rollup.recordChanges(sheetId, user, before);
+        return waived;
+    }
+
+    /**
      * Splits an amount off an OPEN claim: the claim keeps the rest of its amount and loses any figure
      * a statement bound it to; a new OPEN claim of the same person with the split-off amount, the same
      * date and note, the next number, opened by the user, its due-by fixed now from the terms in force

@@ -115,6 +115,10 @@ public class Claim {
     @Column(name = "escalated", nullable = false)
     private boolean escalated;
 
+    /** The sheet's today a steward waived the claim's late charge on; null when not waived. */
+    @Column(name = "waived_on")
+    private LocalDate waivedOn;
+
     /** How many proofs the claim has: raised by one at a time. */
     @Column(name = "proofs", nullable = false)
     private int proofs;
@@ -409,6 +413,24 @@ public class Claim {
 
     public void setRemindedOn(LocalDate remindedOn) {
         this.remindedOn = remindedOn;
+    }
+
+    public LocalDate getWaivedOn() {
+        return waivedOn;
+    }
+
+    public void setWaivedOn(LocalDate waivedOn) {
+        this.waivedOn = waivedOn;
+    }
+
+    /** Whether the claim's late charge has been waived. */
+    public boolean isWaived() {
+        return waivedOn != null;
+    }
+
+    /** Whether the claim's late charge had been waived by the end of {@code day}. */
+    public boolean waivedBy(LocalDate day) {
+        return waivedOn != null && day != null && !waivedOn.isAfter(day);
     }
 
     public boolean isEscalated() {

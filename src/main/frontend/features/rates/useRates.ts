@@ -164,9 +164,10 @@ export function plusDays(date: string, days: number): string {
  * (hundredths) in force on that boundary date (the due-by plus 30, 60, 90 ... days, as `latePctOn`
  * says) of its figure plus the charges of the boundaries before it (compounding), each rounded like a due, added up (a boundary at 0.00 adds nothing); 0 otherwise.
  * Never bound by a statement — it follows the sheet's today; settling freezes it into the settled due.
+ * A claim whose late charge a steward waived has none.
  */
 export function lateCharge(
-  claim: { status: string; dueBy: string; amount: string },
+  claim: { status: string; dueBy: string; amount: string; waived?: boolean },
   figure: bigint,
   latePctOn: (date: string) => bigint,
   today: string,
@@ -174,7 +175,7 @@ export function lateCharge(
   grace = 0,
 ): bigint {
   // a correction (a negative amount) has no late charge
-  if (!isOpen(claim) || today === '' || claim.amount.trim().startsWith('-')) return 0n;
+  if (!isOpen(claim) || today === '' || claim.amount.trim().startsWith('-') || claim.waived) return 0n;
   // the 30-day boundaries count from the due-by plus the grace days of the claim's grade
   const from = plusDays(claim.dueBy, grace);
   const days = daysBetween(from, today);
@@ -243,7 +244,7 @@ export function roundsHalfUp(claim: RoundedClaim, policyDate: string, corrected?
 export function useClaimDue(
   sheetId: string,
 ): (
-  claim: DueClaim & RoundedClaim & { dueBy: string; id?: number },
+  claim: DueClaim & RoundedClaim & { dueBy: string; id?: number; waived?: boolean },
   grade: string,
   rateFor?: (grade: string, date: string) => string | null,
 ) => bigint | null {
