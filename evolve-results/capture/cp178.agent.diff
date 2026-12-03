@@ -1,0 +1,96 @@
+diff --git a/src/main/frontend/features/access/useAccess.ts b/src/main/frontend/features/access/useAccess.ts
+index a8950521..e1f008fb 100644
+--- a/src/main/frontend/features/access/useAccess.ts
++++ b/src/main/frontend/features/access/useAccess.ts
+@@ -166,3 +166,13 @@ export function useDelegate(sheetId: string) {
+     },
+   });
+ }
++
++/** The role the signed-in user acts in on the sheet (clerk, steward or viewer; a delegation
++ *  covering the sheet's today makes a steward), as of the screen's as-of date when one is set,
++ *  under ['sheet', id, 'my-role']. */
++export function useMyRole(sheetId: string) {
++  return useQuery({
++    queryKey: ['sheet', sheetId, 'my-role'],
++    queryFn: () => getJson<{ role: string }>(`${sheetPath(sheetId)}/my-role`),
++  });
++}
+diff --git a/src/main/frontend/features/dashboard/dashboard.slot.tsx b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+new file mode 100644
+index 00000000..97b103f6
+--- /dev/null
++++ b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+@@ -0,0 +1,40 @@
++import { SheetView } from '../../slots/defs/sheetView';
++import { useMyRole } from '../access/useAccess';
++import { useSheetOverdue } from '../overdue/overdue.slot';
++import { useStatusCounts } from '../summary/summary.slot';
++
++/**
++ * The steward's dashboard: over the sheet, how many claims are PENDING, how many are in REVIEW, and
++ * how many claims that count are overdue (the rollup's overdue count). Shown to a user acting as a
++ * steward; anyone else sees the three cells empty. As of a date, the counts and the role are as
++ * they stood then.
++ */
++function StewardDashboard({ sheetId }: { sheetId: string }) {
++  const role = useMyRole(sheetId).data?.role;
++  const countOf = useStatusCounts(sheetId);
++  const overdue = useSheetOverdue(sheetId).count;
++  const steward = role === 'steward';
++  return (
++    <section data-testid="steward-dashboard">
++      <h2>Steward dashboard</h2>
++      <table>
++        <thead>
++          <tr>
++            <th>Pending</th>
++            <th>Review</th>
++            <th>Overdue</th>
++          </tr>
++        </thead>
++        <tbody>
++          <tr>
++            <td data-testid="dash-pending-count">{steward ? countOf('PENDING') : ''}</td>
++            <td data-testid="dash-review-count">{steward ? countOf('REVIEW') : ''}</td>
++            <td data-testid="dash-overdue-count">{steward ? overdue : ''}</td>
++          </tr>
++        </tbody>
++      </table>
++    </section>
++  );
++}
++
++export const contribution = SheetView.fill({ order: 24, Component: StewardDashboard });
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index 744c247d..1a99e846 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -31,6 +31,16 @@ public class AccessController {
+         return access.roles(sheetId).stream().map(RoleView::of).toList();
+     }
+ 
++    /**
++     * The role the signed-in user acts in on the sheet (a steward by a delegation covering the
++     * sheet's today included); as of a date, the role they had then.
++     */
++    @GetMapping("/my-role")
++    public MyRoleView myRole(@PathVariable String sheetId, HttpSession session) {
++        String user = currentUser.require(session);
++        return new MyRoleView(access.roleOf(sheetId, user).label());
++    }
++
+     @PutMapping("/roles")
+     public RoleView setRole(@PathVariable String sheetId, @Valid @RequestBody RoleRequest request,
+             HttpSession session) {
+diff --git a/src/main/java/net/officefloor/hq/app/access/MyRoleView.java b/src/main/java/net/officefloor/hq/app/access/MyRoleView.java
+new file mode 100644
+index 00000000..540fb78e
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/access/MyRoleView.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.access;
++
++/** The role the signed-in user acts in on a sheet: clerk, steward or viewer. */
++public record MyRoleView(String role) {
++}
