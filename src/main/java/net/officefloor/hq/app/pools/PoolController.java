@@ -39,12 +39,16 @@ public class PoolController {
         pools.add(sheetId, user, request.name());
     }
 
-    /** Add a member; a bad share is 400, a person already in the pool 409, an unknown one 404. */
+    /**
+     * Add a member, a person or a pool; a bad share is 400, a person already in the pool 409, a pool
+     * already a member of one, or one that would loop or nest more than three deep 409, an unknown
+     * one 404.
+     */
     @PostMapping("/{poolId}/members")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void addMember(@PathVariable String sheetId, @PathVariable Long poolId,
             @RequestBody PoolMemberRequest request, HttpSession session) {
         String user = currentUser.require(session);
-        pools.addMember(sheetId, user, poolId, request.personId(), request.share());
+        pools.addMember(sheetId, user, poolId, request.personId(), request.poolId(), request.share());
     }
 }

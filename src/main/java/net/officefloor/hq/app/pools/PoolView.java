@@ -9,9 +9,10 @@ import java.util.List;
 public record PoolView(Long id, String name, List<Member> members, String totalShare, boolean balanced) {
 
     /**
-     * A member: the person's id and name, their share, whether they are retired, and their cut of
-     * the sheet's pot (two decimals), null when the pool is not balanced or there is no pot.
+     * A member: the person's id and name (or, for a pool as a member, null and the pool's name with
+     * its id as poolId), the share, whether retired, and the cut of the pool's pot (two decimals),
+     * null when the pool is not balanced or has no pot.
      */
-    public record Member(Long personId, String name, String share, boolean retired, String cut) {
+    public record Member(Long personId, Long poolId, String name, String share, boolean retired, String cut) {
     }
 }

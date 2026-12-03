@@ -2,10 +2,18 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { getJson, postJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 
-/** A member of a pool: the person, their share (two decimals), whether they are retired, and their
- *  cut of the sheet's pot (two decimals; a retired member's 0.00), null when the pool is not
- *  balanced or there is no pot. */
-export type PoolMember = { personId: number; name: string; share: string; retired: boolean; cut: string | null };
+/** A member of a pool: a person (personId) or another pool (poolId, the other null), its name, its
+ *  share (two decimals), whether retired (a pool never is), and its cut of the pool's pot (two
+ *  decimals; a retired member's 0.00), null when the pool is not balanced or has no pot. A pool that
+ *  is a member of another has its cut there as its pot; a pool a member of none, the sheet's pot. */
+export type PoolMember = {
+  personId: number | null;
+  poolId: number | null;
+  name: string;
+  share: string;
+  retired: boolean;
+  cut: string | null;
+};
 /** A pool: its members in the order added, the total share (a retired member's counting 0.00) and
  *  whether the total is exactly 100.00. */
 export type Pool = { id: number; name: string; members: PoolMember[]; totalShare: string; balanced: boolean };
@@ -28,10 +36,11 @@ export function useAddPool(sheetId: string) {
   });
 }
 
-/** Add a member to a pool; a bad share (400) or a person already in it (409) is refused. */
+/** Add a member, a person or a pool, to a pool; a bad share (400), a person already in it, or a
+ *  pool already in one, looping back or nesting more than three deep (409) is refused. */
 export function useAddPoolMember(sheetId: string, poolId: number) {
   return useMutation({
-    mutationFn: (m: { personId: number | null; share: string }) =>
+    mutationFn: (m: { personId: number | null; poolId: number | null; share: string }) =>
       postJson<void>(`${poolsPath(sheetId)}/${poolId}/members`, m),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
