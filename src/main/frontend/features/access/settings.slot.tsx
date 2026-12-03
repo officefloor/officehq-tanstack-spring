@@ -88,7 +88,7 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
         </label>{' '}
         now <span data-testid="setting-floor-current">{current?.floor ?? ''}</span>{' '}
         <label>
-          Terms (days) {field('terms', 'setting-terms', '14')}
+          Terms (business days) {field('terms', 'setting-terms', '14')}
         </label>{' '}
         <label>
           from {field('termsFrom', 'setting-terms-from', 'yyyy-mm-dd (blank: today)')}
@@ -99,7 +99,7 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
           return (
             <span key={g}>
               <label>
-                Terms grade {g} (days) {field(key, `setting-terms-${g}`, 'blank: the sheet\'s terms')}
+                Terms grade {g} (business days) {field(key, `setting-terms-${g}`, 'blank: the sheet\'s terms')}
               </label>{' '}
               <label>
                 from {field(`terms${g}From`, `setting-terms-${g}-from`, 'yyyy-mm-dd (blank: today)')}
@@ -169,7 +169,7 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
         {save.isError && (
           <p role="alert" data-testid="settings-error">
             Enter a clerk limit of 0.00 or more with up to two decimals (blank: no limit), a floor
-            of 0.00 or more with up to two decimals, terms of a whole number of days, grade terms of a whole number of days or blank, and a late percent
+            of 0.00 or more with up to two decimals, terms of a whole number of business days, grade terms of a whole number of business days or blank, and a late percent
             of 0.00 or more with up to two decimals, a policy date of yyyy-mm-dd (blank: the sheet's today), and a period numbering
             from-date of yyyy-mm-dd (blank: off), and a cap of 0.00 or more with up to two decimals (blank: none), and a proof threshold of 0.00 or more with up to two decimals (blank: none), a note threshold of 0.00 or more with up to two decimals (blank: none), grace days of a whole number of days (blank: off), an entry date of yyyy-mm-dd (blank: off), and each permission a comma separated list of the roles clerk and steward (blank: the standing rule);
             each from-date a yyyy-mm-dd date (blank: the sheet's today).

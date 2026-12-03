@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.holidays;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -15,8 +16,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The sheet's holidays. A date already on the list is refused (409), a bad date 400. A claim's
- * due-by, fixed when it is created, is moved past the holidays on the sheet then
- * ({@link #nextWorkingDay}); a holiday added later leaves existing due-by dates as they are.
+ * due-by, fixed when it is created, counts business days past the weekends and the holidays on the
+ * sheet then ({@link #businessDaysAfter}); a holiday added later leaves existing due-by dates as
+ * they are.
  */
 @Service
 public class HolidayService {
@@ -60,16 +62,34 @@ public class HolidayService {
         return added;
     }
 
-    /** The date itself when it is not a holiday on the sheet, else the next day that is not. */
+    /**
+     * The {@code days}-th business day after the date: counting forward from the day after it,
+     * skipping every Saturday, Sunday and holiday on the sheet; the date itself for 0 days.
+     */
     @Transactional(readOnly = true)
-    public LocalDate nextWorkingDay(String sheetId, LocalDate date) {
-        Set<LocalDate> days = holidays.findBySheetIdOrderByDayAsc(sheetId).stream()
+    public LocalDate businessDaysAfter(String sheetId, LocalDate date, int days) {
+        Set<LocalDate> off = holidays.findBySheetIdOrderByDayAsc(sheetId).stream()
                 .map(Holiday::getDay).collect(Collectors.toSet());
+        return businessDaysAfter(off, date, days);
+    }
+
+    /** The {@code days}-th business day after the date, skipping weekends and the given holidays. */
+    public static LocalDate businessDaysAfter(Set<LocalDate> holidays, LocalDate date, int days) {
         LocalDate d = date;
-        while (days.contains(d)) {
+        int left = days;
+        while (left > 0) {
             d = d.plusDays(1);
+            if (isBusinessDay(holidays, d)) {
+                left--;
+            }
         }
         return d;
+    }
+
+    /** Whether the day is neither a Saturday, a Sunday nor one of the holidays. */
+    public static boolean isBusinessDay(Set<LocalDate> holidays, LocalDate day) {
+        DayOfWeek dow = day.getDayOfWeek();
+        return dow != DayOfWeek.SATURDAY && dow != DayOfWeek.SUNDAY && !holidays.contains(day);
     }
 
     private static ResponseStatusException alreadyListed() {

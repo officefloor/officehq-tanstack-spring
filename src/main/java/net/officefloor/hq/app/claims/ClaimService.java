@@ -96,14 +96,14 @@ public class ClaimService implements TodayListener {
     }
 
     /**
-     * A claim's due-by: its date plus the first of the person's own terms, the terms of their grade,
-     * the sheet's terms, each as in force on that date; when that falls on a holiday on the sheet now,
-     * the next day that is not a holiday.
+     * A claim's due-by: the terms-th business day after its date (skipping Saturdays, Sundays and the
+     * holidays on the sheet now), the terms being the first of the person's own terms, the terms of
+     * their grade, the sheet's terms, each as in force on that date.
      */
     private LocalDate dueByOf(String sheetId, Person person, LocalDate date) {
         Integer own = person.getTerms();
-        return holidays.nextWorkingDay(sheetId,
-                date.plusDays(own != null ? own : settings.termsFor(sheetId, person.gradeOn(date), date)));
+        return holidays.businessDaysAfter(sheetId, date,
+                own != null ? own : settings.termsFor(sheetId, person.gradeOn(date), date));
     }
 
     @Transactional
@@ -120,7 +120,7 @@ public class ClaimService implements TodayListener {
         String corrects = correctsOf(sheetId, personId, amount, request);
         Claim claim = new Claim(sheetId, personId, amount, date, noteOf(request));
         claim.setCorrects(corrects);
-        // the due-by is fixed now: the claim's date plus the terms in force for the person on that date
+        // the due-by is fixed now: the terms in force for the person on that date, in business days after it
         claim.setDueBy(dueBy);
         claim.setListed(claims.lastListed(sheetId) + 1);
         // added while its period (the one containing its due-by) is soft-closed: a late entry

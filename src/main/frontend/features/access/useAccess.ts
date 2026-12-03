@@ -5,7 +5,7 @@ import { queryClient } from '../../query/queryClient';
 /** A user's role on the sheet: a name with none set is a clerk. */
 export type RoleAssignment = { user: string; role: string };
 /** The sheet's settings: the clerk limit (two decimals), null for no limit; the floor (two decimals);
- *  the terms (whole days: a claim's due-by is its date plus them); the late percent (two decimals:
+ *  the terms (whole business days: a claim's due-by is that many business days after its date, skipping weekends and holidays); the late percent (two decimals:
  *  an overdue claim gains it of its figure for every full 30 days overdue); the policy date
  *  (yyyy-mm-dd: a claim dated before it rounds half up, on or after it half to even), null when
  *  blank (the sheet's today); the period numbering from-date (yyyy-mm-dd: on or after it a claim
