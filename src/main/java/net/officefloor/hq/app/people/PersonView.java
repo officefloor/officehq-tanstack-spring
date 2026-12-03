@@ -11,12 +11,13 @@ import java.util.List;
  * have any hold, their holds, the names of their patrons (sorted), every grade recorded with its from-date,
  * whether the signed-in user watches them, their contact (null: none), their aliases (sorted as names are compared),
  * their patrons with each one's share of 100.00 (sorted by name), and whether they clash: their name
- * or an alias is used as a name or alias on another sheet of the sheet's tree, and the sheet they came
- * from by a transfer (null for anyone not transferred).
+ * or an alias is used as a name or alias on another sheet of the sheet's tree, the sheet they came
+ * from by a transfer (null for anyone not transferred), and their past retirements by from-date.
  */
 public record PersonView(long id, String name, String grade, Integer terms, long version, boolean retired,
         String retiredFrom, boolean retirementReached, boolean held, List<HoldView> holds, List<String> patrons, List<GradeView> grades,
-        boolean watched, String contact, List<String> aliases, List<PatronShareView> patronShares, boolean clashing, String origin) {
+        boolean watched, String contact, List<String> aliases, List<PatronShareView> patronShares, boolean clashing, String origin,
+        List<RetirementView> pastRetirements) {
 
     /** A patron by name with their share (two decimals) of the person's 100.00. */
     public record PatronShareView(String name, String share) {
@@ -24,6 +25,10 @@ public record PersonView(long id, String name, String grade, Integer terms, long
 
     /** A hold on the person, from {@code from} to {@code to} (null: open ended), both inclusive. */
     public record HoldView(String from, String to) {
+    }
+
+    /** A past retirement of the person, from {@code from} to the day they were unretired. */
+    public record RetirementView(String from, String to) {
     }
 
     /** A grade recorded for the person, applying from {@code from} (null: the beginning of time). */
@@ -43,6 +48,9 @@ public record PersonView(long id, String name, String grade, Integer terms, long
                 person.getGrades().stream()
                         .map(g -> new GradeView(g.getFrom() == null ? null : g.getFrom().toString(), g.getGrade()))
                         .toList(),
-                watched, person.getContact(), aliases, patronShares, clashing, person.getOriginSheetId());
+                watched, person.getContact(), aliases, patronShares, clashing, person.getOriginSheetId(),
+                person.getPastRetirements().stream()
+                        .map(r -> new RetirementView(r.getFrom().toString(), r.getTo().toString()))
+                        .toList());
     }
 }

@@ -76,6 +76,11 @@ public class Person {
     @JoinColumn(name = "person_id", nullable = false)
     private Set<PersonHold> holds = new LinkedHashSet<>();
 
+    /** The person's past retirements, each ended by unretiring them. */
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @JoinColumn(name = "person_id", nullable = false)
+    private Set<PersonRetirement> pastRetirements = new LinkedHashSet<>();
+
     /** The person's place in the sheet's list: the list is by position (ties by id). */
     @Column(name = "position", nullable = false)
     private long position;
@@ -247,7 +252,26 @@ public class Person {
      * the retirement was set by then and its date is on or before the day.
      */
     public boolean isRetirementReachedAsOf(LocalDate day) {
-        return retiredFrom != null && (retiredOn == null || !retiredOn.isAfter(day)) && !day.isBefore(retiredFrom);
+        return (retiredFrom != null && (retiredOn == null || !retiredOn.isAfter(day)) && !day.isBefore(retiredFrom))
+                || pastRetirements.stream().anyMatch(r -> r.reachedAsOf(day));
+    }
+
+    /**
+     * Unretires the person on the sheet's {@code today}: they are no longer retired, and the
+     * retirement is kept as a past one from its date to {@code today}.
+     */
+    public void unretire(LocalDate today) {
+        pastRetirements.add(new PersonRetirement(retiredFrom, today, retiredOn, today));
+        this.retiredFrom = null;
+        this.retiredOn = null;
+    }
+
+    /** The person's past retirements, by from-date (then to-date). */
+    public List<PersonRetirement> getPastRetirements() {
+        return pastRetirements.stream()
+                .sorted(Comparator.comparing(PersonRetirement::getFrom).thenComparing(PersonRetirement::getTo)
+                        .thenComparing(PersonRetirement::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
     }
 
     /** Whether one of the holds added by the end of {@code day} covers {@code date}. */
@@ -255,9 +279,22 @@ public class Person {
         return holds.stream().anyMatch(h -> h.madeBy(day) && h.covers(date));
     }
 
-    /** True when a claim on {@code date} is after the person's retirement date. */
+    /**
+     * True when a claim on {@code date} is after the person's retirement date, or after the from
+     * and before the to of one of their past retirements.
+     */
     public boolean isRetiredOn(LocalDate date) {
-        return retiredFrom != null && date.isAfter(retiredFrom);
+        return (retiredFrom != null && date.isAfter(retiredFrom))
+                || pastRetirements.stream().anyMatch(r -> r.excludes(date));
+    }
+
+    /** The retirement a claim on {@code date} falls after (see {@link #isRetiredOn}); null for none. */
+    public LocalDate retirementBefore(LocalDate date) {
+        if (retiredFrom != null && date.isAfter(retiredFrom)) {
+            return retiredFrom;
+        }
+        return pastRetirements.stream().filter(r -> r.excludes(date)).map(PersonRetirement::getFrom)
+                .findFirst().orElse(null);
     }
 
     /**

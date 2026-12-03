@@ -9,6 +9,9 @@ export const GRADES: Grade[] = ['A', 'B', 'C'];
  * A person on the sheet as the server reports it; `version` moves on with every save. A person
  * with a retirement date (`retiredFrom`) counts as retired at once, whatever the date.
  */
+/** A past retirement: from its date to the day the person was unretired. */
+export type Retirement = { from: string; to: string };
+
 export type Person = {
   id: number;
   name: string;
@@ -24,6 +27,9 @@ export type Person = {
   /** Whether the retirement date is reached on the sheet's today: their OPEN and PENDING claims,
    *  unbound by a statement, then count in no live total. */
   retirementReached: boolean;
+  /** The person's past retirements by from-date, each from its date to the day they were
+   *  unretired: a claim dated after the from and before the to is refused. */
+  pastRetirements: Retirement[];
   /** Whether the person has any hold, whatever its dates. */
   held: boolean;
   /** The person's holds, by from-date: their OPEN claims dated within one (and not bound by a
@@ -121,6 +127,17 @@ export function useRetirePerson(sheetId: string, personId: number) {
     mutationFn: (date: string) => postJson<Person>(`${peoplePath(sheetId)}/${personId}/retire`, { date }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    },
+  });
+}
+
+/** Unretire a retired person on the sheet's today; anyone not retired is refused (422). Their
+ *  claims count in the live totals again, so everything under the sheet is fetched afresh. */
+export function useUnretirePerson(sheetId: string, personId: number) {
+  return useMutation({
+    mutationFn: () => postJson<Person>(`${peoplePath(sheetId)}/${personId}/unretire`, {}),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
     },
   });
 }

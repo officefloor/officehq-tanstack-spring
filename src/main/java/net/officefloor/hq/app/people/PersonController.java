@@ -90,6 +90,13 @@ public class PersonController {
         return view(sheetId, user, people.retire(sheetId, user, personId, request.date()));
     }
 
+    /** Unretire a retired person on the sheet's today; anyone not retired is refused (422). */
+    @PostMapping("/{personId}/unretire")
+    public PersonView unretire(@PathVariable String sheetId, @PathVariable long personId, HttpSession session) {
+        String user = currentUser.require(session);
+        return view(sheetId, user, people.unretire(sheetId, user, personId));
+    }
+
     /**
      * Swap the person with the one above or below them in the list ({@code up} or {@code down}):
      * the top person moving up, or the bottom one down, is refused (409).

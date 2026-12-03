@@ -271,6 +271,28 @@ public class PersonService {
     }
 
     /**
+     * Unretires a retired person on the sheet's today: they are no longer retired, and the
+     * retirement is kept as a past one from its date to today. Anyone not retired is refused (422).
+     * Their claims count in the live totals again, so the figures that move are recorded.
+     */
+    @Transactional
+    public Person unretire(String sheetId, String user, long personId) {
+        Person person = people.lockByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        if (!person.isRetired()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "the person is not retired");
+        }
+        LocalDate today = sheets.today(sheetId);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        person.unretire(today);
+        Person saved = save(person);
+        audit.recordOnCommit("PERSON_UNRETIRED sheet=" + sheetId + " by=" + user
+                + " name=" + saved.getName() + " on=" + today);
+        rollup.recordChanges(sheetId, user, before);
+        return saved;
+    }
+
+    /**
      * Adds a hold on the person from {@code from} (blank: the sheet's today) to {@code to} (blank:
      * open ended); the hold ends on its to-date. Their OPEN claims dated within it, not bound by a
      * statement, count in no live total, so the figures that move are recorded. A date that is not

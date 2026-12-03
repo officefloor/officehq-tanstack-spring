@@ -897,7 +897,7 @@ public class ClaimService implements TodayListener {
     private static void refuseIfRetired(Person person, LocalDate date) {
         if (person.isRetiredOn(date)) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "the claim is dated after the person's retirement on " + person.getRetiredFrom());
+                    "the claim is dated after the person's retirement on " + person.retirementBefore(date));
         }
     }
 
