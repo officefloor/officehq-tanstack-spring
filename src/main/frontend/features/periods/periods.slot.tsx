@@ -38,7 +38,7 @@ export function usePersonPeriodDueTotal(sheetId: string): (period: Period, perso
  * A person's carried figure for a period in hundredths: the figures (as each claim row shows them now) of their
  * claims that count whose due-by falls in a period ending before this one starts, and that were still OPEN or
  * PENDING at the end of this period's last day, as their status logs record it (not deferred claims, nor the
- * unbound OPEN claims of people on hold); n/a ones add nothing. Once closed or soft-closed: the figure fixed then
+ * unbound OPEN claims of people on hold); n/a ones add nothing; plus their opening balance for it. Once closed or soft-closed: the figure fixed then
  * (0.00 for a person added since); live again once reopened.
  */
 export function usePersonPeriodCarried(sheetId: string): (period: Period, personId: number) => bigint {
@@ -54,6 +54,7 @@ export function usePersonPeriodCarried(sheetId: string): (period: Period, person
     }
     const earlier = periods.filter((q) => q.to < period.from);
     const person = people.find((p) => p.id === personId);
+    const opening = period.personOpening?.[String(personId)];
     return claims
       .filter(
         (c) =>
@@ -62,7 +63,7 @@ export function usePersonPeriodCarried(sheetId: string): (period: Period, person
           countsAtEnd(c, period.to, heldIds) &&
           isOpen({ status: statusAt(c, period.to) ?? '' }),
       )
-      .reduce((sum, c) => sum + (dueOfClaim(c, gradeOn(person, c.date)) ?? 0n), 0n);
+      .reduce((sum, c) => sum + (dueOfClaim(c, gradeOn(person, c.date)) ?? 0n), opening ? hundredths(opening) : 0n);
   };
 }
 

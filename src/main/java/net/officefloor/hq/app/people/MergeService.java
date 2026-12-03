@@ -15,6 +15,7 @@ import net.officefloor.hq.app.claims.Rollup;
 import net.officefloor.hq.app.plans.Plan;
 import net.officefloor.hq.app.plans.PlanRepository;
 import net.officefloor.hq.app.periods.PeriodPersonTotal;
+import net.officefloor.hq.app.periods.OpeningBalance;
 import net.officefloor.hq.app.periods.PeriodPersonTotalRepository;
 import net.officefloor.hq.app.crews.CrewService;
 import net.officefloor.hq.app.pools.PoolMember;
@@ -47,6 +48,7 @@ public class MergeService {
     private final StatementService statementService;
     private final PoolMemberRepository poolMembers;
     private final PeriodPersonTotalRepository periodTotals;
+    private final net.officefloor.hq.app.periods.OpeningBalanceRepository openings;
     private final AccessService access;
     private final Rollup rollup;
     private final Audit audit;
@@ -55,7 +57,8 @@ public class MergeService {
 
     public MergeService(PersonRepository people, PersonAliasRepository aliases, PersonPatronRepository patrons,
             PersonWatchRepository watches, ClaimRepository claims, StatementService statementService,
-            PoolMemberRepository poolMembers, PeriodPersonTotalRepository periodTotals, AccessService access,
+            PoolMemberRepository poolMembers, PeriodPersonTotalRepository periodTotals,
+            net.officefloor.hq.app.periods.OpeningBalanceRepository openings, AccessService access,
             Rollup rollup, Audit audit, PlanRepository plans, CrewService crews) {
         this.crews = crews;
         this.people = people;
@@ -66,6 +69,7 @@ public class MergeService {
         this.statementService = statementService;
         this.poolMembers = poolMembers;
         this.periodTotals = periodTotals;
+        this.openings = openings;
         this.access = access;
         this.rollup = rollup;
         this.audit = audit;
@@ -184,6 +188,12 @@ public class MergeService {
             periodTotals.save(new PeriodPersonTotal(t.getPeriodId(), toId, sum, carried));
         }
         periodTotals.flush();
+
+        // their opening balances follow them into the other
+        for (OpeningBalance o : openings.findByPersonId(fromId)) {
+            o.setPersonId(toId);
+        }
+        openings.flush();
 
         // the name and aliases become the other's aliases; the person leaves the sheet
         List<PersonAlias> theirAliases = aliases.findByPersonId(fromId);

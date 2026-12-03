@@ -11,12 +11,24 @@ import net.officefloor.hq.app.sheet.SheetSettings;
  * person not in it shows 0.00) and each person's carried figure for it fixed then ({@code personCarried},
  * likewise); so does a soft-closed one (soft true, closed false); an open one
  * null for both. {@code cap} is the most OPEN or PENDING claims a person may have in it (null: none). {@code fy} is the fiscal year its from-date falls in (FY&lt;yyyy&gt;, by the calendar
- * year of the fiscal year's first day, the sheet's fiscal start month).
+ * year of the fiscal year's first day, the sheet's fiscal start month). {@code personOpening} is each
+ * person's opening balance for it, the sum of the pasted lines, by person id (a person with none is left
+ * out), open or closed: while open it is added to their live carried figure.
  */
 public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal,
-        Map<String, String> personTotals, boolean soft, String fy, Integer cap, Map<String, String> personCarried) {
+        Map<String, String> personTotals, boolean soft, String fy, Integer cap, Map<String, String> personCarried,
+        Map<String, String> personOpening) {
 
-    static PeriodView of(Period period, List<PeriodPersonTotal> fixed, int fiscalStartMonth) {
+    static PeriodView of(Period period, List<PeriodPersonTotal> fixed, int fiscalStartMonth,
+            List<OpeningBalance> openings) {
+        Map<String, java.math.BigDecimal> opening = new LinkedHashMap<>();
+        for (OpeningBalance o : openings) {
+            if (o.getPeriodId().equals(period.getId())) {
+                opening.merge(o.getPersonId().toString(), o.getAmount(), java.math.BigDecimal::add);
+            }
+        }
+        Map<String, String> personOpening = new LinkedHashMap<>();
+        opening.forEach((k, v) -> personOpening.put(k, v.toPlainString()));
         Map<String, String> personTotals = null;
         Map<String, String> personCarried = null;
         if (period.isFixed()) {
@@ -36,6 +48,6 @@ public record PeriodView(long id, String name, String from, String to, boolean c
                 period.getClosedTotal() == null ? null : period.getClosedTotal().toPlainString(), personTotals,
                 period.isSoftClosed(),
                 "FY" + SheetSettings.fiscalYearOf(period.getFrom(), fiscalStartMonth),
-                period.getCap(), personCarried);
+                period.getCap(), personCarried, personOpening);
     }
 }

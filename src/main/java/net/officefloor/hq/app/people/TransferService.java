@@ -67,6 +67,7 @@ public class TransferService {
     private final StatementService statementService;
     private final PoolMemberRepository poolMembers;
     private final PeriodPersonTotalRepository periodTotals;
+    private final net.officefloor.hq.app.periods.OpeningBalanceRepository openings;
     private final SheetService sheets;
     private final AccessService access;
     private final Rollup rollup;
@@ -80,7 +81,8 @@ public class TransferService {
     public TransferService(PersonRepository people, PersonAliasRepository aliases, PersonPatronRepository patrons,
             PersonWatchRepository watches, ClaimRepository claims, ClaimLogRepository log,
             ClaimCommentRepository comments, ClaimLineRepository claimLines, ClaimService claimService, StatementService statementService,
-            PoolMemberRepository poolMembers, PeriodPersonTotalRepository periodTotals, SheetService sheets,
+            PoolMemberRepository poolMembers, PeriodPersonTotalRepository periodTotals,
+            net.officefloor.hq.app.periods.OpeningBalanceRepository openings, SheetService sheets,
             AccessService access, Rollup rollup, Audit audit, AsOfService asOf, PersonService personService,
             CrewService crews, PlanRepository plans, PlanClaimRepository planClaims) {
         this.crews = crews;
@@ -100,6 +102,7 @@ public class TransferService {
         this.statementService = statementService;
         this.poolMembers = poolMembers;
         this.periodTotals = periodTotals;
+        this.openings = openings;
         this.sheets = sheets;
         this.access = access;
         this.rollup = rollup;
@@ -247,6 +250,8 @@ public class TransferService {
         periodTotals.deleteAll(periodTotals.findAll().stream()
                 .filter(t -> fromId.equals(t.getPersonId())).toList());
         crews.personLeaves(sheetId, fromId);
+        openings.deleteAll(openings.findByPersonId(fromId));
+        openings.flush();
         aliases.deleteAll(theirAliases);
         aliases.flush();
         people.delete(from);

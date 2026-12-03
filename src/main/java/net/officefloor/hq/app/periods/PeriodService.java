@@ -47,10 +47,13 @@ public class PeriodService implements TodayListener {
     private final PeriodPersonTotalRepository personTotals;
     private final ClaimLogRepository log;
     private final SheetSettings settings;
+    private final OpeningBalanceRepository openings;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit,
             ClaimRepository claims, PersonRepository people, Dues dues, AccessService access,
-            PeriodPersonTotalRepository personTotals, ClaimLogRepository log, SheetSettings settings) {
+            PeriodPersonTotalRepository personTotals, ClaimLogRepository log, SheetSettings settings,
+            OpeningBalanceRepository openings) {
+        this.openings = openings;
         this.settings = settings;
         this.log = log;
         this.access = access;
@@ -75,7 +78,8 @@ public class PeriodService implements TodayListener {
         List<PeriodPersonTotal> fixed = personTotals.findByPeriodIdIn(
                 all.stream().filter(Period::isFixed).map(Period::getId).toList());
         int start = settings.fiscalStartMonth(sheetId);
-        return all.stream().map(p -> PeriodView.of(p, fixed, start)).toList();
+        List<OpeningBalance> opening = openings.findBySheetId(sheetId);
+        return all.stream().map(p -> PeriodView.of(p, fixed, start, opening)).toList();
     }
 
     /** The period as the screen sees it, with its people's fixed figures when closed. */
@@ -83,7 +87,7 @@ public class PeriodService implements TodayListener {
     public PeriodView view(Period period) {
         return PeriodView.of(period, period.isFixed()
                 ? personTotals.findByPeriodIdIn(List.of(period.getId())) : List.of(),
-                settings.fiscalStartMonth(period.getSheetId()));
+                settings.fiscalStartMonth(period.getSheetId()), openings.findByPeriodId(period.getId()));
     }
 
     @Transactional
@@ -274,6 +278,12 @@ public class PeriodService implements TodayListener {
             BigDecimal figure = dues.shown(sheetId, person, claim, today);
             if (figure != null) {
                 (inside ? byPerson : carriedByPerson).merge(person.getId(), figure, BigDecimal::add);
+            }
+        }
+        // each person's opening balances for the period are carried into it too
+        for (OpeningBalance o : openings.findByPeriodId(period.getId())) {
+            if (persons.containsKey(o.getPersonId())) {
+                carriedByPerson.merge(o.getPersonId(), o.getAmount(), BigDecimal::add);
             }
         }
         BigDecimal total = BigDecimal.ZERO.setScale(2);
