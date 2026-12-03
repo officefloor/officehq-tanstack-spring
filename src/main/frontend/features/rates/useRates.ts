@@ -3,7 +3,7 @@ import { getJson, putJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 import type { Grade } from '../people/usePeople';
 import { useSheetToday } from '../sheet/useSheet';
-import { settingOn, useSettings } from '../access/useAccess';
+import { graceOn, settingOn, useSettings } from '../access/useAccess';
 import { isOpen, useClaims } from '../claims/useClaims';
 
 /**
@@ -118,13 +118,14 @@ export function daysBetween(from: string, to: string): number {
 }
 
 /** The yyyy-MM-dd date some whole days after another. */
-function plusDays(date: string, days: number): string {
+export function plusDays(date: string, days: number): string {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
 /**
- * A claim's late charge in hundredths: for an OPEN or PENDING claim overdue on the sheet's today (its due-by,
+ * A claim's late charge in hundredths (counted from its due-by plus `grace`, the grace days of its
+ * grade on its date): for an OPEN or PENDING claim overdue on the sheet's today (its due-by,
  * fixed when it was created, before today), for every full 30 days it is overdue the late percent
  * (hundredths) in force on that boundary date (the due-by plus 30, 60, 90 ... days, as `latePctOn`
  * says) of its figure, each rounded like a due, added up (a boundary at 0.00 adds nothing); 0 otherwise.
@@ -136,17 +137,30 @@ export function lateCharge(
   latePctOn: (date: string) => bigint,
   today: string,
   halfUp = false,
+  grace = 0,
 ): bigint {
   // a correction (a negative amount) has no late charge
   if (!isOpen(claim) || today === '' || claim.amount.trim().startsWith('-')) return 0n;
-  const days = daysBetween(claim.dueBy, today);
+  // the 30-day boundaries count from the due-by plus the grace days of the claim's grade
+  const from = plusDays(claim.dueBy, grace);
+  const days = daysBetween(from, today);
   const periods = days > 0 ? Math.floor(days / 30) : 0;
   let sum = 0n;
   for (let k = 1; k <= periods; k++) {
-    const pct = latePctOn(plusDays(claim.dueBy, 30 * k));
+    const pct = latePctOn(plusDays(from, 30 * k));
     if (pct !== 0n) sum += percentOf(figure, pct, halfUp);
   }
   return sum;
+}
+
+/**
+ * The date a claim's overdue counts from, given its person's grade on its date: its due-by plus the
+ * grace days that grade has in force on the claim's date (the due-by itself with none). The claim is
+ * overdue once this is before the sheet's today.
+ */
+export function useOverdueFrom(sheetId: string): (claim: { date: string; dueBy: string }, grade: string) => string {
+  const settings = useSettings(sheetId).data;
+  return (claim, grade) => plusDays(claim.dueBy, graceOn(settings, grade, claim.date));
 }
 
 /** A claim's figures as the server keeps them. */
@@ -204,7 +218,7 @@ export function useClaimDue(sheetId: string): (claim: DueClaim & RoundedClaim & 
     const figure = claimDue(claim, rateOf(grade, claim.date), halfUp);
     if (figure === null) return null;
     if (keepsSettledDue(claim)) return figure;
-    const due = figure + lateCharge(claim, figure, latePctOn, today, halfUp);
+    const due = figure + lateCharge(claim, figure, latePctOn, today, halfUp, graceOn(settings, grade, claim.date));
     // the floor is applied last; a correction (a negative amount) has no floor
     if (hundredths(claim.amount) < 0n) return due;
     return due < floorH ? floorH : due;

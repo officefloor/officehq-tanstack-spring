@@ -4,7 +4,7 @@ import { HttpError } from '../../api/http';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { gradeOn, usePeople } from '../people/usePeople';
 import { periodOf, usePeriods } from '../periods/usePeriods';
-import { money, useClaimDue } from '../rates/useRates';
+import { money, useClaimDue, useOverdueFrom } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
 import { useSession } from '../session/useSession';
 import { useRoles } from '../access/useAccess';
@@ -72,6 +72,9 @@ function ClaimRow({
   const period = periodOf(usePeriods(sheetId).data ?? [], c.dueBy);
   // due by the date fixed when it was created; overdue when OPEN and that is before the sheet's today
   const today = useSheetToday(sheetId);
+  // the grace days of the person's grade on the claim's date put off when it is overdue
+  const owner = (usePeople(sheetId).data ?? []).find((p) => p.id === c.personId);
+  const overdueFrom = useOverdueFrom(sheetId)(c, gradeOn(owner, c.date));
   const selected = useClaimSelection(sheetId).has(c.id);
   const [reason, setReason] = useState('');
   const reassign = useReassignClaim(sheetId, c.id);
@@ -123,7 +126,7 @@ function ClaimRow({
       <span data-testid="claim-due">{due}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
       due by <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
-      overdue <span data-testid="claim-overdue">{isOverdue(c, today) ? 'yes' : 'no'}</span>{' '}
+      overdue <span data-testid="claim-overdue">{isOverdue(c, today, overdueFrom) ? 'yes' : 'no'}</span>{' '}
       corrects <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
       #<span data-testid="claim-number">{c.number ?? ''}</span>{' '}
       opened by <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}

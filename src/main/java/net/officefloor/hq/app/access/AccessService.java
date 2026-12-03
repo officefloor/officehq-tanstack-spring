@@ -180,6 +180,9 @@ public class AccessService {
         LocalDate capFrom = dateOrNull(r.capFrom());
         LocalDate proofThresholdFrom = dateOrNull(r.proofThresholdFrom());
         LocalDate noteThresholdFrom = dateOrNull(r.noteThresholdFrom());
+        LocalDate graceAFrom = dateOrNull(r.graceAFrom());
+        LocalDate graceBFrom = dateOrNull(r.graceBFrom());
+        LocalDate graceCFrom = dateOrNull(r.graceCFrom());
         // a permission naming anything but clerk or steward is refused (400) before anything is saved
         Map<String, String> perms = new LinkedHashMap<>();
         putPerm(perms, "open", r.permOpen());
@@ -263,6 +266,11 @@ public class AccessService {
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
                     + SheetSettings.GRACE_DAYS + " value=" + (value == null ? "" : value));
         }
+        // a grade's grace days (blank: none): they put off when its claims are overdue and their late
+        // charges, so the rollup lines follow them
+        saveGradeGrace(sheet, by, "A", r.graceA(), graceAFrom);
+        saveGradeGrace(sheet, by, "B", r.graceB(), graceBFrom);
+        saveGradeGrace(sheet, by, "C", r.graceC(), graceCFrom);
         // the permission matrix: not dated, so its audit line never carries a from-date
         for (Map.Entry<String, String> e : perms.entrySet()) {
             String key = SheetSettings.PERM + e.getKey();
@@ -338,6 +346,17 @@ public class AccessService {
         record(sheet, by, SheetSettings.gradeTermsKey(grade), from, value == null ? null : value.toString());
     }
 
+    private void saveGradeGrace(Sheet sheet, String by, String grade, String grace, LocalDate from) {
+        if (grace == null) {
+            return;
+        }
+        String text = grace.strip();
+        Integer value = text.isEmpty() ? null : Integer.valueOf(text);
+        Rollup.Snapshot before = rollup.snapshot(sheet.getId());
+        record(sheet, by, SheetSettings.gradeGraceKey(grade), from, value == null ? null : value.toString());
+        rollup.recordChanges(sheet.getId(), by, before);
+    }
+
     /**
      * Records the setting's value (null: blank) from the from-date given, or the sheet's today when
      * none was, and its audit line: with from=&lt;date&gt; at its end when one was given.
@@ -377,7 +396,9 @@ public class AccessService {
                         .toList(),
                 permsView(sheetId),
                 noteThreshold == null ? null : noteThreshold.toPlainString(),
-                sheet.getEntryDate() == null ? null : sheet.getEntryDate().toString());
+                sheet.getEntryDate() == null ? null : sheet.getEntryDate().toString(),
+                settings.gradeGraceOn(sheetId, "A", today), settings.gradeGraceOn(sheetId, "B", today),
+                settings.gradeGraceOn(sheetId, "C", today));
     }
 
     private Map<String, String> permsView(String sheetId) {

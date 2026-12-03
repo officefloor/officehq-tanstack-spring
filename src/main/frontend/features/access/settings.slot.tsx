@@ -6,9 +6,11 @@ import { PERM_ACTIONS, useSaveSettings, useSettings, type PermAction, type Setti
 
 type Key = keyof SettingsInput;
 /** The settings that carry a figure: each is saved from a from-date. */
-type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold' | 'noteThreshold';
+type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold' | 'noteThreshold'
+  | 'graceA' | 'graceB' | 'graceC';
 const fromKey = (key: Dated) => `${key}From` as Key;
-const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'termsB', 'termsC', 'cap', 'proofThreshold', 'noteThreshold'];
+const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'termsB', 'termsC', 'cap', 'proofThreshold', 'noteThreshold',
+  'graceA', 'graceB', 'graceC'];
 /** The permission matrix's field for the action: permOpen, permSettle, ... (not dated). */
 const permKey = (action: PermAction) => `perm${action[0].toUpperCase()}${action.slice(1)}` as Key;
 const EMPTY = Object.fromEntries(
@@ -148,6 +150,20 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
           Grace days {field('graceDays', 'setting-grace-days', 'whole days (blank: off)')}
         </label>{' '}
         now <span data-testid="setting-grace-days-current">{current?.graceDays ?? ''}</span>{' '}
+        {GRADES.map((g) => {
+          const key = `grace${g}` as const;
+          return (
+            <span key={g}>
+              <label>
+                Grace grade {g} (days) {field(key, `setting-grace-${g}`, 'whole days (blank: none)')}
+              </label>{' '}
+              <label>
+                from {field(`grace${g}From`, `setting-grace-${g}-from`, 'yyyy-mm-dd (blank: today)')}
+              </label>{' '}
+              now <span data-testid={`setting-grace-${g}-current`}>{current?.[key] ?? ''}</span>{' '}
+            </span>
+          );
+        })}
         <label>
           Entry date {field('entryDate', 'setting-entry-date', 'yyyy-mm-dd (blank: off, new claims dated today)')}
         </label>{' '}
@@ -171,7 +187,7 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
             Enter a clerk limit of 0.00 or more with up to two decimals (blank: no limit), a floor
             of 0.00 or more with up to two decimals, terms of a whole number of business days, grade terms of a whole number of business days or blank, and a late percent
             of 0.00 or more with up to two decimals, a policy date of yyyy-mm-dd (blank: the sheet's today), and a period numbering
-            from-date of yyyy-mm-dd (blank: off), and a cap of 0.00 or more with up to two decimals (blank: none), and a proof threshold of 0.00 or more with up to two decimals (blank: none), a note threshold of 0.00 or more with up to two decimals (blank: none), grace days of a whole number of days (blank: off), an entry date of yyyy-mm-dd (blank: off), and each permission a comma separated list of the roles clerk and steward (blank: the standing rule);
+            from-date of yyyy-mm-dd (blank: off), and a cap of 0.00 or more with up to two decimals (blank: none), and a proof threshold of 0.00 or more with up to two decimals (blank: none), a note threshold of 0.00 or more with up to two decimals (blank: none), grace days of a whole number of days (blank: off), each grade's grace days a whole number of days (blank: none), an entry date of yyyy-mm-dd (blank: off), and each permission a comma separated list of the roles clerk and steward (blank: the standing rule);
             each from-date a yyyy-mm-dd date (blank: the sheet's today).
           </p>
         )}

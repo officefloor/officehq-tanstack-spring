@@ -73,11 +73,11 @@ public class Rollup {
                 }
             }
             BigDecimal due = today == null ? null : dues.total(sheetId, person, theirs, today);
-            // overdue: OPEN or PENDING with its due-by before today; the dues shown (n/a adds nothing)
+            // overdue: OPEN or PENDING with its due-by (plus its grade's grace) before today; the dues shown (n/a adds nothing)
             BigDecimal overdue = BigDecimal.ZERO.setScale(2);
             if (today != null) {
                 for (Claim claim : theirs) {
-                    if (claim.getStatus().isOpen() && claim.getDueBy().isBefore(today)) {
+                    if (dues.isOverdue(sheetId, person, claim, today)) {
                         BigDecimal shown = dues.shown(sheetId, person, claim, today);
                         if (shown != null) {
                             overdue = overdue.add(shown);

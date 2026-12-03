@@ -53,6 +53,11 @@ public class SheetSettings {
         return TERMS + "-" + grade;
     }
 
+    /** The key of a grade's grace days (A, B or C): grace-A, grace-B, grace-C. */
+    public static String gradeGraceKey(String grade) {
+        return "grace-" + grade;
+    }
+
     /**
      * Records the value from the date, keeping the values recorded from other dates; one already
      * recorded from that date is replaced. A null value is a blank one.
@@ -96,6 +101,12 @@ public class SheetSettings {
     public static BigDecimal latePctOn(List<SheetSetting> recorded, LocalDate date) {
         String value = valueOn(recorded, LATE_PCT, date);
         return value == null ? START_LATE_PCT : new BigDecimal(value).setScale(2);
+    }
+
+    /** The grade's grace days in force on the date among {@code recorded}; 0 when none (or blank). */
+    public static int gradeGraceOn(List<SheetSetting> recorded, String grade, LocalDate date) {
+        String value = grade == null ? null : valueOn(recorded, gradeGraceKey(grade), date);
+        return value == null || value.isBlank() ? 0 : Integer.parseInt(value.strip());
     }
 
     /** The cap in force on the date among {@code recorded}; null for none. */
@@ -173,6 +184,12 @@ public class SheetSettings {
     public Integer gradeTermsOn(String sheetId, String grade, LocalDate date) {
         String value = valueOn(sheetId, gradeTermsKey(grade), date);
         return value == null ? null : Integer.valueOf(value);
+    }
+
+    /** The grade's grace days in force on the date; null when it has none then (or blank). */
+    public Integer gradeGraceOn(String sheetId, String grade, LocalDate date) {
+        String value = grade == null ? null : valueOn(sheetId, gradeGraceKey(grade), date);
+        return value == null || value.isBlank() ? null : Integer.valueOf(value.strip());
     }
 
     /** The terms in force for the grade on the date: its own, else the sheet's. */

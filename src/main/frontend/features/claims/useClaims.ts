@@ -262,9 +262,10 @@ export function dueBy(claim: Claim): string {
   return claim.dueBy;
 }
 
-/** Whether a claim is overdue: it is OPEN or PENDING, not deferred, and its due-by is before the sheet's today. */
-export function isOverdue(claim: Claim, today: string): boolean {
-  return isOpen(claim) && !claim.deferred && today !== '' && dueBy(claim) < today;
+/** Whether a claim is overdue: it is OPEN or PENDING, not deferred, and its due-by (plus the grace
+ *  days of its person's grade on its date: `overdueFrom`, the due-by when not given) is before the sheet's today. */
+export function isOverdue(claim: Claim, today: string, overdueFrom: string = dueBy(claim)): boolean {
+  return isOpen(claim) && !claim.deferred && today !== '' && overdueFrom < today;
 }
 
 export type BulkOpenResult = { opened: number; refused: number };

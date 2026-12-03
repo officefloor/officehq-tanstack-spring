@@ -91,25 +91,48 @@ public class Dues {
 
     /**
      * The claim's late charge on the sheet's {@code today}: for an OPEN or PENDING claim overdue (its due-by,
-     * fixed when it was created, before today), for every full 30 days it is overdue the late percent in
-     * force on that boundary date (the due-by plus 30, 60, 90 ... days) of {@code base}, each rounded to
+     * fixed when it was created, plus its grade's grace, before today: {@link #overdueFrom}), for every full
+     * 30 days it is overdue the late percent in force on that boundary date (the due-by plus the grace plus
+     * 30, 60, 90 ... days) of {@code base}, each rounded to
      * two decimals as {@link #rounding} says, added up (a boundary at 0.00 adds nothing); 0.00 otherwise.
      * Never bound by a statement: it follows the sheet's today until the claim is settled.
      */
-    public BigDecimal charge(String sheetId, Claim claim, BigDecimal base, LocalDate today) {
-        return claim.getStatus().isOpen() ? chargeAsOpen(sheetId, claim, base, today) : BigDecimal.ZERO.setScale(2);
+    public BigDecimal charge(String sheetId, Person person, Claim claim, BigDecimal base, LocalDate today) {
+        return claim.getStatus().isOpen() ? chargeAsOpen(sheetId, person, claim, base, today) : BigDecimal.ZERO.setScale(2);
+    }
+
+    /**
+     * The date the claim's overdue counts from: its due-by plus the grace days its person's grade
+     * in force on the claim's date has in force on that date (the due-by itself with none). The claim
+     * is overdue once this is before the sheet's today, and its late charge's 30-day boundaries count
+     * from it.
+     */
+    public LocalDate overdueFrom(String sheetId, Person person, Claim claim) {
+        LocalDate dueBy = claim.getDueBy();
+        if (dueBy == null) {
+            return null;
+        }
+        String grade = person == null ? null : person.gradeOn(claim.getDate());
+        Integer grace = settings.gradeGraceOn(sheetId, grade, claim.getDate());
+        return grace == null ? dueBy : dueBy.plusDays(grace);
+    }
+
+    /** Whether the claim is overdue on {@code today}: OPEN or PENDING and its {@link #overdueFrom} before today. */
+    public boolean isOverdue(String sheetId, Person person, Claim claim, LocalDate today) {
+        LocalDate from = overdueFrom(sheetId, person, claim);
+        return claim.getStatus().isOpen() && from != null && today != null && from.isBefore(today);
     }
 
     /** The late {@link #charge} the claim would have on {@code today} were it OPEN. */
-    private BigDecimal chargeAsOpen(String sheetId, Claim claim, BigDecimal base, LocalDate today) {
+    private BigDecimal chargeAsOpen(String sheetId, Person person, Claim claim, BigDecimal base, LocalDate today) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
         // a correction (a negative amount) has no late charge
         if (base == null || today == null || claim.isCorrection()) {
             return zero;
         }
         // one charge per full 30 days overdue: the late percent in force on each boundary date
-        // (the due-by plus 30, 60, 90 ... days) of the figure, rounded like the claim, added up
-        LocalDate dueBy = claim.getDueBy();
+        // (the due-by plus the grace, plus 30, 60, 90 ... days) of the figure, rounded like the claim, added up
+        LocalDate dueBy = overdueFrom(sheetId, person, claim);
         if (dueBy == null || !dueBy.isBefore(today)) {
             return zero;
         }
@@ -136,7 +159,7 @@ public class Dues {
             return claim.getSettledDue();
         }
         BigDecimal figure = figure(sheetId, person, claim);
-        return figure == null ? null : floored(sheetId, claim, figure.add(charge(sheetId, claim, figure, today)));
+        return figure == null ? null : floored(sheetId, claim, figure.add(charge(sheetId, person, claim, figure, today)));
     }
 
     /**
@@ -146,7 +169,7 @@ public class Dues {
      */
     public BigDecimal asOpenUnbound(String sheetId, Person person, Claim claim, LocalDate today) {
         BigDecimal live = live(sheetId, person, claim);
-        return live == null ? null : floored(sheetId, claim, live.add(chargeAsOpen(sheetId, claim, live, today)));
+        return live == null ? null : floored(sheetId, claim, live.add(chargeAsOpen(sheetId, person, claim, live, today)));
     }
 
     /** Whether the claim keeps a figure of its own, whatever the rates do. */
@@ -238,16 +261,21 @@ public class Dues {
             return null;
         }
         BigDecimal withCharge = figure.add(statusThen != null && statusThen.isOpen()
-                ? chargeAsOf(sheetId, claim, figure, past) : BigDecimal.ZERO.setScale(2));
+                ? chargeAsOf(sheetId, person, claim, figure, past) : BigDecimal.ZERO.setScale(2));
         return claim.isCorrection() ? withCharge
                 : withCharge.max(SheetSettings.floorOn(past.settings(), claim.getDate()));
     }
 
     /** The late charge an OPEN claim had at the end of the past day, by the late percents set by then. */
-    private BigDecimal chargeAsOf(String sheetId, Claim claim, BigDecimal base, Past past) {
+    private BigDecimal chargeAsOf(String sheetId, Person person, Claim claim, BigDecimal base, Past past) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
         LocalDate today = past.day();
+        // counted from the due-by plus the grace of the claim's grade as both stood then
         LocalDate dueBy = claim.getDueBy();
+        if (dueBy != null) {
+            String grade = person == null ? null : person.gradeOn(claim.getDate(), today);
+            dueBy = dueBy.plusDays(SheetSettings.gradeGraceOn(past.settings(), grade, claim.getDate()));
+        }
         if (base == null || claim.isCorrection() || dueBy == null || !dueBy.isBefore(today)) {
             return zero;
         }

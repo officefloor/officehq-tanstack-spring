@@ -19,6 +19,10 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   /** The note threshold (two decimals): a claim whose due is above the one in force on its date
    *  cannot be opened with an empty note; null when blank (none). */
   noteThreshold: string | null;
+  /** Each grade's grace days in force on the sheet's today (whole days, dated like the floor): a
+   *  claim whose person's grade on its date has a grace on that date is overdue only once its due-by
+   *  plus them is before the sheet's today; null when blank (none). */
+  graceA: number | null; graceB: number | null; graceC: number | null;
   /** The grace days (whole days, not dated): an open period closes once its to-date plus them is
    *  before the sheet's today; null when blank (off). */
   graceDays: number | null;
@@ -48,6 +52,11 @@ export function settingOn(settings: Settings | undefined, key: string, date: str
   }
   return found === undefined ? start : found.value;
 }
+/** The grace days of the grade in force on the date (key grace-<grade>); 0 when it has none then. */
+export function graceOn(settings: Settings | undefined, grade: string, date: string): number {
+  const value = settingOn(settings, `grace-${grade}`, date, null);
+  return value === null || value.trim() === '' ? 0 : Number(value);
+}
 /** The settings to save: each one given is saved, one left out is unchanged. A figure setting (the
  *  clerk limit, the floor, the terms, each grade's terms, the late percent, the cap) is recorded
  *  from its from-date (yyyy-mm-dd; blank: the sheet's today), keeping the values recorded from
@@ -57,6 +66,7 @@ export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: strin
   clerkLimitFrom?: string; floorFrom?: string; termsFrom?: string; latePctFrom?: string;
   termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string; proofThresholdFrom?: string; noteThresholdFrom?: string;
   graceDays?: string; entryDate?: string;
+  graceA?: string; graceB?: string; graceC?: string; graceAFrom?: string; graceBFrom?: string; graceCFrom?: string;
   permOpen?: string; permSettle?: string; permVoid?: string; permReassign?: string; permClose?: string; permReopen?: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
