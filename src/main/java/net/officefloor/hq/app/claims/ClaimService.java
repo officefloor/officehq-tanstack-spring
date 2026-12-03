@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
+import net.officefloor.hq.app.holidays.HolidayService;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.people.PersonWatch;
@@ -40,10 +41,13 @@ public class ClaimService implements TodayListener {
     private final SheetSettings settings;
     private final PersonWatchRepository watches;
     private final RetiredNumberRepository retired;
+    private final HolidayService holidays;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
             Dues dues, Rollup rollup, PeriodRepository periods, AccessService access, ClaimLogRepository log,
-            SheetSettings settings, PersonWatchRepository watches, RetiredNumberRepository retired) {
+            SheetSettings settings, PersonWatchRepository watches, RetiredNumberRepository retired,
+            HolidayService holidays) {
+        this.holidays = holidays;
         this.retired = retired;
         this.watches = watches;
         this.settings = settings;
@@ -93,11 +97,13 @@ public class ClaimService implements TodayListener {
 
     /**
      * A claim's due-by: its date plus the first of the person's own terms, the terms of their grade,
-     * the sheet's terms, each as in force on that date.
+     * the sheet's terms, each as in force on that date; when that falls on a holiday on the sheet now,
+     * the next day that is not a holiday.
      */
     private LocalDate dueByOf(String sheetId, Person person, LocalDate date) {
         Integer own = person.getTerms();
-        return date.plusDays(own != null ? own : settings.termsFor(sheetId, person.gradeOn(date), date));
+        return holidays.nextWorkingDay(sheetId,
+                date.plusDays(own != null ? own : settings.termsFor(sheetId, person.gradeOn(date), date)));
     }
 
     @Transactional
