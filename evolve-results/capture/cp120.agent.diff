@@ -1,0 +1,84 @@
+diff --git a/src/main/java/net/officefloor/hq/app/pools/PoolService.java b/src/main/java/net/officefloor/hq/app/pools/PoolService.java
+index 2c6acec9..432c38f4 100644
+--- a/src/main/java/net/officefloor/hq/app/pools/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pools/PoolService.java
+@@ -2,6 +2,7 @@ package net.officefloor.hq.app.pools;
+ 
+ import java.math.BigDecimal;
+ import java.math.RoundingMode;
++import java.time.LocalDate;
+ import java.util.ArrayList;
+ import java.util.ArrayDeque;
+ import java.util.Deque;
+@@ -36,6 +37,11 @@ import org.springframework.web.server.ResponseStatusException;
+  * the cuts added up, goes to the member (not retired) with the largest share, the earliest added on
+  * a tie, so the cuts total exactly the pot. An unbalanced pool, or no pot, has no cuts.
+  * <p>
++ * A person with a hold in force on the sheet's today has no cut (0.00): their share is spread over
++ * the members with a cut, each getting the pot times their share divided by the shares of the
++ * members with a cut added up (the remainder as above; all 0.00 when none has a cut). The pool's
++ * total and balance are unchanged by a hold.
++ * <p>
+  * A member may instead be another pool, with a share like a person's (never retired). A pool is a
+  * member of at most one pool, cannot contain itself through any chain, and a chain of pools is at
+  * most three deep (each 409). A pool that is a member of another has no pot of its own: its pot is
+@@ -88,6 +94,7 @@ public class PoolService {
+         byPool.values().forEach(list -> list.stream().map(PoolMember::getMemberPoolId)
+                 .filter(Objects::nonNull).forEach(nested::add));
+         BigDecimal pot = sheets.load(sheetId).getPot();
++        LocalDate today = sheets.today(sheetId);
+         Deque<Long> todo = new ArrayDeque<>();
+         for (Pool pool : all) {
+             if (!nested.contains(pool.getId())) {
+@@ -110,7 +117,7 @@ public class PoolService {
+             }
+             totals.put(id, total);
+             BigDecimal own = potOf.get(id);
+-            List<BigDecimal> cuts = total.compareTo(HUNDRED) == 0 && own != null ? cuts(own, list, byId) : null;
++            List<BigDecimal> cuts = total.compareTo(HUNDRED) == 0 && own != null ? cuts(own, list, byId, today) : null;
+             cutsByPool.put(id, cuts);
+             for (int i = 0; i < list.size(); i++) {
+                 Long child = list.get(i).getMemberPoolId();
+@@ -158,20 +165,35 @@ public class PoolService {
+         return m.getPersonId() != null && byId.get(m.getPersonId()).isRetired();
+     }
+ 
++    /** Whether a member is a person with a hold in force on {@code today} (a pool never is). */
++    private static boolean held(PoolMember m, Map<Long, Person> byId, LocalDate today) {
++        return m.getPersonId() != null && byId.get(m.getPersonId()).isHeldOn(today);
++    }
++
+     /**
+-     * The cuts of a balanced pool's members (in the order given, the order added) of its pot: the pot times the
+-     * share over 100, half to even to two decimals (0.00 when retired); the remainder goes to the
+-     * member not retired with the largest share, the earliest on a tie.
++     * The cuts of a balanced pool's members (in the order given, the order added) of its pot. A
++     * member has a cut unless retired or a person with a hold in force on the sheet's today (0.00):
++     * the pot times their share divided by the shares of the members with a cut added up, half to
++     * even to two decimals; the remainder goes to the member with a cut with the largest share, the
++     * earliest on a tie. When no member has a cut, each is 0.00.
+      */
+-    private static List<BigDecimal> cuts(BigDecimal pot, List<PoolMember> shown, Map<Long, Person> byId) {
++    private static List<BigDecimal> cuts(BigDecimal pot, List<PoolMember> shown, Map<Long, Person> byId,
++            LocalDate today) {
++        BigDecimal base = BigDecimal.ZERO.setScale(2);
++        for (PoolMember m : shown) {
++            if (!retired(m, byId) && !held(m, byId, today)) {
++                base = base.add(m.getShare());
++            }
++        }
+         List<BigDecimal> cuts = new ArrayList<>();
+         BigDecimal sum = BigDecimal.ZERO.setScale(2);
+         int largest = -1;
+         for (int i = 0; i < shown.size(); i++) {
+-            BigDecimal share = shown.get(i).getShare();
++            PoolMember m = shown.get(i);
++            BigDecimal share = m.getShare();
+             BigDecimal cut = BigDecimal.ZERO.setScale(2);
+-            if (!retired(shown.get(i), byId)) {
+-                cut = pot.multiply(share).divide(HUNDRED, 2, RoundingMode.HALF_EVEN);
++            if (base.signum() > 0 && !retired(m, byId) && !held(m, byId, today)) {
++                cut = pot.multiply(share).divide(base, 2, RoundingMode.HALF_EVEN);
+                 if (largest < 0 || share.compareTo(shown.get(largest).getShare()) > 0) {
+                     largest = i;
+                 }
