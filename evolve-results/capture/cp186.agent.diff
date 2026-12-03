@@ -1,0 +1,191 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 05bd4a01..706f737a 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -228,7 +228,7 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
+   );
+ }
+ 
+-/** Generates one period per calendar month between two dates, or the twelve of a fiscal year, and shows how many were made. The
++/** Generates one period per calendar month between two dates, the twelve of a fiscal year, or a year's four quarters, and shows how many were made. The
+  *  count is cleared as soon as the button is pressed again. */
+ function GeneratePeriods({ sheetId }: { sheetId: string }) {
+   const generate = useGeneratePeriods(sheetId);
+@@ -236,6 +236,7 @@ function GeneratePeriods({ sheetId }: { sheetId: string }) {
+   const [from, setFrom] = useState('');
+   const [to, setTo] = useState('');
+   const [year, setYear] = useState('');
++  const [quartersYear, setQuartersYear] = useState('');
+   const input = (testid: string, label: string, value: string, set: (v: string) => void, placeholder: string) => (
+     <label>
+       {label}{' '}
+@@ -271,6 +272,15 @@ function GeneratePeriods({ sheetId }: { sheetId: string }) {
+         onClick={() => generateOnce({ year })}
+       >
+         Generate fiscal year
++      </button>{' '}
++      {input('period-generate-quarters-year', 'Quarters of year', quartersYear, setQuartersYear, 'yyyy')}{' '}
++      <button
++        type="button"
++        data-testid="period-generate-quarters"
++        disabled={generate.isPending}
++        onClick={() => generateOnce({ quarters: quartersYear })}
++      >
++        Generate quarters
+       </button>
+       {generate.isSuccess && (
+         <>
+@@ -280,7 +290,7 @@ function GeneratePeriods({ sheetId }: { sheetId: string }) {
+       )}
+       {generate.isError && (
+         <p role="alert" data-testid="period-generate-error">
+-          Enter a from and to date (yyyy-mm-dd, to on or after from), or a fiscal year (yyyy).
++          Enter a from and to date (yyyy-mm-dd, to on or after from), or a year (yyyy).
+         </p>
+       )}
+     </form>
+diff --git a/src/main/frontend/features/periods/usePeriods.ts b/src/main/frontend/features/periods/usePeriods.ts
+index 298f185a..188a8950 100644
+--- a/src/main/frontend/features/periods/usePeriods.ts
++++ b/src/main/frontend/features/periods/usePeriods.ts
+@@ -49,16 +49,20 @@ export function useAddPeriod(sheetId: string) {
+   });
+ }
+ 
+-/** What a generate press asks for: the months between two dates, or a fiscal year's twelve months. */
+-export type GenerateInput = { from: string; to: string } | { year: string };
++/** What a generate press asks for: the months between two dates, a fiscal year's twelve months, or
++ *  a calendar year's four quarters. */
++export type GenerateInput = { from: string; to: string } | { year: string } | { quarters: string };
+ 
+ /** Generate one period per calendar month between two dates (blank from: the sheet's today; a
+  *  to-date before the from-date is refused, 400), or the twelve months of the fiscal year
+- *  FY<year> (a year that is not yyyy is refused, 400). Reports how many were made. */
++ *  FY<year>, or the four quarters <yyyy>-Q1..Q4 of a calendar year (a year that is not yyyy is
++ *  refused, 400). Reports how many were made. */
+ export function useGeneratePeriods(sheetId: string) {
+   return useMutation({
+     mutationFn: (input: GenerateInput) =>
+-      'year' in input
++      'quarters' in input
++        ? postJson<{ made: number }>(`${periodsPath(sheetId)}/generate-quarters`, { year: input.quarters })
++        : 'year' in input
+         ? postJson<{ made: number }>(`${periodsPath(sheetId)}/generate-fy`, input)
+         : postJson<{ made: number }>(`${periodsPath(sheetId)}/generate`, input),
+     onSuccess: async () => {
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodController.java b/src/main/java/net/officefloor/hq/app/periods/PeriodController.java
+index 1dce5101..28a216d1 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodController.java
+@@ -54,6 +54,14 @@ public class PeriodController {
+         return new PeriodGenerateResult(periods.generateFiscalYear(sheetId, user, request.year()));
+     }
+ 
++    /** Generate the four calendar quarters of a year; a year that is not yyyy is 400. */
++    @PostMapping("/generate-quarters")
++    public PeriodGenerateResult generateQuarters(@PathVariable String sheetId,
++            @RequestBody PeriodGenerateQuartersRequest request, HttpSession session) {
++        String user = currentUser.require(session);
++        return new PeriodGenerateResult(periods.generateQuarters(sheetId, user, request.year()));
++    }
++
+     /** Close a period, fixing its due-total; an unknown period is 404, one already closed 409. */
+     @PostMapping("/{name}/close")
+     public PeriodView close(@PathVariable String sheetId, @PathVariable String name, HttpSession session) {
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodGenerateQuartersRequest.java b/src/main/java/net/officefloor/hq/app/periods/PeriodGenerateQuartersRequest.java
+new file mode 100644
+index 00000000..0accdddd
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodGenerateQuartersRequest.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.periods;
++
++/** The quarters generate form: the calendar year (yyyy) whose quarters &lt;yyyy&gt;-Q1 to -Q4 are made. */
++public record PeriodGenerateQuartersRequest(String year) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+index fc6455df..3f9ec49e 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+@@ -4,6 +4,7 @@ import java.math.BigDecimal;
+ import java.time.LocalDate;
+ import java.time.YearMonth;
+ import java.time.format.DateTimeParseException;
++import java.util.ArrayList;
+ import java.util.Comparator;
+ import java.util.HashMap;
+ import java.util.LinkedHashMap;
+@@ -148,23 +149,50 @@ public class PeriodService implements TodayListener {
+      */
+     @Transactional
+     public int generateFiscalYear(String sheetId, String user, String yearText) {
+-        if (yearText == null || !yearText.strip().matches("\\d{4}")) {
+-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a year: " + yearText);
+-        }
+-        int year = Integer.parseInt(yearText.strip());
++        int year = yearOf(yearText);
+         LocalDate from = LocalDate.of(year, settings.fiscalStartMonth(sheetId), 1);
+         LocalDate to = from.plusMonths(11);
+         return generateMonths(sheetId, user, from, to);
+     }
+ 
++    /**
++     * Make the four calendar quarters of the year, named &lt;yyyy&gt;-Q1 to &lt;yyyy&gt;-Q4, each from the
++     * first day of its first month to the last day of its third. A quarter whose name is already a
++     * period, or whose days overlap a period on the sheet, is left out. A year that is not a whole
++     * year of four digits is refused (400). Returns how many were made.
++     */
++    @Transactional
++    public int generateQuarters(String sheetId, String user, String yearText) {
++        int year = yearOf(yearText);
++        List<Range> quarters = new ArrayList<>();
++        for (int q = 1; q <= 4; q++) {
++            YearMonth first = YearMonth.of(year, q * 3 - 2);
++            quarters.add(new Range(year + "-Q" + q, first.atDay(1), first.plusMonths(2).atEndOfMonth()));
++        }
++        return generateRanges(sheetId, user, quarters);
++    }
++
+     private int generateMonths(String sheetId, String user, LocalDate from, LocalDate to) {
++        List<Range> months = new ArrayList<>();
++        for (YearMonth month = YearMonth.from(from); !month.isAfter(YearMonth.from(to)); month = month.plusMonths(1)) {
++            months.add(new Range(month.toString(), month.atDay(1), month.atEndOfMonth()));
++        }
++        return generateRanges(sheetId, user, months);
++    }
++
++    /** A period to generate: its name and its first and last days. */
++    private record Range(String name, LocalDate first, LocalDate last) {
++    }
++
++    /** Adds each range as a period, leaving out one whose name is taken or whose days overlap a period. */
++    private int generateRanges(String sheetId, String user, List<Range> ranges) {
+         sheets.lock(sheetId);
+         List<Period> existing = periods.findBySheetIdOrderByFromAsc(sheetId);
+         int made = 0;
+-        for (YearMonth month = YearMonth.from(from); !month.isAfter(YearMonth.from(to)); month = month.plusMonths(1)) {
+-            String name = month.toString();
+-            LocalDate first = month.atDay(1);
+-            LocalDate last = month.atEndOfMonth();
++        for (Range range : ranges) {
++            String name = range.name();
++            LocalDate first = range.first();
++            LocalDate last = range.last();
+             if (existing.stream().anyMatch(p -> p.getName().equals(name) || p.overlaps(first, last))) {
+                 continue;
+             }
+@@ -358,6 +386,14 @@ public class PeriodService implements TodayListener {
+         return Integer.parseInt(text);
+     }
+ 
++    /** A whole year of four digits (400 otherwise). */
++    private static int yearOf(String yearText) {
++        if (yearText == null || !yearText.strip().matches("\\d{4}")) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a year: " + yearText);
++        }
++        return Integer.parseInt(yearText.strip());
++    }
++
+     private static LocalDate dateOf(String date) {
+         try {
+             return LocalDate.parse(date.strip());
