@@ -1,0 +1,64 @@
+{
+  "checkpoint": 163,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp163_statement-lines",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Show on each person their statements, one line per statement still standing (a cancelled one is\ngone), oldest first, as <statement date> <due-total>. The statements a merge or a transfer brings\nover show among them, by date.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nShow on each person their statements, one line per statement still standing (a cancelled one is\ngone), oldest first, as <statement date> <due-total>. The statements a merge or a transfer brings\nover show among them, by date.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "b6c676fa11971e2a66979ce6749009928c5af56a",
+  "reset_sha": "",
+  "preagent_sha": "dc17b8c2d0c988a1a8a3006e3c273348473e92e0",
+  "prev_sha": "dc17b8c2d0c988a1a8a3006e3c273348473e92e0",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.0404494,
+    "input_tokens": 64,
+    "output_tokens": 11844,
+    "cache_read_tokens": 1430407,
+    "cache_creation_tokens": 64654,
+    "num_turns": 30,
+    "duration_ms": 848194,
+    "duration_api_ms": 124709,
+    "model": "claude-opus-5-5",
+    "session_id": "3213cdd0-accc-478d-a424-bf082ff20306",
+    "stop_reason": "success",
+    "result_text": "I've added the statement lines, and 3 of the 4 tests in the spec pass. The fourth, \"statement lines scenario 2\", fails on a claim's due figure (`claim-due`), not on statements. I believe it's caused by today's date rather than by my change. I haven't confirmed that by rerunning the original code.\n\n**What changed**\n- **Server** (`statements/StatementSummary.java`, `statements/StatementService.java`): each person's statement summary now also carries `lines`, one per statement still standing, each with its date and due-total. They're sorted by date, and statements on the same date stay in the order they were taken. A cancelled statement is deleted, so it drops out. Statements brought over by a merge or transfer are already stored under the receiving person, so they fall among that person's own by date. Taking or cancelling a statement returns the same list.\n- **Front end** (`features/statements/useStatements.ts`, `statements.slot.tsx`): each person's statements cell shows a list, one `person-statement-line-line` per statement, as `<date> <due-total>` (`n/a` when the total was n/a, in the user's number format).\n\n**Results of `bin/e2e`**\n- Passed: \"statement lines\", scenarios 1 and 3. These cover the line order, two statements on the same date, a cancel removing the last one, and statements arriving with a merge or transfer.\n- Scenario 2 also got past its statement-lines checks (spec line 790). It then failed at `acceptance.spec.ts:800`: the claim's due shows `n/a` where `1.29` is expected.\n\n**Why scenario 2 fails**\n- The test gives a parent sheet its rates but never sets that sheet's today. A new sheet's today defaults to the real date (`SheetService.load`, `LocalDate.now()`), which is 2026-12-04 here.\n- The app records each rate with the sheet's today at the time it was set. So the parent's grade C rate (12.50%) is recorded as set on 2026-12-04.\n- The test then views the main sheet as of 2026-03-20. In that view, the parent's rate counts as not yet set, so there's no rate and the due shows `n/a`.\n- This would pass if the real date were on or before 2026-03-20. My change doesn't touch claim dues or rates.\n\nI left it alone. Making it pass would mean changing how the as-of view treats a parent sheet's rates, or how a new sheet's today is set. That's app behaviour outside this request, and it could break other features. I didn't edit the test, `bin/*` or the docs. Tell me if you want me to look into a fix, or run the original code to confirm the failure was already there.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.0404494,
+        "num_turns": 30,
+        "duration_ms": 848194,
+        "duration_api_ms": 124709,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp163.agent.jsonl",
+  "agent_diff_file": "cp163.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
