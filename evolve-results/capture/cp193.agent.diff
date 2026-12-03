@@ -1,0 +1,61 @@
+diff --git a/src/main/frontend/features/aging/aging.slot.tsx b/src/main/frontend/features/aging/aging.slot.tsx
+index e9af89d6..be3eb57a 100644
+--- a/src/main/frontend/features/aging/aging.slot.tsx
++++ b/src/main/frontend/features/aging/aging.slot.tsx
+@@ -3,6 +3,7 @@ import { gradeOn, usePeople } from '../people/usePeople';
+ import { daysBetween, money, useClaimDue } from '../rates/useRates';
+ import { useSheetToday } from '../sheet/useSheet';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
++import { SheetView } from '../../slots/defs/sheetView';
+ import { Fig } from '../locale/Fig';
+ 
+ /** A person's dues by the age of the claim, in hundredths. */
+@@ -56,7 +57,28 @@ function PersonAged({ sheetId, personId }: { sheetId: string; personId: number }
+   );
+ }
+ 
++/** The sheet's aged dues: everyone's aged dues added up, bucket by bucket (not trimmed). */
++function SheetAged({ sheetId }: { sheetId: string }) {
++  const people = usePeople(sheetId).data ?? [];
++  const agedOf = useAged(sheetId);
++  const total: Aged = { upTo30: 0n, upTo60: 0n, over60: 0n };
++  for (const p of people) {
++    const a = agedOf(p.id);
++    total.upTo30 += a.upTo30;
++    total.upTo60 += a.upTo60;
++    total.over60 += a.over60;
++  }
++  return (
++    <p>
++      Due 0–30: <strong data-testid="rollup-aged-0-30"><Fig v={money(total.upTo30)} /></strong>,
++      31–60: <strong data-testid="rollup-aged-31-60"><Fig v={money(total.upTo60)} /></strong>,
++      61+: <strong data-testid="rollup-aged-61"><Fig v={money(total.over60)} /></strong>
++    </p>
++  );
++}
++
+ export const contributions = [
++  SheetView.fill({ order: 21.6, Component: SheetAged }),
+   PersonHead.fill({ order: 19, Component: AgedHead }),
+   PersonRow.fill({ order: 19, Component: PersonAged }),
+ ];
+diff --git a/src/main/java/net/officefloor/hq/app/statements/StatementService.java b/src/main/java/net/officefloor/hq/app/statements/StatementService.java
+index a8b59555..d1389d45 100644
+--- a/src/main/java/net/officefloor/hq/app/statements/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statements/StatementService.java
+@@ -3,7 +3,6 @@ package net.officefloor.hq.app.statements;
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
+ import java.util.ArrayList;
+-import java.util.Comparator;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
+@@ -235,7 +234,6 @@ public class StatementService {
+     private static StatementSummary summaryOf(List<Statement> theirs) {
+         Statement s = theirs.get(theirs.size() - 1);
+         List<StatementSummary.Line> lines = theirs.stream()
+-                .sorted(Comparator.comparing(Statement::getDate)) // stable: ties keep taken order
+                 .map(t -> new StatementSummary.Line(t.getDate().toString(),
+                         t.getDueTotal() == null ? null : t.getDueTotal().toPlainString()))
+                 .toList();
