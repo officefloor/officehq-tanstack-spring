@@ -69,6 +69,10 @@ public class Claim {
     @Column(name = "opened_by")
     private String openedBy;
 
+    /** The user who last edited the claim (its form or its row's amount); null when never edited. */
+    @Column(name = "edited_by")
+    private String editedBy;
+
     /** Whether the person's last statement bound this claim (it counted then). */
     @Column(name = "stated", nullable = false)
     private boolean stated;
@@ -296,6 +300,14 @@ public class Claim {
 
     public void setOpenedBy(String openedBy) {
         this.openedBy = openedBy;
+    }
+
+    public String getEditedBy() {
+        return editedBy;
+    }
+
+    public void setEditedBy(String editedBy) {
+        this.editedBy = editedBy;
     }
 
     public boolean isStated() {

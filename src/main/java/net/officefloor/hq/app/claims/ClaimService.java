@@ -194,6 +194,8 @@ public class ClaimService implements TodayListener {
         claim.setCorrects(corrects);
         claim.setRef(ref);
         claim.setTags(tagsOf(request));
+        // four eyes: the last editor may not settle or approve it
+        claim.setEditedBy(user);
         // saving the editor releases its lock
         if (releaseLock) {
             claim.unlock();
@@ -253,7 +255,8 @@ public class ClaimService implements TodayListener {
 
     /**
      * Moves the claim to {@code next} when its status allows it; otherwise refuses (409) and
-     * changes nothing. Opening records who opened it; that user's settle is refused (403). A
+     * changes nothing. Opening records who opened it, and an edit who last edited it; either user's
+     * settle is refused (403). A
      * clerk's settle of a claim whose due is above the sheet's clerk limit makes it PENDING
      * instead, for a steward to approve or reject.
      */
@@ -287,10 +290,14 @@ public class ClaimService implements TodayListener {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "the claim is deferred until " + claim.getDeferredUntil());
         }
-        // four eyes: the user who opened a claim may not also settle it
+        // four eyes: the user who opened a claim, or last edited it, may not also settle it
         if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "a claim cannot be settled by the user who opened it");
+        }
+        if (next == ClaimStatus.SETTLED && user.equals(claim.getEditedBy())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "a claim cannot be settled by the user who last edited it");
         }
         boolean voidingSettled = next == ClaimStatus.VOID && claim.getStatus() == ClaimStatus.SETTLED;
         if (voidingSettled) {
@@ -557,7 +564,7 @@ public class ClaimService implements TodayListener {
 
     /**
      * A steward approves a PENDING claim: it becomes SETTLED, its due (live figure and late
-     * charge) frozen now. Not PENDING: 409; not a steward, or the user who opened it: 403.
+     * charge) frozen now. Not PENDING: 409; not a steward, or the user who opened or last edited it: 403.
      */
     @Transactional
     public Claim approve(String sheetId, String user, long claimId) {
@@ -566,6 +573,10 @@ public class ClaimService implements TodayListener {
         if (user.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "a claim cannot be approved by the user who opened it");
+        }
+        if (user.equals(claim.getEditedBy())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "a claim cannot be approved by the user who last edited it");
         }
         Person person = personOf(sheetId, claim);
         BigDecimal due = dues.shown(sheetId, person, claim, sheets.today(sheetId));
