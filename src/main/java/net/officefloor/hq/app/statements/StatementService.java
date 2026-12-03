@@ -28,7 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * Statements of people's dues. Taking one records the person's due-total now and binds each of
  * their claims that counts live now (not an OPEN claim of a person on hold) to the figure it has
- * now (its rate figure: the floor and the late charge are never bound), and leaves any other unbound, live again, until their next
+ * now (its figure plus its late charge, which then no longer follows the sheet's today; the floor is never bound), and leaves any other unbound, live again, until their next
  * statement.
  */
 @Service
@@ -103,8 +103,8 @@ public class StatementService {
         int bound = 0;
         for (Claim claim : theirs) {
             if (claim.countsLive(person, today)) {
-                // the figure it shows now (a figure an earlier statement bound stays as it was)
-                claim.bind(dues.figure(sheetId, person, claim), today);
+                // the figure it shows now, late charge included (a figure an earlier statement bound stays as it was)
+                claim.bind(dues.bindable(sheetId, person, claim, today), today);
                 bound++;
             } else {
                 claim.unbind();
@@ -145,7 +145,7 @@ public class StatementService {
         BigDecimal total = dues.totalAsOf(sheetId, person, counting, statusThen, past);
         Map<Long, BigDecimal> figures = new LinkedHashMap<>();
         for (Claim claim : counting) {
-            figures.put(claim.getId(), dues.figureAsOf(sheetId, person, claim, statusThen.get(claim.getId()), past));
+            figures.put(claim.getId(), dues.bindableAsOf(sheetId, person, claim, statusThen.get(claim.getId()), past));
         }
         for (Claim claim : theirs) {
             if (figures.containsKey(claim.getId())) {

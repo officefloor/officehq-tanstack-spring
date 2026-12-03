@@ -163,7 +163,7 @@ export function plusDays(date: string, days: number): string {
  * fixed when it was created, before today), for every full 30 days it is overdue the late percent
  * (hundredths) in force on that boundary date (the due-by plus 30, 60, 90 ... days, as `latePctOn`
  * says) of its figure plus the charges of the boundaries before it (compounding), each rounded like a due, added up (a boundary at 0.00 adds nothing); 0 otherwise.
- * Never bound by a statement — it follows the sheet's today; settling freezes it into the settled due.
+ * It follows the sheet's today until a statement binds it into the claim's figure; settling freezes it into the settled due.
  * A claim whose late charge a steward waived has none.
  */
 export function lateCharge(
@@ -204,7 +204,7 @@ type DueClaim = { amount: string; status: string; settledDue: string | null; sta
 
 /**
  * A claim's figure in hundredths: a settled claim's is the due fixed when it was settled; else a
- * claim bound by its person's last statement (PENDING like any other) shows the rate figure it was bound to
+ * claim bound by its person's last statement (PENDING like any other) shows the figure, late charge included, it was bound to
  * (null: n/a then); any other claim's (and a settled one's whose grade had no rate then, so nothing
  * was fixed) is live, its amount at the rate given — null, n/a, with no rate. No floor: the floor
  * is applied last, after the late charge (see {@link useClaimDue}).
@@ -266,7 +266,8 @@ export function useClaimDue(
     const figure = claimDue(claim, (rateFor ?? ((g: string, d: string) => rateOf(g, d, claim.id)))(grade, claim.date), halfUp);
     if (figure === null) return null;
     if (keepsSettledDue(claim)) return figure;
-    const due = figure + lateCharge(claim, figure, latePctOn, today, halfUp, graceOn(settings, grade, claim.date));
+    // a figure a statement bound already holds its late charge: it no longer follows today
+    const due = boundNow(claim) ? figure : figure + lateCharge(claim, figure, latePctOn, today, halfUp, graceOn(settings, grade, claim.date));
     // the floor is applied last; a correction (a negative amount) has no floor
     if (hundredths(claim.amount) < 0n) return due;
     return due < floorH ? floorH : due;

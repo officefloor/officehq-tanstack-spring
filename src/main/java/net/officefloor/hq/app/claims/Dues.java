@@ -81,7 +81,7 @@ public class Dues {
     }
 
     /**
-     * The claim's figure: a settled claim's fixed due; else the rate figure its person's last
+     * The claim's figure: a settled claim's fixed due; else the figure (late charge included) its person's last
      * statement bound it to (PENDING like any other); else its live rate figure. Null is n/a.
      */
     public BigDecimal figure(String sheetId, Person person, Claim claim) {
@@ -100,7 +100,7 @@ public class Dues {
      * 30 days it is overdue the late percent in force on that boundary date (the due-by plus the grace plus
      * 30, 60, 90 ... days) of {@code base} plus the charges of the boundaries before it (compounding), each rounded to
      * two decimals as {@link #rounding} says, added up (a boundary at 0.00 adds nothing); 0.00 otherwise.
-     * Never bound by a statement: it follows the sheet's today until the claim is settled. A claim whose
+     * It follows the sheet's today until a statement binds it into the claim's figure or the claim is settled. A claim whose
      * late charge a steward waived has none.
      */
     public BigDecimal charge(String sheetId, Person person, Claim claim, BigDecimal base, LocalDate today) {
@@ -166,7 +166,23 @@ public class Dues {
             return claim.getSettledDue();
         }
         BigDecimal figure = figure(sheetId, person, claim);
-        return figure == null ? null : floored(sheetId, claim, figure.add(charge(sheetId, person, claim, figure, today)));
+        if (figure == null) {
+            return null;
+        }
+        // a figure a statement bound already holds its late charge: it no longer follows today
+        return floored(sheetId, claim, claim.boundNow() ? figure : figure.add(charge(sheetId, person, claim, figure, today)));
+    }
+
+    /**
+     * The figure a statement binds the claim to on {@code today}: its {@link #figure} plus its late
+     * {@link #charge} (a figure already bound stays as it is; the floor is never bound). Null is n/a.
+     */
+    public BigDecimal bindable(String sheetId, Person person, Claim claim, LocalDate today) {
+        BigDecimal figure = figure(sheetId, person, claim);
+        if (figure == null || claim.keepsSettledDue() || claim.boundNow()) {
+            return figure;
+        }
+        return figure.add(charge(sheetId, person, claim, figure, today));
     }
 
     /**
@@ -270,9 +286,23 @@ public class Dues {
             return null;
         }
         BigDecimal withCharge = figure.add(statusThen != null && statusThen.isOpen()
+                && !boundThen(claim, statusThen, past.day())
                 ? chargeAsOf(sheetId, person, claim, figure, past) : BigDecimal.ZERO.setScale(2));
         return claim.isCorrection() ? withCharge
                 : withCharge.max(SheetSettings.floorOn(past.settings(), claim.getDate()));
+    }
+
+    /**
+     * The figure a statement as of the past day binds the claim to: its {@link #figureAsOf} plus the
+     * late charge it had then (a figure bound then stays as it was). Null is n/a.
+     */
+    public BigDecimal bindableAsOf(String sheetId, Person person, Claim claim, ClaimStatus statusThen, Past past) {
+        BigDecimal figure = figureAsOf(sheetId, person, claim, statusThen, past);
+        if (figure == null || keptSettledDue(claim, statusThen) || boundThen(claim, statusThen, past.day())
+                || statusThen == null || !statusThen.isOpen()) {
+            return figure;
+        }
+        return figure.add(chargeAsOf(sheetId, person, claim, figure, past));
     }
 
     /** The late charge an OPEN claim had at the end of the past day, by the late percents set by then. */
