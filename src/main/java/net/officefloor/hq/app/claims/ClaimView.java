@@ -33,7 +33,11 @@ public record ClaimView(long id, long personId, String amount, String date, Stri
     }
 
     public static ClaimView of(Claim claim, List<ClaimLogEntry> log, List<ClaimComment> comments, LocalDate today) {
-        boolean deferred = claim.isDeferredOn(today);
+        // a claim voided while deferred still shows as deferred until that date (a VOID claim counts
+        // in no total, so this changes no figure)
+        boolean deferred = claim.isDeferredOn(today)
+                || (claim.getStatus() == ClaimStatus.VOID && claim.getDeferredUntil() != null && today != null
+                        && today.isBefore(claim.getDeferredUntil()));
         return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
                 claim.getDate().toString(), claim.getNote(),
                 claim.getStatus().name(), claim.getNumber(),

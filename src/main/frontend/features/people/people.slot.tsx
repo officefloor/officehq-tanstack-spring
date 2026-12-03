@@ -5,6 +5,7 @@ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
 import { useShowRetired } from '../retire/useShowRetired';
 import { QuickAddBar } from './QuickAddBar';
+import { SORT_KEYS, usePeopleSort, useSortedPeople, type SortKey } from './usePeopleSort';
 import { freshPerson, GRADES, isStale, usePeople, useSavePerson, type Grade, type Person } from './usePeople';
 
 /**
@@ -15,6 +16,8 @@ function People({ sheetId }: { sheetId: string }) {
   const people = usePeople(sheetId);
   const [showRetired, setShowRetired] = useShowRetired();
   const listed = (people.data ?? []).filter((p) => showRetired || !p.retired);
+  const [sort, setSort] = usePeopleSort();
+  const shown = useSortedPeople(sheetId, listed);
   const save = useSavePerson(sheetId);
   const submitOnce = useSubmitOnce(save);
   const [editId, setEditId] = useState<number | null>(null);
@@ -207,6 +210,20 @@ function People({ sheetId }: { sheetId: string }) {
           onChange={(e) => setShowRetired(e.target.checked || undefined)}
         />{' '}
         Show retired
+      </label>{' '}
+      <label>
+        Sort by{' '}
+        <select
+          data-testid="sort-by"
+          value={sort}
+          onChange={(e) => setSort(e.target.value === 'added' ? undefined : (e.target.value as SortKey))}
+        >
+          {SORT_KEYS.map((k) => (
+            <option key={k} value={k}>
+              {k}
+            </option>
+          ))}
+        </select>
       </label>
       <table data-testid="people-list">
         <thead>
@@ -222,7 +239,7 @@ function People({ sheetId }: { sheetId: string }) {
           </tr>
         </thead>
         <tbody>
-          {listed.map((p) => (
+          {shown.map((p) => (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
