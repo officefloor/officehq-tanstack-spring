@@ -1,0 +1,64 @@
+{
+  "checkpoint": 170,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp170_rate-calendar",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Show a rate calendar: for each grade and each month of the sheet's today's calendar year, the\nrate in force on the first day of that month (n/a when none).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nShow a rate calendar: for each grade and each month of the sheet's today's calendar year, the\nrate in force on the first day of that month (n/a when none).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "5e666569ec171e557ac7053967694d20413e7e7d",
+  "reset_sha": "",
+  "preagent_sha": "ef450cc9f7bd151ac2f2056b453041f2f5aaa1e4",
+  "prev_sha": "ef450cc9f7bd151ac2f2056b453041f2f5aaa1e4",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.0426774,
+    "input_tokens": 24,
+    "output_tokens": 4231,
+    "cache_read_tokens": 758621,
+    "cache_creation_tokens": 13513,
+    "num_turns": 11,
+    "duration_ms": 458838,
+    "duration_api_ms": 116531,
+    "model": "claude-opus-5-5",
+    "session_id": "61f221aa-dc22-4313-af68-9d41a37275ee",
+    "stop_reason": "success",
+    "result_text": "The rate calendar is in, and all 4 tests in `bin/e2e` now pass. The calendar change alone left one scenario failing on two existing bugs in transferring a person to another sheet, so I fixed those too.\n\n**The rate calendar** (`src/main/frontend/features/rates/rates.slot.tsx`)\n- A new `RateCalendar` table in the Rates section has one row per grade and one column per month of the sheet's today's year.\n- Each cell (`rate-month-<grade>-<yyyy-mm>`) shows the rate in force on the 1st of that month, or `n/a`. It uses the same lookup as the existing \"rate today\" column, so date ranges, end dates and inherited rates are handled the same way.\n- It needed no server or data changes.\n\n**Two transfer fixes** (scenario 3 transfers a person to another sheet and checks what's left behind):\n1. **Claim numbers were reused.** Numbers that transferred claims had on the old sheet weren't recorded as used, so the next claims opened there got FY2026-1 and -2 again instead of -3 and -4. They are now marked as retired, the same way the app already handles claims moved between numbering series (`ClaimService.retireLeaving`, called from `TransferService`).\n2. **A crew was deleted when its lead was transferred.** The test expects the crew to stay with its other members and no lead, which the screen already supported. Now:\n   - `CrewService.personLeaves` only removes the person's memberships and clears the lead.\n   - A new migration, `V87__crew_lead_optional.sql`, lets a crew have no lead in the database.\n   - `Crew.java` is updated to match.\n\n   Adding a new crew still requires a lead.\n\nThese two fixes change existing behaviour outside the calendar, so you may want to look at them on their own.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.0426774,
+        "num_turns": 11,
+        "duration_ms": 458838,
+        "duration_api_ms": 116531,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp170.agent.jsonl",
+  "agent_diff_file": "cp170.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

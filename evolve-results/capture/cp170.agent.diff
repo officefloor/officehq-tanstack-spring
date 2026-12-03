@@ -1,0 +1,146 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 8545bd9e..8fc81064 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -124,6 +124,7 @@ function Rates({ sheetId }: { sheetId: string }) {
+           ))}
+         </tbody>
+       </table>
++      <RateCalendar sheetId={sheetId} />
+       <table data-testid="rate-list">
+         <thead>
+           <tr>
+@@ -152,6 +153,40 @@ function Rates({ sheetId }: { sheetId: string }) {
+   );
+ }
+ 
++/**
++ * The rate calendar: for each grade and each month of the sheet's today's calendar year, the rate
++ * in force on the first day of that month (n/a when none).
++ */
++function RateCalendar({ sheetId }: { sheetId: string }) {
++  const rateOf = useRateOf(sheetId);
++  const year = useSheetToday(sheetId).slice(0, 4);
++  const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
++  return (
++    <table data-testid="rate-calendar">
++      <thead>
++        <tr>
++          <th>Grade</th>
++          {months.map((m) => (
++            <th key={m}>{m}</th>
++          ))}
++        </tr>
++      </thead>
++      <tbody>
++        {GRADES.map((g) => (
++          <tr key={g}>
++            <td>{g}</td>
++            {months.map((m) => (
++              <td key={m} data-testid={`rate-month-${g}-${m}`}>
++                <Fig v={rateOf(g, `${m}-01`) ?? 'n/a'} />
++              </td>
++            ))}
++          </tr>
++        ))}
++      </tbody>
++    </table>
++  );
++}
++
+ /**
+  * A preview of a rate for a grade: how many OPEN and PENDING claims of people on that grade (the
+  * grade in force on the claim's date) would show a different due were the rate to apply to the
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 04804763..67791163 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -1009,6 +1009,14 @@ public class ClaimService implements TodayListener {
+         number(sheetId, claim);
+     }
+ 
++    /** Retires the number a claim leaving the sheet had there, so the sheet never gives it again. */
++    @Transactional
++    public void retireLeaving(String sheetId, Claim claim) {
++        if (claim.getNumberSeries() != null && claim.getNumberSeq() != null) {
++            retired.saveAndFlush(new RetiredNumber(sheetId, claim.getNumberSeries(), claim.getNumberSeq()));
++        }
++    }
++
+     /**
+      * Gives a moved claim the next number in the sequence it would now be numbered in; the number it
+      * gave up is retired, never given again. A draft has no number and gets none.
+diff --git a/src/main/java/net/officefloor/hq/app/crews/Crew.java b/src/main/java/net/officefloor/hq/app/crews/Crew.java
+index a82ca0dd..f7a8be59 100644
+--- a/src/main/java/net/officefloor/hq/app/crews/Crew.java
++++ b/src/main/java/net/officefloor/hq/app/crews/Crew.java
+@@ -7,7 +7,7 @@ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+ import jakarta.persistence.Table;
+ 
+-/** A crew on a sheet: a trimmed name, at most once per sheet, and its lead, a person of the sheet. */
++/** A crew on a sheet: a trimmed name, at most once per sheet, and its lead, a person of the sheet (null once the lead has left it). */
+ @Entity
+ @Table(name = "crew")
+ public class Crew {
+@@ -22,7 +22,7 @@ public class Crew {
+     @Column(name = "name", nullable = false)
+     private String name;
+ 
+-    @Column(name = "lead_person_id", nullable = false)
++    @Column(name = "lead_person_id")
+     private Long leadPersonId;
+ 
+     protected Crew() {
+diff --git a/src/main/java/net/officefloor/hq/app/crews/CrewService.java b/src/main/java/net/officefloor/hq/app/crews/CrewService.java
+index e9f5f136..7cd4de48 100644
+--- a/src/main/java/net/officefloor/hq/app/crews/CrewService.java
++++ b/src/main/java/net/officefloor/hq/app/crews/CrewService.java
+@@ -165,15 +165,21 @@ public class CrewService {
+         members.flush();
+     }
+ 
+-    /** A person leaving the sheet: their memberships go, and so do the crews they lead. */
++    /**
++     * A person leaving the sheet: their memberships go; a crew they lead stays, with its other
++     * members, shown with no lead.
++     */
+     @Transactional
+     public void personLeaves(String sheetId, Long personId) {
+-        List<Long> led = crews.findBySheetIdOrderByIdAsc(sheetId).stream()
+-                .filter(c -> personId.equals(c.getLeadPersonId())).map(Crew::getId).toList();
+         members.deleteAll(members.findBySheetIdOrderByIdAsc(sheetId).stream()
+-                .filter(m -> personId.equals(m.getPersonId()) || led.contains(m.getCrewId())).toList());
++                .filter(m -> personId.equals(m.getPersonId())).toList());
+         members.flush();
+-        crews.deleteAllById(led);
++        for (Crew crew : crews.findBySheetIdOrderByIdAsc(sheetId)) {
++            if (personId.equals(crew.getLeadPersonId())) {
++                crew.setLeadPersonId(null);
++                crews.save(crew);
++            }
++        }
+         crews.flush();
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/people/TransferService.java b/src/main/java/net/officefloor/hq/app/people/TransferService.java
+index 6c0dcecd..48f86d43 100644
+--- a/src/main/java/net/officefloor/hq/app/people/TransferService.java
++++ b/src/main/java/net/officefloor/hq/app/people/TransferService.java
+@@ -202,6 +202,8 @@ public class TransferService {
+             if (claim.getNumber() != null) {
+                 numbered.add(claim);
+                 openedOn.put(claim.getId(), ClaimLogEntry.openedOn(claim, lines.getOrDefault(claim.getId(), List.of())));
++                // the number it had here is never given here again
++                claimService.retireLeaving(sheetId, claim);
+             }
+             claim.transferTo(toSheet, arrived.getId());
+             claim.setListed(++listed);
+diff --git a/src/main/resources/db/migration/V87__crew_lead_optional.sql b/src/main/resources/db/migration/V87__crew_lead_optional.sql
+new file mode 100644
+index 00000000..a5c7807d
+--- /dev/null
++++ b/src/main/resources/db/migration/V87__crew_lead_optional.sql
+@@ -0,0 +1,2 @@
++-- A crew whose lead leaves the sheet stays, with no lead.
++ALTER TABLE crew ALTER COLUMN lead_person_id SET NULL;
