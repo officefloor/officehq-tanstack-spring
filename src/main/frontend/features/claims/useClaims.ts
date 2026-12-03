@@ -33,6 +33,10 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   reminded: string | null;
   /** How many proofs the claim has. */
   proofs: number;
+  /** How many of its proofs are receipts (a proof added with no kind chosen is a receipt). */
+  receiptProofs: number;
+  /** How many of its proofs are photos. */
+  photoProofs: number;
   /** Whether a steward waived the claim's late charge: it bears none from then on. */
   waived: boolean;
   /** The status log as data, oldest first: each status the claim took and the sheet's today (yyyy-mm-dd) then. */
@@ -225,11 +229,16 @@ export function useRedateClaim(sheetId: string, claimId: number) {
   });
 }
 
-/** Raise the claim's proofs count by one; a SETTLED or VOID claim, or one dated inside a closed
+/** The kinds a proof can be: chosen when it is added (receipt when none is chosen). */
+export const PROOF_KINDS = ['receipt', 'photo'] as const;
+export type ProofKind = (typeof PROOF_KINDS)[number];
+
+/** Raise the claim's proofs count by one, a proof of the kind (none: a receipt); a SETTLED or VOID claim, or one dated inside a closed
  *  period, is refused (409). */
 export function useAddProof(sheetId: string, claimId: number) {
   return useMutation({
-    mutationFn: () => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/proof`, {}),
+    mutationFn: (kind: ProofKind | undefined) =>
+      postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/proof`, kind ? { kind } : {}),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },

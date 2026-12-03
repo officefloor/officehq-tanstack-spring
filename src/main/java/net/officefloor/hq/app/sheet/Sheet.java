@@ -46,6 +46,11 @@ public class Sheet {
     @Column(name = "entry_date")
     private LocalDate entryDate;
 
+    /** The proof kinds (not dated): a comma separated list of receipt and photo; while set, a claim
+     *  above the proof threshold needs a proof of each kind; null: none. */
+    @Column(name = "proof_kinds")
+    private String proofKinds;
+
     /** The pot (two decimals, not dated): each balanced pool shares it out; null: none. */
     @Column(name = "pot", precision = 15, scale = 2)
     private BigDecimal pot;
@@ -135,6 +140,14 @@ public class Sheet {
 
     public void setEntryDate(LocalDate entryDate) {
         this.entryDate = entryDate;
+    }
+
+    public String getProofKinds() {
+        return proofKinds;
+    }
+
+    public void setProofKinds(String proofKinds) {
+        this.proofKinds = proofKinds;
     }
 
     public BigDecimal getPot() {

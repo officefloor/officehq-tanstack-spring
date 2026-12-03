@@ -123,6 +123,10 @@ public class Claim {
     @Column(name = "proofs", nullable = false)
     private int proofs;
 
+    /** How many of the claim's proofs are photos; the rest are receipts. */
+    @Column(name = "photo_proofs", nullable = false)
+    private int photoProofs;
+
     /** For a claim split off another: the number of the claim it was split from; else null. */
     @Column(name = "split_from")
     private String splitFrom;
@@ -453,9 +457,31 @@ public class Claim {
         return proofs;
     }
 
-    /** Raises the proofs count by one. */
-    public void addProof() {
+    /** How many of the claim's proofs are receipts. */
+    public int getReceiptProofs() {
+        return proofs - photoProofs;
+    }
+
+    /** How many of the claim's proofs are photos. */
+    public int getPhotoProofs() {
+        return photoProofs;
+    }
+
+    /** How many of the claim's proofs are of the kind (receipt or photo); 0 for any other. */
+    public int proofsOfKind(String kind) {
+        return switch (kind) {
+            case "receipt" -> getReceiptProofs();
+            case "photo" -> photoProofs;
+            default -> 0;
+        };
+    }
+
+    /** Raises the proofs count by one, a proof of the kind (photo, else a receipt). */
+    public void addProof(String kind) {
         proofs++;
+        if ("photo".equals(kind)) {
+            photoProofs++;
+        }
     }
 
     /**

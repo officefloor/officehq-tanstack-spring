@@ -913,11 +913,12 @@ public class ClaimService implements TodayListener {
     }
 
     /**
-     * Raises the claim's proofs count by one. A SETTLED, VOID or DELETED claim, or one dated inside a closed
+     * Raises the claim's proofs count by one, a proof of the kind (receipt or photo; null when none
+     * was chosen, then a receipt, and the audit line carries no kind). A SETTLED, VOID or DELETED claim, or one dated inside a closed
      * period, is refused (409).
      */
     @Transactional
-    public Claim addProof(String sheetId, String user, long claimId) {
+    public Claim addProof(String sheetId, String user, long claimId, String kind) {
         Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         refuseIfClosed(sheetId, claim.getDueBy());
@@ -927,9 +928,10 @@ public class ClaimService implements TodayListener {
                     "a " + claim.getStatus() + " claim cannot take a proof");
         }
         Person person = personOf(sheetId, claim);
-        claim.addProof();
+        claim.addProof(kind);
         Claim proven = claims.saveAndFlush(claim);
-        record("CLAIM_PROOF_ADDED", user, person, proven, proven.getNumber(), " proofs=" + proven.getProofs());
+        record("CLAIM_PROOF_ADDED", user, person, proven, proven.getNumber(), " proofs=" + proven.getProofs()
+                + (kind == null ? "" : " kind=" + kind));
         return proven;
     }
 
@@ -949,12 +951,18 @@ public class ClaimService implements TodayListener {
     }
 
     /**
-     * Refuses (422) settling or approving a claim with no proofs whose due is above the proof
-     * threshold in force on its date: its person's grade's (the grade on the claim's date) when one
-     * is set then, else the sheet's (none: no threshold; a due of n/a is within it).
+     * Refuses (422) settling or approving a claim whose due is above the proof threshold in force
+     * on its date — its person's grade's (the grade on the claim's date) when one is set then, else
+     * the sheet's (none: no threshold; a due of n/a is within it) — while it has no proofs, or, while
+     * the sheet's proof kinds are set, no proof of one of those kinds.
      */
     private void refuseIfUnproven(String sheetId, Person person, Claim claim, BigDecimal due) {
-        if (claim.getProofs() > 0 || due == null) {
+        if (due == null) {
+            return;
+        }
+        List<String> kinds = settings.proofKinds(sheetId);
+        boolean proven = claim.getProofs() > 0 && kinds.stream().allMatch(k -> claim.proofsOfKind(k) > 0);
+        if (proven) {
             return;
         }
         BigDecimal threshold = settings.proofThresholdFor(sheetId,

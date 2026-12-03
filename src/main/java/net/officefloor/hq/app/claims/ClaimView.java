@@ -20,7 +20,8 @@ import java.util.List;
  * null when none; tags its tags, sorted (empty when none); voidReason the reason it was voided
  * with, null when none; comments its comments, oldest first: &lt;user&gt; on &lt;date&gt;: &lt;text&gt;; settleBatch
  * the bulk settle batch that settled it (or made it PENDING), null when none; lines its lines, in the
- * order added: &lt;label&gt; &lt;qty&gt; x &lt;unit&gt;; waived whether a steward waived its late charge.
+ * order added: &lt;label&gt; &lt;qty&gt; x &lt;unit&gt;; waived whether a steward waived its late charge;
+ * receiptProofs and photoProofs how many of its proofs are of each kind.
  */
 public record ClaimView(long id, long personId, String amount, String date, String note, String status,
         String number, String settledDue, String openedBy, boolean stated, String statedDue,
@@ -28,7 +29,7 @@ public record ClaimView(long id, long personId, String amount, String date, Stri
         List<StatusChange> statuses, String splitFrom, String lockedBy,
         boolean lateEntry, String reminded, String ref, List<String> tags,
         String voidReason, List<String> comments, Long settleBatch, List<String> lines,
-        boolean waived) {
+        boolean waived, int receiptProofs, int photoProofs) {
 
     /** One status a claim took, and the sheet's today (yyyy-MM-dd) when it did. */
     public record StatusChange(String status, String on) {
@@ -53,6 +54,7 @@ public record ClaimView(long id, long personId, String amount, String date, Stri
                 claim.getSplitFrom(), claim.lockHolderOn(today), claim.isLateEntry(),
                 claim.getRemindedOn() == null ? null : claim.getRemindedOn().toString(), claim.getRef(),
                 claim.getTags(), claim.getVoidReason(), comments.stream().map(ClaimComment::line).toList(),
-                claim.getSettleBatch(), lines.stream().map(ClaimLine::line).toList(), claim.isWaived());
+                claim.getSettleBatch(), lines.stream().map(ClaimLine::line).toList(), claim.isWaived(),
+                claim.getReceiptProofs(), claim.getPhotoProofs());
     }
 }

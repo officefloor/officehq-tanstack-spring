@@ -11,7 +11,7 @@ import { useRoles, useSettings } from '../access/useAccess';
 import { useVoidReasons } from '../voidreasons/useVoidReasons';
 import { useClaimFromTemplate, useTemplates } from '../templates/useTemplates';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
-import { claimed, dueBy, heldIdsOf, isOverdue, isReviewLate, useClaimAction, useAddProof, useClaims, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useWaiveClaim, useCommentClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
+import { claimed, dueBy, heldIdsOf, isOverdue, isReviewLate, useClaimAction, useAddProof, useClaims, PROOF_KINDS, type ProofKind, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useWaiveClaim, useCommentClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
 import { Fig } from '../locale/Fig';
 import { ClaimTimeline } from '../auditview/ClaimTimeline';
 import { useColumnShown } from '../columns/useColumns';
@@ -119,6 +119,7 @@ function ClaimRow({
   const [lineUnit, setLineUnit] = useState('');
   const proof = useAddProof(sheetId, c.id);
   const proofOnce = useSubmitOnce(proof);
+  const [proofKind, setProofKind] = useState<ProofKind | ''>('');
   const split = useSplitClaim(sheetId, c.id);
   const splitOnce = useSubmitOnce(split);
   const [splitAmount, setSplitAmount] = useState('');
@@ -176,6 +177,22 @@ function ClaimRow({
       until <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
       reminded <span data-testid="claim-reminded">{c.reminded ?? ''}</span>{' '}
       proofs <span data-testid="claim-proofs">{c.proofs}</span>{' '}
+      (receipt <span data-testid="claim-proofs-receipt">{c.receiptProofs}</span>,{' '}
+      photo <span data-testid="claim-proofs-photo">{c.photoProofs}</span>){' '}
+      <select
+        data-testid="claim-proof-kind"
+        aria-label="Proof kind"
+        value={proofKind}
+        onChange={(e) => {
+          setProofKind(e.target.value as ProofKind | '');
+          proof.reset();
+        }}
+      >
+        <option value="">kind (receipt)</option>
+        {PROOF_KINDS.map((k) => (
+          <option key={k} value={k}>{k}</option>
+        ))}
+      </select>{' '}
       split from <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
       waived <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
       late entry <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
@@ -196,7 +213,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
-          proofOnce(undefined);
+          proofOnce(proofKind || undefined, { onSuccess: () => setProofKind('') });
         }}
       >
         Add proof
@@ -688,7 +705,7 @@ function ClaimRow({
         <p role="alert" data-testid="claim-error">
           {lastAction === 'open'
             ? "This claim's due is above the note threshold: give it a note before opening it."
-            : "This claim's due is above the proof threshold: add a proof before settling or approving it."}
+            : "This claim's due is above the proof threshold: add a proof (one of each of the sheet's proof kinds, while set) before settling or approving it."}
         </p>
       )}
       {change.isError && lastAction === 'void' && change.error instanceof HttpError && change.error.status === 400 && (

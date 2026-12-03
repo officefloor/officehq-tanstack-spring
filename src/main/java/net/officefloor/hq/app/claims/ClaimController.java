@@ -162,11 +162,16 @@ public class ClaimController {
         return claims.view(claims.split(sheetId, user, claimId, request.amount()));
     }
 
-    /** Raise the claim's proofs count by one; a SETTLED or VOID claim, or one in a closed period, is refused (409). */
+    /**
+     * Raise the claim's proofs count by one, a proof of the kind given (receipt or photo; none: a
+     * receipt); any other kind is refused (400); a SETTLED or VOID claim, or one in a closed period, is refused (409).
+     */
     @PostMapping("/claims/{claimId}/proof")
-    public ClaimView addProof(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {
+    public ClaimView addProof(@PathVariable String sheetId, @PathVariable long claimId,
+            @Valid @RequestBody(required = false) ProofRequest request, HttpSession session) {
         String user = currentUser.require(session);
-        return claims.view(claims.addProof(sheetId, user, claimId));
+        String kind = request == null || request.kind() == null || request.kind().isBlank() ? null : request.kind().strip();
+        return claims.view(claims.addProof(sheetId, user, claimId, kind));
     }
 
     /** A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. */

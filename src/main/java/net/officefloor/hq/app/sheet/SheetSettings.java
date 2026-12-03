@@ -41,6 +41,10 @@ public class SheetSettings {
      *  review day plus it is before the sheet's today is review-late. */
     public static final String REVIEW_SLA = "review-sla";
 
+    /** The sheet's proof kinds: a comma separated list of proof kinds (receipt, photo) (blank:
+     *  none); not dated. While set, a claim above the proof threshold needs a proof of each. */
+    public static final String PROOF_KINDS = "proof-kinds";
+
     /** The sheet's alert threshold: 0.00 or more with two decimals (blank: off); not dated. */
     public static final String ALERT_THRESHOLD = "alert-threshold";
 
@@ -164,6 +168,12 @@ public class SheetSettings {
     public Integer reviewSla(String sheetId) {
         String value = undatedValue(sheetId, REVIEW_SLA);
         return value == null || value.isBlank() ? null : Integer.valueOf(value.strip());
+    }
+
+    /** The sheet's proof kinds (kept on the sheet), as listed; empty when blank (none). */
+    public List<String> proofKinds(String sheetId) {
+        String value = sheets.findById(sheetId).map(Sheet::getProofKinds).orElse(null);
+        return value == null || value.isBlank() ? List.of() : List.of(value.strip().split("\\s*,\\s*"));
     }
 
     /** The sheet's alert threshold; null when blank (off). */

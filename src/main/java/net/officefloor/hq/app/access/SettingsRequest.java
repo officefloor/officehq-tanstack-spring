@@ -26,6 +26,9 @@ import jakarta.validation.constraints.Size;
  * floor; anything else is refused.
  * The review threshold is 0.00 or more with up to two decimals (blank: none), dated like the floor:
  * a claim whose due is above the one in force on its date goes to REVIEW when opened.
+ * The proof kinds are a comma separated list of proof kinds, each receipt or photo (blank: none;
+ * not dated): while set, a claim above the proof threshold needs a proof of each before it can be
+ * settled or approved; anything else is refused.
  * The pot is 0.00 or more with up to two decimals (blank: none; not dated): each balanced pool shares it out.
  * Each permission (perm-open, perm-settle, perm-void, perm-reassign, perm-close, perm-reopen) is a
  * comma separated list of roles (clerk, steward) that may take that action; blank: the standing rule.
@@ -84,5 +87,6 @@ public record SettingsRequest(
         @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String reviewThreshold,
         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String reviewThresholdFrom,
         @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String escalateAfter,
-        @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String reviewSla) {
+        @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String reviewSla,
+        @Pattern(regexp = "\\s*((receipt|photo)\\s*(,\\s*(receipt|photo)\\s*)*)?") String proofKinds) {
 }

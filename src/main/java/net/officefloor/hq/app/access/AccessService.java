@@ -314,6 +314,14 @@ public class AccessService {
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
                     + SheetSettings.GRACE_DAYS + " value=" + (value == null ? "" : value));
         }
+        if (r.proofKinds() != null) {
+            // not dated: while set, a claim above the proof threshold needs a proof of each kind (blank: none)
+            String value = String.join(",", List.of(r.proofKinds().strip().split("\\s*,\\s*")));
+            value = value.isEmpty() ? null : value;
+            sheet.setProofKinds(value);
+            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
+                    + SheetSettings.PROOF_KINDS + " value=" + (value == null ? "" : value));
+        }
         if (r.escalateAfter() != null) {
             // not dated: a claim reminded at least this many days after its previous reminder is escalated (blank: off)
             String text = r.escalateAfter().strip();
@@ -514,7 +522,8 @@ public class AccessService {
                 settings.fiscalStartMonth(sheetId), money(settings.alertThreshold(sheetId)),
                 settings.valueOn(sheetId, SheetSettings.ROUNDING, today),
                 money(settings.reviewThresholdOn(sheetId, today)),
-                settings.escalateAfter(sheetId), settings.reviewSla(sheetId));
+                settings.escalateAfter(sheetId), settings.reviewSla(sheetId),
+                settings.proofKinds(sheetId).isEmpty() ? null : String.join(",", settings.proofKinds(sheetId)));
     }
 
     private static String money(BigDecimal value) {
