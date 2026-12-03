@@ -1,0 +1,88 @@
+{
+  "checkpoint": 176,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp176_statement-binds-late-charge",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    24,
+    26,
+    40,
+    46,
+    52,
+    56,
+    64,
+    84,
+    88,
+    161,
+    174
+  ],
+  "replaced_tests": [
+    "cp161_as-of-exports.spec.ts::as of exports scenario 3",
+    "cp174_late-charge-waiver.spec.ts::late charge waiver",
+    "cp24_floor.spec.ts::floor",
+    "cp26_late-charge.spec.ts::late charge",
+    "cp40_hold-interval.spec.ts::hold interval scenario 3",
+    "cp46_re-settle.spec.ts::re settle",
+    "cp52_period-status-as-of-end.spec.ts::period status as of end scenario 2",
+    "cp56_late-per-boundary.spec.ts::late per boundary",
+    "cp64_floor-after-late.spec.ts::floor after late",
+    "cp84_business-day-terms.spec.ts::business day terms scenario 2",
+    "cp88_compound-late-charge.spec.ts::compound late charge"
+  ],
+  "request": {
+    "spec": "A statement now binds a claim's due as shown, late charge included: while bound, the claim shows\nand totals that figure and its late charge no longer follows the sheet's today. The next statement\nbinds the figure as shown then (so a bound figure stays as it is until the statement is cancelled).\nA settled claim's frozen figure is unaffected.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA statement now binds a claim's due as shown, late charge included: while bound, the claim shows\nand totals that figure and its late charge no longer follows the sheet's today. The next statement\nbinds the figure as shown then (so a bound figure stays as it is until the statement is cancelled).\nA settled claim's frozen figure is unaffected.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "20b3123abbab85685a7d6ec459f7f238c7f53ef7",
+  "reset_sha": "",
+  "preagent_sha": "c9433d24035c1453163db1c5406912cff167928d",
+  "prev_sha": "c9433d24035c1453163db1c5406912cff167928d",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6489568000000001,
+    "input_tokens": 26,
+    "output_tokens": 6551,
+    "cache_read_tokens": 482084,
+    "cache_creation_tokens": 52677,
+    "num_turns": 14,
+    "duration_ms": 239834,
+    "duration_api_ms": 62857,
+    "model": "claude-opus-5-5",
+    "session_id": "a4f84153-eb06-4c10-8800-80c7e2be1a76",
+    "stop_reason": "success",
+    "result_text": "A statement now locks in each claim's due with its late charge included. While the statement stands, the claim shows and totals that figure, and the charge stops growing as the sheet's today moves on. `bin/e2e` passes all 4 tests.\n\n**How it works:**\n- **Taking a statement:** the claim is bound to its rate figure plus its current late charge. Before, only the rate figure was bound and the charge kept growing. This applies to both a statement taken now and a statement as of a past date (`StatementService.java`, using new `bindable` / `bindableAsOf` methods in `Dues.java`).\n- **Showing a bound claim:** no late charge is added on top, because the bound figure already holds it. I changed this in two places that must agree: the server (`Dues.shown`, plus the past-date version `shownAsOf`) and the screen's own calculation of a claim's due (`useClaimDue` in `features/rates/useRates.ts`).\n- **The next statement** keeps a figure that's already bound exactly as it is. **Cancelling the statement** makes the claim live again, with its charge following today. **A settled claim** keeps its frozen due.\n- **No database change was needed:** the existing `stated_due` column now holds the figure with the charge included.\n\n**Decision for you:** the floor (the minimum due) is still not bound. It's applied last, on top of the bound figure, as before. I kept it that way because the request only mentions the late charge, but \"binds a claim's due as shown\" could be read as including the floor. The difference only shows if the floor setting for a claim's date changes while a statement is in force, and no test covers that. If the floor should be locked in too, it's a small change: bind the figure after the floor is applied.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6489568000000001,
+        "num_turns": 14,
+        "duration_ms": 239834,
+        "duration_api_ms": 62857,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp176.agent.jsonl",
+  "agent_diff_file": "cp176.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
