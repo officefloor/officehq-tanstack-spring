@@ -165,15 +165,21 @@ public class CrewService {
         members.flush();
     }
 
-    /** A person leaving the sheet: their memberships go, and so do the crews they lead. */
+    /**
+     * A person leaving the sheet: their memberships go; a crew they lead stays, with its other
+     * members, shown with no lead.
+     */
     @Transactional
     public void personLeaves(String sheetId, Long personId) {
-        List<Long> led = crews.findBySheetIdOrderByIdAsc(sheetId).stream()
-                .filter(c -> personId.equals(c.getLeadPersonId())).map(Crew::getId).toList();
         members.deleteAll(members.findBySheetIdOrderByIdAsc(sheetId).stream()
-                .filter(m -> personId.equals(m.getPersonId()) || led.contains(m.getCrewId())).toList());
+                .filter(m -> personId.equals(m.getPersonId())).toList());
         members.flush();
-        crews.deleteAllById(led);
+        for (Crew crew : crews.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (personId.equals(crew.getLeadPersonId())) {
+                crew.setLeadPersonId(null);
+                crews.save(crew);
+            }
+        }
         crews.flush();
     }
 

@@ -202,6 +202,8 @@ public class TransferService {
             if (claim.getNumber() != null) {
                 numbered.add(claim);
                 openedOn.put(claim.getId(), ClaimLogEntry.openedOn(claim, lines.getOrDefault(claim.getId(), List.of())));
+                // the number it had here is never given here again
+                claimService.retireLeaving(sheetId, claim);
             }
             claim.transferTo(toSheet, arrived.getId());
             claim.setListed(++listed);

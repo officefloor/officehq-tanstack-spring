@@ -1009,6 +1009,14 @@ public class ClaimService implements TodayListener {
         number(sheetId, claim);
     }
 
+    /** Retires the number a claim leaving the sheet had there, so the sheet never gives it again. */
+    @Transactional
+    public void retireLeaving(String sheetId, Claim claim) {
+        if (claim.getNumberSeries() != null && claim.getNumberSeq() != null) {
+            retired.saveAndFlush(new RetiredNumber(sheetId, claim.getNumberSeries(), claim.getNumberSeq()));
+        }
+    }
+
     /**
      * Gives a moved claim the next number in the sequence it would now be numbered in; the number it
      * gave up is retired, never given again. A draft has no number and gets none.

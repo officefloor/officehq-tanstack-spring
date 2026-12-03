@@ -124,6 +124,7 @@ function Rates({ sheetId }: { sheetId: string }) {
           ))}
         </tbody>
       </table>
+      <RateCalendar sheetId={sheetId} />
       <table data-testid="rate-list">
         <thead>
           <tr>
@@ -149,6 +150,40 @@ function Rates({ sheetId }: { sheetId: string }) {
         </tbody>
       </table>
     </section>
+  );
+}
+
+/**
+ * The rate calendar: for each grade and each month of the sheet's today's calendar year, the rate
+ * in force on the first day of that month (n/a when none).
+ */
+function RateCalendar({ sheetId }: { sheetId: string }) {
+  const rateOf = useRateOf(sheetId);
+  const year = useSheetToday(sheetId).slice(0, 4);
+  const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
+  return (
+    <table data-testid="rate-calendar">
+      <thead>
+        <tr>
+          <th>Grade</th>
+          {months.map((m) => (
+            <th key={m}>{m}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {GRADES.map((g) => (
+          <tr key={g}>
+            <td>{g}</td>
+            {months.map((m) => (
+              <td key={m} data-testid={`rate-month-${g}-${m}`}>
+                <Fig v={rateOf(g, `${m}-01`) ?? 'n/a'} />
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
