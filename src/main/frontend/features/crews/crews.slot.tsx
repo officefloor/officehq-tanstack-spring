@@ -8,7 +8,7 @@ import { Fig } from '../locale/Fig';
 import { useAddCrew, useAddCrewMember, useCrews, type Crew } from './useCrews';
 
 /** A crew's due-total in hundredths: its lead's and its members' due-totals as their rows show them, added up, n/a skipped. */
-function useCrewDueTotal(sheetId: string): (crew: Crew) => bigint {
+export function useCrewDueTotal(sheetId: string): (crew: Crew) => bigint {
   const dueOf = useDueTotals(sheetId);
   return (crew) =>
     [crew.lead, ...crew.members].reduce((sum, p) => sum + (p === null ? 0n : (dueOf(p.id) ?? 0n)), 0n);

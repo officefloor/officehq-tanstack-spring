@@ -5,13 +5,16 @@ import { useDueTotals, useSheetDueTotal } from '../rates/rates.slot';
 import { money } from '../rates/useRates';
 import { STATUSES, useStatusCounts } from '../summary/summary.slot';
 import { Fig } from '../locale/Fig';
+import { useCrewDueTotal } from '../crews/crews.slot';
+import { useCrews } from '../crews/useCrews';
 
 /**
  * The sheet's header counters, shown at the top at all times. Each repeats a figure shown
  * elsewhere, worked out by the same hook: the people on the sheet (retired ones included), the
  * summary's claim count per status, and the sheet's due-total and overdue-total. Then the
  * signed-in user's own figures: the due-total and overdue-total of the person on the sheet with
- * their name or alias (as the server compares names), blank when there is no such person.
+ * their name or alias (as the server compares names), blank when there is no such person; and
+ * their crew total: the due-totals of the crews that person leads, added up, blank when they lead none.
  */
 function HeaderCounters({ sheetId }: { sheetId: string }) {
   const people = usePeople(sheetId).data ?? [];
@@ -24,6 +27,10 @@ function HeaderCounters({ sheetId }: { sheetId: string }) {
   const myDue = me ? dueOf(me.id) : undefined;
   const myDueText = me === undefined ? '' : myDue === null || myDue === undefined ? 'n/a' : money(myDue);
   const myOverdueText = me === undefined ? '' : money(overdueOf(me.id).total);
+  const crews = useCrews(sheetId).data ?? [];
+  const crewDueOf = useCrewDueTotal(sheetId);
+  const myCrews = me === undefined ? [] : crews.filter((c) => c.lead?.id === me.id);
+  const myCrewText = myCrews.length === 0 ? '' : money(myCrews.reduce((sum, c) => sum + crewDueOf(c), 0n));
   return (
     <header data-testid="header-counters">
       <span>
@@ -50,6 +57,10 @@ function HeaderCounters({ sheetId }: { sheetId: string }) {
       <span>
         {' '}
         My overdue: <strong data-testid="my-overdue-total"><Fig v={myOverdueText} /></strong>
+      </span>
+      <span>
+        {' '}
+        My crew due: <strong data-testid="my-crew-due-total"><Fig v={myCrewText} /></strong>
       </span>
     </header>
   );
