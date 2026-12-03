@@ -13,9 +13,11 @@ export type Period = { id: number; name: string; from: string; to: string;
   /** Each person's due-total for it fixed when it was closed or soft-closed, by person id (one not in it: 0.00); null while open. */
   personTotals: Record<string, string> | null;
   /** The fiscal year its from-date falls in: FY<yyyy>, by the calendar year of that fiscal year's first day. */
-  fy: string };
-/** The period form: a blank from-date is the sheet's today. */
-export type PeriodInput = { name: string; from: string; to: string };
+  fy: string;
+  /** The most OPEN or PENDING claims a person may have in it; null: no cap. */
+  cap: number | null };
+/** The period form: a blank from-date is the sheet's today; a blank cap is none. */
+export type PeriodInput = { name: string; from: string; to: string; cap: string };
 
 const periodsPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/periods`;
 const periodsKey = (sheetId: string) => ['sheet', sheetId, 'periods'];

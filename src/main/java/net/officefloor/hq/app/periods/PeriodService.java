@@ -87,8 +87,9 @@ public class PeriodService implements TodayListener {
     }
 
     @Transactional
-    public Period add(String sheetId, String user, String name, String fromDate, String toDate) {
+    public Period add(String sheetId, String user, String name, String fromDate, String toDate, String capText) {
         String trimmed = name.strip();
+        Integer cap = capOf(capText);
         LocalDate from = fromDate == null || fromDate.isBlank() ? sheets.today(sheetId) : dateOf(fromDate);
         LocalDate to = dateOf(toDate);
         if (from.isAfter(to)) {
@@ -107,12 +108,13 @@ public class PeriodService implements TodayListener {
         }
         Period added;
         try {
-            added = periods.saveAndFlush(new Period(sheetId, trimmed, from, to));
+            added = periods.saveAndFlush(new Period(sheetId, trimmed, from, to, cap));
         } catch (DataIntegrityViolationException raced) {
             throw nameInUse();
         }
         audit.recordOnCommit("PERIOD_ADDED sheet=" + sheetId + " by=" + user + " period=" + added.getName()
-                + " from=" + added.getFrom() + " to=" + added.getTo());
+                + " from=" + added.getFrom() + " to=" + added.getTo()
+                + (added.getCap() == null ? "" : " cap=" + added.getCap()));
         return added;
     }
 
@@ -297,6 +299,18 @@ public class PeriodService implements TodayListener {
         Period reopened = periods.saveAndFlush(period);
         audit.recordOnCommit("PERIOD_REOPENED sheet=" + sheetId + " by=" + user + " period=" + reopened.getName());
         return reopened;
+    }
+
+    /** A period's cap: blank for none, else a whole number of at least 1 (400 otherwise). */
+    private static Integer capOf(String cap) {
+        if (cap == null || cap.isBlank()) {
+            return null;
+        }
+        String text = cap.strip();
+        if (!text.matches("\\d{1,9}") || Integer.parseInt(text) < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a cap (a whole number of at least 1): " + cap);
+        }
+        return Integer.parseInt(text);
     }
 
     private static LocalDate dateOf(String date) {

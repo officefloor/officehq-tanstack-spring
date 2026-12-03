@@ -9,11 +9,11 @@ import net.officefloor.hq.app.sheet.SheetSettings;
  * A period as the screen sees it; dates as yyyy-MM-dd. A closed period carries the due-total fixed
  * when it was closed (two decimals) and each person's due-total for it fixed then, by person id (a
  * person not in it shows 0.00); so does a soft-closed one (soft true, closed false); an open one
- * null for both. {@code fy} is the fiscal year its from-date falls in (FY&lt;yyyy&gt;, by the calendar
+ * null for both. {@code cap} is the most OPEN or PENDING claims a person may have in it (null: none). {@code fy} is the fiscal year its from-date falls in (FY&lt;yyyy&gt;, by the calendar
  * year of the fiscal year's first day, the sheet's fiscal start month).
  */
 public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal,
-        Map<String, String> personTotals, boolean soft, String fy) {
+        Map<String, String> personTotals, boolean soft, String fy, Integer cap) {
 
     static PeriodView of(Period period, List<PeriodPersonTotal> fixed, int fiscalStartMonth) {
         Map<String, String> personTotals = null;
@@ -29,6 +29,7 @@ public record PeriodView(long id, String name, String from, String to, boolean c
                 period.getTo().toString(), period.isClosed(),
                 period.getClosedTotal() == null ? null : period.getClosedTotal().toPlainString(), personTotals,
                 period.isSoftClosed(),
-                "FY" + SheetSettings.fiscalYearOf(period.getFrom(), fiscalStartMonth));
+                "FY" + SheetSettings.fiscalYearOf(period.getFrom(), fiscalStartMonth),
+                period.getCap());
     }
 }

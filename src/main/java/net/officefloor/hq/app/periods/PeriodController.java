@@ -34,7 +34,8 @@ public class PeriodController {
     public PeriodView add(@PathVariable String sheetId, @Valid @RequestBody PeriodRequest request,
             HttpSession session) {
         String user = currentUser.require(session);
-        return periods.view(periods.add(sheetId, user, request.name(), request.from(), request.to()));
+        return periods.view(periods.add(sheetId, user, request.name(), request.from(), request.to(),
+                request.cap()));
     }
 
     /** Generate one period per calendar month between two dates; a to-date before the from-date is 400. */

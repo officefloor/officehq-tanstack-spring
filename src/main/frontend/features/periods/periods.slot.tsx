@@ -85,6 +85,7 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
       <td data-testid="period-due-total">{money(dueTotal)}</td>
       <td data-testid="period-closed">{period.closed ? 'yes' : period.soft ? 'soft' : 'no'}</td>
       <td data-testid="period-fy">{period.fy}</td>
+      <td data-testid="period-cap">{period.cap ?? ''}</td>
       <td>
         <button
           type="button"
@@ -210,16 +211,18 @@ function Periods({ sheetId }: { sheetId: string }) {
   const [name, setName] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [cap, setCap] = useState('');
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     submitOnce(
-      { name, from, to },
+      { name, from, to, cap },
       {
         onSuccess: () => {
           setName('');
           setFrom('');
           setTo('');
+          setCap('');
         },
       },
     );
@@ -247,13 +250,14 @@ function Periods({ sheetId }: { sheetId: string }) {
         {field('period-form-name', 'Name', name, setName)}{' '}
         {field('period-form-from', 'From', from, setFrom, 'yyyy-mm-dd (blank: today)')}{' '}
         {field('period-form-to', 'To', to, setTo, 'yyyy-mm-dd')}{' '}
+        {field('period-form-cap', 'Open claims per person', cap, setCap, 'whole number (blank: no cap)')}{' '}
         <button type="submit" data-testid="period-form-submit" disabled={add.isPending}>
           Add period
         </button>
         {add.isError && (
           <p role="alert" data-testid="period-form-error">
             Enter a name not used by another period, and a from and to date (yyyy-mm-dd, from on or before to) that
-            overlap no other period.
+            overlap no other period, and a cap on open claims per person that is a whole number of at least 1, or blank.
           </p>
         )}
       </form>
@@ -267,6 +271,7 @@ function Periods({ sheetId }: { sheetId: string }) {
             <th>Due</th>
             <th>Closed</th>
             <th>Fiscal year</th>
+            <th>Cap</th>
             <th></th>
           </tr>
         </thead>

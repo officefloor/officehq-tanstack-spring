@@ -331,6 +331,7 @@ public class ClaimService implements TodayListener {
         // the due settling would fix — its figure with the late charge frozen in; a clerk's settle
         // of one above the sheet's clerk limit makes it PENDING instead
         if (next == ClaimStatus.OPEN) {
+            refuseIfOverCap(sheetId, claim);
             refuseIfUnnoted(sheetId, claim, dues.shown(sheetId, person, claim, sheets.today(sheetId)));
         }
         BigDecimal due = null;
@@ -958,6 +959,28 @@ public class ClaimService implements TodayListener {
                 .filter(p -> p.contains(date))
                 .map(Period::getName)
                 .findFirst().orElse("X");
+    }
+
+    /**
+     * Refuses (409) opening a claim whose period (the one containing its due-by) caps each person's
+     * claims in it, when the person already has that many OPEN or PENDING claims in it. Called with
+     * the sheet locked, so two claims opened at once are counted one after the other.
+     */
+    private void refuseIfOverCap(String sheetId, Claim claim) {
+        Period period = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .filter(p -> p.contains(claim.getDueBy()))
+                .findFirst().orElse(null);
+        if (period == null || period.getCap() == null) {
+            return;
+        }
+        long held = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, claim.getPersonId()).stream()
+                .filter(c -> !c.getId().equals(claim.getId()))
+                .filter(c -> c.getStatus().isOpen() && period.contains(c.getDueBy()))
+                .count();
+        if (held >= period.getCap()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the person already has " + held
+                    + " open or pending claims in period " + period.getName() + ", its cap");
+        }
     }
 
     /** Refuses (422) a claim dated after the person's retirement date. */
