@@ -16,6 +16,8 @@ import jakarta.validation.constraints.Size;
  * none), dated like the floor: each has a from-date (blank: the sheet's today).
  * Each grade's proof threshold (proof-threshold-A, -B, -C) is 0.00 or more with up to two decimals
  * (blank: none, the sheet's proof threshold applies), dated like the floor.
+ * Each grade's clerk limit (clerk-limit-A, -B, -C) is 0.00 or more with up to two decimals
+ * (blank: none, the sheet's clerk limit applies), dated like the floor.
  * The parent is the id of a sheet that has been loaded (blank: none; not dated): not this sheet,
  * nor one that has this sheet as an ancestor.
  * The escalation gap is a whole number of days, 0 or more (blank: off; not dated).
@@ -91,5 +93,11 @@ public record SettingsRequest(
         @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String escalateAfter,
         @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String reviewSla,
         @Pattern(regexp = "\\s*((receipt|photo)\\s*(,\\s*(receipt|photo)\\s*)*)?") String proofKinds,
-        @Pattern(regexp = "\\s*([ABC]\\s*)?") String defaultGrade) {
+        @Pattern(regexp = "\\s*([ABC]\\s*)?") String defaultGrade,
+        @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String clerkLimitA,
+        @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String clerkLimitB,
+        @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String clerkLimitC,
+        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String clerkLimitAFrom,
+        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String clerkLimitBFrom,
+        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String clerkLimitCFrom) {
 }

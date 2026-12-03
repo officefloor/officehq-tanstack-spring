@@ -28,6 +28,10 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
    *  floor, key proof-threshold-<grade>): a claim whose person's grade on its date has one set on
    *  that date uses it in place of the sheet's proof threshold; null when blank (none). */
   proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null;
+  /** Each grade's own clerk limit in force on the sheet's today (two decimals, dated like the floor,
+   *  key clerk-limit-<grade>): a claim whose person's grade on the sheet's today has one set uses it
+   *  in place of the sheet's clerk limit; null when blank (none). */
+  clerkLimitA: string | null; clerkLimitB: string | null; clerkLimitC: string | null;
   /** The grace days (whole days, not dated): an open period closes once its to-date plus them is
    *  before the sheet's today; null when blank (off). */
   graceDays: number | null;
@@ -102,6 +106,8 @@ export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: strin
   graceA?: string; graceB?: string; graceC?: string; graceAFrom?: string; graceBFrom?: string; graceCFrom?: string;
   proofThresholdA?: string; proofThresholdB?: string; proofThresholdC?: string;
   proofThresholdAFrom?: string; proofThresholdBFrom?: string; proofThresholdCFrom?: string;
+  clerkLimitA?: string; clerkLimitB?: string; clerkLimitC?: string;
+  clerkLimitAFrom?: string; clerkLimitBFrom?: string; clerkLimitCFrom?: string;
   rounding?: string; roundingFrom?: string;
   permOpen?: string; permSettle?: string; permVoid?: string; permReassign?: string; permClose?: string; permReopen?: string };
 

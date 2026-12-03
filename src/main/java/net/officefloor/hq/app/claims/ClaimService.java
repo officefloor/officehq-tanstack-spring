@@ -357,7 +357,8 @@ public class ClaimService implements TodayListener {
             if (!judgedElsewhere) {
                 refuseIfUnproven(sheetId, person, claim, due);
             }
-            if (access.isOverLimit(sheetId, user, due)) {
+            if (access.isOverLimit(sheetId, user,
+                    person == null ? null : person.gradeOn(sheets.today(sheetId)), due)) {
                 next = ClaimStatus.PENDING;
             }
         }

@@ -8,10 +8,12 @@ import { Fig } from '../locale/Fig';
 type Key = keyof SettingsInput;
 /** The settings that carry a figure: each is saved from a from-date. */
 type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold' | 'noteThreshold'
-  | 'graceA' | 'graceB' | 'graceC' | 'proofThresholdA' | 'proofThresholdB' | 'proofThresholdC' | 'rounding' | 'reviewThreshold';
+  | 'graceA' | 'graceB' | 'graceC' | 'proofThresholdA' | 'proofThresholdB' | 'proofThresholdC' | 'rounding' | 'reviewThreshold'
+  | 'clerkLimitA' | 'clerkLimitB' | 'clerkLimitC';
 const fromKey = (key: Dated) => `${key}From` as Key;
 const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'termsB', 'termsC', 'cap', 'proofThreshold', 'noteThreshold',
-  'graceA', 'graceB', 'graceC', 'proofThresholdA', 'proofThresholdB', 'proofThresholdC', 'rounding', 'reviewThreshold'];
+  'graceA', 'graceB', 'graceC', 'proofThresholdA', 'proofThresholdB', 'proofThresholdC', 'rounding', 'reviewThreshold',
+  'clerkLimitA', 'clerkLimitB', 'clerkLimitC'];
 /** The permission matrix's field for the action: permOpen, permSettle, ... (not dated). */
 const permKey = (action: PermAction) => `perm${action[0].toUpperCase()}${action.slice(1)}` as Key;
 const EMPTY = Object.fromEntries(
@@ -83,6 +85,20 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
           from {field('clerkLimitFrom', 'setting-clerk-limit-from', 'yyyy-mm-dd (blank: today)')}
         </label>{' '}
         now <span data-testid="setting-clerk-limit-current"><Fig v={current?.clerkLimit} /></span>{' '}
+        {GRADES.map((g) => {
+          const key = `clerkLimit${g}` as const;
+          return (
+            <span key={g}>
+              <label>
+                Clerk limit grade {g} {field(key, `setting-clerk-limit-${g}`, '0.00 (blank: the sheet\'s)')}
+              </label>{' '}
+              <label>
+                from {field(`clerkLimit${g}From`, `setting-clerk-limit-${g}-from`, 'yyyy-mm-dd (blank: today)')}
+              </label>{' '}
+              now <span data-testid={`setting-clerk-limit-${g}-current`}><Fig v={current?.[key]} /></span>{' '}
+            </span>
+          );
+        })}
         <label>
           Floor {field('floor', 'setting-floor', '1.00')}
         </label>{' '}
@@ -245,7 +261,7 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
         </button>
         {save.isError && (
           <p role="alert" data-testid="settings-error">
-            Enter a clerk limit of 0.00 or more with up to two decimals (blank: no limit), a floor
+            Enter a clerk limit of 0.00 or more with up to two decimals (blank: no limit), each grade's clerk limit of 0.00 or more with up to two decimals (blank: the sheet's), a floor
             of 0.00 or more with up to two decimals, terms of a whole number of business days, grade terms of a whole number of business days or blank, and a late percent
             of 0.00 or more with up to two decimals, a policy date of yyyy-mm-dd (blank: the sheet's today), a rounding mode of half-up or half-even (blank: none), and a period numbering
             from-date of yyyy-mm-dd (blank: off), and a cap of 0.00 or more with up to two decimals (blank: none), and a proof threshold of 0.00 or more with up to two decimals (blank: none), each grade's proof threshold of 0.00 or more with up to two decimals (blank: none), a note threshold of 0.00 or more with up to two decimals (blank: none), a review threshold of 0.00 or more with up to two decimals (blank: none), grace days of a whole number of days (blank: off), an escalation gap of a whole number of days (blank: off), a review SLA of a whole number of days (blank: none), proof kinds a comma separated list of receipt and photo (blank: none), each grade's grace days a whole number of days (blank: none), an entry date of yyyy-mm-dd (blank: off), a fiscal start month of 1 to 12, a parent sheet that has been loaded, is not this sheet and does not have this sheet as an ancestor (blank: none), and each permission a comma separated list of the roles clerk and steward (blank: the standing rule);

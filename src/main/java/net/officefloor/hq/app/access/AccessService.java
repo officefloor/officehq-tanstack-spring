@@ -201,6 +201,9 @@ public class AccessService {
         LocalDate proofThresholdBFrom = dateOrNull(r.proofThresholdBFrom());
         LocalDate proofThresholdCFrom = dateOrNull(r.proofThresholdCFrom());
         LocalDate roundingFrom = dateOrNull(r.roundingFrom());
+        LocalDate clerkLimitAFrom = dateOrNull(r.clerkLimitAFrom());
+        LocalDate clerkLimitBFrom = dateOrNull(r.clerkLimitBFrom());
+        LocalDate clerkLimitCFrom = dateOrNull(r.clerkLimitCFrom());
         LocalDate reviewThresholdFrom = dateOrNull(r.reviewThresholdFrom());
         // a permission naming anything but clerk or steward is refused (400) before anything is saved
         Map<String, String> perms = new LinkedHashMap<>();
@@ -227,6 +230,10 @@ public class AccessService {
             BigDecimal value = text.isEmpty() ? null : new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
             record(sheet, by, SheetSettings.CLERK_LIMIT, limitFrom, value == null ? null : value.toPlainString());
         }
+        // a grade's own clerk limit (blank: none, the sheet's applies to its claims)
+        saveGradeMoney(sheet, by, SheetSettings.gradeClerkLimitKey("A"), r.clerkLimitA(), clerkLimitAFrom);
+        saveGradeMoney(sheet, by, SheetSettings.gradeClerkLimitKey("B"), r.clerkLimitB(), clerkLimitBFrom);
+        saveGradeMoney(sheet, by, SheetSettings.gradeClerkLimitKey("C"), r.clerkLimitC(), clerkLimitCFrom);
         if (r.floor() != null) {
             BigDecimal value = new BigDecimal(r.floor().strip()).setScale(2, RoundingMode.UNNECESSARY);
             Rollup.Snapshot before = rollup.snapshot(sheetId);
@@ -456,6 +463,15 @@ public class AccessService {
         record(sheet, by, SheetSettings.gradeTermsKey(grade), from, value == null ? null : value.toString());
     }
 
+    private void saveGradeMoney(Sheet sheet, String by, String key, String text, LocalDate from) {
+        if (text == null) {
+            return;
+        }
+        String stripped = text.strip();
+        BigDecimal value = stripped.isEmpty() ? null : new BigDecimal(stripped).setScale(2, RoundingMode.UNNECESSARY);
+        record(sheet, by, key, from, value == null ? null : value.toPlainString());
+    }
+
     private void saveGradeProofThreshold(Sheet sheet, String by, String grade, String threshold, LocalDate from) {
         if (threshold == null) {
             return;
@@ -533,7 +549,10 @@ public class AccessService {
                 money(settings.reviewThresholdOn(sheetId, today)),
                 settings.escalateAfter(sheetId), settings.reviewSla(sheetId),
                 settings.proofKinds(sheetId).isEmpty() ? null : String.join(",", settings.proofKinds(sheetId)),
-                settings.defaultGradeSet(sheetId));
+                settings.defaultGradeSet(sheetId),
+                money(settings.gradeClerkLimitOn(sheetId, "A", today)),
+                money(settings.gradeClerkLimitOn(sheetId, "B", today)),
+                money(settings.gradeClerkLimitOn(sheetId, "C", today)));
     }
 
     private static String money(BigDecimal value) {
@@ -568,26 +587,24 @@ public class AccessService {
     }
 
     /**
-     * Refuses (422) a clerk settling a claim whose due is above the sheet's clerk limit. A steward
-     * settles anything; a due of n/a (null) is within any limit.
+     * The clerk limit in force for a claim of a person of the grade (null: none): the grade's own
+     * limit on the sheet's today when one is set, else the sheet's; null for no limit.
      */
-    public void refuseIfOverLimit(String sheetId, String user, BigDecimal due) {
-        if (isOverLimit(sheetId, user, due)) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "a clerk may settle a claim only when its due is at or below "
-                            + clerkLimit(sheetId).toPlainString());
-        }
+    @Transactional(readOnly = true)
+    public BigDecimal clerkLimitFor(String sheetId, String grade) {
+        return settings.clerkLimitFor(sheetId, grade, sheets.today(sheetId));
     }
 
     /**
-     * Whether the user is a clerk settling a claim whose due is above the sheet's clerk limit. A
-     * steward settles anything; a due of n/a (null) is within any limit.
+     * Whether the user is a clerk settling a claim, of a person of the grade, whose due is above
+     * the clerk limit in force for it. A steward settles anything; a due of n/a (null) is within
+     * any limit.
      */
-    public boolean isOverLimit(String sheetId, String user, BigDecimal due) {
+    public boolean isOverLimit(String sheetId, String user, String grade, BigDecimal due) {
         if (due == null || roleOf(sheetId, user) == Role.STEWARD) {
             return false;
         }
-        BigDecimal limit = clerkLimit(sheetId);
+        BigDecimal limit = clerkLimitFor(sheetId, grade);
         return limit != null && due.compareTo(limit) > 0;
     }
 

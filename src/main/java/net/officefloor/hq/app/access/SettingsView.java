@@ -29,6 +29,8 @@ import java.util.Map;
  * {@code rounding} is the rounding mode in force on the sheet's today (half-up or half-even), null when none.
  * {@code reviewThreshold} is the review threshold in force on the sheet's today (two decimals), null when none.
  * {@code defaultGrade} is the default grade (A, B or C, not dated), null when blank (A).
+ * {@code clerkLimitA}, {@code clerkLimitB}, {@code clerkLimitC} are each grade's own clerk limit in
+ * force on the sheet's today (two decimals), null when none (the sheet's applies).
  * {@code proofKinds} is the proof kinds (a comma separated list, not dated), null when blank (none).
  */
 public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
@@ -38,7 +40,7 @@ public record SettingsView(String clerkLimit, String floor, int terms, String la
         String proofThresholdA, String proofThresholdB, String proofThresholdC, String pot, String parent,
         int fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
         Integer escalateAfter, Integer reviewSla, String proofKinds,
-        String defaultGrade) {
+        String defaultGrade, String clerkLimitA, String clerkLimitB, String clerkLimitC) {
 
     /** One recorded value of a dated setting: its key, from-date (yyyy-MM-dd) and value (null: blank). */
     public record Recorded(String key, String from, String value) {

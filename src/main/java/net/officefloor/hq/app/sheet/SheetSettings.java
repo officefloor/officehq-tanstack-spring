@@ -79,6 +79,11 @@ public class SheetSettings {
         return TERMS + "-" + grade;
     }
 
+    /** The key of a grade's clerk limit (A, B or C): clerk-limit-A, -B, -C. */
+    public static String gradeClerkLimitKey(String grade) {
+        return CLERK_LIMIT + "-" + grade;
+    }
+
     /** The key of a grade's proof threshold (A, B or C): proof-threshold-A, -B, -C. */
     public static String gradeProofThresholdKey(String grade) {
         return PROOF_THRESHOLD + "-" + grade;
@@ -279,6 +284,21 @@ public class SheetSettings {
     /** The clerk limit in force on the date; null for no limit. */
     public BigDecimal clerkLimitOn(String sheetId, LocalDate date) {
         return moneyOn(sheetId, CLERK_LIMIT, date);
+    }
+
+    /** The grade's own clerk limit in force on the date; null when it has none then (or blank). */
+    public BigDecimal gradeClerkLimitOn(String sheetId, String grade, LocalDate date) {
+        String value = grade == null ? null : valueOn(sheetId, gradeClerkLimitKey(grade), date);
+        return value == null || value.isBlank() ? null : new BigDecimal(value.strip()).setScale(2);
+    }
+
+    /**
+     * The clerk limit in force for the grade on the date: the grade's own when one is set then,
+     * else the sheet's; null for no limit.
+     */
+    public BigDecimal clerkLimitFor(String sheetId, String grade, LocalDate date) {
+        BigDecimal own = gradeClerkLimitOn(sheetId, grade, date);
+        return own != null ? own : clerkLimitOn(sheetId, date);
     }
 
     /** The proof threshold in force on the date; null for none. */
