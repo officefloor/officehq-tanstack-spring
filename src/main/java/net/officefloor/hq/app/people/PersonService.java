@@ -5,6 +5,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -14,6 +15,7 @@ import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claims.Rollup;
+import net.officefloor.hq.app.sheet.SheetParents;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -25,7 +27,10 @@ import org.springframework.web.server.ResponseStatusException;
  * The people kept on each sheet, in the order they were added. A person's name is unique on the
  * sheet (without regard to case or surrounding spaces): a name already in use is refused (409).
  * An edit names the version of the person it loaded: once someone else has saved the person since,
- * it is refused (412).
+ * it is refused (412). Nor may a name or alias be one any other sheet of the sheet's tree (its
+ * ancestors and its descendants) already uses as a name or alias (409). People who already clash
+ * so are kept, shown as clashing, and every edit of them is refused until it renames them to a
+ * name that does not clash (with no clashing alias left).
  */
 @Service
 public class PersonService {
@@ -37,9 +42,12 @@ public class PersonService {
     private final PersonPatronRepository patrons;
     private final PersonWatchRepository watches;
     private final PersonAliasRepository aliases;
+    private final SheetParents tree;
 
     public PersonService(PersonRepository people, SheetService sheets, Audit audit, Rollup rollup,
-            PersonPatronRepository patrons, PersonWatchRepository watches, PersonAliasRepository aliases) {
+            PersonPatronRepository patrons, PersonWatchRepository watches, PersonAliasRepository aliases,
+            SheetParents tree) {
+        this.tree = tree;
         this.people = people;
         this.aliases = aliases;
         this.watches = watches;
@@ -94,6 +102,12 @@ public class PersonService {
             throw stale();
         }
         requireFree(sheetId, name, person.getId());
+        // a person whose alias clashes across the tree cannot be edited until it no longer does
+        for (PersonAlias a : aliases.findByPersonId(person.getId())) {
+            if (usedInTree(sheetId, a.getAliasKey(), person.getId())) {
+                throw nameInUse();
+            }
+        }
         requireContactFree(sheetId, contact, person.getId());
         LocalDate today = sheets.today(sheetId);
         String from = gradeFrom == null ? "" : gradeFrom.strip();
@@ -304,7 +318,8 @@ public class PersonService {
         }
         String key = Person.keyOf(alias);
         if (people.findBySheetIdAndNameKey(sheetId, key).isPresent()
-                || aliases.findBySheetIdAndAliasKey(sheetId, key).isPresent()) {
+                || aliases.findBySheetIdAndAliasKey(sheetId, key).isPresent()
+                || usedInTree(sheetId, key, null)) {
             throw nameInUse();
         }
         PersonAlias added;
@@ -368,8 +383,58 @@ public class PersonService {
                 + extra);
     }
 
-    /** Refuses a name another person on the sheet (not {@code self}) already has, or any alias. */
+    /**
+     * Whether any person on another sheet of the sheet's tree (its ancestors and descendants),
+     * other than {@code self}, has that name key as their name or one of their aliases.
+     */
+    @Transactional(readOnly = true)
+    public boolean usedInTree(String sheetId, String key, Long self) {
+        for (String other : tree.treeOf(sheetId)) {
+            if (people.findBySheetIdAndNameKey(other, key).filter(p -> !p.getId().equals(self)).isPresent()
+                    || aliases.findBySheetIdAndAliasKey(other, key).filter(a -> !a.getPersonId().equals(self))
+                            .isPresent()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The ids of the people on the sheet who clash: their name or one of their aliases is used, as
+     * a name or alias, on another sheet of the sheet's tree.
+     */
+    @Transactional(readOnly = true)
+    public Set<Long> clashing(String sheetId) {
+        Set<String> used = new HashSet<>();
+        for (String other : tree.treeOf(sheetId)) {
+            people.findBySheetIdOrderByIdAsc(other).forEach(p -> used.add(p.getNameKey()));
+            aliases.findBySheetId(other).forEach(a -> used.add(a.getAliasKey()));
+        }
+        Set<Long> result = new HashSet<>();
+        if (used.isEmpty()) {
+            return result;
+        }
+        for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (used.contains(person.getNameKey())) {
+                result.add(person.getId());
+            }
+        }
+        for (PersonAlias a : aliases.findBySheetId(sheetId)) {
+            if (used.contains(a.getAliasKey())) {
+                result.add(a.getPersonId());
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Refuses a name another person on the sheet (not {@code self}) already has, or any alias, or
+     * one any other sheet of its tree uses as a name or alias.
+     */
     private void requireFree(String sheetId, String name, Long self) {
+        if (usedInTree(sheetId, Person.keyOf(name), self)) {
+            throw nameInUse();
+        }
         if (aliases.findBySheetIdAndAliasKey(sheetId, Person.keyOf(name)).isPresent()) {
             throw nameInUse();
         }

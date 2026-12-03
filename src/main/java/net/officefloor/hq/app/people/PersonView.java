@@ -10,11 +10,12 @@ import java.util.List;
  * sheet's today (their unbound OPEN and PENDING claims then count in no live total), whether they
  * have any hold, their holds, the names of their patrons (sorted), every grade recorded with its from-date,
  * whether the signed-in user watches them, their contact (null: none), their aliases (sorted as names are compared),
- * and their patrons with each one's share of 100.00 (sorted by name).
+ * their patrons with each one's share of 100.00 (sorted by name), and whether they clash: their name
+ * or an alias is used as a name or alias on another sheet of the sheet's tree.
  */
 public record PersonView(long id, String name, String grade, Integer terms, long version, boolean retired,
         String retiredFrom, boolean retirementReached, boolean held, List<HoldView> holds, List<String> patrons, List<GradeView> grades,
-        boolean watched, String contact, List<String> aliases, List<PatronShareView> patronShares) {
+        boolean watched, String contact, List<String> aliases, List<PatronShareView> patronShares, boolean clashing) {
 
     /** A patron by name with their share (two decimals) of the person's 100.00. */
     public record PatronShareView(String name, String share) {
@@ -29,7 +30,7 @@ public record PersonView(long id, String name, String grade, Integer terms, long
     }
 
     static PersonView of(Person person, LocalDate today, List<String> patrons, boolean watched, List<String> aliases,
-            List<PatronShareView> patronShares) {
+            List<PatronShareView> patronShares, boolean clashing) {
         return new PersonView(person.getId(), person.getName(), person.gradeOn(today), person.getTerms(), person.getVersion(),
                 person.isRetired(), person.getRetiredFrom() == null ? null : person.getRetiredFrom().toString(),
                 person.isRetirementReachedOn(today),
@@ -41,6 +42,6 @@ public record PersonView(long id, String name, String grade, Integer terms, long
                 person.getGrades().stream()
                         .map(g -> new GradeView(g.getFrom() == null ? null : g.getFrom().toString(), g.getGrade()))
                         .toList(),
-                watched, person.getContact(), aliases, patronShares);
+                watched, person.getContact(), aliases, patronShares, clashing);
     }
 }

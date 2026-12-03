@@ -45,6 +45,20 @@ public class SheetParents {
     }
 
     /**
+     * The other sheets of the sheet's tree: all its ancestors (nearest first, however many levels
+     * up), then all its descendants (nearest first); never the sheet itself, each once.
+     */
+    public List<String> treeOf(String sheetId) {
+        Set<String> seen = new LinkedHashSet<>(List.of(sheetId));
+        for (String up = parentOf(sheetId); up != null && seen.add(up); up = parentOf(up)) {
+            // collected in seen
+        }
+        seen.addAll(descendants(sheetId));
+        seen.remove(sheetId);
+        return new ArrayList<>(seen);
+    }
+
+    /**
      * The sheet's descendants — its children (the sheets naming it as their parent), their
      * children and so on, all levels down — each once, nearest first; never the sheet itself.
      */

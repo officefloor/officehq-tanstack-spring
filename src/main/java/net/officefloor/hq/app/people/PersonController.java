@@ -44,10 +44,11 @@ public class PersonController {
         Map<Long, List<String>> aliases = people.aliasNames(sheetId);
         Map<Long, List<PersonView.PatronShareView>> shares = people.patronShares(sheetId);
         LocalDate today = people.today(sheetId);
+        Set<Long> clashing = people.clashing(sheetId);
         return people.list(sheetId).stream()
                 .map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of()),
                         watched.contains(p.getId()), aliases.getOrDefault(p.getId(), List.of()),
-                        shares.getOrDefault(p.getId(), List.of())))
+                        shares.getOrDefault(p.getId(), List.of()), clashing.contains(p.getId())))
                 .toList();
     }
 
@@ -157,6 +158,7 @@ public class PersonController {
                 people.patronNames(sheetId).getOrDefault(person.getId(), List.of()),
                 people.watchedBy(sheetId, user).contains(person.getId()),
                 people.aliasNames(sheetId).getOrDefault(person.getId(), List.of()),
-                people.patronShares(sheetId).getOrDefault(person.getId(), List.of()));
+                people.patronShares(sheetId).getOrDefault(person.getId(), List.of()),
+                people.clashing(sheetId).contains(person.getId()));
     }
 }

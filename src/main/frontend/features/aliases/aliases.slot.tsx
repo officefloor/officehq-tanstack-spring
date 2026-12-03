@@ -48,7 +48,7 @@ function PersonAliases({ sheetId, personId }: { sheetId: string; personId: numbe
           {add.error instanceof HttpError && add.error.status === 400
             ? 'Enter an alias.'
             : add.error instanceof HttpError && add.error.status === 409
-              ? 'That name or alias is already in use on this sheet.'
+              ? 'That name or alias is already in use on this sheet or another sheet of its tree.'
               : 'The alias could not be added.'}
         </p>
       )}

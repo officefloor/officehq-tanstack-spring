@@ -59,12 +59,14 @@ public class TransferService {
     private final Rollup rollup;
     private final Audit audit;
     private final AsOfService asOf;
+    private final PersonService personService;
 
     public TransferService(PersonRepository people, PersonAliasRepository aliases, PersonPatronRepository patrons,
             PersonWatchRepository watches, ClaimRepository claims, ClaimLogRepository log,
             ClaimCommentRepository comments, ClaimService claimService, StatementRepository statements,
             PoolMemberRepository poolMembers, PeriodPersonTotalRepository periodTotals, SheetService sheets,
-            AccessService access, Rollup rollup, Audit audit, AsOfService asOf) {
+            AccessService access, Rollup rollup, Audit audit, AsOfService asOf, PersonService personService) {
+        this.personService = personService;
         this.asOf = asOf;
         this.people = people;
         this.aliases = aliases;
@@ -114,7 +116,8 @@ public class TransferService {
         theirAliases.forEach(a -> keys.add(a.getAliasKey()));
         for (String key : keys) {
             if (people.findBySheetIdAndNameKey(toSheet, key).isPresent()
-                    || aliases.findBySheetIdAndAliasKey(toSheet, key).isPresent()) {
+                    || aliases.findBySheetIdAndAliasKey(toSheet, key).isPresent()
+                    || personService.usedInTree(toSheet, key, fromId)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "that name is already on the other sheet");
             }
         }

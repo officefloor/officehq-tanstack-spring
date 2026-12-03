@@ -40,6 +40,10 @@ export type Person = {
   /** The person's patrons, sorted by name, each with their share (two decimals) of 100.00:
    *  split equally in the order they were named, the remainder to the first-named. */
   patronShares: PatronShare[];
+  /** Whether the person's name or an alias is used, as a name or alias, on another sheet of the
+   *  sheet's tree (its ancestors and descendants): every edit of them is refused until it renames
+   *  them to a name that does not clash. */
+  clashing: boolean;
 };
 /** A patron by name with their share of a person's 100.00 (two decimals). */
 export type PatronShare = { name: string; share: string };
