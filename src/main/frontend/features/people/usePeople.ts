@@ -194,3 +194,18 @@ export function useBulkGrade(sheetId: string) {
     },
   });
 }
+
+export type BulkRetireResult = { retired: number };
+
+/** Retire the selected people from a date (blank: the sheet's today) together, each in list order
+ *  exactly as the row's retire would; the server reports how many were retired. A date not
+ *  yyyy-mm-dd is refused (400) and nothing changes. */
+export function useBulkRetire(sheetId: string) {
+  return useMutation({
+    mutationFn: (req: { personIds: number[]; date: string }) =>
+      postJson<BulkRetireResult>(`${peoplePath(sheetId)}/bulk-retire`, req),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}

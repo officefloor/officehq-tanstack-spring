@@ -180,6 +180,23 @@ public class PersonController {
                 request.from()));
     }
 
+    /**
+     * Retire the selected people from a date (blank: the sheet's today), each in list order exactly
+     * as the row's retire would: how many were retired. A date that is not yyyy-mm-dd is refused
+     * (400) and nothing changes.
+     */
+    @PostMapping("/bulk-retire")
+    public BulkRetireResult bulkRetire(@PathVariable String sheetId, @Valid @RequestBody BulkRetireRequest request,
+            HttpSession session) {
+        String user = currentUser.require(session);
+        // a bulk button: a viewer's press, or any press on an archived sheet, goes through with
+        // every selected person refused and nothing changed
+        if (access.isViewer(sheetId, user) || access.isArchived(sheetId)) {
+            return new BulkRetireResult(0);
+        }
+        return new BulkRetireResult(people.bulkRetire(sheetId, user, request.personIds(), request.date()));
+    }
+
     private PersonView view(String sheetId, String user, Person person) {
         return PersonView.of(person, people.today(sheetId),
                 people.patronNames(sheetId).getOrDefault(person.getId(), List.of()),

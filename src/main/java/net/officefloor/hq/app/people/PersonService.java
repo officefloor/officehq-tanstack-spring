@@ -226,6 +226,30 @@ public class PersonService {
     }
 
     /**
+     * Retires the selected people from {@code date} (blank: the sheet's today), each in list order
+     * (by position) exactly as the row's retire would: each records its PERSON_RETIRED and the
+     * rollup lines that move. All or nothing: a date that is not yyyy-mm-dd is refused (400) before
+     * anyone changes. A selected id not on the sheet is skipped. Returns how many were retired.
+     */
+    @Transactional
+    public int bulkRetire(String sheetId, String user, List<Long> personIds, String date) {
+        String d = date == null ? "" : date.strip();
+        if (!d.isEmpty()) {
+            parseDate(d);
+        }
+        Set<Long> selected = Set.copyOf(personIds);
+        int retired = 0;
+        for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+            if (!selected.contains(person.getId())) {
+                continue;
+            }
+            retire(sheetId, user, person.getId(), d);
+            retired++;
+        }
+        return retired;
+    }
+
+    /**
      * Retires the person from the date given (the sheet's today when blank); a date that is not
      * yyyy-mm-dd is refused (400). They count as retired at once, whatever the date; from the
      * day the date is reached their unbound OPEN and PENDING claims count in no live total.

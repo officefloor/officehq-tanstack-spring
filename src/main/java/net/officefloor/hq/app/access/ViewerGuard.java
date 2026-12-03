@@ -33,7 +33,8 @@ public class ViewerGuard implements WebMvcConfigurer, HandlerInterceptor {
     private static final Pattern SHEET_PATH = Pattern.compile("^/api/sheets/([^/]+)(/.*)$");
     private static final Set<String> CHANGES = Set.of("POST", "PUT", "PATCH", "DELETE");
     /** The bulk buttons: each selected item is refused on its own, so the press goes through. */
-    private static final Set<String> BULK = Set.of("/claims/bulk-open", "/claims/bulk-settle", "/people/bulk-grade");
+    private static final Set<String> BULK = Set.of("/claims/bulk-open", "/claims/bulk-settle", "/people/bulk-grade",
+            "/people/bulk-retire");
 
     private final AccessService access;
     private final CurrentUser currentUser;
