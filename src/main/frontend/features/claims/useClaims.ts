@@ -29,6 +29,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   deferred: boolean;
   /** The date (yyyy-MM-dd) the claim was last deferred until; null when never deferred. */
   deferredUntil: string | null;
+  /** The last sheet-today (yyyy-MM-dd) a reminder was written for the claim; null when never reminded. */
+  reminded: string | null;
   /** How many proofs the claim has. */
   proofs: number;
   /** The status log as data, oldest first: each status the claim took and the sheet's today (yyyy-mm-dd) then. */
@@ -110,6 +112,17 @@ export function useClaimAction(sheetId: string, claimId: number) {
 export function useDeferClaim(sheetId: string, claimId: number) {
   return useMutation({
     mutationFn: (until: string) => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/defer`, { until }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
+
+/** Remind an OPEN or PENDING claim, once per sheet-today; any other status, or a second
+ *  reminder on the same sheet-today, is refused (409). */
+export function useRemindClaim(sheetId: string, claimId: number) {
+  return useMutation({
+    mutationFn: () => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/remind`, {}),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
     },

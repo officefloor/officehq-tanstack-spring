@@ -86,6 +86,13 @@ public class ClaimController {
         return claims.view(claims.defer(sheetId, user, claimId, request.until()));
     }
 
+    /** Remind an OPEN or PENDING claim, once per sheet-today; anything else is refused (409). */
+    @PostMapping("/claims/{claimId}/remind")
+    public ClaimView remind(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {
+        String user = currentUser.require(session);
+        return claims.view(claims.remind(sheetId, user, claimId));
+    }
+
     /** Split an amount off an OPEN claim into a new OPEN claim of the same person; refused otherwise. */
     @PostMapping("/claims/{claimId}/split")
     public ClaimView split(@PathVariable String sheetId, @PathVariable long claimId,

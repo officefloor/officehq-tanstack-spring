@@ -322,6 +322,29 @@ public class ClaimService implements TodayListener {
     }
 
     /**
+     * Reminds an OPEN or PENDING claim: writes REMIND and keeps the sheet's today as its reminded
+     * date. A claim in any other status, or one already reminded on the sheet's today: 409.
+     */
+    @Transactional
+    public Claim remind(String sheetId, String user, long claimId) {
+        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (!claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be reminded; only an OPEN or PENDING one can");
+        }
+        LocalDate today = sheets.today(sheetId);
+        if (today.equals(claim.getRemindedOn())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim was already reminded today");
+        }
+        Person person = personOf(sheetId, claim);
+        claim.setRemindedOn(today);
+        Claim reminded = claims.saveAndFlush(claim);
+        record("REMIND", user, person, reminded);
+        return reminded;
+    }
+
+    /**
      * Splits an amount off an OPEN claim: the claim keeps the rest of its amount and loses any figure
      * a statement bound it to; a new OPEN claim of the same person with the split-off amount, the same
      * date and note, the next number, opened by the user, its due-by fixed now from the terms in force

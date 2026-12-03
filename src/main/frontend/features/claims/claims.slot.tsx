@@ -9,7 +9,7 @@ import { useSheetToday } from '../sheet/useSheet';
 import { useSession } from '../session/useSession';
 import { useRoles } from '../access/useAccess';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
-import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useLockClaim, useUnlockClaim, useDeferClaim, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
+import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
 
 function ClaimedHead() {
   return <th>Claimed</th>;
@@ -82,6 +82,8 @@ function ClaimRow({
   const defer = useDeferClaim(sheetId, c.id);
   const deferOnce = useSubmitOnce(defer);
   const [deferUntil, setDeferUntil] = useState('');
+  const remind = useRemindClaim(sheetId, c.id);
+  const remindOnce = useSubmitOnce(remind);
   const proof = useAddProof(sheetId, c.id);
   const proofOnce = useSubmitOnce(proof);
   const split = useSplitClaim(sheetId, c.id);
@@ -95,6 +97,7 @@ function ClaimRow({
     setLastAction(action);
     reassign.reset();
     defer.reset();
+    remind.reset();
     proof.reset();
     split.reset();
     redate.reset();
@@ -127,6 +130,7 @@ function ClaimRow({
       stated <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
       deferred <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
       until <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
+      reminded <span data-testid="claim-reminded">{c.reminded ?? ''}</span>{' '}
       proofs <span data-testid="claim-proofs">{c.proofs}</span>{' '}
       split from <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
       late entry <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
@@ -139,6 +143,7 @@ function ClaimRow({
           change.reset();
           reassign.reset();
           defer.reset();
+          remind.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -155,6 +160,7 @@ function ClaimRow({
             change.reset();
             reassign.reset();
             defer.reset();
+            remind.reset();
             proof.reset();
             split.reset();
             redate.reset();
@@ -172,6 +178,7 @@ function ClaimRow({
             change.reset();
             reassign.reset();
             defer.reset();
+            remind.reset();
             proof.reset();
             split.reset();
             redate.reset();
@@ -232,6 +239,7 @@ function ClaimRow({
           change.reset();
           reassign.reset();
           defer.reset();
+          remind.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -249,6 +257,7 @@ function ClaimRow({
           change.reset();
           reassign.reset();
           defer.reset();
+          remind.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -263,6 +272,7 @@ function ClaimRow({
           change.reset();
           reassign.reset();
           defer.reset();
+          remind.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -270,6 +280,24 @@ function ClaimRow({
         }}
       >
         Defer
+      </button>{' '}
+      <button
+        type="button"
+        data-testid="claim-remind"
+        disabled={remind.isPending}
+        onClick={() => {
+          setEditRefused(false);
+          change.reset();
+          reassign.reset();
+          defer.reset();
+          remind.reset();
+          proof.reset();
+          split.reset();
+          redate.reset();
+          remindOnce(undefined);
+        }}
+      >
+        Remind
       </button>{' '}
       <select
         data-testid="claim-reassign-to"
@@ -280,6 +308,7 @@ function ClaimRow({
           change.reset();
           reassign.reset();
           defer.reset();
+          remind.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -301,6 +330,7 @@ function ClaimRow({
           change.reset();
           reassign.reset();
           defer.reset();
+          remind.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -320,6 +350,7 @@ function ClaimRow({
           change.reset();
           reassign.reset();
           defer.reset();
+          remind.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -334,6 +365,7 @@ function ClaimRow({
           change.reset();
           reassign.reset();
           defer.reset();
+          remind.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -352,6 +384,7 @@ function ClaimRow({
           change.reset();
           reassign.reset();
           defer.reset();
+          remind.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -366,6 +399,7 @@ function ClaimRow({
           change.reset();
           reassign.reset();
           defer.reset();
+          remind.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -393,6 +427,11 @@ function ClaimRow({
       {proof.isError && (
         <p role="alert" data-testid="claim-error">
           Only a claim that is neither settled nor voided, whose due-by is outside any closed period, can take a proof.
+        </p>
+      )}
+      {remind.isError && (
+        <p role="alert" data-testid="claim-error">
+          Only an open or pending claim can be reminded, and only once per sheet's today.
         </p>
       )}
       {defer.isError && (

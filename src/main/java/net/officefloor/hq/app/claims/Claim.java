@@ -92,6 +92,10 @@ public class Claim {
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
 
+    /** The last sheet-today a reminder was written for the claim; else null. */
+    @Column(name = "reminded_on")
+    private LocalDate remindedOn;
+
     /** How many proofs the claim has: raised by one at a time. */
     @Column(name = "proofs", nullable = false)
     private int proofs;
@@ -290,6 +294,14 @@ public class Claim {
      */
     public boolean statedAsOf(LocalDate day) {
         return stated && (statedOn == null || !statedOn.isAfter(day));
+    }
+
+    public LocalDate getRemindedOn() {
+        return remindedOn;
+    }
+
+    public void setRemindedOn(LocalDate remindedOn) {
+        this.remindedOn = remindedOn;
     }
 
     public LocalDate getDeferredUntil() {
