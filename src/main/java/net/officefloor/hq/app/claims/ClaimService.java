@@ -501,7 +501,7 @@ public class ClaimService implements TodayListener {
 
     /**
      * A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet: it keeps its
-     * number and date, loses any figure a statement bound it to (live again until its new person's
+     * date but takes the next number in its sequence (a draft has none), the old one retired, loses any figure a statement bound it to (live again until its new person's
      * next statement), and is listed as its new person's newest claim. Not a steward: 403; settled,
      * voided, already that person's, or dated inside a closed period: 409; the new person retired on
      * its date: 422.
@@ -535,6 +535,7 @@ public class ClaimService implements TodayListener {
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         claim.reassign(to.getId());
         claim.setListed(claims.lastListed(sheetId) + 1);
+        renumber(sheetId, claim);
         Claim moved = claims.saveAndFlush(claim);
         record("CLAIM_REASSIGNED", user, to, moved, moved.getNumber(),
                 " from=" + from.getName() + " to=" + to.getName());
@@ -794,6 +795,20 @@ public class ClaimService implements TodayListener {
         } else {
             claim.setNumber(sheets.takeClaimNumber(sheetId));
         }
+    }
+
+    /**
+     * Gives a moved claim the next number in the sequence it would now be numbered in; the number it
+     * gave up is retired, never given again. A draft has no number and gets none.
+     */
+    private void renumber(String sheetId, Claim claim) {
+        if (claim.getNumber() == null) {
+            return;
+        }
+        if (claim.getNumberSeries() != null) {
+            retired.saveAndFlush(new RetiredNumber(sheetId, claim.getNumberSeries(), claim.getNumberSeq()));
+        }
+        number(sheetId, claim);
     }
 
     /** The numbering series of a due-by: the name of the period containing it, else X. */
