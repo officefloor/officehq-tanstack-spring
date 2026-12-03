@@ -1,0 +1,216 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Claim.java b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+index 145965b7..76ff6a2e 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+@@ -231,15 +231,19 @@ public class Claim {
+         unbind();
+     }
+ 
++    /** Moves the claim, as merged with its person, to another person: it keeps any figure a statement bound it to. */
++    public void mergeInto(Long personId) {
++        this.personId = personId;
++    }
++
+     /**
+-     * Moves the claim, as transferred with its person, to another sheet: it loses any figure a
+-     * statement bound it to, its reference, its settle batch, its edit lock and its number (it
++     * Moves the claim, as transferred with its person, to another sheet: it keeps any figure a
++     * statement bound it to, and loses its reference, its settle batch, its edit lock and its number (it
+      * takes the other sheet's next one, if it had one).
+      */
+     public void transferTo(String otherSheetId, Long personId) {
+         this.sheetId = otherSheetId;
+         this.personId = personId;
+-        unbind();
+         this.ref = null;
+         this.settleBatch = null;
+         this.number = null;
+diff --git a/src/main/java/net/officefloor/hq/app/people/MergeService.java b/src/main/java/net/officefloor/hq/app/people/MergeService.java
+index 069f13a9..38337765 100644
+--- a/src/main/java/net/officefloor/hq/app/people/MergeService.java
++++ b/src/main/java/net/officefloor/hq/app/people/MergeService.java
+@@ -16,7 +16,7 @@ import net.officefloor.hq.app.periods.PeriodPersonTotal;
+ import net.officefloor.hq.app.periods.PeriodPersonTotalRepository;
+ import net.officefloor.hq.app.pools.PoolMember;
+ import net.officefloor.hq.app.pools.PoolMemberRepository;
+-import net.officefloor.hq.app.statements.StatementRepository;
++import net.officefloor.hq.app.statements.StatementService;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -25,11 +25,12 @@ import org.springframework.web.server.ResponseStatusException;
+ /**
+  * A steward merges a person into another on the same sheet. The merged person's claims move to the
+  * other (numbers and dates kept, listed after the other's claims in the order they were added, each
+- * losing any figure a statement bound it to); their name and aliases become the other's aliases;
++ * keeping any figure a statement bound it to); their name and aliases become the other's aliases;
+  * their patrons are added to the other's (not themselves, no repeats) and anyone naming them as a
+  * patron names the other instead (no repeats); their pool memberships move to the other (shares
+- * added when the other is already a member), as do their fixed period totals. Their statements,
+- * holds, watchers and contact are dropped, and they leave the sheet. Not a steward: 403; the same
++ * added when the other is already a member), as do their fixed period totals. Their statements join
++ * the other's (the count is the two added; the other's last statement stays the last, or, having
++ * none, theirs becomes it). Their holds, watchers and contact are dropped, and they leave the sheet. Not a steward: 403; the same
+  * person: 409; either retired: 422.
+  */
+ @Service
+@@ -40,7 +41,7 @@ public class MergeService {
+     private final PersonPatronRepository patrons;
+     private final PersonWatchRepository watches;
+     private final ClaimRepository claims;
+-    private final StatementRepository statements;
++    private final StatementService statementService;
+     private final PoolMemberRepository poolMembers;
+     private final PeriodPersonTotalRepository periodTotals;
+     private final AccessService access;
+@@ -48,7 +49,7 @@ public class MergeService {
+     private final Audit audit;
+ 
+     public MergeService(PersonRepository people, PersonAliasRepository aliases, PersonPatronRepository patrons,
+-            PersonWatchRepository watches, ClaimRepository claims, StatementRepository statements,
++            PersonWatchRepository watches, ClaimRepository claims, StatementService statementService,
+             PoolMemberRepository poolMembers, PeriodPersonTotalRepository periodTotals, AccessService access,
+             Rollup rollup, Audit audit) {
+         this.people = people;
+@@ -56,7 +57,7 @@ public class MergeService {
+         this.patrons = patrons;
+         this.watches = watches;
+         this.claims = claims;
+-        this.statements = statements;
++        this.statementService = statementService;
+         this.poolMembers = poolMembers;
+         this.periodTotals = periodTotals;
+         this.access = access;
+@@ -82,19 +83,17 @@ public class MergeService {
+         Long fromId = from.getId();
+         Long toId = into.getId();
+ 
+-        // claims: listed after the other's, in the order they were added, unbound
++        // claims: listed after the other's, in the order they were added, keeping their bound figures
+         long listed = claims.lastListed(sheetId);
+         for (Claim claim : claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, fromId)) {
+-            claim.reassign(toId);
++            claim.mergeInto(toId);
+             claim.setListed(++listed);
+             claims.save(claim);
+         }
+         claims.flush();
+ 
+-        // statements and watchers are dropped
+-        statements.deleteAll(statements.findBySheetIdOrderByIdAsc(sheetId).stream()
+-                .filter(s -> fromId.equals(s.getPersonId())).toList());
+-        statements.flush();
++        // statements join the other's; watchers are dropped
++        statementService.carryOver(sheetId, fromId, sheetId, toId);
+         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(fromId));
+         watches.flush();
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/people/TransferService.java b/src/main/java/net/officefloor/hq/app/people/TransferService.java
+index a37e67c0..91941a46 100644
+--- a/src/main/java/net/officefloor/hq/app/people/TransferService.java
++++ b/src/main/java/net/officefloor/hq/app/people/TransferService.java
+@@ -23,7 +23,7 @@ import net.officefloor.hq.app.claims.Rollup;
+ import net.officefloor.hq.app.periods.PeriodPersonTotalRepository;
+ import net.officefloor.hq.app.pools.PoolMemberRepository;
+ import net.officefloor.hq.app.sheet.SheetService;
+-import net.officefloor.hq.app.statements.StatementRepository;
++import net.officefloor.hq.app.statements.StatementService;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -34,12 +34,13 @@ import org.springframework.web.server.ResponseStatusException;
+  * they were given (and its from-date), their terms, contact, aliases and tags, and their claims
+  * with their status, dates, notes, frozen figures, logs and comments. Each claim that had a number
+  * takes the other sheet's next one, in the order the claims were opened (by the sheet's today when
+- * each was opened, then by the order they were added); any figure a statement bound is lost, the
+- * statement count starts at 0 and references are not carried. When the other sheet already has a
++ * each was opened, then by the order they were added); any figure a statement bound is kept, their
++ * statements go with them (merged: they join the other person's, the count is the two added and the
++ * other's last statement stays the last, or, having none, theirs becomes it) and references are not carried. When the other sheet already has a
+  * person with the person's name or one of their aliases (compared as names are), the person is
+  * merged into them there as a merge does: the claims are listed after theirs, the name and aliases
+  * join theirs, the contact is dropped. The person leaves this sheet
+- * entirely: their patron links, pool memberships, statements, fixed period totals, holds and
++ * entirely: their patron links, pool memberships, fixed period totals, holds and
+  * watches are dropped. Not a steward: 403; no other sheet given: 400; this sheet's own id, names
+  * belonging to different people there, a name or alias used elsewhere in its tree, or (not merging)
+  * a contact already there: 409; the person, or the one merged into, retired: 422; the other sheet
+@@ -56,7 +57,7 @@ public class TransferService {
+     private final ClaimLogRepository log;
+     private final ClaimCommentRepository comments;
+     private final ClaimService claimService;
+-    private final StatementRepository statements;
++    private final StatementService statementService;
+     private final PoolMemberRepository poolMembers;
+     private final PeriodPersonTotalRepository periodTotals;
+     private final SheetService sheets;
+@@ -68,7 +69,7 @@ public class TransferService {
+ 
+     public TransferService(PersonRepository people, PersonAliasRepository aliases, PersonPatronRepository patrons,
+             PersonWatchRepository watches, ClaimRepository claims, ClaimLogRepository log,
+-            ClaimCommentRepository comments, ClaimService claimService, StatementRepository statements,
++            ClaimCommentRepository comments, ClaimService claimService, StatementService statementService,
+             PoolMemberRepository poolMembers, PeriodPersonTotalRepository periodTotals, SheetService sheets,
+             AccessService access, Rollup rollup, Audit audit, AsOfService asOf, PersonService personService) {
+         this.personService = personService;
+@@ -81,7 +82,7 @@ public class TransferService {
+         this.log = log;
+         this.comments = comments;
+         this.claimService = claimService;
+-        this.statements = statements;
++        this.statementService = statementService;
+         this.poolMembers = poolMembers;
+         this.periodTotals = periodTotals;
+         this.sheets = sheets;
+@@ -199,9 +200,10 @@ public class TransferService {
+             claims.saveAndFlush(claim);
+         }
+ 
++        // their statements go with them
++        statementService.carryOver(sheetId, fromId, toSheet, arrived.getId());
++
+         // the person leaves this sheet entirely
+-        statements.deleteAll(statements.findBySheetIdOrderByIdAsc(sheetId).stream()
+-                .filter(s -> fromId.equals(s.getPersonId())).toList());
+         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(fromId));
+         patrons.deleteAll(patrons.findBySheetId(sheetId).stream()
+                 .filter(l -> fromId.equals(l.getPersonId()) || fromId.equals(l.getPatronId())).toList());
+diff --git a/src/main/java/net/officefloor/hq/app/statements/StatementService.java b/src/main/java/net/officefloor/hq/app/statements/StatementService.java
+index f5e8a1b6..5c7e450e 100644
+--- a/src/main/java/net/officefloor/hq/app/statements/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statements/StatementService.java
+@@ -206,6 +206,34 @@ public class StatementService {
+         return summaryOf(theirStatements.get(theirStatements.size() - 2), theirStatements.size() - 1);
+     }
+ 
++    /**
++     * Carries a person's statements over to another person (on this or another sheet), as their
++     * person merges into or transfers to them: the receiving person's count becomes their own plus
++     * the other's, and their last statement stays theirs (having none, it becomes the other's).
++     * The statements keep their figures, dates and takers; the order is the other's, then the
++     * receiving person's own.
++     */
++    @Transactional
++    public void carryOver(String fromSheet, Long fromId, String toSheet, Long toId) {
++        List<Statement> theirs = statements.findBySheetIdOrderByIdAsc(fromSheet).stream()
++                .filter(s -> fromId.equals(s.getPersonId())).toList();
++        if (theirs.isEmpty()) {
++            return;
++        }
++        List<Statement> own = statements.findBySheetIdOrderByIdAsc(toSheet).stream()
++                .filter(s -> toId.equals(s.getPersonId())).toList();
++        statements.deleteAll(theirs);
++        statements.deleteAll(own);
++        statements.flush();
++        for (Statement s : theirs) {
++            statements.save(new Statement(toSheet, toId, s.getDueTotal(), s.getDate(), s.getTakenBy()));
++        }
++        for (Statement s : own) {
++            statements.save(new Statement(toSheet, toId, s.getDueTotal(), s.getDate(), s.getTakenBy()));
++        }
++        statements.flush();
++    }
++
+     private static StatementSummary summaryOf(Statement s, long count) {
+         return new StatementSummary(s.getPersonId(), count,
+                 s.getDueTotal() == null ? null : s.getDueTotal().toPlainString(), s.getDate().toString());
