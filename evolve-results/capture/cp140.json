@@ -1,0 +1,72 @@
+{
+  "checkpoint": 140,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp140_remainder-to-smallest",
+  "phase": "mid",
+  "type": "mutative",
+  "mutates": [
+    106,
+    109,
+    119
+  ],
+  "replaced_tests": [
+    "cp106_pool-cuts.spec.ts::pool cuts",
+    "cp109_parent-sheet-rates.spec.ts::parent sheet rates scenario 2",
+    "cp119_cut-totals.spec.ts::cut totals"
+  ],
+  "request": {
+    "spec": "The remainder of a pool's cuts now goes to the member with the smallest non-zero cut, the latest\nadded on a tie (a member with no cut gets none; a pool with no non-zero cut gives it to the last\nmember with a share).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe remainder of a pool's cuts now goes to the member with the smallest non-zero cut, the latest\nadded on a tie (a member with no cut gets none; a pool with no non-zero cut gives it to the last\nmember with a share).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "dd3d9889e64c7b33fa421cdb8ab9a6cbeb13c512",
+  "reset_sha": "",
+  "preagent_sha": "c9bd0558babbc77a3156e72f35d5a8f6cf4e4481",
+  "prev_sha": "c9bd0558babbc77a3156e72f35d5a8f6cf4e4481",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.333435,
+    "input_tokens": 20,
+    "output_tokens": 3834,
+    "cache_read_tokens": 271735,
+    "cache_creation_tokens": 25291,
+    "num_turns": 10,
+    "duration_ms": 224386,
+    "duration_api_ms": 37534,
+    "model": "claude-opus-5-5",
+    "session_id": "72681b72-823a-4949-a895-d8d98cf8d819",
+    "stop_reason": "success",
+    "result_text": "A pool's leftover cent now goes to the member with the smallest non-zero cut, and `bin/e2e` passes all 4 tests.\n\nThe change is in `cuts(...)` in `src/main/java/net/officefloor/hq/app/pools/PoolService.java`, plus its doc comments. Only the server needed changing, because the front end just shows the cuts the server sends.\n\n- **Smallest non-zero cut:** each member's cut is still worked out first and rounded to two decimals. The remainder (the pot less those cuts added up) then goes to the member whose rounded cut is the smallest above 0.00. On a tie, the member added latest gets it.\n- **Members with no cut:** retired members and members on hold get 0.00 and never receive the remainder. Neither do members whose cut rounds down to 0.00 while someone else has a real cut.\n- **No non-zero cut at all:** if every cut rounds to 0.00 (a tiny pot, say), the remainder goes to the last member who is not retired or on hold. I read \"the last member with a share\" that way, since every member has a share but only these can get a cut. None of the tests cover this case. If it should mean the last member whatever their state, it's a one-line change.\n- **Everyone retired or on hold:** unchanged \u2014 everyone shows 0.00 and no remainder is given out.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.333435,
+        "num_turns": 10,
+        "duration_ms": 224386,
+        "duration_api_ms": 37534,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp140.agent.jsonl",
+  "agent_diff_file": "cp140.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
