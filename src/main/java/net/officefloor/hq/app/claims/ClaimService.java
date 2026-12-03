@@ -146,7 +146,7 @@ public class ClaimService implements TodayListener {
         refuseIfClosed(sheetId, dueBy);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         BigDecimal amount = amountOf(request);
-        String corrects = correctsOf(sheetId, personId, amount, request);
+        String corrects = correctsOf(sheetId, personId, null, amount, request);
         String ref = refOf(sheetId, null, request);
         Claim claim = new Claim(sheetId, personId, amount, date, noteOf(request));
         claim.setCorrects(corrects);
@@ -210,7 +210,7 @@ public class ClaimService implements TodayListener {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a claim with lines has their sum as its amount; it cannot be typed");
         }
-        String corrects = correctsOf(sheetId, person.getId(), amount, request);
+        String corrects = correctsOf(sheetId, person.getId(), claim.getId(), amount, request);
         String ref = refOf(sheetId, claim.getId(), request);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         claim.set(amount, date, noteOf(request));
@@ -856,6 +856,16 @@ public class ClaimService implements TodayListener {
         }
         Person person = personOf(sheetId, claim);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
+        if (claim.correctsAnother()) {
+            List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
+            Claim target = all.stream()
+                    .filter(c -> c.getPersonId().equals(claim.getPersonId()) && claim.getCorrects().equals(c.getNumber())
+                            && c.getStatus() == ClaimStatus.SETTLED)
+                    .findFirst().orElse(null);
+            if (target != null) {
+                refuseIfOverRemaining(all, target, claim.getId(), claim.getAmount());
+            }
+        }
         claim.setStatus(ClaimStatus.DRAFT);
         Claim restored = claims.saveAndFlush(claim);
         logStatus(user, person, restored);
@@ -1103,7 +1113,8 @@ public class ClaimService implements TodayListener {
      * For a correction (a negative amount): the number it corrects, which must name a SETTLED claim
      * of the same person; otherwise the correction is refused (400). Any other claim corrects nothing.
      */
-    private String correctsOf(String sheetId, long personId, BigDecimal amount, ClaimRequest request) {
+    private String correctsOf(String sheetId, long personId, Long claimId, BigDecimal amount,
+            ClaimRequest request) {
         if (amount.signum() >= 0) {
             return null;
         }
@@ -1112,14 +1123,36 @@ public class ClaimService implements TodayListener {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "a negative amount is a correction: name the number of the settled claim it corrects");
         }
-        boolean settled = claims.findBySheetIdOrderByIdDesc(sheetId).stream()
-                .anyMatch(c -> c.getPersonId() == personId && number.equals(c.getNumber())
-                        && c.getStatus() == ClaimStatus.SETTLED);
-        if (!settled) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "a correction must name a settled claim of the same person");
-        }
+        List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
+        Claim target = all.stream()
+                .filter(c -> c.getPersonId() == personId && number.equals(c.getNumber())
+                        && c.getStatus() == ClaimStatus.SETTLED)
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "a correction must name a settled claim of the same person"));
+        refuseIfOverRemaining(all, target, claimId, amount);
         return number;
+    }
+
+    /**
+     * A correction may not exceed what remains of the claim it corrects: the target's amount less
+     * the amounts of the corrections already made against it (VOID or DELETED ones, and the claim
+     * itself when it is being edited or restored, left out). A larger correction is refused (400).
+     */
+    private static void refuseIfOverRemaining(List<Claim> all, Claim target, Long claimId, BigDecimal amount) {
+        BigDecimal remaining = target.getAmount();
+        for (Claim c : all) {
+            if (c.getPersonId().equals(target.getPersonId()) && target.getNumber().equals(c.getCorrects())
+                    && c.getStatus() != ClaimStatus.VOID && c.getStatus() != ClaimStatus.DELETED
+                    && (claimId == null || c.getId() != claimId.longValue())) {
+                remaining = remaining.add(c.getAmount());
+            }
+        }
+        if (amount.negate().compareTo(remaining) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "a correction may not exceed what remains of the claim it corrects ("
+                            + remaining.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString() + ")");
+        }
     }
 
     /**
