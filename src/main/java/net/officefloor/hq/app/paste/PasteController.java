@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The paste box: a draft claim per pasted line, all or none. Signed-in only. */
+/** The paste box: an opened claim per pasted line, all or none. Signed-in only. */
 @RestController
 public class PasteController {
 

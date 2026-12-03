@@ -4,7 +4,8 @@ import { SheetView } from '../../slots/defs/sheetView';
 import { usePasteClaims } from './usePasteClaims';
 
 /**
- * The paste box: one claim per line as name,amount,date,note. Shows how many were added; the
+ * The paste box: one claim per line as name,amount,date,note, each
+ * added (or a matching DRAFT updated) and opened. Shows how many lines went through; the
  * count is cleared as soon as the button is pressed again, the error as soon as the box changes.
  */
 function PasteClaims({ sheetId }: { sheetId: string }) {
@@ -32,17 +33,17 @@ function PasteClaims({ sheetId }: { sheetId: string }) {
         />
       </label>{' '}
       <button type="submit" data-testid="paste-submit" disabled={paste.isPending}>
-        Add pasted claims
+        Add and open pasted claims
       </button>
       {paste.isSuccess && (
         <>
           {' '}
-          Added <strong data-testid="paste-added">{paste.data.added}</strong>
+          Went through <strong data-testid="paste-added">{paste.data.added}</strong>
         </>
       )}
       {paste.isError && (
         <p role="alert" data-testid="paste-error">
-          Nothing was added: every line needs a name on the sheet and a claim the claim form would accept.
+          Nothing was added: every line needs a name on the sheet and a claim the claim form and the open button would accept.
         </p>
       )}
     </form>
