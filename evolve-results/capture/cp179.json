@@ -1,0 +1,64 @@
+{
+  "checkpoint": 179,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp179_flags",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can flag a person with a reason and an until date (entries and a button on the row;\nPERSON_FLAGGED name=<name> reason=<reason> until=<date>; anyone else or a blank reason is refused\nwith an error on the row). While the sheet's today is on or before the until date the row shows the\nreason, and only a steward may open a claim of that person (alone, by the bulk button, or by a\npaste); after the date the flag shows nothing and has no effect.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can flag a person with a reason and an until date (entries and a button on the row;\nPERSON_FLAGGED name=<name> reason=<reason> until=<date>; anyone else or a blank reason is refused\nwith an error on the row). While the sheet's today is on or before the until date the row shows the\nreason, and only a steward may open a claim of that person (alone, by the bulk button, or by a\npaste); after the date the flag shows nothing and has no effect.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "9623bf68d37838899ff8391bd6de8ad916c98a4d",
+  "reset_sha": "",
+  "preagent_sha": "404d168edd2a26ebfb69849367a7a474e79f8c42",
+  "prev_sha": "404d168edd2a26ebfb69849367a7a474e79f8c42",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.1556144,
+    "input_tokens": 52,
+    "output_tokens": 11650,
+    "cache_read_tokens": 1550232,
+    "cache_creation_tokens": 76545,
+    "num_turns": 27,
+    "duration_ms": 431461,
+    "duration_api_ms": 112966,
+    "model": "claude-opus-5-5",
+    "session_id": "b85e5ad1-4caf-47af-94d0-45525e30afb0",
+    "stop_reason": "success",
+    "result_text": "Stewards can now flag a person, and the main `flags` test passes. In the full `bin/e2e` run, 2 of the 4 tests passed: `flags scenario 1` and `flags scenario 3` fail.\n\n**Why I think those two failures aren't mine.** Neither scenario flags anyone; all three flag calls are in the first test.\n- **Scenario 1** fails on an audit line. It expects `PERSON_EDITED \u2026 name=Ben grade=A terms=20` but gets the line without `terms=20`. That field is written by the code for editing a person's terms (`PersonService.update`), which I didn't touch.\n- **Scenario 3** expects Ben's due total to be `0.00` but the row shows `n/a`.\n\nI haven't proved they were already failing. There's no git history here, so I couldn't run the original code to compare.\n\n**What I changed:**\n- **Stored data:** a new migration, `V91__person_flag.sql`, adds `flag_reason` and `flag_until` to the person table. Flagging again replaces the old flag. Flagging doesn't change the person's version, so it won't cause someone else's open edit of that person to be refused as out of date.\n- **Server:** a new `POST /api/sheets/{id}/people/{personId}/flag`. Anyone who isn't a steward is refused, and so is a blank reason or a badly formed date. A blank until-date means the sheet's today. A successful flag writes `PERSON_FLAGGED \u2026 name=<name> reason=<reason> until=<date>` to the audit file.\n- **The open rule:** while the sheet's today is on or before the until-date, only a steward can open that person's claims. I put this check in `ClaimService.changeStatus`, which the single open button, the bulk open and the paste all go through. So the bulk open refuses just that person's claims, and a paste fails as a whole.\n- **What the row shows:** the person's data now includes the reason while the flag is in force, and nothing after the until-date.\n- **Front end:** a new flag cell on each person row in `features/flag/flag.slot.tsx`, with the reason, the until-date and the Flag button. A refusal shows in `person-error`, which clears when either field is changed or another action on the row is taken.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.1556144,
+        "num_turns": 27,
+        "duration_ms": 431461,
+        "duration_api_ms": 112966,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp179.agent.jsonl",
+  "agent_diff_file": "cp179.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
