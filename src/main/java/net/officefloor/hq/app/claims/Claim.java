@@ -450,9 +450,9 @@ public class Claim {
         return status.isOpen() || status == ClaimStatus.SETTLED;
     }
 
-    /** Whether the figure the last statement bound it to holds: it is bound and not PENDING (then live). */
+    /** Whether the figure the last statement bound it to holds: it is bound (PENDING like any other). */
     public boolean boundNow() {
-        return stated && status != ClaimStatus.PENDING;
+        return stated;
     }
 
     /**

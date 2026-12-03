@@ -203,7 +203,7 @@ type DueClaim = { amount: string; status: string; settledDue: string | null; sta
 
 /**
  * A claim's figure in hundredths: a settled claim's is the due fixed when it was settled; else a
- * claim bound by its person's last statement (unless PENDING) shows the rate figure it was bound to
+ * claim bound by its person's last statement (PENDING like any other) shows the rate figure it was bound to
  * (null: n/a then); any other claim's (and a settled one's whose grade had no rate then, so nothing
  * was fixed) is live, its amount at the rate given — null, n/a, with no rate. No floor: the floor
  * is applied last, after the late charge (see {@link useClaimDue}).
@@ -280,9 +280,9 @@ export function keepsSettledDue(claim: DueClaim): claim is DueClaim & { settledD
   return claim.settledDue !== null && (claim.status === 'SETTLED' || claim.status === 'VOID');
 }
 
-/** Whether the figure the last statement bound the claim to holds: it is bound and not PENDING (then live). */
+/** Whether the figure the last statement bound the claim to holds: it is bound (PENDING like any other). */
 export function boundNow(claim: DueClaim): boolean {
-  return claim.stated && claim.status !== 'PENDING';
+  return claim.stated;
 }
 
 /** Whether the claim keeps a figure of its own (settled, or bound by a statement), whatever the rates do. */

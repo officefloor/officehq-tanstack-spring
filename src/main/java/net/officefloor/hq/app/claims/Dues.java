@@ -82,7 +82,7 @@ public class Dues {
 
     /**
      * The claim's figure: a settled claim's fixed due; else the rate figure its person's last
-     * statement bound it to (unless PENDING: then live); else its live rate figure. Null is n/a.
+     * statement bound it to (PENDING like any other); else its live rate figure. Null is n/a.
      */
     public BigDecimal figure(String sheetId, Person person, Claim claim) {
         if (claim.keepsSettledDue()) {
@@ -243,9 +243,9 @@ public class Dues {
         return statusThen == ClaimStatus.SETTLED && claim.getSettledDue() != null;
     }
 
-    /** Whether the claim's binding held at the end of the past day: bound then and not PENDING. */
+    /** Whether the claim's binding held at the end of the past day: bound then (PENDING like any other). */
     private static boolean boundThen(Claim claim, ClaimStatus statusThen, LocalDate day) {
-        return claim.statedAsOf(day) && statusThen != ClaimStatus.PENDING;
+        return claim.statedAsOf(day);
     }
 
     /** The claim's {@link #figure} at the end of the past day, {@code statusThen} its status then. */
