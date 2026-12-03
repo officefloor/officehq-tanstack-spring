@@ -3,6 +3,7 @@ package net.officefloor.hq.app.sheet;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 import net.officefloor.hq.app.claims.Rollup;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -99,6 +100,25 @@ public class SheetService {
         sheet.setLastClaimNumber(number);
         sheets.saveAndFlush(sheet);
         return number;
+    }
+
+    /**
+     * Locks every sheet of the sheet's tree (the sheet, its ancestors and descendants), in id order,
+     * until the caller's transaction ends, and returns their ids (the sheet's own included), so a
+     * number shared across the tree is taken by one claim at a time.
+     */
+    @Transactional
+    public List<String> lockTree(String id) {
+        load(id);
+        java.util.TreeSet<String> ids = new java.util.TreeSet<>(tree.treeOf(id));
+        ids.add(id);
+        List<String> locked = new java.util.ArrayList<>();
+        for (String each : ids) {
+            if (sheets.lockById(each).isPresent()) {
+                locked.add(each);
+            }
+        }
+        return locked;
     }
 
     /** Takes the sheet's next bulk settle batch number (1, 2, ...), the sheet locked as above. */

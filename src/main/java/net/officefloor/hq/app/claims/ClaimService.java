@@ -911,7 +911,9 @@ public class ClaimService implements TodayListener {
      * Gives an opening claim its number, with the sheet locked so two claims opened at once never
      * share one: while period numbering is on (a date, and the sheet's today on or after it) the
      * next in its period's series (&lt;period&gt;-&lt;n&gt;), or in the X series when its due-by is in no
-     * period; otherwise the sheet's next number.
+     * period; otherwise the next in the fiscal year series FY&lt;yyyy&gt;-&lt;n&gt; of its due-by (by the
+     * sheet's fiscal start month), counting from 1 within the fiscal year, the series shared by
+     * every sheet of the tree (all of them locked while the number is taken).
      */
     private void number(String sheetId, Claim claim) {
         Sheet sheet = sheets.lock(sheetId);
@@ -920,7 +922,13 @@ public class ClaimService implements TodayListener {
             long last = Math.max(claims.lastInSeries(sheetId, series), retired.lastInSeries(sheetId, series));
             claim.setNumber(series, last + 1);
         } else {
-            claim.setNumber(sheets.takeClaimNumber(sheetId));
+            LocalDate placed = claim.getDueBy() != null ? claim.getDueBy() : claim.getDate();
+            String series = "FY" + SheetSettings.fiscalYearOf(placed, settings.fiscalStartMonth(sheetId));
+            long last = 0;
+            for (String each : sheets.lockTree(sheetId)) {
+                last = Math.max(last, Math.max(claims.lastInSeries(each, series), retired.lastInSeries(each, series)));
+            }
+            claim.setNumber(series, last + 1);
         }
     }
 

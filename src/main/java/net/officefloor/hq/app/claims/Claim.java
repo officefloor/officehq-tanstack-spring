@@ -52,7 +52,8 @@ public class Claim {
     private ClaimStatus status = ClaimStatus.DRAFT;
 
     /**
-     * The number given when the claim was opened: the sheet's next (1, 2, ...), or with period
+     * The number given when the claim was opened: FY&lt;yyyy&gt;-&lt;n&gt; (the next in the fiscal year of its
+     * due-by, shared across the sheet tree; older claims may keep a plain 1, 2, ...), or with period
      * numbering &lt;period&gt;-&lt;n&gt; / X-&lt;n&gt;; none for a draft; a voided claim keeps the one it had.
      */
     @Column(name = "claim_number")
