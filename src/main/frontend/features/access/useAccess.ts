@@ -166,3 +166,13 @@ export function useDelegate(sheetId: string) {
     },
   });
 }
+
+/** The role the signed-in user acts in on the sheet (clerk, steward or viewer; a delegation
+ *  covering the sheet's today makes a steward), as of the screen's as-of date when one is set,
+ *  under ['sheet', id, 'my-role']. */
+export function useMyRole(sheetId: string) {
+  return useQuery({
+    queryKey: ['sheet', sheetId, 'my-role'],
+    queryFn: () => getJson<{ role: string }>(`${sheetPath(sheetId)}/my-role`),
+  });
+}

@@ -31,6 +31,16 @@ public class AccessController {
         return access.roles(sheetId).stream().map(RoleView::of).toList();
     }
 
+    /**
+     * The role the signed-in user acts in on the sheet (a steward by a delegation covering the
+     * sheet's today included); as of a date, the role they had then.
+     */
+    @GetMapping("/my-role")
+    public MyRoleView myRole(@PathVariable String sheetId, HttpSession session) {
+        String user = currentUser.require(session);
+        return new MyRoleView(access.roleOf(sheetId, user).label());
+    }
+
     @PutMapping("/roles")
     public RoleView setRole(@PathVariable String sheetId, @Valid @RequestBody RoleRequest request,
             HttpSession session) {
