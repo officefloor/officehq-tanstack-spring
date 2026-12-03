@@ -1,0 +1,64 @@
+{
+  "checkpoint": 94,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp94_proof-threshold-per-grade",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The proof threshold can be set per grade (settings, SETTING_CHANGED key=proof-threshold-<grade>\nvalue=<amount>, dated like the floor; blank means none). For a claim, the threshold in force is\nits person's grade's threshold in force on the claim's date when one is set, else the sheet's.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe proof threshold can be set per grade (settings, SETTING_CHANGED key=proof-threshold-<grade>\nvalue=<amount>, dated like the floor; blank means none). For a claim, the threshold in force is\nits person's grade's threshold in force on the claim's date when one is set, else the sheet's.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "3393252d3ba0b9682da9d7d55c0c48e0bd801546",
+  "reset_sha": "",
+  "preagent_sha": "9f57780146af4b3d16e09f078ea787c624fc29b8",
+  "prev_sha": "9f57780146af4b3d16e09f078ea787c624fc29b8",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7645466,
+    "input_tokens": 6,
+    "output_tokens": 624,
+    "cache_read_tokens": 131842,
+    "cache_creation_tokens": 1664,
+    "num_turns": 2,
+    "duration_ms": 7691,
+    "duration_api_ms": 80956,
+    "model": "claude-opus-5-5",
+    "session_id": "ee2cdf47-e90d-4587-b46d-35d56a628f12",
+    "stop_reason": "success",
+    "result_text": "Each grade (A, B, C) can now have its own proof threshold. `bin/e2e` passes all 4 acceptance tests.\n\n- **Settings:** each grade has a threshold field with a from-date, saved under `proof-threshold-<grade>` and dated like the floor. Saving writes `SETTING_CHANGED key=proof-threshold-<grade> value=<amount>` to the audit file, with `from=<date>` at the end when a from-date is given. A blank value means the grade has no threshold of its own.\n- **Which threshold applies:** settling or approving a claim uses its person's grade on the claim's date. If that grade has a threshold in force on that date, it applies; otherwise the sheet's threshold does.\n- **Screen:** the settings form has a \"Proof threshold grade A/B/C\" field, a from-date and the value in force today for each grade. Their test ids are `setting-proof-threshold-<grade>`, `setting-proof-threshold-<grade>-from` and `setting-proof-threshold-<grade>-current`.\n\nThe server changes are in `SheetSettings`, `SettingsRequest`, `SettingsView`, `AccessService` and `ClaimService`. The front-end changes are in `useAccess.ts` and `settings.slot.tsx`.\n\nNo database migration was needed, because the existing settings store already handles new keys.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7645466,
+        "num_turns": 2,
+        "duration_ms": 7691,
+        "duration_api_ms": 80956,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp94.agent.jsonl",
+  "agent_diff_file": "cp94.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
