@@ -1,0 +1,303 @@
+diff --git a/src/main/frontend/features/access/settings.slot.tsx b/src/main/frontend/features/access/settings.slot.tsx
+index f13be3ff..7e65ec10 100644
+--- a/src/main/frontend/features/access/settings.slot.tsx
++++ b/src/main/frontend/features/access/settings.slot.tsx
+@@ -15,7 +15,7 @@ const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'te
+ /** The permission matrix's field for the action: permOpen, permSettle, ... (not dated). */
+ const permKey = (action: PermAction) => `perm${action[0].toUpperCase()}${action.slice(1)}` as Key;
+ const EMPTY = Object.fromEntries(
+-  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', 'fiscalStartMonth', 'alertThreshold', 'pot', 'parent', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
++  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', 'fiscalStartMonth', 'alertThreshold', 'escalateAfter', 'pot', 'parent', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
+ ) as Record<Key, string>;
+ 
+ /**
+@@ -213,6 +213,10 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
+           Alert threshold {field('alertThreshold', 'setting-alert-threshold', '0.00 (blank: off)')}
+         </label>{' '}
+         now <span data-testid="setting-alert-threshold-current"><Fig v={current?.alertThreshold} /></span>{' '}
++        <label>
++          Escalate after (days) {field('escalateAfter', 'setting-escalate-after', 'whole days (blank: off)')}
++        </label>{' '}
++        now <span data-testid="setting-escalate-after-current"><Fig v={current?.escalateAfter} /></span>{' '}
+         <fieldset data-testid="settings-perms">
+           <legend>Who may (roles, comma separated; blank: open, settle, void and close by clerk and steward, reassign and reopen by steward)</legend>
+           {PERM_ACTIONS.map((a) => (
+@@ -232,7 +236,7 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
+             Enter a clerk limit of 0.00 or more with up to two decimals (blank: no limit), a floor
+             of 0.00 or more with up to two decimals, terms of a whole number of business days, grade terms of a whole number of business days or blank, and a late percent
+             of 0.00 or more with up to two decimals, a policy date of yyyy-mm-dd (blank: the sheet's today), a rounding mode of half-up or half-even (blank: none), and a period numbering
+-            from-date of yyyy-mm-dd (blank: off), and a cap of 0.00 or more with up to two decimals (blank: none), and a proof threshold of 0.00 or more with up to two decimals (blank: none), each grade's proof threshold of 0.00 or more with up to two decimals (blank: none), a note threshold of 0.00 or more with up to two decimals (blank: none), a review threshold of 0.00 or more with up to two decimals (blank: none), grace days of a whole number of days (blank: off), each grade's grace days a whole number of days (blank: none), an entry date of yyyy-mm-dd (blank: off), a fiscal start month of 1 to 12, a parent sheet that has been loaded, is not this sheet and does not have this sheet as an ancestor (blank: none), and each permission a comma separated list of the roles clerk and steward (blank: the standing rule);
++            from-date of yyyy-mm-dd (blank: off), and a cap of 0.00 or more with up to two decimals (blank: none), and a proof threshold of 0.00 or more with up to two decimals (blank: none), each grade's proof threshold of 0.00 or more with up to two decimals (blank: none), a note threshold of 0.00 or more with up to two decimals (blank: none), a review threshold of 0.00 or more with up to two decimals (blank: none), grace days of a whole number of days (blank: off), an escalation gap of a whole number of days (blank: off), each grade's grace days a whole number of days (blank: none), an entry date of yyyy-mm-dd (blank: off), a fiscal start month of 1 to 12, a parent sheet that has been loaded, is not this sheet and does not have this sheet as an ancestor (blank: none), and each permission a comma separated list of the roles clerk and steward (blank: the standing rule);
+             each from-date a yyyy-mm-dd date (blank: the sheet's today).
+           </p>
+         )}
+diff --git a/src/main/frontend/features/access/useAccess.ts b/src/main/frontend/features/access/useAccess.ts
+index a7797986..ae425b6d 100644
+--- a/src/main/frontend/features/access/useAccess.ts
++++ b/src/main/frontend/features/access/useAccess.ts
+@@ -47,6 +47,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
+   /** The alert threshold (two decimals, not dated): a person whose due-total crosses above it is
+    *  alerted; null when blank (off). */
+   alertThreshold: string | null;
++  /** The escalation gap (whole days, not dated): reminding a claim whose previous reminder was at
++   *  least this many days before the sheet's today escalates it, once ever; null when blank (off). */
++  escalateAfter: number | null;
+   /** The rounding mode in force on the sheet's today (half-up or half-even, dated like the floor,
+    *  key rounding): a claim whose date has one in force rounds its live figures by it; null when none. */
+   rounding: string | null;
+@@ -85,7 +88,7 @@ export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: strin
+   termsA?: string; termsB?: string; termsC?: string; cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string;
+   clerkLimitFrom?: string; floorFrom?: string; termsFrom?: string; latePctFrom?: string;
+   termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string; proofThresholdFrom?: string; noteThresholdFrom?: string; reviewThresholdFrom?: string;
+-  graceDays?: string; entryDate?: string; fiscalStartMonth?: string; alertThreshold?: string; pot?: string; parent?: string;
++  graceDays?: string; entryDate?: string; fiscalStartMonth?: string; alertThreshold?: string; escalateAfter?: string; pot?: string; parent?: string;
+   graceA?: string; graceB?: string; graceC?: string; graceAFrom?: string; graceBFrom?: string; graceCFrom?: string;
+   proofThresholdA?: string; proofThresholdB?: string; proofThresholdC?: string;
+   proofThresholdAFrom?: string; proofThresholdBFrom?: string; proofThresholdCFrom?: string;
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 14955ab3..25962ca0 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -314,6 +314,14 @@ public class AccessService {
+             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
+                     + SheetSettings.GRACE_DAYS + " value=" + (value == null ? "" : value));
+         }
++        if (r.escalateAfter() != null) {
++            // not dated: a claim reminded at least this many days after its previous reminder is escalated (blank: off)
++            String text = r.escalateAfter().strip();
++            String value = text.isEmpty() ? null : Integer.valueOf(text).toString();
++            settings.recordUndated(sheetId, SheetSettings.ESCALATE_AFTER, value);
++            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
++                    + SheetSettings.ESCALATE_AFTER + " value=" + (value == null ? "" : value));
++        }
+         if (r.alertThreshold() != null) {
+             // not dated: a person whose due-total crosses above it is alerted (blank: off)
+             String text = r.alertThreshold().strip();
+@@ -481,6 +489,7 @@ public class AccessService {
+                         .filter(r -> !r.getKey().startsWith(SheetSettings.PERM)
+                                 && !r.getKey().equals(SheetSettings.GRACE_DAYS)
+                                 && !r.getKey().equals(SheetSettings.ALERT_THRESHOLD)
++                                && !r.getKey().equals(SheetSettings.ESCALATE_AFTER)
+                                 && !r.getKey().equals(SheetSettings.FISCAL_START_MONTH))
+                         .map(r -> new SettingsView.Recorded(r.getKey(), r.getFrom().toString(), r.getValue()))
+                         .toList(),
+@@ -495,7 +504,8 @@ public class AccessService {
+                 money(sheet.getPot()), parents.parentOf(sheetId),
+                 settings.fiscalStartMonth(sheetId), money(settings.alertThreshold(sheetId)),
+                 settings.valueOn(sheetId, SheetSettings.ROUNDING, today),
+-                money(settings.reviewThresholdOn(sheetId, today)));
++                money(settings.reviewThresholdOn(sheetId, today)),
++                settings.escalateAfter(sheetId));
+     }
+ 
+     private static String money(BigDecimal value) {
+diff --git a/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java b/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java
+index f0d9f37a..23580b9b 100644
+--- a/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java
++++ b/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java
+@@ -18,6 +18,7 @@ import jakarta.validation.constraints.Size;
+  * (blank: none, the sheet's proof threshold applies), dated like the floor.
+  * The parent is the id of a sheet that has been loaded (blank: none; not dated): not this sheet,
+  * nor one that has this sheet as an ancestor.
++ * The escalation gap is a whole number of days, 0 or more (blank: off; not dated).
+  * The alert threshold is 0.00 or more with up to two decimals (blank: off; not dated).
+  * The fiscal year start month is a whole month 1 to 12 (not dated; 1 unless set); anything else is refused.
+  * The rounding mode is half-up or half-even (blank: none, the policy date rounds), dated like the
+@@ -80,5 +81,6 @@ public record SettingsRequest(
+         @Pattern(regexp = "\\s*((half-up|half-even)\\s*)?") String rounding,
+         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String roundingFrom,
+         @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String reviewThreshold,
+-        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String reviewThresholdFrom) {
++        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String reviewThresholdFrom,
++        @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String escalateAfter) {
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/access/SettingsView.java b/src/main/java/net/officefloor/hq/app/access/SettingsView.java
+index 1a5ba2a5..659be4a1 100644
+--- a/src/main/java/net/officefloor/hq/app/access/SettingsView.java
++++ b/src/main/java/net/officefloor/hq/app/access/SettingsView.java
+@@ -24,6 +24,7 @@ import java.util.Map;
+  * null when blank (none). {@code parent} is the parent sheet's id (not dated), null when none.
+  * {@code fiscalStartMonth} is the fiscal year start month (1 to 12, not dated; 1 unless set).
+  * {@code alertThreshold} is the alert threshold (two decimals, not dated), null when blank (off).
++ * {@code escalateAfter} is the escalation gap (whole days, not dated), null when blank (off).
+  * {@code rounding} is the rounding mode in force on the sheet's today (half-up or half-even), null when none.
+  * {@code reviewThreshold} is the review threshold in force on the sheet's today (two decimals), null when none.
+  */
+@@ -32,7 +33,8 @@ public record SettingsView(String clerkLimit, String floor, int terms, String la
+         String proofThreshold, Integer graceDays, List<Recorded> recorded, Map<String, String> perms,
+         String noteThreshold, String entryDate, Integer graceA, Integer graceB, Integer graceC,
+         String proofThresholdA, String proofThresholdB, String proofThresholdC, String pot, String parent,
+-        int fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold) {
++        int fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
++        Integer escalateAfter) {
+ 
+     /** One recorded value of a dated setting: its key, from-date (yyyy-MM-dd) and value (null: blank). */
+     public record Recorded(String key, String from, String value) {
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Claim.java b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+index 21a0d462..401e5ae9 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+@@ -111,6 +111,10 @@ public class Claim {
+     @Column(name = "reminded_on")
+     private LocalDate remindedOn;
+ 
++    /** Whether the claim has been escalated (once ever, by a reminder at least the escalation gap after the one before). */
++    @Column(name = "escalated", nullable = false)
++    private boolean escalated;
++
+     /** How many proofs the claim has: raised by one at a time. */
+     @Column(name = "proofs", nullable = false)
+     private int proofs;
+@@ -407,6 +411,14 @@ public class Claim {
+         this.remindedOn = remindedOn;
+     }
+ 
++    public boolean isEscalated() {
++        return escalated;
++    }
++
++    public void setEscalated(boolean escalated) {
++        this.escalated = escalated;
++    }
++
+     public LocalDate getDeferredUntil() {
+         return deferredUntil;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index c76dc480..6095ebbb 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -530,7 +530,8 @@ public class ClaimService implements TodayListener {
+ 
+     /**
+      * Reminds an OPEN or PENDING claim: writes REMIND and keeps the sheet's today as its reminded
+-     * date. A claim in any other status, or one already reminded on the sheet's today: 409.
++     * date; when the previous reminder was at least the sheet's escalation gap before today, and the
++     * claim was never escalated, also writes ESCALATE (once per claim ever). A claim in any other status, or one already reminded on the sheet's today: 409.
+      */
+     @Transactional
+     public Claim remind(String sheetId, String user, long claimId) {
+@@ -545,9 +546,20 @@ public class ClaimService implements TodayListener {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim was already reminded today");
+         }
+         Person person = personOf(sheetId, claim);
++        LocalDate previous = claim.getRemindedOn();
++        Integer gap = settings.escalateAfter(sheetId);
++        // escalated once ever: reminded at least the escalation gap after its previous reminder
++        boolean escalate = gap != null && previous != null && !claim.isEscalated()
++                && !previous.plusDays(gap).isAfter(today);
+         claim.setRemindedOn(today);
++        if (escalate) {
++            claim.setEscalated(true);
++        }
+         Claim reminded = claims.saveAndFlush(claim);
+         record("REMIND", user, person, reminded);
++        if (escalate) {
++            record("ESCALATE", user, person, reminded);
++        }
+         return reminded;
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/people/MergeService.java b/src/main/java/net/officefloor/hq/app/people/MergeService.java
+index cc7c0c84..9a66c174 100644
+--- a/src/main/java/net/officefloor/hq/app/people/MergeService.java
++++ b/src/main/java/net/officefloor/hq/app/people/MergeService.java
+@@ -12,6 +12,8 @@ import net.officefloor.hq.app.access.AccessService;
+ import net.officefloor.hq.app.claims.Claim;
+ import net.officefloor.hq.app.claims.ClaimRepository;
+ import net.officefloor.hq.app.claims.Rollup;
++import net.officefloor.hq.app.plans.Plan;
++import net.officefloor.hq.app.plans.PlanRepository;
+ import net.officefloor.hq.app.periods.PeriodPersonTotal;
+ import net.officefloor.hq.app.periods.PeriodPersonTotalRepository;
+ import net.officefloor.hq.app.pools.PoolMember;
+@@ -47,11 +49,12 @@ public class MergeService {
+     private final AccessService access;
+     private final Rollup rollup;
+     private final Audit audit;
++    private final PlanRepository plans;
+ 
+     public MergeService(PersonRepository people, PersonAliasRepository aliases, PersonPatronRepository patrons,
+             PersonWatchRepository watches, ClaimRepository claims, StatementService statementService,
+             PoolMemberRepository poolMembers, PeriodPersonTotalRepository periodTotals, AccessService access,
+-            Rollup rollup, Audit audit) {
++            Rollup rollup, Audit audit, PlanRepository plans) {
+         this.people = people;
+         this.aliases = aliases;
+         this.patrons = patrons;
+@@ -63,6 +66,7 @@ public class MergeService {
+         this.access = access;
+         this.rollup = rollup;
+         this.audit = audit;
++        this.plans = plans;
+     }
+ 
+     /** Merges the person into the other; returns the other as it stands after. */
+@@ -92,6 +96,15 @@ public class MergeService {
+         }
+         claims.flush();
+ 
++        // plans follow the claims to the other
++        for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
++            if (fromId.equals(plan.getPersonId())) {
++                plan.mergeInto(toId);
++                plans.save(plan);
++            }
++        }
++        plans.flush();
++
+         // statements join the other's; watchers are dropped
+         statementService.carryOver(sheetId, fromId, sheetId, toId);
+         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(fromId));
+diff --git a/src/main/java/net/officefloor/hq/app/plans/Plan.java b/src/main/java/net/officefloor/hq/app/plans/Plan.java
+index 23393c84..a1fed5e3 100644
+--- a/src/main/java/net/officefloor/hq/app/plans/Plan.java
++++ b/src/main/java/net/officefloor/hq/app/plans/Plan.java
+@@ -125,6 +125,11 @@ public class Plan {
+         return personId;
+     }
+ 
++    /** Moves the plan to the person its person is merged into. */
++    public void mergeInto(Long personId) {
++        this.personId = personId;
++    }
++
+     public BigDecimal getAmount() {
+         return amount;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java b/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java
+index c7616904..a7100f1f 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java
+@@ -34,6 +34,9 @@ public class SheetSettings {
+     /** The sheet's grace days: a whole number of days (blank: off); not dated. */
+     public static final String GRACE_DAYS = "grace-days";
+ 
++    /** The sheet's escalation gap: a whole number of days (blank: off); not dated. */
++    public static final String ESCALATE_AFTER = "escalate-after";
++
+     /** The sheet's alert threshold: 0.00 or more with two decimals (blank: off); not dated. */
+     public static final String ALERT_THRESHOLD = "alert-threshold";
+ 
+@@ -147,6 +150,12 @@ public class SheetSettings {
+         return value == null || value.isBlank() ? null : Integer.valueOf(value);
+     }
+ 
++    /** The sheet's escalation gap in days; null when blank (off). */
++    public Integer escalateAfter(String sheetId) {
++        String value = undatedValue(sheetId, ESCALATE_AFTER);
++        return value == null || value.isBlank() ? null : Integer.valueOf(value.strip());
++    }
++
+     /** The sheet's alert threshold; null when blank (off). */
+     public BigDecimal alertThreshold(String sheetId) {
+         String value = undatedValue(sheetId, ALERT_THRESHOLD);
+diff --git a/src/main/resources/db/migration/V84__claim_escalated.sql b/src/main/resources/db/migration/V84__claim_escalated.sql
+new file mode 100644
+index 00000000..d4be6a80
+--- /dev/null
++++ b/src/main/resources/db/migration/V84__claim_escalated.sql
+@@ -0,0 +1,3 @@
++-- A claim reminded at least the sheet's escalation gap after its previous reminder is escalated,
++-- once ever: whether it has been.
++ALTER TABLE claim ADD COLUMN escalated BOOLEAN NOT NULL DEFAULT FALSE;

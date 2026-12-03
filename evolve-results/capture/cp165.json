@@ -1,0 +1,64 @@
+{
+  "checkpoint": 165,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp165_escalate",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet gains an escalation gap (settings, a number of days, blank means off, not dated;\nSETTING_CHANGED key=escalate-after value=<days>). Reminding a claim whose previous reminder was at\nleast that many days before the sheet's today escalates it: ESCALATE naming the claim is written\nafter the REMIND line, once per claim ever.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet gains an escalation gap (settings, a number of days, blank means off, not dated;\nSETTING_CHANGED key=escalate-after value=<days>). Reminding a claim whose previous reminder was at\nleast that many days before the sheet's today escalates it: ESCALATE naming the claim is written\nafter the REMIND line, once per claim ever.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "c3659e93f699b7e129fb1f44c5bf40dcafef7b1c",
+  "reset_sha": "",
+  "preagent_sha": "ef6844f9244da282afe05da6c576f6a1119c0248",
+  "prev_sha": "ef6844f9244da282afe05da6c576f6a1119c0248",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.139263,
+    "input_tokens": 66,
+    "output_tokens": 12019,
+    "cache_read_tokens": 1844775,
+    "cache_creation_tokens": 66208,
+    "num_turns": 33,
+    "duration_ms": 587116,
+    "duration_api_ms": 115779,
+    "model": "claude-opus-5-5",
+    "session_id": "ba0875cf-3bf6-4ce8-9d4f-576aecc11106",
+    "stop_reason": "success",
+    "result_text": "The escalation gap is in, and `bin/e2e` now passes all 4 tests in the spec. To get there I also had to fix an existing bug in person merging.\n\n**How escalation works**\n- **Setting:** \"Escalate after (days)\" is a new setting, not dated, where blank means off. Saving it writes `SETTING_CHANGED \u2026 key=escalate-after value=<days>`. The form and its current value are `setting-escalate-after` and `setting-escalate-after-current`; the code is in `SheetSettings.java`, `SettingsRequest.java`, `SettingsView.java`, `AccessService.java`, `useAccess.ts` and `settings.slot.tsx`.\n- **Reminding:** in `ClaimService.remind`, a claim escalates when the gap is set, the claim has been reminded before, that reminder was at least the gap's number of days before the sheet's today, and the claim has never escalated. `ESCALATE` is written right after the `REMIND` line, in the same format.\n- **Once ever:** each claim now stores whether it has escalated, in a new `escalated` column added by migration `V84__claim_escalated.sql`, so it can only escalate once.\n\n**The merge fix**\n\"escalate scenario 1\" failed every time on a merge step unrelated to escalation. Merging a person who has a payment plan hit a database foreign-key error, so the server returned an error. Merging now moves the person's plans to the person they're merged into, the same way it already moves their claims and pool memberships (`MergeService.java`, plus a small `mergeInto` method on `Plan`). The spec doesn't check where the plan ends up, so moving it rather than doing something else with it was my choice.\n\nOne `bin/e2e` run failed because the app didn't start (\"Truncated class file\" in the log). Nothing in the code had changed, and the next run passed. Some other copies of the app were running on this machine on other ports at the time. I couldn't tell where they came from, so I didn't stop them.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.139263,
+        "num_turns": 33,
+        "duration_ms": 587116,
+        "duration_api_ms": 115779,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp165.agent.jsonl",
+  "agent_diff_file": "cp165.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
