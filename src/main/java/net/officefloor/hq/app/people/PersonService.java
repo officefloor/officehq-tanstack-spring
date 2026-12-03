@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -35,10 +36,12 @@ public class PersonService {
     private final Rollup rollup;
     private final PersonPatronRepository patrons;
     private final PersonWatchRepository watches;
+    private final PersonAliasRepository aliases;
 
     public PersonService(PersonRepository people, SheetService sheets, Audit audit, Rollup rollup,
-            PersonPatronRepository patrons, PersonWatchRepository watches) {
+            PersonPatronRepository patrons, PersonWatchRepository watches, PersonAliasRepository aliases) {
         this.people = people;
+        this.aliases = aliases;
         this.watches = watches;
         this.patrons = patrons;
         this.sheets = sheets;
@@ -232,6 +235,52 @@ public class PersonService {
         return person;
     }
 
+    /** The person on the sheet with that name or alias, compared as names are. */
+    @Transactional(readOnly = true)
+    public Optional<Person> findByNameOrAlias(String sheetId, String name) {
+        String key = Person.keyOf(name);
+        return people.findBySheetIdAndNameKey(sheetId, key)
+                .or(() -> aliases.findBySheetIdAndAliasKey(sheetId, key)
+                        .flatMap(a -> people.findByIdAndSheetId(a.getPersonId(), sheetId)));
+    }
+
+    /** Each person's aliases (by person id), sorted as names are compared. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<String>> aliasNames(String sheetId) {
+        Map<Long, List<String>> result = new HashMap<>();
+        aliases.findBySheetId(sheetId).stream()
+                .sorted(Comparator.comparing(PersonAlias::getAliasKey).thenComparing(PersonAlias::getAlias))
+                .forEach(a -> result.computeIfAbsent(a.getPersonId(), id -> new ArrayList<>()).add(a.getAlias()));
+        return result;
+    }
+
+    /**
+     * Gives the person another name they go by. A blank alias is refused (400); one equal, as names
+     * are compared, to any name or alias on the sheet is refused (409).
+     */
+    @Transactional
+    public Person addAlias(String sheetId, String user, long personId, String alias) {
+        Person person = people.lockByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        if (alias == null || alias.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "an alias is required");
+        }
+        String key = Person.keyOf(alias);
+        if (people.findBySheetIdAndNameKey(sheetId, key).isPresent()
+                || aliases.findBySheetIdAndAliasKey(sheetId, key).isPresent()) {
+            throw nameInUse();
+        }
+        PersonAlias added;
+        try {
+            added = aliases.saveAndFlush(new PersonAlias(sheetId, person.getId(), alias));
+        } catch (DataIntegrityViolationException raced) {
+            throw nameInUse();
+        }
+        audit.recordOnCommit("PERSON_ALIAS_ADDED sheet=" + sheetId + " by=" + user
+                + " name=" + person.getName() + " alias=" + added.getAlias());
+        return person;
+    }
+
     /** The ids of the people on the sheet the user watches. */
     @Transactional(readOnly = true)
     public Set<Long> watchedBy(String sheetId, String user) {
@@ -282,8 +331,11 @@ public class PersonService {
                 + extra);
     }
 
-    /** Refuses a name another person on the sheet (not {@code self}) already has. */
+    /** Refuses a name another person on the sheet (not {@code self}) already has, or any alias. */
     private void requireFree(String sheetId, String name, Long self) {
+        if (aliases.findBySheetIdAndAliasKey(sheetId, Person.keyOf(name)).isPresent()) {
+            throw nameInUse();
+        }
         people.findBySheetIdAndNameKey(sheetId, Person.keyOf(name))
                 .filter(other -> !other.getId().equals(self))
                 .ifPresent(other -> {

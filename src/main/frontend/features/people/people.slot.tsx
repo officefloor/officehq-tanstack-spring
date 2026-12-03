@@ -176,7 +176,7 @@ function People({ sheetId }: { sheetId: string }) {
             {isStale(save.error)
               ? 'Someone else saved this person after you opened it: the form now shows their values.'
               : save.error instanceof HttpError && save.error.status === 409
-                ? 'That name or contact is already in use on this sheet.'
+                ? 'That name or contact is already in use on this sheet (as a name or an alias).'
                 : 'Enter a name, a grade (A, B or C), a from-date (yyyy-mm-dd) or none, and terms (whole days) or none.'}
           </p>
         )}

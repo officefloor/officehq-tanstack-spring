@@ -6,7 +6,7 @@ import java.util.List;
 import net.officefloor.hq.app.claims.ClaimRequest;
 import net.officefloor.hq.app.claims.ClaimService;
 import net.officefloor.hq.app.people.Person;
-import net.officefloor.hq.app.people.PersonRepository;
+import net.officefloor.hq.app.people.PersonService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,7 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * Paste claims: each non-blank line is name,amount,date,note — the date may be blank (the sheet's entry date
  * while one is set, else its today), the note may be absent and may hold commas — and adds a DRAFT claim, in order, for the
- * person of that name on the sheet (matched as names are compared for uniqueness). Every line is
+ * person of that name or alias on the sheet (matched as names are compared for uniqueness). Every line is
  * checked first with the claim form's rules; any refusal (an unknown name, a line the form would
  * refuse, or no lines at all) adds nothing. A note ending in " #<reference>" gives the claim that
  * external reference (not part of the note); a reference already used on the sheet, or repeated
@@ -25,12 +25,12 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class PasteService {
 
-    private final PersonRepository people;
+    private final PersonService personService;
     private final ClaimService claims;
     private final Validator validator;
 
-    public PasteService(PersonRepository people, ClaimService claims, Validator validator) {
-        this.people = people;
+    public PasteService(PersonService personService, ClaimService claims, Validator validator) {
+        this.personService = personService;
         this.claims = claims;
         this.validator = validator;
     }
@@ -66,7 +66,7 @@ public class PasteService {
             if (f.length < 2) {
                 throw refused(at, "expected name,amount,date,note");
             }
-            Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(f[0]))
+            Person person = personService.findByNameOrAlias(sheetId, f[0])
                     .orElseThrow(() -> refused(at, "no one named " + f[0].strip() + " on the sheet"));
             String note = f.length > 3 ? f[3].strip() : "";
             String ref = null;

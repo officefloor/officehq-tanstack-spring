@@ -35,6 +35,8 @@ export type Person = {
   watched: boolean;
   /** The person's contact, lower-cased; null for none. */
   contact: string | null;
+  /** The person's aliases, sorted as names are compared. */
+  aliases: string[];
 };
 /** A hold on a person from `from` to `to` (null: open ended), both inclusive (yyyy-mm-dd). */
 export type Hold = { from: string; to: string | null };
@@ -128,6 +130,17 @@ export function useHoldPerson(sheetId: string, personId: number) {
 export function useAddPatron(sheetId: string, personId: number) {
   return useMutation({
     mutationFn: (patronId: number) => postJson<Person>(`${peoplePath(sheetId)}/${personId}/patrons`, { patronId }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    },
+  });
+}
+
+/** Give the person an alias; a blank one (400), or one equal to any name or alias on the sheet
+ *  (409), is refused. */
+export function useAddAlias(sheetId: string, personId: number) {
+  return useMutation({
+    mutationFn: (alias: string) => postJson<Person>(`${peoplePath(sheetId)}/${personId}/aliases`, { alias }),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
     },

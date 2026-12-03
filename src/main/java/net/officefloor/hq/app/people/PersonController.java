@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** List, add, edit, retire, hold, watch and name patrons of the people on a sheet. Signed-in only. */
+/** List, add, edit, retire, hold, watch, alias and name patrons of the people on a sheet. Signed-in only. */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/people")
 public class PersonController {
@@ -36,10 +36,11 @@ public class PersonController {
         String user = currentUser.require(session);
         Map<Long, List<String>> patrons = people.patronNames(sheetId);
         Set<Long> watched = people.watchedBy(sheetId, user);
+        Map<Long, List<String>> aliases = people.aliasNames(sheetId);
         LocalDate today = people.today(sheetId);
         return people.list(sheetId).stream()
                 .map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of()),
-                        watched.contains(p.getId())))
+                        watched.contains(p.getId()), aliases.getOrDefault(p.getId(), List.of())))
                 .toList();
     }
 
@@ -85,6 +86,14 @@ public class PersonController {
         return view(sheetId, user, people.addPatron(sheetId, user, personId, request.patronId()));
     }
 
+    /** Give the person an alias: a blank one (400), or one equal to any name or alias on the sheet (409), is refused. */
+    @PostMapping("/{personId}/aliases")
+    public PersonView addAlias(@PathVariable String sheetId, @PathVariable long personId,
+            @RequestBody AliasRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return view(sheetId, user, people.addAlias(sheetId, user, personId, request.alias()));
+    }
+
     /** Start or stop watching the person as the signed-in user. */
     @PostMapping("/{personId}/watch")
     public PersonView watch(@PathVariable String sheetId, @PathVariable long personId,
@@ -114,6 +123,7 @@ public class PersonController {
     private PersonView view(String sheetId, String user, Person person) {
         return PersonView.of(person, people.today(sheetId),
                 people.patronNames(sheetId).getOrDefault(person.getId(), List.of()),
-                people.watchedBy(sheetId, user).contains(person.getId()));
+                people.watchedBy(sheetId, user).contains(person.getId()),
+                people.aliasNames(sheetId).getOrDefault(person.getId(), List.of()));
     }
 }
