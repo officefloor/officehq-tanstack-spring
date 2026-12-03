@@ -120,7 +120,7 @@ public class Claim {
     private LocalDate waivedOn;
 
     /** The sheet's today the claim was held on; null when not held. A held OPEN or PENDING claim,
-     * unbound by a statement, counts in no live total, as a held person's claims do. */
+     * unbound by a statement, counts in no live due total (it stays in claimed), as a held person's claims do. */
     @Column(name = "held_on")
     private LocalDate heldOn;
 
@@ -527,7 +527,7 @@ public class Claim {
     }
 
     /**
-     * Whether the claim counts toward the live totals (claimed, due-total, the sheet's totals, an
+     * Whether the claim counts toward the live due totals (due-total, the sheet's totals, an
      * open period's total): it counts, and it is not an OPEN or PENDING claim, unbound by a
      * statement, dated within one of its person's holds or whose person's retirement date is reached on
      * {@code today}; nor a claim deferred on the sheet's {@code today}.
@@ -536,6 +536,17 @@ public class Claim {
         return counts() && !isDeferredOn(today)
                 && !(status.isOpen() && !stated && (isHeld() || person != null
                         && (person.isHeldOn(date) || person.isRetirementReachedOn(today))));
+    }
+
+    /**
+     * Whether the claim counts toward claimed (and the claimed-total): it counts, it is not deferred
+     * on the sheet's {@code today}, and it is not an OPEN or PENDING claim, unbound by a statement,
+     * whose person's retirement date is reached on {@code today}. A hold (the person's or the
+     * claim's) does not take it out of claimed; only its due figures leave the totals while held.
+     */
+    public boolean countsClaimed(Person person, LocalDate today) {
+        return counts() && !isDeferredOn(today)
+                && !(status.isOpen() && !stated && person != null && person.isRetirementReachedOn(today));
     }
 
     /**

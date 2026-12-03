@@ -285,13 +285,22 @@ type HoldSpan = { from: string; to: string | null };
 /** Each person's holds, by person id. */
 export type HeldIds = ReadonlyMap<number, ReadonlyArray<HoldSpan>>;
 
-/** Whether a claim counts toward the live totals (claimed, due-total, the sheet's totals, an open
+/** Whether a claim counts toward the live due totals (due-total, the sheet's totals, an open
  *  period's total): it counts, and it is not an OPEN or PENDING claim, unbound by a statement, dated
  *  within one of its person's holds (or of a person whose retirement date is reached on the sheet's
  *  today), nor a claim deferred on the sheet's today. `heldIds` are the
  *  people's holds, by person id. */
 export function countsLive(claim: Claim, heldIds: HeldIds): boolean {
   return counts(claim) && !claim.deferred && !(isOpen(claim) && !claim.stated && (claim.held || isHeldOn(heldIds.get(claim.personId), claim.date)));
+}
+
+/** Whether a claim counts toward claimed (and the claimed-total): it counts, it is not deferred on
+ *  the sheet's today, and it is not an OPEN or PENDING claim, unbound by a statement, of a person
+ *  whose retirement date is reached. A hold (the person's or the claim's) leaves it in claimed; only
+ *  its due figures leave the totals while held. */
+export function countsClaimed(claim: Claim, heldIds: HeldIds): boolean {
+  return counts(claim) && !claim.deferred
+    && !(isOpen(claim) && !claim.stated && (heldIds.get(claim.personId) ?? []).includes(EVERY_DATE));
 }
 
 /** The status the claim had at the end of the day (yyyy-mm-dd), by its status log: that of the last
@@ -348,11 +357,11 @@ export function correctsAnother(claim: Claim): boolean {
   return claim.corrects != null && claim.corrects.trim() !== '';
 }
 
-/** The sum of the amounts of these claims that count live (OPEN and SETTLED, less the OPEN claims
- *  unbound by a statement and dated within their person's holds), leaving out corrections, with two
+/** The sum of the amounts of these claims that count toward claimed (OPEN and SETTLED, held or not,
+ *  less the OPEN claims unbound by a statement of a person whose retirement date is reached), leaving out corrections, with two
  *  decimals; summed in whole cents. */
 export function claimed(claims: Claim[], heldIds: HeldIds): string {
-  const total = claims.filter((c) => countsLive(c, heldIds) && !correctsAnother(c)).reduce((sum, c) => sum + cents(c.amount), 0);
+  const total = claims.filter((c) => countsClaimed(c, heldIds) && !correctsAnother(c)).reduce((sum, c) => sum + cents(c.amount), 0);
   const abs = Math.abs(total);
   return `${total < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
 }

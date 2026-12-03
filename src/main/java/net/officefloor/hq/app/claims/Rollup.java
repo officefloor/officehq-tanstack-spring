@@ -68,10 +68,14 @@ public class Rollup {
         List<BigDecimal> overdueFigures = new ArrayList<>();
         for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             // a person's OPEN claims dated within one of their holds (and unbound) count in no live total
-            List<Claim> theirs = byPerson.getOrDefault(person.getId(), List.<Claim>of()).stream()
-                    .filter(claim -> claim.countsLive(person, today)).toList();
+            List<Claim> all = byPerson.getOrDefault(person.getId(), List.<Claim>of());
+            List<Claim> theirs = all.stream().filter(claim -> claim.countsLive(person, today)).toList();
+            // a hold leaves claimed as it is: only the due figures leave the totals while held
             BigDecimal claimed = BigDecimal.ZERO.setScale(2);
-            for (Claim claim : theirs) {
+            for (Claim claim : all) {
+                if (!claim.countsClaimed(person, today)) {
+                    continue;
+                }
                 // a correction (one that corrects another claim) is left out of claimed
                 if (claim.counts() && !claim.correctsAnother()) {
                     claimed = claimed.add(claim.getAmount());
