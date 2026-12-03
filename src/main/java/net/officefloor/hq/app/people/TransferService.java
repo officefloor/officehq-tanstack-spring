@@ -151,7 +151,7 @@ public class TransferService {
         for (Claim claim : theirs) {
             if (claim.getNumber() != null) {
                 numbered.add(claim);
-                openedOn.put(claim.getId(), openedOn(claim, lines.getOrDefault(claim.getId(), List.of())));
+                openedOn.put(claim.getId(), ClaimLogEntry.openedOn(claim, lines.getOrDefault(claim.getId(), List.of())));
             }
             claim.transferTo(toSheet, arrived.getId());
             claim.setListed(++listed);
@@ -197,16 +197,5 @@ public class TransferService {
         // by the request that asked for the change)
         asOf.record(toSheet);
         return people.findById(arrived.getId()).orElseThrow();
-    }
-
-    /** The sheet's today when the claim was opened, by its log; its date when the log does not say. */
-    private static LocalDate openedOn(Claim claim, List<ClaimLogEntry> lines) {
-        for (ClaimLogEntry e : lines) {
-            if (e.getStatus() != ClaimStatus.DRAFT && e.getStatus() != ClaimStatus.VOID
-                    && e.getStatus() != ClaimStatus.DELETED) {
-                return e.getOn();
-            }
-        }
-        return lines.isEmpty() ? claim.getDate() : lines.get(0).getOn();
     }
 }

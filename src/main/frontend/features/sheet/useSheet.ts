@@ -88,3 +88,13 @@ export function useArchiveSheet(sheetId: string) {
     },
   });
 }
+
+/**
+ * Clone the sheet to another id, one never used (a steward only). The clone is a sheet of its
+ * own; this one is unchanged. Answers with the id the clone was made as.
+ */
+export function useCloneSheet(sheetId: string) {
+  return useMutation({
+    mutationFn: (to: string) => postJson<{ to: string }>(`${sheetPath(sheetId)}/clone`, { to }),
+  });
+}

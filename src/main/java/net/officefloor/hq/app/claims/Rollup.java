@@ -143,6 +143,14 @@ public class Rollup {
         }
     }
 
+    /**
+     * Records (on commit) every figure the sheet has now, as though it had none before: one ROLLUP
+     * line per person, in list order, then its TOTALS line — for a sheet that arrived whole.
+     */
+    public void recordAll(String sheetId, String user) {
+        recordChanges(sheetId, user, new Snapshot(Map.of(), null, null, null));
+    }
+
     private static String money(BigDecimal value) {
         return value == null ? "n/a" : value.setScale(2).toPlainString();
     }

@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Load a sheet by id (made empty on first load), read it, change its today and archive it. Signed-in only. */
+/** Load a sheet by id (made empty on first load), read it, change its today, archive it and clone it. Signed-in only. */
 @RestController
 @RequestMapping("/api/sheets")
 public class SheetController {
@@ -22,9 +22,11 @@ public class SheetController {
     private final CurrentUser currentUser;
     private final AccessService access;
     private final SheetParents parents;
+    private final SheetCloneService clones;
 
     public SheetController(SheetService sheets, CurrentUser currentUser, AccessService access,
-            SheetParents parents) {
+            SheetParents parents, SheetCloneService clones) {
+        this.clones = clones;
         this.parents = parents;
         this.sheets = sheets;
         this.access = access;
@@ -65,5 +67,13 @@ public class SheetController {
     public SheetView archive(@PathVariable String id, HttpSession session) {
         String user = currentUser.require(session);
         return SheetView.of(access.archive(id, user));
+    }
+
+    /** A steward clones the sheet to another id, one never used; anyone else, or a used id, is refused. */
+    @PostMapping("/{id}/clone")
+    public CloneSheetResult cloneSheet(@PathVariable String id, @Valid @RequestBody CloneSheetRequest request,
+            HttpSession session) {
+        String user = currentUser.require(session);
+        return new CloneSheetResult(clones.cloneSheet(id, user, request.to()));
     }
 }

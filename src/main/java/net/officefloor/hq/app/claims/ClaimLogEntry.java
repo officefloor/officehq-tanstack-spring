@@ -90,4 +90,18 @@ public class ClaimLogEntry {
     public String line() {
         return status.name() + " by " + by + " on " + on + " due=" + (due == null ? "n/a" : due.toPlainString());
     }
+
+    /**
+     * The sheet's today when the claim was opened, by its log (oldest first): the day of its first
+     * change to a status other than DRAFT, VOID or DELETED; its date when the log does not say.
+     */
+    public static LocalDate openedOn(Claim claim, List<ClaimLogEntry> lines) {
+        for (ClaimLogEntry e : lines) {
+            if (e.status != ClaimStatus.DRAFT && e.status != ClaimStatus.VOID
+                    && e.status != ClaimStatus.DELETED) {
+                return e.on;
+            }
+        }
+        return lines.isEmpty() ? claim.getDate() : lines.get(0).on;
+    }
 }
