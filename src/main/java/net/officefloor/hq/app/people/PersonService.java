@@ -101,6 +101,32 @@ public class PersonService {
     }
 
     /**
+     * Gives the selected people {@code grade} from {@code fromText} (blank: the sheet's today),
+     * each in list order (the order added) exactly as the person form would, keeping their name
+     * and terms: each records its PERSON_EDITED and the rollup lines that move. All or nothing: a
+     * from-date that is not yyyy-mm-dd is refused (400) before anyone changes. A selected id not
+     * on the sheet is skipped. Returns how many were changed.
+     */
+    @Transactional
+    public int bulkGrade(String sheetId, String user, List<Long> personIds, String grade, String fromText) {
+        String from = fromText == null ? "" : fromText.strip();
+        if (!from.isEmpty()) {
+            parseDate(from);
+        }
+        Set<Long> selected = Set.copyOf(personIds);
+        int changed = 0;
+        for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (!selected.contains(person.getId())) {
+                continue;
+            }
+            update(sheetId, user, person.getId(), person.getVersion(), person.getName(), grade, from,
+                    person.getTerms());
+            changed++;
+        }
+        return changed;
+    }
+
+    /**
      * Retires the person from the date given (the sheet's today when blank); a date that is not
      * yyyy-mm-dd is refused (400). They count as retired at once, whatever the date; from the
      * day the date is reached their unbound OPEN and PENDING claims count in no live total.

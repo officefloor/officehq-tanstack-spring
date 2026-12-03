@@ -89,6 +89,19 @@ public class PersonController {
         return view(sheetId, user, people.watch(sheetId, user, personId, request.on()));
     }
 
+    /**
+     * Give the selected people a grade from a date (blank: the sheet's today), each in list order
+     * exactly as the person form would: how many were changed. A from-date that is not yyyy-mm-dd
+     * is refused (400) and nothing changes.
+     */
+    @PostMapping("/bulk-grade")
+    public BulkGradeResult bulkGrade(@PathVariable String sheetId, @Valid @RequestBody BulkGradeRequest request,
+            HttpSession session) {
+        String user = currentUser.require(session);
+        return new BulkGradeResult(people.bulkGrade(sheetId, user, request.personIds(), request.grade(),
+                request.from()));
+    }
+
     private PersonView view(String sheetId, String user, Person person) {
         return PersonView.of(person, people.today(sheetId),
                 people.patronNames(sheetId).getOrDefault(person.getId(), List.of()),

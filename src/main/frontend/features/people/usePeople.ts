@@ -141,3 +141,18 @@ export function useWatchPerson(sheetId: string, personId: number) {
     },
   });
 }
+
+export type BulkGradeResult = { changed: number };
+
+/** Give the selected people a grade from a date (blank: the sheet's today) together, each in list
+ *  order exactly as the person form would; the server reports how many were changed. A from-date
+ *  not yyyy-mm-dd is refused (400) and nothing changes. */
+export function useBulkGrade(sheetId: string) {
+  return useMutation({
+    mutationFn: (req: { personIds: number[]; grade: Grade; from: string }) =>
+      postJson<BulkGradeResult>(`${peoplePath(sheetId)}/bulk-grade`, req),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
