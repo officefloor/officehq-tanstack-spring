@@ -46,7 +46,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The claim's tags, sorted (trimmed, lower-cased, no repeats); empty when none. */
   tags: string[];
   /** The reason the claim was voided with, from the sheet's list; null when none was given. */
-  voidReason: string | null };
+  voidReason: string | null;
+  /** The claim's comments, oldest first: "<user> on <date>: <text>" (the sheet's today when written). */
+  comments: string[] };
 export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
 
@@ -151,6 +153,17 @@ export function useDeferClaim(sheetId: string, claimId: number) {
 export function useRemindClaim(sheetId: string, claimId: number) {
   return useMutation({
     mutationFn: () => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/remind`, {}),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
+
+/** Comment on a claim; a blank comment is refused (400), as is any change by a viewer, on an
+ *  archived sheet or in the as-of view. */
+export function useCommentClaim(sheetId: string, claimId: number) {
+  return useMutation({
+    mutationFn: (text: string) => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/comments`, { text }),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
     },

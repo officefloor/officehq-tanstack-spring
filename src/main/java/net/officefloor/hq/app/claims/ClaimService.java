@@ -45,11 +45,14 @@ public class ClaimService implements TodayListener {
     private final HolidayService holidays;
     private final SheetTagRepository tags;
     private final VoidReasonService voidReasons;
+    private final ClaimCommentRepository comments;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
             Dues dues, Rollup rollup, PeriodRepository periods, AccessService access, ClaimLogRepository log,
             SheetSettings settings, PersonWatchRepository watches, RetiredNumberRepository retired,
-            HolidayService holidays, SheetTagRepository tags, VoidReasonService voidReasons) {
+            HolidayService holidays, SheetTagRepository tags, VoidReasonService voidReasons,
+            ClaimCommentRepository comments) {
+        this.comments = comments;
         this.voidReasons = voidReasons;
         this.tags = tags;
         this.holidays = holidays;
@@ -77,15 +80,19 @@ public class ClaimService implements TodayListener {
     public List<ClaimView> views(String sheetId) {
         Map<Long, List<ClaimLogEntry>> lines = log.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .collect(Collectors.groupingBy(ClaimLogEntry::getClaimId));
+        Map<Long, List<ClaimComment>> said = comments.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .collect(Collectors.groupingBy(ClaimComment::getClaimId));
         LocalDate today = sheets.today(sheetId);
         return list(sheetId).stream()
-                .map(c -> ClaimView.of(c, lines.getOrDefault(c.getId(), List.of()), today)).toList();
+                .map(c -> ClaimView.of(c, lines.getOrDefault(c.getId(), List.of()),
+                        said.getOrDefault(c.getId(), List.of()), today)).toList();
     }
 
     /** The claim as the screen sees it, with its status log. */
     @Transactional(readOnly = true)
     public ClaimView view(Claim claim) {
         return ClaimView.of(claim, log.findByClaimIdOrderByIdAsc(claim.getId()),
+                comments.findByClaimIdOrderByIdAsc(claim.getId()),
                 sheets.today(claim.getSheetId()));
     }
 
@@ -374,6 +381,24 @@ public class ClaimService implements TodayListener {
         record("CLAIM_DEFERRED", user, person, deferred, deferred.getNumber(), " until=" + date);
         rollup.recordChanges(sheetId, user, before);
         return deferred;
+    }
+
+    /**
+     * Comments on a claim, in any status: kept with the user and the sheet's today, and written as
+     * COMMENT_ADDED ending text=&lt;text&gt;. A blank comment: 400.
+     */
+    @Transactional
+    public Claim comment(String sheetId, String user, long claimId, String text) {
+        String said = text == null ? "" : text.strip();
+        if (said.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a comment cannot be empty");
+        }
+        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        Person person = personOf(sheetId, claim);
+        comments.saveAndFlush(new ClaimComment(sheetId, claim.getId(), user, sheets.today(sheetId), said));
+        record("COMMENT_ADDED", user, person, claim, claim.getNumber(), " text=" + said);
+        return claim;
     }
 
     /**

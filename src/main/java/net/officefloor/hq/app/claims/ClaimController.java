@@ -110,6 +110,14 @@ public class ClaimController {
         return claims.view(claims.remind(sheetId, user, claimId));
     }
 
+    /** Comment on a claim; a blank comment is refused (400). */
+    @PostMapping("/claims/{claimId}/comments")
+    public ClaimView comment(@PathVariable String sheetId, @PathVariable long claimId,
+            @RequestBody CommentRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return claims.view(claims.comment(sheetId, user, claimId, request.text()));
+    }
+
     /** Split an amount off an OPEN claim into a new OPEN claim of the same person; refused otherwise. */
     @PostMapping("/claims/{claimId}/split")
     public ClaimView split(@PathVariable String sheetId, @PathVariable long claimId,

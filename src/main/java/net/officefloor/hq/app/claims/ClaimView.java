@@ -18,20 +18,20 @@ import java.util.List;
  * lateEntry whether it was added while its period was soft-closed; reminded the last sheet-today
  * (yyyy-MM-dd) a reminder was written for it, null when never reminded; ref its external reference,
  * null when none; tags its tags, sorted (empty when none); voidReason the reason it was voided
- * with, null when none.
+ * with, null when none; comments its comments, oldest first: &lt;user&gt; on &lt;date&gt;: &lt;text&gt;.
  */
 public record ClaimView(long id, long personId, String amount, String date, String note, String status,
         String number, String settledDue, String openedBy, boolean stated, String statedDue,
         String corrects, String dueBy, List<String> log, boolean deferred, String deferredUntil, int proofs,
         List<StatusChange> statuses, String splitFrom, String lockedBy,
         boolean lateEntry, String reminded, String ref, List<String> tags,
-        String voidReason) {
+        String voidReason, List<String> comments) {
 
     /** One status a claim took, and the sheet's today (yyyy-MM-dd) when it did. */
     public record StatusChange(String status, String on) {
     }
 
-    public static ClaimView of(Claim claim, List<ClaimLogEntry> log, LocalDate today) {
+    public static ClaimView of(Claim claim, List<ClaimLogEntry> log, List<ClaimComment> comments, LocalDate today) {
         boolean deferred = claim.isDeferredOn(today);
         return new ClaimView(claim.getId(), claim.getPersonId(), claim.getAmount().toPlainString(),
                 claim.getDate().toString(), claim.getNote(),
@@ -44,6 +44,6 @@ public record ClaimView(long id, long personId, String amount, String date, Stri
                 log.stream().map(e -> new StatusChange(e.getStatus().name(), e.getOn().toString())).toList(),
                 claim.getSplitFrom(), claim.lockHolderOn(today), claim.isLateEntry(),
                 claim.getRemindedOn() == null ? null : claim.getRemindedOn().toString(), claim.getRef(),
-                claim.getTags(), claim.getVoidReason());
+                claim.getTags(), claim.getVoidReason(), comments.stream().map(ClaimComment::line).toList());
     }
 }

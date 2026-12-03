@@ -10,7 +10,7 @@ import { useSession } from '../session/useSession';
 import { useRoles } from '../access/useAccess';
 import { useVoidReasons } from '../voidreasons/useVoidReasons';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
-import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
+import { claimed, dueBy, heldIdsOf, isOverdue, useClaimAction, useAddProof, useClaims, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useCommentClaim, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, type Claim, type ClaimAction } from './useClaims';
 
 function ClaimedHead() {
   return <th>Claimed</th>;
@@ -90,6 +90,9 @@ function ClaimRow({
   const [deferUntil, setDeferUntil] = useState('');
   const remind = useRemindClaim(sheetId, c.id);
   const remindOnce = useSubmitOnce(remind);
+  const comment = useCommentClaim(sheetId, c.id);
+  const commentOnce = useSubmitOnce(comment);
+  const [commentText, setCommentText] = useState('');
   const proof = useAddProof(sheetId, c.id);
   const proofOnce = useSubmitOnce(proof);
   const split = useSplitClaim(sheetId, c.id);
@@ -107,6 +110,7 @@ function ClaimRow({
     reassign.reset();
     defer.reset();
     remind.reset();
+    comment.reset();
     proof.reset();
     split.reset();
     redate.reset();
@@ -156,6 +160,7 @@ function ClaimRow({
           reassign.reset();
           defer.reset();
           remind.reset();
+          comment.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -174,6 +179,7 @@ function ClaimRow({
             reassign.reset();
             defer.reset();
             remind.reset();
+            comment.reset();
             proof.reset();
             split.reset();
             redate.reset();
@@ -193,6 +199,7 @@ function ClaimRow({
             reassign.reset();
             defer.reset();
             remind.reset();
+            comment.reset();
             proof.reset();
             split.reset();
             redate.reset();
@@ -243,6 +250,7 @@ function ClaimRow({
           reassign.reset();
           defer.reset();
           remind.reset();
+          comment.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -259,6 +267,7 @@ function ClaimRow({
           reassign.reset();
           defer.reset();
           remind.reset();
+          comment.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -310,6 +319,7 @@ function ClaimRow({
           reassign.reset();
           defer.reset();
           remind.reset();
+          comment.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -329,6 +339,7 @@ function ClaimRow({
           reassign.reset();
           defer.reset();
           remind.reset();
+          comment.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -345,6 +356,7 @@ function ClaimRow({
           reassign.reset();
           defer.reset();
           remind.reset();
+          comment.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -364,6 +376,7 @@ function ClaimRow({
           reassign.reset();
           defer.reset();
           remind.reset();
+          comment.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -383,6 +396,7 @@ function ClaimRow({
           reassign.reset();
           defer.reset();
           remind.reset();
+          comment.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -406,6 +420,7 @@ function ClaimRow({
           reassign.reset();
           defer.reset();
           remind.reset();
+          comment.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -427,6 +442,7 @@ function ClaimRow({
           reassign.reset();
           defer.reset();
           remind.reset();
+          comment.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -443,6 +459,7 @@ function ClaimRow({
           reassign.reset();
           defer.reset();
           remind.reset();
+          comment.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -463,6 +480,7 @@ function ClaimRow({
           reassign.reset();
           defer.reset();
           remind.reset();
+          comment.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -479,6 +497,7 @@ function ClaimRow({
           reassign.reset();
           defer.reset();
           remind.reset();
+          comment.reset();
           proof.reset();
           split.reset();
           redate.reset();
@@ -520,6 +539,13 @@ function ClaimRow({
       {proof.isError && (
         <p role="alert" data-testid="claim-error">
           Only a claim that is neither settled nor voided, whose due-by is outside any closed period, can take a proof.
+        </p>
+      )}
+      {comment.isError && (
+        <p role="alert" data-testid="claim-error">
+          {comment.error instanceof HttpError && comment.error.status === 400
+            ? 'A comment cannot be empty.'
+            : 'The comment was refused: a viewer, an archived sheet or the as-of view cannot change anything.'}
         </p>
       )}
       {remind.isError && (
@@ -586,6 +612,48 @@ function ClaimRow({
           <li key={i} data-testid="claim-log-line">{line}</li>
         ))}
       </ol>
+      <ol data-testid="claim-comments">
+        {c.comments.map((line, i) => (
+          <li key={i} data-testid="claim-comments-line">{line}</li>
+        ))}
+      </ol>
+      <input
+        data-testid="claim-comment-text"
+        placeholder="comment"
+        value={commentText}
+        onChange={(e) => {
+          setCommentText(e.target.value);
+          setEditRefused(false);
+          change.reset();
+          reassign.reset();
+          defer.reset();
+          remind.reset();
+          comment.reset();
+          proof.reset();
+          split.reset();
+          redate.reset();
+          inline.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-comment-add"
+        disabled={comment.isPending}
+        onClick={() => {
+          setEditRefused(false);
+          change.reset();
+          reassign.reset();
+          defer.reset();
+          remind.reset();
+          proof.reset();
+          split.reset();
+          redate.reset();
+          inline.reset();
+          commentOnce(commentText, { onSuccess: () => setCommentText('') });
+        }}
+      >
+        Comment
+      </button>
     </li>
   );
 }
