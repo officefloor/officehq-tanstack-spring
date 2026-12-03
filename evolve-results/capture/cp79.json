@@ -1,0 +1,64 @@
+{
+  "checkpoint": 79,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp79_entry-date",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet may have an entry date (settings, a date, blank means off, not dated; SETTING_CHANGED\nkey=entry-date value=<date>). While it is set, it is the default date of a new claim wherever the\nsheet's today was: the claim form, the quick-add bar, a pasted line with a blank date and a\ncorrection.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet may have an entry date (settings, a date, blank means off, not dated; SETTING_CHANGED\nkey=entry-date value=<date>). While it is set, it is the default date of a new claim wherever the\nsheet's today was: the claim form, the quick-add bar, a pasted line with a blank date and a\ncorrection.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "2295341110945548d54a2f9674e91c0a1e8b4a37",
+  "reset_sha": "",
+  "preagent_sha": "28a1252f130022ca54b35d1070448df0986c4e35",
+  "prev_sha": "28a1252f130022ca54b35d1070448df0986c4e35",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.5210404,
+    "input_tokens": 6,
+    "output_tokens": 740,
+    "cache_read_tokens": 208594,
+    "cache_creation_tokens": 947,
+    "num_turns": 2,
+    "duration_ms": 9814,
+    "duration_api_ms": 121164,
+    "model": "claude-opus-5-5",
+    "session_id": "7043b89c-7f8d-43da-87f7-3efa7dde901b",
+    "stop_reason": "success",
+    "result_text": "The sheet now has an entry-date setting. While it's set, a new claim with a blank date gets the entry date instead of the sheet's today. All 4 tests in `bin/e2e` pass.\n\n**Entry date**\n- **Stored data:** a new nullable `sheet.entry_date` column (migration `V49__sheet_entry_date.sql`). Blank means off.\n- **Settings:** the setting is saved as `entryDate` and isn't dated. Each save writes `SETTING_CHANGED ... key=entry-date value=<date>`, with an empty value when cleared.\n- **Settings screen:** a new entry-date field (`setting-entry-date`) with its current value shown in `setting-entry-date-current`.\n- **Claim dates:** the server picks the default date for a blank claim date in one place (`ClaimService.dateOf`). It now uses the entry date when one is set. The claim form, quick-add bar, pasted lines with a blank date and corrections all go through it. So does saving the claim editor with a blank date.\n- Refusals keep working with the entry date. A claim defaulted into a closed period is refused, and so is one dated after the person's retirement.\n\n**A second fix the test needed:** in one scenario a viewer uses bulk grade and the test expects a count of 0. Before, the viewer check (`ViewerGuard`) refused that with an error. The claim bulk buttons already let a viewer press go through and report 0, but bulk grade wasn't on that list. I added it, and bulk grade now returns 0 without changing anything for a viewer or on an archived sheet (`PersonController`). This was an existing gap, not something the entry-date change caused.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.5210404,
+        "num_turns": 2,
+        "duration_ms": 9814,
+        "duration_api_ms": 121164,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp79.agent.jsonl",
+  "agent_diff_file": "cp79.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
