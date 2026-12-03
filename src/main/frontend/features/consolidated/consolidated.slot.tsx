@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
+import { useAsOf } from '../../api/asOf';
 import { getCurrentJson, getJson } from '../../api/http';
 import { SheetView } from '../../slots/defs/sheetView';
 import { useSheetOverdue } from '../overdue/overdue.slot';
 import type { Person } from '../people/usePeople';
 import { useSheetDueTotal } from '../rates/rates.slot';
-import { money } from '../rates/useRates';
+import { hundredths, money } from '../rates/useRates';
 
 /** A sheet's own figures, as its header shows them; null until its people have been read. */
 type Figures = { people: number; due: bigint; overdue: bigint } | null;
@@ -27,16 +28,36 @@ function useCurrentPeople(sheetId: string) {
   });
 }
 
+/** The sheet's totals as the server works them out for the sheet as it is now, under
+ *  ['sheet', id, 'totals', 'current']; read only while the screen shows an as-of date. */
+function useCurrentTotals(sheetId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['sheet', sheetId, 'totals', 'current'],
+    queryFn: () =>
+      getCurrentJson<{ dueTotal: string; overdueTotal: string }>(`/api/sheets/${encodeURIComponent(sheetId)}/totals`),
+    enabled,
+  });
+}
+
 /**
- * Works out one sheet's figures — the people on it now (whatever the as-of date), its due-total and its overdue-total, each as that sheet shows it — and reports them. Shows nothing.
+ * Works out one sheet's figures as it is now (whatever the as-of date) — the people on it, its due-total and its overdue-total, each as that sheet shows them — and reports them. Shows nothing.
  */
 function SheetFigures({ sheetId, report }: { sheetId: string; report: (id: string, f: Figures) => void }) {
   const people = useCurrentPeople(sheetId);
-  const due = useSheetDueTotal(sheetId);
-  const overdue = useSheetOverdue(sheetId).total;
+  // while the screen shows an as-of date its figures are of that date, so the sheet's figures as
+  // it is now come from the server (nothing can change meanwhile); otherwise they are the live ones
+  const asOf = useAsOf() !== '';
+  const current = useCurrentTotals(sheetId, asOf).data;
+  const liveDue = useSheetDueTotal(sheetId);
+  const liveOverdue = useSheetOverdue(sheetId).total;
+  const due = asOf ? (current ? hundredths(current.dueTotal) : undefined) : liveDue;
+  const overdue = asOf ? (current ? hundredths(current.overdueTotal) : undefined) : liveOverdue;
   const count = people.data?.length;
   useEffect(() => {
-    report(sheetId, count === undefined ? null : { people: count, due, overdue });
+    report(
+      sheetId,
+      count === undefined || due === undefined || overdue === undefined ? null : { people: count, due, overdue },
+    );
   }, [report, sheetId, count, due, overdue]);
   return null;
 }

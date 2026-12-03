@@ -6,6 +6,7 @@ import java.util.List;
 import net.officefloor.hq.app.session.CurrentUser;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,10 +19,12 @@ public class RateController {
 
     private final RateService rates;
     private final RateLookup lookup;
+    private final RateImportService imports;
     private final CurrentUser currentUser;
 
-    public RateController(RateService rates, RateLookup lookup, CurrentUser currentUser) {
+    public RateController(RateService rates, RateLookup lookup, RateImportService imports, CurrentUser currentUser) {
         this.rates = rates;
+        this.imports = imports;
         this.lookup = lookup;
         this.currentUser = currentUser;
     }
@@ -47,5 +50,13 @@ public class RateController {
             HttpSession session) {
         String user = currentUser.require(session);
         return RateView.of(rates.set(sheetId, user, request.grade(), request.rate(), request.from(), request.to()));
+    }
+
+    /** The rate import box: a rate set per pasted line, all or none. */
+    @PostMapping("/import")
+    public RateImportResult importRates(@PathVariable String sheetId, @RequestBody RateImportRequest request,
+            HttpSession session) {
+        String user = currentUser.require(session);
+        return new RateImportResult(imports.importRates(sheetId, user, request.text()));
     }
 }

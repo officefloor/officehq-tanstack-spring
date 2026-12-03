@@ -75,6 +75,13 @@ public class ClaimService implements TodayListener {
         return claims.findBySheetIdOrderByListedDescIdDesc(sheetId);
     }
 
+    /** The sheet's rollup totals as it is now (its due-total and overdue-total as its screen shows them). */
+    @Transactional(readOnly = true)
+    public SheetTotals totals(String sheetId) {
+        Rollup.Snapshot now = rollup.snapshot(sheetId);
+        return new SheetTotals(now.claimedTotal(), now.dueTotal(), now.overdueTotal());
+    }
+
     /** The sheet's claims as the screen sees them, newest first, each with its status log. */
     @Transactional(readOnly = true)
     public List<ClaimView> views(String sheetId) {

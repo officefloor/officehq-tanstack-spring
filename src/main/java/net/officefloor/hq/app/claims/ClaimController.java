@@ -33,6 +33,13 @@ public class ClaimController {
         return claims.views(sheetId);
     }
 
+    /** The sheet's claimed-total, due-total and overdue-total, as its screen shows them. */
+    @GetMapping("/totals")
+    public SheetTotals totals(@PathVariable String sheetId, HttpSession session) {
+        currentUser.require(session);
+        return claims.totals(sheetId);
+    }
+
     /** Every tag ever used on the sheet's claims, sorted. */
     @GetMapping("/tags")
     public List<String> tags(@PathVariable String sheetId, HttpSession session) {
