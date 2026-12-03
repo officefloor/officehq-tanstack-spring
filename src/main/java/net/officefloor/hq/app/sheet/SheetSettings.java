@@ -53,6 +53,11 @@ public class SheetSettings {
         return TERMS + "-" + grade;
     }
 
+    /** The key of a grade's proof threshold (A, B or C): proof-threshold-A, -B, -C. */
+    public static String gradeProofThresholdKey(String grade) {
+        return PROOF_THRESHOLD + "-" + grade;
+    }
+
     /** The key of a grade's grace days (A, B or C): grace-A, grace-B, grace-C. */
     public static String gradeGraceKey(String grade) {
         return "grace-" + grade;
@@ -206,6 +211,21 @@ public class SheetSettings {
     /** The proof threshold in force on the date; null for none. */
     public BigDecimal proofThresholdOn(String sheetId, LocalDate date) {
         return moneyOn(sheetId, PROOF_THRESHOLD, date);
+    }
+
+    /** The grade's own proof threshold in force on the date; null when it has none then (or blank). */
+    public BigDecimal gradeProofThresholdOn(String sheetId, String grade, LocalDate date) {
+        String value = grade == null ? null : valueOn(sheetId, gradeProofThresholdKey(grade), date);
+        return value == null || value.isBlank() ? null : new BigDecimal(value.strip()).setScale(2);
+    }
+
+    /**
+     * The proof threshold in force for the grade on the date: the grade's own when one is set then,
+     * else the sheet's; null for none.
+     */
+    public BigDecimal proofThresholdFor(String sheetId, String grade, LocalDate date) {
+        BigDecimal own = gradeProofThresholdOn(sheetId, grade, date);
+        return own != null ? own : proofThresholdOn(sheetId, date);
     }
 
     /** The note threshold in force on the date; null for none. */

@@ -18,12 +18,15 @@ import java.util.Map;
  * close, reopen): the roles that may take it, "" when blank (the standing rule). {@code entryDate}
  * is the entry date (yyyy-MM-dd, not dated), null when blank (off: a new claim defaults to the sheet's today).
  * {@code graceA}, {@code graceB}, {@code graceC} are each grade's grace days in force on the sheet's
- * today (whole days), null when none.
+ * today (whole days), null when none. {@code proofThresholdA}, {@code proofThresholdB},
+ * {@code proofThresholdC} are each grade's own proof threshold in force on the sheet's today (two
+ * decimals), null when none (the sheet's applies).
  */
 public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
         String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap,
         String proofThreshold, Integer graceDays, List<Recorded> recorded, Map<String, String> perms,
-        String noteThreshold, String entryDate, Integer graceA, Integer graceB, Integer graceC) {
+        String noteThreshold, String entryDate, Integer graceA, Integer graceB, Integer graceC,
+        String proofThresholdA, String proofThresholdB, String proofThresholdC) {
 
     /** One recorded value of a dated setting: its key, from-date (yyyy-MM-dd) and value (null: blank). */
     public record Recorded(String key, String from, String value) {

@@ -14,6 +14,8 @@ import jakarta.validation.constraints.Size;
  * The grace days are a whole number of days, 0 or more (blank: off; not dated).
  * Each grade's grace days (grace-A, grace-B, grace-C) are a whole number of days, 0 or more (blank:
  * none), dated like the floor: each has a from-date (blank: the sheet's today).
+ * Each grade's proof threshold (proof-threshold-A, -B, -C) is 0.00 or more with up to two decimals
+ * (blank: none, the sheet's proof threshold applies), dated like the floor.
  * Each permission (perm-open, perm-settle, perm-void, perm-reassign, perm-close, perm-reopen) is a
  * comma separated list of roles (clerk, steward) that may take that action; blank: the standing rule.
  * Each figure setting (the clerk limit, the floor, the terms, each grade's terms, the late percent,
@@ -55,5 +57,11 @@ public record SettingsRequest(
         @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String graceC,
         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String graceAFrom,
         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String graceBFrom,
-        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String graceCFrom) {
+        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String graceCFrom,
+        @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String proofThresholdA,
+        @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String proofThresholdB,
+        @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String proofThresholdC,
+        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String proofThresholdAFrom,
+        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String proofThresholdBFrom,
+        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String proofThresholdCFrom) {
 }

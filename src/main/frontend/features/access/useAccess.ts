@@ -23,6 +23,10 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
    *  claim whose person's grade on its date has a grace on that date is overdue only once its due-by
    *  plus them is before the sheet's today; null when blank (none). */
   graceA: number | null; graceB: number | null; graceC: number | null;
+  /** Each grade's own proof threshold in force on the sheet's today (two decimals, dated like the
+   *  floor, key proof-threshold-<grade>): a claim whose person's grade on its date has one set on
+   *  that date uses it in place of the sheet's proof threshold; null when blank (none). */
+  proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null;
   /** The grace days (whole days, not dated): an open period closes once its to-date plus them is
    *  before the sheet's today; null when blank (off). */
   graceDays: number | null;
@@ -67,6 +71,8 @@ export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: strin
   termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string; proofThresholdFrom?: string; noteThresholdFrom?: string;
   graceDays?: string; entryDate?: string;
   graceA?: string; graceB?: string; graceC?: string; graceAFrom?: string; graceBFrom?: string; graceCFrom?: string;
+  proofThresholdA?: string; proofThresholdB?: string; proofThresholdC?: string;
+  proofThresholdAFrom?: string; proofThresholdBFrom?: string; proofThresholdCFrom?: string;
   permOpen?: string; permSettle?: string; permVoid?: string; permReassign?: string; permClose?: string; permReopen?: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;

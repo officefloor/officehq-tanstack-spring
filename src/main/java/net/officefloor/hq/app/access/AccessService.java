@@ -183,6 +183,9 @@ public class AccessService {
         LocalDate graceAFrom = dateOrNull(r.graceAFrom());
         LocalDate graceBFrom = dateOrNull(r.graceBFrom());
         LocalDate graceCFrom = dateOrNull(r.graceCFrom());
+        LocalDate proofThresholdAFrom = dateOrNull(r.proofThresholdAFrom());
+        LocalDate proofThresholdBFrom = dateOrNull(r.proofThresholdBFrom());
+        LocalDate proofThresholdCFrom = dateOrNull(r.proofThresholdCFrom());
         // a permission naming anything but clerk or steward is refused (400) before anything is saved
         Map<String, String> perms = new LinkedHashMap<>();
         putPerm(perms, "open", r.permOpen());
@@ -251,6 +254,10 @@ public class AccessService {
             record(sheet, by, SheetSettings.PROOF_THRESHOLD, proofThresholdFrom,
                     value == null ? null : value.toPlainString());
         }
+        // a grade's own proof threshold (blank: none, the sheet's applies to its claims)
+        saveGradeProofThreshold(sheet, by, "A", r.proofThresholdA(), proofThresholdAFrom);
+        saveGradeProofThreshold(sheet, by, "B", r.proofThresholdB(), proofThresholdBFrom);
+        saveGradeProofThreshold(sheet, by, "C", r.proofThresholdC(), proofThresholdCFrom);
         if (r.noteThreshold() != null) {
             // a claim whose due is above it cannot be opened with an empty note (blank: none)
             String text = r.noteThreshold().strip();
@@ -346,6 +353,16 @@ public class AccessService {
         record(sheet, by, SheetSettings.gradeTermsKey(grade), from, value == null ? null : value.toString());
     }
 
+    private void saveGradeProofThreshold(Sheet sheet, String by, String grade, String threshold, LocalDate from) {
+        if (threshold == null) {
+            return;
+        }
+        String text = threshold.strip();
+        BigDecimal value = text.isEmpty() ? null : new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
+        record(sheet, by, SheetSettings.gradeProofThresholdKey(grade), from,
+                value == null ? null : value.toPlainString());
+    }
+
     private void saveGradeGrace(Sheet sheet, String by, String grade, String grace, LocalDate from) {
         if (grace == null) {
             return;
@@ -398,7 +415,14 @@ public class AccessService {
                 noteThreshold == null ? null : noteThreshold.toPlainString(),
                 sheet.getEntryDate() == null ? null : sheet.getEntryDate().toString(),
                 settings.gradeGraceOn(sheetId, "A", today), settings.gradeGraceOn(sheetId, "B", today),
-                settings.gradeGraceOn(sheetId, "C", today));
+                settings.gradeGraceOn(sheetId, "C", today),
+                money(settings.gradeProofThresholdOn(sheetId, "A", today)),
+                money(settings.gradeProofThresholdOn(sheetId, "B", today)),
+                money(settings.gradeProofThresholdOn(sheetId, "C", today)));
+    }
+
+    private static String money(BigDecimal value) {
+        return value == null ? null : value.toPlainString();
     }
 
     private Map<String, String> permsView(String sheetId) {

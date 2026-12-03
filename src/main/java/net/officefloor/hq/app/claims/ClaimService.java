@@ -314,7 +314,7 @@ public class ClaimService implements TodayListener {
         if (next == ClaimStatus.SETTLED) {
             due = dues.shown(sheetId, person, claim, sheets.today(sheetId));
             // a claim above the proof threshold needs a proof first, before the clerk limit is considered
-            refuseIfUnproven(sheetId, claim, due);
+            refuseIfUnproven(sheetId, person, claim, due);
             if (access.isOverLimit(sheetId, user, due)) {
                 next = ClaimStatus.PENDING;
             }
@@ -589,7 +589,7 @@ public class ClaimService implements TodayListener {
         }
         Person person = personOf(sheetId, claim);
         BigDecimal due = dues.shown(sheetId, person, claim, sheets.today(sheetId));
-        refuseIfUnproven(sheetId, claim, due);
+        refuseIfUnproven(sheetId, person, claim, due);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         claim.setStatus(ClaimStatus.SETTLED);
         claim.setSettledDue(due);
@@ -690,13 +690,15 @@ public class ClaimService implements TodayListener {
 
     /**
      * Refuses (422) settling or approving a claim with no proofs whose due is above the proof
-     * threshold in force on its date (none: no threshold; a due of n/a is within it).
+     * threshold in force on its date: its person's grade's (the grade on the claim's date) when one
+     * is set then, else the sheet's (none: no threshold; a due of n/a is within it).
      */
-    private void refuseIfUnproven(String sheetId, Claim claim, BigDecimal due) {
+    private void refuseIfUnproven(String sheetId, Person person, Claim claim, BigDecimal due) {
         if (claim.getProofs() > 0 || due == null) {
             return;
         }
-        BigDecimal threshold = settings.proofThresholdOn(sheetId, claim.getDate());
+        BigDecimal threshold = settings.proofThresholdFor(sheetId,
+                person == null ? null : person.gradeOn(claim.getDate()), claim.getDate());
         if (threshold != null && due.compareTo(threshold) > 0) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "a claim whose due is above " + threshold.toPlainString() + " needs a proof first");
