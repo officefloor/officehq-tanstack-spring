@@ -1,0 +1,66 @@
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index 9ed05fa9..d5ba575b 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -203,7 +203,7 @@ type DueClaim = { amount: string; status: string; settledDue: string | null; sta
+ 
+ /**
+  * A claim's figure in hundredths: a settled claim's is the due fixed when it was settled; else a
+- * claim bound by its person's last statement (unless PENDING) shows the rate figure it was bound to
++ * claim bound by its person's last statement (PENDING like any other) shows the rate figure it was bound to
+  * (null: n/a then); any other claim's (and a settled one's whose grade had no rate then, so nothing
+  * was fixed) is live, its amount at the rate given — null, n/a, with no rate. No floor: the floor
+  * is applied last, after the late charge (see {@link useClaimDue}).
+@@ -280,9 +280,9 @@ export function keepsSettledDue(claim: DueClaim): claim is DueClaim & { settledD
+   return claim.settledDue !== null && (claim.status === 'SETTLED' || claim.status === 'VOID');
+ }
+ 
+-/** Whether the figure the last statement bound the claim to holds: it is bound and not PENDING (then live). */
++/** Whether the figure the last statement bound the claim to holds: it is bound (PENDING like any other). */
+ export function boundNow(claim: DueClaim): boolean {
+-  return claim.stated && claim.status !== 'PENDING';
++  return claim.stated;
+ }
+ 
+ /** Whether the claim keeps a figure of its own (settled, or bound by a statement), whatever the rates do. */
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Claim.java b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+index 401e5ae9..c6176086 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+@@ -450,9 +450,9 @@ public class Claim {
+         return status.isOpen() || status == ClaimStatus.SETTLED;
+     }
+ 
+-    /** Whether the figure the last statement bound it to holds: it is bound and not PENDING (then live). */
++    /** Whether the figure the last statement bound it to holds: it is bound (PENDING like any other). */
+     public boolean boundNow() {
+-        return stated && status != ClaimStatus.PENDING;
++        return stated;
+     }
+ 
+     /**
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Dues.java b/src/main/java/net/officefloor/hq/app/claims/Dues.java
+index c4b86a4b..87c9c9a4 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Dues.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Dues.java
+@@ -82,7 +82,7 @@ public class Dues {
+ 
+     /**
+      * The claim's figure: a settled claim's fixed due; else the rate figure its person's last
+-     * statement bound it to (unless PENDING: then live); else its live rate figure. Null is n/a.
++     * statement bound it to (PENDING like any other); else its live rate figure. Null is n/a.
+      */
+     public BigDecimal figure(String sheetId, Person person, Claim claim) {
+         if (claim.keepsSettledDue()) {
+@@ -243,9 +243,9 @@ public class Dues {
+         return statusThen == ClaimStatus.SETTLED && claim.getSettledDue() != null;
+     }
+ 
+-    /** Whether the claim's binding held at the end of the past day: bound then and not PENDING. */
++    /** Whether the claim's binding held at the end of the past day: bound then (PENDING like any other). */
+     private static boolean boundThen(Claim claim, ClaimStatus statusThen, LocalDate day) {
+-        return claim.statedAsOf(day) && statusThen != ClaimStatus.PENDING;
++        return claim.statedAsOf(day);
+     }
+ 
+     /** The claim's {@link #figure} at the end of the past day, {@code statusThen} its status then. */
