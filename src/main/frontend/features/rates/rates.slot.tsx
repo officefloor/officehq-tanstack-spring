@@ -156,13 +156,22 @@ function Rates({ sheetId }: { sheetId: string }) {
  * Nothing is saved.
  */
 function RatePreview({ sheetId }: { sheetId: string }) {
-  const people = usePeople(sheetId).data ?? [];
-  const claims = useClaims(sheetId).data ?? [];
+  const peopleQuery = usePeople(sheetId);
+  const claimsQuery = useClaims(sheetId);
+  const people = peopleQuery.data ?? [];
+  const claims = claimsQuery.data ?? [];
   const dueOfClaim = useClaimDue(sheetId);
   const [grade, setGrade] = useState<Grade>('A');
   const [pct, setPct] = useState('');
   const [result, setResult] = useState<{ count: number; diff: bigint } | null>(null);
   const [error, setError] = useState(false);
+
+  // a result worked out from claims or people since re-read is out of date: it is cleared
+  const [basis, setBasis] = useState(() => [peopleQuery.dataUpdatedAt, claimsQuery.dataUpdatedAt]);
+  if (basis[0] !== peopleQuery.dataUpdatedAt || basis[1] !== claimsQuery.dataUpdatedAt) {
+    setBasis([peopleQuery.dataUpdatedAt, claimsQuery.dataUpdatedAt]);
+    setResult(null);
+  }
 
   const preview = () => {
     setResult(null);

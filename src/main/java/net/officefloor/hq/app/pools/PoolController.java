@@ -40,7 +40,7 @@ public class PoolController {
     }
 
     /**
-     * Add a member, a person or a pool; a bad share is 400, a person already in the pool 409, a pool
+     * Add a member, a person or a pool; a bad share, a date that is not one or a to-date before the from-date is 400, a person already in the pool 409, a pool
      * already a member of one, or one that would loop or nest more than three deep 409, an unknown
      * one 404.
      */
@@ -49,6 +49,7 @@ public class PoolController {
     public void addMember(@PathVariable String sheetId, @PathVariable Long poolId,
             @RequestBody PoolMemberRequest request, HttpSession session) {
         String user = currentUser.require(session);
-        pools.addMember(sheetId, user, poolId, request.personId(), request.poolId(), request.share());
+        pools.addMember(sheetId, user, poolId, request.personId(), request.poolId(), request.share(),
+                request.from(), request.to());
     }
 }

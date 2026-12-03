@@ -3,6 +3,7 @@ package net.officefloor.hq.app.pools;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -47,6 +48,10 @@ import org.springframework.web.server.ResponseStatusException;
  * most three deep (each 409). A pool that is a member of another has no pot of its own: its pot is
  * its cut in the pool above (none when that pool has no cuts). The sheet's pot is the pot of a pool
  * that is a member of none.
+ * <p>
+ * A membership may carry a from-date and a to-date (inclusive, either open; a to-date before the
+ * from-date is 400). A member whose dates do not include the sheet's today is left out entirely:
+ * not in the total share, not in the balance, and no cut (shown as none).
  */
 @Service
 public class PoolService {
@@ -108,7 +113,8 @@ public class PoolService {
             if (!done.add(id)) {
                 continue;
             }
-            List<PoolMember> list = byPool.getOrDefault(id, List.of());
+            List<PoolMember> all0 = byPool.getOrDefault(id, List.of());
+            List<PoolMember> list = inForce(all0, today);
             BigDecimal total = BigDecimal.ZERO.setScale(2);
             for (PoolMember m : list) {
                 if (!retired(m, byId)) {
@@ -117,10 +123,20 @@ public class PoolService {
             }
             totals.put(id, total);
             BigDecimal own = potOf.get(id);
-            List<BigDecimal> cuts = total.compareTo(HUNDRED) == 0 && own != null ? cuts(own, list, byId, today) : null;
+            List<BigDecimal> inForceCuts = total.compareTo(HUNDRED) == 0 && own != null
+                    ? cuts(own, list, byId, today) : null;
+            // the cuts in the order of all members, null for a member left out by its dates
+            List<BigDecimal> cuts = null;
+            if (inForceCuts != null) {
+                cuts = new ArrayList<>();
+                int at = 0;
+                for (PoolMember m : all0) {
+                    cuts.add(m.isInForceOn(today) ? inForceCuts.get(at++) : null);
+                }
+            }
             cutsByPool.put(id, cuts);
-            for (int i = 0; i < list.size(); i++) {
-                Long child = list.get(i).getMemberPoolId();
+            for (int i = 0; i < all0.size(); i++) {
+                Long child = all0.get(i).getMemberPoolId();
                 if (child != null) {
                     potOf.put(child, cuts == null ? null : cuts.get(i));
                     todo.add(child);
@@ -133,7 +149,7 @@ public class PoolService {
             BigDecimal total = totals.get(pool.getId());
             if (total == null) { // unreachable from the top (cannot happen, loops are refused)
                 total = BigDecimal.ZERO.setScale(2);
-                for (PoolMember m : list) {
+                for (PoolMember m : inForce(list, today)) {
                     if (!retired(m, byId)) {
                         total = total.add(m.getShare());
                     }
@@ -144,20 +160,27 @@ public class PoolService {
             for (int i = 0; i < list.size(); i++) {
                 PoolMember m = list.get(i);
                 String share = m.getShare().setScale(2).toPlainString();
-                String cut = cuts == null ? null : cuts.get(i).toPlainString();
+                String cut = cuts == null || cuts.get(i) == null ? null : cuts.get(i).toPlainString();
+                String from = m.getFromDate() == null ? null : m.getFromDate().toString();
+                String to = m.getToDate() == null ? null : m.getToDate().toString();
                 if (m.getMemberPoolId() != null) {
                     shown.add(new PoolView.Member(null, m.getMemberPoolId(),
-                            poolById.get(m.getMemberPoolId()).getName(), share, false, cut));
+                            poolById.get(m.getMemberPoolId()).getName(), share, false, cut, from, to));
                 } else {
                     Person person = byId.get(m.getPersonId());
                     shown.add(new PoolView.Member(person.getId(), null, person.getName(), share,
-                            person.isRetired(), cut));
+                            person.isRetired(), cut, from, to));
                 }
             }
             out.add(new PoolView(pool.getId(), pool.getName(), shown, total.setScale(2).toPlainString(),
                     total.compareTo(HUNDRED) == 0));
         }
         return out;
+    }
+
+    /** The members whose dates include {@code today}, in the order given. */
+    private static List<PoolMember> inForce(List<PoolMember> list, LocalDate today) {
+        return list.stream().filter(m -> m.isInForceOn(today)).toList();
     }
 
     /** Whether a member is a retired person (a pool as a member never is). */
@@ -229,8 +252,13 @@ public class PoolService {
 
     @Transactional
     public PoolMember addMember(String sheetId, String user, Long poolId, Long personId, Long memberPoolId,
-            String share) {
+            String share, String from, String to) {
         BigDecimal amount = parseShare(share);
+        LocalDate fromDate = parseDate(from);
+        LocalDate toDate = parseDate(to);
+        if (fromDate != null && toDate != null && toDate.isBefore(fromDate)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the to-date is before the from-date");
+        }
         sheets.lock(sheetId);
         Pool pool = pools.findById(poolId).filter(p -> p.getSheetId().equals(sheetId))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such pool"));
@@ -238,7 +266,7 @@ public class PoolService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "choose a person or a pool");
         }
         if (memberPoolId != null) {
-            return addPoolMember(sheetId, user, pool, memberPoolId, amount);
+            return addPoolMember(sheetId, user, pool, memberPoolId, amount, fromDate, toDate);
         }
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -247,12 +275,14 @@ public class PoolService {
         }
         PoolMember added;
         try {
-            added = members.saveAndFlush(new PoolMember(sheetId, pool.getId(), person.getId(), amount));
+            PoolMember m = new PoolMember(sheetId, pool.getId(), person.getId(), amount);
+            m.setDates(fromDate, toDate);
+            added = members.saveAndFlush(m);
         } catch (DataIntegrityViolationException raced) {
             throw alreadyIn();
         }
         audit.recordOnCommit("POOL_MEMBER_ADDED sheet=" + sheetId + " by=" + user + " pool=" + pool.getName()
-                + " name=" + person.getName() + " share=" + amount.toPlainString());
+                + " name=" + person.getName() + " share=" + amount.toPlainString() + dated(fromDate, toDate));
         return added;
     }
 
@@ -260,7 +290,8 @@ public class PoolService {
      * Add a pool as a member: it is a member of at most one pool, cannot contain the pool it joins
      * through any chain (nor be it), and the chain of pools is at most three deep (409 each).
      */
-    private PoolMember addPoolMember(String sheetId, String user, Pool pool, Long memberPoolId, BigDecimal amount) {
+    private PoolMember addPoolMember(String sheetId, String user, Pool pool, Long memberPoolId, BigDecimal amount,
+            LocalDate fromDate, LocalDate toDate) {
         Pool child = pools.findById(memberPoolId).filter(p -> p.getSheetId().equals(sheetId))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such pool"));
         if (members.existsByMemberPoolId(child.getId())) {
@@ -287,12 +318,14 @@ public class PoolService {
         }
         PoolMember added;
         try {
-            added = members.saveAndFlush(PoolMember.ofPool(sheetId, pool.getId(), child.getId(), amount));
+            PoolMember m = PoolMember.ofPool(sheetId, pool.getId(), child.getId(), amount);
+            m.setDates(fromDate, toDate);
+            added = members.saveAndFlush(m);
         } catch (DataIntegrityViolationException raced) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the pool is already a member of a pool");
         }
         audit.recordOnCommit("POOL_MEMBER_ADDED sheet=" + sheetId + " by=" + user + " pool=" + pool.getName()
-                + " name=" + child.getName() + " share=" + amount.toPlainString());
+                + " name=" + child.getName() + " share=" + amount.toPlainString() + dated(fromDate, toDate));
         return added;
     }
 
@@ -306,6 +339,24 @@ public class PoolService {
             deepest = Math.max(deepest, height(c, childrenOf, guard + 1));
         }
         return 1 + deepest;
+    }
+
+    /** The audit's date fields: from=<date> and to=<date>, each only when given. */
+    private static String dated(LocalDate from, LocalDate to) {
+        return (from == null ? "" : " from=" + from) + (to == null ? "" : " to=" + to);
+    }
+
+    /** A date (yyyy-mm-dd), or null when blank; anything else is refused (400). */
+    private static LocalDate parseDate(String date) {
+        String text = date == null ? "" : date.strip();
+        if (text.isEmpty()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(text);
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date: " + text);
+        }
     }
 
     /** A share: digits with at most two decimals, more than 0.00 and at most 100.00 (else 400). */

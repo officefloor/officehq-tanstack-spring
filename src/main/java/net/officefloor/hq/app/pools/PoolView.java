@@ -11,8 +11,10 @@ public record PoolView(Long id, String name, List<Member> members, String totalS
     /**
      * A member: the person's id and name (or, for a pool as a member, null and the pool's name with
      * its id as poolId), the share, whether retired, and the cut of the pool's pot (two decimals),
-     * null when the pool is not balanced or has no pot.
+     * null when the pool is not balanced, has no pot, or the member's dates leave out the sheet's
+     * today; and the membership's from- and to-dates (null when open).
      */
-    public record Member(Long personId, Long poolId, String name, String share, boolean retired, String cut) {
+    public record Member(Long personId, Long poolId, String name, String share, boolean retired, String cut,
+            String from, String to) {
     }
 }

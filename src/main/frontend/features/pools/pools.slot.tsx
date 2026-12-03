@@ -13,6 +13,8 @@ function PoolRow({ sheetId, pool }: { sheetId: string; pool: Pool }) {
   // the chosen member: a person's id, or pool:<id>
   const [member, setMember] = useState('');
   const [share, setShare] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -21,8 +23,16 @@ function PoolRow({ sheetId, pool }: { sheetId: string; pool: Pool }) {
         personId: member === '' || member.startsWith('pool:') ? null : Number(member),
         poolId: member.startsWith('pool:') ? Number(member.slice('pool:'.length)) : null,
         share,
+        from,
+        to,
       },
-      { onSuccess: () => setShare('') },
+      {
+        onSuccess: () => {
+          setShare('');
+          setFrom('');
+          setTo('');
+        },
+      },
     );
   };
 
@@ -39,7 +49,8 @@ function PoolRow({ sheetId, pool }: { sheetId: string; pool: Pool }) {
           >
             <span data-testid="pool-member-name">{m.poolId !== null ? `pool:${m.name}` : m.name}</span>{' '}
             <span data-testid="pool-share">{m.share}</span>
-            {m.retired && ' (retired)'} cut <span data-testid="pool-cut">{m.cut ?? ''}</span>
+            {m.retired && ' (retired)'}
+            {(m.from !== null || m.to !== null) && ` (${m.from ?? '…'} to ${m.to ?? '…'})`} cut <span data-testid="pool-cut">{m.cut ?? ''}</span>
           </li>
         ))}
       </ul>
@@ -75,6 +86,30 @@ function PoolRow({ sheetId, pool }: { sheetId: string; pool: Pool }) {
             }}
           />
         </label>{' '}
+        <label>
+          From{' '}
+          <input
+            data-testid="pool-member-from"
+            placeholder="yyyy-mm-dd"
+            value={from}
+            onChange={(e) => {
+              setFrom(e.target.value);
+              add.reset();
+            }}
+          />
+        </label>{' '}
+        <label>
+          To{' '}
+          <input
+            data-testid="pool-member-to"
+            placeholder="yyyy-mm-dd"
+            value={to}
+            onChange={(e) => {
+              setTo(e.target.value);
+              add.reset();
+            }}
+          />
+        </label>{' '}
         <button type="submit" data-testid="pool-member-add" disabled={add.isPending}>
           Add member
         </button>
@@ -82,7 +117,7 @@ function PoolRow({ sheetId, pool }: { sheetId: string; pool: Pool }) {
           <p role="alert" data-testid="pool-error">
             Choose a person not already in the pool, or a pool that is in no other pool, does not
             contain this one and keeps the chain at most three deep, with a share of two decimals,
-            more than 0.00 and at most 100.00.
+            more than 0.00 and at most 100.00, and a to-date not before the from-date.
           </p>
         )}
       </form>

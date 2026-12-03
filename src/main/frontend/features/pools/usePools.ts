@@ -13,6 +13,10 @@ export type PoolMember = {
   share: string;
   retired: boolean;
   cut: string | null;
+  /** The membership's first and last day (yyyy-mm-dd, inclusive), null when open. A member whose
+   *  dates leave out the sheet's today is not in the total, the balance or the cuts (cut null). */
+  from: string | null;
+  to: string | null;
 };
 /** A pool: its members in the order added, the total share (a retired member's counting 0.00) and
  *  whether the total is exactly 100.00. */
@@ -37,10 +41,11 @@ export function useAddPool(sheetId: string) {
 }
 
 /** Add a member, a person or a pool, to a pool; a bad share (400), a person already in it, or a
- *  pool already in one, looping back or nesting more than three deep (409) is refused. */
+ *  pool already in one, looping back or nesting more than three deep (409), a date that is not one
+ *  or a to-date before the from-date (400) is refused. */
 export function useAddPoolMember(sheetId: string, poolId: number) {
   return useMutation({
-    mutationFn: (m: { personId: number | null; poolId: number | null; share: string }) =>
+    mutationFn: (m: { personId: number | null; poolId: number | null; share: string; from: string; to: string }) =>
       postJson<void>(`${poolsPath(sheetId)}/${poolId}/members`, m),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
