@@ -33,6 +33,13 @@ public class ClaimController {
         return claims.views(sheetId);
     }
 
+    /** Every tag ever used on the sheet's claims, sorted. */
+    @GetMapping("/tags")
+    public List<String> tags(@PathVariable String sheetId, HttpSession session) {
+        currentUser.require(session);
+        return claims.tagsEverUsed(sheetId);
+    }
+
     @PostMapping("/people/{personId}/claims")
     public ClaimView add(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody ClaimRequest request, HttpSession session) {

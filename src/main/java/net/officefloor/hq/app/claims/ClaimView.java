@@ -17,13 +17,13 @@ import java.util.List;
  * for any other claim; lockedBy the user whose open editor locks the claim, null when unlocked;
  * lateEntry whether it was added while its period was soft-closed; reminded the last sheet-today
  * (yyyy-MM-dd) a reminder was written for it, null when never reminded; ref its external reference,
- * null when none.
+ * null when none; tags its tags, sorted (empty when none).
  */
 public record ClaimView(long id, long personId, String amount, String date, String note, String status,
         String number, String settledDue, String openedBy, boolean stated, String statedDue,
         String corrects, String dueBy, List<String> log, boolean deferred, String deferredUntil, int proofs,
         List<StatusChange> statuses, String splitFrom, String lockedBy,
-        boolean lateEntry, String reminded, String ref) {
+        boolean lateEntry, String reminded, String ref, List<String> tags) {
 
     /** One status a claim took, and the sheet's today (yyyy-MM-dd) when it did. */
     public record StatusChange(String status, String on) {
@@ -41,6 +41,7 @@ public record ClaimView(long id, long personId, String amount, String date, Stri
                 deferred, claim.getDeferredUntil() == null ? null : claim.getDeferredUntil().toString(), claim.getProofs(),
                 log.stream().map(e -> new StatusChange(e.getStatus().name(), e.getOn().toString())).toList(),
                 claim.getSplitFrom(), claim.lockHolderOn(today), claim.isLateEntry(),
-                claim.getRemindedOn() == null ? null : claim.getRemindedOn().toString(), claim.getRef());
+                claim.getRemindedOn() == null ? null : claim.getRemindedOn().toString(), claim.getRef(),
+                claim.getTags());
     }
 }

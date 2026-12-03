@@ -132,6 +132,7 @@ function ClaimRow({
       due by <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
       overdue <span data-testid="claim-overdue">{isOverdue(c, today, overdueFrom) ? 'yes' : 'no'}</span>{' '}
       ref <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
+      tags <span data-testid="claim-tags">{(c.tags ?? []).join(', ')}</span>{' '}
       corrects <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
       #<span data-testid="claim-number">{c.number ?? ''}</span>{' '}
       opened by <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
@@ -585,6 +586,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
   const [note, setNote] = useState('');
   const [corrects, setCorrects] = useState('');
   const [ref, setRef] = useState('');
+  const [tags, setTags] = useState('');
   const unlock = useUnlockClaim(sheetId);
   const me = useSession().data?.user ?? null;
   const restored = useRef(false);
@@ -598,6 +600,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
     setNote('');
     setCorrects('');
     setRef('');
+    setTags('');
   };
 
   const openEditor = (c: Claim) => {
@@ -610,6 +613,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
     setNote(c.note);
     setCorrects(c.corrects ?? '');
     setRef(c.ref ?? '');
+    setTags((c.tags ?? []).join(', '));
   };
 
   // the editor is the lock: a claim this user's editor still locks (the sheet was re-loaded) opens
@@ -626,7 +630,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
     e.preventDefault();
     // an amount that is not a number with up to two decimals, 0.00 or more, or a date that is
     // not a date, is refused (400): the form keeps its values and shows its error
-    submitOnce({ id: editId, input: { amount, date, note, corrects, ref } }, { onSuccess: resetForm });
+    submitOnce({ id: editId, input: { amount, date, note, corrects, ref, tags } }, { onSuccess: resetForm });
   };
 
   const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {
@@ -662,6 +666,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
         <input data-testid="claim-form-note" placeholder="note" value={note} onChange={field(setNote)} />{' '}
         <input data-testid="claim-form-corrects" placeholder="corrects #" value={corrects} onChange={field(setCorrects)} />{' '}
         <input data-testid="claim-form-ref" placeholder="reference" value={ref} onChange={field(setRef)} />{' '}
+        <input data-testid="claim-form-tags" placeholder="tags, comma separated" value={tags} onChange={field(setTags)} />{' '}
         <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
           {editId === null ? 'Add claim' : 'Save claim'}
         </button>

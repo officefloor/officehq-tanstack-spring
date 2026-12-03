@@ -42,9 +42,11 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** Whether the claim was added while its period was soft-closed. */
   lateEntry: boolean;
   /** The claim's external reference; null when none. */
-  ref: string | null };
+  ref: string | null;
+  /** The claim's tags, sorted (trimmed, lower-cased, no repeats); empty when none. */
+  tags: string[] };
 export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
-export type ClaimInput = { amount: string; date: string; note: string; corrects: string; ref: string };
+export type ClaimInput = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
 const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'];
@@ -54,6 +56,14 @@ export const claimsQuery = (sheetId: string) => ({
   queryKey: claimsKey(sheetId),
   queryFn: () => getJson<Claim[]>(`${sheetPath(sheetId)}/claims`),
 });
+
+/** Every tag ever used on the sheet's claims, sorted; under the claims key, so every claim change refreshes it. */
+export function useSheetTags(sheetId: string) {
+  return useQuery({
+    queryKey: [...claimsKey(sheetId), 'tags'],
+    queryFn: () => getJson<string[]>(`${sheetPath(sheetId)}/tags`),
+  });
+}
 
 /** Every claim on the sheet, newest first, under ['sheet', id, 'claims']. */
 export function useClaims(sheetId: string) {

@@ -42,11 +42,13 @@ public class ClaimService implements TodayListener {
     private final PersonWatchRepository watches;
     private final RetiredNumberRepository retired;
     private final HolidayService holidays;
+    private final SheetTagRepository tags;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit,
             Dues dues, Rollup rollup, PeriodRepository periods, AccessService access, ClaimLogRepository log,
             SheetSettings settings, PersonWatchRepository watches, RetiredNumberRepository retired,
-            HolidayService holidays) {
+            HolidayService holidays, SheetTagRepository tags) {
+        this.tags = tags;
         this.holidays = holidays;
         this.retired = retired;
         this.watches = watches;
@@ -122,6 +124,7 @@ public class ClaimService implements TodayListener {
         Claim claim = new Claim(sheetId, personId, amount, date, noteOf(request));
         claim.setCorrects(corrects);
         claim.setRef(ref);
+        claim.setTags(tagsOf(request));
         // the due-by is fixed now: the terms in force for the person on that date, in business days after it
         claim.setDueBy(dueBy);
         claim.setListed(claims.lastListed(sheetId) + 1);
@@ -129,8 +132,10 @@ public class ClaimService implements TodayListener {
         claim.setLateEntry(periods.softClosedOn(sheetId, dueBy));
         Claim added = claims.saveAndFlush(claim);
         logStatus(user, person, added);
+        keepTags(sheetId, added);
         record("CLAIM_ADDED", user, person, added, added.getNumber(),
-                added.getRef() == null ? "" : " ref=" + added.getRef());
+                (added.getRef() == null ? "" : " ref=" + added.getRef())
+                        + (added.getTags().isEmpty() ? "" : " tags=" + String.join(",", added.getTags())));
         if (added.isLateEntry()) {
             record("LATE_ENTRY", user, person, added);
         }
@@ -152,7 +157,7 @@ public class ClaimService implements TodayListener {
         Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         ClaimRequest request = new ClaimRequest(amount, claim.getDate().toString(), claim.getNote(),
-                claim.getCorrects(), claim.getRef());
+                claim.getCorrects(), claim.getRef(), String.join(",", claim.getTags()));
         return edit(sheetId, user, claimId, request, false);
     }
 
@@ -178,11 +183,13 @@ public class ClaimService implements TodayListener {
         claim.set(amount, date, noteOf(request));
         claim.setCorrects(corrects);
         claim.setRef(ref);
+        claim.setTags(tagsOf(request));
         // saving the editor releases its lock
         if (releaseLock) {
             claim.unlock();
         }
         Claim edited = claims.saveAndFlush(claim);
+        keepTags(sheetId, edited);
         record("CLAIM_EDITED", user, person, edited);
         rollup.recordChanges(sheetId, user, before);
         return edited;
@@ -422,6 +429,8 @@ public class ClaimService implements TodayListener {
         part.setStatus(ClaimStatus.OPEN);
         part.setOpenedBy(user);
         part.setSplitFrom(kept.getNumber());
+        // a split carries the original's tags
+        part.setTags(kept.getTags());
         // a split is judged by the original claim alone: the part is a late entry when the original is
         part.setLateEntry(kept.isLateEntry());
         number(sheetId, part);
@@ -784,6 +793,34 @@ public class ClaimService implements TodayListener {
                     "a correction must name a settled claim of the same person");
         }
         return number;
+    }
+
+    /**
+     * The tags given, comma separated: each trimmed and lower-cased, blanks and repeats dropped, sorted.
+     */
+    private static List<String> tagsOf(ClaimRequest request) {
+        if (request.tags() == null) {
+            return List.of();
+        }
+        return java.util.Arrays.stream(request.tags().split(","))
+                .map(t -> t.strip().toLowerCase(java.util.Locale.ROOT))
+                .filter(t -> !t.isEmpty())
+                .distinct().sorted().toList();
+    }
+
+    /** Keeps each of the claim's tags among the tags ever used on the sheet. */
+    private void keepTags(String sheetId, Claim claim) {
+        for (String tag : claim.getTags()) {
+            if (!tags.existsBySheetIdAndTag(sheetId, tag)) {
+                tags.saveAndFlush(new SheetTag(sheetId, tag));
+            }
+        }
+    }
+
+    /** Every tag ever used on the sheet's claims, sorted. */
+    @Transactional(readOnly = true)
+    public List<String> tagsEverUsed(String sheetId) {
+        return tags.findBySheetIdOrderByTagAsc(sheetId).stream().map(SheetTag::getTag).toList();
     }
 
     /**

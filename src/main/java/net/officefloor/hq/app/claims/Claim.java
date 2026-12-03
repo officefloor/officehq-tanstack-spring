@@ -113,6 +113,20 @@ public class Claim {
     @Column(name = "ext_ref")
     private String ref;
 
+    /** The claim's tags: trimmed, lower-cased, no repeats, sorted, comma separated; null when none. */
+    @Column(name = "tags")
+    private String tags;
+
+    /** The claim's tags, sorted; empty when none. */
+    public java.util.List<String> getTags() {
+        return tags == null || tags.isEmpty() ? java.util.List.of() : java.util.List.of(tags.split(","));
+    }
+
+    /** Sets the claim's tags, already normalised and sorted. */
+    public void setTags(java.util.List<String> tags) {
+        this.tags = tags.isEmpty() ? null : String.join(",", tags);
+    }
+
     public String getRef() {
         return ref;
     }
