@@ -1,0 +1,33 @@
+diff --git a/src/main/frontend/features/asof/asof.slot.tsx b/src/main/frontend/features/asof/asof.slot.tsx
+index 9c31d7ea..ef5a2d99 100644
+--- a/src/main/frontend/features/asof/asof.slot.tsx
++++ b/src/main/frontend/features/asof/asof.slot.tsx
+@@ -1,5 +1,5 @@
+-import { useState, type FormEvent } from 'react';
+-import { setAsOfDate, useAsOf } from '../../api/asOf';
++import { useRef, useState, type FormEvent } from 'react';
++import { getAsOf, setAsOfDate } from '../../api/asOf';
+ import { queryClient } from '../../query/queryClient';
+ import { SheetView } from '../../slots/defs/sheetView';
+ 
+@@ -17,14 +17,19 @@ function isDate(s: string): boolean {
+  * screens are unaffected.
+  */
+ function AsOf() {
+-  const asOf = useAsOf();
++  // the date the screen is shown as of: it changes only once everything on the screen has been
++  // re-read for it, so whatever is taken from the screen once it shows (an export) is as of it
++  const [asOf, setShown] = useState(getAsOf);
++  const latest = useRef(0);
+   const [date, setDate] = useState('');
+   const [invalid, setInvalid] = useState(false);
+ 
+   const show = async (next: string) => {
++    const mine = ++latest.current;
+     setAsOfDate(next);
+     // everything on the screen is re-read as of the new date (or as it is now)
+     await queryClient.invalidateQueries();
++    if (mine === latest.current) setShown(next);
+   };
+ 
+   const submit = (e: FormEvent) => {
