@@ -109,6 +109,18 @@ public class Claim {
     @Column(name = "late_entry", nullable = false)
     private boolean lateEntry;
 
+    /** The claim's external reference; null when none. Unique on the sheet, regardless of case. */
+    @Column(name = "ext_ref")
+    private String ref;
+
+    public String getRef() {
+        return ref;
+    }
+
+    public void setRef(String ref) {
+        this.ref = ref;
+    }
+
     protected Claim() {
     }
 

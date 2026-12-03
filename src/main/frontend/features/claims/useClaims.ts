@@ -40,9 +40,11 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The user whose open editor locks the claim for everyone else; null when unlocked. */
   lockedBy: string | null;
   /** Whether the claim was added while its period was soft-closed. */
-  lateEntry: boolean };
+  lateEntry: boolean;
+  /** The claim's external reference; null when none. */
+  ref: string | null };
 export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
-export type ClaimInput = { amount: string; date: string; note: string; corrects: string };
+export type ClaimInput = { amount: string; date: string; note: string; corrects: string; ref: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
 const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'];

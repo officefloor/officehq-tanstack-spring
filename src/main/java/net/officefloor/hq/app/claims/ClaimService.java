@@ -118,8 +118,10 @@ public class ClaimService implements TodayListener {
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         BigDecimal amount = amountOf(request);
         String corrects = correctsOf(sheetId, personId, amount, request);
+        String ref = refOf(sheetId, null, request);
         Claim claim = new Claim(sheetId, personId, amount, date, noteOf(request));
         claim.setCorrects(corrects);
+        claim.setRef(ref);
         // the due-by is fixed now: the terms in force for the person on that date, in business days after it
         claim.setDueBy(dueBy);
         claim.setListed(claims.lastListed(sheetId) + 1);
@@ -127,7 +129,8 @@ public class ClaimService implements TodayListener {
         claim.setLateEntry(periods.softClosedOn(sheetId, dueBy));
         Claim added = claims.saveAndFlush(claim);
         logStatus(user, person, added);
-        record("CLAIM_ADDED", user, person, added);
+        record("CLAIM_ADDED", user, person, added, added.getNumber(),
+                added.getRef() == null ? "" : " ref=" + added.getRef());
         if (added.isLateEntry()) {
             record("LATE_ENTRY", user, person, added);
         }
@@ -149,7 +152,7 @@ public class ClaimService implements TodayListener {
         Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         ClaimRequest request = new ClaimRequest(amount, claim.getDate().toString(), claim.getNote(),
-                claim.getCorrects());
+                claim.getCorrects(), claim.getRef());
         return edit(sheetId, user, claimId, request, false);
     }
 
@@ -170,9 +173,11 @@ public class ClaimService implements TodayListener {
         refuseIfRetired(person, date);
         BigDecimal amount = amountOf(request);
         String corrects = correctsOf(sheetId, person.getId(), amount, request);
+        String ref = refOf(sheetId, claim.getId(), request);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         claim.set(amount, date, noteOf(request));
         claim.setCorrects(corrects);
+        claim.setRef(ref);
         // saving the editor releases its lock
         if (releaseLock) {
             claim.unlock();
@@ -779,6 +784,21 @@ public class ClaimService implements TodayListener {
                     "a correction must name a settled claim of the same person");
         }
         return number;
+    }
+
+    /**
+     * The external reference given, surrounding spaces removed; null when blank. One already used by
+     * another claim on the sheet, compared without regard to case, is refused (409).
+     */
+    private String refOf(String sheetId, Long claimId, ClaimRequest request) {
+        String ref = request.ref() == null ? "" : request.ref().strip();
+        if (ref.isEmpty()) {
+            return null;
+        }
+        if (claims.refTaken(sheetId, ref, claimId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "reference " + ref + " is already used on the sheet");
+        }
+        return ref;
     }
 
     private static String noteOf(ClaimRequest request) {

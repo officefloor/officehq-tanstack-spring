@@ -17,7 +17,9 @@ import org.springframework.web.server.ResponseStatusException;
  * while one is set, else its today), the note may be absent and may hold commas — and adds a DRAFT claim, in order, for the
  * person of that name on the sheet (matched as names are compared for uniqueness). Every line is
  * checked first with the claim form's rules; any refusal (an unknown name, a line the form would
- * refuse, or no lines at all) adds nothing. It is one change: the claims and their CLAIM_ADDED
+ * refuse, or no lines at all) adds nothing. A note ending in " #<reference>" gives the claim that
+ * external reference (not part of the note); a reference already used on the sheet, or repeated
+ * within the paste, regardless of case, refuses the whole paste. It is one change: the claims and their CLAIM_ADDED
  * records commit together or not at all.
  */
 @Service
@@ -66,7 +68,14 @@ public class PasteService {
             }
             Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(f[0]))
                     .orElseThrow(() -> refused(at, "no one named " + f[0].strip() + " on the sheet"));
-            ClaimRequest request = new ClaimRequest(f[1], f.length > 2 ? f[2] : "", f.length > 3 ? f[3] : "", null);
+            String note = f.length > 3 ? f[3].strip() : "";
+            String ref = null;
+            int hash = note.lastIndexOf(" #");
+            if (hash >= 0) {
+                ref = note.substring(hash + 2).strip();
+                note = note.substring(0, hash).strip();
+            }
+            ClaimRequest request = new ClaimRequest(f[1], f.length > 2 ? f[2] : "", note, null, ref);
             if (!validator.validate(request).isEmpty()) {
                 throw refused(at, "not a valid claim");
             }

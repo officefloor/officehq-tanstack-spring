@@ -30,6 +30,11 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     @Query("select coalesce(max(c.numberSeq), 0) from Claim c where c.sheetId = :sheetId and c.numberSeries = :series")
     long lastInSeries(String sheetId, String series);
 
+    /** Whether a claim on the sheet, other than {@code exceptId} (null: none), has the reference, regardless of case. */
+    @Query("select count(c) > 0 from Claim c where c.sheetId = :sheetId and lower(c.ref) = lower(:ref)"
+            + " and (:exceptId is null or c.id <> :exceptId)")
+    boolean refTaken(String sheetId, String ref, Long exceptId);
+
     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
 
     /** The claim, locked until the transaction ends, so two status changes cannot both pass. */
