@@ -3,6 +3,7 @@ package net.officefloor.hq.app.statements;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -59,14 +60,12 @@ public class StatementService {
     /** Each person's statement summary, for those who have had one taken. */
     @Transactional(readOnly = true)
     public List<StatementSummary> summaries(String sheetId) {
-        Map<Long, long[]> counts = new LinkedHashMap<>();
-        Map<Long, Statement> last = new LinkedHashMap<>();
+        Map<Long, List<Statement>> byPerson = new LinkedHashMap<>();
         for (Statement s : statements.findBySheetIdOrderByIdAsc(sheetId)) {
-            counts.computeIfAbsent(s.getPersonId(), id -> new long[1])[0]++;
-            last.put(s.getPersonId(), s);
+            byPerson.computeIfAbsent(s.getPersonId(), id -> new ArrayList<>()).add(s);
         }
         List<StatementSummary> out = new ArrayList<>();
-        last.forEach((personId, s) -> out.add(summaryOf(s, counts.get(personId)[0])));
+        byPerson.forEach((personId, theirs) -> out.add(summaryOf(theirs)));
         return out;
     }
 
@@ -112,15 +111,14 @@ public class StatementService {
             }
         }
         claims.saveAll(theirs);
-        Statement taken = statements.saveAndFlush(new Statement(sheetId, personId, total, today, user));
+        statements.saveAndFlush(new Statement(sheetId, personId, total, today, user));
         audit.recordOnCommit("STATEMENT sheet=" + sheetId + " by=" + user
                 + " name=" + person.getName()
                 + " due-total=" + (total == null ? "n/a" : total.toPlainString())
                 + " claims=" + bound);
         rollup.recordChanges(sheetId, user, before);
-        long count = statements.findBySheetIdOrderByIdAsc(sheetId).stream()
-                .filter(s -> s.getPersonId().equals(personId)).count();
-        return summaryOf(taken, count);
+        return summaryOf(statements.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .filter(s -> s.getPersonId().equals(personId)).toList());
     }
 
     /**
@@ -157,16 +155,15 @@ public class StatementService {
             }
         }
         claims.saveAll(theirs);
-        Statement taken = statements.saveAndFlush(new Statement(sheetId, personId, total, asOf, user));
+        statements.saveAndFlush(new Statement(sheetId, personId, total, asOf, user));
         audit.recordOnCommit("STATEMENT sheet=" + sheetId + " by=" + user
                 + " name=" + person.getName()
                 + " due-total=" + (total == null ? "n/a" : total.toPlainString())
                 + " claims=" + counting.size()
                 + " asof=" + asOf);
         rollup.recordChanges(sheetId, user, before);
-        long count = statements.findBySheetIdOrderByIdAsc(sheetId).stream()
-                .filter(s -> s.getPersonId().equals(personId)).count();
-        return summaryOf(taken, count);
+        return summaryOf(statements.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .filter(s -> s.getPersonId().equals(personId)).toList());
     }
 
     /**
@@ -201,9 +198,9 @@ public class StatementService {
                 + " due-total=" + (last.getDueTotal() == null ? "n/a" : last.getDueTotal().toPlainString()));
         rollup.recordChanges(sheetId, user, before);
         if (theirStatements.size() == 1) {
-            return new StatementSummary(personId, 0, null, null);
+            return new StatementSummary(personId, 0, null, null, List.of());
         }
-        return summaryOf(theirStatements.get(theirStatements.size() - 2), theirStatements.size() - 1);
+        return summaryOf(theirStatements.subList(0, theirStatements.size() - 1));
     }
 
     /**
@@ -234,8 +231,15 @@ public class StatementService {
         statements.flush();
     }
 
-    private static StatementSummary summaryOf(Statement s, long count) {
-        return new StatementSummary(s.getPersonId(), count,
-                s.getDueTotal() == null ? null : s.getDueTotal().toPlainString(), s.getDate().toString());
+    /** The person's summary from their statements in the order they were taken (none empty). */
+    private static StatementSummary summaryOf(List<Statement> theirs) {
+        Statement s = theirs.get(theirs.size() - 1);
+        List<StatementSummary.Line> lines = theirs.stream()
+                .sorted(Comparator.comparing(Statement::getDate)) // stable: ties keep taken order
+                .map(t -> new StatementSummary.Line(t.getDate().toString(),
+                        t.getDueTotal() == null ? null : t.getDueTotal().toPlainString()))
+                .toList();
+        return new StatementSummary(s.getPersonId(), theirs.size(),
+                s.getDueTotal() == null ? null : s.getDueTotal().toPlainString(), s.getDate().toString(), lines);
     }
 }

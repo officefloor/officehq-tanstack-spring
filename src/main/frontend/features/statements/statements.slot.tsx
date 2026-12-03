@@ -12,7 +12,7 @@ function StatementHead() {
 
 /**
  * The person's statements: how many were taken, the last one's due-total and date (blank before
- * the first), the date a statement is taken as of (blank: now) beside the button that takes one,
+ * the first), one line per statement still standing (oldest first: its date and due-total), the date a statement is taken as of (blank: now) beside the button that takes one,
  * and the button that cancels the last one. The date is cleared once the button is pressed. A refused
  * statement or cancel shows the person's error, which the next action on the row clears.
  */
@@ -35,6 +35,13 @@ function PersonStatements({ sheetId, personId }: { sheetId: string; personId: nu
       {showCount && <><span data-testid="person-statement-count">{summary?.count ?? 0}</span>{' '}</>}
       {showStated && <>last <span data-testid="person-stated-total"><Fig v={summary ? (summary.dueTotal ?? 'n/a') : ''} /></span>{' '}</>}
       {showDate && <>on <span data-testid="person-statement-date">{summary?.date ?? ''}</span>{' '}</>}
+      <ul data-testid="person-statement-lines">
+        {(summary?.lines ?? []).map((line, i) => (
+          <li key={i} data-testid="person-statement-line-line">
+            {line.date} <Fig v={line.dueTotal ?? 'n/a'} />
+          </li>
+        ))}
+      </ul>
       <input
         data-testid="person-statement-asof"
         placeholder="as of yyyy-mm-dd"

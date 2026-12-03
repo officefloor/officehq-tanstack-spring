@@ -4,9 +4,18 @@ import { queryClient } from '../../query/queryClient';
 
 /**
  * A person's statements as the server reports them: how many were taken, and the last one's
- * due-total (two decimals; null when it was n/a) and date (yyyy-mm-dd). Only people with one.
+ * due-total (two decimals; null when it was n/a) and date (yyyy-mm-dd), and one line per statement
+ * still standing, oldest first (by date; a merge or transfer's statements fall among them by date).
+ * Only people with one.
  */
-export type StatementSummary = { personId: number; count: number; dueTotal: string | null; date: string };
+export type StatementLine = { date: string; dueTotal: string | null };
+export type StatementSummary = {
+  personId: number;
+  count: number;
+  dueTotal: string | null;
+  date: string;
+  lines: StatementLine[];
+};
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
 const statementsKey = (sheetId: string) => ['sheet', sheetId, 'statements'];
