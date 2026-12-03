@@ -137,6 +137,15 @@ public class SheetCloneService {
             remap(row, "PERSON_ID", personIds);
             remap(row, "MEMBER_POOL_ID", poolIds);
         });
+        Map<Long, Long> crewIds = copy("crew", sheetId, row -> {
+            row.put("SHEET_ID", to);
+            remap(row, "LEAD_PERSON_ID", personIds);
+        });
+        copy("crew_member", sheetId, row -> {
+            row.put("SHEET_ID", to);
+            remap(row, "CREW_ID", crewIds);
+            remap(row, "PERSON_ID", personIds);
+        });
 
         // every period arrives open
         copy("period", sheetId, row -> {

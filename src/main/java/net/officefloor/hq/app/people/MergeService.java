@@ -16,6 +16,7 @@ import net.officefloor.hq.app.plans.Plan;
 import net.officefloor.hq.app.plans.PlanRepository;
 import net.officefloor.hq.app.periods.PeriodPersonTotal;
 import net.officefloor.hq.app.periods.PeriodPersonTotalRepository;
+import net.officefloor.hq.app.crews.CrewService;
 import net.officefloor.hq.app.pools.PoolMember;
 import net.officefloor.hq.app.pools.PoolMemberRepository;
 import net.officefloor.hq.app.statements.StatementService;
@@ -50,11 +51,13 @@ public class MergeService {
     private final Rollup rollup;
     private final Audit audit;
     private final PlanRepository plans;
+    private final CrewService crews;
 
     public MergeService(PersonRepository people, PersonAliasRepository aliases, PersonPatronRepository patrons,
             PersonWatchRepository watches, ClaimRepository claims, StatementService statementService,
             PoolMemberRepository poolMembers, PeriodPersonTotalRepository periodTotals, AccessService access,
-            Rollup rollup, Audit audit, PlanRepository plans) {
+            Rollup rollup, Audit audit, PlanRepository plans, CrewService crews) {
+        this.crews = crews;
         this.people = people;
         this.aliases = aliases;
         this.patrons = patrons;
@@ -157,6 +160,9 @@ public class MergeService {
             }
         }
         poolMembers.flush();
+
+        // the crews they lead are led by the other; their crew memberships move to the other
+        crews.mergeInto(sheetId, fromId, toId);
 
         // a closed period's fixed totals and carried figures follow the claims
         List<PeriodPersonTotal> fixed = periodTotals.findAll().stream()

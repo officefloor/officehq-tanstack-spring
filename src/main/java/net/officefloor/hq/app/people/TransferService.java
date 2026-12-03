@@ -22,6 +22,7 @@ import net.officefloor.hq.app.claims.ClaimService;
 import net.officefloor.hq.app.claims.ClaimStatus;
 import net.officefloor.hq.app.claims.Rollup;
 import net.officefloor.hq.app.periods.PeriodPersonTotalRepository;
+import net.officefloor.hq.app.crews.CrewService;
 import net.officefloor.hq.app.pools.PoolMemberRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.statements.StatementService;
@@ -68,12 +69,15 @@ public class TransferService {
     private final Audit audit;
     private final AsOfService asOf;
     private final PersonService personService;
+    private final CrewService crews;
 
     public TransferService(PersonRepository people, PersonAliasRepository aliases, PersonPatronRepository patrons,
             PersonWatchRepository watches, ClaimRepository claims, ClaimLogRepository log,
             ClaimCommentRepository comments, ClaimLineRepository claimLines, ClaimService claimService, StatementService statementService,
             PoolMemberRepository poolMembers, PeriodPersonTotalRepository periodTotals, SheetService sheets,
-            AccessService access, Rollup rollup, Audit audit, AsOfService asOf, PersonService personService) {
+            AccessService access, Rollup rollup, Audit audit, AsOfService asOf, PersonService personService,
+            CrewService crews) {
+        this.crews = crews;
         this.personService = personService;
         this.asOf = asOf;
         this.people = people;
@@ -214,6 +218,7 @@ public class TransferService {
                 .filter(m -> fromId.equals(m.getPersonId())).toList());
         periodTotals.deleteAll(periodTotals.findAll().stream()
                 .filter(t -> fromId.equals(t.getPersonId())).toList());
+        crews.personLeaves(sheetId, fromId);
         aliases.deleteAll(theirAliases);
         aliases.flush();
         people.delete(from);
