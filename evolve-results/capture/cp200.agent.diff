@@ -1,0 +1,273 @@
+diff --git a/src/main/frontend/features/active/active.slot.tsx b/src/main/frontend/features/active/active.slot.tsx
+index df9951ddf..e48eb5aef 100644
+--- a/src/main/frontend/features/active/active.slot.tsx
++++ b/src/main/frontend/features/active/active.slot.tsx
+@@ -15,7 +15,7 @@ function daysBefore(day: string, days: number): string {
+ 
+ /**
+  * Whether each person is active: they have an OPEN or PENDING claim that counts (live: not
+- * deferred, not dated within one of their holds while unbound) dated within the 30 days up to and
++ * deferred, not of a person whose retirement is reached while unbound) dated within the 30 days up to and
+  * including the sheet's today.
+  */
+ export function useIsActive(sheetId: string): (personId: number) => boolean {
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 40a670487..ec7ae4173 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -300,18 +300,16 @@ type HoldSpan = { from: string; to: string | null };
+ export type HeldIds = ReadonlyMap<number, ReadonlyArray<HoldSpan>>;
+ 
+ /** Whether a claim counts toward the live due totals (due-total, the sheet's totals, an open
+- *  period's total): it counts, and it is not an OPEN or PENDING claim, unbound by a statement, dated
+- *  within one of its person's holds (or of a person whose retirement date is reached on the sheet's
+- *  today), nor a claim deferred on the sheet's today. `heldIds` are the
+- *  people's holds, by person id. */
++ *  period's total): it counts, and it is not an OPEN or PENDING claim, unbound by a statement, of a
++ *  person whose retirement date is reached on the sheet's today, nor a claim deferred on the sheet's
++ *  today; a hold leaves it counting. `heldIds` are from `heldIdsOf`. */
+ export function countsLive(claim: Claim, heldIds: HeldIds): boolean {
+-  return counts(claim) && !claim.deferred && !(isOpen(claim) && !claim.stated && (claim.held || isHeldOn(heldIds.get(claim.personId), claim.date)));
++  return counts(claim) && !claim.deferred && !(isOpen(claim) && !claim.stated && isHeldOn(heldIds.get(claim.personId), claim.date));
+ }
+ 
+ /** Whether a claim counts toward claimed (and the claimed-total): it counts, it is not deferred on
+  *  the sheet's today, and it is not an OPEN or PENDING claim, unbound by a statement, of a person
+- *  whose retirement date is reached. A hold (the person's or the claim's) leaves it in claimed; only
+- *  its due figures leave the totals while held. */
++ *  whose retirement date is reached. A hold (the person's or the claim's) leaves it in every total. */
+ export function countsClaimed(claim: Claim, heldIds: HeldIds): boolean {
+   return counts(claim) && !claim.deferred
+     && !(isOpen(claim) && !claim.stated && (heldIds.get(claim.personId) ?? []).includes(EVERY_DATE));
+@@ -328,14 +326,14 @@ export function statusAt(claim: Claim, day: string): ClaimStatus | null {
+ 
+ /** Whether the claim counts toward a period's total ending on `end`: by the status it had at the end
+  *  of that day it counted (OPEN, PENDING or SETTLED); it is not deferred on the sheet's today; and it
+- *  was not then, and is not still, an OPEN or PENDING claim, unbound by a statement, dated within one of its
+- *  person's holds. */
++ *  was not then, and is not still, an OPEN or PENDING claim, unbound by a statement, of a
++ *  person whose retirement date is reached; a hold leaves it counting. */
+ export function countsAtEnd(claim: Claim, end: string, heldIds: HeldIds): boolean {
+   const status = statusAt(claim, end);
+   if (status === null) return false;
+   const asThen = { status };
+   return (isOpen(asThen) || status === 'SETTLED') && !claim.deferred
+-    && !(isOpen(asThen) && isOpen(claim) && !claim.stated && (claim.held || isHeldOn(heldIds.get(claim.personId), claim.date)));
++    && !(isOpen(asThen) && isOpen(claim) && !claim.stated && isHeldOn(heldIds.get(claim.personId), claim.date));
+ }
+ 
+ /** Whether one of these holds covers the date (yyyy-mm-dd). */
+@@ -347,14 +345,15 @@ function isHeldOn(holds: ReadonlyArray<HoldSpan> | undefined, date: string): boo
+  *  their unbound OPEN and PENDING claims leave the live totals, whatever their dates, as a hold's would. */
+ const EVERY_DATE: HoldSpan = { from: '', to: null };
+ 
+-/** The people's holds, by person id; a person whose retirement date is reached is held on every date. */
++/** The people whose retirement date is reached, by person id, each held on every date: a hold no
++ *  longer takes a claim out of any total (it only takes the person's cut in the pools). */
+ export function heldIdsOf(
+   people: ReadonlyArray<{ id: number; holds: HoldSpan[]; retirementReached?: boolean }>,
+ ): Map<number, HoldSpan[]> {
+   return new Map(
+     people
+-      .filter((p) => p.holds.length > 0 || p.retirementReached)
+-      .map((p) => [p.id, p.retirementReached ? [EVERY_DATE] : p.holds]),
++      .filter((p) => p.retirementReached)
++      .map((p) => [p.id, [EVERY_DATE]]),
+   );
+ }
+ 
+diff --git a/src/main/frontend/features/people/usePeople.ts b/src/main/frontend/features/people/usePeople.ts
+index 9919c3571..06bc79852 100644
+--- a/src/main/frontend/features/people/usePeople.ts
++++ b/src/main/frontend/features/people/usePeople.ts
+@@ -34,8 +34,8 @@ export type Person = {
+   pastRetirements: Retirement[];
+   /** Whether the person has any hold, whatever its dates. */
+   held: boolean;
+-  /** The person's holds, by from-date: their OPEN claims dated within one (and not bound by a
+-   *  statement) count in no live total. */
++  /** The person's holds, by from-date: while one is in force on the sheet's today they get no
++   *  cut in the pools (their claims still count in every total). */
+   holds: Hold[];
+   /** The names of the person's patrons, sorted. */
+   patrons: string[];
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 8fc81064f..d3a53eef7 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -308,7 +308,7 @@ function useUncappedDueTotals(sheetId: string): (personId: number) => bigint | n
+   return (personId) => {
+     const person = people.find((p) => p.id === personId);
+     const grade = person?.grade ?? '';
+-    // a person's OPEN claims dated within one of their holds (and unbound) count in no live total
++    // a hold leaves a claim in every total; only a reached retirement takes unbound OPEN claims out
+     const heldIds = heldIdsOf(person ? [person] : []);
+     const mine = claims.filter((c) => c.personId === personId && countsLive(c, heldIds));
+     const keptFigure = mine.some(
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Claim.java b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+index 0c13a839b..5e1cd21c9 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+@@ -529,20 +529,19 @@ public class Claim {
+     /**
+      * Whether the claim counts toward the live due totals (due-total, the sheet's totals, an
+      * open period's total): it counts, and it is not an OPEN or PENDING claim, unbound by a
+-     * statement, dated within one of its person's holds or whose person's retirement date is reached on
+-     * {@code today}; nor a claim deferred on the sheet's {@code today}.
++     * statement, whose person's retirement date is reached on
++     * {@code today} (a hold, the person's or the claim's, leaves it counting); nor a claim deferred on the sheet's {@code today}.
+      */
+     public boolean countsLive(Person person, LocalDate today) {
+         return counts() && !isDeferredOn(today)
+-                && !(status.isOpen() && !stated && (isHeld() || person != null
+-                        && (person.isHeldOn(date) || person.isRetirementReachedOn(today))));
++                && !(status.isOpen() && !stated && person != null && person.isRetirementReachedOn(today));
+     }
+ 
+     /**
+      * Whether the claim counts toward claimed (and the claimed-total): it counts, it is not deferred
+      * on the sheet's {@code today}, and it is not an OPEN or PENDING claim, unbound by a statement,
+      * whose person's retirement date is reached on {@code today}. A hold (the person's or the
+-     * claim's) does not take it out of claimed; only its due figures leave the totals while held.
++     * claim's) does not take it out of any total.
+      */
+     public boolean countsClaimed(Person person, LocalDate today) {
+         return counts() && !isDeferredOn(today)
+@@ -553,28 +552,26 @@ public class Claim {
+      * Whether the claim counted at the end of {@code day}, with {@code statusThen} the status it had
+      * then (null: not yet added): that status counts (OPEN, PENDING or SETTLED), the claim is not
+      * deferred on the day, and it is not an OPEN or PENDING claim, unbound by a statement then,
+-     * dated within one of its person's holds added by then or whose person's retirement, set by
+-     * then, is reached on the day.
++     * whose person's retirement, set by then, is reached on the day (a hold leaves it counting).
+      */
+     public boolean countsAsOf(ClaimStatus statusThen, Person person, LocalDate day) {
+         return statusThen != null && (statusThen.isOpen() || statusThen == ClaimStatus.SETTLED)
+                 && !isDeferredOn(day)
+-                && !(statusThen.isOpen() && !statedAsOf(day) && (heldBy(day) || person != null
+-                        && (person.isHeldOn(date, day) || person.isRetirementReachedAsOf(day))));
++                && !(statusThen.isOpen() && !statedAsOf(day) && person != null && person.isRetirementReachedAsOf(day));
+     }
+ 
+     /**
+      * Whether the claim counts toward a period's total, taken by {@code statusAtEnd}, the status it
+      * had at the end of the period's last day (null: not yet added then): that status counts (OPEN,
+      * PENDING or SETTLED), the claim is not deferred on the sheet's {@code today}, and it is not, as
+-     * it was then and still is, an OPEN or PENDING claim, unbound by a statement, dated within one of its
+-     * person's holds or whose person's retirement date is reached on {@code today}.
++     * it was then and still is, an OPEN or PENDING claim, unbound by a statement, whose
++     * person's retirement date is reached on {@code today} (a hold leaves it counting).
+      */
+     public boolean countsAtEnd(ClaimStatus statusAtEnd, Person person, LocalDate today) {
+         return statusAtEnd != null && (statusAtEnd.isOpen() || statusAtEnd == ClaimStatus.SETTLED)
+                 && !isDeferredOn(today)
+-                && !(statusAtEnd.isOpen() && status.isOpen() && !stated && (isHeld() || person != null
+-                        && (person.isHeldOn(date) || person.isRetirementReachedOn(today))));
++                && !(statusAtEnd.isOpen() && status.isOpen() && !stated && person != null
++                        && person.isRetirementReachedOn(today));
+     }
+ 
+     /**
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index ad82eb078..fa3893385 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -594,8 +594,8 @@ public class ClaimService implements TodayListener {
+     }
+ 
+     /**
+-     * Holds an OPEN or PENDING claim, or releases it when held: while held and unbound by a
+-     * statement it counts in no live due total (it stays in claimed), as a held person's claims do; written as CLAIM_HELD or
++     * Holds an OPEN or PENDING claim, or releases it when held: a hold no longer takes it out
++     * of any total; written as CLAIM_HELD or
+      * CLAIM_RELEASED. Any other status: 409.
+      */
+     @Transactional
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Rollup.java b/src/main/java/net/officefloor/hq/app/claims/Rollup.java
+index 0c9fef201..75c6ffb93 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Rollup.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Rollup.java
+@@ -67,10 +67,9 @@ public class Rollup {
+         List<BigDecimal> dueFigures = new ArrayList<>();
+         List<BigDecimal> overdueFigures = new ArrayList<>();
+         for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+-            // a person's OPEN claims dated within one of their holds (and unbound) count in no live total
++            // a hold leaves a claim in every total; only a reached retirement takes unbound OPEN claims out
+             List<Claim> all = byPerson.getOrDefault(person.getId(), List.<Claim>of());
+             List<Claim> theirs = all.stream().filter(claim -> claim.countsLive(person, today)).toList();
+-            // a hold leaves claimed as it is: only the due figures leave the totals while held
+             BigDecimal claimed = BigDecimal.ZERO.setScale(2);
+             for (Claim claim : all) {
+                 if (!claim.countsClaimed(person, today)) {
+diff --git a/src/main/java/net/officefloor/hq/app/people/Person.java b/src/main/java/net/officefloor/hq/app/people/Person.java
+index 955fe307e..513cfb4cf 100644
+--- a/src/main/java/net/officefloor/hq/app/people/Person.java
++++ b/src/main/java/net/officefloor/hq/app/people/Person.java
+@@ -80,7 +80,7 @@ public class Person {
+     @Column(name = "retired_on")
+     private LocalDate retiredOn;
+ 
+-    /** The person's holds: their OPEN claims dated within one count in no live total. */
++    /** The person's holds: while one is in force on the sheet's today they get no cut in the pools (their claims still count in every total). */
+     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+     @JoinColumn(name = "person_id", nullable = false)
+     private Set<PersonHold> holds = new LinkedHashSet<>();
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonService.java b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+index dcb3ff6fa..35f345834 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+@@ -373,8 +373,8 @@ public class PersonService {
+ 
+     /**
+      * Adds a hold on the person from {@code from} (blank: the sheet's today) to {@code to} (blank:
+-     * open ended); the hold ends on its to-date. Their OPEN claims dated within it, not bound by a
+-     * statement, count in no live total, so the figures that move are recorded. A date that is not
++     * open ended); the hold ends on its to-date. While in force on the sheet's today the
++     * person gets no cut in the pools; their claims still count in every total. A date that is not
+      * yyyy-mm-dd, or a to-date before the from-date, is refused (400).
+      */
+     @Transactional
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+index 3f9ec49e8..56ea77957 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+@@ -207,7 +207,7 @@ public class PeriodService implements TodayListener {
+     /**
+      * Close the period: its due-total now (the figures shown now of the claims whose due-by falls inside it that
+      * counted by the status they had at the end of its last day, as their status logs record it,
+-     * less deferred claims and the unbound OPEN claims dated within their person's holds;
++     * less deferred claims and the unbound OPEN claims of a person whose retirement is reached;
+      * n/a ones add nothing) is fixed and kept whatever the rates do later. Unknown: 404; already
+      * closed: 409.
+      */
+@@ -298,7 +298,7 @@ public class PeriodService implements TodayListener {
+             Person person = persons.get(claim.getPersonId());
+             ClaimStatus atEnd = ClaimLogEntry.statusAt(logs.get(claim.getId()), period.getTo(), claim.getStatus());
+             if (person == null || !claim.countsAtEnd(atEnd, person, today)) {
+-                continue;   // not counting then, deferred, or an unbound OPEN claim dated within a hold
++                continue;   // not counting then, deferred, or an unbound OPEN claim of a retired person
+             }
+             if (carried && !atEnd.isOpen()) {
+                 continue;   // carried only while still OPEN or PENDING at the end of the period
+diff --git a/src/main/java/net/officefloor/hq/app/statements/StatementService.java b/src/main/java/net/officefloor/hq/app/statements/StatementService.java
+index d1389d458..da3fe34c9 100644
+--- a/src/main/java/net/officefloor/hq/app/statements/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statements/StatementService.java
+@@ -26,7 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
+ 
+ /**
+  * Statements of people's dues. Taking one records the person's due-total now and binds each of
+- * their claims that counts live now (not an OPEN claim of a person on hold) to the figure it has
++ * their claims that counts live now (not an unbound OPEN claim of a person whose retirement is reached) to the figure it has
+  * now (its figure plus its late charge, which then no longer follows the sheet's today; the floor is never bound), and leaves any other unbound, live again, until their next
+  * statement.
+  */
+@@ -96,7 +96,7 @@ public class StatementService {
+         }
+         Rollup.Snapshot before = rollup.snapshot(sheetId);
+         List<Claim> theirs = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId);
+-        // OPEN claims dated within a hold (and unbound) count in no live total, and a statement binds none of them
++        // unbound OPEN claims of a person whose retirement is reached count in no live total, and a statement binds none of them
+         BigDecimal total = dues.total(sheetId, person,
+                 theirs.stream().filter(claim -> claim.countsLive(person, today)).toList(), today);
+         int bound = 0;
