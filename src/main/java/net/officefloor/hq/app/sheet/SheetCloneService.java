@@ -109,6 +109,7 @@ public class SheetCloneService {
         copy("rate_change", sheetId, row -> row.put("SHEET_ID", to));
         copy("holiday", sheetId, row -> row.put("SHEET_ID", to));
         copy("void_reason", sheetId, row -> row.put("SHEET_ID", to));
+        copy("sheet_note", sheetId, row -> row.put("SHEET_ID", to));
         copy("claim_template", sheetId, row -> row.put("SHEET_ID", to));
         copy("sheet_tag", sheetId, row -> row.put("SHEET_ID", to));
 
