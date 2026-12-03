@@ -1,0 +1,86 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 89b2a8d0..afcc31a8 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -1,8 +1,8 @@
+-import { useState, type FormEvent } from 'react';
++import { Fragment, useState, type FormEvent } from 'react';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+ import { SheetView } from '../../slots/defs/sheetView';
+-import { countsAtEnd, heldIdsOf, useClaims } from '../claims/useClaims';
++import { countsAtEnd, heldIdsOf, isOpen, statusAt, useClaims } from '../claims/useClaims';
+ import { gradeOn, usePeople } from '../people/usePeople';
+ import { hundredths, money, useClaimDue } from '../rates/useRates';
+ import { useAddPeriod, useClosePeriod, useGeneratePeriods, usePeriods, useReopenPeriod, useSoftClosePeriod, type Period } from './usePeriods';
+@@ -34,6 +34,33 @@ export function usePersonPeriodDueTotal(sheetId: string): (period: Period, perso
+   };
+ }
+ 
++/**
++ * A person's carried figure for a period in hundredths: the figures (as each claim row shows them now) of their
++ * claims that count whose due-by falls in a period ending before this one starts, and that were still OPEN or
++ * PENDING at the end of this period's last day, as their status logs record it (not deferred claims, nor the
++ * unbound OPEN claims of people on hold); n/a ones add nothing.
++ */
++export function usePersonPeriodCarried(sheetId: string): (period: Period, personId: number) => bigint {
++  const people = usePeople(sheetId).data ?? [];
++  const claims = useClaims(sheetId).data ?? [];
++  const periods = usePeriods(sheetId).data ?? [];
++  const dueOfClaim = useClaimDue(sheetId);
++  const heldIds = heldIdsOf(people);
++  return (period, personId) => {
++    const earlier = periods.filter((q) => q.to < period.from);
++    const person = people.find((p) => p.id === personId);
++    return claims
++      .filter(
++        (c) =>
++          c.personId === personId &&
++          earlier.some((q) => q.from <= c.dueBy && c.dueBy <= q.to) &&
++          countsAtEnd(c, period.to, heldIds) &&
++          isOpen({ status: statusAt(c, period.to) ?? '' }),
++      )
++      .reduce((sum, c) => sum + (dueOfClaim(c, gradeOn(person, c.date)) ?? 0n), 0n);
++  };
++}
++
+ /** A period's due-total in hundredths: the sum of every person's due-total for it (fixed once closed). */
+ export function usePeriodDueTotal(sheetId: string): (period: Period) => bigint {
+   const people = usePeople(sheetId).data ?? [];
+@@ -49,22 +76,31 @@ function PersonPeriodsHead({ sheetId }: { sheetId: string }) {
+   return (
+     <>
+       {periods.map((p) => (
+-        <th key={p.id}>Due {p.name}</th>
++        <Fragment key={p.id}>
++          <th>Due {p.name}</th>
++          <th>Carried {p.name}</th>
++        </Fragment>
+       ))}
+     </>
+   );
+ }
+ 
+-/** The person's due-total for each period on the sheet. */
++/** The person's due-total and carried figure for each period on the sheet. */
+ function PersonPeriods({ sheetId, personId }: { sheetId: string; personId: number }) {
+   const periods = usePeriods(sheetId).data ?? [];
+   const due = usePersonPeriodDueTotal(sheetId);
++  const carried = usePersonPeriodCarried(sheetId);
+   return (
+     <>
+       {periods.map((p) => (
+-        <td key={p.id} data-testid={`person-period-${p.name}-due-total`}>
+-          <Fig v={money(due(p, personId))} />
+-        </td>
++        <Fragment key={p.id}>
++          <td data-testid={`person-period-${p.name}-due-total`}>
++            <Fig v={money(due(p, personId))} />
++          </td>
++          <td data-testid={`person-period-${p.name}-carried`}>
++            <Fig v={money(carried(p, personId))} />
++          </td>
++        </Fragment>
+       ))}
+     </>
+   );
