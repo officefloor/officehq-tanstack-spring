@@ -35,7 +35,7 @@ public class PlanController {
     public PlanView add(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody PlanRequest request, HttpSession session) {
         String user = currentUser.require(session);
-        return PlanService.view(plans.add(sheetId, user, personId, request), 0);
+        return plans.addedView(sheetId, plans.add(sheetId, user, personId, request));
     }
 
     /** Make the DRAFT claims every plan is due by the sheet's today; how many were made. */

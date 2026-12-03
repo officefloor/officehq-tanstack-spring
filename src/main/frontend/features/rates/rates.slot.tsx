@@ -211,6 +211,7 @@ function RatePreview({ sheetId }: { sheetId: string }) {
           onChange={(e) => {
             setGrade(e.target.value as Grade);
             setError(false);
+            setResult(null);
           }}
         >
           {GRADES.map((g) => (
@@ -229,6 +230,7 @@ function RatePreview({ sheetId }: { sheetId: string }) {
           onChange={(e) => {
             setPct(e.target.value);
             setError(false);
+            setResult(null);
           }}
         />
       </label>{' '}

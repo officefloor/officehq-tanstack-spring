@@ -13,6 +13,8 @@ export type Plan = {
   day: number | null;
   end: string;
   generated: number;
+  /** The next five (at most) plan dates after the sheet's today, comma and space separated. */
+  nextDates: string;
 };
 export type PlanInput = { amount: string; start: string; every: string; day: string; end: string };
 

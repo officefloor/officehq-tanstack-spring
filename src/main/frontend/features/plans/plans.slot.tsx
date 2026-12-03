@@ -10,8 +10,8 @@ function PlansHead() {
 }
 
 /**
- * The person's plans (each its amount, start, every N days or monthly day, end and how many claims it has made so
- * far) and the form that adds one. A refused addition shows the row's plan error, which the next
+ * The person's plans (each its amount, start, every N days or monthly day, end, how many claims it has made so
+ * far and its next five plan dates after the sheet's today) and the form that adds one. A refused addition shows the row's plan error, which the next
  * change to the form or the next action on the row clears.
  */
 function PersonPlans({ sheetId, personId }: { sheetId: string; personId: number }) {
@@ -61,7 +61,8 @@ function PersonPlans({ sheetId, personId }: { sheetId: string; personId: number 
               </>
             )}{' '}
             to <span data-testid="plan-end">{p.end}</span>; made{' '}
-            <span data-testid="plan-generated">{p.generated}</span>
+            <span data-testid="plan-generated">{p.generated}</span>; next{' '}
+            <span data-testid="plan-next-dates">{p.nextDates}</span>
           </li>
         ))}
       </ul>

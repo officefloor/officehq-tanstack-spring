@@ -57,14 +57,25 @@ public class PlanService {
     public List<PlanView> views(String sheetId) {
         Map<Long, Long> made = planClaims.findBySheetId(sheetId).stream()
                 .collect(Collectors.groupingBy(PlanClaim::getPlanId, Collectors.counting()));
+        LocalDate today = sheets.today(sheetId);
         return plans.findBySheetIdOrderByIdAsc(sheetId).stream()
-                .map(p -> view(p, made.getOrDefault(p.getId(), 0L)))
+                .map(p -> view(p, made.getOrDefault(p.getId(), 0L), today))
                 .toList();
     }
 
-    static PlanView view(Plan p, long generated) {
+    /** A just-added plan as the screen sees it: no claims made yet. */
+    @Transactional(readOnly = true)
+    public PlanView addedView(String sheetId, Plan plan) {
+        return view(plan, 0, sheets.today(sheetId));
+    }
+
+    /** How many next plan dates a plan shows. */
+    static final int NEXT_DATES = 5;
+
+    static PlanView view(Plan p, long generated, LocalDate today) {
+        String next = p.nextDates(today, NEXT_DATES).stream().map(LocalDate::toString).collect(Collectors.joining(", "));
         return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                p.getStart().toString(), p.getEvery(), p.getDay(), p.getEnd().toString(), generated);
+                p.getStart().toString(), p.getEvery(), p.getDay(), p.getEnd().toString(), generated, next);
     }
 
     /** Adds a plan to the person; an end before the start, or a date that is not one, is 400. */
