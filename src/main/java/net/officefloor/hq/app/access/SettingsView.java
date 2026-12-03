@@ -23,13 +23,14 @@ import java.util.Map;
  * decimals), null when none (the sheet's applies). {@code pot} is the pot (two decimals, not dated),
  * null when blank (none). {@code parent} is the parent sheet's id (not dated), null when none.
  * {@code fiscalStartMonth} is the fiscal year start month (1 to 12, not dated; 1 unless set).
+ * {@code alertThreshold} is the alert threshold (two decimals, not dated), null when blank (off).
  */
 public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
         String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap,
         String proofThreshold, Integer graceDays, List<Recorded> recorded, Map<String, String> perms,
         String noteThreshold, String entryDate, Integer graceA, Integer graceB, Integer graceC,
         String proofThresholdA, String proofThresholdB, String proofThresholdC, String pot, String parent,
-        int fiscalStartMonth) {
+        int fiscalStartMonth, String alertThreshold) {
 
     /** One recorded value of a dated setting: its key, from-date (yyyy-MM-dd) and value (null: blank). */
     public record Recorded(String key, String from, String value) {

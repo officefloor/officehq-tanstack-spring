@@ -11,6 +11,7 @@ import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
+import net.officefloor.hq.app.sheet.SheetSettings;
 import org.springframework.stereotype.Component;
 
 /**
@@ -18,7 +19,8 @@ import org.springframework.stereotype.Component;
  * claimed-total, due-total and overdue-total — as the screen shows them. A change takes a {@link #snapshot} before it alters
  * anything and calls {@link #recordChanges} after its own audit lines: one ROLLUP line per person
  * whose figures moved (people in list order, by position; a new person counts as moved), then a
- * TOTALS line when the sheet's totals moved.
+ * TOTALS line when the sheet's totals moved, then one ALERT line per person (in list order) whose
+ * due-total went from at or below the sheet's alert threshold (or none) to above it.
  */
 @Component
 public class Rollup {
@@ -41,9 +43,11 @@ public class Rollup {
     private final ClaimRepository claims;
     private final Dues dues;
     private final Audit audit;
+    private final SheetSettings settings;
 
     public Rollup(SheetRepository sheets, PersonRepository people, ClaimRepository claims, Dues dues,
-            Audit audit) {
+            Audit audit, SheetSettings settings) {
+        this.settings = settings;
         this.sheets = sheets;
         this.people = people;
         this.claims = claims;
@@ -141,6 +145,21 @@ public class Rollup {
                     + " due-total=" + after.dueTotal()
                     + " overdue-total=" + after.overdueTotal());
         }
+        BigDecimal threshold = settings.alertThreshold(sheetId);
+        if (threshold != null) {
+            after.people().forEach((id, now) -> {
+                Figures was = before.people().get(id);
+                if (above(now.dueTotal(), threshold) && (was == null || !above(was.dueTotal(), threshold))) {
+                    audit.recordOnCommit("ALERT sheet=" + sheetId + " by=" + user + " name=" + now.name()
+                            + " due-total=" + now.dueTotal());
+                }
+            });
+        }
+    }
+
+    /** Whether the due-total shown (n/a: none) is above the threshold. */
+    private static boolean above(String dueTotal, BigDecimal threshold) {
+        return dueTotal != null && !dueTotal.equals("n/a") && new BigDecimal(dueTotal).compareTo(threshold) > 0;
     }
 
     /**

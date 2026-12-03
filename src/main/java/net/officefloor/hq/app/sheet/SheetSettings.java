@@ -29,6 +29,9 @@ public class SheetSettings {
     /** The sheet's grace days: a whole number of days (blank: off); not dated. */
     public static final String GRACE_DAYS = "grace-days";
 
+    /** The sheet's alert threshold: 0.00 or more with two decimals (blank: off); not dated. */
+    public static final String ALERT_THRESHOLD = "alert-threshold";
+
     /** The sheet's fiscal year start month: 1 to 12 (1 unless set); not dated. */
     public static final String FISCAL_START_MONTH = "fiscal-start-month";
 
@@ -137,6 +140,12 @@ public class SheetSettings {
     public Integer graceDays(String sheetId) {
         String value = undatedValue(sheetId, GRACE_DAYS);
         return value == null || value.isBlank() ? null : Integer.valueOf(value);
+    }
+
+    /** The sheet's alert threshold; null when blank (off). */
+    public BigDecimal alertThreshold(String sheetId) {
+        String value = undatedValue(sheetId, ALERT_THRESHOLD);
+        return value == null || value.isBlank() ? null : new BigDecimal(value.strip()).setScale(2);
     }
 
     /** The sheet's fiscal year start month, 1 to 12; 1 unless set. */

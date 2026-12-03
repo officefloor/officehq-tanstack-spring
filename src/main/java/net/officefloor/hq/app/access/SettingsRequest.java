@@ -18,6 +18,7 @@ import jakarta.validation.constraints.Size;
  * (blank: none, the sheet's proof threshold applies), dated like the floor.
  * The parent is the id of a sheet that has been loaded (blank: none; not dated): not this sheet,
  * nor one that has this sheet as an ancestor.
+ * The alert threshold is 0.00 or more with up to two decimals (blank: off; not dated).
  * The fiscal year start month is a whole month 1 to 12 (not dated; 1 unless set); anything else is refused.
  * The pot is 0.00 or more with up to two decimals (blank: none; not dated): each balanced pool shares it out.
  * Each permission (perm-open, perm-settle, perm-void, perm-reassign, perm-close, perm-reopen) is a
@@ -70,5 +71,6 @@ public record SettingsRequest(
         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String proofThresholdCFrom,
         @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String pot,
         @Size(max = 200) String parent,
-        @Pattern(regexp = "\\s*\\d{1,2}\\s*") String fiscalStartMonth) {
+        @Pattern(regexp = "\\s*\\d{1,2}\\s*") String fiscalStartMonth,
+        @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String alertThreshold) {
 }

@@ -298,6 +298,14 @@ public class AccessService {
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
                     + SheetSettings.GRACE_DAYS + " value=" + (value == null ? "" : value));
         }
+        if (r.alertThreshold() != null) {
+            // not dated: a person whose due-total crosses above it is alerted (blank: off)
+            String text = r.alertThreshold().strip();
+            BigDecimal value = text.isEmpty() ? null : new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
+            settings.recordUndated(sheetId, SheetSettings.ALERT_THRESHOLD, value == null ? null : value.toPlainString());
+            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
+                    + SheetSettings.ALERT_THRESHOLD + " value=" + (value == null ? "" : value.toPlainString()));
+        }
         if (fiscalStart != null) {
             // not dated: names the fiscal year each period falls in
             settings.recordUndated(sheetId, SheetSettings.FISCAL_START_MONTH, fiscalStart.toString());
@@ -456,6 +464,7 @@ public class AccessService {
                 settings.recorded(sheetId).stream()
                         .filter(r -> !r.getKey().startsWith(SheetSettings.PERM)
                                 && !r.getKey().equals(SheetSettings.GRACE_DAYS)
+                                && !r.getKey().equals(SheetSettings.ALERT_THRESHOLD)
                                 && !r.getKey().equals(SheetSettings.FISCAL_START_MONTH))
                         .map(r -> new SettingsView.Recorded(r.getKey(), r.getFrom().toString(), r.getValue()))
                         .toList(),
@@ -468,7 +477,7 @@ public class AccessService {
                 money(settings.gradeProofThresholdOn(sheetId, "B", today)),
                 money(settings.gradeProofThresholdOn(sheetId, "C", today)),
                 money(sheet.getPot()), parents.parentOf(sheetId),
-                settings.fiscalStartMonth(sheetId));
+                settings.fiscalStartMonth(sheetId), money(settings.alertThreshold(sheetId)));
     }
 
     private static String money(BigDecimal value) {

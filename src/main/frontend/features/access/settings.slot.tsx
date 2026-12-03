@@ -14,7 +14,7 @@ const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'te
 /** The permission matrix's field for the action: permOpen, permSettle, ... (not dated). */
 const permKey = (action: PermAction) => `perm${action[0].toUpperCase()}${action.slice(1)}` as Key;
 const EMPTY = Object.fromEntries(
-  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', 'fiscalStartMonth', 'pot', 'parent', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
+  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', 'fiscalStartMonth', 'alertThreshold', 'pot', 'parent', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
 ) as Record<Key, string>;
 
 /**
@@ -194,6 +194,10 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
           Fiscal year starts in month {field('fiscalStartMonth', 'setting-fiscal-start-month', '1 to 12 (1: January)')}
         </label>{' '}
         now <span data-testid="setting-fiscal-start-month-current">{current?.fiscalStartMonth ?? ''}</span>{' '}
+        <label>
+          Alert threshold {field('alertThreshold', 'setting-alert-threshold', '0.00 (blank: off)')}
+        </label>{' '}
+        now <span data-testid="setting-alert-threshold-current">{current?.alertThreshold ?? ''}</span>{' '}
         <fieldset data-testid="settings-perms">
           <legend>Who may (roles, comma separated; blank: open, settle, void and close by clerk and steward, reassign and reopen by steward)</legend>
           {PERM_ACTIONS.map((a) => (
