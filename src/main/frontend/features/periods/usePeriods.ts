@@ -12,6 +12,8 @@ export type Period = { id: number; name: string; from: string; to: string;
   closedTotal: string | null;
   /** Each person's due-total for it fixed when it was closed or soft-closed, by person id (one not in it: 0.00); null while open. */
   personTotals: Record<string, string> | null;
+  /** Each person's carried figure for it fixed when it was closed or soft-closed, by person id (one not in it: 0.00); null while open. */
+  personCarried: Record<string, string> | null;
   /** The fiscal year its from-date falls in: FY<yyyy>, by the calendar year of that fiscal year's first day. */
   fy: string;
   /** The most OPEN or PENDING claims a person may have in it; null: no cap. */

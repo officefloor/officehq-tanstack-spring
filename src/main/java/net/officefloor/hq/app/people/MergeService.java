@@ -145,20 +145,24 @@ public class MergeService {
         }
         poolMembers.flush();
 
-        // a closed period's fixed totals follow the claims
+        // a closed period's fixed totals and carried figures follow the claims
         List<PeriodPersonTotal> fixed = periodTotals.findAll().stream()
                 .filter(t -> fromId.equals(t.getPersonId())).toList();
         for (PeriodPersonTotal t : fixed) {
             BigDecimal sum = t.getTotal();
+            BigDecimal carried = t.getCarried();
             List<PeriodPersonTotal> others = periodTotals.findByPeriodIdIn(List.of(t.getPeriodId())).stream()
                     .filter(o -> toId.equals(o.getPersonId())).toList();
             for (PeriodPersonTotal o : others) {
                 sum = sum.add(o.getTotal());
+                if (o.getCarried() != null) {
+                    carried = carried == null ? o.getCarried() : carried.add(o.getCarried());
+                }
             }
             periodTotals.deleteAll(others);
             periodTotals.delete(t);
             periodTotals.flush();
-            periodTotals.save(new PeriodPersonTotal(t.getPeriodId(), toId, sum));
+            periodTotals.save(new PeriodPersonTotal(t.getPeriodId(), toId, sum, carried));
         }
         periodTotals.flush();
 

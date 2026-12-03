@@ -248,11 +248,19 @@ public class PeriodService implements TodayListener {
             byPerson.put(person.getId(), BigDecimal.ZERO.setScale(2));
             persons.put(person.getId(), person);
         }
+        Map<Long, BigDecimal> carriedByPerson = new HashMap<>();
+        // the periods ending before this one starts: a claim due inside one of them still OPEN or
+        // PENDING at the end of this period's last day is carried into it
+        List<Period> earlier = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .filter(q -> q.getTo().isBefore(period.getFrom()))
+                .toList();
         // each claim counts by the status it had at the end of the period's last day, by its log
         Map<Long, List<ClaimLogEntry>> logs = log.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .collect(Collectors.groupingBy(ClaimLogEntry::getClaimId));
         for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
-            if (!period.contains(claim.getDueBy())) {
+            boolean inside = period.contains(claim.getDueBy());
+            boolean carried = !inside && earlier.stream().anyMatch(q -> q.contains(claim.getDueBy()));
+            if (!inside && !carried) {
                 continue;
             }
             Person person = persons.get(claim.getPersonId());
@@ -260,15 +268,19 @@ public class PeriodService implements TodayListener {
             if (person == null || !claim.countsAtEnd(atEnd, person, today)) {
                 continue;   // not counting then, deferred, or an unbound OPEN claim dated within a hold
             }
+            if (carried && !atEnd.isOpen()) {
+                continue;   // carried only while still OPEN or PENDING at the end of the period
+            }
             BigDecimal figure = dues.shown(sheetId, person, claim, today);
             if (figure != null) {
-                byPerson.merge(person.getId(), figure, BigDecimal::add);
+                (inside ? byPerson : carriedByPerson).merge(person.getId(), figure, BigDecimal::add);
             }
         }
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         for (Map.Entry<Long, BigDecimal> e : byPerson.entrySet()) {
             total = total.add(e.getValue());
-            personTotals.save(new PeriodPersonTotal(period.getId(), e.getKey(), e.getValue()));
+            personTotals.save(new PeriodPersonTotal(period.getId(), e.getKey(), e.getValue(),
+                    carriedByPerson.getOrDefault(e.getKey(), BigDecimal.ZERO.setScale(2))));
         }
         if (soft) {
             period.softClose(total);

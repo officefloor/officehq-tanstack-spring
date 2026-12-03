@@ -8,7 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 
-/** A person's due-total for a closed period, fixed when the period was closed. */
+/** A person's due-total and carried figure for a closed or soft-closed period, fixed when it was closed. */
 @Entity
 @Table(name = "period_person_total")
 public class PeriodPersonTotal {
@@ -26,13 +26,22 @@ public class PeriodPersonTotal {
     @Column(name = "total", nullable = false, precision = 17, scale = 2)
     private BigDecimal total;
 
+    /** Null for figures fixed before carried figures were kept. */
+    @Column(name = "carried", precision = 17, scale = 2)
+    private BigDecimal carried;
+
     protected PeriodPersonTotal() {
     }
 
-    public PeriodPersonTotal(Long periodId, Long personId, BigDecimal total) {
+    public PeriodPersonTotal(Long periodId, Long personId, BigDecimal total, BigDecimal carried) {
         this.periodId = periodId;
         this.personId = personId;
         this.total = total;
+        this.carried = carried;
+    }
+
+    public BigDecimal getCarried() {
+        return carried;
     }
 
     public Long getPeriodId() {

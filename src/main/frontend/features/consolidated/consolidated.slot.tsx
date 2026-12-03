@@ -20,39 +20,47 @@ function useDescendants(sheetId: string) {
   });
 }
 
-/** The people on the sheet as it is now (whatever as-of date the screen shows), under
- *  ['sheet', id, 'people', 'current']. */
-function useCurrentPeople(sheetId: string) {
+/** The people on the sheet as it is now, under ['sheet', id, 'people', 'current']; or, while the
+ *  screen shows an as-of date, as the sheet stood at the end of that day, under
+ *  ['sheet', id, 'people', 'as-of', date]. */
+function useTreePeople(sheetId: string, asOf: string) {
   return useQuery({
-    queryKey: ['sheet', sheetId, 'people', 'current'],
-    queryFn: () => getCurrentJson<Person[]>(`/api/sheets/${encodeURIComponent(sheetId)}/people`),
+    queryKey: asOf === '' ? ['sheet', sheetId, 'people', 'current'] : ['sheet', sheetId, 'people', 'as-of', asOf],
+    queryFn: () =>
+      asOf === ''
+        ? getCurrentJson<Person[]>(`/api/sheets/${encodeURIComponent(sheetId)}/people`)
+        : getJson<Person[]>(`/api/sheets/${encodeURIComponent(sheetId)}/people`),
   });
 }
 
-/** The sheet's totals as the server works them out for the sheet as it is now, under
- *  ['sheet', id, 'totals', 'current']; read only while the screen shows an as-of date. */
-function useCurrentTotals(sheetId: string, enabled: boolean) {
+/** The sheet's totals as the server works them out for the sheet as it stood at the end of the
+ *  as-of date, with that date as its today, under ['sheet', id, 'totals', 'as-of', date]; read
+ *  only while the screen shows an as-of date. */
+function useAsOfTotals(sheetId: string, asOf: string) {
   return useQuery({
-    queryKey: ['sheet', sheetId, 'totals', 'current'],
+    queryKey: ['sheet', sheetId, 'totals', 'as-of', asOf],
     queryFn: () =>
-      getCurrentJson<{ dueTotal: string; overdueTotal: string }>(`/api/sheets/${encodeURIComponent(sheetId)}/totals`),
-    enabled,
+      getJson<{ dueTotal: string; overdueTotal: string }>(`/api/sheets/${encodeURIComponent(sheetId)}/totals`),
+    enabled: asOf !== '',
   });
 }
 
 /**
- * Works out one sheet's figures as it is now (whatever the as-of date) — the people on it, its due-total and its overdue-total, each as that sheet shows them — and reports them. Shows nothing.
+ * Works out one sheet's figures — the people on it, its due-total and its overdue-total, each as
+ * that sheet shows them — and reports them. Shows nothing. With no as-of date they are of the sheet
+ * as it is now; with one, of the sheet as it stood at the end of that day, with that date as its
+ * today.
  */
 function SheetFigures({ sheetId, report }: { sheetId: string; report: (id: string, f: Figures) => void }) {
-  const people = useCurrentPeople(sheetId);
-  // while the screen shows an as-of date its figures are of that date, so the sheet's figures as
-  // it is now come from the server (nothing can change meanwhile); otherwise they are the live ones
-  const asOf = useAsOf() !== '';
-  const current = useCurrentTotals(sheetId, asOf).data;
+  const asOf = useAsOf();
+  const people = useTreePeople(sheetId, asOf);
+  // while the screen shows an as-of date every sheet's figures come from the server as of that
+  // date (nothing can change meanwhile); otherwise they are the live ones
+  const dated = useAsOfTotals(sheetId, asOf).data;
   const liveDue = useSheetDueTotal(sheetId);
   const liveOverdue = useSheetOverdue(sheetId).total;
-  const due = asOf ? (current ? hundredths(current.dueTotal) : undefined) : liveDue;
-  const overdue = asOf ? (current ? hundredths(current.overdueTotal) : undefined) : liveOverdue;
+  const due = asOf !== '' ? (dated ? hundredths(dated.dueTotal) : undefined) : liveDue;
+  const overdue = asOf !== '' ? (dated ? hundredths(dated.overdueTotal) : undefined) : liveOverdue;
   const count = people.data?.length;
   useEffect(() => {
     report(
@@ -65,8 +73,9 @@ function SheetFigures({ sheetId, report }: { sheetId: string; report: (id: strin
 
 /**
  * The consolidated figures over the sheet and all its descendants: the number of people, and the
- * due-total and overdue-total of each sheet as that sheet shows them, added up. A sheet with no
- * children shows its own figures.
+ * due-total and overdue-total of each sheet as that sheet shows them, added up — while an as-of
+ * date is shown, every sheet as it stood at the end of that day. A sheet with no children shows
+ * its own figures.
  */
 function Consolidated({ sheetId }: { sheetId: string }) {
   const descendants = useDescendants(sheetId).data ?? [];
