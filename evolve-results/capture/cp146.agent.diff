@@ -1,0 +1,207 @@
+diff --git a/src/main/frontend/features/access/settings.slot.tsx b/src/main/frontend/features/access/settings.slot.tsx
+index 406e9e96..4be1f250 100644
+--- a/src/main/frontend/features/access/settings.slot.tsx
++++ b/src/main/frontend/features/access/settings.slot.tsx
+@@ -14,7 +14,7 @@ const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'te
+ /** The permission matrix's field for the action: permOpen, permSettle, ... (not dated). */
+ const permKey = (action: PermAction) => `perm${action[0].toUpperCase()}${action.slice(1)}` as Key;
+ const EMPTY = Object.fromEntries(
+-  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', 'fiscalStartMonth', 'pot', 'parent', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
++  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', 'fiscalStartMonth', 'alertThreshold', 'pot', 'parent', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
+ ) as Record<Key, string>;
+ 
+ /**
+@@ -194,6 +194,10 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
+           Fiscal year starts in month {field('fiscalStartMonth', 'setting-fiscal-start-month', '1 to 12 (1: January)')}
+         </label>{' '}
+         now <span data-testid="setting-fiscal-start-month-current">{current?.fiscalStartMonth ?? ''}</span>{' '}
++        <label>
++          Alert threshold {field('alertThreshold', 'setting-alert-threshold', '0.00 (blank: off)')}
++        </label>{' '}
++        now <span data-testid="setting-alert-threshold-current">{current?.alertThreshold ?? ''}</span>{' '}
+         <fieldset data-testid="settings-perms">
+           <legend>Who may (roles, comma separated; blank: open, settle, void and close by clerk and steward, reassign and reopen by steward)</legend>
+           {PERM_ACTIONS.map((a) => (
+diff --git a/src/main/frontend/features/access/useAccess.ts b/src/main/frontend/features/access/useAccess.ts
+index f8daf140..1f59231b 100644
+--- a/src/main/frontend/features/access/useAccess.ts
++++ b/src/main/frontend/features/access/useAccess.ts
+@@ -43,6 +43,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
+   /** The fiscal year start month (1 to 12, not dated; 1 unless set): a fiscal year FY<yyyy> runs
+    *  twelve months from its first day in that month of yyyy. */
+   fiscalStartMonth: number;
++  /** The alert threshold (two decimals, not dated): a person whose due-total crosses above it is
++   *  alerted; null when blank (off). */
++  alertThreshold: string | null;
+   recorded: RecordedSetting[];
+   /** The permission matrix as entered, by action: the roles (comma separated) that may take it;
+    *  '' when blank (the standing rule: open, settle, void and close by clerk and steward; reassign
+@@ -78,7 +81,7 @@ export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: strin
+   termsA?: string; termsB?: string; termsC?: string; cap?: string; proofThreshold?: string; noteThreshold?: string;
+   clerkLimitFrom?: string; floorFrom?: string; termsFrom?: string; latePctFrom?: string;
+   termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string; proofThresholdFrom?: string; noteThresholdFrom?: string;
+-  graceDays?: string; entryDate?: string; fiscalStartMonth?: string; pot?: string; parent?: string;
++  graceDays?: string; entryDate?: string; fiscalStartMonth?: string; alertThreshold?: string; pot?: string; parent?: string;
+   graceA?: string; graceB?: string; graceC?: string; graceAFrom?: string; graceBFrom?: string; graceCFrom?: string;
+   proofThresholdA?: string; proofThresholdB?: string; proofThresholdC?: string;
+   proofThresholdAFrom?: string; proofThresholdBFrom?: string; proofThresholdCFrom?: string;
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 132ceedb..b1a8100a 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -298,6 +298,14 @@ public class AccessService {
+             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
+                     + SheetSettings.GRACE_DAYS + " value=" + (value == null ? "" : value));
+         }
++        if (r.alertThreshold() != null) {
++            // not dated: a person whose due-total crosses above it is alerted (blank: off)
++            String text = r.alertThreshold().strip();
++            BigDecimal value = text.isEmpty() ? null : new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
++            settings.recordUndated(sheetId, SheetSettings.ALERT_THRESHOLD, value == null ? null : value.toPlainString());
++            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
++                    + SheetSettings.ALERT_THRESHOLD + " value=" + (value == null ? "" : value.toPlainString()));
++        }
+         if (fiscalStart != null) {
+             // not dated: names the fiscal year each period falls in
+             settings.recordUndated(sheetId, SheetSettings.FISCAL_START_MONTH, fiscalStart.toString());
+@@ -456,6 +464,7 @@ public class AccessService {
+                 settings.recorded(sheetId).stream()
+                         .filter(r -> !r.getKey().startsWith(SheetSettings.PERM)
+                                 && !r.getKey().equals(SheetSettings.GRACE_DAYS)
++                                && !r.getKey().equals(SheetSettings.ALERT_THRESHOLD)
+                                 && !r.getKey().equals(SheetSettings.FISCAL_START_MONTH))
+                         .map(r -> new SettingsView.Recorded(r.getKey(), r.getFrom().toString(), r.getValue()))
+                         .toList(),
+@@ -468,7 +477,7 @@ public class AccessService {
+                 money(settings.gradeProofThresholdOn(sheetId, "B", today)),
+                 money(settings.gradeProofThresholdOn(sheetId, "C", today)),
+                 money(sheet.getPot()), parents.parentOf(sheetId),
+-                settings.fiscalStartMonth(sheetId));
++                settings.fiscalStartMonth(sheetId), money(settings.alertThreshold(sheetId)));
+     }
+ 
+     private static String money(BigDecimal value) {
+diff --git a/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java b/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java
+index 1e67e68c..d87b8e19 100644
+--- a/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java
++++ b/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java
+@@ -18,6 +18,7 @@ import jakarta.validation.constraints.Size;
+  * (blank: none, the sheet's proof threshold applies), dated like the floor.
+  * The parent is the id of a sheet that has been loaded (blank: none; not dated): not this sheet,
+  * nor one that has this sheet as an ancestor.
++ * The alert threshold is 0.00 or more with up to two decimals (blank: off; not dated).
+  * The fiscal year start month is a whole month 1 to 12 (not dated; 1 unless set); anything else is refused.
+  * The pot is 0.00 or more with up to two decimals (blank: none; not dated): each balanced pool shares it out.
+  * Each permission (perm-open, perm-settle, perm-void, perm-reassign, perm-close, perm-reopen) is a
+@@ -70,5 +71,6 @@ public record SettingsRequest(
+         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String proofThresholdCFrom,
+         @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String pot,
+         @Size(max = 200) String parent,
+-        @Pattern(regexp = "\\s*\\d{1,2}\\s*") String fiscalStartMonth) {
++        @Pattern(regexp = "\\s*\\d{1,2}\\s*") String fiscalStartMonth,
++        @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String alertThreshold) {
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/access/SettingsView.java b/src/main/java/net/officefloor/hq/app/access/SettingsView.java
+index 23a8df33..eb23c881 100644
+--- a/src/main/java/net/officefloor/hq/app/access/SettingsView.java
++++ b/src/main/java/net/officefloor/hq/app/access/SettingsView.java
+@@ -23,13 +23,14 @@ import java.util.Map;
+  * decimals), null when none (the sheet's applies). {@code pot} is the pot (two decimals, not dated),
+  * null when blank (none). {@code parent} is the parent sheet's id (not dated), null when none.
+  * {@code fiscalStartMonth} is the fiscal year start month (1 to 12, not dated; 1 unless set).
++ * {@code alertThreshold} is the alert threshold (two decimals, not dated), null when blank (off).
+  */
+ public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
+         String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap,
+         String proofThreshold, Integer graceDays, List<Recorded> recorded, Map<String, String> perms,
+         String noteThreshold, String entryDate, Integer graceA, Integer graceB, Integer graceC,
+         String proofThresholdA, String proofThresholdB, String proofThresholdC, String pot, String parent,
+-        int fiscalStartMonth) {
++        int fiscalStartMonth, String alertThreshold) {
+ 
+     /** One recorded value of a dated setting: its key, from-date (yyyy-MM-dd) and value (null: blank). */
+     public record Recorded(String key, String from, String value) {
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Rollup.java b/src/main/java/net/officefloor/hq/app/claims/Rollup.java
+index 606fb24e..888fed24 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Rollup.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Rollup.java
+@@ -11,6 +11,7 @@ import net.officefloor.hq.app.people.Person;
+ import net.officefloor.hq.app.people.PersonRepository;
+ import net.officefloor.hq.app.sheet.Sheet;
+ import net.officefloor.hq.app.sheet.SheetRepository;
++import net.officefloor.hq.app.sheet.SheetSettings;
+ import org.springframework.stereotype.Component;
+ 
+ /**
+@@ -18,7 +19,8 @@ import org.springframework.stereotype.Component;
+  * claimed-total, due-total and overdue-total — as the screen shows them. A change takes a {@link #snapshot} before it alters
+  * anything and calls {@link #recordChanges} after its own audit lines: one ROLLUP line per person
+  * whose figures moved (people in list order, by position; a new person counts as moved), then a
+- * TOTALS line when the sheet's totals moved.
++ * TOTALS line when the sheet's totals moved, then one ALERT line per person (in list order) whose
++ * due-total went from at or below the sheet's alert threshold (or none) to above it.
+  */
+ @Component
+ public class Rollup {
+@@ -41,9 +43,11 @@ public class Rollup {
+     private final ClaimRepository claims;
+     private final Dues dues;
+     private final Audit audit;
++    private final SheetSettings settings;
+ 
+     public Rollup(SheetRepository sheets, PersonRepository people, ClaimRepository claims, Dues dues,
+-            Audit audit) {
++            Audit audit, SheetSettings settings) {
++        this.settings = settings;
+         this.sheets = sheets;
+         this.people = people;
+         this.claims = claims;
+@@ -141,6 +145,21 @@ public class Rollup {
+                     + " due-total=" + after.dueTotal()
+                     + " overdue-total=" + after.overdueTotal());
+         }
++        BigDecimal threshold = settings.alertThreshold(sheetId);
++        if (threshold != null) {
++            after.people().forEach((id, now) -> {
++                Figures was = before.people().get(id);
++                if (above(now.dueTotal(), threshold) && (was == null || !above(was.dueTotal(), threshold))) {
++                    audit.recordOnCommit("ALERT sheet=" + sheetId + " by=" + user + " name=" + now.name()
++                            + " due-total=" + now.dueTotal());
++                }
++            });
++        }
++    }
++
++    /** Whether the due-total shown (n/a: none) is above the threshold. */
++    private static boolean above(String dueTotal, BigDecimal threshold) {
++        return dueTotal != null && !dueTotal.equals("n/a") && new BigDecimal(dueTotal).compareTo(threshold) > 0;
+     }
+ 
+     /**
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java b/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java
+index c84024d2..4bb7144c 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java
+@@ -29,6 +29,9 @@ public class SheetSettings {
+     /** The sheet's grace days: a whole number of days (blank: off); not dated. */
+     public static final String GRACE_DAYS = "grace-days";
+ 
++    /** The sheet's alert threshold: 0.00 or more with two decimals (blank: off); not dated. */
++    public static final String ALERT_THRESHOLD = "alert-threshold";
++
+     /** The sheet's fiscal year start month: 1 to 12 (1 unless set); not dated. */
+     public static final String FISCAL_START_MONTH = "fiscal-start-month";
+ 
+@@ -139,6 +142,12 @@ public class SheetSettings {
+         return value == null || value.isBlank() ? null : Integer.valueOf(value);
+     }
+ 
++    /** The sheet's alert threshold; null when blank (off). */
++    public BigDecimal alertThreshold(String sheetId) {
++        String value = undatedValue(sheetId, ALERT_THRESHOLD);
++        return value == null || value.isBlank() ? null : new BigDecimal(value.strip()).setScale(2);
++    }
++
+     /** The sheet's fiscal year start month, 1 to 12; 1 unless set. */
+     public int fiscalStartMonth(String sheetId) {
+         String value = undatedValue(sheetId, FISCAL_START_MONTH);

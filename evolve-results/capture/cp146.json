@@ -1,0 +1,64 @@
+{
+  "checkpoint": 146,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp146_over-threshold-alert",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has an alert threshold (settings, two decimals, blank means off, not dated;\nSETTING_CHANGED key=alert-threshold value=<amount>). After a change's rollup lines, for each person\nwhose due-total went from at or below the threshold (or no due-total) to above it, one line ALERT\nname=<name> due-total=<due-total> is written, in list order. A person already above it writes no\nfurther ALERT until their due-total has been at or below the threshold and crosses it again. An\nALERT line, like ROLLUP and TOTALS, never ends with for=.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has an alert threshold (settings, two decimals, blank means off, not dated;\nSETTING_CHANGED key=alert-threshold value=<amount>). After a change's rollup lines, for each person\nwhose due-total went from at or below the threshold (or no due-total) to above it, one line ALERT\nname=<name> due-total=<due-total> is written, in list order. A person already above it writes no\nfurther ALERT until their due-total has been at or below the threshold and crosses it again. An\nALERT line, like ROLLUP and TOTALS, never ends with for=.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "b1d806afb26db5540cf80d7b433ba6d0a20793df",
+  "reset_sha": "",
+  "preagent_sha": "35537d77b2b0edb82c18e286f4a68066c37c9422",
+  "prev_sha": "35537d77b2b0edb82c18e286f4a68066c37c9422",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8366194,
+    "input_tokens": 38,
+    "output_tokens": 7956,
+    "cache_read_tokens": 828977,
+    "cache_creation_tokens": 63944,
+    "num_turns": 19,
+    "duration_ms": 302069,
+    "duration_api_ms": 81577,
+    "model": "claude-opus-5-5",
+    "session_id": "1cf2bc84-25bd-4b20-9571-6070dce1e380",
+    "stop_reason": "success",
+    "result_text": "I added the alert threshold setting and the ALERT audit lines. `bin/e2e` passes all 4 tests in the spec.\n\n**How it works**\n- **Setting:** `alert-threshold` is a new sheet setting with no from-date. It takes an amount of 0.00 or more with up to two decimals, and blank turns it off. Anything else, like `x`, is refused and shows `settings-error`. Saving it writes `SETTING_CHANGED key=alert-threshold value=<amount>`, or `value=` when blank. It's kept in the same store as the other undated settings (grace days, fiscal start month), so no database migration was needed.\n- **ALERT lines** (`claims/Rollup.java`): after a change writes its ROLLUP and TOTALS lines, it writes one `ALERT name=<name> due-total=<due-total>` for each person, in list order, whose due-total was at or below the threshold before the change (or had none, or the person is new) and is above it after.\n- **No repeat alerts:** a person who is already above the threshold gets no further ALERT until a change takes them back to or below it and they cross again. The audit code already left `for=` off ALERT lines, the same as ROLLUP and TOTALS.\n- **Screen:** the settings form has a new `setting-alert-threshold` field and shows the current value in `setting-alert-threshold-current`.\n\n**Two behaviours the request didn't settle, which you may want to confirm:**\n- Changing the threshold itself never writes an ALERT. If you lower it below someone's current due-total, nothing is written until a later change moves their figures.\n- Crossings are only checked on changes that write rollup lines. A change that moves a due-total without writing a ROLLUP line won't count as dropping below the threshold, or as crossing above it.\n\n**Other files changed:**\n- `SheetSettings.java`, `SettingsRequest.java`, `SettingsView.java` and `AccessService.java`\n- On the front end, `useAccess.ts` and `settings.slot.tsx`",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8366194,
+        "num_turns": 19,
+        "duration_ms": 302069,
+        "duration_api_ms": 81577,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp146.agent.jsonl",
+  "agent_diff_file": "cp146.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
