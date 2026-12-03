@@ -1,0 +1,119 @@
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 57567ce3..fc868882 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -285,7 +285,7 @@ type HoldSpan = { from: string; to: string | null };
+ /** Each person's holds, by person id. */
+ export type HeldIds = ReadonlyMap<number, ReadonlyArray<HoldSpan>>;
+ 
+-/** Whether a claim counts toward the live totals (claimed, due-total, the sheet's totals, an open
++/** Whether a claim counts toward the live due totals (due-total, the sheet's totals, an open
+  *  period's total): it counts, and it is not an OPEN or PENDING claim, unbound by a statement, dated
+  *  within one of its person's holds (or of a person whose retirement date is reached on the sheet's
+  *  today), nor a claim deferred on the sheet's today. `heldIds` are the
+@@ -294,6 +294,15 @@ export function countsLive(claim: Claim, heldIds: HeldIds): boolean {
+   return counts(claim) && !claim.deferred && !(isOpen(claim) && !claim.stated && (claim.held || isHeldOn(heldIds.get(claim.personId), claim.date)));
+ }
+ 
++/** Whether a claim counts toward claimed (and the claimed-total): it counts, it is not deferred on
++ *  the sheet's today, and it is not an OPEN or PENDING claim, unbound by a statement, of a person
++ *  whose retirement date is reached. A hold (the person's or the claim's) leaves it in claimed; only
++ *  its due figures leave the totals while held. */
++export function countsClaimed(claim: Claim, heldIds: HeldIds): boolean {
++  return counts(claim) && !claim.deferred
++    && !(isOpen(claim) && !claim.stated && (heldIds.get(claim.personId) ?? []).includes(EVERY_DATE));
++}
++
+ /** The status the claim had at the end of the day (yyyy-mm-dd), by its status log: that of the last
+  *  change made on or before it; null when it was not yet added then (with no log at all: as it is now). */
+ export function statusAt(claim: Claim, day: string): ClaimStatus | null {
+@@ -348,11 +357,11 @@ export function correctsAnother(claim: Claim): boolean {
+   return claim.corrects != null && claim.corrects.trim() !== '';
+ }
+ 
+-/** The sum of the amounts of these claims that count live (OPEN and SETTLED, less the OPEN claims
+- *  unbound by a statement and dated within their person's holds), leaving out corrections, with two
++/** The sum of the amounts of these claims that count toward claimed (OPEN and SETTLED, held or not,
++ *  less the OPEN claims unbound by a statement of a person whose retirement date is reached), leaving out corrections, with two
+  *  decimals; summed in whole cents. */
+ export function claimed(claims: Claim[], heldIds: HeldIds): string {
+-  const total = claims.filter((c) => countsLive(c, heldIds) && !correctsAnother(c)).reduce((sum, c) => sum + cents(c.amount), 0);
++  const total = claims.filter((c) => countsClaimed(c, heldIds) && !correctsAnother(c)).reduce((sum, c) => sum + cents(c.amount), 0);
+   const abs = Math.abs(total);
+   return `${total < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Claim.java b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+index 360c0f00..0c13a839 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+@@ -120,7 +120,7 @@ public class Claim {
+     private LocalDate waivedOn;
+ 
+     /** The sheet's today the claim was held on; null when not held. A held OPEN or PENDING claim,
+-     * unbound by a statement, counts in no live total, as a held person's claims do. */
++     * unbound by a statement, counts in no live due total (it stays in claimed), as a held person's claims do. */
+     @Column(name = "held_on")
+     private LocalDate heldOn;
+ 
+@@ -527,7 +527,7 @@ public class Claim {
+     }
+ 
+     /**
+-     * Whether the claim counts toward the live totals (claimed, due-total, the sheet's totals, an
++     * Whether the claim counts toward the live due totals (due-total, the sheet's totals, an
+      * open period's total): it counts, and it is not an OPEN or PENDING claim, unbound by a
+      * statement, dated within one of its person's holds or whose person's retirement date is reached on
+      * {@code today}; nor a claim deferred on the sheet's {@code today}.
+@@ -538,6 +538,17 @@ public class Claim {
+                         && (person.isHeldOn(date) || person.isRetirementReachedOn(today))));
+     }
+ 
++    /**
++     * Whether the claim counts toward claimed (and the claimed-total): it counts, it is not deferred
++     * on the sheet's {@code today}, and it is not an OPEN or PENDING claim, unbound by a statement,
++     * whose person's retirement date is reached on {@code today}. A hold (the person's or the
++     * claim's) does not take it out of claimed; only its due figures leave the totals while held.
++     */
++    public boolean countsClaimed(Person person, LocalDate today) {
++        return counts() && !isDeferredOn(today)
++                && !(status.isOpen() && !stated && person != null && person.isRetirementReachedOn(today));
++    }
++
+     /**
+      * Whether the claim counted at the end of {@code day}, with {@code statusThen} the status it had
+      * then (null: not yet added): that status counts (OPEN, PENDING or SETTLED), the claim is not
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 22bfaebf..b1c91bd7 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -573,7 +573,7 @@ public class ClaimService implements TodayListener {
+ 
+     /**
+      * Holds an OPEN or PENDING claim, or releases it when held: while held and unbound by a
+-     * statement it counts in no live total, as a held person's claims do; written as CLAIM_HELD or
++     * statement it counts in no live due total (it stays in claimed), as a held person's claims do; written as CLAIM_HELD or
+      * CLAIM_RELEASED. Any other status: 409.
+      */
+     @Transactional
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Rollup.java b/src/main/java/net/officefloor/hq/app/claims/Rollup.java
+index 674e1a4a..0c9fef20 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Rollup.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Rollup.java
+@@ -68,10 +68,14 @@ public class Rollup {
+         List<BigDecimal> overdueFigures = new ArrayList<>();
+         for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+             // a person's OPEN claims dated within one of their holds (and unbound) count in no live total
+-            List<Claim> theirs = byPerson.getOrDefault(person.getId(), List.<Claim>of()).stream()
+-                    .filter(claim -> claim.countsLive(person, today)).toList();
++            List<Claim> all = byPerson.getOrDefault(person.getId(), List.<Claim>of());
++            List<Claim> theirs = all.stream().filter(claim -> claim.countsLive(person, today)).toList();
++            // a hold leaves claimed as it is: only the due figures leave the totals while held
+             BigDecimal claimed = BigDecimal.ZERO.setScale(2);
+-            for (Claim claim : theirs) {
++            for (Claim claim : all) {
++                if (!claim.countsClaimed(person, today)) {
++                    continue;
++                }
+                 // a correction (one that corrects another claim) is left out of claimed
+                 if (claim.counts() && !claim.correctsAnother()) {
+                     claimed = claimed.add(claim.getAmount());
