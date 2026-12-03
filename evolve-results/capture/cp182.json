@@ -1,0 +1,64 @@
+{
+  "checkpoint": 182,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp182_claim-hold",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "An OPEN or PENDING claim can be held and released with a toggle on the claim (CLAIM_HELD and\nCLAIM_RELEASED naming the claim; any other status is refused with an error on the claim). A held\nclaim leaves every live total exactly as a held person's claims do (a figure bound by a statement\nstays in). Show held yes/no on the claim.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nAn OPEN or PENDING claim can be held and released with a toggle on the claim (CLAIM_HELD and\nCLAIM_RELEASED naming the claim; any other status is refused with an error on the claim). A held\nclaim leaves every live total exactly as a held person's claims do (a figure bound by a statement\nstays in). Show held yes/no on the claim.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "aa5d2135a808a617459aa9b24533feafe1c398e1",
+  "reset_sha": "",
+  "preagent_sha": "c576879093bdd366c3fc650e5ef52a66ec392ae2",
+  "prev_sha": "c576879093bdd366c3fc650e5ef52a66ec392ae2",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8110178000000001,
+    "input_tokens": 38,
+    "output_tokens": 8707,
+    "cache_read_tokens": 839069,
+    "cache_creation_tokens": 58614,
+    "num_turns": 19,
+    "duration_ms": 270991,
+    "duration_api_ms": 82232,
+    "model": "claude-opus-5-5",
+    "session_id": "26bf60f7-523c-4966-9c6f-d76a95a16f7b",
+    "stop_reason": "success",
+    "result_text": "I added a hold/release toggle to each claim, and all 4 tests in `bin/e2e` pass.\n\n**What it does**\n- **Holding:** a new \"Hold\" button on each claim (`claim-hold`) holds an OPEN or PENDING claim. On a held claim the button reads \"Release\" and releases it. The claim row shows held yes/no in `claim-held`.\n- **Audit:** each press writes `CLAIM_HELD` or `CLAIM_RELEASED` with the claim's person, amount, date and number, then the usual rollup records for any totals that changed.\n- **Refusals:** any other status is refused with an error on the claim (`claim-error`), and nothing is stored or written to the audit file. As with the other claim actions, the error clears when the next action on that row is taken.\n- **Totals:** a held claim leaves the live totals exactly as a held person's claims do. A claim bound by a statement keeps its figure in.\n\n**How it's built**\n- **Stored data:** a new nullable column, `claim.held_on`, records the sheet's today when the claim was held (migration `V93__claim_held.sql`).\n- **Server:** a new endpoint, `POST \u2026/claims/{id}/hold`, toggles the hold. I added the held check to the three places in `Claim.java` that decide whether a claim counts: live totals, totals as of a past day, and a period's end total.\n- **Front end:** the same check is in `countsLive` and `countsAtEnd` in `useClaims.ts`, because the screen works out several totals itself. The button, the held flag and the error are in `claims.slot.tsx`.\n\n**Limitations**\n- **History:** only the current hold and the day it started are stored. Once a claim is released, an as-of view of an earlier day treats it as never held. Person holds don't work this way: they keep their dates.\n- **Permissions:** anyone signed in can hold or release a claim, unlike waiving a late charge, which needs a steward. The request didn't ask for a restriction.\n- **Copies:** cloning a sheet doesn't carry a claim's hold over, the same as it already doesn't carry a waived charge.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8110178000000001,
+        "num_turns": 19,
+        "duration_ms": 270991,
+        "duration_api_ms": 82232,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp182.agent.jsonl",
+  "agent_diff_file": "cp182.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
