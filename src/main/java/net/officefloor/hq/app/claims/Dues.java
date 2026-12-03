@@ -36,19 +36,24 @@ public class Dues {
     }
 
     /**
-     * How the claim's live figures round: half up when the claim is dated before the sheet's policy
+     * How the claim's live figures round: by the rounding mode in force on its date when one is; else half up when the claim is dated before the sheet's policy
      * date (its today when blank), half to even on or after it. A correction rounds by the date of
      * the claim it corrects.
      */
     public RoundingMode rounding(String sheetId, Claim claim) {
-        LocalDate policy = sheets.findById(sheetId).map(Sheet::policyDateInForce).orElse(null);
-        if (policy == null) {
-            return RoundingMode.HALF_EVEN;
-        }
         LocalDate date = claim.getDate();
         if (claim.getCorrects() != null) {
             date = claims.findBySheetIdAndPersonIdAndNumber(sheetId, claim.getPersonId(), claim.getCorrects())
                     .stream().findFirst().map(Claim::getDate).orElse(date);
+        }
+        // a rounding mode in force on the date wins over the policy date
+        RoundingMode mode = settings.roundingOn(sheetId, date);
+        if (mode != null) {
+            return mode;
+        }
+        LocalDate policy = sheets.findById(sheetId).map(Sheet::policyDateInForce).orElse(null);
+        if (policy == null) {
+            return RoundingMode.HALF_EVEN;
         }
         return date.isBefore(policy) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
     }

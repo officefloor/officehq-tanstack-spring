@@ -46,6 +46,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   /** The alert threshold (two decimals, not dated): a person whose due-total crosses above it is
    *  alerted; null when blank (off). */
   alertThreshold: string | null;
+  /** The rounding mode in force on the sheet's today (half-up or half-even, dated like the floor,
+   *  key rounding): a claim whose date has one in force rounds its live figures by it; null when none. */
+  rounding: string | null;
   recorded: RecordedSetting[];
   /** The permission matrix as entered, by action: the roles (comma separated) that may take it;
    *  '' when blank (the standing rule: open, settle, void and close by clerk and steward; reassign
@@ -85,6 +88,7 @@ export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: strin
   graceA?: string; graceB?: string; graceC?: string; graceAFrom?: string; graceBFrom?: string; graceCFrom?: string;
   proofThresholdA?: string; proofThresholdB?: string; proofThresholdC?: string;
   proofThresholdAFrom?: string; proofThresholdBFrom?: string; proofThresholdCFrom?: string;
+  rounding?: string; roundingFrom?: string;
   permOpen?: string; permSettle?: string; permVoid?: string; permReassign?: string; permClose?: string; permReopen?: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;

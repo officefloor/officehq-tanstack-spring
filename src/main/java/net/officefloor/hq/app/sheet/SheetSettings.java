@@ -25,6 +25,8 @@ public class SheetSettings {
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
     public static final String NOTE_THRESHOLD = "note-threshold";
+    /** The rounding mode, dated like the floor: half-up or half-even (blank: none, the policy date rounds). */
+    public static final String ROUNDING = "rounding";
 
     /** The sheet's grace days: a whole number of days (blank: off); not dated. */
     public static final String GRACE_DAYS = "grace-days";
@@ -254,6 +256,23 @@ public class SheetSettings {
     /** The note threshold in force on the date; null for none. */
     public BigDecimal noteThresholdOn(String sheetId, LocalDate date) {
         return moneyOn(sheetId, NOTE_THRESHOLD, date);
+    }
+
+    /** The rounding mode in force on the date; null when none is (or it is blank). */
+    public java.math.RoundingMode roundingOn(String sheetId, LocalDate date) {
+        return roundingMode(valueOn(sheetId, ROUNDING, date));
+    }
+
+    /** The rounding mode a value names: half-up or half-even; null for anything else (blank). */
+    public static java.math.RoundingMode roundingMode(String value) {
+        if (value == null) {
+            return null;
+        }
+        return switch (value.strip()) {
+            case "half-up" -> java.math.RoundingMode.HALF_UP;
+            case "half-even" -> java.math.RoundingMode.HALF_EVEN;
+            default -> null;
+        };
     }
 
     /** The cap in force on the date; null for no cap. */

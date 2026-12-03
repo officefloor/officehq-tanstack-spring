@@ -3,7 +3,7 @@ import { getJson, putJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 import type { Grade } from '../people/usePeople';
 import { useSheetToday } from '../sheet/useSheet';
-import { graceOn, settingOn, useSettings } from '../access/useAccess';
+import { graceOn, settingOn, useSettings, type Settings } from '../access/useAccess';
 import { isOpen, useClaims } from '../claims/useClaims';
 
 /**
@@ -205,12 +205,17 @@ export function claimDue(claim: DueClaim, rate: string | null, halfUp = false): 
 type RoundedClaim = { date: string; personId?: number; corrects?: string | null };
 
 /**
- * Whether the claim's live figures round half up: it is dated before the sheet's policy date (its
+ * Whether the claim's live figures round half up: by the rounding mode in force on its date (in
+ * `settings`) when one is; else it is dated before the sheet's policy date (its
  * today when blank); else they round half to even. A correction rounds by the date of the claim it
  * corrects (`corrected`, when known).
  */
-export function roundsHalfUp(claim: RoundedClaim, policyDate: string, corrected?: string): boolean {
+export function roundsHalfUp(claim: RoundedClaim, policyDate: string, corrected?: string, settings?: Settings): boolean {
   const date = claim.corrects != null && corrected !== undefined ? corrected : claim.date;
+  // a rounding mode in force on the date wins over the policy date
+  const mode = settingOn(settings, 'rounding', date, null)?.trim();
+  if (mode === 'half-up') return true;
+  if (mode === 'half-even') return false;
   return policyDate !== '' && date < policyDate;
 }
 
@@ -242,7 +247,7 @@ export function useClaimDue(
     // the floor in force on the claim's date; the late percent in force on each 30-day boundary
     const floorH = hundredths(settingOn(settings, 'floor', claim.date, '1.00') ?? '1.00');
     const latePctOn = (date: string) => hundredths(settingOn(settings, 'late-pct', date, '0.00') ?? '0.00');
-    const halfUp = roundsHalfUp(claim, policyDate, correctedDate(claim));
+    const halfUp = roundsHalfUp(claim, policyDate, correctedDate(claim), settings);
     const figure = claimDue(claim, (rateFor ?? rateOf)(grade, claim.date), halfUp);
     if (figure === null) return null;
     if (keepsSettledDue(claim)) return figure;

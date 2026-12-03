@@ -7,10 +7,10 @@ import { PERM_ACTIONS, useSaveSettings, useSettings, type PermAction, type Setti
 type Key = keyof SettingsInput;
 /** The settings that carry a figure: each is saved from a from-date. */
 type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold' | 'noteThreshold'
-  | 'graceA' | 'graceB' | 'graceC' | 'proofThresholdA' | 'proofThresholdB' | 'proofThresholdC';
+  | 'graceA' | 'graceB' | 'graceC' | 'proofThresholdA' | 'proofThresholdB' | 'proofThresholdC' | 'rounding';
 const fromKey = (key: Dated) => `${key}From` as Key;
 const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'termsB', 'termsC', 'cap', 'proofThreshold', 'noteThreshold',
-  'graceA', 'graceB', 'graceC', 'proofThresholdA', 'proofThresholdB', 'proofThresholdC'];
+  'graceA', 'graceB', 'graceC', 'proofThresholdA', 'proofThresholdB', 'proofThresholdC', 'rounding'];
 /** The permission matrix's field for the action: permOpen, permSettle, ... (not dated). */
 const permKey = (action: PermAction) => `perm${action[0].toUpperCase()}${action.slice(1)}` as Key;
 const EMPTY = Object.fromEntries(
@@ -122,6 +122,13 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
         </label>{' '}
         now <span data-testid="setting-policy-date-current">{current?.policyDate ?? ''}</span>{' '}
         <label>
+          Rounding {field('rounding', 'setting-rounding', 'half-up or half-even (blank: by the policy date)')}
+        </label>{' '}
+        <label>
+          from {field('roundingFrom', 'setting-rounding-from', 'yyyy-mm-dd (blank: today)')}
+        </label>{' '}
+        now <span data-testid="setting-rounding-current">{current?.rounding ?? ''}</span>{' '}
+        <label>
           Period numbering from {field('periodNumberingFrom', 'setting-period-numbering-from', 'yyyy-mm-dd (blank: off)')}
         </label>{' '}
         now <span data-testid="setting-period-numbering-from-current">{current?.periodNumberingFrom ?? ''}</span>{' '}
@@ -216,7 +223,7 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
           <p role="alert" data-testid="settings-error">
             Enter a clerk limit of 0.00 or more with up to two decimals (blank: no limit), a floor
             of 0.00 or more with up to two decimals, terms of a whole number of business days, grade terms of a whole number of business days or blank, and a late percent
-            of 0.00 or more with up to two decimals, a policy date of yyyy-mm-dd (blank: the sheet's today), and a period numbering
+            of 0.00 or more with up to two decimals, a policy date of yyyy-mm-dd (blank: the sheet's today), a rounding mode of half-up or half-even (blank: none), and a period numbering
             from-date of yyyy-mm-dd (blank: off), and a cap of 0.00 or more with up to two decimals (blank: none), and a proof threshold of 0.00 or more with up to two decimals (blank: none), each grade's proof threshold of 0.00 or more with up to two decimals (blank: none), a note threshold of 0.00 or more with up to two decimals (blank: none), grace days of a whole number of days (blank: off), each grade's grace days a whole number of days (blank: none), an entry date of yyyy-mm-dd (blank: off), a fiscal start month of 1 to 12, a parent sheet that has been loaded, is not this sheet and does not have this sheet as an ancestor (blank: none), and each permission a comma separated list of the roles clerk and steward (blank: the standing rule);
             each from-date a yyyy-mm-dd date (blank: the sheet's today).
           </p>

@@ -200,6 +200,7 @@ public class AccessService {
         LocalDate proofThresholdAFrom = dateOrNull(r.proofThresholdAFrom());
         LocalDate proofThresholdBFrom = dateOrNull(r.proofThresholdBFrom());
         LocalDate proofThresholdCFrom = dateOrNull(r.proofThresholdCFrom());
+        LocalDate roundingFrom = dateOrNull(r.roundingFrom());
         // a permission naming anything but clerk or steward is refused (400) before anything is saved
         Map<String, String> perms = new LinkedHashMap<>();
         putPerm(perms, "open", r.permOpen());
@@ -244,6 +245,13 @@ public class AccessService {
             BigDecimal value = new BigDecimal(r.latePct().strip()).setScale(2, RoundingMode.UNNECESSARY);
             Rollup.Snapshot before = rollup.snapshot(sheetId);
             record(sheet, by, SheetSettings.LATE_PCT, latePctFrom, value.toPlainString());
+            rollup.recordChanges(sheetId, by, before);
+        }
+        if (r.rounding() != null) {
+            // a claim dated when a rounding mode is in force rounds by it (blank: none), so dues move
+            String text = r.rounding().strip();
+            Rollup.Snapshot before = rollup.snapshot(sheetId);
+            record(sheet, by, SheetSettings.ROUNDING, roundingFrom, text.isEmpty() ? null : text);
             rollup.recordChanges(sheetId, by, before);
         }
         if (r.policyDate() != null) {
@@ -477,7 +485,8 @@ public class AccessService {
                 money(settings.gradeProofThresholdOn(sheetId, "B", today)),
                 money(settings.gradeProofThresholdOn(sheetId, "C", today)),
                 money(sheet.getPot()), parents.parentOf(sheetId),
-                settings.fiscalStartMonth(sheetId), money(settings.alertThreshold(sheetId)));
+                settings.fiscalStartMonth(sheetId), money(settings.alertThreshold(sheetId)),
+                settings.valueOn(sheetId, SheetSettings.ROUNDING, today));
     }
 
     private static String money(BigDecimal value) {
