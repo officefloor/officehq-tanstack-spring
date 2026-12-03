@@ -39,6 +39,11 @@ public class Claim {
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
 
+    /** The terms (business days) its due-by was fixed with; a holiday added later works the due-by
+     * out again from its date with these terms. */
+    @Column(name = "terms")
+    private Integer terms;
+
     @Column(name = "note", nullable = false)
     private String note;
 
@@ -240,6 +245,14 @@ public class Claim {
 
     public void setDueBy(LocalDate dueBy) {
         this.dueBy = dueBy;
+    }
+
+    public Integer getTerms() {
+        return terms;
+    }
+
+    public void setTerms(Integer terms) {
+        this.terms = terms;
     }
 
     public String getNote() {

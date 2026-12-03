@@ -113,9 +113,13 @@ public class ClaimService implements TodayListener {
      * their grade, the sheet's terms, each as in force on that date.
      */
     private LocalDate dueByOf(String sheetId, Person person, LocalDate date) {
+        return holidays.businessDaysAfter(sheetId, date, termsOf(sheetId, person, date));
+    }
+
+    /** The terms a claim of the person's dated on the date is fixed with. */
+    private int termsOf(String sheetId, Person person, LocalDate date) {
         Integer own = person.getTerms();
-        return holidays.businessDaysAfter(sheetId, date,
-                own != null ? own : settings.termsFor(sheetId, person.gradeOn(date), date));
+        return own != null ? own : settings.termsFor(sheetId, person.gradeOn(date), date);
     }
 
     @Transactional
@@ -137,6 +141,7 @@ public class ClaimService implements TodayListener {
         claim.setTags(tagsOf(request));
         // the due-by is fixed now: the terms in force for the person on that date, in business days after it
         claim.setDueBy(dueBy);
+        claim.setTerms(termsOf(sheetId, person, date));
         claim.setListed(claims.lastListed(sheetId) + 1);
         // added while its period (the one containing its due-by) is soft-closed: a late entry
         claim.setLateEntry(periods.softClosedOn(sheetId, dueBy));
@@ -475,6 +480,7 @@ public class ClaimService implements TodayListener {
 
         Claim part = new Claim(sheetId, person.getId(), amount, claim.getDate(), claim.getNote());
         part.setDueBy(dueByOf(sheetId, person, claim.getDate()));
+        part.setTerms(termsOf(sheetId, person, claim.getDate()));
         part.setListed(claims.lastListed(sheetId) + 1);
         part.setStatus(ClaimStatus.OPEN);
         part.setOpenedBy(user);
