@@ -1,0 +1,116 @@
+diff --git a/src/main/frontend/features/export/export.slot.tsx b/src/main/frontend/features/export/export.slot.tsx
+index a53c9db93..718b7220d 100644
+--- a/src/main/frontend/features/export/export.slot.tsx
++++ b/src/main/frontend/features/export/export.slot.tsx
+@@ -1,3 +1,4 @@
++import { getCurrentJson } from '../../api/http';
+ import { SheetView } from '../../slots/defs/sheetView';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+ import { usePeople } from '../people/usePeople';
+@@ -161,6 +162,33 @@ function ExportPeriods({ sheetId }: { sheetId: string }) {
+   );
+ }
+ 
++/**
++ * Downloads the people of the sheet's whole tree as a CSV file: a header line, then one line per
++ * person — this sheet's people first in list order, then the other sheets' of the tree by sheet id —
++ * with their sheet, name, grade in force on that sheet's today and due-total (n/a when none), as
++ * the server works them out from the store now. Quoting and line ends as the people export.
++ */
++function ExportTree({ sheetId }: { sheetId: string }) {
++  const download = async () => {
++    const rows = await getCurrentJson<{ sheet: string; name: string; grade: string; dueTotal: string }[]>(
++      `/api/sheets/${encodeURIComponent(sheetId)}/tree-search/tree`,
++    );
++    const lines = [
++      'sheet,name,grade,due-total',
++      ...rows.map((r) => [r.sheet, r.name, r.grade, r.dueTotal].map(csvValue).join(',')),
++    ];
++    downloadCsv(lines, `tree-${sheetId}.csv`);
++  };
++
++  return (
++    <p>
++      <button type="button" data-testid="export-tree" onClick={() => void download()}>
++        Export tree people (CSV)
++      </button>
++    </p>
++  );
++}
++
+ /**
+  * Downloads the person's statement as a CSV file: a header line, then one line per claim of theirs
+  * bound by their last statement, oldest first, with the number, date, amount, the bound figure as
+@@ -202,4 +230,5 @@ export const contributions = [
+   SheetView.fill({ order: 11.1, Component: ExportClaims }),
+   SheetView.fill({ order: 11.2, Component: ExportPools }),
+   SheetView.fill({ order: 11.3, Component: ExportPeriods }),
++  SheetView.fill({ order: 11.4, Component: ExportTree }),
+ ];
+diff --git a/src/main/java/net/officefloor/hq/app/treesearch/TreeSearchController.java b/src/main/java/net/officefloor/hq/app/treesearch/TreeSearchController.java
+index 9008777a9..9786c7b41 100644
+--- a/src/main/java/net/officefloor/hq/app/treesearch/TreeSearchController.java
++++ b/src/main/java/net/officefloor/hq/app/treesearch/TreeSearchController.java
+@@ -28,4 +28,11 @@ public class TreeSearchController {
+         currentUser.require(session);
+         return search.search(sheetId, name);
+     }
++
++    /** The people of the sheet's whole tree, for the tree export. */
++    @GetMapping("/tree")
++    public List<TreeSearchService.TreePerson> tree(@PathVariable String sheetId, HttpSession session) {
++        currentUser.require(session);
++        return search.tree(sheetId);
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/treesearch/TreeSearchService.java b/src/main/java/net/officefloor/hq/app/treesearch/TreeSearchService.java
+index 2b188557e..f77a17c49 100644
+--- a/src/main/java/net/officefloor/hq/app/treesearch/TreeSearchService.java
++++ b/src/main/java/net/officefloor/hq/app/treesearch/TreeSearchService.java
+@@ -73,6 +73,46 @@ public class TreeSearchService {
+         return out;
+     }
+ 
++    /** One person of the tree as the tree export shows them. */
++    public record TreePerson(String sheet, String name, String grade, String dueTotal) {
++    }
++
++    /**
++     * The people of the sheet's whole tree (its topmost ancestor and every sheet below it): this
++     * sheet's people first in list order, then the other sheets' (sheets by id, each in list
++     * order), each with the grade in force on that sheet's today and their due-total (n/a when none).
++     */
++    @Transactional(readOnly = true)
++    public List<TreePerson> tree(String sheetId) {
++        String root = sheetId;
++        Set<String> up = new HashSet<>(List.of(sheetId));
++        for (String next = parents.parentOf(root); next != null && up.add(next); next = parents.parentOf(next)) {
++            root = next;
++        }
++        Set<String> all = new HashSet<>(parents.descendants(root));
++        all.add(root);
++        all.remove(sheetId);
++        List<String> others = new ArrayList<>(all);
++        others.sort(null);
++        List<String> sheets = new ArrayList<>();
++        sheets.add(sheetId);
++        sheets.addAll(others);
++        List<TreePerson> out = new ArrayList<>();
++        for (String sheet : sheets) {
++            Map<Long, Rollup.Figures> figures = rollup.snapshot(sheet).people();
++            java.time.LocalDate today = sheetService.today(sheet);
++            Set<Long> listed = new HashSet<>();
++            for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheet)) {
++                if (listed.add(person.getId())) {
++                    Rollup.Figures f = figures.get(person.getId());
++                    out.add(new TreePerson(sheet, person.getName(), String.valueOf(person.gradeOn(today)),
++                            f == null ? "n/a" : f.dueTotal()));
++                }
++            }
++        }
++        return out;
++    }
++
+     private static boolean contains(String value, String needle) {
+         return value != null && value.toLowerCase(Locale.ROOT).contains(needle);
+     }

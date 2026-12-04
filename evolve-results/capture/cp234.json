@@ -1,0 +1,64 @@
+{
+  "checkpoint": 234,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp234_tree-export",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A button downloads the people of the whole tree as a CSV file: a header line\nsheet,name,grade,due-total then one line per person, this sheet first in list order, then the\nother sheets of the tree by sheet id.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA button downloads the people of the whole tree as a CSV file: a header line\nsheet,name,grade,due-total then one line per person, this sheet first in list order, then the\nother sheets of the tree by sheet id.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "6b97e4266df524db1000a9ba5319e9bf219b357b",
+  "reset_sha": "",
+  "preagent_sha": "01f2192f6a1fccb6e2708ba5be7bc5ea31580c84",
+  "prev_sha": "01f2192f6a1fccb6e2708ba5be7bc5ea31580c84",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5326378,
+    "input_tokens": 30,
+    "output_tokens": 5941,
+    "cache_read_tokens": 502089,
+    "cache_creation_tokens": 39160,
+    "num_turns": 16,
+    "duration_ms": 301338,
+    "duration_api_ms": 74974,
+    "model": "claude-opus-5-5",
+    "session_id": "7bd3cef6-4045-48b4-9a1f-361037788ec4",
+    "stop_reason": "success",
+    "result_text": "I added an **Export tree people (CSV)** button (`data-testid=\"export-tree\"`). `bin/e2e` passes all 4 tests: the tree export test and the three longer scenario tests.\n\n**Server** (`treesearch/TreeSearchService.java` and `TreeSearchController.java`): a new `GET /api/sheets/{id}/tree-search/tree`, for signed-in users only, lists the people of the whole tree.\n- **Which sheets:** it goes up from the current sheet to the top of the tree, then takes that sheet and every sheet below it. So sibling sheets are included, not just this sheet's own ancestors and descendants.\n- **Order:** this sheet first, then the others by sheet id, with each sheet's people in list order.\n- **Values:** each line has the sheet id, the name, the grade in force on that sheet's today, and the due-total. A person with no due-total shows `n/a`. These are the same figures the existing tree search uses (`Rollup` and `gradeOn`).\n\n**Front end** (`features/export/export.slot.tsx`): the button fetches those lines and downloads `tree-<sheet>.csv`. The file starts with the header `sheet,name,grade,due-total`, and values are quoted and lines ended the same way as the other exports.\n\nTwo behaviours you might not expect:\n- **Siblings are in the file.** I read \"the whole tree\" as everything under the top sheet. The existing tree search only covers this sheet's ancestors and descendants. The tests can't tell the two apart, so if you meant the narrower set, it's a small change.\n- **A preview date doesn't change it.** The other exports follow a preview date, but this one reads the stored data as it is now, like the tree search does. That's because the preview only applies to the current sheet, not the others in the tree.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5326378,
+        "num_turns": 16,
+        "duration_ms": 301338,
+        "duration_api_ms": 74974,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp234.agent.jsonl",
+  "agent_diff_file": "cp234.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
