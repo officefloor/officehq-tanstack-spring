@@ -47,6 +47,11 @@ public class Statement {
         this.takenBy = takenBy;
     }
 
+    /** A copy of the statement, as taken for a person on a sheet (it moved with a merge or a transfer). */
+    public Statement copyFor(String sheetId, Long personId) {
+        return new Statement(sheetId, personId, dueTotal, takenOn, claims, takenBy);
+    }
+
     public Long getId() {
         return id;
     }

@@ -25,11 +25,12 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Merging one person into another on a sheet. The merged person's claims move to the other (their
- * numbers and dates kept, listed after the other's claims in the order they were added, each losing
- * any figure a statement bound it to); their name and aliases become the other's aliases; their
+ * numbers, dates and any figure a statement bound them to kept, listed after the other's claims in
+ * the order they were added); their statements go to the other (counted with the other's, whose last
+ * statement stays theirs, or, having none, becomes the merged person's last); their name and aliases become the other's aliases; their
  * patrons are added to the other's (not the other themselves, no repeats), anyone naming them as
  * patron names the other instead (no repeats, no one their own patron), and their pool memberships
- * move to the other (shares added where the other is already a member). Their statements, holds,
+ * move to the other (shares added where the other is already a member). Their holds,
  * watchers and contact are dropped, and the merged person leaves the sheet.
  */
 @Service
@@ -116,7 +117,7 @@ public class MergeService {
                 .sorted(Comparator.comparing(Claim::getId))
                 .toList();
         for (Claim c : theirClaims) {
-            c.reassignTo(into.getId(), claims.nextListOrder());
+            c.mergeInto(into.getId(), claims.nextListOrder());
             claims.save(c);
         }
         claims.flush();
@@ -142,9 +143,8 @@ public class MergeService {
             }
         }
 
-        // Statements and watchers are dropped.
-        statements.deleteAll(statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId()));
-        statements.flush();
+        // Statements go to the other (theirs stay last); watchers are dropped.
+        statements.carry(statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId()), sheetId, into.getId());
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
         watches.flush();
 

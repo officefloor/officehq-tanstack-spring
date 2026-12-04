@@ -337,6 +337,21 @@ public class Claim {
         this.listOrder = order;
     }
 
+    /**
+     * Move the claim to another person as a merge does: it keeps its date and any figure a statement
+     * bound it to, and is listed at {@code order} (as the new person's newest claim).
+     */
+    public void mergeInto(Long personId, long order) {
+        this.personId = personId;
+        this.listOrder = order;
+    }
+
+    /** Bind the claim as another is bound (a copy keeping the figure a statement bound the original to). */
+    public void bindAs(Claim other) {
+        this.stated = other.stated;
+        this.statedDue = other.statedDue;
+    }
+
     public Long getListOrder() {
         return listOrder;
     }

@@ -38,9 +38,10 @@ import org.springframework.web.server.ResponseStatusException;
  * from-date), their terms, contact and aliases, and their claims with their status, dates, notes,
  * tags, frozen figures, logs and comments. Each claim that had a number takes the next number of
  * the other sheet, in the order the claims were opened (by the sheet's today when each was opened,
- * then by the order they were added); a figure a statement bound is lost, no statement goes with
- * them, and references are not carried. The person leaves this sheet entirely: their patron links
- * (either way), pool memberships, statements, holds and watches are dropped. When a person on the
+ * then by the order they were added); a figure a statement bound is kept, their statements go with
+ * them (counted with those of a person they are merged into, whose last statement stays theirs), and
+ * references are not carried. The person leaves this sheet entirely: their patron links (either
+ * way), pool memberships, holds and watches are dropped. When a person on the
  * other sheet goes by one of their names or aliases, they are merged into that person instead, as a
  * merge does: their claims are listed after the other's, their name and aliases become the other's
  * aliases, and their grades, terms and contact are dropped.
@@ -159,7 +160,9 @@ public class TransferService {
         Map<Long, Claim> copies = new HashMap<>();
         Map<Long, List<ClaimLogEntry>> logsOf = new HashMap<>();
         for (Claim c : theirs) {
-            Claim copy = claims.save(c.transferredTo(target, arrived.getId(), claims.nextListOrder()));
+            Claim moved = c.transferredTo(target, arrived.getId(), claims.nextListOrder());
+            moved.bindAs(c);
+            Claim copy = claims.save(moved);
             copies.put(c.getId(), copy);
             logsOf.put(c.getId(), logs.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId()));
         }
@@ -216,8 +219,7 @@ public class TransferService {
         patronages.flush();
         members.deleteAll(members.findByPersonIdOrderByIdAsc(from.getId()));
         members.flush();
-        statements.deleteAll(statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId()));
-        statements.flush();
+        statements.carry(statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId()), target, arrived.getId());
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
         watches.flush();
         String name = from.getName();
