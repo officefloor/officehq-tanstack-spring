@@ -1,0 +1,64 @@
+{
+  "checkpoint": 223,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp223_grade-retire",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A grade can be retired (a select and a button; GRADE_RETIRED grade=<grade>; a retired grade is\nrefused). People on a retired grade keep it (an edit leaving it as it was, with no from-date, is\nnot a choice of it), but it cannot be chosen for a new person or in an edit, by the form, the quick-add bar (the default grade falling back to A) or an import.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA grade can be retired (a select and a button; GRADE_RETIRED grade=<grade>; a retired grade is\nrefused). People on a retired grade keep it (an edit leaving it as it was, with no from-date, is\nnot a choice of it), but it cannot be chosen for a new person or in an edit, by the form, the quick-add bar (the default grade falling back to A) or an import.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "59ea3f02572f2a97b95b71f9fd18460dfa06ab1c",
+  "reset_sha": "",
+  "preagent_sha": "7df92708c473002b15faba6cba07b1484b75dbcb",
+  "prev_sha": "7df92708c473002b15faba6cba07b1484b75dbcb",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.1114212,
+    "input_tokens": 64,
+    "output_tokens": 14415,
+    "cache_read_tokens": 1493246,
+    "cache_creation_tokens": 65527,
+    "num_turns": 31,
+    "duration_ms": 575024,
+    "duration_api_ms": 137970,
+    "model": "claude-opus-5-5",
+    "session_id": "0b13e882-1929-4363-bea3-5fa5e7f703af",
+    "stop_reason": "success",
+    "result_text": "Grades can now be retired, and a retired grade can't be chosen for a new person or in an edit. `bin/e2e` passes all 4 tests, including on a fresh run after my last change.\n\n**What it does**\n- **Retiring:** a new \"Grades\" panel lists A, B and C with whether each is retired, plus a select and a button to retire one. Retiring writes `GRADE_RETIRED sheet=<id> by=<user> grade=<g>` to the audit file. Retiring a grade that's already retired, or one that isn't A/B/C, shows the `grade-error` element and writes nothing.\n- **Refusing a retired grade:** the check is in the server's person add and edit, so every route that adds or edits a person refuses it: the person form, the row's grade select, the import and bulk-grade. People already on the grade keep it, and saving an edit that leaves their grade as it was, with no from-date, still goes through.\n- **Default grade:** if the sheet's default grade is retired, quick-add falls back to A. I applied the same fallback to import lines that leave the grade blank. If an import line names a retired grade, the whole import is refused.\n\n**Files**\n- New table: `src/main/resources/db/migration/V105__grade_retired.sql`\n- New server package: `src/main/java/net/officefloor/hq/app/grades/` (entity, repository, `GradeService`, `GradeController`)\n- New screen panel: `src/main/frontend/features/grades/` (`grades.slot.tsx`, `useGrades.ts`)\n- Changed: `PersonService`, `QuickAddService`, `ImportPeopleService`, and `SheetCloneService`\n\n**Choices you may want to check**\n- **Import fallback:** the request only mentions the A fallback for quick-add; extending it to blank-grade import lines was my call.\n- **Cloning:** a cloned sheet now keeps the original's retired grades, the same way it keeps void reasons. No test covers this.\n- **Grade lists stay full:** the person form and row selects still offer all three grades, so someone already on a retired grade can save their edit. Choosing a retired grade is refused when the edit is saved.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.1114212,
+        "num_turns": 31,
+        "duration_ms": 575024,
+        "duration_api_ms": 137970,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp223.agent.jsonl",
+  "agent_diff_file": "cp223.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
