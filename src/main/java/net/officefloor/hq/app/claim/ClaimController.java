@@ -1,0 +1,79 @@
+package net.officefloor.hq.app.claim;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** The claims on a sheet. The signed-in name travels in the X-User header. */
+@RestController
+@RequestMapping("/api/sheets/{sheetId}")
+@Validated
+public class ClaimController {
+
+    /** A claim as the screen shows it; the amount always carries two decimals. */
+    public record ClaimView(long id, long personId, String amount, LocalDate date, String note) {
+        static ClaimView of(Claim c) {
+            return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote());
+        }
+    }
+
+    /** A claim as the form submits it: an amount (0.00 or more, up to two decimals), a date
+     *  (blank for the sheet's today) and a note (may be empty). */
+    public record ClaimRequest(
+            @NotNull @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal amount,
+            LocalDate date,
+            @Size(max = 1000) String note) {
+    }
+
+    private final ClaimService service;
+
+    public ClaimController(ClaimService service) {
+        this.service = service;
+    }
+
+    /** Every claim on the sheet, newest first. */
+    @GetMapping("/claims")
+    public List<ClaimView> list(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return service.list(sheetId, userOf(user)).stream().map(ClaimView::of).toList();
+    }
+
+    @PostMapping("/people/{personId}/claims")
+    public ClaimView add(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long personId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid ClaimRequest request) {
+        return ClaimView.of(service.add(sheetId, userOf(user), personId, request.amount(), request.date(), request.note()));
+    }
+
+    @PutMapping("/claims/{id}")
+    public ClaimView update(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid ClaimRequest request) {
+        return ClaimView.of(service.update(sheetId, userOf(user), id, request.amount(), request.date(), request.note()));
+    }
+
+    private static String userOf(String user) {
+        return user.isBlank() ? "?" : user.trim();
+    }
+}

@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError } from '../../api/http';
 import { HomeMain } from '../../slots/defs/homeMain';
+import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
 import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
@@ -38,6 +39,7 @@ function People() {
           <tr>
             <th>Name</th>
             <th>Grade</th>
+            <PersonColumnHeads.Slot />
             <th />
           </tr>
         </thead>
@@ -46,6 +48,7 @@ function People() {
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name">{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
+              <PersonColumnCells.Slot person={p} sheetId={sheetId} user={user} />
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => setEditingId(p.id)}>
                   Edit
