@@ -117,3 +117,16 @@ export function useLockPeriod(sheetId: string, name: string, lock: boolean) {
     },
   });
 }
+
+/** Roll the fiscal year FY<year> over: make the next fiscal year's twelve periods and carry each
+ *  person's open figure at the old year's end into the new year's first period. Only a steward may
+ *  (403); a year that is not yyyy (400) or one with no periods (409) is refused. Reports how many
+ *  periods were made. */
+export function useRollover(sheetId: string) {
+  return useMutation({
+    mutationFn: (year: string) => postJson<{ made: number }>(`${periodsPath(sheetId)}/rollover`, { year }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+  });
+}

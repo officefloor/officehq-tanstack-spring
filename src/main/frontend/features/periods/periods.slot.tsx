@@ -5,7 +5,7 @@ import { SheetView } from '../../slots/defs/sheetView';
 import { countsAtEnd, heldIdsOf, isOpen, statusAt, useClaims } from '../claims/useClaims';
 import { gradeOn, usePeople } from '../people/usePeople';
 import { hundredths, money, useClaimDue } from '../rates/useRates';
-import { useAddPeriod, useClosePeriod, useGeneratePeriods, useLockPeriod, usePeriods, useReopenPeriod, useSoftClosePeriod, type Period } from './usePeriods';
+import { useAddPeriod, useClosePeriod, useGeneratePeriods, useLockPeriod, usePeriods, useReopenPeriod, useRollover, useSoftClosePeriod, type Period } from './usePeriods';
 import { Fig } from '../locale/Fig';
 
 /**
@@ -297,6 +297,50 @@ function GeneratePeriods({ sheetId }: { sheetId: string }) {
   );
 }
 
+/** Rolls a fiscal year over (a steward only) and shows how many periods it made. The count is
+ *  cleared as soon as the button is pressed again. */
+function Rollover({ sheetId }: { sheetId: string }) {
+  const rollover = useRollover(sheetId);
+  const rolloverOnce = useSubmitOnce(rollover);
+  const [year, setYear] = useState('');
+  return (
+    <form
+      data-testid="rollover-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        rolloverOnce(year);
+      }}
+    >
+      <label>
+        Roll over fiscal year FY{' '}
+        <input
+          data-testid="rollover-year"
+          placeholder="yyyy"
+          value={year}
+          onChange={(e) => {
+            setYear(e.target.value);
+            rollover.reset();
+          }}
+        />
+      </label>{' '}
+      <button type="submit" data-testid="rollover" disabled={rollover.isPending}>
+        Roll year over
+      </button>
+      {rollover.isSuccess && (
+        <>
+          {' '}
+          Made <strong data-testid="rollover-made">{rollover.data.made}</strong>
+        </>
+      )}
+      {rollover.isError && (
+        <p role="alert" data-testid="rollover-error">
+          Only a steward may roll a year over, and only a year (yyyy) that has periods.
+        </p>
+      )}
+    </form>
+  );
+}
+
 /** The sheet's periods with their due-totals, and the form that adds one. */
 function Periods({ sheetId }: { sheetId: string }) {
   const periods = usePeriods(sheetId).data ?? [];
@@ -357,6 +401,7 @@ function Periods({ sheetId }: { sheetId: string }) {
         )}
       </form>
       <GeneratePeriods sheetId={sheetId} />
+      <Rollover sheetId={sheetId} />
       <table data-testid="period-list">
         <thead>
           <tr>

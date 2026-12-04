@@ -54,6 +54,14 @@ public class PeriodController {
         return new PeriodGenerateResult(periods.generateFiscalYear(sheetId, user, request.year()));
     }
 
+    /** Roll a fiscal year over, by a steward only (403); a bad year 400, a year with no periods 409. */
+    @PostMapping("/rollover")
+    public PeriodGenerateResult rollover(@PathVariable String sheetId,
+            @RequestBody PeriodGenerateFyRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return new PeriodGenerateResult(periods.rollover(sheetId, user, request.year()));
+    }
+
     /** Generate the four calendar quarters of a year; a year that is not yyyy is 400. */
     @PostMapping("/generate-quarters")
     public PeriodGenerateResult generateQuarters(@PathVariable String sheetId,

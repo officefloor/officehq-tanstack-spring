@@ -156,6 +156,70 @@ public class PeriodService implements TodayListener {
     }
 
     /**
+     * Roll the fiscal year FY&lt;year&gt; over, by a steward only (403 otherwise): the next fiscal
+     * year's twelve periods are made exactly as {@link #generateFiscalYear} makes them, then each
+     * person's open figure at the end of the old year's last period (the due of their claims that
+     * count, due inside a period of the old year, OPEN or PENDING at that period's end) is added to
+     * their carried figure for the new year's first period as an opening balance (OPENING_SET), and
+     * ROLLOVER is written. A year that is not yyyy is 400; a year with no periods 409. Returns how
+     * many periods were made.
+     */
+    @Transactional
+    public int rollover(String sheetId, String user, String yearText) {
+        int year = yearOf(yearText);
+        access.refuseUnlessSteward(sheetId, user, "roll the year over");
+        sheets.lock(sheetId);
+        int start = settings.fiscalStartMonth(sheetId);
+        List<Period> old = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .filter(p -> SheetSettings.fiscalYearOf(p.getFrom(), start) == year)
+                .toList();
+        if (old.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "no periods in FY" + year);
+        }
+        Period last = old.stream().max(Comparator.comparing(Period::getTo)).orElseThrow();
+        LocalDate today = sheets.today(sheetId);
+        Map<Long, List<ClaimLogEntry>> logs = log.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .collect(Collectors.groupingBy(ClaimLogEntry::getClaimId));
+        List<Person> everyone = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
+        Map<Long, Person> persons = new HashMap<>();
+        everyone.forEach(p -> persons.put(p.getId(), p));
+        Map<Long, BigDecimal> open = new HashMap<>();
+        for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+            if (claim.getDueBy() == null || old.stream().noneMatch(q -> q.contains(claim.getDueBy()))) {
+                continue;
+            }
+            Person person = persons.get(claim.getPersonId());
+            ClaimStatus atEnd = ClaimLogEntry.statusAt(logs.get(claim.getId()), last.getTo(), claim.getStatus());
+            if (person == null || atEnd == null || !atEnd.isOpen() || !claim.countsAtEnd(atEnd, person, today)) {
+                continue;
+            }
+            BigDecimal figure = dues.shown(sheetId, person, claim, today);
+            if (figure != null) {
+                open.merge(person.getId(), figure, BigDecimal::add);
+            }
+        }
+        int made = generateFiscalYear(sheetId, user, Integer.toString(year + 1));
+        Period first = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .filter(p -> SheetSettings.fiscalYearOf(p.getFrom(), start) == year + 1)
+                .findFirst().orElse(null);
+        if (first != null) {
+            for (Person person : everyone) {
+                BigDecimal amount = open.get(person.getId());
+                if (amount == null || amount.signum() == 0) {
+                    continue;
+                }
+                amount = amount.setScale(2, java.math.RoundingMode.HALF_UP);
+                openings.save(new OpeningBalance(sheetId, first.getId(), person.getId(), amount));
+                audit.recordOnCommit("OPENING_SET sheet=" + sheetId + " by=" + user + " name=" + person.getName()
+                        + " period=" + first.getName() + " amount=" + amount.toPlainString());
+            }
+            openings.flush();
+        }
+        audit.recordOnCommit("ROLLOVER sheet=" + sheetId + " by=" + user + " fy=FY" + year + " periods=" + made);
+        return made;
+    }
+
+    /**
      * Make the four calendar quarters of the year, named &lt;yyyy&gt;-Q1 to &lt;yyyy&gt;-Q4, each from the
      * first day of its first month to the last day of its third. A quarter whose name is already a
      * period, or whose days overlap a period on the sheet, is left out. A year that is not a whole
