@@ -1,0 +1,537 @@
+diff --git a/src/main/frontend/features/delegation/delegation.slot.tsx b/src/main/frontend/features/delegation/delegation.slot.tsx
+new file mode 100644
+index 000000000..41319603d
+--- /dev/null
++++ b/src/main/frontend/features/delegation/delegation.slot.tsx
+@@ -0,0 +1,115 @@
++import { useState } from 'react';
++import type { FormEvent } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { HttpError } from '../../api/http';
++import { useSingleMutation } from '../../query/useSingleMutation';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { useCurrentUser, useSheetId } from '../session/session';
++import { useSheet } from '../sheet/sheetQuery';
++import { delegate, delegationsKey, useDelegations } from './delegationQuery';
++
++const DATE = /^\d{4}-\d{2}-\d{2}$/;
++
++// Delegation of the steward role: a steward hands the role to a user from a from-date to a to-date
++// (inclusive; blank: the sheet's today). While the sheet's today is inside the range that user acts
++// as a steward in every rule, on behalf of the steward who delegated.
++function DelegationPanel() {
++  const [user] = useCurrentUser();
++  const [sheetId] = useSheetId();
++  const sheet = useSheet(sheetId, user);
++  const delegations = useDelegations(sheetId, user, sheet.isSuccess);
++
++  if (!user || !sheet.data) return null;
++
++  return (
++    <section data-testid="delegation">
++      <h2>Delegation</h2>
++      <DelegateForm sheetId={sheetId} user={user} />
++      {delegations.isError && <p role="alert">The delegations could not be loaded.</p>}
++      <ul>
++        {(delegations.data ?? []).map((d) => (
++          <li key={d.id} data-testid="delegate-line">
++            <span data-testid="delegate-line-user">{d.user}</span> acts as steward for{' '}
++            <span data-testid="delegate-line-by">{d.by}</span> from{' '}
++            <span data-testid="delegate-line-from">{d.from}</span> to{' '}
++            <span data-testid="delegate-line-to">{d.to}</span>
++          </li>
++        ))}
++      </ul>
++    </section>
++  );
++}
++
++function DelegateForm({ sheetId, user }: { sheetId: string; user: string }) {
++  const queryClient = useQueryClient();
++  const [name, setName] = useState('');
++  const [from, setFrom] = useState('');
++  const [to, setTo] = useState('');
++  const [error, setError] = useState('');
++
++  const save = useSingleMutation({
++    mutationFn: (v: { user: string; from: string; to: string }) => delegate(sheetId, v, user),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: delegationsKey(sheetId) });
++      setName('');
++      setFrom('');
++      setTo('');
++    },
++    onError: (e) =>
++      setError(
++        e instanceof HttpError && e.status === 403
++          ? 'Only a steward can delegate the steward role.'
++          : 'The delegation could not be made: the to-date is before the from-date.',
++      ),
++  });
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setError('');
++    const n = name.trim();
++    const f = from.trim();
++    const t = to.trim();
++    if (n === '') {
++      setError('The steward role is delegated to a user name.');
++      return;
++    }
++    if ((f !== '' && !DATE.test(f)) || (t !== '' && !DATE.test(t))) {
++      setError('A date is yyyy-MM-dd.');
++      return;
++    }
++    if (f !== '' && t !== '' && t < f) {
++      setError('The to-date is before the from-date.');
++      return;
++    }
++    save.mutate({ user: n, from: f, to: t });
++  };
++
++  const change = (set: (v: string) => void) => (e: { target: { value: string } }) => {
++    set(e.target.value);
++    setError('');
++  };
++
++  return (
++    <form onSubmit={submit} data-testid="delegate-form">
++      <label>
++        User <input data-testid="delegate-user" value={name} onChange={change(setName)} />
++      </label>{' '}
++      <label>
++        From <input data-testid="delegate-from" placeholder="yyyy-MM-dd" value={from} onChange={change(setFrom)} />
++      </label>{' '}
++      <label>
++        To <input data-testid="delegate-to" placeholder="yyyy-MM-dd" value={to} onChange={change(setTo)} />
++      </label>{' '}
++      <button type="submit" data-testid="delegate-submit" disabled={save.isPending}>
++        Delegate
++      </button>
++      {error && (
++        <span data-testid="delegate-error" role="alert">
++          {error}
++        </span>
++      )}
++    </form>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 8, Component: DelegationPanel });
+diff --git a/src/main/frontend/features/delegation/delegationQuery.ts b/src/main/frontend/features/delegation/delegationQuery.ts
+new file mode 100644
+index 000000000..05c67f20d
+--- /dev/null
++++ b/src/main/frontend/features/delegation/delegationQuery.ts
+@@ -0,0 +1,26 @@
++import { useQuery } from '@tanstack/react-query';
++import { getJson, postJson } from '../../api/http';
++import { sheetKey } from '../sheet/sheetQuery';
++
++/** A steward's delegation of the steward role to a user, from a date to a date (yyyy-MM-dd),
++ *  inclusive, by the sheet's today; `by` is the steward who delegated. */
++export type DelegationRow = { id: number; user: string; by: string; from: string; to: string };
++
++// Kept under the sheet's key, so (re-)loading a sheet drops them and re-reads them from the store.
++export const delegationsKey = (sheetId: string) => [...sheetKey(sheetId), 'delegations'] as const;
++
++const path = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/delegations`;
++
++export function useDelegations(sheetId: string, user: string, enabled = true) {
++  return useQuery({
++    queryKey: delegationsKey(sheetId),
++    queryFn: () => getJson<DelegationRow[]>(path(sheetId), user),
++    enabled: enabled && sheetId !== '' && user !== '',
++  });
++}
++
++/** Delegate the steward role; a blank from- or to-date is the sheet's today. Refused unless the
++ *  signed-in user is a steward, or when the to-date is before the from-date. */
++export function delegate(sheetId: string, v: { user: string; from: string; to: string }, user: string) {
++  return postJson<DelegationRow>(path(sheetId), { user: v.user, from: v.from || null, to: v.to || null }, user);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/Audit.java b/src/main/java/net/officefloor/hq/app/Audit.java
+index d389899e9..62570ea80 100644
+--- a/src/main/java/net/officefloor/hq/app/Audit.java
++++ b/src/main/java/net/officefloor/hq/app/Audit.java
+@@ -6,6 +6,9 @@ import java.nio.charset.StandardCharsets;
+ import java.nio.file.Files;
+ import java.nio.file.Path;
+ import java.nio.file.StandardOpenOption;
++import java.util.Set;
++import net.officefloor.hq.app.delegation.DelegationService;
++import org.springframework.beans.factory.ObjectProvider;
+ import org.springframework.beans.factory.annotation.Value;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.support.TransactionSynchronization;
+@@ -23,10 +26,16 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
+ @Service
+ public class Audit {
+ 
++    /** The lines that only report figures: they never say whom a delegated steward acted for. */
++    private static final Set<String> FIGURES_ONLY = Set.of("ROLLUP", "TOTALS", "ALERT");
++
+     private final Path file;
++    private final ObjectProvider<DelegationService> delegations;
+ 
+-    public Audit(@Value("${app.audit.file:.run/audit.log}") String path) {
++    public Audit(@Value("${app.audit.file:.run/audit.log}") String path,
++            ObjectProvider<DelegationService> delegations) {
+         this.file = Path.of(path);
++        this.delegations = delegations;
+     }
+ 
+     /** Append one audit record. Tests assert the exact line(s) in the file. */
+@@ -45,7 +54,9 @@ public class Audit {
+ 
+     /**
+      * Record a change to a sheet: the event, then sheet=&lt;id&gt; and by=&lt;user&gt;, then the given
+-     * fields, separated by single spaces. Inside a transaction the record is written only once it
++     * fields, separated by single spaces. A change made by a user acting as a steward under a
++     * delegation covering the sheet's today ends with for=&lt;the steward who delegated&gt; (not the
++     * lines that only report figures). Inside a transaction the record is written only once it
+      * commits, so a change that is refused or rolled back writes nothing.
+      */
+     public void change(String event, String sheetId, String user, String... fields) {
+@@ -53,6 +64,12 @@ public class Audit {
+         for (String field : fields) {
+             entry.append(' ').append(field);
+         }
++        if (!FIGURES_ONLY.contains(event)) {
++            DelegationService d = delegations.getIfAvailable();
++            if (d != null) {
++                d.actingFor(sheetId, user).ifPresent(steward -> entry.append(" for=").append(steward));
++            }
++        }
+         String line = entry.toString();
+         if (TransactionSynchronizationManager.isSynchronizationActive()) {
+             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+diff --git a/src/main/java/net/officefloor/hq/app/delegation/Delegation.java b/src/main/java/net/officefloor/hq/app/delegation/Delegation.java
+new file mode 100644
+index 000000000..85748f4d0
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/delegation/Delegation.java
+@@ -0,0 +1,74 @@
++package net.officefloor.hq.app.delegation;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.time.LocalDate;
++
++/** A steward's delegation of the steward role to a user name, from a date to a date, inclusive. */
++@Entity
++@Table(name = "delegation")
++public class Delegation {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "user_name", nullable = false)
++    private String userName;
++
++    @Column(name = "by_user", nullable = false)
++    private String byUser;
++
++    @Column(name = "from_date", nullable = false)
++    private LocalDate fromDate;
++
++    @Column(name = "to_date", nullable = false)
++    private LocalDate toDate;
++
++    protected Delegation() {
++    }
++
++    public Delegation(String sheetId, String userName, String byUser, LocalDate fromDate, LocalDate toDate) {
++        this.sheetId = sheetId;
++        this.userName = userName;
++        this.byUser = byUser;
++        this.fromDate = fromDate;
++        this.toDate = toDate;
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public String getSheetId() {
++        return sheetId;
++    }
++
++    public String getUserName() {
++        return userName;
++    }
++
++    public String getByUser() {
++        return byUser;
++    }
++
++    public LocalDate getFromDate() {
++        return fromDate;
++    }
++
++    public LocalDate getToDate() {
++        return toDate;
++    }
++
++    /** Whether the day is inside the delegation's range (both ends included). */
++    public boolean covers(LocalDate day) {
++        return day != null && !day.isBefore(fromDate) && !day.isAfter(toDate);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/delegation/DelegationController.java b/src/main/java/net/officefloor/hq/app/delegation/DelegationController.java
+new file mode 100644
+index 000000000..b23bb5ac9
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/delegation/DelegationController.java
+@@ -0,0 +1,62 @@
++package net.officefloor.hq.app.delegation;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Pattern;
++import jakarta.validation.constraints.Size;
++import java.time.LocalDate;
++import java.util.List;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestHeader;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++/** Delegations of the steward role on a sheet. The signed-in name travels in the X-User header. */
++@RestController
++@RequestMapping("/api/sheets/{sheetId}/delegations")
++@Validated
++public class DelegationController {
++
++    /** A delegation as the screen shows it: dates are yyyy-MM-dd. */
++    public record DelegationView(long id, String user, String by, String from, String to) {
++        static DelegationView of(Delegation d) {
++            return new DelegationView(d.getId(), d.getUserName(), d.getByUser(), d.getFromDate().toString(),
++                    d.getToDate().toString());
++        }
++    }
++
++    /** A delegation as the form submits it: from and to (yyyy-MM-dd), null for the sheet's today. */
++    public record DelegationRequest(@NotBlank @Size(max = 200) String user, LocalDate from, LocalDate to) {
++    }
++
++    private final DelegationService service;
++
++    public DelegationController(DelegationService service) {
++        this.service = service;
++    }
++
++    @GetMapping
++    public List<DelegationView> list(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @RequestHeader(name = "X-User", defaultValue = "") String user) {
++        return service.list(sheetId, userOf(user)).stream().map(DelegationView::of).toList();
++    }
++
++    @PostMapping
++    public DelegationView delegate(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @RequestHeader(name = "X-User", defaultValue = "") String user,
++            @RequestBody @Valid @NotNull DelegationRequest request) {
++        return DelegationView.of(service.delegate(sheetId, userOf(user), request.user().trim(), request.from(),
++                request.to()));
++    }
++
++    private static String userOf(String user) {
++        return user.isBlank() ? "?" : user.trim();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/delegation/DelegationRepository.java b/src/main/java/net/officefloor/hq/app/delegation/DelegationRepository.java
+new file mode 100644
+index 000000000..07baff91f
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/delegation/DelegationRepository.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.delegation;
++
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface DelegationRepository extends JpaRepository<Delegation, Long> {
++
++    /** The sheet's delegations, in the order made. */
++    List<Delegation> findBySheetIdOrderByIdAsc(String sheetId);
++
++    /** A user name's delegations on the sheet, most recent first. */
++    List<Delegation> findBySheetIdAndUserNameOrderByIdDesc(String sheetId, String userName);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/delegation/DelegationService.java b/src/main/java/net/officefloor/hq/app/delegation/DelegationService.java
+new file mode 100644
+index 000000000..7c9fd21c3
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/delegation/DelegationService.java
+@@ -0,0 +1,90 @@
++package net.officefloor.hq.app.delegation;
++
++import java.time.LocalDate;
++import java.util.List;
++import java.util.Optional;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.settings.SheetRoleRepository;
++import net.officefloor.hq.app.settings.Role;
++import net.officefloor.hq.app.settings.SheetRole;
++import net.officefloor.hq.app.sheet.SheetRepository;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Delegations of the steward role: a steward (by the role set on the sheet, not by a delegation)
++ * hands the role to a user name from a date to a date, inclusive. While the sheet's today is inside
++ * the range, that user acts as a steward in every rule, on behalf of the steward who delegated.
++ */
++@Service
++public class DelegationService {
++
++    private final DelegationRepository delegations;
++    private final SheetRoleRepository roles;
++    private final SheetRepository sheetRepository;
++    private final SheetService sheets;
++    private final Audit audit;
++
++    public DelegationService(DelegationRepository delegations, SheetRoleRepository roles,
++            SheetRepository sheetRepository, SheetService sheets, Audit audit) {
++        this.delegations = delegations;
++        this.roles = roles;
++        this.sheetRepository = sheetRepository;
++        this.sheets = sheets;
++        this.audit = audit;
++    }
++
++    /** The sheet's delegations, in the order made. */
++    @Transactional
++    public List<Delegation> list(String sheetId, String user) {
++        sheets.load(sheetId, user);
++        return delegations.findBySheetIdOrderByIdAsc(sheetId);
++    }
++
++    /**
++     * Delegate the steward role to a user name from a date to a date (null: the sheet's today).
++     * Refused (403) unless the user is a steward; refused (400) when the to-date is before the from-date.
++     */
++    @Transactional
++    public Delegation delegate(String sheetId, String user, String name, LocalDate from, LocalDate to) {
++        LocalDate today = sheets.today(sheetId, user);
++        if (!isSteward(sheetId, user)) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can delegate the steward role");
++        }
++        LocalDate f = from == null ? today : from;
++        LocalDate t = to == null ? today : to;
++        if (t.isBefore(f)) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The to-date is before the from-date");
++        }
++        Delegation saved = delegations.saveAndFlush(new Delegation(sheetId, name, user, f, t));
++        audit.change("DELEGATED", sheetId, user, "user=" + name, "from=" + f, "to=" + t);
++        return saved;
++    }
++
++    /**
++     * The steward a user name acts for on the sheet today: the one whose delegation covering the
++     * sheet's today was made last; empty when none covers it, or when the user holds the steward
++     * role themselves.
++     */
++    @Transactional(readOnly = true)
++    public Optional<String> actingFor(String sheetId, String user) {
++        if (isSteward(sheetId, user)) {
++            return Optional.empty();
++        }
++        LocalDate today = sheetRepository.findById(sheetId).map(s -> s.getToday()).orElse(null);
++        if (today == null) {
++            return Optional.empty();
++        }
++        return delegations.findBySheetIdAndUserNameOrderByIdDesc(sheetId, user).stream()
++                .filter(d -> d.covers(today)).map(Delegation::getByUser).findFirst();
++    }
++
++    /** Whether the user name holds the steward role on the sheet itself (not by a delegation). */
++    private boolean isSteward(String sheetId, String user) {
++        return roles.findBySheetIdAndUserName(sheetId, user).map(SheetRole::getRole)
++                .filter(r -> r == Role.STEWARD).isPresent();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+index 2c20098a8..743010819 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
+ import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.delegation.DelegationService;
+ import net.officefloor.hq.app.sheet.DatedSetting;
+ import net.officefloor.hq.app.sheet.Sheet;
+ import net.officefloor.hq.app.sheet.SheetService;
+@@ -23,11 +24,13 @@ public class SettingsService {
+     private final SheetRoleRepository roles;
+     private final SheetService sheets;
+     private final Audit audit;
++    private final DelegationService delegations;
+ 
+-    public SettingsService(SheetRoleRepository roles, SheetService sheets, Audit audit) {
++    public SettingsService(SheetRoleRepository roles, SheetService sheets, Audit audit, DelegationService delegations) {
+         this.roles = roles;
+         this.sheets = sheets;
+         this.audit = audit;
++        this.delegations = delegations;
+     }
+ 
+     /** The roles set on the sheet, by user name. */
+@@ -52,10 +55,17 @@ public class SettingsService {
+         return saved;
+     }
+ 
+-    /** The role a user name holds on the sheet: clerk unless set otherwise. */
++    /**
++     * The role a user name acts in on the sheet: clerk unless set otherwise, and steward while a
++     * delegation of the steward role to them covers the sheet's today.
++     */
+     @Transactional
+     public Role roleOf(String sheetId, String name) {
+-        return roles.findBySheetIdAndUserName(sheetId, name).map(SheetRole::getRole).orElse(Role.CLERK);
++        Role held = roles.findBySheetIdAndUserName(sheetId, name).map(SheetRole::getRole).orElse(Role.CLERK);
++        if (held != Role.STEWARD && delegations.actingFor(sheetId, name).isPresent()) {
++            return Role.STEWARD;
++        }
++        return held;
+     }
+ 
+     /** Whether a user name is a viewer on the sheet: one who sees everything and can change nothing. */
+diff --git a/src/main/resources/db/migration/V41__delegation.sql b/src/main/resources/db/migration/V41__delegation.sql
+new file mode 100644
+index 000000000..5af54f6f1
+--- /dev/null
++++ b/src/main/resources/db/migration/V41__delegation.sql
+@@ -0,0 +1,12 @@
++-- A steward's delegation of the steward role to a user name, from a date to a date (inclusive), by
++-- the sheet's today. One row per delegation, in the order made.
++CREATE TABLE delegation (
++    id         BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id   VARCHAR(100) NOT NULL REFERENCES sheet (id),
++    user_name  VARCHAR(200) NOT NULL,
++    by_user    VARCHAR(200) NOT NULL,
++    from_date  DATE         NOT NULL,
++    to_date    DATE         NOT NULL,
++    CONSTRAINT delegation_range CHECK (to_date >= from_date)
++);
++CREATE INDEX delegation_sheet ON delegation (sheet_id, user_name);
