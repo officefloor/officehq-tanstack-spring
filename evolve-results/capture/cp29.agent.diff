@@ -1,0 +1,158 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index bfbaaac72..655e44ed2 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -13,7 +13,7 @@ import { useCurrentUser, useSheetId } from '../session/session';
+ import { useSheet } from '../sheet/sheetQuery';
+ import { useFloor, useLate } from '../settings/settingsQuery';
+ import type { Late } from '../claims/overdue';
+-import { addPeriod, closePeriod, periodsKey, usePeriods } from './periodsQuery';
++import { addPeriod, closePeriod, reopenPeriod, periodsKey, usePeriods } from './periodsQuery';
+ import type { Period } from './periodsQuery';
+ 
+ const DATE = /^\d{4}-\d{2}-\d{2}$/;
+@@ -99,6 +99,14 @@ function PeriodActions({ sheetId, user, period }: { sheetId: string; user: strin
+     onError: () => setError('The period could not be closed: it is already closed.'),
+   });
+ 
++  const reopen = useSingleMutation({
++    mutationFn: () => reopenPeriod(sheetId, period.id, user),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
++    },
++    onError: () => setError('The period could not be reopened: only a steward can reopen a closed period.'),
++  });
++
+   return (
+     <>
+       {!period.closed && (
+@@ -114,6 +122,17 @@ function PeriodActions({ sheetId, user, period }: { sheetId: string; user: strin
+           Close
+         </button>
+       )}
++      <button
++        type="button"
++        data-testid="period-reopen"
++        disabled={reopen.isPending}
++        onClick={() => {
++          setError('');
++          reopen.mutate();
++        }}
++      >
++        Reopen
++      </button>
+       {error && (
+         <span data-testid="period-error" role="alert">
+           {error}
+diff --git a/src/main/frontend/features/periods/periodsQuery.ts b/src/main/frontend/features/periods/periodsQuery.ts
+index 40d23a713..3e72e6f85 100644
+--- a/src/main/frontend/features/periods/periodsQuery.ts
++++ b/src/main/frontend/features/periods/periodsQuery.ts
+@@ -40,6 +40,12 @@ export function closePeriod(sheetId: string, id: number, user: string) {
+   return postJson<Period>(`${base(sheetId)}/${id}/close`, {}, user);
+ }
+ 
++/** Reopen a closed period, making its due-total live again; the server refuses (403) anyone but a
++ *  steward, and (409) a period that is not closed. */
++export function reopenPeriod(sheetId: string, id: number, user: string) {
++  return postJson<Period>(`${base(sheetId)}/${id}/reopen`, {}, user);
++}
++
+ /** The period whose dates contain a date (yyyy-MM-dd), or undefined when none does. */
+ export function periodOf(periods: Period[] | undefined, date: string): Period | undefined {
+   return (periods ?? []).find((p) => p.from <= date && date <= p.to);
+diff --git a/src/main/java/net/officefloor/hq/app/period/Period.java b/src/main/java/net/officefloor/hq/app/period/Period.java
+index fdd57afc5..19e1ad931 100644
+--- a/src/main/java/net/officefloor/hq/app/period/Period.java
++++ b/src/main/java/net/officefloor/hq/app/period/Period.java
+@@ -90,6 +90,16 @@ public class Period {
+         return true;
+     }
+ 
++    /** Reopen the period, making its due-total live again; false when it is not closed. */
++    public boolean reopen() {
++        if (!closed) {
++            return false;
++        }
++        closed = false;
++        closedTotal = null;
++        return true;
++    }
++
+     /** Whether a date falls inside this period (inclusive). */
+     public boolean contains(LocalDate date) {
+         return !date.isBefore(from) && !date.isAfter(to);
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodController.java b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+index 90a86128c..7ee196c5d 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+@@ -67,6 +67,14 @@ public class PeriodController {
+         return PeriodView.of(service.close(sheetId, userOf(user), id));
+     }
+ 
++    @PostMapping("/{id}/reopen")
++    public PeriodView reopen(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @PathVariable long id,
++            @RequestHeader(name = "X-User", defaultValue = "") String user) {
++        return PeriodView.of(service.reopen(sheetId, userOf(user), id));
++    }
++
+     private static String userOf(String user) {
+         return user.isBlank() ? "?" : user.trim();
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index ee4d86a7c..f9bc7686d 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -5,6 +5,8 @@ import java.time.LocalDate;
+ import java.util.List;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.rollup.RollupService;
++import net.officefloor.hq.app.settings.Role;
++import net.officefloor.hq.app.settings.SettingsService;
+ import net.officefloor.hq.app.sheet.SheetRepository;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.http.HttpStatus;
+@@ -21,10 +23,12 @@ public class PeriodService {
+     private final SheetRepository sheetRows;
+     private final Audit audit;
+     private final RollupService rollup;
++    private final SettingsService settings;
+ 
+     public PeriodService(PeriodRepository periods, SheetService sheets, SheetRepository sheetRows, Audit audit,
+-            RollupService rollup) {
++            RollupService rollup, SettingsService settings) {
+         this.rollup = rollup;
++        this.settings = settings;
+         this.periods = periods;
+         this.sheets = sheets;
+         this.sheetRows = sheetRows;
+@@ -81,6 +85,27 @@ public class PeriodService {
+         return saved;
+     }
+ 
++    /**
++     * Reopen a closed period, so its due-total is live again. Refused (403) for anyone but a
++     * steward, (409) when the period is not closed.
++     */
++    @Transactional
++    public Period reopen(String sheetId, String user, long id) {
++        sheets.load(sheetId, user);
++        sheetRows.lockById(sheetId);
++        Period period = periods.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such period"));
++        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can reopen a period.");
++        }
++        if (!period.reopen()) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "The period is not closed.");
++        }
++        Period saved = periods.saveAndFlush(period);
++        audit.change("PERIOD_REOPENED", sheetId, user, "period=" + saved.getName());
++        return saved;
++    }
++
+     /** Refuse (409) a change to a claim dated inside a closed period. */
+     public void requireOpen(String sheetId, LocalDate date) {
+         if (date != null && periods.closedOn(sheetId, date)) {
