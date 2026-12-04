@@ -54,7 +54,9 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
   const queryClient = useQueryClient();
   const LOCKED = 'Another user is editing this claim; try again once they save or cancel.';
   const cannotEdit = (c: Claim) =>
-    c.status !== 'DRAFT'
+    c.status === 'DELETED'
+      ? 'A deleted claim cannot be edited; restore it first.'
+      : c.status !== 'DRAFT'
       ? `A ${c.status} claim cannot be edited; void it and add a new one.`
       : periodOf(periods.data, c.dueBy)?.closed && !periodOf(periods.data, c.dueBy)?.soft
         ? 'A claim in a closed period cannot be edited.'
@@ -268,6 +270,8 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
   { action: 'reject', label: 'Reject' },
   { action: 'void', label: 'Void' },
   { action: 'resettle', label: 'Re-settle' },
+  { action: 'delete', label: 'Delete' },
+  { action: 'restore', label: 'Restore' },
 ];
 
 // A claim's status and the buttons that change it. Every button is always offered; the server
@@ -342,6 +346,10 @@ function ClaimStatusActions({
               ? `A claim deferred until ${claim.deferredUntil} cannot be settled before then.`
             : action === 'void' && claim.status === 'SETTLED'
               ? 'A settled claim can be voided only within 7 days of its settlement, and not in a closed period.'
+            : action === 'delete'
+              ? 'Only a DRAFT claim outside a closed period can be deleted.'
+            : action === 'restore'
+              ? 'A deleted claim can be restored only on the day it was deleted.'
             : action === 'resettle' && claim.status === 'SETTLED'
               ? 'A claim in a closed period cannot be re-settled.'
               : `A ${claim.status} claim cannot change that way.`,
@@ -764,7 +772,9 @@ function ClaimForm({
         await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
         const now = queryClient.getQueryData<Claim[]>(claimsKey(sheetId))?.find((c) => c.id === editing.id);
         if (now && now.status !== 'DRAFT') {
-          onRefused(editing.id, `A ${now.status} claim cannot be edited; void it and add a new one.`);
+          onRefused(editing.id, now.status === 'DELETED'
+            ? 'A deleted claim cannot be edited; restore it first.'
+            : `A ${now.status} claim cannot be edited; void it and add a new one.`);
           return;
         }
       }

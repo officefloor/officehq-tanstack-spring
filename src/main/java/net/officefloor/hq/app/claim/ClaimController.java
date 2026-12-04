@@ -391,6 +391,24 @@ public class ClaimController {
         return view(service.split(sheetId, userOf(user), id, request.amount()));
     }
 
+    /** Delete a DRAFT claim: it becomes DELETED and counts nowhere. */
+    @PostMapping("/claims/{id}/delete")
+    public ClaimView delete(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return view(service.delete(sheetId, userOf(user), id));
+    }
+
+    /** Restore a DELETED claim to DRAFT, on the same sheet-today it was deleted. */
+    @PostMapping("/claims/{id}/restore")
+    public ClaimView restore(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return view(service.restore(sheetId, userOf(user), id));
+    }
+
     /** A void as the claim's row submits it: the reason chosen from the sheet's list (none: null or blank). */
     public record VoidRequest(@Size(max = 1000) String reason) {
     }
