@@ -227,6 +227,9 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A " + was + " claim cannot become " + next);
         }
+        if (next == ClaimStatus.VOID && was == ClaimStatus.SETTLED) {
+            requireVoidableSettled(sheetId, user, claim);
+        }
         if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheetId, user))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "The claim is deferred until " + claim.getDeferredUntil() + " and cannot be settled before then");
@@ -263,11 +266,39 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED) {
             record(event, user, person, moved, number, "due=" + dueText(moved.getSettledDue()));
             watches.notifyWatchers(sheetId, user, person, number);
+        } else if (was == ClaimStatus.SETTLED) {
+            // Voiding a settled claim takes its frozen figure out of every total.
+            record(event, user, person, moved, number, "reversed=" + dueText(moved.getSettledDue()));
         } else {
             record(event, user, person, moved, number);
         }
         rollup.audit(sheetId, user, before);
         return moved;
+    }
+
+    /** How many days after its settlement a SETTLED claim may still be voided. */
+    static final int SETTLED_VOID_DAYS = 7;
+
+    /**
+     * Refuse voiding a SETTLED claim unless the user acts as a steward (403) and the sheet's today is
+     * no more than {@value #SETTLED_VOID_DAYS} days after the date its status log shows it settled (409).
+     */
+    private void requireVoidableSettled(String sheetId, String user, Claim claim) {
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can void a settled claim");
+        }
+        LocalDate settledOn = logOf(claim).stream()
+                .filter(e -> e.getStatus() == ClaimStatus.SETTLED)
+                .map(ClaimLogEntry::getChangedOn)
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        "The claim's settlement is not in its status log"));
+        LocalDate today = sheets.today(sheetId, user);
+        if (today.isAfter(settledOn.plusDays(SETTLED_VOID_DAYS))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A settled claim can be voided only within " + SETTLED_VOID_DAYS
+                            + " days of its settlement (" + settledOn + ")");
+        }
     }
 
     /**

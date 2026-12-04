@@ -154,7 +154,9 @@ function ClaimStatusActions({
             : action === 'open'
               ? 'Your role may not open a claim.'
             : action === 'void'
-              ? 'Your role may not void a claim.'
+              ? claim.status === 'SETTLED'
+                ? 'Only a steward can void a settled claim.'
+                : 'Your role may not void a claim.'
             : action === 'approve'
               ? 'Only a steward who did not open the claim can approve it.'
               : action === 'resettle'
@@ -166,6 +168,8 @@ function ClaimStatusActions({
             ? 'This claim is above the proof threshold: add a proof before it can be settled or approved.'
             : action === 'settle' && isDeferred(claim, today)
               ? `A claim deferred until ${claim.deferredUntil} cannot be settled before then.`
+            : action === 'void' && claim.status === 'SETTLED'
+              ? 'A settled claim can be voided only within 7 days of its settlement, and not in a closed period.'
             : action === 'resettle' && claim.status === 'SETTLED'
               ? 'A claim in a closed period cannot be re-settled.'
               : `A ${claim.status} claim cannot change that way.`,
