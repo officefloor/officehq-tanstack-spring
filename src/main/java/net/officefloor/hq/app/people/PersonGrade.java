@@ -54,6 +54,11 @@ public class PersonGrade {
         return grade;
     }
 
+    /** The record becomes {@code grade}, keeping its from-date and when it was made (a grade merge). */
+    void becomes(String grade) {
+        this.grade = grade;
+    }
+
     /** True when the grade applies on {@code date}: no from-date, or one on or before it. */
     public boolean appliesOn(LocalDate date) {
         return from == null || !from.isAfter(date);

@@ -52,7 +52,8 @@ public class GradeController {
 
     /**
      * A steward merges a grade into another: everyone whose grade in force today is the merged
-     * grade is given the other from the sheet's today. Not a steward 403, the same grade twice 409.
+     * grade is moved to the other, every grade record of theirs on it, whatever its date, becoming
+     * the other. Not a steward 403, the same grade twice 409.
      */
     @PostMapping("/merge")
     public GradeMergeResult merge(@PathVariable String sheetId, @RequestBody GradeMergeRequest request,

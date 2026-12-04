@@ -227,6 +227,21 @@ public class Person {
     }
 
     /**
+     * A grade merge: every grade record on {@code from} becomes {@code into}, whatever its date.
+     * Returns whether any record changed.
+     */
+    public boolean mergeGrade(String from, String into) {
+        boolean changed = false;
+        for (PersonGrade g : grades) {
+            if (from.equals(g.getGrade())) {
+                g.becomes(into);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    /**
      * The grade in force on {@code date} as the grades stood at the end of {@code day}: as
      * {@link #gradeOn}, of those recorded by then (the first grade when none is).
      */
