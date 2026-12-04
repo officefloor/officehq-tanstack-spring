@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.sheet;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import net.officefloor.hq.app.rollup.RollupService;
@@ -43,6 +44,14 @@ public class SheetService {
         Sheet saved = sheets.saveAndFlush(sheet);
         rollup.audit(id, user, before);
         return saved;
+    }
+
+    /** Change the sheet's clerk limit (null: no limit). */
+    @Transactional
+    public Sheet setClerkLimit(String id, String user, BigDecimal limit) {
+        Sheet sheet = load(id, user);
+        sheet.setClerkLimit(limit);
+        return sheets.saveAndFlush(sheet);
     }
 
     /**

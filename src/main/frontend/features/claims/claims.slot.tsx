@@ -106,7 +106,9 @@ function ClaimStatusActions({
       setError(
         e instanceof HttpError && e.status === 403
           ? 'The user who opened a claim cannot settle it.'
-          : `A ${claim.status} claim cannot change that way.`,
+          : e instanceof HttpError && e.status === 422
+            ? 'Its due is above the clerk limit: only a steward can settle it.'
+            : `A ${claim.status} claim cannot change that way.`,
       ),
   });
 

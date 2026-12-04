@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 
@@ -24,6 +25,10 @@ public class Sheet {
     /** The sheet's own today: every date decision and default date on the sheet uses it. */
     @Column(name = "today", nullable = false)
     private LocalDate today;
+
+    /** The largest due a clerk may settle; null for no limit. */
+    @Column(name = "clerk_limit", precision = 15, scale = 2)
+    private BigDecimal clerkLimit;
 
     protected Sheet() {
     }
@@ -53,5 +58,13 @@ public class Sheet {
 
     public void setToday(LocalDate today) {
         this.today = today;
+    }
+
+    public BigDecimal getClerkLimit() {
+        return clerkLimit;
+    }
+
+    public void setClerkLimit(BigDecimal clerkLimit) {
+        this.clerkLimit = clerkLimit;
     }
 }

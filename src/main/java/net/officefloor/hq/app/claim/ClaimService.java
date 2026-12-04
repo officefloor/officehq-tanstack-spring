@@ -13,6 +13,8 @@ import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.person.PersonService;
 import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.settings.Role;
+import net.officefloor.hq.app.settings.SettingsService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -31,9 +33,12 @@ public class ClaimService {
     private final RollupService rollup;
     private final PeriodService periods;
     private final PersonService personService;
+    private final SettingsService settings;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
-            Audit audit, RollupService rollup, PeriodService periods, PersonService personService) {
+            Audit audit, RollupService rollup, PeriodService periods, PersonService personService,
+            SettingsService settings) {
+        this.settings = settings;
         this.personService = personService;
         this.periods = periods;
         this.rollup = rollup;
@@ -133,7 +138,9 @@ public class ClaimService {
             claim.number(sheets.nextClaimNumber(sheetId, user));
             claim.openedBy(user);
         } else if (next == ClaimStatus.SETTLED) {
-            claim.fixDue(figure(sheetId, person, claim));
+            BigDecimal due = figure(sheetId, person, claim);
+            requireWithinLimit(sheetId, user, due);
+            claim.fixDue(due);
         }
         Claim moved = claims.saveAndFlush(claim);
         String event = switch (next) {
@@ -152,6 +159,23 @@ public class ClaimService {
         }
         rollup.audit(sheetId, user, before);
         return moved;
+    }
+
+    /**
+     * Refuse (422) a clerk settling a claim whose due is above the sheet's clerk limit. A steward
+     * settles anything; a due of n/a (null) and a sheet with no limit are within it.
+     */
+    private void requireWithinLimit(String sheetId, String user, BigDecimal due) {
+        BigDecimal limit = sheets.load(sheetId, user).getClerkLimit();
+        if (due == null || limit == null || due.compareTo(limit) <= 0) {
+            return;
+        }
+        if (settings.roleOf(sheetId, user) == Role.STEWARD) {
+            return;
+        }
+        throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                "A clerk cannot settle a claim whose due " + due.toPlainString() + " is above the clerk limit "
+                        + limit.toPlainString());
     }
 
     /** Refuse (409) a claim dated after its person's retirement date. */
