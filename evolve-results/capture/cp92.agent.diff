@@ -1,0 +1,161 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index f19cec79a..25238763c 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -264,7 +264,7 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
+ ];
+ 
+ // A claim's status and the buttons that change it. Every button is always offered; the server
+-// refuses a change the claim's status does not allow (or the opener settling or approving it, or a
++// refuses a change the claim's status does not allow (or its opener or last editor settling or approving it, or a
+ // clerk approving or rejecting it), and the refusal shows on the claim. A reject carries the reason
+ // typed beside it. A claim above the proof threshold with no proof cannot be settled or approved;
+ // a claim above the note threshold with an empty note cannot be opened;
+@@ -309,7 +309,7 @@ function ClaimStatusActions({
+       setError(
+         e instanceof HttpError && e.status === 403
+           ? action === 'settle'
+-            ? 'This claim cannot be settled by you: your role may not settle claims, or you opened it.'
++            ? 'This claim cannot be settled by you: your role may not settle claims, or you opened or last edited it.'
+             : action === 'open'
+               ? 'Your role may not open a claim.'
+             : action === 'void'
+@@ -317,7 +317,7 @@ function ClaimStatusActions({
+                 ? 'Only a steward can void a settled claim.'
+                 : 'Your role may not void a claim.'
+             : action === 'approve'
+-              ? 'Only a steward who did not open the claim can approve it.'
++              ? 'Only a steward who did not open or last edit the claim can approve it.'
+               : action === 'resettle'
+                 ? 'Only a steward can re-settle a claim.'
+                 : 'Only a steward can reject a claim.'
+diff --git a/src/main/frontend/features/claims/claimsQuery.ts b/src/main/frontend/features/claims/claimsQuery.ts
+index ae8cb63b5..590ce31e6 100644
+--- a/src/main/frontend/features/claims/claimsQuery.ts
++++ b/src/main/frontend/features/claims/claimsQuery.ts
+@@ -166,7 +166,7 @@ export function addProof(sheetId: string, id: number, user: string) {
+   return postJson<Claim>(`${base(sheetId)}/claims/${id}/proof`, {}, user);
+ }
+ 
+-/** Move a claim to a new status; the server refuses (409) a change its status does not allow, and (403) a role the permission matrix does not allow to open, settle or void, the opener settling or approving it, or a clerk approving or rejecting (or re-settling, which a steward does to a SETTLED claim). A reject carries its reason; a void carries the reason chosen from the sheet's list (`voidReason`), which it needs (422) while that list is not empty. */
++/** Move a claim to a new status; the server refuses (409) a change its status does not allow, and (403) a role the permission matrix does not allow to open, settle or void, its opener or last editor settling or approving it, or a clerk approving or rejecting (or re-settling, which a steward does to a SETTLED claim). A reject carries its reason; a void carries the reason chosen from the sheet's list (`voidReason`), which it needs (422) while that list is not empty. */
+ export function claimAction(sheetId: string, id: number, action: ClaimAction, user: string, reason?: string, voidReason?: string) {
+   const body = action === 'reject' ? { reason } : action === 'void' ? { reason: voidReason || null } : {};
+   return postJson<Claim>(`${base(sheetId)}/claims/${id}/${action}`, body, user);
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 6c12fdfbb..fdab3d4b6 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -60,6 +60,9 @@ public class Claim {
+     @Column(name = "opened_by", length = 100)
+     private String openedBy;
+ 
++    @Column(name = "last_edited_by", length = 100)
++    private String lastEditedBy;
++
+     /** Whether the person's latest statement bound this claim to the figure it had then. */
+     @Column(name = "stated", nullable = false)
+     private boolean stated;
+@@ -343,6 +346,20 @@ public class Claim {
+         return openedBy;
+     }
+ 
++    /** Record who last edited the claim. */
++    public void editedBy(String user) {
++        this.lastEditedBy = user;
++    }
++
++    public String getLastEditedBy() {
++        return lastEditedBy;
++    }
++
++    /** Whether the user opened the claim or last edited it: four eyes keep them from settling or approving it. */
++    public boolean isOpenerOrEditor(String user) {
++        return user.equals(openedBy) || user.equals(lastEditedBy);
++    }
++
+     /** Fix the claim's due as it is at settling (null when there is no rate to settle at). */
+     public void fixDue(BigDecimal due) {
+         this.settledDue = due;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 8d238c230..fa6f38247 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -229,7 +229,7 @@ public class ClaimController {
+         return new BulkSettleView(r.done(), r.refused());
+     }
+ 
+-    /** Settle an OPEN claim; the user who opened it may not (403); a clerk above the clerk limit makes it PENDING. */
++    /** Settle an OPEN claim; the user who opened or last edited it may not (403); a clerk above the clerk limit makes it PENDING. */
+     @PostMapping("/claims/{id}/settle")
+     public ClaimView settle(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+@@ -251,7 +251,7 @@ public class ClaimController {
+     public record RejectRequest(@NotBlank @Size(max = 500) String reason) {
+     }
+ 
+-    /** Approve a PENDING claim (a steward other than its opener): it becomes SETTLED, its due frozen now. */
++    /** Approve a PENDING claim (a steward other than its opener or last editor): it becomes SETTLED, its due frozen now. */
+     @PostMapping("/claims/{id}/approve")
+     public ClaimView approve(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 8f3dba63e..ed1caaf99 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -228,6 +228,7 @@ public class ClaimService {
+         claim.reference(ref);
+         claim.tag(tags);
+         claim.lockFor(null);
++        claim.editedBy(user);
+         Claim edited = claims.saveAndFlush(claim);
+         Person person = people.findByIdAndSheetId(edited.getPersonId(), sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+@@ -300,7 +301,7 @@ public class ClaimService {
+ 
+     /**
+      * Move a claim to a new status; a move its current status does not allow is refused (409), and
+-     * the user who opened a claim may not settle it (403). A clerk settling a claim whose due is above
++     * the user who opened or last edited a claim may not settle it (403). A clerk settling a claim whose due is above
+      * the sheet's clerk limit makes it PENDING instead, for a steward to approve or reject.
+      */
+     @Transactional
+@@ -330,9 +331,9 @@ public class ClaimService {
+         }
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         ClaimStatus was = claim.getStatus();
+-        if (next == ClaimStatus.SETTLED && was == ClaimStatus.OPEN && user.equals(claim.getOpenedBy())) {
++        if (next == ClaimStatus.SETTLED && was == ClaimStatus.OPEN && claim.isOpenerOrEditor(user)) {
+             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+-                    "The user who opened a claim cannot settle it");
++                    "The user who opened or last edited a claim cannot settle it");
+         }
+         // Settling and re-opening are not how a PENDING claim moves: a steward approves or rejects it.
+         if ((was == ClaimStatus.PENDING && next != ClaimStatus.VOID) || !was.canBecome(next)) {
+@@ -586,13 +587,14 @@ public class ClaimService {
+ 
+     /**
+      * A steward approves a PENDING claim: it becomes SETTLED, its due frozen at the figure it shows now.
+-     * A clerk is refused (403), as is the user who opened the claim (403); a claim not PENDING (409).
++     * A clerk is refused (403), as is the user who opened or last edited the claim (403); a claim not PENDING (409).
+      */
+     @Transactional
+     public Claim approve(String sheetId, String user, long id) {
+         Claim claim = pending(sheetId, user, id, "approve");
+-        if (user.equals(claim.getOpenedBy())) {
+-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The user who opened a claim cannot approve it");
++        if (claim.isOpenerOrEditor(user)) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
++                    "The user who opened or last edited a claim cannot approve it");
+         }
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+diff --git a/src/main/resources/db/migration/V56__claim_last_edited_by.sql b/src/main/resources/db/migration/V56__claim_last_edited_by.sql
+new file mode 100644
+index 000000000..59ef5ff1a
+--- /dev/null
++++ b/src/main/resources/db/migration/V56__claim_last_edited_by.sql
+@@ -0,0 +1,3 @@
++-- Who last edited a claim (through its form or its row's amount entry); null until it is edited.
++-- Like its opener, the user who last edited a claim may not settle or approve it.
++ALTER TABLE claim ADD COLUMN last_edited_by VARCHAR(100);
