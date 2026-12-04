@@ -3,13 +3,15 @@ import { getJson, postJson } from '../../api/http';
 import { sheetKey } from '../sheet/sheetQuery';
 
 /** A person's plan: a claim of the amount (two decimals) on the start date, then every N days, up
- *  to the end date; generated is how many claims it has made so far. */
+ *  to the end date; or, monthly, on a day of the month (1 to 31, a day beyond the month's length on
+ *  its last day) from the start; generated is how many claims it has made so far. */
 export type Plan = {
   id: number;
   personId: number;
   amount: string;
   start: string;
-  every: number;
+  every: number | null;
+  day: number | null;
   end: string;
   generated: number;
 };
@@ -29,11 +31,11 @@ export function usePlans(sheetId: string, user: string, enabled = true) {
 }
 
 /** Add a plan for a person (a blank start is the sheet's today); the server refuses (422) a bad
- *  amount or interval, or an end before the start. */
+ *  amount, interval or day of the month, or an end before the start. */
 export function addPlan(
   sheetId: string,
   personId: number,
-  input: { amount: string; start: string | null; every: number; end: string },
+  input: { amount: string; start: string | null; every: number | null; day: number | null; end: string },
   user: string,
 ) {
   return postJson<Plan>(`${base(sheetId)}/people/${personId}/plans`, input, user);

@@ -24,17 +24,20 @@ import org.springframework.web.bind.annotation.RestController;
 public class PlanController {
 
     /** A plan as the screen shows it; the amount always carries two decimals; generated is how many claims it has made. */
-    public record PlanView(long id, long personId, String amount, LocalDate start, int every, LocalDate end,
-            long generated) {
+    public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
+            LocalDate end, long generated) {
         static PlanView of(PlanService.PlanWithCount p) {
             Plan plan = p.plan();
             return new PlanView(plan.getId(), plan.getPersonId(), plan.getAmount().toPlainString(), plan.getStart(),
-                    plan.getEvery(), plan.getEnd(), p.generated());
+                    plan.getEvery(), plan.getDay(), plan.getEnd(), p.generated());
         }
     }
 
-    /** A plan as the person's row submits it (a missing start is the sheet's today). */
-    public record PlanRequest(@NotNull BigDecimal amount, LocalDate start, @NotNull Integer every,
+    /**
+     * A plan as the person's row submits it (a missing start is the sheet's today): either every N
+     * days or monthly on a day of the month.
+     */
+    public record PlanRequest(@NotNull BigDecimal amount, LocalDate start, Integer every, Integer day,
             @NotNull LocalDate end) {
     }
 
@@ -62,7 +65,7 @@ public class PlanController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid PlanRequest request) {
         Plan plan = service.add(sheetId, userOf(user), personId, request.amount(), request.start(), request.every(),
-                request.end());
+                request.day(), request.end());
         return PlanView.of(new PlanService.PlanWithCount(plan, 0));
     }
 

@@ -17,30 +17,32 @@ const WHOLE = /^\d+$/;
 
 // The "Plans" column of the people table: the person's plans (each with how many claims it has
 // made so far), and a form that adds one: an amount, a start date (blank: the sheet's today),
-// every N days and an end date.
+// every N days or monthly on a day of the month (1 to 31), and an end date.
 function PlanCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const plans = usePlans(sheetId, user);
   const [amount, setAmount] = useState('');
   const [start, setStart] = useState('');
   const [every, setEvery] = useState('');
+  const [day, setDay] = useState('');
   const [end, setEnd] = useState('');
   const [error, setError] = useRowError(person.id);
 
   const add = useSingleMutation({
-    mutationFn: (input: { amount: string; start: string | null; every: number; end: string }) =>
+    mutationFn: (input: { amount: string; start: string | null; every: number | null; day: number | null; end: string }) =>
       addPlan(sheetId, person.id, input, user),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
       setAmount('');
       setStart('');
       setEvery('');
+      setDay('');
       setEnd('');
     },
     onError: (e) =>
       setError(
         e instanceof HttpError && (e.status === 400 || e.status === 422)
-          ? 'A plan needs an amount of up to two decimals, every N days (at least 1) and an end not before its start.'
+          ? 'A plan needs an amount of up to two decimals, every N days (at least 1) or a day of the month (1 to 31), and an end not before its start.'
           : 'The plan could not be added.',
       ),
   });
@@ -51,6 +53,7 @@ function PlanCell({ person, sheetId, user }: { person: Person; sheetId: string; 
     const a = amount.trim();
     const s = start.trim();
     const n = every.trim();
+    const d = day.trim();
     const t = end.trim();
     if (!AMOUNT.test(a)) {
       setError('An amount has up to two decimals (and is not negative).');
@@ -60,15 +63,29 @@ function PlanCell({ person, sheetId, user }: { person: Person; sheetId: string; 
       setError('A plan date is yyyy-mm-dd.');
       return;
     }
-    if (!WHOLE.test(n) || Number(n) < 1) {
+    if ((n === '') === (d === '')) {
+      setError('A plan repeats either every N days or monthly on a day of the month.');
+      return;
+    }
+    if (n !== '' && (!WHOLE.test(n) || Number(n) < 1)) {
       setError('A plan repeats every whole number of days, at least 1.');
+      return;
+    }
+    if (d !== '' && (!WHOLE.test(d) || Number(d) < 1 || Number(d) > 31)) {
+      setError("A monthly plan's day of the month is from 1 to 31.");
       return;
     }
     if (s !== '' && t < s) {
       setError('A plan cannot end before it starts.');
       return;
     }
-    add.mutate({ amount: a, start: s === '' ? null : s, every: Number(n), end: t });
+    add.mutate({
+      amount: a,
+      start: s === '' ? null : s,
+      every: n === '' ? null : Number(n),
+      day: d === '' ? null : Number(d),
+      end: t,
+    });
   };
 
   const edited = (set: (v: string) => void) => (v: string) => {
@@ -84,8 +101,17 @@ function PlanCell({ person, sheetId, user }: { person: Person; sheetId: string; 
           .map((p) => (
             <li key={p.id} data-testid={`plan-row-${p.id}`}>
               <span data-testid="plan-amount-shown">{p.amount}</span> from{' '}
-              <span data-testid="plan-start">{p.start}</span> every <span data-testid="plan-every">{p.every}</span>{' '}
-              days to <span data-testid="plan-end">{p.end}</span>; made{' '}
+              <span data-testid="plan-start">{p.start}</span>{' '}
+              {p.day !== null ? (
+                <>
+                  monthly on day <span data-testid="plan-day">{p.day}</span>
+                </>
+              ) : (
+                <>
+                  every <span data-testid="plan-every">{p.every}</span> days
+                </>
+              )}{' '}
+              to <span data-testid="plan-end">{p.end}</span>; made{' '}
               <span data-testid="plan-generated">{p.generated}</span>
             </li>
           ))}
@@ -113,6 +139,14 @@ function PlanCell({ person, sheetId, user }: { person: Person; sheetId: string; 
           inputMode="numeric"
           value={every}
           onChange={(e) => edited(setEvery)(e.target.value)}
+        />{' '}
+        <input
+          data-testid="plan-form-day"
+          aria-label="Plan day of the month"
+          placeholder="or monthly on day (1-31)"
+          inputMode="numeric"
+          value={day}
+          onChange={(e) => edited(setDay)(e.target.value)}
         />{' '}
         <input
           data-testid="plan-form-end"

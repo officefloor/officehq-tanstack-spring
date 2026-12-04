@@ -21,7 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * A sheet's plans, and generating their claims: for every plan in the order they were added, a
- * DRAFT claim of the plan's amount for each plan date (the start, then every N days) up to the end
+ * DRAFT claim of the plan's amount for each plan date (the start, then every N days; or a monthly plan's day in each month) up to the end
  * and the sheet's today that has none yet, dated that day with an empty note. Each claim is held to
  * every rule of the claim form in a change of its own: a date the form refuses is skipped, and
  * tried again next time.
@@ -70,17 +70,25 @@ public class PlanService {
 
     /**
      * Add a plan for a person; a missing start takes the sheet's today. Refused (422) for an amount
-     * that is negative or has more than two decimals, an interval that is not at least 1, or an end
-     * before the start.
+     * that is negative or has more than two decimals, an interval that is not at least 1, a day of the
+     * month not from 1 to 31, neither or both of an interval and a day, or an end before the start.
      */
     @Transactional
     public Plan add(String sheetId, String user, long personId, BigDecimal amount, LocalDate start, Integer every,
-            LocalDate end) {
+            Integer day, LocalDate end) {
         if (amount == null || amount.signum() < 0 || amount.stripTrailingZeros().scale() > 2) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
                     "A plan's amount has up to two decimals and is not negative.");
         }
-        if (every == null || every < 1) {
+        if ((every == null) == (day == null)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                    "A plan repeats either every N days or monthly on a day of the month.");
+        }
+        if (day != null && (day < 1 || day > 31)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                    "A monthly plan's day of the month is from 1 to 31.");
+        }
+        if (every != null && every < 1) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
                     "A plan repeats every whole number of days, at least 1.");
         }
@@ -96,10 +104,11 @@ public class PlanService {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         BigDecimal money = amount.setScale(2, RoundingMode.UNNECESSARY);
-        Plan saved = plans.saveAndFlush(new Plan(sheetId, person.getId(), money, from, every, end));
+        Plan saved = plans.saveAndFlush(new Plan(sheetId, person.getId(), money, from, every, day, end));
         audit.change("PLAN_ADDED", sheetId, user, "name=" + person.getName(),
                 "amount=" + saved.getAmount().toPlainString(), "start=" + saved.getStart(),
-                "every=" + saved.getEvery(), "end=" + saved.getEnd());
+                saved.getDay() != null ? "day=" + saved.getDay() : "every=" + saved.getEvery(),
+                "end=" + saved.getEnd());
         return saved;
     }
 
