@@ -108,3 +108,8 @@ export function mergePerson(sheetId: string, id: number, intoId: number, user: s
 export function transferPerson(sheetId: string, id: number, toSheet: string, user: string) {
   return postJson<void>(`${base(sheetId)}/${id}/transfer`, { toSheet }, user);
 }
+
+/** Import lines of name,grade,terms,contact: a person per line, all or none; how many were added. */
+export function importPeople(sheetId: string, text: string, user: string) {
+  return postJson<{ added: number }>(`${base(sheetId)}/import`, { text }, user);
+}

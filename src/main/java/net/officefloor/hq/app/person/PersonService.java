@@ -73,6 +73,77 @@ public class PersonService {
         return added;
     }
 
+    /** A pasted person: the line's values, as the person form would submit them. */
+    private record ImportLine(String name, String grade, Integer terms, String contact) {
+    }
+
+    /**
+     * Import people: each non-blank line is name,grade,terms,contact (terms and contact may be absent
+     * or blank). One change: every line is first held to exactly the person form's rules (a name or
+     * alias, or a contact, already on the sheet or its tree, or repeated within the paste, is
+     * refused), and if any is refused (422/409) nothing is added and nothing is written; otherwise
+     * every person is added in order, each as the form would add them. Returns how many were added.
+     */
+    @Transactional
+    public int importPeople(String sheetId, String user, String text) {
+        sheets.load(sheetId, user);
+        List<String> lines = text == null ? List.of() : text.lines().filter(l -> !l.isBlank()).toList();
+        if (lines.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Paste at least one line");
+        }
+        Set<String> tree = treeKeys(sheetId);
+        Set<String> names = new java.util.HashSet<>();
+        Set<String> contacts = new java.util.HashSet<>();
+        List<ImportLine> parsed = new ArrayList<>();
+        int n = 0;
+        for (String line : lines) {
+            n++;
+            String[] parts = line.split(",", -1);
+            if (parts.length < 2 || parts.length > 4) {
+                throw invalidLine(n, "needs name,grade,terms,contact");
+            }
+            String name = parts[0];
+            if (name.isBlank() || name.trim().length() > 200) {
+                throw invalidLine(n, "the name must be given, at most 200 characters");
+            }
+            String grade = parts[1].trim();
+            if (!grade.matches("[ABC]")) {
+                throw invalidLine(n, "the grade must be A, B or C");
+            }
+            Integer terms = null;
+            if (parts.length > 2 && !parts[2].isBlank()) {
+                String t = parts[2].trim();
+                if (!t.matches("\\d{1,5}") || Integer.parseInt(t) > 36500) {
+                    throw invalidLine(n, "the terms must be whole days, 0 to 36500");
+                }
+                terms = Integer.parseInt(t);
+            }
+            String contact = parts.length > 3 ? parts[3] : null;
+            if (contact != null && contact.length() > 200) {
+                throw invalidLine(n, "the contact is too long");
+            }
+            String key = Person.keyOf(name);
+            if (!names.add(key) || people.existsBySheetIdAndNameKey(sheetId, key)
+                    || people.existsAlias(sheetId, key) || tree.contains(key)) {
+                throw nameInUse();
+            }
+            String contactKey = Person.contactOf(contact);
+            if (contactKey != null
+                    && (!contacts.add(contactKey) || people.existsBySheetIdAndContact(sheetId, contactKey))) {
+                throw contactInUse();
+            }
+            parsed.add(new ImportLine(name, grade, terms, contact));
+        }
+        for (ImportLine p : parsed) {
+            add(sheetId, user, p.name(), p.grade(), p.terms(), p.contact());
+        }
+        return parsed.size();
+    }
+
+    private static ResponseStatusException invalidLine(int n, String why) {
+        return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Line " + n + ": " + why);
+    }
+
     /**
      * Save an edit: the name, and the grade from a date (null: the sheet's today), keeping the grades
      * already recorded. A grade left as the person holds it on the sheet's today, with no from-date,
