@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
-import { correctsAnother, countsLive, heldIdsOf, isOpen, ownPart, sharePart, useClaims, type Claim } from '../claims/useClaims';
+import { correctsAnother, countsLive, heldIdsOf, isOpen, sharePart, useClaims, type Claim } from '../claims/useClaims';
 import type { Person } from '../people/usePeople';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { useColumnShown } from '../columns/useColumns';
@@ -8,7 +8,7 @@ import { SheetView } from '../../slots/defs/sheetView';
 import { gradeOn, usePeople, type Grade } from '../people/usePeople';
 import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
-import { hundredths, keepsFigure, useClaimDue, money, trimmedSum, useRateOf, useRates, useSetRate } from './useRates';
+import { hundredths, keepsFigure, keepsSettledDue, roundsHalfUp, useClaimDue, money, trimmedSum, useRateOf, useRates, useSetRate } from './useRates';
 import { Fig } from '../locale/Fig';
 import { useCutTotals } from '../pools/cutTotals.slot';
 import { useGradeCodes } from '../grades/useGrades';
@@ -301,15 +301,59 @@ function RatePreview({ sheetId }: { sheetId: string }) {
 /** A share part a person holds of another person's claim (in hundredths), with the claim it is of. */
 type HeldPart = { claim: Claim; part: bigint };
 
+/** n / d (d > 0) in whole units, rounded half up or half to even. */
+function roundDiv(n: bigint, d: bigint, halfUp: boolean): bigint {
+  const neg = n < 0n;
+  const a = neg ? -n : n;
+  let q = a / d;
+  const r = a % d;
+  if (r * 2n > d || (r * 2n === d && (halfUp || q % 2n === 1n))) q += 1n;
+  return neg ? -q : q;
+}
+
 /**
- * The parts each person holds of other people's claims that count live for their own person (n/a
- * claims hold nothing): for each holder, the claim's due shown times their share divided by 100,
- * rounded half to even.
+ * A holder's part of a claim in hundredths, given the claim's due shown (null: n/a): for a settled
+ * claim (its parts frozen), its kept due times their share divided by 100, rounded half to even; else
+ * the claim's amount times their share divided by 100, times the rate of the holder's own grade in
+ * force on the claim's date divided by 100, rounded like the claim. Null when the holder's grade has
+ * no rate then (the part counts as 0.00).
+ */
+function useSharePart(sheetId: string): (c: Claim, share: { personId: number; share: string }, due: bigint | null) => bigint | null {
+  const people = usePeople(sheetId).data ?? [];
+  const claims = useClaims(sheetId).data ?? [];
+  const rateOf = useRateOf(sheetId);
+  const settings = useSettings(sheetId).data;
+  const today = useSheetToday(sheetId);
+  const policyDate = settings?.policyDate ?? today;
+  return (c, s, due) => {
+    if (keepsSettledDue(c)) return due === null ? null : sharePart(due, s.share);
+    const holder = people.find((p) => p.id === s.personId);
+    if (!holder) return null;
+    const rate = rateOf(gradeOn(holder, c.date), c.date, c.id);
+    if (rate === null) return null;
+    const corrected =
+      c.corrects == null ? undefined : claims.find((o) => o.personId === c.personId && o.number === c.corrects)?.date;
+    const halfUp = roundsHalfUp(c, policyDate, corrected, settings);
+    // hundredths: amount(h) * share(h) * rate(h) / 100^4
+    return roundDiv(hundredths(c.amount) * hundredths(s.share) * hundredths(rate), 100000000n, halfUp);
+  };
+}
+
+/** The part of a claim's due (hundredths) its own person keeps: the due less every holder's part (n/a ones 0.00). */
+function useOwnPart(sheetId: string): (c: Claim, due: bigint) => bigint {
+  const partOf = useSharePart(sheetId);
+  return (c, due) => (c.shares ?? []).reduce((own, s) => own - (partOf(c, s, due) ?? 0n), due);
+}
+
+/**
+ * The parts each person holds of other people's claims that count live for their own person: for
+ * each holder, their {@link useSharePart} (parts at no rate are held by no one).
  */
 function useHeldParts(sheetId: string): (personId: number) => HeldPart[] {
   const people = usePeople(sheetId).data ?? [];
   const claims = useClaims(sheetId).data ?? [];
   const dueOfClaim = useClaimDue(sheetId);
+  const partOf = useSharePart(sheetId);
   const byHolder = new Map<number, HeldPart[]>();
   const owners = new Map<number, Person>(people.map((p) => [p.id, p]));
   for (const c of claims) {
@@ -318,10 +362,11 @@ function useHeldParts(sheetId: string): (personId: number) => HeldPart[] {
     if (!owner) continue;
     if (!countsLive(c, heldIdsOf([owner]))) continue;
     const due = dueOfClaim(c, gradeOn(owner, c.date));
-    if (due === null) continue;
     for (const s of c.shares) {
+      const part = partOf(c, s, due);
+      if (part === null) continue;
       const list = byHolder.get(s.personId) ?? [];
-      list.push({ claim: c, part: sharePart(due, s.share) });
+      list.push({ claim: c, part });
       byHolder.set(s.personId, list);
     }
   }
@@ -342,6 +387,7 @@ function useUncappedDueTotals(sheetId: string): (personId: number) => bigint | n
   const dueOfClaim = useClaimDue(sheetId);
   const today = useSheetToday(sheetId);
   const heldOf = useHeldParts(sheetId);
+  const ownPart = useOwnPart(sheetId);
   return (personId) => {
     const person = people.find((p) => p.id === personId);
     const grade = person?.grade ?? '';
@@ -468,6 +514,7 @@ export function useSplitTotals(
   const claims = useClaims(sheetId).data ?? [];
   const dueOfClaim = useClaimDue(sheetId);
   const heldOf = useHeldParts(sheetId);
+  const ownPart = useOwnPart(sheetId);
   return (personId) => {
     const person = people.find((p) => p.id === personId);
     const heldIds = heldIdsOf(person ? [person] : []);

@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import net.officefloor.hq.app.people.Person;
+import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.rates.RateChange;
 import net.officefloor.hq.app.rates.RateChangeRepository;
 import net.officefloor.hq.app.rates.RateLookup;
@@ -29,9 +30,11 @@ public class Dues {
     private final SheetSettings settings;
     /** The pools, for each person's cut total (looked up lazily: the pools depend on the sheet, which depends on these). */
     private final ObjectProvider<PoolService> pools;
+    private final PersonRepository people;
 
     public Dues(RateLookup rates, RateChangeRepository rateChanges, SheetRepository sheets, ClaimRepository claims,
-            SheetSettings settings, ObjectProvider<PoolService> pools) {
+            SheetSettings settings, ObjectProvider<PoolService> pools, PersonRepository people) {
+        this.people = people;
         this.pools = pools;
         this.rateChanges = rateChanges;
         this.settings = settings;
@@ -248,7 +251,7 @@ public class Dues {
         for (Claim claim : counting) {
             BigDecimal figure = shown(sheetId, person, claim, today);
             if (figure != null) {
-                sum = sum.add(ownPart(claim, figure));
+                sum = sum.add(ownPart(sheetId, claim, figure));
             }
         }
         for (BigDecimal part : held) {
@@ -281,11 +284,36 @@ public class Dues {
         return due.multiply(share).divide(BigDecimal.valueOf(100)).setScale(2, RoundingMode.HALF_EVEN);
     }
 
-    /** The part of a claim's due its own person keeps: the due less every holder's {@link #part}. */
-    public static BigDecimal ownPart(Claim claim, BigDecimal due) {
+    /**
+     * A holder's part of the claim: for a settled claim (its parts frozen), its kept due times their
+     * share divided by 100 ({@link #part(BigDecimal, BigDecimal)}); else the claim's amount times their
+     * share divided by 100, times the rate of the holder's own grade in force on the claim's date
+     * divided by 100, rounded like the claim. Null when the holder's grade has no rate then (the part
+     * counts as 0.00), or, for a settled claim, when its due is n/a.
+     */
+    public BigDecimal part(String sheetId, Claim claim, Claim.Share share, BigDecimal due) {
+        if (claim.keepsSettledDue()) {
+            return due == null ? null : part(due, share.share());
+        }
+        Person holder = people.findById(share.personId()).orElse(null);
+        if (holder == null) {
+            return null;
+        }
+        return rates.inForce(sheetId, holder.gradeOn(claim.getDate()), claim.getDate(), claim.getId())
+                .map(rate -> claim.getAmount().multiply(share.share()).divide(BigDecimal.valueOf(100))
+                        .multiply(rate).divide(BigDecimal.valueOf(100))
+                        .setScale(2, rounding(sheetId, claim)))
+                .orElse(null);
+    }
+
+    /** The part of a claim's due its own person keeps: the due less every holder's {@link #part} (n/a ones 0.00). */
+    public BigDecimal ownPart(String sheetId, Claim claim, BigDecimal due) {
         BigDecimal own = due;
         for (Claim.Share share : claim.getShares()) {
-            own = own.subtract(part(due, share.share()));
+            BigDecimal part = part(sheetId, claim, share, due);
+            if (part != null) {
+                own = own.subtract(part);
+            }
         }
         return own;
     }

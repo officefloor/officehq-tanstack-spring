@@ -77,11 +77,11 @@ public class Rollup {
                         continue;
                     }
                     BigDecimal shown = dues.shown(sheetId, owner, claim, today);
-                    if (shown == null) {
-                        continue;
-                    }
                     for (Claim.Share share : claim.getShares()) {
-                        BigDecimal part = Dues.part(shown, share.share());
+                        BigDecimal part = dues.part(sheetId, claim, share, shown);
+                        if (part == null) {
+                            continue;
+                        }
                         heldDue.computeIfAbsent(share.personId(), id -> new ArrayList<>()).add(part);
                         if (claim.getStatus() == ClaimStatus.SETTLED && !claim.correctsAnother()) {
                             heldSettled.merge(share.personId(), part, BigDecimal::add);
@@ -120,7 +120,7 @@ public class Rollup {
                     if (claim.getStatus() == ClaimStatus.SETTLED && !claim.correctsAnother()) {
                         BigDecimal shown = dues.shown(sheetId, person, claim, today);
                         if (shown != null) {
-                            settled = settled.add(Dues.ownPart(claim, shown));
+                            settled = settled.add(dues.ownPart(sheetId, claim, shown));
                         }
                     }
                     if (dues.isOverdue(sheetId, person, claim, today)) {
@@ -147,7 +147,7 @@ public class Rollup {
 
     /**
      * The parts {@code holderId} holds of other people's claims that count live on {@code today}:
-     * each the claim's shown due times their share (as the rollup counts them in their due-total).
+     * each holder's part ({@link Dues#part}, as the rollup counts them in their due-total).
      */
     public List<BigDecimal> heldBy(String sheetId, long holderId, LocalDate today) {
         Map<Long, Person> owners = new LinkedHashMap<>();
@@ -158,18 +158,14 @@ public class Rollup {
             if (owner == null || claim.getShares().isEmpty() || !claim.counts() || !claim.countsLive(owner, today)) {
                 continue;
             }
-            BigDecimal shown = null;
             for (Claim.Share share : claim.getShares()) {
                 if (share.personId() != holderId) {
                     continue;
                 }
-                if (shown == null) {
-                    shown = dues.shown(sheetId, owner, claim, today);
-                    if (shown == null) {
-                        break;
-                    }
+                BigDecimal part = dues.part(sheetId, claim, share, dues.shown(sheetId, owner, claim, today));
+                if (part != null) {
+                    held.add(part);
                 }
-                held.add(Dues.part(shown, share.share()));
             }
         }
         return held;
