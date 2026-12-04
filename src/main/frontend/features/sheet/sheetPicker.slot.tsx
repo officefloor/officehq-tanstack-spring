@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useSingleMutation } from '../../query/useSingleMutation';
 import { AppHeader } from '../../slots/defs/appHeader';
 import { useCurrentUser, useSheetId } from '../session/session';
-import { putToday, sheetKey, useSheet } from './sheetQuery';
+import { postArchive, putToday, sheetKey, useSheet } from './sheetQuery';
 
 // Sheet picker: type a sheet id and load it. Loading an id again re-reads it from the store.
 function SheetPicker() {
@@ -30,6 +30,13 @@ function SheetPicker() {
     onError: () => setTodayError('That date could not be set as the sheet\'s today.'),
   });
 
+  const [archiveError, setArchiveError] = useState('');
+  const archive = useSingleMutation({
+    mutationFn: () => postArchive(sheetId, user),
+    onSuccess: (saved) => queryClient.setQueryData(sheetKey(saved.id), saved),
+    onError: () => setArchiveError('The sheet could not be archived.'),
+  });
+
   if (!user) return null;
 
   const load = (e: FormEvent) => {
@@ -41,6 +48,7 @@ function SheetPicker() {
     }
     setFormError('');
     setTodayError('');
+    setArchiveError('');
     // Drop whatever was cached for this id so the screen shows what the store holds now.
     void queryClient.resetQueries({ queryKey: sheetKey(id) });
     setSheetId(id);
@@ -49,6 +57,7 @@ function SheetPicker() {
   const submitToday = (e: FormEvent) => {
     e.preventDefault();
     setTodayError('');
+    setArchiveError('');
     const today = todayInput.trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(today) || !isRealDate(today)) {
       setTodayError('Today is a date, yyyy-mm-dd.');
@@ -58,7 +67,7 @@ function SheetPicker() {
   };
 
   const error =
-    formError || todayError || (sheet.isError ? 'The sheet could not be loaded.' : '');
+    formError || todayError || archiveError || (sheet.isError ? 'The sheet could not be loaded.' : '');
 
   return (
     <>
@@ -95,10 +104,24 @@ function SheetPicker() {
           onChange={(e) => {
             setTodayInput(e.target.value);
             setTodayError('');
+            setArchiveError('');
           }}
         />{' '}
         <button type="submit" data-testid="sheet-today-save" disabled={saveToday.isPending}>
           Set today
+        </button>{' '}
+        Archived: <strong data-testid="sheet-archived">{sheet.data.archived ? 'yes' : 'no'}</strong>{' '}
+        <button
+          type="button"
+          data-testid="sheet-archive"
+          disabled={archive.isPending}
+          onClick={() => {
+            setArchiveError('');
+            setTodayError('');
+            archive.mutate();
+          }}
+        >
+          Archive sheet
         </button>
       </form>
     )}

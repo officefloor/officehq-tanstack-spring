@@ -4,7 +4,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
+import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,10 +18,12 @@ public class SheetService {
 
     private final SheetRepository sheets;
     private final RollupService rollup;
+    private final Audit audit;
 
-    public SheetService(SheetRepository sheets, RollupService rollup) {
+    public SheetService(SheetRepository sheets, RollupService rollup, Audit audit) {
         this.sheets = sheets;
         this.rollup = rollup;
+        this.audit = audit;
     }
 
     /** The sheet with this id, created (empty) the first time the id is loaded. */
@@ -120,6 +125,25 @@ public class SheetService {
         Sheet sheet = load(id, user);
         sheet.setPeriodNumberingFrom(from);
         return sheets.saveAndFlush(sheet);
+    }
+
+    /** Whether the sheet is archived (a sheet not yet stored is not). */
+    @Transactional(readOnly = true)
+    public boolean isArchived(String id) {
+        return sheets.findById(id).map(Sheet::isArchived).orElse(false);
+    }
+
+    /** Archive the sheet: from now on every change to it is refused (409 when it already is). */
+    @Transactional
+    public Sheet archive(String id, String user) {
+        Sheet sheet = load(id, user);
+        if (sheet.isArchived()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The sheet is archived");
+        }
+        sheet.setArchived(true);
+        Sheet saved = sheets.saveAndFlush(sheet);
+        audit.change("SHEET_ARCHIVED", id, user);
+        return saved;
     }
 
     /** Lock the sheet's row until the transaction ends. */

@@ -7,6 +7,11 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import net.officefloor.hq.app.period.PeriodService;
+import net.officefloor.hq.app.settings.Role;
+import net.officefloor.hq.app.settings.SettingsService;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,9 +27,9 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class SheetController {
 
-    public record SheetView(String id, LocalDate today) {
+    public record SheetView(String id, LocalDate today, boolean archived) {
         static SheetView of(Sheet sheet) {
-            return new SheetView(sheet.getId(), sheet.getToday());
+            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived());
         }
     }
 
@@ -34,10 +39,12 @@ public class SheetController {
 
     private final SheetService service;
     private final PeriodService periods;
+    private final SettingsService settings;
 
-    public SheetController(SheetService service, PeriodService periods) {
+    public SheetController(SheetService service, PeriodService periods, SettingsService settings) {
         this.service = service;
         this.periods = periods;
+        this.settings = settings;
     }
 
     /** Load a sheet by id; an id never used before starts an empty sheet. */
@@ -56,6 +63,17 @@ public class SheetController {
             @RequestBody @Valid TodayRequest request) {
         return SheetView.of(service.setToday(id, userOf(user), request.today(),
                 () -> periods.autoClose(id, userOf(user))));
+    }
+
+    /** Archive the sheet: a steward only (403 for anyone else). */
+    @PostMapping("/{id}/archive")
+    public SheetView archive(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        if (settings.roleOf(id, userOf(user)) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can archive the sheet");
+        }
+        return SheetView.of(service.archive(id, userOf(user)));
     }
 
     private static String userOf(String user) {
