@@ -16,4 +16,7 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
     boolean existsBySheetIdAndNameKeyAndIdNot(String sheetId, String nameKey, Long id);
 
     Optional<Person> findByIdAndSheetId(Long id, String sheetId);
+
+    /** The person on the sheet who goes by this name (in its compared form). */
+    Optional<Person> findBySheetIdAndNameKey(String sheetId, String nameKey);
 }

@@ -10,6 +10,7 @@ import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
 import { GRADES, addPerson, peopleKey, updatePerson, usePeople } from './peopleQuery';
 import type { Person, PersonInput } from './peopleQuery';
+import { AMOUNT, claimsKey, quickAdd } from '../claims/claimsQuery';
 
 // The people on the sheet: a form that adds a person (or saves the one being edited — URL search
 // param `editPerson`), and the list of everyone in the order they were added.
@@ -34,6 +35,7 @@ function People() {
         editing={editing}
         onDone={() => setEditingId(undefined)}
       />
+      <QuickAddBar sheetId={sheetId} user={user} />
       {people.isError && <p role="alert">The people could not be loaded.</p>}
       <table>
         <thead>
@@ -173,6 +175,77 @@ function PersonForm({
       )}
       {error && (
         <span data-testid="person-form-error" role="alert">
+          {error}
+        </span>
+      )}
+    </form>
+  );
+}
+
+// The quick-add bar: a name and an amount make a DRAFT claim dated the sheet's today for the person
+// going by that name; a name not on the sheet adds the person (grade A) first, in the same change.
+function QuickAddBar({ sheetId, user }: { sheetId: string; user: string }) {
+  const queryClient = useQueryClient();
+  const [name, setName] = useState('');
+  const [amount, setAmount] = useState('');
+  const [error, setError] = useState('');
+
+  const add = useSingleMutation({
+    mutationFn: (input: { name: string; amount: string }) => quickAdd(sheetId, input, user),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+      ]);
+      setName('');
+      setAmount('');
+    },
+    onError: () => setError('The claim could not be quick-added.'),
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!name.trim()) {
+      setError('A quick-add needs a name.');
+      return;
+    }
+    const a = amount.trim();
+    if (!AMOUNT.test(a)) {
+      setError('An amount is 0.00 or more, with up to two decimals.');
+      return;
+    }
+    add.mutate({ name, amount: a });
+  };
+
+  return (
+    <form onSubmit={submit} data-testid="quick-add">
+      <input
+        data-testid="quick-name"
+        aria-label="Name"
+        placeholder="Name"
+        value={name}
+        onChange={(e) => {
+          setName(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <input
+        data-testid="quick-amount"
+        aria-label="Amount"
+        placeholder="Amount"
+        inputMode="decimal"
+        value={amount}
+        onChange={(e) => {
+          setAmount(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button type="submit" data-testid="quick-submit" disabled={add.isPending}>
+        Quick add
+      </button>
+      {error && (
+        <span data-testid="quick-error" role="alert">
           {error}
         </span>
       )}

@@ -48,6 +48,12 @@ public class ClaimController {
             @Size(max = 1000) String note) {
     }
 
+    /** A quick-add as the bar submits it: a person's name (required) and an amount. */
+    public record QuickAddRequest(
+            @NotBlank @Size(max = 200) String name,
+            @NotNull @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal amount) {
+    }
+
     private final ClaimService service;
 
     public ClaimController(ClaimService service) {
@@ -69,6 +75,15 @@ public class ClaimController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid ClaimRequest request) {
         return ClaimView.of(service.add(sheetId, userOf(user), personId, request.amount(), request.date(), request.note()));
+    }
+
+    /** Quick-add a DRAFT claim for a person by name, adding the person (grade A) when new. */
+    @PostMapping("/quick-add")
+    public ClaimView quickAdd(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid QuickAddRequest request) {
+        return ClaimView.of(service.quickAdd(sheetId, userOf(user), request.name(), request.amount()));
     }
 
     @PutMapping("/claims/{id}")

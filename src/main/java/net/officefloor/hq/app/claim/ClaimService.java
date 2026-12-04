@@ -10,6 +10,7 @@ import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.person.PersonService;
 import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateRepository;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -29,9 +30,11 @@ public class ClaimService {
     private final Audit audit;
     private final RollupService rollup;
     private final PeriodService periods;
+    private final PersonService personService;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
-            Audit audit, RollupService rollup, PeriodService periods) {
+            Audit audit, RollupService rollup, PeriodService periods, PersonService personService) {
+        this.personService = personService;
         this.periods = periods;
         this.rollup = rollup;
         this.claims = claims;
@@ -60,6 +63,19 @@ public class ClaimService {
         record("CLAIM_ADDED", user, person, added, added.getNumber());
         rollup.audit(sheetId, user, before);
         return added;
+    }
+
+    /**
+     * Quick-add: a DRAFT claim of this amount, dated the sheet's today with an empty note, for the
+     * person going by this name; a name not on the sheet first adds that person with grade A. One
+     * change: a refused claim rolls back the person added for it, and writes nothing.
+     */
+    @Transactional
+    public Claim quickAdd(String sheetId, String user, String name, BigDecimal amount) {
+        sheets.load(sheetId, user);
+        Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(name))
+                .orElseGet(() -> personService.add(sheetId, user, name, "A"));
+        return add(sheetId, user, person.getId(), amount, null, "");
     }
 
     /** Change a claim's amount, date and note; a missing date takes the sheet's today. */

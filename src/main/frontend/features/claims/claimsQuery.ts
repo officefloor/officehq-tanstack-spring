@@ -42,6 +42,11 @@ export function addClaim(sheetId: string, personId: number, input: ClaimInput, u
   return postJson<Claim>(`${base(sheetId)}/people/${personId}/claims`, input, user);
 }
 
+/** Quick-add a DRAFT claim for the person going by `name`, adding that person (grade A) when new. */
+export function quickAdd(sheetId: string, input: { name: string; amount: string }, user: string) {
+  return postJson<Claim>(`${base(sheetId)}/quick-add`, input, user);
+}
+
 export function updateClaim(sheetId: string, id: number, input: ClaimInput, user: string) {
   return putJson<Claim>(`${base(sheetId)}/claims/${id}`, input, user);
 }
