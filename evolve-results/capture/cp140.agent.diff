@@ -1,0 +1,49 @@
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+index 0b35d1870..5e9c72096 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -30,8 +30,9 @@ import org.springframework.web.server.ResponseStatusException;
+  * member's (one with a retirement date set, whatever the date) as given; it is balanced when the total
+  * is exactly 100.00. With a pot set on the sheet, each member of a balanced pool shows a cut: the pot
+  * times their share divided by 100, rounded half to even to two decimals;
+- * what is left over (the pot less the cuts added up) goes to the member with the largest share, the
+- * earliest added on a tie, so the cuts total exactly the pot. An unbalanced pool, or no pot, has no cuts.
++ * what is left over (the pot less the cuts added up) goes to the member with the smallest non-zero cut,
++ * the latest added on a tie (a member with no cut gets none; when no cut is non-zero it goes to the last
++ * member with a cut), so the cuts total exactly the pot. An unbalanced pool, or no pot, has no cuts.
+  * A retired person, or a person with a hold in force on the sheet's today (one whose dates include
+  * today), has a cut of 0.00 and their share is spread over the members with a cut: each member's cut is the pot times their share
+  * divided by the shares of the members with a cut added up (each shows 0.00 when none is left with one).
+@@ -181,20 +182,26 @@ public class PoolService {
+         BigDecimal sharing = list.stream().filter(PoolService::hasCut).map(m -> new BigDecimal(m.share()))
+                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+         BigDecimal sum = BigDecimal.ZERO;
+-        int largest = -1;
++        int smallest = -1;
++        int last = -1;
+         for (int i = 0; i < list.size(); i++) {
+             MemberSummary m = list.get(i);
+             BigDecimal share = new BigDecimal(m.share());
+             cuts[i] = !hasCut(m) ? BigDecimal.ZERO.setScale(2)
+                     : pot.multiply(share).divide(sharing, 2, RoundingMode.HALF_EVEN);
+             sum = sum.add(cuts[i]);
+-            // the largest share among the members cutting, the earliest added on a tie
+-            if (hasCut(m) && (largest < 0 || share.compareTo(new BigDecimal(list.get(largest).share())) > 0)) {
+-                largest = i;
++            if (!hasCut(m)) {
++                continue;
++            }
++            last = i;
++            // the smallest non-zero cut among the members cutting, the latest added on a tie
++            if (cuts[i].signum() != 0 && (smallest < 0 || cuts[i].compareTo(cuts[smallest]) <= 0)) {
++                smallest = i;
+             }
+         }
+-        if (largest >= 0) {
+-            cuts[largest] = cuts[largest].add(pot.subtract(sum));
++        int takes = smallest >= 0 ? smallest : last;
++        if (takes >= 0) {
++            cuts[takes] = cuts[takes].add(pot.subtract(sum));
+         }
+         List<MemberSummary> out = new ArrayList<>(list.size());
+         // when no member has a cut, each shows 0.00
