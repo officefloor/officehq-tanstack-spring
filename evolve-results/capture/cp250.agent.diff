@@ -1,0 +1,65 @@
+diff --git a/src/main/frontend/features/export/export.slot.tsx b/src/main/frontend/features/export/export.slot.tsx
+index 718b7220d..5ab93a959 100644
+--- a/src/main/frontend/features/export/export.slot.tsx
++++ b/src/main/frontend/features/export/export.slot.tsx
+@@ -8,6 +8,7 @@ import { gradeOn } from '../people/usePeople';
+ import { useClaims } from '../claims/useClaims';
+ import { periodOf, usePeriods } from '../periods/usePeriods';
+ import { usePools } from '../pools/usePools';
++import { policyVersionOn, useSettings } from '../access/useAccess';
+ import { usePersonPeriodCarried, usePersonPeriodDueTotal } from '../periods/periods.slot';
+ 
+ // Every export is built from the figures this screen shows: while a preview date is set
+@@ -223,6 +224,46 @@ function ExportStatementHead() {
+   return <th>Statement export</th>;
+ }
+ 
++/**
++ * Downloads the policy versions as a CSV file: a header line, then one line per policy version in
++ * the order made, with its number, from-date, the setting key and value that made it, the count of
++ * the claims whose policy version it is (deleted claims not counted, as the policy lines show) and
++ * the due of those claims added up (a claim with no due adds nothing). Quoting and line ends as
++ * the people export.
++ */
++function ExportPolicy({ sheetId }: { sheetId: string }) {
++  const settings = useSettings(sheetId).data;
++  const people = usePeople(sheetId).data ?? [];
++  const claims = useClaims(sheetId).data ?? [];
++  const dueOfClaim = useClaimDue(sheetId);
++
++  const download = () => {
++    const lines = ['version,from,key,value,claims,due-total'];
++    (settings?.policyChanges ?? []).forEach((c, i) => {
++      const version = i + 1;
++      const counted = claims.filter((cl) => cl.status !== 'DELETED' && policyVersionOn(settings, cl.date) === version);
++      let total = 0n;
++      for (const cl of counted) {
++        const person = people.find((p) => p.id === cl.personId);
++        const due = dueOfClaim(cl, gradeOn(person, cl.date));
++        if (due !== null) total += due;
++      }
++      lines.push(
++        [String(version), c.from ?? '', c.key, c.value ?? '', String(counted.length), money(total)].map(csvValue).join(','),
++      );
++    });
++    downloadCsv(lines, `policy-${sheetId}.csv`);
++  };
++
++  return (
++    <p>
++      <button type="button" data-testid="export-policy" onClick={download}>
++        Export policy versions (CSV)
++      </button>
++    </p>
++  );
++}
++
+ export const contributions = [
+   PersonHead.fill({ order: 31, Component: ExportStatementHead }),
+   PersonRow.fill({ order: 31, Component: PersonExportStatement }),
+@@ -231,4 +272,5 @@ export const contributions = [
+   SheetView.fill({ order: 11.2, Component: ExportPools }),
+   SheetView.fill({ order: 11.3, Component: ExportPeriods }),
+   SheetView.fill({ order: 11.4, Component: ExportTree }),
++  SheetView.fill({ order: 11.5, Component: ExportPolicy }),
+ ];
