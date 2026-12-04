@@ -81,7 +81,10 @@ public class ClaimService implements TodayListener {
     @Transactional(readOnly = true)
     public SheetTotals totals(String sheetId) {
         Rollup.Snapshot now = rollup.snapshot(sheetId);
-        return new SheetTotals(now.claimedTotal(), now.dueTotal(), now.overdueTotal());
+        List<String> dueFigures = now.people().values().stream().map(Rollup.Figures::dueTotal)
+                .filter(d -> !"n/a".equals(d)).toList();
+        List<String> overdueFigures = now.people().values().stream().map(Rollup.Figures::overdueTotal).toList();
+        return new SheetTotals(now.claimedTotal(), now.dueTotal(), now.overdueTotal(), dueFigures, overdueFigures);
     }
 
     /** The sheet's claims as the screen sees them, newest first, each with its status log. */

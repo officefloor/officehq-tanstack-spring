@@ -3,18 +3,21 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAsOf } from '../../api/asOf';
 import { getCurrentJson, getJson } from '../../api/http';
 import { SheetView } from '../../slots/defs/sheetView';
-import { useSheetOverdue } from '../overdue/overdue.slot';
+import { useOverdue } from '../overdue/overdue.slot';
 import { GRADES, usePeople, type Person } from '../people/usePeople';
-import { useDueTotals, useSheetDueTotal } from '../rates/rates.slot';
+import { useDueTotals } from '../rates/rates.slot';
 import { STATUSES, useStatusCounts } from '../summary/summary.slot';
-import { hundredths, money } from '../rates/useRates';
+import { hundredths, money, trimmedSum } from '../rates/useRates';
 import { Fig } from '../locale/Fig';
 
 /** A sheet's own figures, as its header shows them; null until its people have been read. */
 type Figures = {
-  people: number;
-  due: bigint;
-  overdue: bigint;
+  /** per person on the sheet, their name and aliases as names are compared */
+  people: string[][];
+  /** every person's due-total (n/a ones left out) */
+  due: bigint[];
+  /** every person's overdue-total */
+  overdue: bigint[];
   /** per grade, the due-totals of the people on it (retired people left out) added up */
   grades: Record<string, bigint>;
   /** per status, how many of the sheet's claims have it */
@@ -49,14 +52,19 @@ function useAsOfTotals(sheetId: string, asOf: string) {
   return useQuery({
     queryKey: ['sheet', sheetId, 'totals', 'as-of', asOf],
     queryFn: () =>
-      getJson<{ dueTotal: string; overdueTotal: string }>(`/api/sheets/${encodeURIComponent(sheetId)}/totals`),
+      getJson<{ dueTotal: string; overdueTotal: string; dueFigures: string[]; overdueFigures: string[] }>(
+        `/api/sheets/${encodeURIComponent(sheetId)}/totals`,
+      ),
     enabled: asOf !== '',
   });
 }
 
+/** A name as compared: without surrounding spaces, without regard to case. */
+const nameKey = (name: string) => name.trim().toLowerCase();
+
 /**
- * Works out one sheet's figures — the people on it, its due-total and its overdue-total, each as
- * that sheet shows them — and reports them. Shows nothing. With no as-of date they are of the sheet
+ * Works out one sheet's figures — the people on it (by name and aliases), and each person's
+ * due-total and overdue-total as that sheet shows them — and reports them. Shows nothing. With no as-of date they are of the sheet
  * as it is now; with one, of the sheet as it stood at the end of that day, with that date as its
  * today.
  */
@@ -66,14 +74,19 @@ function SheetFigures({ sheetId, report }: { sheetId: string; report: (id: strin
   // while the screen shows an as-of date every sheet's figures come from the server as of that
   // date (nothing can change meanwhile); otherwise they are the live ones
   const dated = useAsOfTotals(sheetId, asOf).data;
-  const liveDue = useSheetDueTotal(sheetId);
-  const liveOverdue = useSheetOverdue(sheetId).total;
-  const due = asOf !== '' ? (dated ? hundredths(dated.dueTotal) : undefined) : liveDue;
-  const overdue = asOf !== '' ? (dated ? hundredths(dated.overdueTotal) : undefined) : liveOverdue;
-  const count = people.data?.length;
-  // per grade and per status, as the sheet's summary works them out
   const listed = usePeople(sheetId).data ?? [];
   const dueOfPerson = useDueTotals(sheetId);
+  const overdueOf = useOverdue(sheetId);
+  const liveDue = listed.map((p) => dueOfPerson(p.id)).filter((d): d is bigint => d !== null);
+  const liveOverdue = listed.map((p) => overdueOf(p.id).total);
+  const due = asOf !== '' ? (dated ? dated.dueFigures.map(hundredths) : undefined) : liveDue;
+  const overdue = asOf !== '' ? (dated ? dated.overdueFigures.map(hundredths) : undefined) : liveOverdue;
+  const dueKey = due?.join(',');
+  const overdueKey = overdue?.join(',');
+  const peopleKey = people.data
+    ? JSON.stringify(people.data.map((p) => [p.name, ...(p.aliases ?? [])].map(nameKey)))
+    : undefined;
+  // per grade and per status, as the sheet's summary works them out
   const countOf = useStatusCounts(sheetId);
   const active = listed.filter((p) => !p.retired);
   const gradeKey = GRADES.map((g) =>
@@ -85,23 +98,43 @@ function SheetFigures({ sheetId, report }: { sheetId: string; report: (id: strin
     const statusCounts = statusKey.split(',');
     report(
       sheetId,
-      count === undefined || due === undefined || overdue === undefined
+      peopleKey === undefined || dueKey === undefined || overdueKey === undefined
         ? null
         : {
-            people: count,
-            due,
-            overdue,
+            people: JSON.parse(peopleKey) as string[][],
+            due: dueKey === '' ? [] : dueKey.split(',').map(BigInt),
+            overdue: overdueKey === '' ? [] : overdueKey.split(',').map(BigInt),
             grades: Object.fromEntries(GRADES.map((g, i) => [g, BigInt(gradeDues[i])])),
             statuses: Object.fromEntries(STATUSES.map((s, i) => [s, Number(statusCounts[i])])),
           },
     );
-  }, [report, sheetId, count, due, overdue, gradeKey, statusKey]);
+  }, [report, sheetId, peopleKey, dueKey, overdueKey, gradeKey, statusKey]);
   return null;
 }
 
 /**
- * The consolidated figures over the sheet and all its descendants: the number of people, and the
- * due-total and overdue-total of each sheet as that sheet shows them, added up — while an as-of
+ * How many people there are over the tree, each counted once: people whose names or aliases match
+ * (as names are compared), directly or through others, are one person.
+ */
+function distinctPeople(people: string[][]): number {
+  const parent = people.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const owner = new Map<string, number>();
+  people.forEach((keys, i) => {
+    for (const k of keys) {
+      const j = owner.get(k);
+      if (j === undefined) owner.set(k, i);
+      else parent[find(i)] = find(j);
+    }
+  });
+  return people.filter((_, i) => find(i) === i).length;
+}
+
+/**
+ * The consolidated figures over the sheet and all its descendants: the number of people, each
+ * counted once across the tree (see {@link distinctPeople}); the due-total and overdue-total,
+ * every person's figure over the tree (each as their sheet shows it) added up once, leaving out the
+ * single highest and the single lowest when three or more people have one — while an as-of
  * date is shown, every sheet as it stood at the end of that day; per grade, the due-totals of the
  * people on it (retired people left out) added up over the tree; and per status, how many claims
  * over the tree have it. A sheet with no children shows its own figures.
@@ -115,6 +148,7 @@ function Consolidated({ sheetId }: { sheetId: string }) {
   }, []);
   const all = sheets.map((id) => figures[id] ?? null);
   const ready = all.every((f) => f !== null);
+  const flat = (pick: (f: NonNullable<Figures>) => bigint[]) => all.flatMap((f) => (f ? pick(f) : []));
   const sum = (pick: (f: NonNullable<Figures>) => bigint) =>
     all.reduce((s, f) => s + (f ? pick(f) : 0n), 0n);
   return (
@@ -124,9 +158,9 @@ function Consolidated({ sheetId }: { sheetId: string }) {
       ))}
       <p>
         Consolidated ({sheets.length} sheet{sheets.length === 1 ? '' : 's'}): people{' '}
-        <strong data-testid="consolidated-people-count">{ready ? sum((f) => BigInt(f.people)).toString() : ''}</strong>, due
-        total <strong data-testid="consolidated-due-total"><Fig v={ready ? money(sum((f) => f.due)) : ''} /></strong>, overdue
-        total <strong data-testid="consolidated-overdue-total"><Fig v={ready ? money(sum((f) => f.overdue)) : ''} /></strong>
+        <strong data-testid="consolidated-people-count">{ready ? distinctPeople(all.flatMap((f) => (f ? f.people : []))).toString() : ''}</strong>, due
+        total <strong data-testid="consolidated-due-total"><Fig v={ready ? money(trimmedSum(flat((f) => f.due))) : ''} /></strong>, overdue
+        total <strong data-testid="consolidated-overdue-total"><Fig v={ready ? money(trimmedSum(flat((f) => f.overdue))) : ''} /></strong>
       </p>
       <table>
         <thead>

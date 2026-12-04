@@ -1,5 +1,12 @@
 package net.officefloor.hq.app.claims;
 
-/** A sheet's rollup totals, each with two decimals: claimed-total, due-total and overdue-total. */
-public record SheetTotals(String claimedTotal, String dueTotal, String overdueTotal) {
+import java.util.List;
+
+/**
+ * A sheet's rollup totals, each with two decimals: claimed-total, due-total and overdue-total;
+ * and every person's due-total (n/a ones left out) and overdue-total, in list order, from which a
+ * tree's consolidated totals are trimmed once over all its people.
+ */
+public record SheetTotals(String claimedTotal, String dueTotal, String overdueTotal, List<String> dueFigures,
+        List<String> overdueFigures) {
 }

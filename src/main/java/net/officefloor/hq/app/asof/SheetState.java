@@ -232,6 +232,9 @@ public class SheetState {
             }
             Map<String, Scoped> scoped = new HashMap<>();
             Map<String, Set<String>> parents = new HashMap<>();
+            Map<String, Set<String>> columnsOf = new HashMap<>();
+            Map<String, List<Ref>> refsOf = new HashMap<>();
+            Map<String, String> whereOf = new HashMap<>();
             for (String name : names) {
                 if (NOT_STATE.contains(name)) {
                     continue;
@@ -242,7 +245,18 @@ public class SheetState {
                         cols.add(rs.getString("COLUMN_NAME").toUpperCase(Locale.ROOT));
                     }
                 }
-                String where;
+                List<Ref> refs = new ArrayList<>();
+                try (ResultSet rs = md.getImportedKeys(null, schema, name)) {
+                    while (rs.next()) {
+                        String parent = rs.getString("PKTABLE_NAME").toUpperCase(Locale.ROOT);
+                        if (!parent.equals(name)) {
+                            refs.add(new Ref(rs.getString("FKCOLUMN_NAME").toUpperCase(Locale.ROOT), parent));
+                        }
+                    }
+                }
+                columnsOf.put(name, cols);
+                refsOf.put(name, refs);
+                String where = null;
                 if (name.equals("SHEET")) {
                     where = "ID = ?";
                 } else if (cols.contains("SHEET_ID")) {
@@ -253,22 +267,42 @@ public class SheetState {
                     where = "CLAIM_ID IN (SELECT id FROM claim WHERE sheet_id = ?)";
                 } else if (cols.contains("PERIOD_ID")) {
                     where = "PERIOD_ID IN (SELECT id FROM period WHERE sheet_id = ?)";
-                } else {
-                    LOG.warn("table {} is not kept per sheet: an as-of view shows it as it is now", name);
-                    continue;
                 }
-                Set<String> ps = new LinkedHashSet<>();
-                List<Ref> refs = new ArrayList<>();
-                try (ResultSet rs = md.getImportedKeys(null, schema, name)) {
-                    while (rs.next()) {
-                        String parent = rs.getString("PKTABLE_NAME").toUpperCase(Locale.ROOT);
-                        if (!parent.equals(name)) {
-                            ps.add(parent);
-                            refs.add(new Ref(rs.getString("FKCOLUMN_NAME").toUpperCase(Locale.ROOT), parent));
+                if (where != null) {
+                    whereOf.put(name, where);
+                }
+            }
+            // a table with none of those columns belongs to a sheet through the row of a sheet's
+            // table it refers to (a collection of a plan, say); links between sheets stay as they are
+            boolean found = true;
+            while (found) {
+                found = false;
+                for (String name : columnsOf.keySet().stream().sorted().toList()) {
+                    if (whereOf.containsKey(name)) {
+                        continue;
+                    }
+                    for (Ref ref : refsOf.get(name)) {
+                        String parentWhere = whereOf.get(ref.parent());
+                        if (parentWhere != null && !ref.parent().equals("SHEET")
+                                && columnsOf.get(ref.parent()).contains("ID")) {
+                            whereOf.put(name, ref.column() + " IN (SELECT id FROM " + ref.parent() + " WHERE "
+                                    + parentWhere + ")");
+                            found = true;
+                            break;
                         }
                     }
                 }
-                scoped.put(name, new Scoped(name, where, cols.contains("ID"), List.copyOf(refs)));
+            }
+            for (String name : columnsOf.keySet()) {
+                String where = whereOf.get(name);
+                if (where == null) {
+                    LOG.warn("table {} is not kept per sheet: an as-of view shows it as it is now", name);
+                    continue;
+                }
+                List<Ref> refs = refsOf.get(name);
+                Set<String> ps = new LinkedHashSet<>();
+                refs.forEach(r -> ps.add(r.parent()));
+                scoped.put(name, new Scoped(name, where, columnsOf.get(name).contains("ID"), List.copyOf(refs)));
                 parents.put(name, ps);
             }
             // parents first; ties by name, so the order is the same on every run
