@@ -54,6 +54,24 @@ function sumOfFigures(person: Person, claims: Claim[], rates: Rate[], today: str
   return formatCents(cents);
 }
 
+/** A person's settled-total and open-total: the figures (as their due-total takes them, before the
+ *  cap, skipping n/a) of their counting SETTLED claims, and of their counting OPEN and PENDING
+ *  claims. The two add up to the untrimmed, uncapped sum of their figures; 0.00 with none. */
+export function splitDue(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late):
+  { settled: number; open: number } {
+  const held = holdsOf([person]);
+  let settled = 0;
+  let open = 0;
+  for (const c of claims) {
+    if (c.personId !== person.id || !countsLive(c, held, today)) continue;
+    const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
+    if (d === NA) continue;
+    if (c.status === 'SETTLED') settled += toCents(d);
+    else if (isOpen(c)) open += toCents(d);
+  }
+  return { settled, open };
+}
+
 /** A sheet total in cents from each person's figure: with three or more figures, the single
  *  highest and the single lowest are left out. */
 export function trimmedSum(figures: number[]): number {
