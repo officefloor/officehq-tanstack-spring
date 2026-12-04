@@ -1,0 +1,64 @@
+{
+  "checkpoint": 139,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp139_tree-audit",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The audit viewer, filtered by a name, now also lists the matching lines of the sheet's descendants\n(each sheet's lines newest first, sheets by id, after this sheet's own lines and before the lines\nfrom the sheet a person came from).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe audit viewer, filtered by a name, now also lists the matching lines of the sheet's descendants\n(each sheet's lines newest first, sheets by id, after this sheet's own lines and before the lines\nfrom the sheet a person came from).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "8e0dfaa746ac06985e5968402b1db2633678b1dc",
+  "reset_sha": "",
+  "preagent_sha": "ee045f412eaea74bf79e53e25cc430ddeb37fb3e",
+  "prev_sha": "ee045f412eaea74bf79e53e25cc430ddeb37fb3e",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.29649780000000003,
+    "input_tokens": 20,
+    "output_tokens": 2554,
+    "cache_read_tokens": 260729,
+    "cache_creation_tokens": 24149,
+    "num_turns": 11,
+    "duration_ms": 286775,
+    "duration_api_ms": 31133,
+    "model": "claude-opus-5-5",
+    "session_id": "99263307-bd08-4926-be23-bcacf64d7734",
+    "stop_reason": "success",
+    "result_text": "The audit viewer now includes descendant sheets when it's filtered by a name, and all 4 tests in `bin/e2e` pass.\n\n**What changed:** only one file, `src/main/java/net/officefloor/hq/app/audit/AuditViewController.java`. When a name is given, the viewer shows lines in this order:\n1. This sheet's matching lines, newest first.\n2. The matching lines from every descendant sheet (children, their children, and so on). Sheets are taken in id order, and each sheet's lines are newest first.\n3. The lines from the sheet the person was transferred from, as before.\n\nIt reuses the descendant lookup that already existed in `SheetService`. That lookup returns sheets level by level, so I re-sort the whole list by id to match \"sheets by id\" in the request. The test can't tell the two orders apart: its tree is `X` \u2192 `X-c` \u2192 `X-cc`, which comes out the same either way.\n\nAn unfiltered view (no name) still shows only this sheet's own lines. The data, the audit records and the front end are unchanged.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.29649780000000003,
+        "num_turns": 11,
+        "duration_ms": 286775,
+        "duration_api_ms": 31133,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp139.agent.jsonl",
+  "agent_diff_file": "cp139.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

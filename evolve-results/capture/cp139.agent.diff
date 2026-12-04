@@ -1,0 +1,56 @@
+diff --git a/src/main/java/net/officefloor/hq/app/audit/AuditViewController.java b/src/main/java/net/officefloor/hq/app/audit/AuditViewController.java
+index 5269c2450..783bf709d 100644
+--- a/src/main/java/net/officefloor/hq/app/audit/AuditViewController.java
++++ b/src/main/java/net/officefloor/hq/app/audit/AuditViewController.java
+@@ -10,6 +10,7 @@ import java.util.Locale;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+@@ -28,17 +29,20 @@ public class AuditViewController {
+ 
+     private final Audit audit;
+     private final PersonRepository people;
++    private final SheetService sheets;
+ 
+-    public AuditViewController(Audit audit, PersonRepository people) {
++    public AuditViewController(Audit audit, PersonRepository people, SheetService sheets) {
+         this.audit = audit;
+         this.people = people;
++        this.sheets = sheets;
+     }
+ 
+     /**
+      * The sheet's audit lines, newest first. With a name, only the lines carrying name=&lt;name&gt; or
+-     * person=&lt;name&gt;, compared as names are (case and surrounding spaces ignored); when the name
+-     * is that of a person transferred here, followed by the lines about them from the sheet they came
+-     * from (up to their transfer here), newest first, each as that sheet's file holds it.
++     * person=&lt;name&gt;, compared as names are (case and surrounding spaces ignored), followed by the
++     * matching lines of each of the sheet's descendants (sheets by id, each sheet's lines newest first),
++     * then, when the name is that of a person transferred here, by the lines about them from the sheet
++     * they came from (up to their transfer here), newest first, each as that sheet's file holds it.
+      */
+     @GetMapping("/audit")
+     public List<String> lines(
+@@ -53,6 +57,18 @@ public class AuditViewController {
+         }
+         Collections.reverse(out);
+         if (!wanted.isEmpty()) {
++            List<String> descendants = new ArrayList<>(sheets.descendants(sheetId));
++            descendants.sort(null);
++            for (String descendant : descendants) {
++                List<String> theirs = new ArrayList<>();
++                for (String line : audit.linesOf(descendant)) {
++                    if (isAbout(line, wanted)) {
++                        theirs.add(line);
++                    }
++                }
++                Collections.reverse(theirs);
++                out.addAll(theirs);
++            }
+             people.findBySheetIdAndNameKey(sheetId, Person.keyOf(name))
+                     .map(Person::getOriginSheetId)
+                     .ifPresent(origin -> out.addAll(linesFromOrigin(origin, sheetId, wanted)));
