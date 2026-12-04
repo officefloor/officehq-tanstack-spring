@@ -264,7 +264,7 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
 ];
 
 // A claim's status and the buttons that change it. Every button is always offered; the server
-// refuses a change the claim's status does not allow (or the opener settling or approving it, or a
+// refuses a change the claim's status does not allow (or its opener or last editor settling or approving it, or a
 // clerk approving or rejecting it), and the refusal shows on the claim. A reject carries the reason
 // typed beside it. A claim above the proof threshold with no proof cannot be settled or approved;
 // a claim above the note threshold with an empty note cannot be opened;
@@ -309,7 +309,7 @@ function ClaimStatusActions({
       setError(
         e instanceof HttpError && e.status === 403
           ? action === 'settle'
-            ? 'This claim cannot be settled by you: your role may not settle claims, or you opened it.'
+            ? 'This claim cannot be settled by you: your role may not settle claims, or you opened or last edited it.'
             : action === 'open'
               ? 'Your role may not open a claim.'
             : action === 'void'
@@ -317,7 +317,7 @@ function ClaimStatusActions({
                 ? 'Only a steward can void a settled claim.'
                 : 'Your role may not void a claim.'
             : action === 'approve'
-              ? 'Only a steward who did not open the claim can approve it.'
+              ? 'Only a steward who did not open or last edit the claim can approve it.'
               : action === 'resettle'
                 ? 'Only a steward can re-settle a claim.'
                 : 'Only a steward can reject a claim.'

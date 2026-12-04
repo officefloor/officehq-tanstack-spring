@@ -60,6 +60,9 @@ public class Claim {
     @Column(name = "opened_by", length = 100)
     private String openedBy;
 
+    @Column(name = "last_edited_by", length = 100)
+    private String lastEditedBy;
+
     /** Whether the person's latest statement bound this claim to the figure it had then. */
     @Column(name = "stated", nullable = false)
     private boolean stated;
@@ -341,6 +344,20 @@ public class Claim {
 
     public String getOpenedBy() {
         return openedBy;
+    }
+
+    /** Record who last edited the claim. */
+    public void editedBy(String user) {
+        this.lastEditedBy = user;
+    }
+
+    public String getLastEditedBy() {
+        return lastEditedBy;
+    }
+
+    /** Whether the user opened the claim or last edited it: four eyes keep them from settling or approving it. */
+    public boolean isOpenerOrEditor(String user) {
+        return user.equals(openedBy) || user.equals(lastEditedBy);
     }
 
     /** Fix the claim's due as it is at settling (null when there is no rate to settle at). */

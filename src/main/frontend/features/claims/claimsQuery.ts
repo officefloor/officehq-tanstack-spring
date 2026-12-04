@@ -166,7 +166,7 @@ export function addProof(sheetId: string, id: number, user: string) {
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/proof`, {}, user);
 }
 
-/** Move a claim to a new status; the server refuses (409) a change its status does not allow, and (403) a role the permission matrix does not allow to open, settle or void, the opener settling or approving it, or a clerk approving or rejecting (or re-settling, which a steward does to a SETTLED claim). A reject carries its reason; a void carries the reason chosen from the sheet's list (`voidReason`), which it needs (422) while that list is not empty. */
+/** Move a claim to a new status; the server refuses (409) a change its status does not allow, and (403) a role the permission matrix does not allow to open, settle or void, its opener or last editor settling or approving it, or a clerk approving or rejecting (or re-settling, which a steward does to a SETTLED claim). A reject carries its reason; a void carries the reason chosen from the sheet's list (`voidReason`), which it needs (422) while that list is not empty. */
 export function claimAction(sheetId: string, id: number, action: ClaimAction, user: string, reason?: string, voidReason?: string) {
   const body = action === 'reject' ? { reason } : action === 'void' ? { reason: voidReason || null } : {};
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/${action}`, body, user);

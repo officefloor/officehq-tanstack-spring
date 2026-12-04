@@ -229,7 +229,7 @@ public class ClaimController {
         return new BulkSettleView(r.done(), r.refused());
     }
 
-    /** Settle an OPEN claim; the user who opened it may not (403); a clerk above the clerk limit makes it PENDING. */
+    /** Settle an OPEN claim; the user who opened or last edited it may not (403); a clerk above the clerk limit makes it PENDING. */
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
@@ -251,7 +251,7 @@ public class ClaimController {
     public record RejectRequest(@NotBlank @Size(max = 500) String reason) {
     }
 
-    /** Approve a PENDING claim (a steward other than its opener): it becomes SETTLED, its due frozen now. */
+    /** Approve a PENDING claim (a steward other than its opener or last editor): it becomes SETTLED, its due frozen now. */
     @PostMapping("/claims/{id}/approve")
     public ClaimView approve(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,

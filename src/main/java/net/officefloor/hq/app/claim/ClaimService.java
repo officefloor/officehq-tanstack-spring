@@ -228,6 +228,7 @@ public class ClaimService {
         claim.reference(ref);
         claim.tag(tags);
         claim.lockFor(null);
+        claim.editedBy(user);
         Claim edited = claims.saveAndFlush(claim);
         Person person = people.findByIdAndSheetId(edited.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
@@ -300,7 +301,7 @@ public class ClaimService {
 
     /**
      * Move a claim to a new status; a move its current status does not allow is refused (409), and
-     * the user who opened a claim may not settle it (403). A clerk settling a claim whose due is above
+     * the user who opened or last edited a claim may not settle it (403). A clerk settling a claim whose due is above
      * the sheet's clerk limit makes it PENDING instead, for a steward to approve or reject.
      */
     @Transactional
@@ -330,9 +331,9 @@ public class ClaimService {
         }
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         ClaimStatus was = claim.getStatus();
-        if (next == ClaimStatus.SETTLED && was == ClaimStatus.OPEN && user.equals(claim.getOpenedBy())) {
+        if (next == ClaimStatus.SETTLED && was == ClaimStatus.OPEN && claim.isOpenerOrEditor(user)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "The user who opened a claim cannot settle it");
+                    "The user who opened or last edited a claim cannot settle it");
         }
         // Settling and re-opening are not how a PENDING claim moves: a steward approves or rejects it.
         if ((was == ClaimStatus.PENDING && next != ClaimStatus.VOID) || !was.canBecome(next)) {
@@ -586,13 +587,14 @@ public class ClaimService {
 
     /**
      * A steward approves a PENDING claim: it becomes SETTLED, its due frozen at the figure it shows now.
-     * A clerk is refused (403), as is the user who opened the claim (403); a claim not PENDING (409).
+     * A clerk is refused (403), as is the user who opened or last edited the claim (403); a claim not PENDING (409).
      */
     @Transactional
     public Claim approve(String sheetId, String user, long id) {
         Claim claim = pending(sheetId, user, id, "approve");
-        if (user.equals(claim.getOpenedBy())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The user who opened a claim cannot approve it");
+        if (claim.isOpenerOrEditor(user)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "The user who opened or last edited a claim cannot approve it");
         }
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
