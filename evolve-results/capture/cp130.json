@@ -1,0 +1,64 @@
+{
+  "checkpoint": 130,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp130_period-comparison",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The summary shows, for each period, the change of its due-total from the period before it by\nstart date (this period's due-total minus the previous one's, two decimals, a minus sign when lower);\nthe earliest period shows nothing.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe summary shows, for each period, the change of its due-total from the period before it by\nstart date (this period's due-total minus the previous one's, two decimals, a minus sign when lower);\nthe earliest period shows nothing.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "9a340ecc8a3eb9bfd600d41e348b9d529e0c13da",
+  "reset_sha": "",
+  "preagent_sha": "a1c618b1a0619540a2669609778cd398d373a467",
+  "prev_sha": "a1c618b1a0619540a2669609778cd398d373a467",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6877795999999999,
+    "input_tokens": 6,
+    "output_tokens": 735,
+    "cache_read_tokens": 103302,
+    "cache_creation_tokens": 1141,
+    "num_turns": 2,
+    "duration_ms": 9040,
+    "duration_api_ms": 85039,
+    "model": "claude-opus-5-5",
+    "session_id": "26e7c4c9-98bf-4d29-b9af-ee93bb75a8d9",
+    "stop_reason": "success",
+    "result_text": "The summary now shows each period's change in due-total from the period before it, and all 4 scenarios of the acceptance test pass with `bin/e2e`.\n\n**The change** (`src/main/frontend/features/summary/summary.slot.tsx`): the summary's period table has a new \"Change\" column (`summary-period-<name>-change`).\n- Periods are put in start-date order. Each one shows its due-total minus the previous period's, to two decimals, with a minus sign when it's lower.\n- The earliest period shows nothing. If two periods start on the same date, the one created first counts as earlier.\n- Closed periods use their fixed total.\n- This is calculated entirely in the browser from data the page already loads, so the stored data, the server and the audit file are unchanged.\n\n**A second fix you didn't ask for** (`src/main/frontend/features/settings/settings.slot.tsx`): on the first run, scenario 3 failed while saving the \"pot\" setting, which my change doesn't touch.\n- **Cause:** after a save, the settings form re-read all its data first and only then cleared its fields. When the saved setting was the parent sheet, the new value appeared on screen before that clear happened. The test typed the pot value in that gap, the late clear wiped it, and the next save sent nothing.\n- **Fix:** the form now clears as soon as the save returns, before the data is re-read. The rerun passed all four scenarios.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6877795999999999,
+        "num_turns": 2,
+        "duration_ms": 9040,
+        "duration_api_ms": 85039,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp130.agent.jsonl",
+  "agent_diff_file": "cp130.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
