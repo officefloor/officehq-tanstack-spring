@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.util.List;
+import net.officefloor.hq.app.sheet.Sheet;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/** A sheet's settings: roles and the clerk limit. The signed-in name travels in the X-User header. */
+/** A sheet's settings: roles, the clerk limit and the floor. The signed-in name travels in the X-User header. */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}")
 @Validated
@@ -37,12 +38,18 @@ public class SettingsController {
     public record RoleRequest(@NotBlank String role) {
     }
 
-    /** The sheet's settings; clerkLimit carries two decimals, null for no limit. */
-    public record SettingsView(String clerkLimit) {
+    /** The sheet's settings; clerkLimit carries two decimals, null for no limit; floor carries two decimals. */
+    public record SettingsView(String clerkLimit, String floor) {
     }
 
-    /** Settings as the form submits them: a clerk limit (0.00 or more, up to two decimals), or null for none. */
-    public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit) {
+    /**
+     * Settings as the form submits them: a clerk limit (0.00 or more, up to two decimals), or null for
+     * none — left as it is when keepClerkLimit is true; and a floor (0.00 or more, up to two decimals),
+     * left as it is when null.
+     */
+    public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
+            boolean keepClerkLimit,
+            @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal floor) {
     }
 
     private final SettingsService service;
@@ -74,7 +81,8 @@ public class SettingsController {
     public SettingsView settings(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
-        return view(service.clerkLimit(sheetId, userOf(user)));
+        String u = userOf(user);
+        return view(service.clerkLimit(sheetId, u), service.floor(sheetId, u));
     }
 
     @PutMapping("/settings")
@@ -82,11 +90,13 @@ public class SettingsController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid @NotNull SettingsRequest request) {
-        return view(service.setClerkLimit(sheetId, userOf(user), request.clerkLimit()).getClerkLimit());
+        String u = userOf(user);
+        Sheet saved = service.save(sheetId, u, !request.keepClerkLimit(), request.clerkLimit(), request.floor());
+        return view(saved.getClerkLimit(), saved.getFloor());
     }
 
-    private static SettingsView view(BigDecimal limit) {
-        return new SettingsView(limit == null ? null : limit.toPlainString());
+    private static SettingsView view(BigDecimal limit, BigDecimal floor) {
+        return new SettingsView(limit == null ? null : limit.toPlainString(), floor.toPlainString());
     }
 
     private static String userOf(String user) {

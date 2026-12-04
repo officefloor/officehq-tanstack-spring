@@ -5,8 +5,9 @@ import { sheetKey } from '../sheet/sheetQuery';
 /** A role a user name holds on the sheet; any name without one is a clerk. */
 export type RoleRow = { user: string; role: string };
 
-/** The sheet's settings: the clerk limit (two decimals), or null for no limit. */
-export type Settings = { clerkLimit: string | null };
+/** The sheet's settings: the clerk limit (two decimals), or null for no limit; the floor (two
+ *  decimals) a claim's live due is raised to. */
+export type Settings = { clerkLimit: string | null; floor: string };
 
 export const ROLES = ['clerk', 'steward'] as const;
 
@@ -36,10 +37,29 @@ export function useSettings(sheetId: string, user: string, enabled = true) {
   });
 }
 
-/** Save the settings; a blank clerk limit means no limit. */
-export function saveSettings(sheetId: string, clerkLimit: string, user: string) {
-  return putJson<Settings>(`${base(sheetId)}/settings`, { clerkLimit: clerkLimit || null }, user);
+/** The settings the form changed: an absent key is left as it is; a blank clerk limit means no limit. */
+export type SettingsChange = { clerkLimit?: string; floor?: string };
+
+/** Save the settings the form changed. */
+export function saveSettings(sheetId: string, change: SettingsChange, user: string) {
+  return putJson<Settings>(
+    `${base(sheetId)}/settings`,
+    {
+      clerkLimit: change.clerkLimit ? change.clerkLimit : null,
+      keepClerkLimit: change.clerkLimit === undefined,
+      floor: change.floor === undefined ? null : change.floor,
+    },
+    user,
+  );
+}
+
+/** The sheet's floor, once its settings are loaded. */
+export function useFloor(sheetId: string, user: string, enabled = true): string | undefined {
+  return useSettings(sheetId, user, enabled).data?.floor;
 }
 
 /** A clerk limit as the form takes it: 0.00 or more, with up to two decimals. */
 export const LIMIT = /^\d{1,13}(\.\d{1,2})?$/;
+
+/** A floor as the form takes it: 0.00 or more, with up to two decimals. */
+export const FLOOR = LIMIT;

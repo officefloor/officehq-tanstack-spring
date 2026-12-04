@@ -13,6 +13,9 @@ import java.time.LocalDate;
 @Table(name = "sheet")
 public class Sheet {
 
+    /** The floor a sheet starts with. */
+    public static final BigDecimal DEFAULT_FLOOR = new BigDecimal("1.00");
+
     @Id
     private String id;
 
@@ -29,6 +32,10 @@ public class Sheet {
     /** The largest due a clerk may settle; null for no limit. */
     @Column(name = "clerk_limit", precision = 15, scale = 2)
     private BigDecimal clerkLimit;
+
+    /** The sheet's floor: a claim's live due is at least this (two decimals). */
+    @Column(name = "floor", nullable = false, precision = 15, scale = 2)
+    private BigDecimal floor = DEFAULT_FLOOR;
 
     protected Sheet() {
     }
@@ -66,5 +73,18 @@ public class Sheet {
 
     public void setClerkLimit(BigDecimal clerkLimit) {
         this.clerkLimit = clerkLimit;
+    }
+
+    public BigDecimal getFloor() {
+        return floor;
+    }
+
+    public void setFloor(BigDecimal floor) {
+        this.floor = floor;
+    }
+
+    /** A live due raised to the sheet's floor; null (n/a) stays null. */
+    public BigDecimal floored(BigDecimal due) {
+        return due == null || floor == null || due.compareTo(floor) >= 0 ? due : floor;
     }
 }

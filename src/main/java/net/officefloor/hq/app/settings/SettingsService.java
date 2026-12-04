@@ -9,7 +9,7 @@ import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** A sheet's settings: the role each user name holds, and the clerk limit. */
+/** A sheet's settings: the role each user name holds, the clerk limit and the floor. */
 @Service
 public class SettingsService {
 
@@ -65,5 +65,35 @@ public class SettingsService {
         audit.change("SETTING_CHANGED", sheetId, user, "key=clerk-limit",
                 "value=" + (value == null ? "" : value.toPlainString()));
         return saved;
+    }
+
+    /**
+     * Save the settings the form changed, in one go: the clerk limit when {@code setLimit} (null: no
+     * limit), then the floor when it is given.
+     */
+    @Transactional
+    public Sheet save(String sheetId, String user, boolean setLimit, BigDecimal limit, BigDecimal floor) {
+        Sheet saved = sheets.load(sheetId, user);
+        if (setLimit) {
+            saved = setClerkLimit(sheetId, user, limit);
+        }
+        if (floor != null) {
+            saved = setFloor(sheetId, user, floor);
+        }
+        return saved;
+    }
+
+    /** The sheet's floor (two decimals). */
+    @Transactional
+    public BigDecimal floor(String sheetId, String user) {
+        return sheets.load(sheetId, user).getFloor();
+    }
+
+    /** Change the sheet's floor; ROLLUP/TOTALS lines follow for the figures it moves. */
+    @Transactional
+    public Sheet setFloor(String sheetId, String user, BigDecimal floor) {
+        BigDecimal value = floor.setScale(2, RoundingMode.UNNECESSARY);
+        return sheets.setFloor(sheetId, user, value, () -> audit.change("SETTING_CHANGED", sheetId, user,
+                "key=floor", "value=" + value.toPlainString()));
     }
 }

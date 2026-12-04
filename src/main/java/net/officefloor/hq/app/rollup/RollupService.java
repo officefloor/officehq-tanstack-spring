@@ -15,6 +15,7 @@ import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import org.springframework.stereotype.Service;
 
@@ -57,6 +58,7 @@ public class RollupService {
     /** The sheet's figures as the store (and this transaction) holds them now. */
     public Snapshot snapshot(String sheetId) {
         LocalDate today = sheets.findById(sheetId).map(s -> s.getToday()).orElse(null);
+        BigDecimal floor = floorOf(sheetId);
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromAscIdAsc(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         Map<Long, Figures> figures = new LinkedHashMap<>();
@@ -72,7 +74,7 @@ public class RollupService {
                     continue;
                 }
                 claimed += cents(c.getAmount());
-                BigDecimal figure = figure(gradeRates, p, c);
+                BigDecimal figure = figure(gradeRates, p, c, floor);
                 if (figure == null) {
                     continue;
                 }
@@ -97,6 +99,7 @@ public class RollupService {
      * skipping n/a; 0.00 with nothing that counts.
      */
     public String dueTotal(String sheetId, LocalDate from, LocalDate to) {
+        BigDecimal floor = floorOf(sheetId);
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromAscIdAsc(sheetId);
         Map<Long, Person> byId = new LinkedHashMap<>();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
@@ -109,7 +112,7 @@ public class RollupService {
                 continue;
             }
             List<Rate> gradeRates = sheetRates.stream().filter(r -> r.getGrade().equals(p.getGrade())).toList();
-            BigDecimal figure = figure(gradeRates, p, c);
+            BigDecimal figure = figure(gradeRates, p, c, floor);
             if (figure != null) {
                 due += cents(figure);
             }
@@ -136,8 +139,15 @@ public class RollupService {
         }
     }
 
-    /** The figure a claim shows: its settled due, else its stated figure, else its due now (null: n/a). */
-    private static BigDecimal figure(List<Rate> gradeRates, Person person, Claim claim) {
+    private BigDecimal floorOf(String sheetId) {
+        return sheets.findById(sheetId).map(s -> s.getFloor()).orElse(Sheet.DEFAULT_FLOOR);
+    }
+
+    /**
+     * The figure a claim shows: its settled due, else its stated figure, else its due now raised to
+     * the floor (null: n/a).
+     */
+    private static BigDecimal figure(List<Rate> gradeRates, Person person, Claim claim, BigDecimal floor) {
         if (claim.getSettledDue() != null) {
             return claim.getSettledDue();
         }
@@ -146,6 +156,7 @@ public class RollupService {
         }
         return Rate.inForce(gradeRates, person.getGrade(), claim.getDate())
                 .map(r -> claim.getAmount().multiply(r.getPct()).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
+                .map(d -> d.compareTo(floor) >= 0 ? d : floor)
                 .orElse(null);
     }
 

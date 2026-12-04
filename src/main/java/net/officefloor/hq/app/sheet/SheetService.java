@@ -54,6 +54,25 @@ public class SheetService {
         return sheets.saveAndFlush(sheet);
     }
 
+    /** Change the sheet's floor, auditing how the sheet's figures moved after {@code then} runs. */
+    @Transactional
+    public Sheet setFloor(String id, String user, BigDecimal floor, Runnable then) {
+        Sheet sheet = load(id, user);
+        RollupService.Snapshot before = rollup.snapshot(id);
+        sheet.setFloor(floor);
+        Sheet saved = sheets.saveAndFlush(sheet);
+        then.run();
+        rollup.audit(id, user, before);
+        return saved;
+    }
+
+    /** A live due raised to the sheet's floor (the default floor for a sheet not yet stored). */
+    @Transactional(readOnly = true)
+    public BigDecimal floored(String id, BigDecimal due) {
+        return sheets.findById(id).map(s -> s.floored(due))
+                .orElseGet(() -> due == null || due.compareTo(Sheet.DEFAULT_FLOOR) >= 0 ? due : Sheet.DEFAULT_FLOOR);
+    }
+
     /**
      * The sheet's next claim number: 1 for the first, then 2, and so on. Taken under the sheet row's
      * lock, so two claims opened at the same moment get different numbers, and a number taken by a

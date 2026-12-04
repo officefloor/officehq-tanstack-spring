@@ -5,9 +5,11 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { LIMIT, ROLES, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+import { FLOOR, LIMIT, ROLES, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+import type { SettingsChange } from './settingsQuery';
 
-// The sheet's settings: the clerk limit (the largest due a clerk may settle), and the role each
+// The sheet's settings: the clerk limit (the largest due a clerk may settle), the floor (a claim's
+// live due is at least this), and the role each
 // user name holds — clerk (the default for any name) or steward (settles anything).
 function SettingsPanel() {
   const [user] = useCurrentUser();
@@ -21,11 +23,14 @@ function SettingsPanel() {
   return (
     <section data-testid="settings">
       <h2>Settings</h2>
-      <LimitForm sheetId={sheetId} user={user} />
+      <SettingsForm sheetId={sheetId} user={user} />
       <p>
         Clerk limit in force:{' '}
         <span data-testid="setting-clerk-limit-current">{settings.data?.clerkLimit ?? ''}</span>
         {settings.data && settings.data.clerkLimit === null && ' (none)'}
+      </p>
+      <p>
+        Floor in force: <span data-testid="setting-floor-current">{settings.data?.floor ?? ''}</span>
       </p>
       {settings.isError && <p role="alert">The settings could not be loaded.</p>}
       <h3>Roles</h3>
@@ -42,16 +47,22 @@ function SettingsPanel() {
   );
 }
 
-function LimitForm({ sheetId, user }: { sheetId: string; user: string }) {
+// The settings form: the clerk limit and the floor. Only a field touched since the last save is
+// saved — one left alone keeps its value; a touched, blank clerk limit means no limit.
+function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const [limit, setLimit] = useState('');
+  const [floor, setFloor] = useState('');
+  const [touched, setTouched] = useState<{ limit: boolean; floor: boolean }>({ limit: false, floor: false });
   const [error, setError] = useState('');
 
   const save = useSingleMutation({
-    mutationFn: (v: string) => saveSettings(sheetId, v, user),
+    mutationFn: (v: SettingsChange) => saveSettings(sheetId, v, user),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
       setLimit('');
+      setFloor('');
+      setTouched({ limit: false, floor: false });
     },
     onError: () => setError('The settings could not be saved.'),
   });
@@ -60,12 +71,26 @@ function LimitForm({ sheetId, user }: { sheetId: string; user: string }) {
     e.preventDefault();
     setError('');
     const l = limit.trim();
-    if (l !== '' && !LIMIT.test(l)) {
-      setError('A clerk limit is an amount, 0.00 or more, with up to two decimals, or blank for no limit.');
-      return;
+    const f = floor.trim();
+    const change: SettingsChange = {};
+    if (touched.limit) {
+      if (l !== '' && !LIMIT.test(l)) {
+        setError('A clerk limit is an amount, 0.00 or more, with up to two decimals, or blank for no limit.');
+        return;
+      }
+      change.clerkLimit = l;
     }
-    save.mutate(l);
+    if (touched.floor && f !== '') {
+      if (!FLOOR.test(f)) {
+        setError('A floor is an amount, 0.00 or more, with up to two decimals.');
+        return;
+      }
+      change.floor = f;
+    }
+    save.mutate(change);
   };
+
+  const touch = (field: 'limit' | 'floor') => setTouched((t) => (t[field] ? t : { ...t, [field]: true }));
 
   return (
     <form onSubmit={submit} data-testid="settings-form">
@@ -76,8 +101,25 @@ function LimitForm({ sheetId, user }: { sheetId: string; user: string }) {
           inputMode="decimal"
           placeholder="no limit"
           value={limit}
+          onFocus={() => touch('limit')}
           onChange={(e) => {
             setLimit(e.target.value);
+            touch('limit');
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        Floor{' '}
+        <input
+          data-testid="setting-floor"
+          inputMode="decimal"
+          placeholder="unchanged"
+          value={floor}
+          onFocus={() => touch('floor')}
+          onChange={(e) => {
+            setFloor(e.target.value);
+            touch('floor');
             setError('');
           }}
         />

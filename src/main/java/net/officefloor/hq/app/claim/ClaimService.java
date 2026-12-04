@@ -203,12 +203,13 @@ public class ClaimService {
 
     /**
      * A claim's due now: amount x its person's grade rate in force on the claim's date / 100, rounded
-     * half to even; null with no rate in force then.
+     * half to even, and at least the sheet's floor; null with no rate in force then.
      */
     private BigDecimal dueNow(String sheetId, Person person, Claim claim) {
-        return Rate.inForce(rates.findBySheetIdAndGrade(sheetId, person.getGrade()), person.getGrade(), claim.getDate())
+        return sheets.floored(sheetId, Rate.inForce(rates.findBySheetIdAndGrade(sheetId, person.getGrade()),
+                        person.getGrade(), claim.getDate())
                 .map(r -> claim.getAmount().multiply(r.getPct()).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
-                .orElse(null);
+                .orElse(null));
     }
 
     /**
