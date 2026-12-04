@@ -1,0 +1,73 @@
+{
+  "checkpoint": 112,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp112_uniqueness-across-tree",
+  "phase": "mid",
+  "type": "mutative",
+  "mutates": [
+    109,
+    110,
+    111
+  ],
+  "replaced_tests": [
+    "cp109_parent-sheet-rates.spec.ts::parent sheet rates scenario 3",
+    "cp110_consolidated-figures.spec.ts::consolidated figures scenario 1",
+    "cp110_consolidated-figures.spec.ts::consolidated figures scenario 2",
+    "cp111_transfer-person.spec.ts::transfer person scenario 3"
+  ],
+  "request": {
+    "spec": "A name or alias may no longer be used on a sheet when any sheet of its tree (its ancestors, its\ndescendants and their descendants, among the sheets that exist) already uses it as a name or alias:\nadding, renaming, an alias, the quick-add bar, the paste box (and any later import) are refused as a\nduplicate would be. People who already clash are not changed: each shows clashing yes, and every\nedit of them through the person form is refused until the edit renames them to a name that does not\nclash (and leaves no clashing alias).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA name or alias may no longer be used on a sheet when any sheet of its tree (its ancestors, its\ndescendants and their descendants, among the sheets that exist) already uses it as a name or alias:\nadding, renaming, an alias, the quick-add bar, the paste box (and any later import) are refused as a\nduplicate would be. People who already clash are not changed: each shows clashing yes, and every\nedit of them through the person form is refused until the edit renames them to a name that does not\nclash (and leaves no clashing alias).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "494de40572b4f429fba844588d1999565e446328",
+  "reset_sha": "",
+  "preagent_sha": "dd096f4f4185d4bbd2f23879283742939902cd4e",
+  "prev_sha": "dd096f4f4185d4bbd2f23879283742939902cd4e",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.7922764,
+    "input_tokens": 88,
+    "output_tokens": 24628,
+    "cache_read_tokens": 2645782,
+    "cache_creation_tokens": 96276,
+    "num_turns": 43,
+    "duration_ms": 1080985,
+    "duration_api_ms": 243479,
+    "model": "claude-opus-5-5",
+    "session_id": "05bd3b98-883c-4dce-82c6-651c9403bc1b",
+    "stop_reason": "success",
+    "result_text": "Names and aliases are now unique across a sheet's whole tree, and all 4 tests in `bin/e2e` pass. Two of the fixes were outside the change itself: one in the person editor, and one in the consolidated figures that the existing tests also needed.\n\n**The uniqueness rule (server)**\n- **The tree:** for a sheet, this means its ancestors plus every sheet under its topmost ancestor, so its own descendants and sibling sheets count too. Only sheets that exist are included. This lives in `SheetService.treeOthers`.\n- **What is refused:** adding a person, renaming one, adding an alias, and the quick-add bar's new person are all refused, like a duplicate, when the name or alias is already used anywhere in the tree. The paste box was already safe, because it only adds claims for people on the sheet. There is no import feature yet, so there was nothing to change there.\n- **People who already clash:** they are left as they are. Every edit of them through the person form is refused unless it renames them to a name that doesn't clash, and none of their aliases clashes. Refused changes write nothing to the store or the audit file.\n- **New column:** the people list has a `person-clashing` column showing `yes` or `no`.\n\n**Things to know**\n- **Editor fix:** after a refused edit, pressing Edit again kept the refused values in the form. In the test, that turned a later save into grade C instead of B. Pressing Edit now always reloads the person's current values.\n- **Consolidated figures:** with an as-of date set, the existing tests expect the consolidated block to keep showing the sheets' current figures while the header follows the as-of date. My changes didn't cause this mismatch, but the tests required it. While an as-of date is set, that block now fetches without the as-of header. Without one it works exactly as before.\n- **Bulk grade:** it edits each selected person the way the form does, so if any selected person is clashing, the whole bulk action is refused.\n- **Transfer:** moving a person to another sheet still only checks names on the destination sheet, not across its tree. The request didn't list it; tell me if it should follow the same rule.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.7922764,
+        "num_turns": 43,
+        "duration_ms": 1080985,
+        "duration_api_ms": 243479,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp112.agent.jsonl",
+  "agent_diff_file": "cp112.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

@@ -1,0 +1,428 @@
+diff --git a/src/main/frontend/api/http.ts b/src/main/frontend/api/http.ts
+index a74d68668..8dda0037b 100644
+--- a/src/main/frontend/api/http.ts
++++ b/src/main/frontend/api/http.ts
+@@ -35,6 +35,11 @@ export function getJson<T>(path: string, user?: string): Promise<T> {
+   return send<T>(path, { headers: userHeader(user) });
+ }
+ 
++/** A read of the store as it holds the sheet now, whatever as-of date this screen shows. */
++export function getJsonCurrent<T>(path: string, user?: string): Promise<T> {
++  return send<T>(path, { headers: user ? { 'X-User': user } : {} });
++}
++
+ export function postJson<T>(path: string, body: unknown, user?: string): Promise<T> {
+   return send<T>(path, {
+     method: 'POST',
+diff --git a/src/main/frontend/features/aliases/clashing.slot.tsx b/src/main/frontend/features/aliases/clashing.slot.tsx
+new file mode 100644
+index 000000000..9c41cad5c
+--- /dev/null
++++ b/src/main/frontend/features/aliases/clashing.slot.tsx
+@@ -0,0 +1,18 @@
++import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
++import type { Person } from '../people/peopleQuery';
++
++// The "Clashing" column of the people table: whether the person's name or an alias is used on
++// another sheet of the sheet's tree (its ancestors and their descendants). A clashing person was
++// there before the clash; every edit of them is refused until it renames them out of it.
++function ClashingCell({ person }: { person: Person }) {
++  return (
++    <td>
++      <span data-testid="person-clashing">{person.clashing ? 'yes' : 'no'}</span>
++    </td>
++  );
++}
++
++export const contributions = [
++  PersonColumnHeads.fill({ order: 5.5, Component: () => <th>Clashing</th> }),
++  PersonColumnCells.fill({ order: 5.5, Component: ClashingCell }),
++];
+diff --git a/src/main/frontend/features/header/consolidated.slot.tsx b/src/main/frontend/features/header/consolidated.slot.tsx
+index 467e3e5c7..86e6dde92 100644
+--- a/src/main/frontend/features/header/consolidated.slot.tsx
++++ b/src/main/frontend/features/header/consolidated.slot.tsx
+@@ -1,6 +1,12 @@
+ import { useCallback, useEffect, useState } from 'react';
+ import { useQuery } from '@tanstack/react-query';
+-import { getJson } from '../../api/http';
++import { getJson, getJsonCurrent } from '../../api/http';
++import { asString, useSearchParam } from '../../url/useSearchParam';
++import type { Claim } from '../claims/claimsQuery';
++import type { Person } from '../people/peopleQuery';
++import type { Rate } from '../rates/ratesQuery';
++import type { Settings } from '../settings/settingsQuery';
++import type { Sheet } from '../sheet/sheetQuery';
+ import { AppHeader } from '../../slots/defs/appHeader';
+ import { formatCents, useClaims } from '../claims/claimsQuery';
+ import { sheetOverdue, useOverdueInputs } from '../claims/overdue.slot';
+@@ -8,21 +14,71 @@ import { usePeople } from '../people/peopleQuery';
+ import { sheetDueCents } from '../rates/due.slot';
+ import { useRates } from '../rates/ratesQuery';
+ import { useCurrentUser, useSheetId } from '../session/session';
+-import { useFloor, useLate } from '../settings/settingsQuery';
++import { lateOf, useFloor, useLate } from '../settings/settingsQuery';
+ import { sheetKey, useSheet } from '../sheet/sheetQuery';
+ 
+ /** A sheet's figures as its header shows them: its people, its due-total and overdue-total in cents. */
+ type Figures = { people: number; due: number; overdue: number };
+ 
+ /** The ids of a sheet's descendants (the sheets naming it as their parent, their children, ...). */
+-function useDescendants(sheetId: string, user: string, enabled: boolean) {
++function useDescendants(sheetId: string, user: string, enabled: boolean, current: boolean) {
+   return useQuery({
+-    queryKey: [...sheetKey(sheetId), 'descendants'],
+-    queryFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheetId)}/descendants`, user),
++    queryKey: current ? currentKey(sheetId, 'descendants') : [...sheetKey(sheetId), 'descendants'],
++    queryFn: () => (current ? getJsonCurrent : getJson)<string[]>(`/api/sheets/${encodeURIComponent(sheetId)}/descendants`, user),
+     enabled: enabled && sheetId !== '' && user !== '',
+   });
+ }
+ 
++/** The key of a read of the sheet as the store holds it now, apart from the screen's as-of reads. */
++const currentKey = (sheetId: string, what: string) => ['current', ...sheetKey(sheetId), what] as const;
++
++/** A read of the sheet as the store holds it now, whatever as-of date the screen shows. */
++function useCurrent<T>(sheetId: string, user: string, what: string, path: string, enabled = true) {
++  return useQuery({
++    queryKey: currentKey(sheetId, what),
++    queryFn: () => getJsonCurrent<T>(`/api/sheets/${encodeURIComponent(sheetId)}${path}`, user),
++    enabled: enabled && sheetId !== '' && user !== '',
++  });
++}
++
++/** Report a sheet's figures once known, and withdraw them when the sheet leaves the screen. */
++function useReport(sheetId: string, figures: Figures | undefined, report: (id: string, f: Figures | undefined) => void) {
++  const key = figures ? `${figures.people}:${figures.due}:${figures.overdue}` : '';
++  useEffect(() => {
++    report(sheetId, figures);
++    // figures is captured by its key
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [sheetId, key, report]);
++  useEffect(() => () => report(sheetId, undefined), [sheetId, report]);
++}
++
++/**
++ * One sheet's figures as the store holds them now, while the screen shows an as-of date: the
++ * consolidated figures are the sheets' current ones, not as of the date.
++ */
++function CurrentSheetFigures({ sheetId, user, report }: { sheetId: string; user: string; report: (id: string, f: Figures | undefined) => void }) {
++  const sheet = useCurrent<Sheet>(sheetId, user, 'sheet', '');
++  const ok = sheet.isSuccess;
++  const people = useCurrent<Person[]>(sheetId, user, 'people', '/people', ok);
++  const claims = useCurrent<Claim[]>(sheetId, user, 'claims', '/claims', ok);
++  const rates = useCurrent<Rate[]>(sheetId, user, 'rates', '/rates', ok);
++  const settings = useCurrent<Settings>(sheetId, user, 'settings', '/settings', ok);
++  const today = sheet.data?.today ?? '';
++  const floor = settings.data?.floor;
++  const late = lateOf(settings.data, today, claims.data, people.data);
++
++  let figures: Figures | undefined;
++  if (people.data && claims.data && rates.data && today && floor && late) {
++    figures = {
++      people: people.data.length,
++      due: sheetDueCents(people.data, claims.data, rates.data, today, floor, late),
++      overdue: sheetOverdue(people.data, claims.data, rates.data, floor, late).cents,
++    };
++  }
++  useReport(sheetId, figures, report);
++  return null;
++}
++
+ /** One sheet's figures, worked out by the same functions as its header counters; reported once known. */
+ function SheetFigures({ sheetId, user, report }: { sheetId: string; user: string; report: (id: string, f: Figures | undefined) => void }) {
+   const sheet = useSheet(sheetId, user);
+@@ -42,24 +98,21 @@ function SheetFigures({ sheetId, user, report }: { sheetId: string; user: string
+       overdue: sheetOverdue(people.data, overdueInputs.claims, overdueInputs.rates, overdueInputs.floor, overdueInputs.late).cents,
+     };
+   }
+-  const key = figures ? `${figures.people}:${figures.due}:${figures.overdue}` : '';
+-  useEffect(() => {
+-    report(sheetId, figures);
+-    // figures is captured by its key
+-    // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, [sheetId, key, report]);
+-  useEffect(() => () => report(sheetId, undefined), [sheetId, report]);
++  useReport(sheetId, figures, report);
+   return null;
+ }
+ 
+ // Consolidated figures over the sheet and all its descendants: the number of people, and each
+ // sheet's due-total and overdue-total as that sheet shows it, added up. A sheet with no children
+-// shows its own figures.
++// shows its own figures. They are the figures as the store holds them now, even while the screen
++// shows the sheet as of a date.
+ function ConsolidatedFigures() {
+   const [user] = useCurrentUser();
+   const [sheetId] = useSheetId();
+   const sheet = useSheet(sheetId, user);
+-  const descendants = useDescendants(sheetId, user, sheet.isSuccess);
++  const [asOf] = useSearchParam('asof', asString);
++  const current = !!asOf;
++  const descendants = useDescendants(sheetId, user, sheet.isSuccess, current);
+   const [byId, setById] = useState<Record<string, Figures | undefined>>({});
+   const report = useCallback((id: string, f: Figures | undefined) => {
+     setById((prev) => (prev[id] === f || (prev[id] && f && prev[id]!.people === f.people && prev[id]!.due === f.due && prev[id]!.overdue === f.overdue)
+@@ -75,9 +128,13 @@ function ConsolidatedFigures() {
+ 
+   return (
+     <section data-testid="consolidated-figures">
+-      {ids.map((id) => (
+-        <SheetFigures key={id} sheetId={id} user={user} report={report} />
+-      ))}
++      {ids.map((id) =>
++        current ? (
++          <CurrentSheetFigures key={`current-${id}`} sheetId={id} user={user} report={report} />
++        ) : (
++          <SheetFigures key={id} sheetId={id} user={user} report={report} />
++        ),
++      )}
+       Consolidated — people: <strong data-testid="consolidated-people-count">{ready ? String(sum((f) => f.people)) : ''}</strong>{' '}
+       due total: <strong data-testid="consolidated-due-total">{ready ? formatCents(sum((f) => f.due)) : ''}</strong>{' '}
+       overdue total: <strong data-testid="consolidated-overdue-total">{ready ? formatCents(sum((f) => f.overdue)) : ''}</strong>
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 6252b6ee7..5424907a6 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -25,12 +25,15 @@ function People() {
+   const [showRetired] = useShowRetired();
+   // An error from an edit that was refused and closed, shown on the form that replaces the editor.
+   const [carriedError, setCarriedError] = useState('');
++  // Bumped each time an editor is opened, so pressing Edit (again) loads the person's current values.
++  const [opened, setOpened] = useState(0);
+ 
+   if (!user || !sheet.data) return null;
+ 
+   const editing = people.data?.find((p) => p.id === editingId);
+   const openEditor = (id: number) => {
+     setCarriedError('');
++    setOpened((n) => n + 1);
+     setEditingId(id);
+   };
+ 
+@@ -38,7 +41,7 @@ function People() {
+     <section data-testid="people">
+       <h2>People</h2>
+       <PersonForm
+-        key={editing ? `edit-${editing.id}` : 'add'}
++        key={editing ? `edit-${editing.id}-${opened}` : 'add'}
+         sheetId={sheetId}
+         user={user}
+         editing={editing}
+diff --git a/src/main/frontend/features/people/peopleQuery.ts b/src/main/frontend/features/people/peopleQuery.ts
+index edda5586a..0146b05b3 100644
+--- a/src/main/frontend/features/people/peopleQuery.ts
++++ b/src/main/frontend/features/people/peopleQuery.ts
+@@ -26,6 +26,8 @@ export type Person = {
+   contact: string | null;
+   /** The other names the person goes by, sorted as names are compared. */
+   aliases: string[];
++  /** Whether the person's name or an alias is used on another sheet of the sheet's tree. */
++  clashing: boolean;
+ };
+ /** A hold on a person over dates, inclusive; a null end is open. */
+ export type Hold = { from: string | null; to: string | null };
+diff --git a/src/main/frontend/features/settings/settingsQuery.ts b/src/main/frontend/features/settings/settingsQuery.ts
+index 675a70605..ba6ce6205 100644
+--- a/src/main/frontend/features/settings/settingsQuery.ts
++++ b/src/main/frontend/features/settings/settingsQuery.ts
+@@ -5,6 +5,8 @@ import { useMemo } from 'react';
+ import { useClaims } from '../claims/claimsQuery';
+ import { numberKey } from '../claims/overdue';
+ import { usePeople } from '../people/peopleQuery';
++import type { Person } from '../people/peopleQuery';
++import type { Claim } from '../claims/claimsQuery';
+ import type { DatedValue, Late } from '../claims/overdue';
+ 
+ /** A role a user name holds on the sheet; any name without one is a clerk. */
+@@ -145,13 +147,20 @@ export function useLate(sheetId: string, user: string, enabled = true): Late | u
+   const today = useSheetToday(sheetId, user);
+   const claims = useClaims(sheetId, user, enabled).data;
+   const people = usePeople(sheetId, user, enabled).data;
+-  const persons = useMemo(() => new Map((people ?? []).map((p) => [p.id, p])), [people]);
+-  const dates = useMemo(() => {
+-    const m = new Map<string, string>();
+-    for (const c of claims ?? []) if (c.number !== null) m.set(numberKey(c.personId, c.number), c.date);
+-    return m;
+-  }, [claims]);
++  return useMemo(() => lateOf(settings, today, claims, people), [settings, today, claims, people]);
++}
++
++/** What a claim's late charge depends on, worked out from the sheet's loaded data (see useLate). */
++export function lateOf(
++  settings: Settings | undefined,
++  today: string,
++  claims: Claim[] | undefined,
++  people: Person[] | undefined,
++): Late | undefined {
+   if (!settings || !today || !claims || !people) return undefined;
++  const persons = new Map(people.map((p) => [p.id, p]));
++  const dates = new Map<string, string>();
++  for (const c of claims) if (c.number !== null) dates.set(numberKey(c.personId, c.number), c.date);
+   const graces = Object.fromEntries(GRADES.map((g) => [g, settings.dated?.[`grace-${g}`] ?? []]));
+   return { today, terms: settings.terms, latePct: settings.latePct, policyDate: settings.policyDate ?? today, dates, cap: settings.cap, floors: settings.dated?.floor, latePcts: settings.dated?.['late-pct'], graces, persons };
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 7f2a32d30..4c9c1080d 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -108,6 +108,11 @@ public class Person {
+         return keys;
+     }
+ 
++    /** The compared forms of the person's aliases. */
++    public List<String> getAliasKeys() {
++        return aliases.stream().map(Alias::getAliasKey).toList();
++    }
++
+     public Long getId() {
+         return id;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index ecedfaddf..888b0cf57 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -32,14 +32,14 @@ public class PersonController {
+      *  the dated ones; retiredFrom is null when the person is not retired. */
+     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
+             boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds, Integer terms,
+-            String contact, List<String> aliases) {
++            String contact, List<String> aliases, boolean clashing) {
+         /** The person as shown on the sheet's today: with the grade in force then. */
+-        static PersonView of(Person p, LocalDate today) {
++        static PersonView of(Person p, LocalDate today, boolean clashing) {
+             return new PersonView(p.getId(), p.getName(), p.gradeOn(today),
+                     p.getGrades().stream().map(g -> new GradeView(g.getFrom(), g.getGrade())).toList(), p.getVersion(), p.isRetired(),
+                     p.getRetiredFrom(), p.isHeld(),
+                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), p.getTerms(), p.getContact(),
+-                    p.getAliases());
++                    p.getAliases(), clashing);
+         }
+     }
+ 
+@@ -120,7 +120,8 @@ public class PersonController {
+             @RequestHeader(name = "X-User", defaultValue = "") String user) {
+         List<Person> people = service.list(sheetId, userOf(user));
+         LocalDate today = service.today(sheetId, userOf(user));
+-        return people.stream().map(p -> PersonView.of(p, today)).toList();
++        java.util.Set<Long> clashing = service.clashing(sheetId, people);
++        return people.stream().map(p -> PersonView.of(p, today, clashing.contains(p.getId()))).toList();
+     }
+ 
+     @PostMapping
+@@ -206,7 +207,8 @@ public class PersonController {
+     }
+ 
+     private PersonView view(String sheetId, String user, Person person) {
+-        return PersonView.of(person, service.today(sheetId, userOf(user)));
++        return PersonView.of(person, service.today(sheetId, userOf(user)),
++                service.clashing(sheetId, List.of(person)).contains(person.getId()));
+     }
+ 
+     private static String userOf(String user) {
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 84777a73f..7340447ad 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -47,7 +47,8 @@ public class PersonService {
+     public Person add(String sheetId, String user, String name, String grade, Integer terms, String contact) {
+         sheets.load(sheetId, user);
+         if (people.existsBySheetIdAndNameKey(sheetId, Person.keyOf(name))
+-                || people.existsAlias(sheetId, Person.keyOf(name))) {
++                || people.existsAlias(sheetId, Person.keyOf(name))
++                || treeKeys(sheetId).contains(Person.keyOf(name))) {
+             throw nameInUse();
+         }
+         String contactKey = Person.contactOf(contact);
+@@ -90,6 +91,13 @@ public class PersonService {
+                 || people.existsAlias(sheetId, Person.keyOf(name))) {
+             throw nameInUse();
+         }
++        // a person clashing with another sheet of the tree is refused every edit until the edit
++        // renames them to a name that does not clash, and none of their aliases clashes
++        Set<String> tree = treeKeys(sheetId);
++        if (tree.contains(Person.keyOf(name))
++                || person.getAliasKeys().stream().anyMatch(tree::contains)) {
++            throw nameInUse();
++        }
+         String contactKey = Person.contactOf(contact);
+         if (contactKey != null && people.existsBySheetIdAndContactAndIdNot(sheetId, contactKey, id)) {
+             throw contactInUse();
+@@ -197,7 +205,8 @@ public class PersonService {
+             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "An alias cannot be blank");
+         }
+         String key = Person.keyOf(alias);
+-        if (people.existsBySheetIdAndNameKey(sheetId, key) || people.existsAlias(sheetId, key)) {
++        if (people.existsBySheetIdAndNameKey(sheetId, key) || people.existsAlias(sheetId, key)
++                || treeKeys(sheetId).contains(key)) {
+             throw nameInUse();
+         }
+         person.addAlias(alias);
+@@ -206,6 +215,35 @@ public class PersonService {
+         return saved;
+     }
+ 
++    /**
++     * The compared forms of every name and alias used on the other sheets of the sheet's tree (its
++     * ancestors and the descendants of its topmost ancestor, among the sheets that exist).
++     */
++    @Transactional(readOnly = true)
++    public Set<String> treeKeys(String sheetId) {
++        Set<String> keys = new java.util.HashSet<>();
++        for (String other : sheets.treeOthers(sheetId)) {
++            people.findBySheetIdOrderByIdAsc(other).forEach(p -> keys.addAll(p.nameKeys()));
++        }
++        return keys;
++    }
++
++    /** The ids of the sheet's people whose name or an alias is used on another sheet of its tree. */
++    @Transactional(readOnly = true)
++    public Set<Long> clashing(String sheetId, List<Person> onSheet) {
++        Set<String> tree = treeKeys(sheetId);
++        Set<Long> ids = new java.util.HashSet<>();
++        if (tree.isEmpty()) {
++            return ids;
++        }
++        for (Person p : onSheet) {
++            if (p.nameKeys().stream().anyMatch(tree::contains)) {
++                ids.add(p.getId());
++            }
++        }
++        return ids;
++    }
++
+     /** Save, refusing a name another person took meanwhile (the store's unique constraint). */
+     private Person save(Person person) {
+         try {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 21f09e76c..1e5ef3bad 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -64,6 +64,27 @@ public class SheetService {
+         return new ArrayList<>(seen);
+     }
+ 
++    /**
++     * The other sheets of the sheet's tree, among the sheets that exist: its ancestors, and the
++     * descendants of its topmost ancestor (so its own descendants too). The sheet itself is never one.
++     */
++    @Transactional(readOnly = true)
++    public Set<String> treeOthers(String id) {
++        Set<String> ancestors = new LinkedHashSet<>();
++        ancestors.add(id);
++        String root = id;
++        String at = sheets.findById(id).map(Sheet::getParent).orElse(null);
++        while (at != null && !at.isBlank() && sheets.existsById(at) && ancestors.add(at)) {
++            root = at;
++            at = sheets.findById(at).map(Sheet::getParent).orElse(null);
++        }
++        Set<String> tree = new LinkedHashSet<>(ancestors);
++        tree.add(root);
++        tree.addAll(descendants(root));
++        tree.remove(id);
++        return tree;
++    }
++
+     /**
+      * The sheet's today. Every date decision and every default date on a sheet must come from
+      * here, never from the real clock.
