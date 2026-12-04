@@ -148,7 +148,11 @@ function ClaimStatusActions({
       setError(
         e instanceof HttpError && e.status === 403
           ? action === 'settle'
-            ? 'The user who opened a claim cannot settle it.'
+            ? 'This claim cannot be settled by you: your role may not settle claims, or you opened it.'
+            : action === 'open'
+              ? 'Your role may not open a claim.'
+            : action === 'void'
+              ? 'Your role may not void a claim.'
             : action === 'approve'
               ? 'Only a steward who did not open the claim can approve it.'
               : action === 'resettle'
@@ -175,7 +179,7 @@ function ClaimStatusActions({
     onError: (e) =>
       setError(
         e instanceof HttpError && e.status === 403
-          ? 'Only a steward can reassign a claim.'
+          ? 'Your role may not reassign a claim.'
           : `This ${claim.status} claim cannot be moved to that person.`,
       ),
   });

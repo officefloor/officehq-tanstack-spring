@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
-import net.officefloor.hq.app.settings.Role;
 import net.officefloor.hq.app.settings.SettingsService;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -69,8 +68,8 @@ public class PeriodService {
     }
 
     /**
-     * Close a period, fixing its due-total as the screen shows it now. Refused (409) when it is
-     * already closed.
+     * Close a period, fixing its due-total as the screen shows it now. Refused (403) for a role the
+     * permission matrix does not allow, (409) when it is already closed.
      */
     @Transactional
     public Period close(String sheetId, String user, long id) {
@@ -78,6 +77,7 @@ public class PeriodService {
         sheetRows.lockById(sheetId);
         Period period = periods.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such period"));
+        settings.requireAllowed(sheetId, user, "close", "Your role may not close a period.");
         Map<Long, String> personTotals = rollup.dueTotals(sheetId, period.getFrom(), period.getTo());
         Map<Long, BigDecimal> fixed = new LinkedHashMap<>();
         BigDecimal sum = BigDecimal.ZERO.setScale(2);
@@ -96,8 +96,8 @@ public class PeriodService {
     }
 
     /**
-     * Reopen a closed period, so its due-total is live again. Refused (403) for anyone but a
-     * steward, (409) when the period is not closed.
+     * Reopen a closed period, so its due-total is live again. Refused (403) for a role the
+     * permission matrix does not allow (a steward only, by the standing rule), (409) when the period is not closed.
      */
     @Transactional
     public Period reopen(String sheetId, String user, long id) {
@@ -105,9 +105,7 @@ public class PeriodService {
         sheetRows.lockById(sheetId);
         Period period = periods.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such period"));
-        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can reopen a period.");
-        }
+        settings.requireAllowed(sheetId, user, "reopen", "Your role may not reopen a period.");
         if (!period.reopen()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The period is not closed.");
         }

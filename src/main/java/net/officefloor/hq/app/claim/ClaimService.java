@@ -204,6 +204,13 @@ public class ClaimService {
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         periods.requireOpen(sheetId, claim.getDate());
+        switch (next) {
+            case OPEN -> settings.requireAllowed(sheetId, user, "open", "Your role may not open a claim");
+            case SETTLED -> settings.requireAllowed(sheetId, user, "settle", "Your role may not settle a claim");
+            case VOID -> settings.requireAllowed(sheetId, user, "void", "Your role may not void a claim");
+            default -> {
+            }
+        }
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         ClaimStatus was = claim.getStatus();
         if (next == ClaimStatus.SETTLED && was == ClaimStatus.OPEN && user.equals(claim.getOpenedBy())) {
@@ -399,9 +406,9 @@ public class ClaimService {
     }
 
     /**
-     * A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. It keeps its number
+     * A user whose role may reassign (a steward, unless the permission matrix says otherwise) moves a DRAFT, OPEN or PENDING claim to another person on the sheet. It keeps its number
      * and date, loses any figure a statement bound it to, and is listed as the new person's newest claim.
-     * A clerk is refused (403); a SETTLED or VOID claim, the claim's own person, a claim in a closed
+     * A role the permission matrix does not allow is refused (403); a SETTLED or VOID claim, the claim's own person, a claim in a closed
      * period, or a date after the new person's retirement (409).
      */
     @Transactional
@@ -409,9 +416,7 @@ public class ClaimService {
         sheets.load(sheetId, user);
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
-        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can reassign a claim");
-        }
+        settings.requireAllowed(sheetId, user, "reassign", "Your role may not reassign a claim");
         ClaimStatus status = claim.getStatus();
         if (status != ClaimStatus.DRAFT && !status.isOpen()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A " + status + " claim cannot be reassigned");

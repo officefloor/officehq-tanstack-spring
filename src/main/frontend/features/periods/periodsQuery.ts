@@ -38,13 +38,14 @@ export function addPeriod(sheetId: string, input: PeriodInput, user: string) {
   return postJson<Period>(base(sheetId), input, user);
 }
 
-/** Close a period, fixing its due-total; the server refuses (409) one already closed. */
+/** Close a period, fixing its due-total; the server refuses (403) a role the permission matrix does
+ *  not allow, and (409) one already closed. */
 export function closePeriod(sheetId: string, id: number, user: string) {
   return postJson<Period>(`${base(sheetId)}/${id}/close`, {}, user);
 }
 
-/** Reopen a closed period, making its due-total live again; the server refuses (403) anyone but a
- *  steward, and (409) a period that is not closed. */
+/** Reopen a closed period, making its due-total live again; the server refuses (403) a role the
+ *  permission matrix does not allow (by the standing rule, anyone but a steward), and (409) a period that is not closed. */
 export function reopenPeriod(sheetId: string, id: number, user: string) {
   return postJson<Period>(`${base(sheetId)}/${id}/reopen`, {}, user);
 }

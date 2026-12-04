@@ -3,13 +3,18 @@ package net.officefloor.hq.app.settings;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.sheet.DatedSetting;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /** A sheet's settings: the role each user name holds, the clerk limit, the floor, the terms, the late percent, the policy date and the cap. */
 @Service
@@ -51,6 +56,83 @@ public class SettingsService {
     @Transactional
     public Role roleOf(String sheetId, String name) {
         return roles.findBySheetIdAndUserName(sheetId, name).map(SheetRole::getRole).orElse(Role.CLERK);
+    }
+
+    /** The actions the permission matrix covers, each with the roles that may take it under the standing rule. */
+    public static final Map<String, List<Role>> PERMISSIONS = permissions();
+
+    private static Map<String, List<Role>> permissions() {
+        Map<String, List<Role>> m = new LinkedHashMap<>();
+        List<Role> both = List.of(Role.CLERK, Role.STEWARD);
+        m.put("open", both);
+        m.put("settle", both);
+        m.put("void", both);
+        m.put("reassign", List.of(Role.STEWARD));
+        m.put("close", both);
+        m.put("reopen", List.of(Role.STEWARD));
+        return java.util.Collections.unmodifiableMap(m);
+    }
+
+    /** The setting key of an action's permission entry. */
+    public static String permissionKey(String action) {
+        return "perm-" + action;
+    }
+
+    /**
+     * The roles an action's permission entry names, in the order given, each trimmed; empty for a
+     * blank entry (the standing rule). Refused (400) when any entry is not a role.
+     */
+    public static List<Role> parseRoles(String value) {
+        List<Role> out = new ArrayList<>();
+        if (value == null || value.isBlank()) {
+            return out;
+        }
+        for (String part : value.split(",", -1)) {
+            Role r = Role.parse(part.trim()).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "A permission is a comma separated list of roles: clerk, steward"));
+            if (!out.contains(r)) {
+                out.add(r);
+            }
+        }
+        return out;
+    }
+
+    /** Whether a user name's role may take an action on the sheet: by the sheet's permission entry, or the standing rule when it is blank. */
+    @Transactional
+    public boolean allowed(String sheetId, String user, String action) {
+        Sheet sheet = sheets.load(sheetId, user);
+        List<Role> roles = sheet.inForce(permissionKey(action), null).map(DatedSetting::getValue)
+                .map(SettingsService::parseRoles).filter(r -> !r.isEmpty()).orElse(PERMISSIONS.get(action));
+        return roles.contains(roleOf(sheetId, user));
+    }
+
+    /** Refuse (403) an action the user name's role is not allowed on the sheet. */
+    @Transactional
+    public void requireAllowed(String sheetId, String user, String action, String refusal) {
+        if (!allowed(sheetId, user, action)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, refusal);
+        }
+    }
+
+    /**
+     * Save permission entries, by action, in the order of {@link #PERMISSIONS}: each the roles that
+     * may take it (blank: the standing rule). Not dated.
+     */
+    @Transactional
+    public Sheet savePermissions(String sheetId, String user, Map<String, String> entries) {
+        Sheet saved = sheets.load(sheetId, user);
+        for (String action : PERMISSIONS.keySet()) {
+            if (!entries.containsKey(action)) {
+                continue;
+            }
+            List<Role> roles = parseRoles(entries.get(action));
+            String value = roles.isEmpty() ? null
+                    : String.join(",", roles.stream().map(Role::value).toList());
+            String key = permissionKey(action);
+            saved = sheets.record(sheetId, user, key, null, value, false, () -> audit.change("SETTING_CHANGED",
+                    sheetId, user, "key=" + key, "value=" + (value == null ? "" : value)));
+        }
+        return saved;
     }
 
     /** The sheet, with all its settings. */

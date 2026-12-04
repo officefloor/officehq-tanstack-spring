@@ -5,8 +5,8 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { CAP, DATED_KEYS, FLOOR, GRADES, LATE_PCT, LIMIT, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
-import type { DatedKey, Grade, SettingsChange } from './settingsQuery';
+import { CAP, DATED_KEYS, FLOOR, GRADES, LATE_PCT, LIMIT, PERM_ACTIONS, PERM_ROLES, PERM_STANDING, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuery';
 
 // The sheet's settings: the clerk limit (the largest due a clerk may settle), the floor (a claim's
 // live due is at least this), the terms (a claim is due by its date plus this many days; a grade may
@@ -18,7 +18,9 @@ import type { DatedKey, Grade, SettingsChange } from './settingsQuery';
 // numbered within its period (<period>-<n>), or X-<n> when in no period. The cap (blank: none)
 // is the most a person's due-total can be; what their figures add up to above it is their excess.
 // A claim whose due is above the proof threshold in force on its date (blank: none) cannot be
-// settled or approved while it has no proof.
+// settled or approved while it has no proof. The permission matrix gives, for each of open, settle,
+// void, reassign, close and reopen, the roles that may do it (blank: the standing rule); it is not
+// dated.
 // The settings that carry a figure (all but the policy date and the period numbering date) are
 // dated: each is saved from a from-date (blank: the sheet's today), and the panel shows the value
 // in force on the sheet's today.
@@ -74,6 +76,15 @@ function SettingsPanel() {
         <span data-testid="setting-proof-threshold-current">{settings.data?.proofThreshold ?? ''}</span>
         {settings.data && (settings.data.proofThreshold ?? null) === null && ' (none)'}
       </p>
+      <h3>Permissions</h3>
+      <ul>
+        {PERM_ACTIONS.map((a) => (
+          <li key={a}>
+            {a}: <span data-testid={`setting-perm-${a}-current`}>{settings.data?.permissions?.[a] ?? ''}</span>
+            {settings.data && (settings.data.permissions?.[a] ?? '') === '' && ` (standing rule: ${PERM_STANDING[a]})`}
+          </li>
+        ))}
+      </ul>
       {settings.isError && <p role="alert">The settings could not be loaded.</p>}
       <h3>Roles</h3>
       <RoleForm sheetId={sheetId} user={user} />
@@ -107,6 +118,8 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [cap, setCap] = useState('');
   const [proofThreshold, setProofThreshold] = useState('');
   const [touched, setTouched] = useState<Touched>(UNTOUCHED);
+  // A permission entry touched since the last save is saved, blank meaning the standing rule.
+  const [perms, setPerms] = useState<Partial<Record<PermAction, string>>>({});
   const [from, setFrom] = useState<Partial<Record<DatedKey, string>>>({});
   const [error, setError] = useState('');
 
@@ -124,6 +137,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setCap('');
       setProofThreshold('');
       setFrom({});
+      setPerms({});
       setTouched(UNTOUCHED);
     },
     onError: () => setError('The settings could not be saved.'),
@@ -205,6 +219,16 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
         return;
       }
       change.proofThreshold = pt;
+    }
+    for (const a of PERM_ACTIONS) {
+      const v = perms[a];
+      if (v === undefined) continue;
+      const pv = v.trim();
+      if (pv !== '' && !PERM_ROLES.test(pv)) {
+        setError(`Who may ${a} is a comma separated list of roles (${ROLES.join(', ')}), or blank for the standing rule.`);
+        return;
+      }
+      change.permissions = { ...change.permissions, [a]: pv };
     }
     const saved = new Set<DatedKey>();
     if (change.clerkLimit !== undefined) saved.add('clerk-limit');
@@ -387,6 +411,23 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
         />{' '}
         {fromInput('proof-threshold')}
       </label>{' '}
+      {PERM_ACTIONS.map((a) => (
+        <label key={a}>
+          Who may {a}{' '}
+          <input
+            data-testid={`setting-perm-${a}`}
+            placeholder={PERM_STANDING[a]}
+            size={14}
+            value={perms[a] ?? ''}
+            onFocus={() => setPerms((cur) => (a in cur ? cur : { ...cur, [a]: '' }))}
+            onChange={(e) => {
+              const v = e.target.value;
+              setPerms((cur) => ({ ...cur, [a]: v }));
+              setError('');
+            }}
+          />{' '}
+        </label>
+      ))}
       <button type="submit" data-testid="settings-save" disabled={save.isPending}>
         Save settings
       </button>

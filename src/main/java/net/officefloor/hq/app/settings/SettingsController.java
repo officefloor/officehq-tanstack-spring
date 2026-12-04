@@ -53,10 +53,11 @@ public class SettingsController {
      *  that grade: its own, else the sheet's; cap carries two decimals, null for none. Each is the value
      *  in force on the sheet's today. dated is every dated value recorded, by key, each from its
      *  from-date (null: the beginning of time), ordered by from-date. proofThreshold carries two decimals,
-     *  null for none. */
+     *  null for none. permissions is, by action (open, settle, void, reassign, close, reopen), the
+     *  roles that may take it as a comma separated list; blank for the standing rule. */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
-            Map<String, List<DatedView>> dated, String proofThreshold) {
+            Map<String, List<DatedView>> dated, String proofThreshold, Map<String, String> permissions) {
     }
 
     /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
@@ -76,7 +77,10 @@ public class SettingsController {
      * threshold (0.00 or more, up to two decimals), or null for none — changed only when
      * changeProofThreshold is true. from gives, by key (clerk-limit, floor, terms, terms-A, terms-B,
      * terms-C, late-pct, cap, proof-threshold), the date a dated
-     * setting saved is recorded from; a key not given is recorded from the sheet's today.
+     * setting saved is recorded from; a key not given is recorded from the sheet's today. permissions
+     * gives, by action (open, settle, void, reassign, close, reopen), the roles that may take it as a
+     * comma separated list of clerk and steward (blank: the standing rule); an action not given is
+     * left as it is. Permissions are not dated.
      */
     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
             boolean keepClerkLimit,
@@ -89,7 +93,8 @@ public class SettingsController {
             @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal cap, boolean changeCap,
             Map<String, LocalDate> from,
             @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal proofThreshold,
-            boolean changeProofThreshold) {
+            boolean changeProofThreshold,
+            Map<String, @Size(max = 40) String> permissions) {
     }
 
     private final SettingsService service;
@@ -143,10 +148,20 @@ public class SettingsController {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a dated setting: " + key);
             }
         }
+        Map<String, String> permissions = request.permissions() == null ? Map.of() : request.permissions();
+        for (Map.Entry<String, String> e : permissions.entrySet()) {
+            if (!SettingsService.PERMISSIONS.containsKey(e.getKey())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not an action: " + e.getKey());
+            }
+            SettingsService.parseRoles(e.getValue());
+        }
         Sheet saved = service.save(sheetId, u, !request.keepClerkLimit(), request.clerkLimit(), request.floor(),
                 request.terms(), gradeTerms, request.latePct(), request.changePolicyDate(), request.policyDate(),
                 request.changePeriodNumberingFrom(), request.periodNumberingFrom(), request.changeCap(), request.cap(),
                 request.changeProofThreshold(), request.proofThreshold(), from);
+        if (!permissions.isEmpty()) {
+            saved = service.savePermissions(sheetId, u, permissions);
+        }
         return view(saved);
     }
 
@@ -164,7 +179,16 @@ public class SettingsController {
                 s.getTerms(), s.getLatePct().toPlainString(), policyDate == null ? null : policyDate.toString(),
                 periodNumberingFrom == null ? null : periodNumberingFrom.toString(), gradeTerms,
                 cap == null ? null : cap.toPlainString(), dated(s),
-                proofThreshold == null ? null : proofThreshold.toPlainString());
+                proofThreshold == null ? null : proofThreshold.toPlainString(), permissions(s));
+    }
+
+    private static Map<String, String> permissions(Sheet s) {
+        Map<String, String> permissions = new LinkedHashMap<>();
+        for (String action : SettingsService.PERMISSIONS.keySet()) {
+            permissions.put(action, s.inForce(SettingsService.permissionKey(action), null)
+                    .map(DatedSetting::getValue).orElse(""));
+        }
+        return permissions;
     }
 
     private static Map<String, List<DatedView>> dated(Sheet s) {
@@ -173,6 +197,7 @@ public class SettingsController {
             dated.put(key, new ArrayList<>());
         }
         s.getSettings().stream()
+                .filter(d -> SettingsService.DATED_KEYS.contains(d.getKey()))
                 .sorted(Comparator.comparing(DatedSetting::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())))
                 .forEach(d -> dated.computeIfAbsent(d.getKey(), k -> new ArrayList<>())
                         .add(new DatedView(d.getFrom() == null ? null : d.getFrom().toString(), d.getValue())));

@@ -97,12 +97,12 @@ export function addProof(sheetId: string, id: number, user: string) {
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/proof`, {}, user);
 }
 
-/** Move a claim to a new status; the server refuses (409) a change its status does not allow, and (403) the opener settling or approving it, or a clerk approving or rejecting (or re-settling, which a steward does to a SETTLED claim). A reject carries its reason. */
+/** Move a claim to a new status; the server refuses (409) a change its status does not allow, and (403) a role the permission matrix does not allow to open, settle or void, the opener settling or approving it, or a clerk approving or rejecting (or re-settling, which a steward does to a SETTLED claim). A reject carries its reason. */
 export function claimAction(sheetId: string, id: number, action: ClaimAction, user: string, reason?: string) {
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/${action}`, action === 'reject' ? { reason } : {}, user);
 }
 
-/** A steward moves a DRAFT, OPEN or PENDING claim to another person; refused (403) for a clerk, (409) for a SETTLED or VOID claim. */
+/** Move a DRAFT, OPEN or PENDING claim to another person; refused (403) for a role the permission matrix does not allow (by the standing rule, a clerk), (409) for a SETTLED or VOID claim. */
 export function reassignClaim(sheetId: string, id: number, personId: number, user: string) {
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/reassign`, { personId }, user);
 }

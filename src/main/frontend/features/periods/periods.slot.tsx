@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { HttpError } from '../../api/http';
 import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useClaims } from '../claims/claimsQuery';
@@ -76,7 +77,12 @@ function PeriodActions({ sheetId, user, period }: { sheetId: string; user: strin
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
     },
-    onError: () => setError('The period could not be closed: it is already closed.'),
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'The period could not be closed: your role may not close a period.'
+          : 'The period could not be closed: it is already closed.',
+      ),
   });
 
   const reopen = useSingleMutation({
@@ -84,7 +90,12 @@ function PeriodActions({ sheetId, user, period }: { sheetId: string; user: strin
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
     },
-    onError: () => setError('The period could not be reopened: only a steward can reopen a closed period.'),
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'The period could not be reopened: your role may not reopen a period.'
+          : 'The period could not be reopened: it is not closed.',
+      ),
   });
 
   return (

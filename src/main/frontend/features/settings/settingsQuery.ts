@@ -17,8 +17,27 @@ export type RoleRow = { user: string; role: string };
  *  decimals) a person's due-total is held to, null when blank (none); the proof threshold (two
  *  decimals) above which a claim's due needs a proof to be settled or approved, null when blank (none). Each is the value in force on
  *  the sheet's today; `dated` is every value recorded for a dated setting, by key, each from its
- *  from-date, ordered by from-date. */
-export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]> };
+ *  from-date, ordered by from-date. `permissions` is, by action, the roles that may take it ('' for the standing rule). */
+export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>> };
+
+/** The actions the permission matrix covers: each takes a comma separated list of roles that may do
+ *  it; a blank entry keeps the standing rule (open, settle, void and close by clerk and steward;
+ *  reassign and reopen by steward). Not dated. */
+export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
+export type PermAction = (typeof PERM_ACTIONS)[number];
+
+/** The standing rule of each action, shown beside a blank entry. */
+export const PERM_STANDING: Record<PermAction, string> = {
+  open: 'clerk,steward',
+  settle: 'clerk,steward',
+  void: 'clerk,steward',
+  reassign: 'steward',
+  close: 'clerk,steward',
+  reopen: 'steward',
+};
+
+/** A permission entry as the form takes it: roles (clerk, steward) separated by commas, or blank. */
+export const PERM_ROLES = /^\s*(clerk|steward)\s*(,\s*(clerk|steward)\s*)*$/;
 
 /** The settings that are dated, by key: each is saved from a from-date (blank: the sheet's today). */
 export const DATED_KEYS = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'cap', 'proof-threshold'] as const;
@@ -59,7 +78,7 @@ export function useSettings(sheetId: string, user: string, enabled = true) {
 /** The settings the form changed: an absent key is left as it is; a blank clerk limit means no
  *  limit; a blank policy date means the sheet's today. `from` gives, by key, the date a dated
  *  setting saved is recorded from (absent: the sheet's today). */
-export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; from?: Partial<Record<DatedKey, string>> };
+export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; permissions?: Partial<Record<PermAction, string>>; from?: Partial<Record<DatedKey, string>> };
 
 /** Save the settings the form changed. */
 export function saveSettings(sheetId: string, change: SettingsChange, user: string) {
@@ -81,6 +100,7 @@ export function saveSettings(sheetId: string, change: SettingsChange, user: stri
       proofThreshold: change.proofThreshold ? change.proofThreshold : null,
       changeProofThreshold: change.proofThreshold !== undefined,
       from: change.from ?? {},
+      permissions: change.permissions ?? {},
     },
     user,
   );
