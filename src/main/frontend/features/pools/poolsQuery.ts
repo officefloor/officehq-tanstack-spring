@@ -2,10 +2,18 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson, postJson } from '../../api/http';
 import { sheetKey } from '../sheet/sheetQuery';
 
-/** A member of a pool: a person with their share percent (two decimals). A retired member's share
- *  counts as 0.00 toward the pool's total. `cut` is their cut of the sheet's pot (two decimals), null
- *  when the pool is unbalanced or there is no pot. */
-export type PoolMember = { personId: number; name: string; share: string; retired: boolean; cut: string | null };
+/** A member of a pool: a person (`personId`) or another pool (`poolId`), with its share percent
+ *  (two decimals). A retired member's share counts as 0.00 toward the pool's total. `cut` is their
+ *  cut of the pool's pot (two decimals), null when the pool is unbalanced or has no pot. A pool's pot
+ *  is the sheet's pot, or, for a pool that is a member of another, its cut there. */
+export type PoolMember = {
+  personId: number | null;
+  poolId: number | null;
+  name: string;
+  share: string;
+  retired: boolean;
+  cut: string | null;
+};
 
 /** A pool on the sheet, with its members (in the order added), total share and whether it is
  *  balanced (the total is exactly 100.00). */
@@ -30,8 +38,15 @@ export function addPool(sheetId: string, name: string, user: string) {
   return postJson<{ id: number; name: string }>(base(sheetId), { name }, user);
 }
 
-/** Add a person to a pool with a share; the server refuses (422) a bad share and (409) a person
- *  already in the pool. */
-export function addPoolMember(sheetId: string, poolId: number, personId: number, share: string, user: string) {
-  return postJson<void>(`${base(sheetId)}/${poolId}/members`, { personId, share }, user);
+/** Add a person, or another pool, to a pool with a share; the server refuses (422) a bad share,
+ *  (409) a person already in the pool, and (409) a pool already a member of one, one that would
+ *  contain itself, or a chain of pools more than three deep. */
+export function addPoolMember(
+  sheetId: string,
+  poolId: number,
+  member: { personId: number } | { poolId: number },
+  share: string,
+  user: string,
+) {
+  return postJson<void>(`${base(sheetId)}/${poolId}/members`, { ...member, share }, user);
 }

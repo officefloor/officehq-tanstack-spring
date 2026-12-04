@@ -22,16 +22,64 @@ function shareProblem(share: string): string {
   return '';
 }
 
+const MAX_DEPTH = 3;
+
+/** Why adding pool `memberId` to pool `poolId` is refused, or '' when it is fine: a pool is a member
+ *  of at most one pool, never contains itself through any chain, and a chain is at most three deep. */
+function nestProblem(pools: Pool[], poolId: number, memberId: number): string {
+  const parentOf = new Map<number, number>();
+  const childrenOf = new Map<number, number[]>();
+  for (const p of pools) {
+    for (const m of p.members) {
+      if (m.poolId != null) {
+        parentOf.set(m.poolId, p.id);
+        childrenOf.set(p.id, [...(childrenOf.get(p.id) ?? []), m.poolId]);
+      }
+    }
+  }
+  if (poolId === memberId) return 'A pool cannot contain itself.';
+  if (parentOf.has(memberId)) return 'That pool is already a member of a pool.';
+  let above = 0;
+  const seen = new Set<number>();
+  for (let at: number | undefined = poolId; at !== undefined && !seen.has(at); at = parentOf.get(at)) {
+    seen.add(at);
+    if (at === memberId) return 'A pool cannot contain itself.';
+    above++;
+  }
+  const height = (id: number, visited: Set<number>): number => {
+    if (visited.has(id)) return 0;
+    visited.add(id);
+    return 1 + Math.max(0, ...(childrenOf.get(id) ?? []).map((c) => height(c, visited)));
+  };
+  if (above + height(memberId, new Set()) > MAX_DEPTH) return 'A chain of pools is at most three deep.';
+  return '';
+}
+
 // One pool's row: its total share and whether it is balanced, its members each with their share,
-// and a person select with a share that adds a member. A refusal shows on the pool.
-function PoolRow({ pool, people, sheetId, user }: { pool: Pool; people: Person[]; sheetId: string; user: string }) {
+// and a member select (a person, or another pool as pool:<name>) with a share that adds a member.
+// A refusal shows on the pool.
+function PoolRow({
+  pool,
+  pools,
+  people,
+  sheetId,
+  user,
+}: {
+  pool: Pool;
+  pools: Pool[];
+  people: Person[];
+  sheetId: string;
+  user: string;
+}) {
   const queryClient = useQueryClient();
-  const [personId, setPersonId] = useState('');
+  // 'person:<id>' or 'pool:<id>'
+  const [member, setMember] = useState('');
   const [share, setShare] = useState('');
   const [error, setError] = useState('');
 
   const add = useSingleMutation({
-    mutationFn: (v: { personId: number; share: string }) => addPoolMember(sheetId, pool.id, v.personId, v.share, user),
+    mutationFn: (v: { member: { personId: number } | { poolId: number }; share: string }) =>
+      addPoolMember(sheetId, pool.id, v.member, v.share, user),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
       setShare('');
@@ -39,7 +87,7 @@ function PoolRow({ pool, people, sheetId, user }: { pool: Pool; people: Person[]
     onError: (e) =>
       setError(
         e instanceof HttpError && e.status === 409
-          ? 'That person is already in the pool.'
+          ? 'That member cannot be added to the pool.'
           : e instanceof HttpError && (e.status === 400 || e.status === 422)
             ? 'The share must be more than 0.00 and at most 100.00, with two decimals.'
             : 'The member could not be added.',
@@ -49,21 +97,35 @@ function PoolRow({ pool, people, sheetId, user }: { pool: Pool; people: Person[]
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    const id = Number(personId);
-    if (personId === '' || !people.some((p) => p.id === id)) {
-      setError('Choose a person to add.');
+    const [kind, raw] = member.split(':');
+    const id = Number(raw);
+    const problem = shareProblem(share);
+    if (kind === 'pool' && pools.some((p) => p.id === id)) {
+      const nest = nestProblem(pools, pool.id, id);
+      if (nest) {
+        setError(nest);
+        return;
+      }
+      if (problem) {
+        setError(problem);
+        return;
+      }
+      add.mutate({ member: { poolId: id }, share: share.trim() });
+      return;
+    }
+    if (kind !== 'person' || !people.some((p) => p.id === id)) {
+      setError('Choose a member to add.');
       return;
     }
     if (pool.members.some((m) => m.personId === id)) {
       setError('That person is already in the pool.');
       return;
     }
-    const problem = shareProblem(share);
     if (problem) {
       setError(problem);
       return;
     }
-    add.mutate({ personId: id, share: share.trim() });
+    add.mutate({ member: { personId: id }, share: share.trim() });
   };
 
   return (
@@ -73,8 +135,11 @@ function PoolRow({ pool, people, sheetId, user }: { pool: Pool; people: Person[]
       <span data-testid="pool-balanced">{pool.balanced ? 'yes' : 'no'}</span>
       <ul>
         {pool.members.map((m) => (
-          <li key={m.personId} data-testid={`pool-member-${pool.name}-${m.personId}`}>
-            <span data-testid="pool-member-name">{m.name}</span>{' '}
+          <li
+            key={m.poolId != null ? `pool-${m.poolId}` : `person-${m.personId}`}
+            data-testid={m.poolId != null ? `pool-member-${pool.name}-pool-${m.name}` : `pool-member-${pool.name}-${m.personId}`}
+          >
+            <span data-testid="pool-member-name">{m.poolId != null ? `pool:${m.name}` : m.name}</span>{' '}
             <span data-testid="pool-share">{m.share}</span>%{m.retired ? ' (retired)' : ''}, cut{' '}
             <span data-testid="pool-cut">{m.cut ?? ''}</span>
           </li>
@@ -83,17 +148,22 @@ function PoolRow({ pool, people, sheetId, user }: { pool: Pool; people: Person[]
       <form onSubmit={submit}>
         <select
           data-testid="pool-member-select"
-          aria-label="Person"
-          value={personId}
+          aria-label="Member"
+          value={member}
           onChange={(e) => {
-            setPersonId(e.target.value);
+            setMember(e.target.value);
             setError('');
           }}
         >
-          <option value="">Choose a person</option>
+          <option value="">Choose a member</option>
           {people.map((p) => (
-            <option key={p.id} value={String(p.id)}>
+            <option key={`person-${p.id}`} value={`person:${p.id}`}>
               {p.name}
+            </option>
+          ))}
+          {pools.map((p) => (
+            <option key={`pool-${p.id}`} value={`pool:${p.id}`}>
+              {`pool:${p.name}`}
             </option>
           ))}
         </select>{' '}
@@ -192,7 +262,7 @@ function Pools() {
       {pools.isError && <p role="alert">The pools could not be loaded.</p>}
       <ul>
         {(pools.data ?? []).map((p) => (
-          <PoolRow key={p.id} pool={p} people={people.data ?? []} sheetId={sheetId} user={user} />
+          <PoolRow key={p.id} pool={p} pools={pools.data ?? []} people={people.data ?? []} sheetId={sheetId} user={user} />
         ))}
       </ul>
     </section>

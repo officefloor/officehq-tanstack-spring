@@ -2,7 +2,6 @@ package net.officefloor.hq.app.pool;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -27,8 +26,8 @@ public class PoolController {
     public record PoolRequest(@NotBlank @Size(max = 1000) String name) {
     }
 
-    /** A member as the pool's row submits it: the person and their share percent. */
-    public record MemberRequest(@NotNull Long personId, @NotBlank @Size(max = 50) String share) {
+    /** A member as the pool's row submits it: the person, or the pool (exactly one), and its share percent. */
+    public record MemberRequest(Long personId, Long poolId, @NotBlank @Size(max = 50) String share) {
     }
 
     private final PoolService service;
@@ -65,7 +64,15 @@ public class PoolController {
             @PathVariable long poolId,
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid MemberRequest request) {
-        service.addMember(sheetId, userOf(user), poolId, request.personId(), request.share());
+        if ((request.personId() == null) == (request.poolId() == null)) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                    "A member is a person or a pool.");
+        }
+        if (request.poolId() != null) {
+            service.addPoolMember(sheetId, userOf(user), poolId, request.poolId(), request.share());
+        } else {
+            service.addMember(sheetId, userOf(user), poolId, request.personId(), request.share());
+        }
     }
 
     private static String userOf(String user) {

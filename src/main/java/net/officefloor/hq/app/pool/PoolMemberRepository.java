@@ -9,6 +9,9 @@ public interface PoolMemberRepository extends JpaRepository<PoolMember, Long> {
     /** The members of these pools, in the order they were added. */
     List<PoolMember> findByPoolIdInOrderByIdAsc(Collection<Long> poolIds);
 
+    /** The membership of this pool in another, if it is a member of one. */
+    java.util.Optional<PoolMember> findByMemberPoolId(Long memberPoolId);
+
     boolean existsByPoolIdAndPersonId(Long poolId, Long personId);
 
     /** The person's memberships, in the order added. */
