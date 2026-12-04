@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetView } from '../../slots/defs/sheetView';
-import { useGrades, useMergeGrade, useRetireGrade } from './useGrades';
+import { useAddGrade, useGradeCodes, useGrades, useMergeGrade, useRetireGrade } from './useGrades';
 
 /** The sheet's grades, each shown as retired or not, and the select and button that retire one.
  *  A retired grade cannot be chosen for a new person or in an edit; people on it keep it. */
@@ -9,6 +9,7 @@ function Grades({ sheetId }: { sheetId: string }) {
   const grades = useGrades(sheetId).data ?? [];
   const retire = useRetireGrade(sheetId);
   const submitOnce = useSubmitOnce(retire);
+  const codes = useGradeCodes(sheetId);
   const [grade, setGrade] = useState('A');
 
   const submit = (e: FormEvent) => {
@@ -35,6 +36,7 @@ function Grades({ sheetId }: { sheetId: string }) {
           ))}
         </tbody>
       </table>
+      <GradeAdd sheetId={sheetId} />
       <form data-testid="grade-retire-form" onSubmit={submit}>
         <label>
           Grade{' '}
@@ -46,7 +48,7 @@ function Grades({ sheetId }: { sheetId: string }) {
               retire.reset();
             }}
           >
-            {['A', 'B', 'C'].map((g) => (
+            {codes.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>
@@ -67,10 +69,50 @@ function Grades({ sheetId }: { sheetId: string }) {
   );
 }
 
+/** The entry and button that add a grade: a code of one to three capital letters (surrounding
+ *  spaces ignored) not yet a grade of the sheet. A refusal shows the error, which the next change
+ *  of the entry or press clears. */
+function GradeAdd({ sheetId }: { sheetId: string }) {
+  const add = useAddGrade(sheetId);
+  const addOnce = useSubmitOnce(add);
+  const [code, setCode] = useState('');
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    addOnce(code);
+  };
+
+  return (
+    <form data-testid="grade-add-form" onSubmit={submit}>
+      <label>
+        New grade{' '}
+        <input
+          data-testid="grade-add-code"
+          value={code}
+          placeholder="e.g. D"
+          onChange={(e) => {
+            setCode(e.target.value);
+            add.reset();
+          }}
+        />
+      </label>{' '}
+      <button type="submit" data-testid="grade-add" disabled={add.isPending}>
+        Add grade
+      </button>
+      {add.isError && (
+        <p role="alert" data-testid="grade-error">
+          That grade cannot be added: a grade is one to three capital letters, not yet a grade of the sheet.
+        </p>
+      )}
+    </form>
+  );
+}
+
 /** The two selects and the button with which a steward merges a grade into another; shows the
  *  last merge done (cleared while the next runs), or the error, which the next press or a change
  *  of either select clears. */
 function GradeMerge({ sheetId }: { sheetId: string }) {
+  const codes = useGradeCodes(sheetId);
   const merge = useMergeGrade(sheetId);
   const mergeOnce = useSubmitOnce(merge);
   const [from, setFrom] = useState('A');
@@ -90,7 +132,7 @@ function GradeMerge({ sheetId }: { sheetId: string }) {
         merge.reset();
       }}
     >
-      {['A', 'B', 'C'].map((g) => (
+      {codes.map((g) => (
         <option key={g} value={g}>
           {g}
         </option>

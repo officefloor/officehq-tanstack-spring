@@ -15,7 +15,7 @@ import jakarta.validation.constraints.Size;
  */
 public record PersonRequest(
         @NotBlank @Size(max = 200) String name,
-        @NotNull @Pattern(regexp = "[ABC]") String grade,
+        @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
         Long version,
         String gradeFrom,
         @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String terms,

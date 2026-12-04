@@ -96,7 +96,7 @@ public record SettingsRequest(
         @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String escalateAfter,
         @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String reviewSla,
         @Pattern(regexp = "\\s*((receipt|photo)\\s*(,\\s*(receipt|photo)\\s*)*)?") String proofKinds,
-        @Pattern(regexp = "\\s*([ABC]\\s*)?") String defaultGrade,
+        @Pattern(regexp = "\\s*([A-Z]{1,3}\\s*)?") String defaultGrade,
         @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String clerkLimitA,
         @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String clerkLimitB,
         @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String clerkLimitC,

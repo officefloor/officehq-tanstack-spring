@@ -2,8 +2,10 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { getJson, HttpError, postJson, putJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 
-export type Grade = 'A' | 'B' | 'C';
-export const GRADES: Grade[] = ['A', 'B', 'C'];
+/** A grade code: A, B, C or one added to the sheet (one to three capital letters). */
+export type Grade = string;
+/** The grades every sheet has; a sheet's full list (with those added to it) is useGradeCodes. */
+export const GRADES = ['A', 'B', 'C'] as const;
 
 /**
  * A person on the sheet as the server reports it; `version` moves on with every save. A person

@@ -8,6 +8,7 @@ import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claims.ClaimRepository;
 import net.officefloor.hq.app.claims.Rollup;
+import net.officefloor.hq.app.grades.GradeService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -29,9 +30,12 @@ public class RateService {
     private final Audit audit;
     private final Rollup rollup;
     private final ClaimRepository claims;
+    private final GradeService grades;
 
     public RateService(RateRepository rates, RateChangeRepository changes,
-            RateVersionRepository versions, SheetService sheets, Audit audit, Rollup rollup, ClaimRepository claims) {
+            RateVersionRepository versions, SheetService sheets, Audit audit, Rollup rollup, ClaimRepository claims,
+            GradeService grades) {
+        this.grades = grades;
         this.claims = claims;
         this.rates = rates;
         this.changes = changes;
@@ -55,6 +59,8 @@ public class RateService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "to-date before from-date");
         }
         sheets.load(sheetId);
+        // only one of the sheet's grades has a rate
+        grades.requireGrade(sheetId, grade);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         LocalDate today = sheets.today(sheetId);
         // a from-date on or after the sheet's today: forward-only, for claims added from now on

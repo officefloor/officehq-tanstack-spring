@@ -4,11 +4,12 @@ import { useAsOf } from '../../api/asOf';
 import { getCurrentJson, getJson } from '../../api/http';
 import { SheetView } from '../../slots/defs/sheetView';
 import { useOverdue } from '../overdue/overdue.slot';
-import { GRADES, usePeople, type Person } from '../people/usePeople';
+import { usePeople, type Person } from '../people/usePeople';
 import { useDueTotals } from '../rates/rates.slot';
 import { STATUSES, useStatusCounts } from '../summary/summary.slot';
 import { hundredths, money, trimmedSum } from '../rates/useRates';
 import { Fig } from '../locale/Fig';
+import { useGradeCodes } from '../grades/useGrades';
 
 /** A sheet's own figures, as its header shows them; null until its people have been read. */
 type Figures = {
@@ -75,6 +76,7 @@ function SheetFigures({ sheetId, report }: { sheetId: string; report: (id: strin
   // date (nothing can change meanwhile); otherwise they are the live ones
   const dated = useAsOfTotals(sheetId, asOf).data;
   const listed = usePeople(sheetId).data ?? [];
+  const GRADES = useGradeCodes(sheetId);
   const dueOfPerson = useDueTotals(sheetId);
   const overdueOf = useOverdue(sheetId);
   const liveDue = listed.map((p) => dueOfPerson(p.id)).filter((d): d is bigint => d !== null);
@@ -90,11 +92,11 @@ function SheetFigures({ sheetId, report }: { sheetId: string; report: (id: strin
   const countOf = useStatusCounts(sheetId);
   const active = listed.filter((p) => !p.retired);
   const gradeKey = GRADES.map((g) =>
-    active.filter((p) => p.grade === g).reduce((sum, p) => sum + (dueOfPerson(p.id) ?? 0n), 0n).toString(),
+    `${g}:${active.filter((p) => p.grade === g).reduce((sum, p) => sum + (dueOfPerson(p.id) ?? 0n), 0n).toString()}`,
   ).join(',');
   const statusKey = STATUSES.map((s) => countOf(s)).join(',');
   useEffect(() => {
-    const gradeDues = gradeKey.split(',');
+    const gradeDues = gradeKey.split(',').map((e) => e.split(':') as [string, string]);
     const statusCounts = statusKey.split(',');
     report(
       sheetId,
@@ -104,7 +106,7 @@ function SheetFigures({ sheetId, report }: { sheetId: string; report: (id: strin
             people: JSON.parse(peopleKey) as string[][],
             due: dueKey === '' ? [] : dueKey.split(',').map(BigInt),
             overdue: overdueKey === '' ? [] : overdueKey.split(',').map(BigInt),
-            grades: Object.fromEntries(GRADES.map((g, i) => [g, BigInt(gradeDues[i])])),
+            grades: Object.fromEntries(gradeDues.map(([g, due]) => [g, BigInt(due)])),
             statuses: Object.fromEntries(STATUSES.map((s, i) => [s, Number(statusCounts[i])])),
           },
     );
@@ -147,6 +149,8 @@ function Consolidated({ sheetId }: { sheetId: string }) {
     setFigures((prev) => ({ ...prev, [id]: f }));
   }, []);
   const all = sheets.map((id) => figures[id] ?? null);
+  // every grade of the sheet, then any other a sheet below it has, in the order first met
+  const grades = [...new Set([...useGradeCodes(sheetId), ...all.flatMap((f) => (f ? Object.keys(f.grades) : []))])];
   const ready = all.every((f) => f !== null);
   const flat = (pick: (f: NonNullable<Figures>) => bigint[]) => all.flatMap((f) => (f ? pick(f) : []));
   const sum = (pick: (f: NonNullable<Figures>) => bigint) =>
@@ -170,7 +174,7 @@ function Consolidated({ sheetId }: { sheetId: string }) {
           </tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <tr key={g}>
               <td>{g}</td>
               <td data-testid={`consolidated-grade-${g}-due-total`}>

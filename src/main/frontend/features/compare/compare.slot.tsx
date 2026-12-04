@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { getCurrentJson } from '../../api/http';
 import { SheetView } from '../../slots/defs/sheetView';
-import { GRADES, usePeople } from '../people/usePeople';
+import { usePeople } from '../people/usePeople';
 import { useDueTotals } from '../rates/rates.slot';
 import { money } from '../rates/useRates';
+import { useGradeCodes } from '../grades/useGrades';
 
 /** Another sheet's per-grade due-totals as its summary shows them; `exists` false for a sheet never loaded. */
 type OtherDues = { exists: boolean; grades: Record<string, string> };
@@ -17,6 +18,7 @@ function Compare({ sheetId }: { sheetId: string }) {
   const [other, setOther] = useState('');
   const [result, setResult] = useState<OtherDues | null>(null);
   const people = usePeople(sheetId).data ?? [];
+  const GRADES = useGradeCodes(sheetId);
   const dueOfPerson = useDueTotals(sheetId);
   const active = people.filter((p) => !p.retired);
   const ownDue = (g: string) =>

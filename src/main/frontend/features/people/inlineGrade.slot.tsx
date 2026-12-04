@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
-import { GRADES, useInlineGrade, usePeople, type Grade } from './usePeople';
+import { useInlineGrade, usePeople, type Grade } from './usePeople';
 import { usePersonRowAction } from './usePersonRowAction';
+import { useGradeCodes } from '../grades/useGrades';
 
 function InlineGradeHead() {
   return <th>Set grade</th>;
@@ -21,6 +22,7 @@ function PersonInlineGrade({ sheetId, personId }: { sheetId: string; personId: n
   // the grade chosen in the select; null: the person's grade as shown
   const [chosen, setChosen] = useState<Grade | null>(null);
   const grade = chosen ?? person?.grade ?? 'A';
+  const GRADES = useGradeCodes(sheetId);
   return (
     <td>
       <select

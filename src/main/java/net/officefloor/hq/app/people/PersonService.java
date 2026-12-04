@@ -327,7 +327,7 @@ public class PersonService {
         access.refuseUnlessSteward(sheetId, user, "merge grades");
         String from = fromGrade == null ? "" : fromGrade.strip();
         String into = intoGrade == null ? "" : intoGrade.strip();
-        if (!GradeService.GRADES.contains(from) || !GradeService.GRADES.contains(into)) {
+        if (!grades.isGrade(sheetId, from) || !grades.isGrade(sheetId, into)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "no such grade");
         }
         if (from.equals(into)) {

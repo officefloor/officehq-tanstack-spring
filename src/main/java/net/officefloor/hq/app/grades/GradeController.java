@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** List the sheet's grades, retire one and merge one into another. Signed-in only. */
+/** List the sheet's grades, add one, retire one and merge one into another. Signed-in only. */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/grades")
 public class GradeController {
@@ -29,6 +29,15 @@ public class GradeController {
     @GetMapping
     public List<GradeView> list(@PathVariable String sheetId, HttpSession session) {
         currentUser.require(session);
+        return grades.views(sheetId);
+    }
+
+    /** Add a grade: not one to three capital letters is 400, one already a grade 409. */
+    @PostMapping
+    public List<GradeView> add(@PathVariable String sheetId, @RequestBody GradeRequest request,
+            HttpSession session) {
+        String user = currentUser.require(session);
+        grades.add(sheetId, user, request.grade());
         return grades.views(sheetId);
     }
 

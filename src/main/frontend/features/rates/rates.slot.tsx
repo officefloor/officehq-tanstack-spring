@@ -5,12 +5,13 @@ import type { Person } from '../people/usePeople';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { useColumnShown } from '../columns/useColumns';
 import { SheetView } from '../../slots/defs/sheetView';
-import { gradeOn, GRADES, usePeople, type Grade } from '../people/usePeople';
+import { gradeOn, usePeople, type Grade } from '../people/usePeople';
 import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
 import { hundredths, keepsFigure, useClaimDue, money, trimmedSum, useRateOf, useRates, useSetRate } from './useRates';
 import { Fig } from '../locale/Fig';
 import { useCutTotals } from '../pools/cutTotals.slot';
+import { useGradeCodes } from '../grades/useGrades';
 
 /**
  * Each grade's rate in force on the sheet's today (n/a when none applies), every rate set with its
@@ -20,6 +21,7 @@ function Rates({ sheetId }: { sheetId: string }) {
   const rateOf = useRateOf(sheetId);
   const all = useRates(sheetId).data ?? [];
   const save = useSetRate(sheetId);
+  const GRADES = useGradeCodes(sheetId);
   const submitOnce = useSubmitOnce(save);
   const [grade, setGrade] = useState<Grade>('A');
   const [rate, setRate] = useState('');
@@ -162,6 +164,7 @@ function Rates({ sheetId }: { sheetId: string }) {
 function RateCalendar({ sheetId }: { sheetId: string }) {
   const rateOf = useRateOf(sheetId);
   const year = useSheetToday(sheetId).slice(0, 4);
+  const GRADES = useGradeCodes(sheetId);
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
   return (
     <table data-testid="rate-calendar">
@@ -203,6 +206,7 @@ function RatePreview({ sheetId }: { sheetId: string }) {
   const claims = claimsQuery.data ?? [];
   const dueOfClaim = useClaimDue(sheetId);
   const [grade, setGrade] = useState<Grade>('A');
+  const GRADES = useGradeCodes(sheetId);
   const [pct, setPct] = useState('');
   const [result, setResult] = useState<{ count: number; diff: bigint } | null>(null);
   const [error, setError] = useState(false);

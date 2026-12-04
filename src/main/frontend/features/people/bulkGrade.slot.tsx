@@ -3,8 +3,9 @@ import { HttpError } from '../../api/http';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
-import { GRADES, useBulkGrade, type Grade } from './usePeople';
+import { useBulkGrade, type Grade } from './usePeople';
 import { clearPersonSelection, selectPerson, usePersonSelection } from './usePersonSelection';
+import { useGradeCodes } from '../grades/useGrades';
 
 function SelectHead() {
   return <th>Select</th>;
@@ -36,6 +37,7 @@ function BulkGrade({ sheetId }: { sheetId: string }) {
   const bulk = useBulkGrade(sheetId);
   const gradeOnce = useSubmitOnce(bulk);
   const [grade, setGrade] = useState<Grade>('A');
+  const GRADES = useGradeCodes(sheetId);
   const [from, setFrom] = useState('');
   return (
     <section data-testid="bulk-grade-bar">

@@ -42,8 +42,11 @@ public class SheetState {
 
     private static final Logger LOG = LoggerFactory.getLogger(SheetState.class);
 
-    /** Tables that are not part of a sheet's state. */
-    private static final Set<String> NOT_STATE = Set.of("SHEET_SNAPSHOT", "FLYWAY_SCHEMA_HISTORY");
+    /**
+     * Tables that are not part of a sheet's state. The grades added to a sheet are its grade list,
+     * not dated: once added, a grade is listed in every view of the sheet, an as-of view included.
+     */
+    private static final Set<String> NOT_STATE = Set.of("SHEET_SNAPSHOT", "FLYWAY_SCHEMA_HISTORY", "GRADE_ADDED");
 
     /** A sheet's rows: table name to its column names and rows, parents first. */
     public record Rows(LinkedHashMap<String, List<String>> columns, LinkedHashMap<String, List<Object[]>> rows)

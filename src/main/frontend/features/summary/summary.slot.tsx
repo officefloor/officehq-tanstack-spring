@@ -5,11 +5,12 @@ import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
 import { usePeriodDueTotal } from '../periods/periods.slot';
 import { Period, usePeriods } from '../periods/usePeriods';
-import { GRADES, usePeople } from '../people/usePeople';
+import { usePeople } from '../people/usePeople';
 import { useDueTotals } from '../rates/rates.slot';
 import { money } from '../rates/useRates';
 import { useVoidReasons } from '../voidreasons/useVoidReasons';
 import { Fig } from '../locale/Fig';
+import { useGradeCodes } from '../grades/useGrades';
 
 /** Every status the summary counts; one no claim has counts 0. */
 export const STATUSES: string[] = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'];
@@ -29,6 +30,7 @@ export function useStatusCounts(sheetId: string): (status: string) => number {
  */
 function Summary({ sheetId }: { sheetId: string }) {
   const people = usePeople(sheetId).data ?? [];
+  const GRADES = useGradeCodes(sheetId);
   const countOf = useStatusCounts(sheetId);
   const periods = usePeriods(sheetId).data ?? [];
   const dueOfPerson = useDueTotals(sheetId);

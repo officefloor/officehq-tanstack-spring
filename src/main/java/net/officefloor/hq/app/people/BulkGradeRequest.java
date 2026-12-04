@@ -10,6 +10,6 @@ import java.util.List;
  */
 public record BulkGradeRequest(
         @NotNull List<Long> personIds,
-        @NotNull @Pattern(regexp = "[ABC]") String grade,
+        @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
         String from) {
 }

@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Pattern;
  * blank for none).
  */
 public record RateRequest(
-        @NotNull @Pattern(regexp = "[ABC]") String grade,
+        @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
         @NotNull @Pattern(regexp = "\\s*(\\d{1,5}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*") String rate,
         String from,
         String to) {

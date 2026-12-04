@@ -10,7 +10,8 @@ import { useColumnShown } from '../columns/useColumns';
 import { useShowRetired } from '../retire/useShowRetired';
 import { QuickAddBar } from './QuickAddBar';
 import { SORT_KEYS, usePeopleSort, useSortedPeople, type SortKey } from './usePeopleSort';
-import { freshPerson, GRADES, isStale, usePeople, useSavePerson, type Grade, type Person } from './usePeople';
+import { freshPerson, isStale, usePeople, useSavePerson, type Grade, type Person } from './usePeople';
+import { useGradeCodes } from '../grades/useGrades';
 
 /**
  * The people on the sheet: a form to add one or edit one, and the list in list order (by position). Retired
@@ -35,6 +36,7 @@ function People({ sheetId }: { sheetId: string }) {
   const editing = useRef<number | null>(null);
   const [name, setName] = useState('');
   const [grade, setGrade] = useState<Grade>('A');
+  const GRADES = useGradeCodes(sheetId);
   // the date the form's grade applies from (blank: the sheet's today)
   const [gradeFrom, setGradeFrom] = useState('');
   // the person's own terms in days (blank: none)

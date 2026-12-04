@@ -13,6 +13,26 @@ export function useGrades(sheetId: string) {
   return useQuery({ queryKey: gradesKey(sheetId), queryFn: () => getJson<Grade[]>(gradesPath(sheetId)) });
 }
 
+/** The sheet's grade codes in order (A, B, C, then those added); A, B and C until loaded. */
+export function useGradeCodes(sheetId: string): string[] {
+  const grades = useGrades(sheetId).data;
+  return grades ? grades.map((g) => g.grade) : BASE_GRADES;
+}
+
+const BASE_GRADES = ['A', 'B', 'C'];
+
+/** Add a grade: not one to three capital letters (400) or already a grade (409) is refused.
+ *  Every grade select, the summary and the rates list the new grade at once. */
+export function useAddGrade(sheetId: string) {
+  return useMutation({
+    mutationFn: (grade: string) => postJson<Grade[]>(gradesPath(sheetId), { grade }),
+    onSuccess: async (grades) => {
+      queryClient.setQueryData(gradesKey(sheetId), grades);
+      await queryClient.invalidateQueries({ queryKey: gradesKey(sheetId) });
+    },
+  });
+}
+
 /** Retire a grade; one not on the sheet (400) or already retired (409) is refused. */
 export function useRetireGrade(sheetId: string) {
   return useMutation({

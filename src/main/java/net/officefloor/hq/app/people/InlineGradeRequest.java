@@ -8,6 +8,6 @@ import jakarta.validation.constraints.Pattern;
  * of the person the row showed.
  */
 public record InlineGradeRequest(
-        @NotNull @Pattern(regexp = "[ABC]") String grade,
+        @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
         @NotNull Long version) {
 }
