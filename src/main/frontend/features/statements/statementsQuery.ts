@@ -19,9 +19,10 @@ export function useStatements(sheetId: string, user: string) {
   });
 }
 
-/** Take a statement for the person: binds their counting claims to the figures they have now. */
-export function takeStatement(sheetId: string, personId: number, user: string) {
-  return postJson<void>(`${base(sheetId)}/people/${personId}/statements`, {}, user);
+/** Take a statement for the person: binds their counting claims to the figures they have now, or
+ *  as they stood at the end of `asOf` (yyyy-MM-dd, on or before the sheet's today; blank: now). */
+export function takeStatement(sheetId: string, personId: number, user: string, asOf = '') {
+  return postJson<void>(`${base(sheetId)}/people/${personId}/statements`, asOf ? { asOf } : {}, user);
 }
 
 /** Cancel the person's last statement (a steward): the claims it bound are live again. */

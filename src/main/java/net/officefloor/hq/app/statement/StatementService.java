@@ -2,6 +2,7 @@ package net.officefloor.hq.app.statement;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +13,7 @@ import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.claim.ClaimStatus;
+import net.officefloor.hq.app.history.SheetHistory;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
@@ -21,6 +23,7 @@ import net.officefloor.hq.app.settings.Role;
 import net.officefloor.hq.app.settings.SettingsService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -73,6 +76,13 @@ public class StatementService {
     }
 
     /**
+     * What a statement binds: each counting claim's figure (by claim id; null for n/a), how many
+     * counted, and the person's due-total (two decimals, or n/a).
+     */
+    public record Figures(Map<Long, BigDecimal> bound, int counting, String dueTotal) {
+    }
+
+    /**
      * Take a statement for a person: record their due-total now, bind each counting claim of theirs
      * to the figure it shows now and unbind the rest.
      */
@@ -82,20 +92,53 @@ public class StatementService {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         List<Claim> theirs = claims.lockBySheetIdAndPersonId(sheetId, personId);
-        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        return bind(sheetId, user, person, theirs, figures(sheetId, user, person, theirs, today), today, null);
+    }
 
+    /**
+     * The figures a statement taken for the person as of the sheet's today would bind. Inside a
+     * transaction where {@link net.officefloor.hq.app.history.SheetHistory} has put the sheet back as
+     * it stood at the end of a date, these are the figures as of that date: only the claims that
+     * existed then are taken.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Figures figuresAsOf(String sheetId, String user, long personId, SheetHistory.AsOf asOf) {
+        if (!asOf.people().contains(personId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The person was not on the sheet on " + asOf.date() + ".");
+        }
+        Person person = people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        List<Claim> theirs = claims.listBySheetId(sheetId).stream()
+                .filter(c -> c.getPersonId().equals(personId) && asOf.claims().contains(c.getId()))
+                .toList();
+        return figures(sheetId, user, person, theirs, sheets.today(sheetId, user));
+    }
+
+    /**
+     * Take a statement for a person as of a date: bind each claim of theirs that counted at the end
+     * of it to the figure {@code figures} worked out for it then, and unbind the rest. The statement
+     * is dated {@code asOf}.
+     */
+    @Transactional
+    public Statement takeAsOf(String sheetId, String user, long personId, LocalDate asOf, Figures figures) {
+        Person person = people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        List<Claim> theirs = claims.lockBySheetIdAndPersonId(sheetId, personId);
+        return bind(sheetId, user, person, theirs, figures, asOf, asOf);
+    }
+
+    /** The figures a statement for the person would bind, with {@code today} as the sheet's today. */
+    private Figures figures(String sheetId, String user, Person person, List<Claim> theirs, LocalDate today) {
+        Map<Long, BigDecimal> bound = new LinkedHashMap<>();
         long cents = 0;
-        int counting = 0;
         boolean kept = false;
         for (Claim c : theirs) {
             if (!person.counts(c, today)) {
-                c.unbind();
                 continue;
             }
             // The statement binds the rate figure (under the late charge and floor); its due-total is what each claim shows.
             BigDecimal figure = claimService.figure(sheetId, person, c);
             BigDecimal shown = claimService.shown(sheetId, user, person, c);
-            counting++;
             if (figure != null) {
                 cents += shown.movePointRight(2).longValueExact();
                 if ((c.getStatus() == ClaimStatus.SETTLED && c.getSettledDue() != null) || (c.isStated() && c.getStatus().isBound())
@@ -105,16 +148,35 @@ public class StatementService {
                     kept = true;
                 }
             }
-            c.bind(figure);
+            bound.put(c.getId(), figure);
         }
         boolean rateToday = Rate.inForce(rates.findBySheetIdAndGrade(sheetId, person.gradeOn(today)),
                 person.gradeOn(today), today).isPresent();
         cents = sheets.load(sheetId, user).capped(cents);
         String dueTotal = !rateToday && !kept ? NA : BigDecimal.valueOf(cents, 2).toPlainString();
+        return new Figures(bound, bound.size(), dueTotal);
+    }
+
+    /** Bind the person's claims as {@code figures} says, record the statement dated {@code takenOn} and audit it. */
+    private Statement bind(String sheetId, String user, Person person, List<Claim> theirs, Figures figures,
+            LocalDate takenOn, LocalDate asOf) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        for (Claim c : theirs) {
+            if (figures.bound().containsKey(c.getId())) {
+                c.bind(figures.bound().get(c.getId()));
+            } else {
+                c.unbind();
+            }
+        }
         claims.saveAllAndFlush(theirs);
-        Statement taken = statements.saveAndFlush(new Statement(sheetId, personId, dueTotal, today, counting, user));
-        audit.change("STATEMENT", sheetId, user, "name=" + person.getName(), "due-total=" + dueTotal,
-                "claims=" + counting);
+        Statement taken = statements.saveAndFlush(
+                new Statement(sheetId, person.getId(), figures.dueTotal(), takenOn, figures.counting(), user));
+        List<String> fields = new ArrayList<>(List.of("name=" + person.getName(), "due-total=" + figures.dueTotal(),
+                "claims=" + figures.counting()));
+        if (asOf != null) {
+            fields.add("asof=" + asOf);
+        }
+        audit.change("STATEMENT", sheetId, user, fields.toArray(String[]::new));
         rollup.audit(sheetId, user, before);
         return taken;
     }

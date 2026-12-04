@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { useSingleMutation } from '../../query/useSingleMutation';
 import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
 import type { Person } from '../people/peopleQuery';
@@ -7,20 +8,24 @@ import { claimsKey } from '../claims/claimsQuery';
 import { cancelStatement, statementsKey, takeStatement, useStatements } from './statementsQuery';
 
 // The "Statements" column of the people table: the button that takes a statement, how many have
-// been taken, and the last one's due-total and date.
+// been taken, and the last one's due-total and date. A date beside the button takes the statement
+// as of that date (blank: now).
 function StatementCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const statements = useStatements(sheetId, user);
   const [error, setError] = useRowError(person.id);
   const mine = statements.data?.find((s) => s.personId === person.id);
+  const [asOf, setAsOf] = useState('');
 
   const take = useSingleMutation({
-    mutationFn: () => takeStatement(sheetId, person.id, user),
-    onSuccess: () =>
-      Promise.all([
+    mutationFn: (date: string) => takeStatement(sheetId, person.id, user, date),
+    onSuccess: () => {
+      setAsOf(''); // the date served this statement; the next one is taken now unless a date is given again
+      return Promise.all([
         queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
         queryClient.invalidateQueries({ queryKey: statementsKey(sheetId) }),
-      ]),
+      ]);
+    },
     onError: () => setError('The statement could not be taken.'),
   });
 
@@ -36,13 +41,23 @@ function StatementCell({ person, sheetId, user }: { person: Person; sheetId: str
 
   return (
     <td>
+      <input
+        aria-label="Statement as of"
+        placeholder="as of yyyy-mm-dd"
+        data-testid="person-statement-asof"
+        value={asOf}
+        onChange={(e) => {
+          setError('');
+          setAsOf(e.target.value);
+        }}
+      />{' '}
       <button
         type="button"
         data-testid="person-statement"
         disabled={take.isPending}
         onClick={() => {
           setError('');
-          take.mutate();
+          take.mutate(asOf);
         }}
       >
         Statement
