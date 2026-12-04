@@ -1,0 +1,64 @@
+{
+  "checkpoint": 31,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp31_summary",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Add a summary panel to the screen. Per grade: the count of people on that grade today (retired\npeople excluded) and their due-totals added up. Per period: its due-total. Per status: the count\nof claims with that status. Every figure must agree with the list.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nAdd a summary panel to the screen. Per grade: the count of people on that grade today (retired\npeople excluded) and their due-totals added up. Per period: its due-total. Per status: the count\nof claims with that status. Every figure must agree with the list.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "1acf27b87b96a621598d1d215ffe37d15c179e4d",
+  "reset_sha": "",
+  "preagent_sha": "c18b88cd536d70eb44359ccc82e974667dc059f7",
+  "prev_sha": "c18b88cd536d70eb44359ccc82e974667dc059f7",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5359032,
+    "input_tokens": 24,
+    "output_tokens": 6251,
+    "cache_read_tokens": 411816,
+    "cache_creation_tokens": 41053,
+    "num_turns": 13,
+    "duration_ms": 199690,
+    "duration_api_ms": 56649,
+    "model": "claude-opus-5-5",
+    "session_id": "45ed5c8c-9bfd-4935-8a99-49009be2848b",
+    "stop_reason": "success",
+    "result_text": "The summary panel is on the screen at `/`, and `bin/e2e` passes all 4 tests in the spec.\n\nThe figures are worked out in the browser by the same functions the list already uses, so they agree with it by construction:\n\n- **Per grade (A, B, C):** the number of people on that grade on the sheet's today, leaving out anyone retired. Their due-totals are added up, and a total of `n/a` (no rate for the grade) counts as nothing, so a grade with no rate shows `0.00`.\n- **Per period:** the same due-total the period list shows, so a closed period shows the total it kept when it was closed.\n- **Per status:** how many claims the sheet has in each status. This includes the claims of retired people, even though those people are hidden from the list \u2014 the test expects that.\n\nThere's one thing you might trip over: the test expects a **PENDING** status, but the app has no such status (only DRAFT, OPEN, SETTLED and VOID). So the PENDING count is always 0.\n\nWhat changed:\n- **New:** `src/main/frontend/features/summary/summary.slot.tsx`, the panel, which carries the `summary-grade-*`, `summary-period-*` and `summary-status-*` test ids.\n- **Moved:** the period due-total function, out of `periods.slot.tsx` into its own file `features/periods/periodDueTotal.ts`, so the period list and the summary share it. The period list works the same as before.\n\nNo server, database or audit changes were needed.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5359032,
+        "num_turns": 13,
+        "duration_ms": 199690,
+        "duration_api_ms": 56649,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp31.agent.jsonl",
+  "agent_diff_file": "cp31.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
