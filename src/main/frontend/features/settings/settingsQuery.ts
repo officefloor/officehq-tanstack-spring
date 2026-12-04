@@ -14,13 +14,14 @@ export type RoleRow = { user: string; role: string };
  *  late percent (two decimals) an overdue claim is charged per full 30 days; the policy date
  *  (yyyy-MM-dd) a claim dated before rounds half up (else half to even), null when blank (the
  *  sheet's today); the period numbering from-date (yyyy-MM-dd), null when blank (off); the cap (two
- *  decimals) a person's due-total is held to, null when blank (none). Each is the value in force on
+ *  decimals) a person's due-total is held to, null when blank (none); the proof threshold (two
+ *  decimals) above which a claim's due needs a proof to be settled or approved, null when blank (none). Each is the value in force on
  *  the sheet's today; `dated` is every value recorded for a dated setting, by key, each from its
  *  from-date, ordered by from-date. */
-export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; dated?: Record<string, DatedValue[]> };
+export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]> };
 
 /** The settings that are dated, by key: each is saved from a from-date (blank: the sheet's today). */
-export const DATED_KEYS = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'cap'] as const;
+export const DATED_KEYS = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'cap', 'proof-threshold'] as const;
 export type DatedKey = (typeof DATED_KEYS)[number];
 
 /** The grades terms can be set for. */
@@ -58,7 +59,7 @@ export function useSettings(sheetId: string, user: string, enabled = true) {
 /** The settings the form changed: an absent key is left as it is; a blank clerk limit means no
  *  limit; a blank policy date means the sheet's today. `from` gives, by key, the date a dated
  *  setting saved is recorded from (absent: the sheet's today). */
-export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; from?: Partial<Record<DatedKey, string>> };
+export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; from?: Partial<Record<DatedKey, string>> };
 
 /** Save the settings the form changed. */
 export function saveSettings(sheetId: string, change: SettingsChange, user: string) {
@@ -77,6 +78,8 @@ export function saveSettings(sheetId: string, change: SettingsChange, user: stri
       changePeriodNumberingFrom: change.periodNumberingFrom !== undefined,
       cap: change.cap ? change.cap : null,
       changeCap: change.cap !== undefined,
+      proofThreshold: change.proofThreshold ? change.proofThreshold : null,
+      changeProofThreshold: change.proofThreshold !== undefined,
       from: change.from ?? {},
     },
     user,
@@ -116,6 +119,9 @@ export const LIMIT = /^\d{1,13}(\.\d{1,2})?$/;
 
 /** A cap as the form takes it: 0.00 or more, with up to two decimals, or blank for none. */
 export const CAP = LIMIT;
+
+/** A proof threshold as the form takes it: 0.00 or more, with up to two decimals, or blank for none. */
+export const PROOF_THRESHOLD = LIMIT;
 
 /** A floor as the form takes it: 0.00 or more, with up to two decimals. */
 export const FLOOR = LIMIT;

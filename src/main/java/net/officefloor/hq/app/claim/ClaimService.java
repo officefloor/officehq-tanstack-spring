@@ -225,6 +225,7 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED) {
             // Settling freezes the late charge in with the figure under it.
             settling = shown(sheetId, user, person, claim, was);
+            requireProof(sheetId, user, claim, settling, "settled");
             if (!withinLimit(sheetId, user, settling)) {
                 next = ClaimStatus.PENDING;
             }
@@ -254,6 +255,41 @@ public class ClaimService {
         }
         rollup.audit(sheetId, user, before);
         return moved;
+    }
+
+    /**
+     * Refuse (422) settling or approving a claim whose due is above the proof threshold in force on
+     * the claim's date while it has no proof. A due of n/a and a date with no threshold pass.
+     */
+    private void requireProof(String sheetId, String user, Claim claim, BigDecimal due, String verb) {
+        BigDecimal threshold = sheets.load(sheetId, user).proofThresholdOn(claim.getDate());
+        if (claim.getProofs() == 0 && due != null && threshold != null && due.compareTo(threshold) > 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                    "A claim whose due is above the proof threshold (" + threshold.toPlainString()
+                            + ") cannot be " + verb + " without a proof");
+        }
+    }
+
+    /**
+     * Raise a claim's proofs count by one. Refused (409) for a SETTLED or VOID claim, and for a claim
+     * in a closed period (as an edit of it would be).
+     */
+    @Transactional
+    public Claim addProof(String sheetId, String user, long id) {
+        sheets.load(sheetId, user);
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A " + claim.getStatus() + " claim cannot gain a proof");
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        claim.addProof();
+        Claim proved = claims.saveAndFlush(claim);
+        record("CLAIM_PROOF_ADDED", user, person, proved, proved.getNumber(), "proofs=" + proved.getProofs());
+        return proved;
     }
 
     /**
@@ -299,6 +335,7 @@ public class ClaimService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         BigDecimal due = shown(sheetId, user, person, claim, ClaimStatus.PENDING);
+        requireProof(sheetId, user, claim, due, "approved");
         claim.moveTo(ClaimStatus.SETTLED);
         claim.fixDue(due);
         Claim moved = claims.saveAndFlush(claim);

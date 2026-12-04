@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
 import { gradeOn, usePeople } from '../people/peopleQuery';
 import { claimDue, rateFor, useRates } from '../rates/ratesQuery';
-import { SIGNED_AMOUNT, addClaim, claimAction, claimsKey, deferClaim, isDeferred, reassignClaim, updateClaim, useClaims } from './claimsQuery';
+import { SIGNED_AMOUNT, addClaim, addProof, claimAction, claimsKey, deferClaim, isDeferred, reassignClaim, updateClaim, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
@@ -67,11 +67,12 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
             <span data-testid="claim-overdue">{today ? (isOverdue(c, today) ? 'yes' : 'no') : ''}</span>{' '}
             <span data-testid="claim-deferred">{today ? (isDeferred(c, today) ? 'yes' : 'no') : ''}</span>{' '}
-            <span data-testid="claim-deferred-until">{today && isDeferred(c, today) ? c.deferredUntil : ''}</span>{' '}
+            <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
             <span data-testid="claim-period">{periodOf(periods.data, c.date)?.name ?? ''}</span>{' '}
             <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
             <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
+            <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
             <ClaimStatusActions
               sheetId={sheetId}
               user={user}
@@ -114,7 +115,8 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
 // A claim's status and the buttons that change it. Every button is always offered; the server
 // refuses a change the claim's status does not allow (or the opener settling or approving it, or a
 // clerk approving or rejecting it), and the refusal shows on the claim. A reject carries the reason
-// typed beside it. The refusal shows on the claim — as does a refused edit of the claim (`refused`), cleared by the next action.
+// typed beside it. A claim above the proof threshold with no proof cannot be settled or approved;
+// the proof button raises its proofs count by one. The refusal shows on the claim — as does a refused edit of the claim (`refused`), cleared by the next action.
 function ClaimStatusActions({
   sheetId,
   user,
@@ -154,6 +156,8 @@ function ClaimStatusActions({
                 : 'Only a steward can reject a claim.'
           : e instanceof HttpError && e.status === 400
             ? 'A rejection needs a reason.'
+          : e instanceof HttpError && e.status === 422 && (action === 'settle' || action === 'approve')
+            ? 'This claim is above the proof threshold: add a proof before it can be settled or approved.'
             : action === 'settle' && isDeferred(claim, today)
               ? `A claim deferred until ${claim.deferredUntil} cannot be settled before then.`
             : action === 'resettle' && claim.status === 'SETTLED'
@@ -173,6 +177,17 @@ function ClaimStatusActions({
         e instanceof HttpError && e.status === 403
           ? 'Only a steward can reassign a claim.'
           : `This ${claim.status} claim cannot be moved to that person.`,
+      ),
+  });
+
+  const proof = useSingleMutation({
+    mutationFn: () => addProof(sheetId, claim.id, user),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+    onError: () =>
+      setError(
+        claim.status === 'SETTLED' || claim.status === 'VOID'
+          ? `A ${claim.status} claim cannot gain a proof.`
+          : 'This claim cannot gain a proof (its date is inside a closed period).',
       ),
   });
 
@@ -257,6 +272,18 @@ function ClaimStatusActions({
         }}
       >
         Reassign
+      </button>{' '}
+      <button
+        type="button"
+        data-testid="claim-proof"
+        disabled={proof.isPending}
+        onClick={() => {
+          setError('');
+          onAct();
+          proof.mutate();
+        }}
+      >
+        Add proof
       </button>{' '}
       <input
         type="date"

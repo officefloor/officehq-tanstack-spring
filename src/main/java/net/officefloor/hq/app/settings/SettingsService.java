@@ -70,7 +70,8 @@ public class SettingsService {
      * limit), then the floor when it is given, then the terms when they are given, then each grade's
      * own terms given (A, B, C), then the late percent when it is given, then the policy date when
      * {@code setPolicyDate} (null: blank, the sheet's today), then the period numbering from-date when
-     * {@code setPeriodNumberingFrom} (null: off), then the cap when {@code setCap} (null: none). Each
+     * {@code setPeriodNumberingFrom} (null: off), then the cap when {@code setCap} (null: none), then the proof threshold when
+     * {@code setProofThreshold} (null: none). Each
      * dated setting (all but the policy date and the period numbering date) is recorded from its
      * from-date in {@code from}, by key, or from the sheet's today when none is given.
      */
@@ -78,7 +79,7 @@ public class SettingsService {
     public Sheet save(String sheetId, String user, boolean setLimit, BigDecimal limit, BigDecimal floor,
             Integer terms, Map<String, Integer> gradeTerms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate,
             boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, boolean setCap, BigDecimal cap,
-            Map<String, LocalDate> from) {
+            boolean setProofThreshold, BigDecimal proofThreshold, Map<String, LocalDate> from) {
         Sheet saved = sheets.load(sheetId, user);
         Map<String, LocalDate> froms = from == null ? Map.of() : from;
         if (setLimit) {
@@ -112,12 +113,18 @@ public class SettingsService {
         if (setCap) {
             saved = record(sheetId, user, Sheet.CAP, froms.get(Sheet.CAP), amount(cap), true);
         }
+        if (setProofThreshold) {
+            // no figure moves: the threshold only decides whether a claim may be settled without a proof
+            saved = record(sheetId, user, Sheet.PROOF_THRESHOLD, froms.get(Sheet.PROOF_THRESHOLD),
+                    amount(proofThreshold), false);
+        }
         return saved;
     }
 
     /** The keys of the dated settings. */
     public static final List<String> DATED_KEYS = List.of(Sheet.CLERK_LIMIT, Sheet.FLOOR, Sheet.TERMS,
-            Sheet.gradeTermsKey("A"), Sheet.gradeTermsKey("B"), Sheet.gradeTermsKey("C"), Sheet.LATE_PCT, Sheet.CAP);
+            Sheet.gradeTermsKey("A"), Sheet.gradeTermsKey("B"), Sheet.gradeTermsKey("C"), Sheet.LATE_PCT, Sheet.CAP,
+            Sheet.PROOF_THRESHOLD);
 
     /** An amount as it is recorded: two decimals; null (none) stays null. */
     private static String amount(BigDecimal value) {

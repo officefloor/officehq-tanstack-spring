@@ -43,6 +43,8 @@ export type Claim = {
   corrects: string | null;
   /** The date it is deferred until (yyyy-MM-dd); null when it was never deferred. See {@link isDeferred}. */
   deferredUntil: string | null;
+  /** How many proofs the claim has (raised by one at a time). */
+  proofs: number;
   /** Each status the claim has had, oldest first: who moved it there, the sheet's today then (yyyy-MM-dd) and its due then (two decimals, or n/a). */
   log: ClaimLogLine[];
 };
@@ -88,6 +90,11 @@ export function updateClaim(sheetId: string, id: number, input: ClaimInput, user
  *  a closed period, (422) for a date not after today. */
 export function deferClaim(sheetId: string, id: number, until: string, user: string) {
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/defer`, { until }, user);
+}
+
+/** Raise a claim's proofs count by one; the server refuses (409) a SETTLED or VOID claim, or one in a closed period. */
+export function addProof(sheetId: string, id: number, user: string) {
+  return postJson<Claim>(`${base(sheetId)}/claims/${id}/proof`, {}, user);
 }
 
 /** Move a claim to a new status; the server refuses (409) a change its status does not allow, and (403) the opener settling or approving it, or a clerk approving or rejecting (or re-settling, which a steward does to a SETTLED claim). A reject carries its reason. */

@@ -52,10 +52,11 @@ public class SettingsController {
      *  yyyy-MM-dd, null when blank (off); gradeTerms is, by grade (A, B, C), the terms in force for
      *  that grade: its own, else the sheet's; cap carries two decimals, null for none. Each is the value
      *  in force on the sheet's today. dated is every dated value recorded, by key, each from its
-     *  from-date (null: the beginning of time), ordered by from-date. */
+     *  from-date (null: the beginning of time), ordered by from-date. proofThreshold carries two decimals,
+     *  null for none. */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
-            Map<String, List<DatedView>> dated) {
+            Map<String, List<DatedView>> dated, String proofThreshold) {
     }
 
     /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
@@ -71,8 +72,10 @@ public class SettingsController {
      * numbering from-date (yyyy-MM-dd), or null for blank (off) — changed only when
      * changePeriodNumberingFrom is true; and gradeTerms, the terms (whole days, 0 or more) to set
      * for a grade (A, B or C), by grade — a grade not given is left as it is; and a cap (0.00 or
-     * more, up to two decimals), or null for none — changed only when changeCap is true. from gives,
-     * by key (clerk-limit, floor, terms, terms-A, terms-B, terms-C, late-pct, cap), the date a dated
+     * more, up to two decimals), or null for none — changed only when changeCap is true; and a proof
+     * threshold (0.00 or more, up to two decimals), or null for none — changed only when
+     * changeProofThreshold is true. from gives, by key (clerk-limit, floor, terms, terms-A, terms-B,
+     * terms-C, late-pct, cap, proof-threshold), the date a dated
      * setting saved is recorded from; a key not given is recorded from the sheet's today.
      */
     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
@@ -84,7 +87,9 @@ public class SettingsController {
             LocalDate policyDate, boolean changePolicyDate,
             LocalDate periodNumberingFrom, boolean changePeriodNumberingFrom,
             @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal cap, boolean changeCap,
-            Map<String, LocalDate> from) {
+            Map<String, LocalDate> from,
+            @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal proofThreshold,
+            boolean changeProofThreshold) {
     }
 
     private final SettingsService service;
@@ -140,7 +145,8 @@ public class SettingsController {
         }
         Sheet saved = service.save(sheetId, u, !request.keepClerkLimit(), request.clerkLimit(), request.floor(),
                 request.terms(), gradeTerms, request.latePct(), request.changePolicyDate(), request.policyDate(),
-                request.changePeriodNumberingFrom(), request.periodNumberingFrom(), request.changeCap(), request.cap(), from);
+                request.changePeriodNumberingFrom(), request.periodNumberingFrom(), request.changeCap(), request.cap(),
+                request.changeProofThreshold(), request.proofThreshold(), from);
         return view(saved);
     }
 
@@ -153,10 +159,12 @@ public class SettingsController {
         LocalDate policyDate = s.getPolicyDate();
         LocalDate periodNumberingFrom = s.getPeriodNumberingFrom();
         BigDecimal cap = s.getCap();
+        BigDecimal proofThreshold = s.getProofThreshold();
         return new SettingsView(limit == null ? null : limit.toPlainString(), s.getFloor().toPlainString(),
                 s.getTerms(), s.getLatePct().toPlainString(), policyDate == null ? null : policyDate.toString(),
                 periodNumberingFrom == null ? null : periodNumberingFrom.toString(), gradeTerms,
-                cap == null ? null : cap.toPlainString(), dated(s));
+                cap == null ? null : cap.toPlainString(), dated(s),
+                proofThreshold == null ? null : proofThreshold.toPlainString());
     }
 
     private static Map<String, List<DatedView>> dated(Sheet s) {

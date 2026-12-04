@@ -5,7 +5,7 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { CAP, DATED_KEYS, FLOOR, GRADES, LATE_PCT, LIMIT, POLICY_DATE, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+import { CAP, DATED_KEYS, FLOOR, GRADES, LATE_PCT, LIMIT, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
 import type { DatedKey, Grade, SettingsChange } from './settingsQuery';
 
 // The sheet's settings: the clerk limit (the largest due a clerk may settle), the floor (a claim's
@@ -17,6 +17,8 @@ import type { DatedKey, Grade, SettingsChange } from './settingsQuery';
 // it (blank: the sheet's today). From the period numbering date (blank: off), a claim opened is
 // numbered within its period (<period>-<n>), or X-<n> when in no period. The cap (blank: none)
 // is the most a person's due-total can be; what their figures add up to above it is their excess.
+// A claim whose due is above the proof threshold in force on its date (blank: none) cannot be
+// settled or approved while it has no proof.
 // The settings that carry a figure (all but the policy date and the period numbering date) are
 // dated: each is saved from a from-date (blank: the sheet's today), and the panel shows the value
 // in force on the sheet's today.
@@ -67,6 +69,11 @@ function SettingsPanel() {
         Cap in force: <span data-testid="setting-cap-current">{settings.data?.cap ?? ''}</span>
         {settings.data && settings.data.cap === null && ' (none)'}
       </p>
+      <p>
+        Proof threshold in force:{' '}
+        <span data-testid="setting-proof-threshold-current">{settings.data?.proofThreshold ?? ''}</span>
+        {settings.data && (settings.data.proofThreshold ?? null) === null && ' (none)'}
+      </p>
       {settings.isError && <p role="alert">The settings could not be loaded.</p>}
       <h3>Roles</h3>
       <RoleForm sheetId={sheetId} user={user} />
@@ -84,9 +91,9 @@ function SettingsPanel() {
 
 // The settings form: the clerk limit, the floor, the terms, the late percent, the policy date and the period numbering from-date (blank: off). Only a field touched since the last save is
 // saved — one left alone keeps its value; a touched, blank clerk limit means no limit; a touched, blank policy date means the sheet's today.
-type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean };
+type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean };
 
-const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false };
+const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false };
 
 function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
@@ -98,6 +105,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [policyDate, setPolicyDate] = useState('');
   const [periodNumberingFrom, setPeriodNumberingFrom] = useState('');
   const [cap, setCap] = useState('');
+  const [proofThreshold, setProofThreshold] = useState('');
   const [touched, setTouched] = useState<Touched>(UNTOUCHED);
   const [from, setFrom] = useState<Partial<Record<DatedKey, string>>>({});
   const [error, setError] = useState('');
@@ -114,6 +122,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setPolicyDate('');
       setPeriodNumberingFrom('');
       setCap('');
+      setProofThreshold('');
       setFrom({});
       setTouched(UNTOUCHED);
     },
@@ -189,6 +198,14 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       }
       change.cap = cp;
     }
+    const pt = proofThreshold.trim();
+    if (touched.proofThreshold) {
+      if (pt !== '' && !PROOF_THRESHOLD.test(pt)) {
+        setError('A proof threshold is an amount, 0.00 or more, with up to two decimals, or blank for none.');
+        return;
+      }
+      change.proofThreshold = pt;
+    }
     const saved = new Set<DatedKey>();
     if (change.clerkLimit !== undefined) saved.add('clerk-limit');
     if (change.floor !== undefined) saved.add('floor');
@@ -196,6 +213,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
     for (const g of GRADES) if (change.gradeTerms?.[g] !== undefined) saved.add(`terms-${g}`);
     if (change.latePct !== undefined) saved.add('late-pct');
     if (change.cap !== undefined) saved.add('cap');
+    if (change.proofThreshold !== undefined) saved.add('proof-threshold');
     for (const key of DATED_KEYS) {
       const fd = (from[key] ?? '').trim();
       if (fd === '' || !saved.has(key)) continue;
@@ -352,6 +370,22 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
           }}
         />{' '}
         {fromInput('cap')}
+      </label>{' '}
+      <label>
+        Proof threshold{' '}
+        <input
+          data-testid="setting-proof-threshold"
+          inputMode="decimal"
+          placeholder="none"
+          value={proofThreshold}
+          onFocus={() => touch('proofThreshold')}
+          onChange={(e) => {
+            setProofThreshold(e.target.value);
+            touch('proofThreshold');
+            setError('');
+          }}
+        />{' '}
+        {fromInput('proof-threshold')}
       </label>{' '}
       <button type="submit" data-testid="settings-save" disabled={save.isPending}>
         Save settings

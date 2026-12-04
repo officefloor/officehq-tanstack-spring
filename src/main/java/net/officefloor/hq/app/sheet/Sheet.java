@@ -55,7 +55,7 @@ public class Sheet {
 
     /** The dated settings keys. */
     public static final String FLOOR = "floor", LATE_PCT = "late-pct", TERMS = "terms", CLERK_LIMIT = "clerk-limit",
-            CAP = "cap";
+            CAP = "cap", PROOF_THRESHOLD = "proof-threshold";
 
     /** The key of a grade's own terms. */
     public static String gradeTermsKey(String grade) {
@@ -140,6 +140,19 @@ public class Sheet {
     /** The cap in force on the sheet's today: a person's due-total is at most this; null for none. */
     public BigDecimal getCap() {
         return amountOn(CAP, today, null);
+    }
+
+    /** The proof threshold in force on the sheet's today; null for none. */
+    public BigDecimal getProofThreshold() {
+        return proofThresholdOn(today);
+    }
+
+    /**
+     * The proof threshold in force on a date: a claim of that date whose due is above it cannot be
+     * settled or approved while it has no proof; null for none.
+     */
+    public BigDecimal proofThresholdOn(LocalDate date) {
+        return amountOn(PROOF_THRESHOLD, date, null);
     }
 
     /** A person's due-total in cents held to the cap (unchanged with no cap). */

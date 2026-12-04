@@ -33,13 +33,15 @@ public class ClaimController {
      *  each status it has had, oldest first. */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note,
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
-            String statedDue, String corrects, LocalDate dueBy, List<LogLine> log, LocalDate deferredUntil) {
+            String statedDue, String corrects, LocalDate dueBy, List<LogLine> log, LocalDate deferredUntil,
+            int proofs) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(), c.getOpenedBy(),
                     c.isStated(), c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
-                    c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList(), c.getDeferredUntil());
+                    c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList(), c.getDeferredUntil(),
+                    c.getProofs());
         }
     }
 
@@ -222,6 +224,15 @@ public class ClaimController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid ReassignRequest request) {
         return view(service.reassign(sheetId, userOf(user), id, request.personId()));
+    }
+
+    /** Raise a claim's proofs count by one; refused for a SETTLED or VOID claim, or one in a closed period. */
+    @PostMapping("/claims/{id}/proof")
+    public ClaimView addProof(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return view(service.addProof(sheetId, userOf(user), id));
     }
 
     /** A deferral as the claim's row submits it: the date the claim is deferred until. */
