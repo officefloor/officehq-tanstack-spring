@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.person;
 
 import java.util.List;
+import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -14,10 +15,12 @@ public class PersonService {
 
     private final PersonRepository people;
     private final SheetService sheets;
+    private final Audit audit;
 
-    public PersonService(PersonRepository people, SheetService sheets) {
+    public PersonService(PersonRepository people, SheetService sheets, Audit audit) {
         this.people = people;
         this.sheets = sheets;
+        this.audit = audit;
     }
 
     /** The sheet's people, in the order they were added. */
@@ -33,7 +36,9 @@ public class PersonService {
         if (people.existsBySheetIdAndNameKey(sheetId, Person.keyOf(name))) {
             throw nameInUse();
         }
-        return save(new Person(sheetId, name, grade));
+        Person added = save(new Person(sheetId, name, grade));
+        audit.change("PERSON_ADDED", sheetId, user, "name=" + added.getName(), "grade=" + added.getGrade());
+        return added;
     }
 
     @Transactional
@@ -46,7 +51,9 @@ public class PersonService {
         }
         person.setName(name);
         person.setGrade(grade);
-        return save(person);
+        Person edited = save(person);
+        audit.change("PERSON_EDITED", sheetId, user, "name=" + edited.getName(), "grade=" + edited.getGrade());
+        return edited;
     }
 
     /** Save, refusing a name another person took meanwhile (the store's unique constraint). */
