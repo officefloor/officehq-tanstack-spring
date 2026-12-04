@@ -17,6 +17,8 @@ export type Plan = {
   nextDates: string;
   /** Whether the plan is paused now. */
   paused: boolean;
+  /** The changes of the plan's amount, oldest first: the date (yyyy-MM-dd) and the new amount. */
+  changes: { date: string; amount: string }[];
 };
 export type PlanInput = { amount: string; start: string; every: string; day: string; end: string };
 
@@ -55,6 +57,17 @@ export function usePausePlan(sheetId: string, planId: number) {
   return useMutation({
     mutationFn: (pause: boolean) =>
       postJson<Plan>(`${sheetPath(sheetId)}/plans/${planId}/${pause ? 'pause' : 'resume'}`, {}),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
+    },
+  });
+}
+
+/** Change a plan's amount from the sheet's today; a bad amount is refused (400). The claims
+ *  generated from then on are of the new amount, so only the plans are re-read. */
+export function useChangePlanAmount(sheetId: string, planId: number) {
+  return useMutation({
+    mutationFn: (amount: string) => postJson<Plan>(`${sheetPath(sheetId)}/plans/${planId}/amount`, { amount }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
     },

@@ -3,7 +3,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
 import { usePersonRowAction } from '../people/usePersonRowAction';
-import { useAddPlan, useGeneratePlans, usePausePlan, usePlans, type Plan } from './usePlans';
+import { useAddPlan, useChangePlanAmount, useGeneratePlans, usePausePlan, usePlans, type Plan } from './usePlans';
 import { Fig } from '../locale/Fig';
 
 /**
@@ -32,6 +32,51 @@ function PlanPauseControls({ sheetId, plan }: { sheetId: string; plan: Plan }) {
           A paused plan cannot be paused again, and only a paused plan can be resumed.
         </p>
       )}
+    </>
+  );
+}
+
+/**
+ * A plan's amount entry and save button, and its changes, oldest first, each as <date> amount=<amount>.
+ * A refused save (a bad amount) shows the plan's error, which the next change to the entry or the
+ * next action on the person's row clears.
+ */
+function PlanAmountControls({ sheetId, plan }: { sheetId: string; plan: Plan }) {
+  const change = useChangePlanAmount(sheetId, plan.id);
+  const changeOnce = useSubmitOnce(change);
+  const touchRow = usePersonRowAction(sheetId, plan.personId, change.reset);
+  const [amount, setAmount] = useState('');
+  const save = () => {
+    touchRow();
+    changeOnce(amount, { onSuccess: () => setAmount('') });
+  };
+  return (
+    <>
+      {' '}
+      <input
+        data-testid="plan-amount"
+        placeholder="new amount"
+        value={amount}
+        onChange={(e) => {
+          setAmount(e.target.value);
+          change.reset();
+        }}
+      />{' '}
+      <button type="button" data-testid="plan-amount-save" disabled={change.isPending} onClick={save}>
+        Save amount
+      </button>
+      {change.isError && (
+        <p role="alert" data-testid="plan-error">
+          Enter an amount with up to two decimals, 0.00 or more.
+        </p>
+      )}
+      <ul data-testid="plan-changes">
+        {plan.changes.map((c, i) => (
+          <li key={i} data-testid="plan-change-line">
+            {c.date} amount={c.amount}
+          </li>
+        ))}
+      </ul>
     </>
   );
 }
@@ -95,6 +140,7 @@ function PersonPlans({ sheetId, personId }: { sheetId: string; personId: number 
             <span data-testid="plan-generated">{p.generated}</span>; next{' '}
             <span data-testid="plan-next-dates">{p.nextDates}</span>
             <PlanPauseControls sheetId={sheetId} plan={p} />
+            <PlanAmountControls sheetId={sheetId} plan={p} />
           </li>
         ))}
       </ul>

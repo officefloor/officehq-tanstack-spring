@@ -56,6 +56,12 @@ public class Plan {
     @OrderBy("pausedOn")
     private List<PlanPause> pauses = new ArrayList<>();
 
+    /** The changes of the plan's amount, oldest first. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "plan_change", joinColumns = @JoinColumn(name = "plan_id"))
+    @OrderBy("changedOn")
+    private List<PlanChange> changes = new ArrayList<>();
+
     protected Plan() {
     }
 
@@ -144,6 +150,17 @@ public class Plan {
     /** Resumes the plan from {@code on}; the caller has checked it is paused. */
     public void resume(LocalDate on) {
         pauses.get(pauses.size() - 1).resume(on);
+    }
+
+    /** Changes the plan's amount from {@code on}: claims generated from now on are of the new amount. */
+    public void changeAmount(LocalDate on, BigDecimal amount) {
+        this.amount = amount;
+        changes.add(new PlanChange(on, amount));
+    }
+
+    /** The changes of the plan's amount, oldest first. */
+    public List<PlanChange> getChanges() {
+        return List.copyOf(changes);
     }
 
     public Long getId() {

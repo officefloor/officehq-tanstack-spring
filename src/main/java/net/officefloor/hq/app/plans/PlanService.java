@@ -79,7 +79,9 @@ public class PlanService {
     static PlanView view(Plan p, long generated, LocalDate today) {
         String next = p.nextDates(today, NEXT_DATES).stream().map(LocalDate::toString).collect(Collectors.joining(", "));
         return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                p.getStart().toString(), p.getEvery(), p.getDay(), p.getEnd().toString(), generated, next, p.isPaused());
+                p.getStart().toString(), p.getEvery(), p.getDay(), p.getEnd().toString(), generated, next, p.isPaused(),
+                p.getChanges().stream().map(c -> new PlanChangeView(c.getChangedOn().toString(),
+                        c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString())).toList());
     }
 
     /** Adds a plan to the person; an end before the start, or a date that is not one, is 400. */
@@ -136,6 +138,27 @@ public class PlanService {
         plans.saveAndFlush(plan);
         audit.recordOnCommit((paused ? "PLAN_PAUSED" : "PLAN_RESUMED") + " sheet=" + sheetId + " by=" + user
                 + " name=" + person.getName() + " start=" + plan.getStart());
+        long made = planClaims.findBySheetId(sheetId).stream().filter(c -> c.getPlanId().equals(planId)).count();
+        return view(plan, made, today);
+    }
+
+    /**
+     * Changes the plan's amount from the sheet's today; the claims generated from then on are of the
+     * new amount, those already generated keep theirs. A bad amount is refused (400 by validation).
+     */
+    @Transactional
+    public PlanView changeAmount(String sheetId, String user, long planId, PlanAmountRequest request) {
+        BigDecimal amount = new BigDecimal(request.amount().strip()).setScale(2, RoundingMode.UNNECESSARY);
+        sheets.lock(sheetId);
+        Plan plan = plans.findById(planId).filter(p -> p.getSheetId().equals(sheetId))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such plan"));
+        Person person = people.findByIdAndSheetId(plan.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        LocalDate today = sheets.today(sheetId);
+        plan.changeAmount(today, amount);
+        plans.saveAndFlush(plan);
+        audit.recordOnCommit("PLAN_CHANGED sheet=" + sheetId + " by=" + user + " name=" + person.getName()
+                + " start=" + plan.getStart() + " amount=" + amount.toPlainString());
         long made = planClaims.findBySheetId(sheetId).stream().filter(c -> c.getPlanId().equals(planId)).count();
         return view(plan, made, today);
     }

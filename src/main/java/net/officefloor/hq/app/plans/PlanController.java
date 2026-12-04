@@ -52,6 +52,14 @@ public class PlanController {
         return plans.setPaused(sheetId, user, planId, false);
     }
 
+    /** Change the plan's amount from the sheet's today; a bad amount is 400. */
+    @PostMapping("/plans/{planId}/amount")
+    public PlanView changeAmount(@PathVariable String sheetId, @PathVariable long planId,
+            @Valid @RequestBody PlanAmountRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return plans.changeAmount(sheetId, user, planId, request);
+    }
+
     /** Make the DRAFT claims every plan is due by the sheet's today; how many were made. */
     @PostMapping("/plans/generate")
     public GenerateResult generate(@PathVariable String sheetId, HttpSession session) {
