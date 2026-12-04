@@ -124,6 +124,10 @@ public class Claim {
     @Column(name = "held_on")
     private LocalDate heldOn;
 
+    /** The user a steward assigned the claim's review to; null when never assigned. */
+    @Column(name = "review_assignee")
+    private String reviewAssignee;
+
     /** How many proofs the claim has: raised by one at a time. */
     @Column(name = "proofs", nullable = false)
     private int proofs;
@@ -439,6 +443,14 @@ public class Claim {
     /** Whether the claim's late charge has been waived. */
     public boolean isWaived() {
         return waivedOn != null;
+    }
+
+    public String getReviewAssignee() {
+        return reviewAssignee;
+    }
+
+    public void setReviewAssignee(String reviewAssignee) {
+        this.reviewAssignee = reviewAssignee;
     }
 
     public LocalDate getHeldOn() {

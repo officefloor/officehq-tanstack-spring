@@ -231,6 +231,14 @@ public class ClaimController {
         return claims.view(claims.redate(sheetId, user, claimId, request.date()));
     }
 
+    /** A steward assigns a REVIEW claim's review to a user; refused otherwise (400/403/409). */
+    @PostMapping("/claims/{claimId}/assign-review")
+    public ClaimView assignReview(@PathVariable String sheetId, @PathVariable long claimId,
+            @RequestBody AssignReviewRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return claims.view(claims.assignReview(sheetId, user, claimId, request.user()));
+    }
+
     /** A steward reviews a REVIEW claim (it becomes OPEN, numbered now); refused otherwise (403/409). */
     @PostMapping("/claims/{claimId}/review")
     public ClaimView review(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {

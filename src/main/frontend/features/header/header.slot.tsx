@@ -7,6 +7,8 @@ import { STATUSES, useStatusCounts } from '../summary/summary.slot';
 import { Fig } from '../locale/Fig';
 import { useCrewDueTotal } from '../crews/crews.slot';
 import { useCrews } from '../crews/useCrews';
+import { useClaims } from '../claims/useClaims';
+import { useSession } from '../session/useSession';
 
 /**
  * The sheet's header counters, shown at the top at all times. Each repeats a figure shown
@@ -14,7 +16,8 @@ import { useCrews } from '../crews/useCrews';
  * summary's claim count per status, and the sheet's due-total and overdue-total. Then the
  * signed-in user's own figures: the due-total and overdue-total of the person on the sheet with
  * their name or alias (as the server compares names), blank when there is no such person; and
- * their crew total: the due-totals of the crews that person leads, added up, blank when they lead none.
+ * their crew total: the due-totals of the crews that person leads, added up, blank when they lead none;
+ * and how many REVIEW claims on the sheet are assigned to them for review.
  */
 function HeaderCounters({ sheetId }: { sheetId: string }) {
   const people = usePeople(sheetId).data ?? [];
@@ -31,6 +34,10 @@ function HeaderCounters({ sheetId }: { sheetId: string }) {
   const crewDueOf = useCrewDueTotal(sheetId);
   const myCrews = me === undefined ? [] : crews.filter((c) => c.lead?.id === me.id);
   const myCrewText = myCrews.length === 0 ? '' : money(myCrews.reduce((sum, c) => sum + crewDueOf(c), 0n));
+  const signedIn = useSession().data?.user ?? null;
+  const claims = useClaims(sheetId).data ?? [];
+  const myReviews = signedIn === null ? 0
+    : claims.filter((c) => c.status === 'REVIEW' && c.reviewAssignee === signedIn).length;
   return (
     <header data-testid="header-counters">
       <span>
@@ -61,6 +68,10 @@ function HeaderCounters({ sheetId }: { sheetId: string }) {
       <span>
         {' '}
         My crew due: <strong data-testid="my-crew-due-total"><Fig v={myCrewText} /></strong>
+      </span>
+      <span>
+        {' '}
+        My reviews: <strong data-testid="my-reviews-count">{myReviews}</strong>
       </span>
     </header>
   );

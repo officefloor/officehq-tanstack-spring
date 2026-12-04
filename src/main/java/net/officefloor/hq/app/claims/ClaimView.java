@@ -22,7 +22,8 @@ import java.util.List;
  * the bulk settle batch that settled it (or made it PENDING), null when none; lines its lines, in the
  * order added: &lt;label&gt; &lt;qty&gt; x &lt;unit&gt;; waived whether a steward waived its late charge;
  * receiptProofs and photoProofs how many of its proofs are of each kind; held whether the claim is held;
- * shares the people holding a share of it, in the order added, each with its percent (two decimals).
+ * shares the people holding a share of it, in the order added, each with its percent (two decimals);
+ * reviewAssignee the user a steward assigned its review to, null when never assigned.
  */
 public record ClaimView(long id, long personId, String amount, String date, String note, String status,
         String number, String settledDue, String openedBy, boolean stated, String statedDue,
@@ -30,7 +31,8 @@ public record ClaimView(long id, long personId, String amount, String date, Stri
         List<StatusChange> statuses, String splitFrom, String lockedBy,
         boolean lateEntry, String reminded, String ref, List<String> tags,
         String voidReason, List<String> comments, Long settleBatch, List<String> lines,
-        boolean waived, int receiptProofs, int photoProofs, boolean held, List<ShareView> shares) {
+        boolean waived, int receiptProofs, int photoProofs, boolean held, List<ShareView> shares,
+        String reviewAssignee) {
 
     /** A share of the claim: the person holding it and their percent (two decimals). */
     public record ShareView(long personId, String share) {
@@ -62,6 +64,7 @@ public record ClaimView(long id, long personId, String amount, String date, Stri
                 claim.getSettleBatch(), lines.stream().map(ClaimLine::line).toList(), claim.isWaived(),
                 claim.getReceiptProofs(), claim.getPhotoProofs(), claim.isHeld(),
                 claim.getShares().stream()
-                        .map(s -> new ShareView(s.personId(), s.share().setScale(2).toPlainString())).toList());
+                        .map(s -> new ShareView(s.personId(), s.share().setScale(2).toPlainString())).toList(),
+                claim.getReviewAssignee());
     }
 }

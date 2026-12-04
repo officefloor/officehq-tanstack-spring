@@ -11,7 +11,7 @@ import { useRoles, useSettings } from '../access/useAccess';
 import { useVoidReasons } from '../voidreasons/useVoidReasons';
 import { useClaimFromTemplate, useTemplates } from '../templates/useTemplates';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
-import { claimed, dueBy, heldIdsOf, isOverdue, isReviewLate, useClaimAction, useAddProof, useClaims, PROOF_KINDS, type ProofKind, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useWaiveClaim, useHoldClaim, useCommentClaim, useShareClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, useSettlePart, type Claim, type ClaimAction } from './useClaims';
+import { claimed, dueBy, heldIdsOf, isOverdue, isReviewLate, useClaimAction, useAddProof, useClaims, PROOF_KINDS, type ProofKind, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useWaiveClaim, useHoldClaim, useCommentClaim, useShareClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useAssignReview, useSaveClaim, useSplitClaim, useSettlePart, type Claim, type ClaimAction } from './useClaims';
 import { Fig } from '../locale/Fig';
 import { ClaimTimeline } from '../auditview/ClaimTimeline';
 import { useColumnShown } from '../columns/useColumns';
@@ -132,6 +132,7 @@ function ClaimRow({
     split.reset();
     settlePart.reset();
     redate.reset();
+    assign.reset();
     inline.reset();
     addLine.reset();
     share.reset();
@@ -153,6 +154,9 @@ function ClaimRow({
   const redate = useRedateClaim(sheetId, c.id);
   const redateOnce = useSubmitOnce(redate);
   const [newDate, setNewDate] = useState('');
+  const assign = useAssignReview(sheetId, c.id);
+  const assignOnce = useSubmitOnce(assign);
+  const [reviewUser, setReviewUser] = useState('');
   const inline = useInlineAmount(sheetId, c.id);
   const inlineOnce = useSubmitOnce(inline);
   const [inlineAmount, setInlineAmount] = useState('');
@@ -171,6 +175,7 @@ function ClaimRow({
     split.reset();
     settlePart.reset();
     redate.reset();
+    assign.reset();
     inline.reset();
     addLine.reset();
     share.reset();
@@ -232,6 +237,7 @@ function ClaimRow({
       </select>{' '}
       split from <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
       held <span data-testid="claim-held">{c.held ? 'yes' : 'no'}</span>{' '}
+      review assigned <span data-testid="claim-review-assigned">{c.reviewAssignee ?? ''}</span>{' '}
       waived <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
       late entry <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
       <button
@@ -251,6 +257,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -275,6 +282,7 @@ function ClaimRow({
             split.reset();
             settlePart.reset();
             redate.reset();
+            assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -300,6 +308,7 @@ function ClaimRow({
             split.reset();
             settlePart.reset();
             redate.reset();
+            assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -356,6 +365,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -378,6 +388,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -445,6 +456,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -470,6 +482,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -492,6 +505,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -517,6 +531,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -542,6 +557,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -567,6 +583,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -592,6 +609,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -621,6 +639,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -648,6 +667,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -670,6 +690,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -696,6 +717,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -718,6 +740,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -744,6 +767,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -766,6 +790,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -773,7 +798,36 @@ function ClaimRow({
         }}
       >
         Re-date
+      </button>{' '}
+      <input
+        data-testid="claim-review-user"
+        placeholder="assign review to"
+        value={reviewUser}
+        onChange={(e) => {
+          setReviewUser(e.target.value);
+          resetForShare();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-review-assign"
+        disabled={assign.isPending}
+        onClick={() => {
+          resetForShare();
+          assignOnce(reviewUser, { onSuccess: () => setReviewUser('') });
+        }}
+      >
+        Assign review
       </button>
+      {assign.isError && (
+        <p role="alert" data-testid="claim-error">
+          {assign.error instanceof HttpError && assign.error.status === 403
+            ? 'Only a steward can assign a claim\'s review.'
+            : assign.error instanceof HttpError && assign.error.status === 409
+              ? 'Only a claim in review can have its review assigned.'
+              : 'Enter the user to assign the review to.'}
+        </p>
+      )}
       {inline.isError && (
         <p role="alert" data-testid="claim-error">
           {inline.error instanceof HttpError && inline.error.status === 403
@@ -940,6 +994,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -963,6 +1018,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -986,6 +1042,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -1008,6 +1065,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLineOnce({ label: lineLabel, qty: lineQty, unit: lineUnit }, {
             onSuccess: () => {
@@ -1102,6 +1160,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();
@@ -1123,6 +1182,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          assign.reset();
           inline.reset();
           addLine.reset();
           share.reset();

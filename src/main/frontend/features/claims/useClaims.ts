@@ -39,6 +39,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   photoProofs: number;
   /** Whether a steward waived the claim's late charge: it bears none from then on. */
   waived: boolean;
+  /** The user a steward assigned the claim's review to; null when never assigned. */
+  reviewAssignee: string | null;
   /** Whether the claim is held: while held (and unbound by a statement) an OPEN or PENDING claim
    *  counts in no live total, as a held person's claims do. */
   held: boolean;
@@ -272,6 +274,17 @@ export function useSplitClaim(sheetId: string, claimId: number) {
 export function useSettlePart(sheetId: string, claimId: number) {
   return useMutation({
     mutationFn: (amount: string) => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/settle-part`, { amount }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
+
+/** A steward assigns a REVIEW claim's review to a user; anyone else (403), a blank user (400) or
+ *  another status (409) is refused. */
+export function useAssignReview(sheetId: string, claimId: number) {
+  return useMutation({
+    mutationFn: (user: string) => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/assign-review`, { user }),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
     },

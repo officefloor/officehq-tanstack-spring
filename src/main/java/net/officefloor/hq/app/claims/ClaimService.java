@@ -464,6 +464,30 @@ public class ClaimService implements TodayListener {
     }
 
     /**
+     * A steward assigns a REVIEW claim's review to a user (trimmed), written as REVIEW_ASSIGNED
+     * ending user=&lt;user&gt;. Not a steward: 403; a blank user: 400; not REVIEW: 409.
+     */
+    @Transactional
+    public Claim assignReview(String sheetId, String user, long claimId, String assignee) {
+        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        access.refuseUnlessSteward(sheetId, user, "assign a claim's review");
+        String to = assignee == null ? "" : assignee.strip();
+        if (to.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a user to assign the review to is required");
+        }
+        if (claim.getStatus() != ClaimStatus.REVIEW) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim is not in review");
+        }
+        Person person = personOf(sheetId, claim);
+        claim.setReviewAssignee(to);
+        Claim assigned = claims.saveAndFlush(claim);
+        record("REVIEW_ASSIGNED", user, person, assigned, assigned.getNumber(), " user=" + to);
+        return assigned;
+    }
+
+    /**
      * Defers an OPEN claim until a date after the sheet's today: until the sheet's today reaches it
      * the claim counts in no total, is not overdue, cannot be settled and is left unbound by a
      * statement. Not a date: 400; not OPEN, dated inside a closed period, or a date not after
