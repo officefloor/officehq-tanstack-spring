@@ -1,0 +1,271 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 17ef1461d..cd4b0f661 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -1,12 +1,12 @@
+-import { useState } from 'react';
++import { useEffect, useState } from 'react';
+ import type { FormEvent } from 'react';
+ import { useQueryClient } from '@tanstack/react-query';
+ import { useSingleMutation } from '../../query/useSingleMutation';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { GRADES } from '../people/peopleQuery';
+ import { useCurrentUser, useSheetId } from '../session/session';
+-import { useSheet } from '../sheet/sheetQuery';
+-import { NA, PCT, isOwn, rateFor, ratesKey, setRate, useRates } from './ratesQuery';
++import { sheetKey, useSheet } from '../sheet/sheetQuery';
++import { NA, PCT, importRates, isOwn, rateFor, ratesKey, setRate, useRates } from './ratesQuery';
+ import { previewRate } from './ratePreview';
+ import { useClaims } from '../claims/claimsQuery';
+ import { usePeople } from '../people/peopleQuery';
+@@ -30,6 +30,7 @@ function Rates() {
+       <h2>Rates</h2>
+       <RateForm sheetId={sheetId} user={user} />
+       <RatePreview sheetId={sheetId} user={user} />
++      <ImportRates sheetId={sheetId} user={user} />
+       {rates.isError && <p role="alert">The rates could not be loaded.</p>}
+       <table>
+         <thead>
+@@ -183,6 +184,70 @@ function RateForm({ sheetId, user }: { sheetId: string; user: string }) {
+   );
+ }
+ 
++// The rate import box: lines of grade,rate,from,to (the last two may be absent or blank). The
++// server checks every line by the rate form's rules first; one refused line sets nothing. Otherwise
++// each is set in order as the form sets it. Shows how many were set; cleared while an import runs.
++function ImportRates({ sheetId, user }: { sheetId: string; user: string }) {
++  const queryClient = useQueryClient();
++  const [text, setText] = useState('');
++  const [count, setCount] = useState<number | null>(null);
++  const [error, setError] = useState('');
++  useEffect(() => {
++    setCount(null);
++    setError('');
++  }, [sheetId]);
++
++  const run = useSingleMutation({
++    mutationFn: (t: string) => importRates(sheetId, t, user),
++    onSuccess: async (r) => {
++      setText('');
++      setCount(r.set);
++      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
++    },
++    onError: () => setError('The rates could not be imported: nothing was set.'),
++  });
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setCount(null);
++    setError('');
++    if (!text.trim()) {
++      setError('Paste at least one line of grade,rate,from,to.');
++      return;
++    }
++    run.mutate(text);
++  };
++
++  return (
++    <form onSubmit={submit} data-testid="import-rates-form">
++      <textarea
++        data-testid="import-rates"
++        aria-label="Import rates (grade,rate,from,to)"
++        placeholder="grade,rate,from,to"
++        rows={3}
++        value={text}
++        onChange={(e) => {
++          setText(e.target.value);
++          setError('');
++        }}
++      />{' '}
++      <button type="submit" data-testid="import-rates-submit" disabled={run.isPending}>
++        Import rates
++      </button>{' '}
++      {count !== null && (
++        <>
++          Set <span data-testid="import-rates-set">{count}</span>
++        </>
++      )}
++      {error && (
++        <span data-testid="import-rates-error" role="alert">
++          {error}
++        </span>
++      )}
++    </form>
++  );
++}
++
+ // A candidate rate's effect on a grade's open claims: how many would show a different due, and by
+ // how much in all. Worked out on the screen from what is loaded; nothing is saved.
+ function RatePreview({ sheetId, user }: { sheetId: string; user: string }) {
+diff --git a/src/main/frontend/features/rates/ratesQuery.ts b/src/main/frontend/features/rates/ratesQuery.ts
+index f3f7905fd..4c62b50f8 100644
+--- a/src/main/frontend/features/rates/ratesQuery.ts
++++ b/src/main/frontend/features/rates/ratesQuery.ts
+@@ -1,5 +1,5 @@
+ import { useQuery } from '@tanstack/react-query';
+-import { getJson, putJson } from '../../api/http';
++import { getJson, postJson, putJson } from '../../api/http';
+ import { sheetKey } from '../sheet/sheetQuery';
+ import { isBound, isCorrection, toCents, formatCents } from '../claims/claimsQuery';
+ import type { Claim } from '../claims/claimsQuery';
+@@ -35,6 +35,12 @@ export function setRate(sheetId: string, grade: string, pct: string, from: strin
+   return putJson<Rate>(`${base(sheetId)}/${encodeURIComponent(grade)}`, { pct, from: from || null, to: to || null }, user);
+ }
+ 
++/** Import pasted lines of grade,rate,from,to; the server checks every line first and sets none
++ *  when one is refused. Answers how many were set. */
++export function importRates(sheetId: string, text: string, user: string) {
++  return postJson<{ set: number }>(`${base(sheetId)}/import`, { text }, user);
++}
++
+ /** A percent as a rate takes it: 0.00 or more, with up to two decimals. */
+ export const PCT = /^\d{1,5}(\.\d{1,2})?$/;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetHistory.java b/src/main/java/net/officefloor/hq/app/history/SheetHistory.java
+index e62e013ee..e3e1b95a5 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetHistory.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetHistory.java
+@@ -84,6 +84,15 @@ public class SheetHistory {
+             columns.put(t.name(), jdbc.execute((ConnectionCallback<List<String>>) c -> JournalRows.columns(c, t.name())));
+         }
+         Map<String, List<Object[]>> rows = replay(sheetId, date, columns);
++        if (rows.get(SHEET.name()).isEmpty()) {
++            // Every change to the sheet's own row came later (it was made before its today was moved
++            // back): it stood then as it was first stored, before any of those changes.
++            List<Object[]> first = jdbc.query(
++                    "SELECT new_row FROM change_journal WHERE sheet_id = ? AND table_name = ? AND old_row IS NULL"
++                            + " ORDER BY id FETCH FIRST 1 ROWS ONLY",
++                    (rs, i) -> JournalRows.read(rs.getBytes(1)), sheetId, SHEET.name());
++            rows.get(SHEET.name()).addAll(first);
++        }
+ 
+         // Rows nothing else refers to are replaced outright.
+         jdbc.update("DELETE FROM period_person_total WHERE period_id IN (SELECT id FROM period WHERE sheet_id = ?)", sheetId);
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index a72c8b8ba..65bb4eaa2 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -13,6 +13,7 @@ import java.util.List;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
+ import org.springframework.web.bind.annotation.PutMapping;
+ import org.springframework.web.bind.annotation.RequestBody;
+ import org.springframework.web.bind.annotation.RequestHeader;
+@@ -68,6 +69,22 @@ public class RateController {
+         return RateView.of(service.set(sheetId, userOf(user), grade, request.from(), request.to(), request.pct()));
+     }
+ 
++    /** Pasted rate lines: grade,rate,from,to (the last two may be absent or blank), one per line. */
++    public record ImportRequest(@NotNull @Size(max = 100_000) String text) {
++    }
++
++    /** How many rates an import set. */
++    public record ImportResult(int set) {
++    }
++
++    @PostMapping("/import")
++    public ImportResult importRates(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @RequestHeader(name = "X-User", defaultValue = "") String user,
++            @RequestBody @Valid ImportRequest request) {
++        return new ImportResult(service.importRates(sheetId, userOf(user), request.text()));
++    }
++
+     private static String userOf(String user) {
+         return user.isBlank() ? "?" : user.trim();
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateService.java b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+index 2583ef939..e9dfcaa9e 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+@@ -3,7 +3,9 @@ package net.officefloor.hq.app.rate;
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
+ import java.util.ArrayList;
++import java.time.format.DateTimeParseException;
+ import java.util.List;
++import java.util.regex.Pattern;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import net.officefloor.hq.app.sheet.SheetService;
+@@ -74,4 +76,78 @@ public class RateService {
+         rollup.audit(sheetId, user, before);
+         return saved;
+     }
++
++    private static final Pattern GRADE = Pattern.compile("[ABC]");
++    private static final Pattern PCT = Pattern.compile("\\d{1,5}(\\.\\d{1,2})?");
++    private static final Pattern DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
++
++    private record Line(String grade, BigDecimal pct, LocalDate from, LocalDate to) {
++    }
++
++    /**
++     * Import pasted lines of grade,rate,from,to (from and to may be absent or blank; blank lines are
++     * skipped). Every line is checked by the rate form's rules first: one bad line refuses the whole
++     * import and nothing is set. Otherwise each is set in order, as the form sets it. Returns how many
++     * were set.
++     */
++    @Transactional
++    public int importRates(String sheetId, String user, String text) {
++        List<Line> lines = new ArrayList<>();
++        int n = 0;
++        for (String raw : text.split("\\r?\\n", -1)) {
++            n++;
++            if (raw.isBlank()) {
++                continue;
++            }
++            lines.add(parse(raw, n));
++        }
++        if (lines.isEmpty()) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Paste at least one line of grade,rate,from,to.");
++        }
++        sheets.load(sheetId, user);
++        for (Line l : lines) {
++            set(sheetId, user, l.grade(), l.from(), l.to(), l.pct());
++        }
++        return lines.size();
++    }
++
++    private static Line parse(String raw, int n) {
++        String[] f = raw.split(",", -1);
++        if (f.length < 2 || f.length > 4) {
++            throw bad(n, "a line is grade,rate,from,to");
++        }
++        String grade = f[0].trim();
++        if (!GRADE.matcher(grade).matches()) {
++            throw bad(n, "the grade is A, B or C");
++        }
++        String pct = f[1].trim();
++        if (!PCT.matcher(pct).matches()) {
++            throw bad(n, "a rate is a percent, 0.00 or more, with up to two decimals");
++        }
++        LocalDate from = date(f.length > 2 ? f[2] : "", n, "from-date");
++        LocalDate to = date(f.length > 3 ? f[3] : "", n, "to-date");
++        if (from != null && to != null && to.isBefore(from)) {
++            throw bad(n, "a rate's to-date is on or after its from-date");
++        }
++        return new Line(grade, new BigDecimal(pct).setScale(2), from, to);
++    }
++
++    private static LocalDate date(String s, int n, String what) {
++        String t = s.trim();
++        if (t.isEmpty()) {
++            return null;
++        }
++        if (DATE.matcher(t).matches()) {
++            try {
++                return LocalDate.parse(t);
++            } catch (DateTimeParseException e) {
++                // falls through to the refusal
++            }
++        }
++        throw bad(n, "a " + what + " is a date (yyyy-mm-dd), or blank");
++    }
++
++    private static ResponseStatusException bad(int n, String why) {
++        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "Line " + n + ": " + why + ".");
++    }
+ }

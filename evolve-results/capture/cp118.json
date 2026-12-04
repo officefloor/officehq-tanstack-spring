@@ -1,0 +1,64 @@
+{
+  "checkpoint": 118,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp118_import-rates",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Rates can be pasted as lines of grade,rate,from,to (the last two may be absent or blank) into a\nrate import box. Every line is checked first with the rate form's rules; if any fails, an error\nshows and nothing is set; otherwise every line is set in order exactly as the form would set it\n(replacing a rate for the same grade and from-date, writing RATE_SET). Show how many were set.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nRates can be pasted as lines of grade,rate,from,to (the last two may be absent or blank) into a\nrate import box. Every line is checked first with the rate form's rules; if any fails, an error\nshows and nothing is set; otherwise every line is set in order exactly as the form would set it\n(replacing a rate for the same grade and from-date, writing RATE_SET). Show how many were set.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "ad97ffdd0aa68e52532c7e138d8cecb5d036ff2b",
+  "reset_sha": "",
+  "preagent_sha": "7f7bed4d3d5eda4d2a6456c0e94a7f2978c01f17",
+  "prev_sha": "7f7bed4d3d5eda4d2a6456c0e94a7f2978c01f17",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.81773,
+    "input_tokens": 40,
+    "output_tokens": 9462,
+    "cache_read_tokens": 851090,
+    "cache_creation_tokens": 57264,
+    "num_turns": 21,
+    "duration_ms": 541615,
+    "duration_api_ms": 95875,
+    "model": "claude-opus-5-5",
+    "session_id": "54bdb127-a48e-4605-a111-c87209f18237",
+    "stop_reason": "success",
+    "result_text": "The rate import box works and all 4 acceptance tests pass with `bin/e2e`. To get there I also fixed a bug in the existing as-of view that one test hit. That fix is outside your request, so please check it.\n\n**The import box** (in the Rates section)\n- **Screen** (`features/rates/rates.slot.tsx`, `ratesQuery.ts`): a text box `import-rates`, a button `import-rates-submit`, the count `import-rates-set` and the error `import-rates-error`. The count clears when the button is pressed and shows the new number once the import is done. Typing in the box or submitting again clears the error. An empty box is refused straight away on the screen.\n- **Server** (`rate/RateController.java`, `rate/RateService.java`): a new `POST /api/sheets/{id}/rates/import`.\n  - **Checking:** every line is checked first, using the same rules as the rate form: grade A, B or C; a percent of 0.00 or more with up to two decimals; optional from and to dates, with the to-date not before the from-date. Blank lines are skipped. If any line fails, or there are no lines, nothing is stored or audited.\n  - **Setting:** otherwise each line goes through the existing `RateService.set`, in order and in one transaction. So a rate for the same grade and from-date is replaced, and `RATE_SET` plus the usual `ROLLUP`/`TOTALS` lines are written per rate, exactly as from the form.\n\n**The as-of fix** (`history/SheetHistory.java`)\nScenario 2 failed on `bulk-settle-batch`, before it ever used the import. The sheet's as-of view showed the current last settle batch for a date before any settling. The cause: every journalled change to the sheet's own row was dated after that as-of date. The row was created on the real date and then had its today moved back to 2026-04-05, so nothing was put back and today's values showed through. Now, when the sheet row has no journalled state by the as-of date, the view uses the row as it was first stored. If you'd rather handle this separately from the rate import, that one change can be backed out on its own, but scenario 2 will fail again without it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.81773,
+        "num_turns": 21,
+        "duration_ms": 541615,
+        "duration_api_ms": 95875,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp118.agent.jsonl",
+  "agent_diff_file": "cp118.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
