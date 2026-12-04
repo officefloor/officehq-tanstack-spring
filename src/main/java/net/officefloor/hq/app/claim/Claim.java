@@ -48,6 +48,10 @@ public class Claim {
     @Column(name = "settled_due", precision = 15, scale = 2)
     private BigDecimal settledDue;
 
+    /** Who opened the claim; null until it is opened. */
+    @Column(name = "opened_by", length = 100)
+    private String openedBy;
+
     protected Claim() {
     }
 
@@ -76,6 +80,15 @@ public class Claim {
     /** Give the claim its number on the sheet. */
     public void number(long number) {
         this.number = number;
+    }
+
+    /** Record who opened the claim. */
+    public void openedBy(String user) {
+        this.openedBy = user;
+    }
+
+    public String getOpenedBy() {
+        return openedBy;
     }
 
     /** Clear the claim's number (the number is not given to anyone else). */

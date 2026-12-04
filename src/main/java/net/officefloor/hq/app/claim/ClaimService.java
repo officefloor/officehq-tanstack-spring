@@ -67,7 +67,10 @@ public class ClaimService {
         return edited;
     }
 
-    /** Move a claim to a new status; a move its current status does not allow is refused (409). */
+    /**
+     * Move a claim to a new status; a move its current status does not allow is refused (409), and
+     * the user who opened a claim may not settle it (403).
+     */
     @Transactional
     public Claim moveTo(String sheetId, String user, long id, ClaimStatus next) {
         sheets.load(sheetId, user);
@@ -75,6 +78,10 @@ public class ClaimService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         ClaimStatus was = claim.getStatus();
         Long hadNumber = claim.getNumber();
+        if (next == ClaimStatus.SETTLED && was == ClaimStatus.OPEN && user.equals(claim.getOpenedBy())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "The user who opened a claim cannot settle it");
+        }
         if (!claim.moveTo(next)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A " + was + " claim cannot become " + next);
@@ -83,6 +90,7 @@ public class ClaimService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         if (next == ClaimStatus.OPEN) {
             claim.number(sheets.nextClaimNumber(sheetId, user));
+            claim.openedBy(user);
         } else if (next == ClaimStatus.VOID) {
             claim.clearNumber();
         } else if (next == ClaimStatus.SETTLED) {

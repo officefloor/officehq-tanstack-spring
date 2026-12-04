@@ -7,6 +7,7 @@ import type { Person } from '../people/peopleQuery';
 import { claimDue, rateFor, useRates } from '../rates/ratesQuery';
 import { AMOUNT, addClaim, claimAction, claimsKey, updateClaim, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
+import { HttpError } from '../../api/http';
 
 // The "Claims" column of the people table: a person's claims, newest first, and the form that
 // adds one (or saves the claim being edited — URL search param `editClaim`).
@@ -35,6 +36,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-date">{c.date}</span>{' '}
             <span data-testid="claim-note">{c.note}</span>{' '}
             <span data-testid="claim-due">{rates.data ? claimDue(c, rateFor(rates.data, person.grade, c.date)) : ''}</span>{' '}
+            <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
             <ClaimStatusActions sheetId={sheetId} user={user} claim={c} />{' '}
             {c.id === editing?.id ? (
               <button type="button" data-testid="claim-cancel" onClick={() => setEditingId(undefined)}>
@@ -59,7 +61,8 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
 ];
 
 // A claim's status and the buttons that change it. Every button is always offered; the server
-// refuses a change the claim's status does not allow, and the refusal shows on the claim.
+// refuses a change the claim's status does not allow (or the opener settling it), and the refusal
+// shows on the claim.
 function ClaimStatusActions({ sheetId, user, claim }: { sheetId: string; user: string; claim: Claim }) {
   const queryClient = useQueryClient();
   const [error, setError] = useState('');
@@ -67,7 +70,12 @@ function ClaimStatusActions({ sheetId, user, claim }: { sheetId: string; user: s
   const move = useMutation({
     mutationFn: (action: ClaimAction) => claimAction(sheetId, claim.id, action, user),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
-    onError: () => setError(`A ${claim.status} claim cannot change that way.`),
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'The user who opened a claim cannot settle it.'
+          : `A ${claim.status} claim cannot change that way.`,
+      ),
   });
 
   return (

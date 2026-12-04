@@ -7,7 +7,7 @@ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
 /** A status change a claim's buttons ask for. */
 export type ClaimAction = 'open' | 'settle' | 'void';
 
-/** A claim as the store holds it; `number` is the sheet's number for it, null while DRAFT or once VOID. `amount` always has two decimals; `date` is yyyy-MM-dd. `settledDue` is the due fixed when it was settled (two decimals), null when none was fixed. */
+/** A claim as the store holds it; `number` is the sheet's number for it, null while DRAFT or once VOID. `amount` always has two decimals; `date` is yyyy-MM-dd. `settledDue` is the due fixed when it was settled (two decimals), null when none was fixed. `openedBy` is who opened it, null until opened. */
 export type Claim = {
   id: number;
   personId: number;
@@ -17,6 +17,7 @@ export type Claim = {
   status: ClaimStatus;
   number: number | null;
   settledDue: string | null;
+  openedBy: string | null;
 };
 /** A claim as the form submits it; a null date takes the sheet's today. */
 export type ClaimInput = { amount: string; date: string | null; note: string };
@@ -43,7 +44,7 @@ export function updateClaim(sheetId: string, id: number, input: ClaimInput, user
   return putJson<Claim>(`${base(sheetId)}/claims/${id}`, input, user);
 }
 
-/** Move a claim to a new status; the server refuses (409) a change its status does not allow. */
+/** Move a claim to a new status; the server refuses (409) a change its status does not allow, and (403) the opener settling it. */
 export function claimAction(sheetId: string, id: number, action: ClaimAction, user: string) {
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/${action}`, {}, user);
 }

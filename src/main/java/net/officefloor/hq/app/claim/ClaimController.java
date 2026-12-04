@@ -29,11 +29,11 @@ public class ClaimController {
     /** A claim as the screen shows it; the amount always carries two decimals; settledDue is the
      *  due fixed at settling (two decimals), null when none was fixed. */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note,
-            ClaimStatus status, Long number, String settledDue) {
+            ClaimStatus status, Long number, String settledDue, String openedBy) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
-                    c.getSettledDue() == null ? null : c.getSettledDue().toPlainString());
+                    c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(), c.getOpenedBy());
         }
     }
 
@@ -86,7 +86,7 @@ public class ClaimController {
         return ClaimView.of(service.moveTo(sheetId, userOf(user), id, ClaimStatus.OPEN));
     }
 
-    /** Settle an OPEN claim. */
+    /** Settle an OPEN claim; the user who opened it may not (403). */
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
