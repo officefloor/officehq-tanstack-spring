@@ -1,0 +1,78 @@
+{
+  "checkpoint": 240,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp240_shared-due-per-holder",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    217,
+    226,
+    228,
+    229,
+    233,
+    234
+  ],
+  "replaced_tests": [
+    "cp217_shared-claims.spec.ts::shared claims",
+    "cp226_preview-date.spec.ts::preview date scenario 1",
+    "cp228_rollover-soft-closes.spec.ts::rollover soft closes scenario 2",
+    "cp229_grades-editable.spec.ts::grades editable scenario 2",
+    "cp233_due-by-override.spec.ts::due by override scenario 1",
+    "cp234_tree-export.spec.ts::tree export scenario 2"
+  ],
+  "request": {
+    "spec": "A shared claim's parts are now worked out per holder: each holder's part is the claim's amount\ntimes their share divided by 100, times the rate of the holder's own grade in force on the claim's\ndate, divided by 100, rounded like the claim (0.00 when their grade has no rate); the claim's own\nperson counts the claim's due less those parts. A settled claim keeps its parts as frozen.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA shared claim's parts are now worked out per holder: each holder's part is the claim's amount\ntimes their share divided by 100, times the rate of the holder's own grade in force on the claim's\ndate, divided by 100, rounded like the claim (0.00 when their grade has no rate); the claim's own\nperson counts the claim's due less those parts. A settled claim keeps its parts as frozen.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "30bd644becf62c566f2e7b4440a5b12ef67b5f55",
+  "reset_sha": "",
+  "preagent_sha": "8db6a7ec6d8949f9c8fded0a8e3f9cd100185513",
+  "prev_sha": "8db6a7ec6d8949f9c8fded0a8e3f9cd100185513",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.336529199999999,
+    "input_tokens": 6,
+    "output_tokens": 965,
+    "cache_read_tokens": 166855,
+    "cache_creation_tokens": 999,
+    "num_turns": 2,
+    "duration_ms": 11053,
+    "duration_api_ms": 150997,
+    "model": "claude-opus-5-5",
+    "session_id": "c8dea74d-0674-43b8-b547-eb3a73f3cbb7",
+    "stop_reason": "success",
+    "result_text": "Shared claims now split their parts per holder, and all 4 tests in `bin/e2e` pass.\n\n**How it works now:** for a claim that isn't settled, each holder's part is the amount \u00d7 their share / 100 \u00d7 the rate of the holder's own grade on the claim's date / 100. It's rounded the same way as the claim. A holder whose grade has no rate gets a part of 0.00, and that 0.00 doesn't count as a held part: a holder with no rate of their own still shows n/a, as the test expects for Cam. The claim's own person counts the due minus all the parts, which can go negative (the test expects Ada at -0.67 at one point).\n\n**Settled claims:** their parts stay at the old figure, the frozen settled due \u00d7 share / 100. The test confirms this: once a claim is settled, later rate changes don't move its parts.\n\n**Changes:**\n- **Server:**\n  - `claims/Dues.java` has the new per-holder `part(...)` and `ownPart(...)`. Spring now passes it the people repository so it can look up each holder's grade.\n  - `claims/Rollup.java` uses these for due-totals, the score's settled figures and `heldBy` (statements use that).\n- **Front end:** `features/rates/rates.slot.tsx` works out the person due-totals itself rather than taking them from the server. I added a matching per-holder calculation there, used for held parts, due-totals and the settled/open split. Without it the screen showed the old figures (Ada 1.34 instead of 0.33) while the server and audit file were already right.\n\n**Decisions for you:**\n- An unsettled holder's part now counts even when the claim's owner has no rate, since the new rule doesn't depend on the owner's due. Before, such a claim gave holders nothing. No test covers this case.\n- The old `ownPart` in `claims/useClaims.ts` is no longer used. I left it in place rather than delete it.\n\nOne run failed because the JVM crashed (SIGSEGV inside `libjvm`) while the app was starting, before any test ran. That's an environment problem, not this change. I deleted the crash report it left in the project folder and the next full run passed.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.336529199999999,
+        "num_turns": 2,
+        "duration_ms": 11053,
+        "duration_api_ms": 150997,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp240.agent.jsonl",
+  "agent_diff_file": "cp240.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

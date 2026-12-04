@@ -1,0 +1,248 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index c0eee5aee..f3a9761aa 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -1,6 +1,6 @@
+ import { useState, type FormEvent } from 'react';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+-import { correctsAnother, countsLive, heldIdsOf, isOpen, ownPart, sharePart, useClaims, type Claim } from '../claims/useClaims';
++import { correctsAnother, countsLive, heldIdsOf, isOpen, sharePart, useClaims, type Claim } from '../claims/useClaims';
+ import type { Person } from '../people/usePeople';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+ import { useColumnShown } from '../columns/useColumns';
+@@ -8,7 +8,7 @@ import { SheetView } from '../../slots/defs/sheetView';
+ import { gradeOn, usePeople, type Grade } from '../people/usePeople';
+ import { useSettings } from '../access/useAccess';
+ import { useSheetToday } from '../sheet/useSheet';
+-import { hundredths, keepsFigure, useClaimDue, money, trimmedSum, useRateOf, useRates, useSetRate } from './useRates';
++import { hundredths, keepsFigure, keepsSettledDue, roundsHalfUp, useClaimDue, money, trimmedSum, useRateOf, useRates, useSetRate } from './useRates';
+ import { Fig } from '../locale/Fig';
+ import { useCutTotals } from '../pools/cutTotals.slot';
+ import { useGradeCodes } from '../grades/useGrades';
+@@ -301,15 +301,59 @@ function RatePreview({ sheetId }: { sheetId: string }) {
+ /** A share part a person holds of another person's claim (in hundredths), with the claim it is of. */
+ type HeldPart = { claim: Claim; part: bigint };
+ 
++/** n / d (d > 0) in whole units, rounded half up or half to even. */
++function roundDiv(n: bigint, d: bigint, halfUp: boolean): bigint {
++  const neg = n < 0n;
++  const a = neg ? -n : n;
++  let q = a / d;
++  const r = a % d;
++  if (r * 2n > d || (r * 2n === d && (halfUp || q % 2n === 1n))) q += 1n;
++  return neg ? -q : q;
++}
++
++/**
++ * A holder's part of a claim in hundredths, given the claim's due shown (null: n/a): for a settled
++ * claim (its parts frozen), its kept due times their share divided by 100, rounded half to even; else
++ * the claim's amount times their share divided by 100, times the rate of the holder's own grade in
++ * force on the claim's date divided by 100, rounded like the claim. Null when the holder's grade has
++ * no rate then (the part counts as 0.00).
++ */
++function useSharePart(sheetId: string): (c: Claim, share: { personId: number; share: string }, due: bigint | null) => bigint | null {
++  const people = usePeople(sheetId).data ?? [];
++  const claims = useClaims(sheetId).data ?? [];
++  const rateOf = useRateOf(sheetId);
++  const settings = useSettings(sheetId).data;
++  const today = useSheetToday(sheetId);
++  const policyDate = settings?.policyDate ?? today;
++  return (c, s, due) => {
++    if (keepsSettledDue(c)) return due === null ? null : sharePart(due, s.share);
++    const holder = people.find((p) => p.id === s.personId);
++    if (!holder) return null;
++    const rate = rateOf(gradeOn(holder, c.date), c.date, c.id);
++    if (rate === null) return null;
++    const corrected =
++      c.corrects == null ? undefined : claims.find((o) => o.personId === c.personId && o.number === c.corrects)?.date;
++    const halfUp = roundsHalfUp(c, policyDate, corrected, settings);
++    // hundredths: amount(h) * share(h) * rate(h) / 100^4
++    return roundDiv(hundredths(c.amount) * hundredths(s.share) * hundredths(rate), 100000000n, halfUp);
++  };
++}
++
++/** The part of a claim's due (hundredths) its own person keeps: the due less every holder's part (n/a ones 0.00). */
++function useOwnPart(sheetId: string): (c: Claim, due: bigint) => bigint {
++  const partOf = useSharePart(sheetId);
++  return (c, due) => (c.shares ?? []).reduce((own, s) => own - (partOf(c, s, due) ?? 0n), due);
++}
++
+ /**
+- * The parts each person holds of other people's claims that count live for their own person (n/a
+- * claims hold nothing): for each holder, the claim's due shown times their share divided by 100,
+- * rounded half to even.
++ * The parts each person holds of other people's claims that count live for their own person: for
++ * each holder, their {@link useSharePart} (parts at no rate are held by no one).
+  */
+ function useHeldParts(sheetId: string): (personId: number) => HeldPart[] {
+   const people = usePeople(sheetId).data ?? [];
+   const claims = useClaims(sheetId).data ?? [];
+   const dueOfClaim = useClaimDue(sheetId);
++  const partOf = useSharePart(sheetId);
+   const byHolder = new Map<number, HeldPart[]>();
+   const owners = new Map<number, Person>(people.map((p) => [p.id, p]));
+   for (const c of claims) {
+@@ -318,10 +362,11 @@ function useHeldParts(sheetId: string): (personId: number) => HeldPart[] {
+     if (!owner) continue;
+     if (!countsLive(c, heldIdsOf([owner]))) continue;
+     const due = dueOfClaim(c, gradeOn(owner, c.date));
+-    if (due === null) continue;
+     for (const s of c.shares) {
++      const part = partOf(c, s, due);
++      if (part === null) continue;
+       const list = byHolder.get(s.personId) ?? [];
+-      list.push({ claim: c, part: sharePart(due, s.share) });
++      list.push({ claim: c, part });
+       byHolder.set(s.personId, list);
+     }
+   }
+@@ -342,6 +387,7 @@ function useUncappedDueTotals(sheetId: string): (personId: number) => bigint | n
+   const dueOfClaim = useClaimDue(sheetId);
+   const today = useSheetToday(sheetId);
+   const heldOf = useHeldParts(sheetId);
++  const ownPart = useOwnPart(sheetId);
+   return (personId) => {
+     const person = people.find((p) => p.id === personId);
+     const grade = person?.grade ?? '';
+@@ -468,6 +514,7 @@ export function useSplitTotals(
+   const claims = useClaims(sheetId).data ?? [];
+   const dueOfClaim = useClaimDue(sheetId);
+   const heldOf = useHeldParts(sheetId);
++  const ownPart = useOwnPart(sheetId);
+   return (personId) => {
+     const person = people.find((p) => p.id === personId);
+     const heldIds = heldIdsOf(person ? [person] : []);
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Dues.java b/src/main/java/net/officefloor/hq/app/claims/Dues.java
+index b21142268..efef9afae 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Dues.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Dues.java
+@@ -6,6 +6,7 @@ import java.time.LocalDate;
+ import java.time.temporal.ChronoUnit;
+ import java.util.List;
+ import net.officefloor.hq.app.people.Person;
++import net.officefloor.hq.app.people.PersonRepository;
+ import net.officefloor.hq.app.rates.RateChange;
+ import net.officefloor.hq.app.rates.RateChangeRepository;
+ import net.officefloor.hq.app.rates.RateLookup;
+@@ -29,9 +30,11 @@ public class Dues {
+     private final SheetSettings settings;
+     /** The pools, for each person's cut total (looked up lazily: the pools depend on the sheet, which depends on these). */
+     private final ObjectProvider<PoolService> pools;
++    private final PersonRepository people;
+ 
+     public Dues(RateLookup rates, RateChangeRepository rateChanges, SheetRepository sheets, ClaimRepository claims,
+-            SheetSettings settings, ObjectProvider<PoolService> pools) {
++            SheetSettings settings, ObjectProvider<PoolService> pools, PersonRepository people) {
++        this.people = people;
+         this.pools = pools;
+         this.rateChanges = rateChanges;
+         this.settings = settings;
+@@ -248,7 +251,7 @@ public class Dues {
+         for (Claim claim : counting) {
+             BigDecimal figure = shown(sheetId, person, claim, today);
+             if (figure != null) {
+-                sum = sum.add(ownPart(claim, figure));
++                sum = sum.add(ownPart(sheetId, claim, figure));
+             }
+         }
+         for (BigDecimal part : held) {
+@@ -281,11 +284,36 @@ public class Dues {
+         return due.multiply(share).divide(BigDecimal.valueOf(100)).setScale(2, RoundingMode.HALF_EVEN);
+     }
+ 
+-    /** The part of a claim's due its own person keeps: the due less every holder's {@link #part}. */
+-    public static BigDecimal ownPart(Claim claim, BigDecimal due) {
++    /**
++     * A holder's part of the claim: for a settled claim (its parts frozen), its kept due times their
++     * share divided by 100 ({@link #part(BigDecimal, BigDecimal)}); else the claim's amount times their
++     * share divided by 100, times the rate of the holder's own grade in force on the claim's date
++     * divided by 100, rounded like the claim. Null when the holder's grade has no rate then (the part
++     * counts as 0.00), or, for a settled claim, when its due is n/a.
++     */
++    public BigDecimal part(String sheetId, Claim claim, Claim.Share share, BigDecimal due) {
++        if (claim.keepsSettledDue()) {
++            return due == null ? null : part(due, share.share());
++        }
++        Person holder = people.findById(share.personId()).orElse(null);
++        if (holder == null) {
++            return null;
++        }
++        return rates.inForce(sheetId, holder.gradeOn(claim.getDate()), claim.getDate(), claim.getId())
++                .map(rate -> claim.getAmount().multiply(share.share()).divide(BigDecimal.valueOf(100))
++                        .multiply(rate).divide(BigDecimal.valueOf(100))
++                        .setScale(2, rounding(sheetId, claim)))
++                .orElse(null);
++    }
++
++    /** The part of a claim's due its own person keeps: the due less every holder's {@link #part} (n/a ones 0.00). */
++    public BigDecimal ownPart(String sheetId, Claim claim, BigDecimal due) {
+         BigDecimal own = due;
+         for (Claim.Share share : claim.getShares()) {
+-            own = own.subtract(part(due, share.share()));
++            BigDecimal part = part(sheetId, claim, share, due);
++            if (part != null) {
++                own = own.subtract(part);
++            }
+         }
+         return own;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Rollup.java b/src/main/java/net/officefloor/hq/app/claims/Rollup.java
+index bdea1bde4..1c56262f8 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Rollup.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Rollup.java
+@@ -77,11 +77,11 @@ public class Rollup {
+                         continue;
+                     }
+                     BigDecimal shown = dues.shown(sheetId, owner, claim, today);
+-                    if (shown == null) {
+-                        continue;
+-                    }
+                     for (Claim.Share share : claim.getShares()) {
+-                        BigDecimal part = Dues.part(shown, share.share());
++                        BigDecimal part = dues.part(sheetId, claim, share, shown);
++                        if (part == null) {
++                            continue;
++                        }
+                         heldDue.computeIfAbsent(share.personId(), id -> new ArrayList<>()).add(part);
+                         if (claim.getStatus() == ClaimStatus.SETTLED && !claim.correctsAnother()) {
+                             heldSettled.merge(share.personId(), part, BigDecimal::add);
+@@ -120,7 +120,7 @@ public class Rollup {
+                     if (claim.getStatus() == ClaimStatus.SETTLED && !claim.correctsAnother()) {
+                         BigDecimal shown = dues.shown(sheetId, person, claim, today);
+                         if (shown != null) {
+-                            settled = settled.add(Dues.ownPart(claim, shown));
++                            settled = settled.add(dues.ownPart(sheetId, claim, shown));
+                         }
+                     }
+                     if (dues.isOverdue(sheetId, person, claim, today)) {
+@@ -147,7 +147,7 @@ public class Rollup {
+ 
+     /**
+      * The parts {@code holderId} holds of other people's claims that count live on {@code today}:
+-     * each the claim's shown due times their share (as the rollup counts them in their due-total).
++     * each holder's part ({@link Dues#part}, as the rollup counts them in their due-total).
+      */
+     public List<BigDecimal> heldBy(String sheetId, long holderId, LocalDate today) {
+         Map<Long, Person> owners = new LinkedHashMap<>();
+@@ -158,18 +158,14 @@ public class Rollup {
+             if (owner == null || claim.getShares().isEmpty() || !claim.counts() || !claim.countsLive(owner, today)) {
+                 continue;
+             }
+-            BigDecimal shown = null;
+             for (Claim.Share share : claim.getShares()) {
+                 if (share.personId() != holderId) {
+                     continue;
+                 }
+-                if (shown == null) {
+-                    shown = dues.shown(sheetId, owner, claim, today);
+-                    if (shown == null) {
+-                        break;
+-                    }
++                BigDecimal part = dues.part(sheetId, claim, share, dues.shown(sheetId, owner, claim, today));
++                if (part != null) {
++                    held.add(part);
+                 }
+-                held.add(Dues.part(shown, share.share()));
+             }
+         }
+         return held;
