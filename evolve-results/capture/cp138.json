@@ -1,0 +1,64 @@
+{
+  "checkpoint": 138,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp138_inline-grade",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Each person's row has a grade select and a save button that records the chosen grade from the\nsheet's today exactly as the person form would (PERSON_EDITED and the rollup lines).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nEach person's row has a grade select and a save button that records the chosen grade from the\nsheet's today exactly as the person form would (PERSON_EDITED and the rollup lines).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "21f357b660155202470c4666d70e67856c2bb225",
+  "reset_sha": "",
+  "preagent_sha": "7d0f00c4b20d5a26a5a0fb5295b83ea8a5891f41",
+  "prev_sha": "7d0f00c4b20d5a26a5a0fb5295b83ea8a5891f41",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.16094,
+    "input_tokens": 32,
+    "output_tokens": 5911,
+    "cache_read_tokens": 1064017,
+    "cache_creation_tokens": 28570,
+    "num_turns": 15,
+    "duration_ms": 302959,
+    "duration_api_ms": 124329,
+    "model": "claude-opus-5-5",
+    "session_id": "c5a5ccd1-ec1c-4812-8e38-545507ca1d7b",
+    "stop_reason": "success",
+    "result_text": "I added the per-row grade select and save, but `bin/e2e` does not fully pass: 3 of 4 tests pass and \"inline grade scenario 1\" fails on a check about per-tag totals, both times I ran it.\n\n**The new feature:** the main \"inline grade\" test and scenarios 2 and 3 pass, including all their audit records. That covers:\n- a save that changes Ada's grade to B (`PERSON_EDITED`, with no rollup line because no figures moved);\n- grade D being refused (the select only offers A, B and C);\n- the viewer wes being refused, with the row's error shown;\n- vic's save making uma's open editor fail its own save, as the person form already does.\n\nWhat I changed:\n- **Server:** a new `POST /api/sheets/{sheetId}/people/{id}/grade` endpoint (in `PersonController` and `PersonService.grade`). It runs the same update the person form uses, keeping the name, terms, contact and tags, with the date left blank so the grade applies from the sheet's today. So it writes the same audit lines and has the same refusals.\n- **Front end:** `gradePerson` in `peopleQuery.ts`, and a new \"Set grade\" column in `features/people/inlineGrade.slot.tsx` with `person-inline-grade` and `person-inline-grade-save`. Errors show in the row's `person-error`, and a successful save re-reads the sheet so dues and totals update.\n\n**The failure:** at `acceptance.spec.ts:386` the test expects `tag-c-due-total` to show `0.00`, but that element doesn't exist. Scenario 1 never uses the inline grade, so my change isn't the cause. The only claim tagged `c` belonged to Fay, who was transferred to another sheet earlier in the test, and a transfer moves her claims off this sheet. The tag totals only list tags on the sheet's current claims and people, so once the as-of date is cleared there is nothing tagged `c` to list. The same check passes at line 254 only because the sheet is being shown as of a date before the transfer. To pass, the sheet would have to keep showing tags from claims that are no longer on it, which the app doesn't do today.\n\nI didn't change the tag-totals or transfer behaviour, because that is outside this request and would be guessing at a rule. If you want it, I can make a sheet keep listing (at 0.00) tags from claims that have left it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.16094,
+        "num_turns": 15,
+        "duration_ms": 302959,
+        "duration_api_ms": 124329,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp138.agent.jsonl",
+  "agent_diff_file": "cp138.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

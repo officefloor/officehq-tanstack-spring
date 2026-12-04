@@ -1,0 +1,156 @@
+diff --git a/src/main/frontend/features/people/inlineGrade.slot.tsx b/src/main/frontend/features/people/inlineGrade.slot.tsx
+new file mode 100644
+index 000000000..513620f2a
+--- /dev/null
++++ b/src/main/frontend/features/people/inlineGrade.slot.tsx
+@@ -0,0 +1,75 @@
++import { useEffect, useState } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { HttpError } from '../../api/http';
++import { useSingleMutation } from '../../query/useSingleMutation';
++import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
++import { sheetKey } from '../sheet/sheetQuery';
++import { GRADES, gradePerson } from './peopleQuery';
++import type { Person } from './peopleQuery';
++import { useRowError } from './rowError';
++
++// The "Set grade" column of the people table: a grade select and a save that gives the person that
++// grade from the sheet's today, exactly as saving the person form would. Refused (the row's error)
++// for a viewer, or when someone saved the person since the row was loaded.
++function InlineGradeCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
++  const queryClient = useQueryClient();
++  const [grade, setGrade] = useState(person.grade);
++  const [error, setError] = useRowError(person.id);
++  // The row re-read from the store shows the person's current grade.
++  useEffect(() => setGrade(person.grade), [person.grade, person.version]);
++
++  const save = useSingleMutation({
++    mutationFn: (g: string) => gradePerson(sheetId, person.id, person.version, g, user),
++    onSuccess: async () => {
++      // A grade changes dues and every total: re-read the sheet's data.
++      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
++    },
++    onError: (e) =>
++      setError(
++        e instanceof HttpError && e.status === 412
++          ? 'Someone else saved this person since the sheet was loaded.'
++          : 'The grade could not be saved.',
++      ),
++  });
++
++  return (
++    <td>
++      <select
++        data-testid="person-inline-grade"
++        aria-label="Grade"
++        value={grade}
++        onChange={(e) => {
++          setGrade(e.target.value);
++          setError('');
++        }}
++      >
++        {GRADES.map((g) => (
++          <option key={g} value={g}>
++            {g}
++          </option>
++        ))}
++      </select>{' '}
++      <button
++        type="button"
++        data-testid="person-inline-grade-save"
++        disabled={save.isPending}
++        onClick={() => {
++          setError('');
++          save.mutate(grade);
++        }}
++      >
++        Save grade
++      </button>
++      {error && (
++        <span data-testid="person-error" role="alert">
++          {error}
++        </span>
++      )}
++    </td>
++  );
++}
++
++export const contributions = [
++  PersonColumnHeads.fill({ order: 3, Component: () => <th>Set grade</th> }),
++  PersonColumnCells.fill({ order: 3, Component: InlineGradeCell }),
++];
+diff --git a/src/main/frontend/features/people/peopleQuery.ts b/src/main/frontend/features/people/peopleQuery.ts
+index 731971f65..ffe61ab58 100644
+--- a/src/main/frontend/features/people/peopleQuery.ts
++++ b/src/main/frontend/features/people/peopleQuery.ts
+@@ -96,6 +96,12 @@ export function updatePerson(sheetId: string, id: number, version: number, input
+   );
+ }
+ 
++/** Give the person a grade from the sheet's today from their row, as the person form would; refused
++ *  (412) when someone saved the person since `version`. */
++export function gradePerson(sheetId: string, id: number, version: number, grade: string, user: string) {
++  return postJson<Person>(`${base(sheetId)}/${id}/grade`, { grade, version }, user);
++}
++
+ /** Put a hold on the person from a date ('' for the sheet's today) to a date ('' for open-ended);
+  *  refused (400) when it ends before it starts. */
+ export function holdPerson(sheetId: string, id: number, from: string, to: string, user: string) {
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index d7eba99a1..df0f8d6e1 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -77,6 +77,13 @@ public class PersonController {
+             @Size(max = 1000) String tags) {
+     }
+ 
++    /** A grade from the person's row: the grade (A, B or C), from the sheet's today, and the
++     *  version of the person the row shows. */
++    public record InlineGradeRequest(
++            @NotNull @Pattern(regexp = "[ABC]") String grade,
++            @NotNull Long version) {
++    }
++
+     /** One of a person's holds, inclusive: from its from-date (null: the beginning of time) to its
+      *  to-date (null: open-ended). */
+     public record HoldView(LocalDate from, LocalDate to) {
+@@ -181,6 +188,16 @@ public class PersonController {
+                 request.grade(), request.gradeFrom(), request.terms(), request.contact(), request.tags()));
+     }
+ 
++    /** Give the person a grade from the sheet's today from their row, exactly as the person form would. */
++    @PostMapping("/{id}/grade")
++    public PersonView grade(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @PathVariable long id,
++            @RequestHeader(name = "X-User", defaultValue = "") String user,
++            @RequestBody @Valid InlineGradeRequest request) {
++        return view(sheetId, user, service.grade(sheetId, userOf(user), id, request.version(), request.grade()));
++    }
++
+     /** Give the selected people a grade from a date, in list order, each exactly as the person form would. */
+     @ViewerCounts
+     @PostMapping("/bulk-grade")
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 2c19a0a68..59ec4f11a 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -245,6 +245,18 @@ public class PersonService {
+         return edited;
+     }
+ 
++    /**
++     * Give the person a grade from the sheet's today, keeping everything else, exactly as saving the
++     * person form with that grade (and no from-date) would: auditing PERSON_EDITED and how the figures
++     * moved. Refused (412) when the person was saved since the given version.
++     */
++    @Transactional
++    public Person grade(String sheetId, String user, long id, long version, String grade) {
++        Person p = people.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++        return update(sheetId, user, id, version, p.getName(), grade, null, p.getTerms(), p.getContact(), p.getTags());
++    }
++
+     /**
+      * Give the selected people a grade from a date (null: the sheet's today), in list order, each exactly as saving the person form with that grade and date would:
+      * auditing PERSON_EDITED and how the figures moved. Refused (404), changing nothing, when one of
