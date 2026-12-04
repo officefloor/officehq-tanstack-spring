@@ -1,0 +1,70 @@
+{
+  "checkpoint": 220,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp220_plan-amount-reaches-drafts",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    205,
+    212
+  ],
+  "replaced_tests": [
+    "cp205_plan-history.spec.ts::plan history",
+    "cp212_score-without-corrections.spec.ts::score without corrections scenario 2"
+  ],
+  "request": {
+    "spec": "Changing a plan's amount now also changes the amount of the claims it generated that are still\nDRAFT (each as the claim form would edit it, writing CLAIM_EDITED); claims in any other status keep\ntheirs.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nChanging a plan's amount now also changes the amount of the claims it generated that are still\nDRAFT (each as the claim form would edit it, writing CLAIM_EDITED); claims in any other status keep\ntheirs.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "9d888fc5e6dd311db6dd98c23360f8f30a4846d3",
+  "reset_sha": "",
+  "preagent_sha": "4dad3e60ad22e4393dfa129f65f6ec6bd415be06",
+  "prev_sha": "4dad3e60ad22e4393dfa129f65f6ec6bd415be06",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6125832000000002,
+    "input_tokens": 6,
+    "output_tokens": 686,
+    "cache_read_tokens": 98900,
+    "cache_creation_tokens": 1035,
+    "num_turns": 2,
+    "duration_ms": 8415,
+    "duration_api_ms": 78810,
+    "model": "claude-opus-5-5",
+    "session_id": "8d2879b2-8d7c-4955-840a-ea76cfb5e124",
+    "stop_reason": "success",
+    "result_text": "Changing a plan's amount now also changes the amount of its claims that are still DRAFT. All 4 tests in `bin/e2e` pass, including the run with the front-end change in.\n\n**What happens when a plan's amount changes:**\n- **Server** (`PlanService.changeAmount`): after recording `PLAN_CHANGED`, it goes through the plan's generated claims in the order they were made. Each one still in DRAFT gets the new amount through the same rules as the claim form, and that writes `CLAIM_EDITED`. Claims in any other status keep their amount. If the plan makes its claims on a descendant sheet, those claims are edited there.\n- **Front end** (`usePlans.ts`): after the change, the whole sheet reloads instead of just the plans, so the new draft amounts show straight away.\n\n**Decision for you:** if the claim form refuses any one of those draft edits, the whole plan change is refused and nothing is saved or audited. That can happen when:\n- another user has the claim open in the editor,\n- the claim is in a closed period,\n- the person is retired as of the claim's date,\n- or the claim has lines, so its amount can't be typed.\n\nThe request doesn't cover this and no test checks it. The other option is to skip those claims and update the rest. I can switch it if you'd rather have that.\n\nTwo smaller points:\n- A draft that already has the new amount still gets a `CLAIM_EDITED` line, because the claim form writes one on every save.\n- Each edited draft is processed like a saved claim form edit, except any editor lock on it is left in place, the same as editing a claim's amount from its row.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6125832000000002,
+        "num_turns": 2,
+        "duration_ms": 8415,
+        "duration_api_ms": 78810,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp220.agent.jsonl",
+  "agent_diff_file": "cp220.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
