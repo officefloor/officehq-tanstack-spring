@@ -1,0 +1,117 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index a5e15e580..0deb57a8e 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -106,6 +106,7 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
+   { action: 'approve', label: 'Approve' },
+   { action: 'reject', label: 'Reject' },
+   { action: 'void', label: 'Void' },
++  { action: 'resettle', label: 'Re-settle' },
+ ];
+ 
+ // A claim's status and the buttons that change it. Every button is always offered; the server
+@@ -144,10 +145,14 @@ function ClaimStatusActions({
+             ? 'The user who opened a claim cannot settle it.'
+             : action === 'approve'
+               ? 'Only a steward who did not open the claim can approve it.'
+-              : 'Only a steward can reject a claim.'
++              : action === 'resettle'
++                ? 'Only a steward can re-settle a claim.'
++                : 'Only a steward can reject a claim.'
+           : e instanceof HttpError && e.status === 400
+             ? 'A rejection needs a reason.'
+-            : `A ${claim.status} claim cannot change that way.`,
++            : action === 'resettle' && claim.status === 'SETTLED'
++              ? 'A claim in a closed period cannot be re-settled.'
++              : `A ${claim.status} claim cannot change that way.`,
+       ),
+   });
+ 
+diff --git a/src/main/frontend/features/claims/claimsQuery.ts b/src/main/frontend/features/claims/claimsQuery.ts
+index 79508a69b..f28f6cf8d 100644
+--- a/src/main/frontend/features/claims/claimsQuery.ts
++++ b/src/main/frontend/features/claims/claimsQuery.ts
+@@ -6,7 +6,7 @@ import { sheetKey } from '../sheet/sheetQuery';
+  *  A clerk settling above the clerk limit makes it PENDING: a steward approves it (SETTLED) or rejects it (OPEN). */
+ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
+ /** A status change a claim's buttons ask for. */
+-export type ClaimAction = 'open' | 'settle' | 'approve' | 'reject' | 'void';
++export type ClaimAction = 'open' | 'settle' | 'approve' | 'reject' | 'void' | 'resettle';
+ 
+ /** Whether a claim is open (OPEN or PENDING): it goes overdue, bears the late charge, and a hold takes it out of the totals. */
+ export function isOpen(claim: Claim): boolean {
+@@ -76,7 +76,7 @@ export function updateClaim(sheetId: string, id: number, input: ClaimInput, user
+   return putJson<Claim>(`${base(sheetId)}/claims/${id}`, input, user);
+ }
+ 
+-/** Move a claim to a new status; the server refuses (409) a change its status does not allow, and (403) the opener settling or approving it, or a clerk approving or rejecting. A reject carries its reason. */
++/** Move a claim to a new status; the server refuses (409) a change its status does not allow, and (403) the opener settling or approving it, or a clerk approving or rejecting (or re-settling, which a steward does to a SETTLED claim). A reject carries its reason. */
+ export function claimAction(sheetId: string, id: number, action: ClaimAction, user: string, reason?: string) {
+   return postJson<Claim>(`${base(sheetId)}/claims/${id}/${action}`, action === 'reject' ? { reason } : {}, user);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 4611ecdcf..3731e0176 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -161,6 +161,15 @@ public class ClaimController {
+         return view(service.moveTo(sheetId, userOf(user), id, ClaimStatus.SETTLED));
+     }
+ 
++    /** Re-settle a SETTLED claim (a steward): its due is frozen again at today's figure. */
++    @PostMapping("/claims/{id}/resettle")
++    public ClaimView resettle(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @PathVariable long id,
++            @RequestHeader(name = "X-User", defaultValue = "") String user) {
++        return view(service.resettle(sheetId, userOf(user), id));
++    }
++
+     /** A rejection as the claim's row submits it: the reason (required). */
+     public record RejectRequest(@NotBlank @Size(max = 500) String reason) {
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index a87aa3abe..4c0e0a344 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -223,6 +223,41 @@ public class ClaimService {
+         return moved;
+     }
+ 
++    /**
++     * A steward re-settles a SETTLED claim: its due is frozen again at the figure it would have today as
++     * an open claim bound by no statement (today's rates, grades, floor and late charge). A clerk is
++     * refused (403); a claim not SETTLED, or one in a closed period (409).
++     */
++    @Transactional
++    public Claim resettle(String sheetId, String user, long id) {
++        sheets.load(sheetId, user);
++        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
++        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can re-settle a claim");
++        }
++        if (claim.getStatus() != ClaimStatus.SETTLED) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "Only a SETTLED claim can be re-settled; this one is " + claim.getStatus());
++        }
++        periods.requireOpen(sheetId, claim.getDate());
++        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        BigDecimal old = claim.getSettledDue();
++        BigDecimal due = dueNow(sheetId, person, claim);
++        if (!claim.isCorrection()) {
++            due = sheets.withLateCharge(sheetId, user, due, true, claim.getDate(), claim.getDueBy());
++        }
++        claim.fixDue(due);
++        Claim moved = claims.saveAndFlush(claim);
++        logStatus(sheetId, user, person, moved);
++        record("CLAIM_RESETTLED", user, person, moved, moved.getNumber(), "old=" + dueText(old),
++                "new=" + dueText(moved.getSettledDue()));
++        rollup.audit(sheetId, user, before);
++        return moved;
++    }
++
+     /**
+      * A steward rejects a PENDING claim with a reason: it is OPEN again, bound again by its person's
+      * latest statement if that statement included it. A clerk is refused (403); a claim not PENDING (409).
