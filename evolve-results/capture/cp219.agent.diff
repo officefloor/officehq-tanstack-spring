@@ -1,0 +1,511 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 61fc18339..f3cb7779b 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -5,7 +5,7 @@ import { SheetView } from '../../slots/defs/sheetView';
+ import { countsAtEnd, heldIdsOf, isOpen, statusAt, useClaims } from '../claims/useClaims';
+ import { gradeOn, usePeople } from '../people/usePeople';
+ import { hundredths, money, useClaimDue } from '../rates/useRates';
+-import { useAddPeriod, useClosePeriod, useGeneratePeriods, useLockPeriod, usePeriods, useReopenPeriod, useRollover, useSoftClosePeriod, type Period } from './usePeriods';
++import { useAddPeriod, useClosePeriod, useGeneratePeriods, useLockPeriod, usePeriods, useReopenPeriod, useRollover, useSoftClosePeriod, useUndoRollover, type Period } from './usePeriods';
+ import { Fig } from '../locale/Fig';
+ 
+ /**
+@@ -297,17 +297,21 @@ function GeneratePeriods({ sheetId }: { sheetId: string }) {
+   );
+ }
+ 
+-/** Rolls a fiscal year over (a steward only) and shows how many periods it made. The count is
+- *  cleared as soon as the button is pressed again. */
++/** Rolls a fiscal year over (a steward only) and shows how many periods it made, and undoes the last
++ *  rollover. The count is cleared as soon as the button is pressed again; either press clears the
++ *  other's error. */
+ function Rollover({ sheetId }: { sheetId: string }) {
+   const rollover = useRollover(sheetId);
+   const rolloverOnce = useSubmitOnce(rollover);
++  const undo = useUndoRollover(sheetId);
++  const undoOnce = useSubmitOnce(undo);
+   const [year, setYear] = useState('');
+   return (
+     <form
+       data-testid="rollover-form"
+       onSubmit={(e) => {
+         e.preventDefault();
++        undo.reset();
+         rolloverOnce(year);
+       }}
+     >
+@@ -320,11 +324,23 @@ function Rollover({ sheetId }: { sheetId: string }) {
+           onChange={(e) => {
+             setYear(e.target.value);
+             rollover.reset();
++            undo.reset();
+           }}
+         />
+       </label>{' '}
+       <button type="submit" data-testid="rollover" disabled={rollover.isPending}>
+         Roll year over
++      </button>{' '}
++      <button
++        type="button"
++        data-testid="rollover-undo"
++        disabled={undo.isPending}
++        onClick={() => {
++          rollover.reset();
++          undoOnce();
++        }}
++      >
++        Undo last rollover
+       </button>
+       {rollover.isSuccess && (
+         <>
+@@ -337,6 +353,12 @@ function Rollover({ sheetId }: { sheetId: string }) {
+           Only a steward may roll a year over, and only a year (yyyy) that has periods.
+         </p>
+       )}
++      {undo.isError && (
++        <p role="alert" data-testid="rollover-error">
++          Only the steward who made the last rollover may undo it, on the same day, while no claim
++          belongs to a period it made.
++        </p>
++      )}
+     </form>
+   );
+ }
+diff --git a/src/main/frontend/features/periods/usePeriods.ts b/src/main/frontend/features/periods/usePeriods.ts
+index eb944bdb9..13c163455 100644
+--- a/src/main/frontend/features/periods/usePeriods.ts
++++ b/src/main/frontend/features/periods/usePeriods.ts
+@@ -130,3 +130,15 @@ export function useRollover(sheetId: string) {
+     },
+   });
+ }
++
++/** Undo the sheet's last rollover: its generated periods are removed and the opening balances it set
++ *  taken back. Only the steward who made it, on the sheet-today it was made, and only while no
++ *  claim belongs to a period it generated; otherwise refused (403/409). */
++export function useUndoRollover(sheetId: string) {
++  return useMutation({
++    mutationFn: () => postJson<void>(`${periodsPath(sheetId)}/rollover/undo`, {}),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
++    },
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java b/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java
+index d3cdb914d..684ba65a5 100644
+--- a/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java
++++ b/src/main/java/net/officefloor/hq/app/access/ViewerGuard.java
+@@ -25,8 +25,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+  * PATCH or DELETE under {@code /api/sheets/<id>/}) is refused (403) before it reaches its handler,
+  * so nothing is written and nothing audited. Loading a sheet is not a change. A bulk button is let
+  * through: it takes each selected item exactly as its own button would, so a viewer's bulk press
+- * goes through with every selected item refused and nothing done. Generating plan claims is the
+- * same: a viewer's press goes through and makes nothing.
++ * goes through with every selected item refused and nothing done. Generating plan claims or
++ * periods is the same: a viewer's press goes through and makes nothing.
+  */
+ @Configuration
+ public class ViewerGuard implements WebMvcConfigurer, HandlerInterceptor {
+@@ -35,7 +35,8 @@ public class ViewerGuard implements WebMvcConfigurer, HandlerInterceptor {
+     private static final Set<String> CHANGES = Set.of("POST", "PUT", "PATCH", "DELETE");
+     /** The bulk buttons: each selected item is refused on its own, so the press goes through. */
+     private static final Set<String> BULK = Set.of("/claims/bulk-open", "/claims/bulk-settle", "/claims/bulk-void",
+-            "/people/bulk-grade", "/people/bulk-retire", "/plans/generate");
++            "/people/bulk-grade", "/people/bulk-retire", "/plans/generate", "/periods/generate",
++            "/periods/generate-fy", "/periods/generate-quarters");
+ 
+     private final AccessService access;
+     private final CurrentUser currentUser;
+diff --git a/src/main/java/net/officefloor/hq/app/periods/OpeningBalance.java b/src/main/java/net/officefloor/hq/app/periods/OpeningBalance.java
+index 2ba78b533..0d5d54930 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/OpeningBalance.java
++++ b/src/main/java/net/officefloor/hq/app/periods/OpeningBalance.java
+@@ -29,6 +29,18 @@ public class OpeningBalance {
+     @Column(name = "amount", nullable = false, precision = 17, scale = 2)
+     private BigDecimal amount;
+ 
++    /** The rollover that made it, or null when it was made otherwise. */
++    @Column(name = "rollover_id")
++    private Long rolloverId;
++
++    public Long getRolloverId() {
++        return rolloverId;
++    }
++
++    public void setRolloverId(Long rolloverId) {
++        this.rolloverId = rolloverId;
++    }
++
+     protected OpeningBalance() {
+     }
+ 
+@@ -39,6 +51,10 @@ public class OpeningBalance {
+         this.amount = amount;
+     }
+ 
++    public Long getId() {
++        return id;
++    }
++
+     public Long getPeriodId() {
+         return periodId;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/periods/OpeningBalanceRepository.java b/src/main/java/net/officefloor/hq/app/periods/OpeningBalanceRepository.java
+index a3265c6ee..0d4326689 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/OpeningBalanceRepository.java
++++ b/src/main/java/net/officefloor/hq/app/periods/OpeningBalanceRepository.java
+@@ -10,4 +10,6 @@ public interface OpeningBalanceRepository extends JpaRepository<OpeningBalance,
+     List<OpeningBalance> findByPersonId(Long personId);
+ 
+     List<OpeningBalance> findByPeriodId(Long periodId);
++
++    List<OpeningBalance> findByRolloverId(Long rolloverId);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/periods/Period.java b/src/main/java/net/officefloor/hq/app/periods/Period.java
+index 66f87ac14..9b8afae3b 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/Period.java
++++ b/src/main/java/net/officefloor/hq/app/periods/Period.java
+@@ -50,6 +50,18 @@ public class Period {
+     @Column(name = "claim_cap")
+     private Integer cap;
+ 
++    /** The rollover that made it, or null when it was made otherwise. */
++    @Column(name = "rollover_id")
++    private Long rolloverId;
++
++    public Long getRolloverId() {
++        return rolloverId;
++    }
++
++    public void setRolloverId(Long rolloverId) {
++        this.rolloverId = rolloverId;
++    }
++
+     protected Period() {
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodController.java b/src/main/java/net/officefloor/hq/app/periods/PeriodController.java
+index a199411ce..4104f7dff 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodController.java
+@@ -3,12 +3,15 @@ package net.officefloor.hq.app.periods;
+ import jakarta.servlet.http.HttpSession;
+ import jakarta.validation.Valid;
+ import java.util.List;
++import net.officefloor.hq.app.access.AccessService;
+ import net.officefloor.hq.app.session.CurrentUser;
++import org.springframework.http.HttpStatus;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.PostMapping;
+ import org.springframework.web.bind.annotation.RequestBody;
+ import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.ResponseStatus;
+ import org.springframework.web.bind.annotation.RestController;
+ 
+ /** List the sheet's periods and add one. Signed-in only. */
+@@ -18,8 +21,10 @@ public class PeriodController {
+ 
+     private final PeriodService periods;
+     private final CurrentUser currentUser;
++    private final AccessService access;
+ 
+-    public PeriodController(PeriodService periods, CurrentUser currentUser) {
++    public PeriodController(PeriodService periods, CurrentUser currentUser, AccessService access) {
++        this.access = access;
+         this.periods = periods;
+         this.currentUser = currentUser;
+     }
+@@ -43,6 +48,11 @@ public class PeriodController {
+     public PeriodGenerateResult generate(@PathVariable String sheetId, @RequestBody PeriodGenerateRequest request,
+             HttpSession session) {
+         String user = currentUser.require(session);
++        // a generate button: a viewer's press, or any press on an archived sheet, goes through and
++        // makes nothing
++        if (access.isViewer(sheetId, user) || access.isArchived(sheetId)) {
++            return new PeriodGenerateResult(0);
++        }
+         return new PeriodGenerateResult(periods.generate(sheetId, user, request.from(), request.to()));
+     }
+ 
+@@ -51,6 +61,11 @@ public class PeriodController {
+     public PeriodGenerateResult generateFiscalYear(@PathVariable String sheetId,
+             @RequestBody PeriodGenerateFyRequest request, HttpSession session) {
+         String user = currentUser.require(session);
++        // a generate button: a viewer's press, or any press on an archived sheet, goes through and
++        // makes nothing
++        if (access.isViewer(sheetId, user) || access.isArchived(sheetId)) {
++            return new PeriodGenerateResult(0);
++        }
+         return new PeriodGenerateResult(periods.generateFiscalYear(sheetId, user, request.year()));
+     }
+ 
+@@ -62,11 +77,24 @@ public class PeriodController {
+         return new PeriodGenerateResult(periods.rollover(sheetId, user, request.year()));
+     }
+ 
++    /** Undo the last rollover, by the steward who made it on the same sheet-today; refused 403/409. */
++    @PostMapping("/rollover/undo")
++    @ResponseStatus(HttpStatus.NO_CONTENT)
++    public void undoRollover(@PathVariable String sheetId, HttpSession session) {
++        String user = currentUser.require(session);
++        periods.undoRollover(sheetId, user);
++    }
++
+     /** Generate the four calendar quarters of a year; a year that is not yyyy is 400. */
+     @PostMapping("/generate-quarters")
+     public PeriodGenerateResult generateQuarters(@PathVariable String sheetId,
+             @RequestBody PeriodGenerateQuartersRequest request, HttpSession session) {
+         String user = currentUser.require(session);
++        // a generate button: a viewer's press, or any press on an archived sheet, goes through and
++        // makes nothing
++        if (access.isViewer(sheetId, user) || access.isArchived(sheetId)) {
++            return new PeriodGenerateResult(0);
++        }
+         return new PeriodGenerateResult(periods.generateQuarters(sheetId, user, request.year()));
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodRepository.java b/src/main/java/net/officefloor/hq/app/periods/PeriodRepository.java
+index 6e9f3e8fc..5ee5ffc3d 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodRepository.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodRepository.java
+@@ -12,6 +12,8 @@ public interface PeriodRepository extends JpaRepository<Period, Long> {
+ 
+     Optional<Period> findBySheetIdAndName(String sheetId, String name);
+ 
++    List<Period> findByRolloverId(Long rolloverId);
++
+     /** Whether a closed period on the sheet contains the date. */
+     @Query("select count(p) > 0 from Period p where p.sheetId = :sheetId and p.closed = true"
+             + " and p.from <= :date and p.to >= :date")
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+index cf15ad462..d339b1a0e 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+@@ -51,11 +51,13 @@ public class PeriodService implements TodayListener {
+     private final SheetSettings settings;
+     private final OpeningBalanceRepository openings;
+     private final PoolCutFreezer poolCuts;
++    private final RolloverRepository rollovers;
+ 
+     public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit,
+             ClaimRepository claims, PersonRepository people, Dues dues, AccessService access,
+             PeriodPersonTotalRepository personTotals, ClaimLogRepository log, SheetSettings settings,
+-            OpeningBalanceRepository openings, PoolCutFreezer poolCuts) {
++            OpeningBalanceRepository openings, PoolCutFreezer poolCuts, RolloverRepository rollovers) {
++        this.rollovers = rollovers;
+         this.poolCuts = poolCuts;
+         this.openings = openings;
+         this.settings = settings;
+@@ -164,8 +166,10 @@ public class PeriodService implements TodayListener {
+      * person's open figure at the end of the old year's last period (the due of their claims that
+      * count, due inside a period of the old year, OPEN or PENDING at that period's end) is added to
+      * their carried figure for the new year's first period as an opening balance (OPENING_SET), and
+-     * ROLLOVER is written. A year that is not yyyy is 400; a year with no periods 409. Returns how
+-     * many periods were made.
++     * ROLLOVER is written. A year already rolled over (and not undone) carries no opening balances
++     * again. The rollover is recorded, with the periods it generated and the opening balances it
++     * set, so the last one can be undone ({@link #undoRollover}). A year that is not yyyy is 400; a
++     * year with no periods 409. Returns how many periods were made.
+      */
+     @Transactional
+     public int rollover(String sheetId, String user, String yearText) {
+@@ -201,18 +205,31 @@ public class PeriodService implements TodayListener {
+                 open.merge(person.getId(), figure, BigDecimal::add);
+             }
+         }
++        // a year already rolled over (and not undone) has had its open figures carried once
++        boolean carried = rollovers.existsBySheetIdAndFyAndUndoneFalse(sheetId, year);
++        Rollover rollover = rollovers.saveAndFlush(new Rollover(sheetId, user, today, year));
++        java.util.Set<Long> before = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
++                .map(Period::getId).collect(Collectors.toSet());
+         int made = generateFiscalYear(sheetId, user, Integer.toString(year + 1));
++        for (Period generated : periods.findBySheetIdOrderByFromAsc(sheetId)) {
++            if (!before.contains(generated.getId())) {
++                generated.setRolloverId(rollover.getId());
++            }
++        }
++        periods.flush();
+         Period first = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                 .filter(p -> SheetSettings.fiscalYearOf(p.getFrom(), start) == year + 1)
+                 .findFirst().orElse(null);
+-        if (first != null) {
++        if (first != null && !carried) {
+             for (Person person : everyone) {
+                 BigDecimal amount = open.get(person.getId());
+                 if (amount == null || amount.signum() == 0) {
+                     continue;
+                 }
+                 amount = amount.setScale(2, java.math.RoundingMode.HALF_UP);
+-                openings.save(new OpeningBalance(sheetId, first.getId(), person.getId(), amount));
++                OpeningBalance set = new OpeningBalance(sheetId, first.getId(), person.getId(), amount);
++                set.setRolloverId(rollover.getId());
++                openings.save(set);
+                 audit.recordOnCommit("OPENING_SET sheet=" + sheetId + " by=" + user + " name=" + person.getName()
+                         + " period=" + first.getName() + " amount=" + amount.toPlainString());
+             }
+@@ -222,6 +239,51 @@ public class PeriodService implements TodayListener {
+         return made;
+     }
+ 
++    /**
++     * Undo the sheet's last rollover, by the steward who made it (403 otherwise) on the sheet-today
++     * it was made (409 otherwise): the periods it generated are removed and the opening balances it
++     * set are taken back, and ROLLOVER_UNDONE is written. No rollover to undo (none made, or the
++     * last already undone) is 409, as is a generated period that a claim's date now falls in.
++     */
++    @Transactional
++    public void undoRollover(String sheetId, String user) {
++        access.refuseUnlessSteward(sheetId, user, "undo a rollover");
++        sheets.lock(sheetId);
++        Rollover last = rollovers.findFirstBySheetIdOrderByIdDesc(sheetId)
++                .filter(r -> !r.isUndone())
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "no rollover to undo"));
++        if (!last.getMadeBy().equals(user)) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
++                    "only " + last.getMadeBy() + ", who made the rollover, may undo it");
++        }
++        if (!last.getMadeOn().equals(sheets.today(sheetId))) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "the rollover can only be undone on " + last.getMadeOn());
++        }
++        List<Period> generated = periods.findByRolloverId(last.getId());
++        for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
++            for (Period period : generated) {
++                if (claim.getDate() != null && period.contains(claim.getDate())) {
++                    throw new ResponseStatusException(HttpStatus.CONFLICT,
++                            "a claim now belongs to period " + period.getName());
++                }
++            }
++        }
++        openings.deleteAll(openings.findByRolloverId(last.getId()));
++        openings.flush();
++        for (Period period : generated) {
++            openings.deleteAll(openings.findByPeriodId(period.getId()));
++            openings.flush();
++            personTotals.deleteByPeriod(period.getId());
++            poolCuts.release(period.getId());
++            periods.delete(period);
++        }
++        periods.flush();
++        last.markUndone();
++        rollovers.flush();
++        audit.recordOnCommit("ROLLOVER_UNDONE sheet=" + sheetId + " by=" + user + " fy=FY" + last.getFy());
++    }
++
+     /**
+      * Make the four calendar quarters of the year, named &lt;yyyy&gt;-Q1 to &lt;yyyy&gt;-Q4, each from the
+      * first day of its first month to the last day of its third. A quarter whose name is already a
+diff --git a/src/main/java/net/officefloor/hq/app/periods/Rollover.java b/src/main/java/net/officefloor/hq/app/periods/Rollover.java
+new file mode 100644
+index 000000000..df0370df5
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/periods/Rollover.java
+@@ -0,0 +1,68 @@
++package net.officefloor.hq.app.periods;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.time.LocalDate;
++
++/** A year rollover made on a sheet: who made it, on which sheet-today, for which fiscal year. */
++@Entity
++@Table(name = "rollover")
++public class Rollover {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "made_by", nullable = false)
++    private String madeBy;
++
++    @Column(name = "made_on", nullable = false)
++    private LocalDate madeOn;
++
++    @Column(name = "fy", nullable = false)
++    private int fy;
++
++    @Column(name = "undone", nullable = false)
++    private boolean undone;
++
++    protected Rollover() {
++    }
++
++    public Rollover(String sheetId, String madeBy, LocalDate madeOn, int fy) {
++        this.sheetId = sheetId;
++        this.madeBy = madeBy;
++        this.madeOn = madeOn;
++        this.fy = fy;
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public String getMadeBy() {
++        return madeBy;
++    }
++
++    public LocalDate getMadeOn() {
++        return madeOn;
++    }
++
++    public int getFy() {
++        return fy;
++    }
++
++    public boolean isUndone() {
++        return undone;
++    }
++
++    public void markUndone() {
++        this.undone = true;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/periods/RolloverRepository.java b/src/main/java/net/officefloor/hq/app/periods/RolloverRepository.java
+new file mode 100644
+index 000000000..d058f8aee
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/periods/RolloverRepository.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.periods;
++
++import java.util.Optional;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface RolloverRepository extends JpaRepository<Rollover, Long> {
++
++    /** The sheet's last rollover, undone or not. */
++    Optional<Rollover> findFirstBySheetIdOrderByIdDesc(String sheetId);
++
++    /** Whether the fiscal year has been rolled over on the sheet and not undone. */
++    boolean existsBySheetIdAndFyAndUndoneFalse(String sheetId, int fy);
++}
+diff --git a/src/main/resources/db/migration/V104__rollover.sql b/src/main/resources/db/migration/V104__rollover.sql
+new file mode 100644
+index 000000000..10031709b
+--- /dev/null
++++ b/src/main/resources/db/migration/V104__rollover.sql
+@@ -0,0 +1,13 @@
++-- Each year rollover made on a sheet, so the last one can be undone on the sheet-today it was made
++-- by the steward who made it. The periods it generated and the opening balances it set point at it.
++CREATE TABLE rollover (
++    id       BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id VARCHAR(200) NOT NULL REFERENCES sheet (id),
++    made_by  VARCHAR(200) NOT NULL,
++    made_on  DATE         NOT NULL,
++    fy       INT          NOT NULL,
++    undone   BOOLEAN      NOT NULL DEFAULT FALSE
++);
++CREATE INDEX rollover_sheet ON rollover (sheet_id);
++ALTER TABLE period ADD COLUMN rollover_id BIGINT REFERENCES rollover (id);
++ALTER TABLE opening_balance ADD COLUMN rollover_id BIGINT REFERENCES rollover (id);
