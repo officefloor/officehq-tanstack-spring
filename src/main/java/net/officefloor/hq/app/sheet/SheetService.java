@@ -43,12 +43,17 @@ public class SheetService {
 
     /**
      * Change the sheet's today; {@code then} runs once the new today is set, before how the sheet's
-     * figures moved is audited.
+     * figures moved is audited. When the today actually changes, one SNAPSHOT line per person (in
+     * list order) first records their due-total as it stood on the day being left.
      */
     @Transactional
     public Sheet setToday(String id, String user, LocalDate today, Runnable then) {
         Sheet sheet = load(id, user);
         RollupService.Snapshot before = rollup.snapshot(id);
+        if (!today.equals(sheet.getToday())) {
+            before.people().values().forEach(f -> audit.change("SNAPSHOT", id, user,
+                    "name=" + f.name(), "due-total=" + f.dueTotal()));
+        }
         sheet.setToday(today);
         Sheet saved = sheets.saveAndFlush(sheet);
         then.run();
