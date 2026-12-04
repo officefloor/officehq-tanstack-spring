@@ -1,0 +1,84 @@
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index ced3aae50..e72c81dc6 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -25,7 +25,7 @@ type Figures = {
+ } | null;
+ 
+ /** The sheet's descendants (children, their children, ...), under ['sheet', id, 'descendants']. */
+-function useDescendants(sheetId: string) {
++export function useDescendants(sheetId: string) {
+   return useQuery({
+     queryKey: ['sheet', sheetId, 'descendants'],
+     queryFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheetId)}/descendants`),
+diff --git a/src/main/frontend/features/dashboard/dashboard.slot.tsx b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+index 97b103f61..9b9c56e22 100644
+--- a/src/main/frontend/features/dashboard/dashboard.slot.tsx
++++ b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+@@ -1,21 +1,47 @@
++import { useCallback, useEffect, useState } from 'react';
+ import { SheetView } from '../../slots/defs/sheetView';
+ import { useMyRole } from '../access/useAccess';
++import { useDescendants } from '../consolidated/consolidated.slot';
+ import { useSheetOverdue } from '../overdue/overdue.slot';
+ import { useStatusCounts } from '../summary/summary.slot';
+ 
++/** One sheet's own dashboard counts. */
++type Counts = { pending: number; review: number; overdue: number };
++
++/** Works out one sheet's own counts and reports them. Shows nothing. */
++function SheetCounts({ sheetId, report }: { sheetId: string; report: (id: string, c: Counts) => void }) {
++  const countOf = useStatusCounts(sheetId);
++  const overdue = useSheetOverdue(sheetId).count;
++  const pending = countOf('PENDING');
++  const review = countOf('REVIEW');
++  useEffect(() => {
++    report(sheetId, { pending, review, overdue });
++  }, [report, sheetId, pending, review, overdue]);
++  return null;
++}
++
+ /**
+- * The steward's dashboard: over the sheet, how many claims are PENDING, how many are in REVIEW, and
+- * how many claims that count are overdue (the rollup's overdue count). Shown to a user acting as a
+- * steward; anyone else sees the three cells empty. As of a date, the counts and the role are as
+- * they stood then.
++ * The steward's dashboard: over the sheet and all its descendants (children, their children, ...),
++ * how many claims are PENDING, how many are in REVIEW, and how many claims that count are overdue
++ * (each sheet's rollup overdue count, added up). Shown to a user acting as a steward on the sheet;
++ * anyone else sees the three cells empty. As of a date, the counts and the role are as they stood
++ * then.
+  */
+ function StewardDashboard({ sheetId }: { sheetId: string }) {
+   const role = useMyRole(sheetId).data?.role;
+-  const countOf = useStatusCounts(sheetId);
+-  const overdue = useSheetOverdue(sheetId).count;
++  const descendants = useDescendants(sheetId).data ?? [];
++  const sheets = [sheetId, ...descendants];
++  const [counts, setCounts] = useState<Record<string, Counts>>({});
++  const report = useCallback((id: string, c: Counts) => {
++    setCounts((prev) => ({ ...prev, [id]: c }));
++  }, []);
++  const sum = (pick: (c: Counts) => number) => sheets.reduce((n, id) => n + (counts[id] ? pick(counts[id]) : 0), 0);
+   const steward = role === 'steward';
+   return (
+     <section data-testid="steward-dashboard">
++      {sheets.map((id) => (
++        <SheetCounts key={id} sheetId={id} report={report} />
++      ))}
+       <h2>Steward dashboard</h2>
+       <table>
+         <thead>
+@@ -27,9 +53,9 @@ function StewardDashboard({ sheetId }: { sheetId: string }) {
+         </thead>
+         <tbody>
+           <tr>
+-            <td data-testid="dash-pending-count">{steward ? countOf('PENDING') : ''}</td>
+-            <td data-testid="dash-review-count">{steward ? countOf('REVIEW') : ''}</td>
+-            <td data-testid="dash-overdue-count">{steward ? overdue : ''}</td>
++            <td data-testid="dash-pending-count">{steward ? sum((c) => c.pending) : ''}</td>
++            <td data-testid="dash-review-count">{steward ? sum((c) => c.review) : ''}</td>
++            <td data-testid="dash-overdue-count">{steward ? sum((c) => c.overdue) : ''}</td>
+           </tr>
+         </tbody>
+       </table>
