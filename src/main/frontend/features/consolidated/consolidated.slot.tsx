@@ -25,7 +25,7 @@ type Figures = {
 } | null;
 
 /** The sheet's descendants (children, their children, ...), under ['sheet', id, 'descendants']. */
-function useDescendants(sheetId: string) {
+export function useDescendants(sheetId: string) {
   return useQuery({
     queryKey: ['sheet', sheetId, 'descendants'],
     queryFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheetId)}/descendants`),
