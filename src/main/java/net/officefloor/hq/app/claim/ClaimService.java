@@ -60,6 +60,30 @@ public class ClaimService {
         return edited;
     }
 
+    /** Move a claim to a new status; a move its current status does not allow is refused (409). */
+    @Transactional
+    public Claim moveTo(String sheetId, String user, long id, ClaimStatus next) {
+        sheets.load(sheetId, user);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        ClaimStatus was = claim.getStatus();
+        if (!claim.moveTo(next)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A " + was + " claim cannot become " + next);
+        }
+        Claim moved = claims.saveAndFlush(claim);
+        Person person = people.findByIdAndSheetId(moved.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        String event = switch (next) {
+            case OPEN -> "CLAIM_OPENED";
+            case SETTLED -> "CLAIM_SETTLED";
+            case VOID -> "CLAIM_VOIDED";
+            case DRAFT -> throw new IllegalStateException("A claim never returns to DRAFT");
+        };
+        record(event, user, person, moved);
+        return moved;
+    }
+
     /** Audit a claim change: the person's name, the amount as shown (two decimals) and the date (yyyy-mm-dd). */
     private void record(String event, String user, Person person, Claim claim) {
         audit.change(event, claim.getSheetId(), user, "person=" + person.getName(),

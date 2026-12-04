@@ -2,8 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson, postJson, putJson } from '../../api/http';
 import { sheetKey } from '../sheet/sheetQuery';
 
+/** Where a claim is in its life: DRAFT -> OPEN -> SETTLED; a DRAFT or OPEN claim can become VOID. */
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+/** A status change a claim's buttons ask for. */
+export type ClaimAction = 'open' | 'settle' | 'void';
+
 /** A claim as the store holds it. `amount` always has two decimals; `date` is yyyy-MM-dd. */
-export type Claim = { id: number; personId: number; amount: string; date: string; note: string };
+export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus };
 /** A claim as the form submits it; a null date takes the sheet's today. */
 export type ClaimInput = { amount: string; date: string | null; note: string };
 
@@ -29,6 +34,16 @@ export function updateClaim(sheetId: string, id: number, input: ClaimInput, user
   return putJson<Claim>(`${base(sheetId)}/claims/${id}`, input, user);
 }
 
+/** Move a claim to a new status; the server refuses (409) a change its status does not allow. */
+export function claimAction(sheetId: string, id: number, action: ClaimAction, user: string) {
+  return postJson<Claim>(`${base(sheetId)}/claims/${id}/${action}`, {}, user);
+}
+
+/** Whether a claim counts toward claimed, due-total and every total: only OPEN and SETTLED do. */
+export function counts(claim: Claim): boolean {
+  return claim.status === 'OPEN' || claim.status === 'SETTLED';
+}
+
 /** An amount as a claim takes it: 0.00 or more, with up to two decimals. */
 export const AMOUNT = /^\d+(\.\d{1,2})?$/;
 
@@ -43,7 +58,7 @@ export function formatCents(cents: number): string {
   return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
 }
 
-/** The sum of the claims' amounts, with two decimals. */
+/** The sum of the counting (OPEN and SETTLED) claims' amounts, with two decimals. */
 export function claimed(claims: Claim[]): string {
-  return formatCents(claims.reduce((sum, c) => sum + toCents(c.amount), 0));
+  return formatCents(claims.filter(counts).reduce((sum, c) => sum + toCents(c.amount), 0));
 }

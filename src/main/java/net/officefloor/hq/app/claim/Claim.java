@@ -2,6 +2,8 @@ package net.officefloor.hq.app.claim;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -10,7 +12,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 
-/** A claim made by a person on a sheet: an amount (two decimals, 0.00 or more), a date and a note. */
+/** A claim made by a person on a sheet: an amount (two decimals, 0.00 or more), a date, a note and a status. */
 @Entity
 @Table(name = "claim")
 public class Claim {
@@ -34,6 +36,10 @@ public class Claim {
     @Column(name = "note", nullable = false)
     private String note;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 10)
+    private ClaimStatus status = ClaimStatus.DRAFT;
+
     protected Claim() {
     }
 
@@ -48,6 +54,19 @@ public class Claim {
         this.amount = amount.setScale(2, RoundingMode.UNNECESSARY);
         this.date = date;
         this.note = note == null ? "" : note;
+    }
+
+    /** Move the claim to a new status; false (and no change) when that move is not allowed. */
+    public boolean moveTo(ClaimStatus next) {
+        if (!status.canBecome(next)) {
+            return false;
+        }
+        status = next;
+        return true;
+    }
+
+    public ClaimStatus getStatus() {
+        return status;
     }
 
     public Long getId() {

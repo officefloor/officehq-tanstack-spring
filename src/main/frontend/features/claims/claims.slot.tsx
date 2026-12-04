@@ -5,8 +5,8 @@ import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personCol
 import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
 import { due, rateFor, useRates } from '../rates/ratesQuery';
-import { AMOUNT, addClaim, claimsKey, updateClaim, useClaims } from './claimsQuery';
-import type { Claim, ClaimInput } from './claimsQuery';
+import { AMOUNT, addClaim, claimAction, claimsKey, updateClaim, useClaims } from './claimsQuery';
+import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 
 // The "Claims" column of the people table: a person's claims, newest first, and the form that
 // adds one (or saves the claim being edited — URL search param `editClaim`).
@@ -34,6 +34,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-date">{c.date}</span>{' '}
             <span data-testid="claim-note">{c.note}</span>{' '}
             <span data-testid="claim-due">{rates.data ? due(c.amount, rateFor(rates.data, person.grade)) : ''}</span>{' '}
+            <ClaimStatusActions sheetId={sheetId} user={user} claim={c} />{' '}
             {c.id === editing?.id ? (
               <button type="button" data-testid="claim-cancel" onClick={() => setEditingId(undefined)}>
                 Cancel
@@ -47,6 +48,50 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
         ))}
       </ul>
     </td>
+  );
+}
+
+const ACTIONS: { action: ClaimAction; label: string }[] = [
+  { action: 'open', label: 'Open' },
+  { action: 'settle', label: 'Settle' },
+  { action: 'void', label: 'Void' },
+];
+
+// A claim's status and the buttons that change it. Every button is always offered; the server
+// refuses a change the claim's status does not allow, and the refusal shows on the claim.
+function ClaimStatusActions({ sheetId, user, claim }: { sheetId: string; user: string; claim: Claim }) {
+  const queryClient = useQueryClient();
+  const [error, setError] = useState('');
+
+  const move = useMutation({
+    mutationFn: (action: ClaimAction) => claimAction(sheetId, claim.id, action, user),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+    onError: () => setError(`A ${claim.status} claim cannot change that way.`),
+  });
+
+  return (
+    <>
+      <span data-testid="claim-status">{claim.status}</span>{' '}
+      {ACTIONS.map(({ action, label }) => (
+        <button
+          key={action}
+          type="button"
+          data-testid={`claim-${action}`}
+          disabled={move.isPending}
+          onClick={() => {
+            setError('');
+            move.mutate(action);
+          }}
+        >
+          {label}
+        </button>
+      ))}
+      {error && (
+        <span data-testid="claim-error" role="alert">
+          {error}
+        </span>
+      )}
+    </>
   );
 }
 
