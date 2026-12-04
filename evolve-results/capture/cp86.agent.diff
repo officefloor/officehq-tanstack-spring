@@ -1,0 +1,160 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 20f315cb7..841be8095 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
+ import type { Person } from '../people/peopleQuery';
+ import { gradeOn, usePeople } from '../people/peopleQuery';
+ import { claimDue, rateFor, useRates } from '../rates/ratesQuery';
+-import { AMOUNT, SIGNED_AMOUNT, addClaim, addProof, claimAction, claimsKey, deferClaim, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, splitClaim, toCents, updateClaim, useClaims } from './claimsQuery';
++import { AMOUNT, SIGNED_AMOUNT, addClaim, addProof, claimAction, claimsKey, deferClaim, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, splitClaim, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
+ import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
+ import { HttpError } from '../../api/http';
+ import { periodOf, usePeriods } from '../periods/periodsQuery';
+@@ -94,6 +94,54 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
+     setEditingId(c.id);
+     lock.mutate(c.id);
+   };
++  // The in-row amount: a DRAFT claim's amount changed beside its edit button, by the claim form's
++  // rules (its date, note and correction stay as stored); a refusal shows on the claim.
++  const [inlineAmounts, setInlineAmounts] = useState<Record<number, string>>({});
++  const inline = useSingleMutation({
++    mutationFn: ({ id, amount }: { id: number; amount: string }) => updateClaimAmount(sheetId, id, amount, user),
++    onSuccess: async (_claim, { id }) => {
++      setInlineAmounts((m) => ({ ...m, [id]: '' }));
++      if (editingId === id) setEditingId(undefined);
++      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
++    },
++    onError: async (e, { id }) => {
++      const status = e instanceof HttpError ? e.status : 0;
++      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
++      const now = queryClient.getQueryData<Claim[]>(claimsKey(sheetId))?.find((c) => c.id === id);
++      setRefused({
++        id,
++        message:
++          status === 403
++            ? 'Your role may not edit a claim.'
++            : status === 423
++              ? LOCKED
++              : status === 422
++                ? 'An amount has up to two decimals (negative only for a correction).'
++                : (now && cannotEdit(now)) ??
++                  'This claim cannot be edited (its date is inside a closed period, or the sheet cannot change).',
++      });
++    },
++  });
++  const pressInlineSave = (c: Claim) => {
++    setRefused(null);
++    setEditPresses((n) => n + 1);
++    const a = (inlineAmounts[c.id] ?? '').trim();
++    const known = isViewer
++      ? 'Your role may not edit a claim.'
++      : sheet.data?.archived
++        ? 'An archived sheet cannot change.'
++        : !SIGNED_AMOUNT.test(a)
++          ? 'An amount has up to two decimals (negative only for a correction).'
++          : a.startsWith('-') && (c.corrects ?? null) === null
++            ? 'A negative amount is a correction: only a correction may have one.'
++            : (cannotEdit(c) ?? (c.lockedBy !== null && c.lockedBy !== user ? LOCKED : null));
++    if (known) {
++      setRefused({ id: c.id, message: known });
++      void queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
++      return;
++    }
++    inline.mutate({ id: c.id, amount: a });
++  };
+   const cancel = (id: number) => {
+     editClaim(undefined);
+     void unlockClaim(sheetId, id, user)
+@@ -148,6 +196,26 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
+               onAct={() => setRefused(null)}
+               editPresses={editPresses}
+             />{' '}
++            <input
++              data-testid="claim-inline-amount"
++              aria-label="Amount"
++              placeholder="Amount"
++              inputMode="decimal"
++              value={inlineAmounts[c.id] ?? ''}
++              onChange={(e) => {
++                const v = e.target.value;
++                setInlineAmounts((m) => ({ ...m, [c.id]: v }));
++                if (refused?.id === c.id) setRefused(null);
++              }}
++            />{' '}
++            <button
++              type="button"
++              data-testid="claim-inline-save"
++              disabled={inline.isPending}
++              onClick={() => pressInlineSave(c)}
++            >
++              Save amount
++            </button>{' '}
+             {c.id === editing?.id ? (
+               <button type="button" data-testid="claim-cancel" onClick={() => cancel(c.id)}>
+                 Cancel
+diff --git a/src/main/frontend/features/claims/claimsQuery.ts b/src/main/frontend/features/claims/claimsQuery.ts
+index 4f6ac6eb3..8fc07691c 100644
+--- a/src/main/frontend/features/claims/claimsQuery.ts
++++ b/src/main/frontend/features/claims/claimsQuery.ts
+@@ -92,6 +92,13 @@ export function updateClaim(sheetId: string, id: number, input: ClaimInput, user
+   return putJson<Claim>(`${base(sheetId)}/claims/${id}`, input, user);
+ }
+ 
++/** Change only a DRAFT claim's amount (in its row), by the claim form's rules: refused (403) for a
++ *  viewer, (409) for a claim past DRAFT or in a closed period, (423) for one another user is editing,
++ *  (422) for a negative amount on a claim that is not a correction. */
++export function updateClaimAmount(sheetId: string, id: number, amount: string, user: string) {
++  return putJson<Claim>(`${base(sheetId)}/claims/${id}/amount`, { amount }, user);
++}
++
+ /** Open a claim's editor: the claim is locked for every other user until the editor is saved or
+  *  cancelled, or the sheet's today changes. Refused (403) for a viewer, (409) for a claim that cannot
+  *  be edited (past DRAFT, or in a closed period), (423) for one another user is editing. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 3f60ff266..20428c3a3 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -144,6 +144,20 @@ public class ClaimController {
+                 request.corrects()));
+     }
+ 
++    /** An in-row change of a claim's amount. */
++    public record AmountRequest(@NotNull @Digits(integer = 13, fraction = 2) BigDecimal amount) {
++    }
++
++    /** Change a DRAFT claim's amount in its row, by the claim form's rules. */
++    @PutMapping("/claims/{id}/amount")
++    public ClaimView updateAmount(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @PathVariable long id,
++            @RequestHeader(name = "X-User", defaultValue = "") String user,
++            @RequestBody @Valid AmountRequest request) {
++        return view(service.updateAmount(sheetId, userOf(user), id, request.amount()));
++    }
++
+     /** Open a claim's editor, locking the claim for every other user (409 for a claim that cannot be edited, 423 for one another user is editing). */
+     @PostMapping("/claims/{id}/lock")
+     public ClaimView lock(
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index e3c88143f..1627d11b0 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -210,6 +210,17 @@ public class ClaimService {
+         return edited;
+     }
+ 
++    /**
++     * Change only a DRAFT claim's amount, in its row: the claim keeps its stored date, note and
++     * correction, and the change follows exactly the rules (and the audit) of {@link #update}.
++     */
++    @Transactional
++    public Claim updateAmount(String sheetId, String user, long id, BigDecimal amount) {
++        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
++        return update(sheetId, user, id, amount, claim.getDate(), claim.getNote(), claim.getCorrects());
++    }
++
+     /**
+      * Open a claim's editor: the claim is locked for every other user until the editor is saved or
+      * cancelled, or the sheet's today changes. Refused, taking no lock, for a claim that cannot be

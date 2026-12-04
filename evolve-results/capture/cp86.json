@@ -1,0 +1,64 @@
+{
+  "checkpoint": 86,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp86_inline-amount",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A DRAFT claim's amount can be changed in the row itself: an amount entry and a save button on\nthe claim, beside the edit button. It follows exactly the claim form's rules (the amount's form,\na claim that cannot be edited, a locked claim, a closed period, the viewer) and writes CLAIM_EDITED\nas the form does; a refusal shows the claim's error.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA DRAFT claim's amount can be changed in the row itself: an amount entry and a save button on\nthe claim, beside the edit button. It follows exactly the claim form's rules (the amount's form,\na claim that cannot be edited, a locked claim, a closed period, the viewer) and writes CLAIM_EDITED\nas the form does; a refusal shows the claim's error.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "8c9089ce45356a08e1798cae15c022b1d4def2ec",
+  "reset_sha": "",
+  "preagent_sha": "ed469ba1c4865f5c47ce5af4aeb24f952c812f7b",
+  "prev_sha": "ed469ba1c4865f5c47ce5af4aeb24f952c812f7b",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5765088,
+    "input_tokens": 26,
+    "output_tokens": 6356,
+    "cache_read_tokens": 460344,
+    "cache_creation_tokens": 44652,
+    "num_turns": 14,
+    "duration_ms": 305872,
+    "duration_api_ms": 61686,
+    "model": "claude-opus-5-5",
+    "session_id": "6b31ae88-91f1-4f91-b91b-73041846bfc6",
+    "stop_reason": "success",
+    "result_text": "Each claim row now has an amount box and a \"Save amount\" button beside the Edit button. All 4 Playwright tests in `bin/e2e` pass.\n\n**Server**\n- There's a new endpoint, `PUT /api/sheets/{sheetId}/claims/{id}/amount`, in `ClaimController.java`.\n- It calls the new `ClaimService.updateAmount`. That method reads the claim from the store and passes its own date, note and correction, with the new amount, into the claim form's existing `update`. So the inline save follows exactly the same rules as the form:\n  - a claim that isn't DRAFT is refused (409);\n  - a claim another user is editing is refused (423);\n  - a claim in a closed period is refused;\n  - a negative amount on a claim that isn't a correction is refused (422);\n  - amounts are checked for at most two decimals;\n  - viewers and archived sheets are already blocked for every change.\n- A successful save writes the same `CLAIM_EDITED` audit line as the form, plus the totals records the form writes.\n\n**Front end** (`claims.slot.tsx`, plus a small `updateClaimAmount` call in `claimsQuery.ts`)\n- Pressing save first checks what the screen already knows, the same way the Edit button does, then sends the change to the server.\n- Any refusal shows in the claim's error element. The error clears when the amount is typed again or another action is taken on that row.\n- After a successful save the box empties. If the same user had that claim's editor open, the editor closes, because the server releases the claim's lock when it saves.\n\nNo database change was needed.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5765088,
+        "num_turns": 14,
+        "duration_ms": 305872,
+        "duration_api_ms": 61686,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp86.agent.jsonl",
+  "agent_diff_file": "cp86.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
