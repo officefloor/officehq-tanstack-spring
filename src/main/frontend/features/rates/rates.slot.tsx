@@ -7,7 +7,11 @@ import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
 import { NA, PCT, rateFor, ratesKey, setRate, useRates } from './ratesQuery';
 
-// The sheet's rates: a form that sets a grade's rate, and the rate in force for each grade.
+/** A from-date as the form takes it: yyyy-MM-dd, or blank for the beginning of time. */
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+// The sheet's rates: a form that sets a grade's rate from a date, the rate in force on the sheet's
+// today for each grade, and every rate each grade has, by from-date.
 function Rates() {
   const [user] = useCurrentUser();
   const [sheetId] = useSheetId();
@@ -25,17 +29,27 @@ function Rates() {
         <thead>
           <tr>
             <th>Grade</th>
-            <th>Rate (%)</th>
+            <th>Rate in force today (%)</th>
+            <th>Rates by from-date</th>
           </tr>
         </thead>
         <tbody>
           {GRADES.map((g) => {
-            const pct = rateFor(rates.data, g);
+            const pct = rateFor(rates.data, g, sheet.data.today);
+            const mine = (rates.data ?? []).filter((r) => r.grade === g);
             return (
-              <tr key={g} data-testid={pct === undefined ? undefined : `rate-row-${g}-start`}>
+              <tr key={g}>
                 <td>{g}</td>
-                <td data-testid={`rate-current-${g}`}>
-                  {rates.data ? (pct === undefined ? NA : <span data-testid="rate-pct">{pct}</span>) : ''}
+                <td data-testid={`rate-current-${g}`}>{rates.data ? (pct === undefined ? NA : pct) : ''}</td>
+                <td>
+                  <ul>
+                    {mine.map((r) => (
+                      <li key={r.from ?? 'start'} data-testid={`rate-row-${g}-${r.from ?? 'start'}`}>
+                        from <span data-testid="rate-from">{r.from ?? 'start'}</span>:{' '}
+                        <span data-testid="rate-pct">{r.pct}</span>%
+                      </li>
+                    ))}
+                  </ul>
                 </td>
               </tr>
             );
@@ -50,13 +64,15 @@ function RateForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const [grade, setGrade] = useState<string>('A');
   const [pct, setPct] = useState('');
+  const [from, setFrom] = useState('');
   const [error, setError] = useState('');
 
   const save = useMutation({
-    mutationFn: (v: { grade: string; pct: string }) => setRate(sheetId, v.grade, v.pct, user),
+    mutationFn: (v: { grade: string; pct: string; from: string }) => setRate(sheetId, v.grade, v.pct, v.from, user),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ratesKey(sheetId) });
       setPct('');
+      setFrom('');
     },
     onError: () => setError('The rate could not be set.'),
   });
@@ -69,7 +85,12 @@ function RateForm({ sheetId, user }: { sheetId: string; user: string }) {
       setError('A rate is a percent, 0.00 or more, with up to two decimals.');
       return;
     }
-    save.mutate({ grade, pct: p });
+    const f = from.trim();
+    if (f !== '' && !DATE.test(f)) {
+      setError('A from-date is a date (yyyy-mm-dd), or blank for the beginning of time.');
+      return;
+    }
+    save.mutate({ grade, pct: p, from: f });
   };
 
   return (
@@ -99,6 +120,18 @@ function RateForm({ sheetId, user }: { sheetId: string; user: string }) {
           value={pct}
           onChange={(e) => {
             setPct(e.target.value);
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        From{' '}
+        <input
+          data-testid="rate-form-from"
+          type="date"
+          value={from}
+          onChange={(e) => {
+            setFrom(e.target.value);
             setError('');
           }}
         />

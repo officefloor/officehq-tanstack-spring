@@ -4,8 +4,9 @@ import { sheetKey } from '../sheet/sheetQuery';
 import { toCents, formatCents } from '../claims/claimsQuery';
 import type { Claim } from '../claims/claimsQuery';
 
-/** A grade's rate as the store holds it: `pct` is a percent with two decimals. */
-export type Rate = { grade: string; pct: string };
+/** A grade's rate as the store holds it: `pct` is a percent with two decimals, in force from
+ *  `from` (yyyy-MM-dd), or from the beginning of time when `from` is null. */
+export type Rate = { grade: string; from: string | null; pct: string };
 
 // Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.
 export const ratesKey = (sheetId: string) => [...sheetKey(sheetId), 'rates'] as const;
@@ -21,8 +22,10 @@ export function useRates(sheetId: string, user: string, enabled = true) {
   });
 }
 
-export function setRate(sheetId: string, grade: string, pct: string, user: string) {
-  return putJson<Rate>(`${base(sheetId)}/${encodeURIComponent(grade)}`, { pct }, user);
+/** Set a grade's rate from a date ('' or null: from the beginning of time); replaces the grade's
+ *  rate with the same from-date. */
+export function setRate(sheetId: string, grade: string, pct: string, from: string | null, user: string) {
+  return putJson<Rate>(`${base(sheetId)}/${encodeURIComponent(grade)}`, { pct, from: from || null }, user);
 }
 
 /** A percent as a rate takes it: 0.00 or more, with up to two decimals. */
@@ -31,9 +34,18 @@ export const PCT = /^\d{1,5}(\.\d{1,2})?$/;
 /** Shown for a due whose grade has no rate. */
 export const NA = 'n/a';
 
-/** The rate (percent, two decimals) for a grade, or undefined when the grade has none. */
-export function rateFor(rates: Rate[] | undefined, grade: string): string | undefined {
-  return rates?.find((r) => r.grade === grade)?.pct;
+/**
+ * The rate (percent, two decimals) in force for a grade on a date (yyyy-MM-dd): of the grade's
+ * rates from on or before the date, the latest (a rate with no from-date applies from the beginning
+ * of time). Undefined when none applies.
+ */
+export function rateFor(rates: Rate[] | undefined, grade: string, date: string): string | undefined {
+  let best: Rate | undefined;
+  for (const r of rates ?? []) {
+    if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
+    if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
+  }
+  return best?.pct;
 }
 
 /**
@@ -50,7 +62,8 @@ export function due(amount: string, pct: string | undefined): string {
   return pct === undefined ? NA : formatCents(dueCents(amount, pct));
 }
 
-/** A claim's due: the figure fixed when it was settled, else live at its person's grade rate. */
+/** A claim's due: the figure fixed when it was settled, else live at its person's grade rate in
+ *  force on the claim's date. */
 export function claimDue(claim: Claim, pct: string | undefined): string {
   return claim.settledDue ?? due(claim.amount, pct);
 }

@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,21 +19,29 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The rates on a sheet, one per grade. The signed-in name travels in the X-User header. */
+/** The rates on a sheet: per grade, one per from-date. The signed-in name travels in the X-User header. */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/rates")
 @Validated
 public class RateController {
 
-    /** A rate as the screen shows it; the percent always carries two decimals. */
-    public record RateView(String grade, String pct) {
+    /**
+     * A rate as the screen shows it; the percent always carries two decimals, and {@code from}
+     * (yyyy-MM-dd) is null for a rate that applies from the beginning of time.
+     */
+    public record RateView(String grade, String from, String pct) {
         static RateView of(Rate r) {
-            return new RateView(r.getGrade(), r.getPct().toPlainString());
+            return new RateView(r.getGrade(), r.getFrom() == null ? null : r.getFrom().toString(),
+                    r.getPct().toPlainString());
         }
     }
 
-    /** A rate as the form submits it: a percent, 0.00 or more, with up to two decimals. */
-    public record RateRequest(@NotNull @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal pct) {
+    /**
+     * A rate as the form submits it: a percent, 0.00 or more, with up to two decimals, and an
+     * optional date it applies from.
+     */
+    public record RateRequest(@NotNull @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal pct,
+            LocalDate from) {
     }
 
     private final RateService service;
@@ -54,7 +63,7 @@ public class RateController {
             @PathVariable @Pattern(regexp = "[ABC]") String grade,
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid RateRequest request) {
-        return RateView.of(service.set(sheetId, userOf(user), grade, request.pct()));
+        return RateView.of(service.set(sheetId, userOf(user), grade, request.from(), request.pct()));
     }
 
     private static String userOf(String user) {

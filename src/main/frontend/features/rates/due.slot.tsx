@@ -5,22 +5,24 @@ import type { Claim } from '../claims/claimsQuery';
 import type { Person } from '../people/peopleQuery';
 import { usePeople } from '../people/peopleQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
-import { useSheet } from '../sheet/sheetQuery';
+import { useSheet, useSheetToday } from '../sheet/sheetQuery';
 import { due, rateFor, useRates } from './ratesQuery';
 import type { Rate } from './ratesQuery';
 
-/** A person's due-total: their claimed x their grade's rate / 100, rounded half up; n/a with no rate. */
-function dueTotal(person: Person, claims: Claim[], rates: Rate[]): string {
-  return due(claimed(claims.filter((c) => c.personId === person.id)), rateFor(rates, person.grade));
+/** A person's due-total: their claimed x their grade's rate in force on the sheet's today / 100,
+ *  rounded half up; n/a with no rate in force. */
+function dueTotal(person: Person, claims: Claim[], rates: Rate[], today: string): string {
+  return due(claimed(claims.filter((c) => c.personId === person.id)), rateFor(rates, person.grade, today));
 }
 
 // The "Due" column of the people table: each person's due-total.
 function DueCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
   const claims = useClaims(sheetId, user);
   const rates = useRates(sheetId, user);
+  const today = useSheetToday(sheetId, user);
   return (
     <td data-testid="person-due-total">
-      {claims.data && rates.data ? dueTotal(person, claims.data, rates.data) : ''}
+      {claims.data && rates.data && today ? dueTotal(person, claims.data, rates.data, today) : ''}
     </td>
   );
 }
@@ -37,11 +39,12 @@ function DueTotal() {
   if (!user || !sheet.data) return null;
 
   let total = '';
-  if (people.data && claims.data && rates.data) {
+  const today = sheet.data?.today ?? '';
+  if (people.data && claims.data && rates.data && today) {
     let cents = 0;
     for (const p of people.data) {
-      const d = dueTotal(p, claims.data, rates.data);
-      if (rateFor(rates.data, p.grade) !== undefined) cents += toCents(d);
+      const d = dueTotal(p, claims.data, rates.data, today);
+      if (rateFor(rates.data, p.grade, today) !== undefined) cents += toCents(d);
     }
     total = formatCents(cents);
   }

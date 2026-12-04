@@ -1,6 +1,8 @@
 package net.officefloor.hq.app.rate;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -21,25 +23,35 @@ public class RateService {
         this.audit = audit;
     }
 
-    /** The sheet's rates, by grade; a grade with no rate is absent. */
+    /** The sheet's rates, by grade then from-date; a grade with no rate is absent. */
     @Transactional
     public List<Rate> list(String sheetId, String user) {
         sheets.load(sheetId, user);
-        return rates.findBySheetIdOrderByGradeAsc(sheetId);
+        return rates.findBySheetIdOrderByGradeAscFromAscIdAsc(sheetId);
     }
 
-    /** Set (or replace) the rate for a grade. */
+    /**
+     * Set the rate for a grade from a date (null: from the beginning of time). A rate for the same
+     * grade and from-date is replaced.
+     */
     @Transactional
-    public Rate set(String sheetId, String user, String grade, BigDecimal pct) {
+    public Rate set(String sheetId, String user, String grade, LocalDate from, BigDecimal pct) {
         sheets.load(sheetId, user);
-        Rate rate = rates.findById(new Rate.Key(sheetId, grade)).orElse(null);
+        Rate rate = (from == null
+                ? rates.findBySheetIdAndGradeAndFromIsNull(sheetId, grade)
+                : rates.findBySheetIdAndGradeAndFrom(sheetId, grade, from)).orElse(null);
         if (rate == null) {
-            rate = new Rate(sheetId, grade, pct);
+            rate = new Rate(sheetId, grade, from, pct);
         } else {
             rate.setPct(pct);
         }
         Rate saved = rates.saveAndFlush(rate);
-        audit.change("RATE_SET", sheetId, user, "grade=" + saved.getGrade(), "rate=" + saved.getPct().toPlainString());
+        List<String> fields = new ArrayList<>(
+                List.of("grade=" + saved.getGrade(), "rate=" + saved.getPct().toPlainString()));
+        if (saved.getFrom() != null) {
+            fields.add("from=" + saved.getFrom());
+        }
+        audit.change("RATE_SET", sheetId, user, fields.toArray(String[]::new));
         return saved;
     }
 }
