@@ -6,7 +6,8 @@ import type { Person } from '../people/peopleQuery';
 import { usePeople } from '../people/peopleQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet, useSheetToday } from '../sheet/sheetQuery';
-import { useFloor } from '../settings/settingsQuery';
+import { useFloor, useLate } from '../settings/settingsQuery';
+import type { Late } from '../claims/overdue';
 import { claimDue, NA, rateFor, useRates } from './ratesQuery';
 import type { Rate } from './ratesQuery';
 
@@ -15,15 +16,15 @@ import type { Rate } from './ratesQuery';
  * claim's frozen figure, else a stated claim's bound figure, else live at the grade's rate on the
  * claim's date), skipping n/a; 0.00 with nothing that counts. When the grade has no rate on the
  * sheet's today it is n/a, unless a settled or stated claim keeps a figure: then it is the sum of
- * the figures there are. A live figure is raised to the sheet's floor. While the person is on hold their OPEN claims count for nothing.
+ * the figures there are. A live figure is raised to the sheet's floor; an OPEN, overdue claim's late charge is added on top. While the person is on hold their OPEN claims count for nothing.
  */
-function dueTotal(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string): string {
+function dueTotal(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): string {
   const held = person.held ? new Set([person.id]) : new Set<number>();
   let cents = 0;
   let keptSettled = false;
   for (const c of claims) {
     if (c.personId !== person.id || !countsLive(c, held)) continue;
-    const d = claimDue(c, rateFor(rates, person.grade, c.date), floor);
+    const d = claimDue(c, rateFor(rates, person.grade, c.date), floor, late);
     if (d === NA) continue;
     cents += toCents(d);
     if ((c.status === 'SETTLED' && c.settledDue !== null) || c.stated) keptSettled = true;
@@ -38,9 +39,10 @@ function DueCell({ person, sheetId, user }: { person: Person; sheetId: string; u
   const rates = useRates(sheetId, user);
   const today = useSheetToday(sheetId, user);
   const floor = useFloor(sheetId, user);
+  const late = useLate(sheetId, user);
   return (
     <td data-testid="person-due-total">
-      {claims.data && rates.data && today && floor ? dueTotal(person, claims.data, rates.data, today, floor) : ''}
+      {claims.data && rates.data && today && floor && late ? dueTotal(person, claims.data, rates.data, today, floor, late) : ''}
     </td>
   );
 }
@@ -54,15 +56,16 @@ function DueTotal() {
   const claims = useClaims(sheetId, user, sheet.isSuccess);
   const rates = useRates(sheetId, user, sheet.isSuccess);
   const floor = useFloor(sheetId, user, sheet.isSuccess);
+  const late = useLate(sheetId, user, sheet.isSuccess);
 
   if (!user || !sheet.data) return null;
 
   let total = '';
   const today = sheet.data?.today ?? '';
-  if (people.data && claims.data && rates.data && today && floor) {
+  if (people.data && claims.data && rates.data && today && floor && late) {
     let cents = 0;
     for (const p of people.data) {
-      const d = dueTotal(p, claims.data, rates.data, today, floor);
+      const d = dueTotal(p, claims.data, rates.data, today, floor, late);
       if (d !== NA) cents += toCents(d);
     }
     total = formatCents(cents);

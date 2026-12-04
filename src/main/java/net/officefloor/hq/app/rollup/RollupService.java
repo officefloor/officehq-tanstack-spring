@@ -57,7 +57,8 @@ public class RollupService {
 
     /** The sheet's figures as the store (and this transaction) holds them now. */
     public Snapshot snapshot(String sheetId) {
-        LocalDate today = sheets.findById(sheetId).map(s -> s.getToday()).orElse(null);
+        Sheet sheet = sheets.findById(sheetId).orElse(null);
+        LocalDate today = sheet == null ? null : sheet.getToday();
         BigDecimal floor = floorOf(sheetId);
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromAscIdAsc(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
@@ -74,7 +75,7 @@ public class RollupService {
                     continue;
                 }
                 claimed += cents(c.getAmount());
-                BigDecimal figure = figure(gradeRates, p, c, floor);
+                BigDecimal figure = charged(sheet, figure(gradeRates, p, c, floor), c);
                 if (figure == null) {
                     continue;
                 }
@@ -99,6 +100,7 @@ public class RollupService {
      * skipping n/a; 0.00 with nothing that counts.
      */
     public String dueTotal(String sheetId, LocalDate from, LocalDate to) {
+        Sheet sheet = sheets.findById(sheetId).orElse(null);
         BigDecimal floor = floorOf(sheetId);
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromAscIdAsc(sheetId);
         Map<Long, Person> byId = new LinkedHashMap<>();
@@ -112,7 +114,7 @@ public class RollupService {
                 continue;
             }
             List<Rate> gradeRates = sheetRates.stream().filter(r -> r.getGrade().equals(p.getGrade())).toList();
-            BigDecimal figure = figure(gradeRates, p, c, floor);
+            BigDecimal figure = charged(sheet, figure(gradeRates, p, c, floor), c);
             if (figure != null) {
                 due += cents(figure);
             }
@@ -144,7 +146,7 @@ public class RollupService {
     }
 
     /**
-     * The figure a claim shows: its settled due, else its stated figure, else its due now raised to
+     * The figure under a claim's late charge: its settled due, else its stated figure, else its due now raised to
      * the floor (null: n/a).
      */
     private static BigDecimal figure(List<Rate> gradeRates, Person person, Claim claim, BigDecimal floor) {
@@ -158,6 +160,12 @@ public class RollupService {
                 .map(r -> claim.getAmount().multiply(r.getPct()).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
                 .map(d -> d.compareTo(floor) >= 0 ? d : floor)
                 .orElse(null);
+    }
+
+    /** A claim's figure with its late charge on top (none for a sheet not yet stored). */
+    private static BigDecimal charged(Sheet sheet, BigDecimal figure, Claim claim) {
+        return sheet == null ? figure
+                : sheet.withLateCharge(figure, claim.getStatus() == ClaimStatus.OPEN, claim.getDate());
     }
 
     private static long cents(BigDecimal amount) {

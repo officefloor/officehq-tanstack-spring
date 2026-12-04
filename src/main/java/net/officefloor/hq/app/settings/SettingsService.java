@@ -9,7 +9,7 @@ import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** A sheet's settings: the role each user name holds, the clerk limit, the floor and the terms. */
+/** A sheet's settings: the role each user name holds, the clerk limit, the floor, the terms and the late percent. */
 @Service
 public class SettingsService {
 
@@ -69,11 +69,12 @@ public class SettingsService {
 
     /**
      * Save the settings the form changed, in one go: the clerk limit when {@code setLimit} (null: no
-     * limit), then the floor when it is given, then the terms when they are given.
+     * limit), then the floor when it is given, then the terms when they are given, then the late
+     * percent when it is given.
      */
     @Transactional
     public Sheet save(String sheetId, String user, boolean setLimit, BigDecimal limit, BigDecimal floor,
-            Integer terms) {
+            Integer terms, BigDecimal latePct) {
         Sheet saved = sheets.load(sheetId, user);
         if (setLimit) {
             saved = setClerkLimit(sheetId, user, limit);
@@ -83,6 +84,9 @@ public class SettingsService {
         }
         if (terms != null) {
             saved = setTerms(sheetId, user, terms);
+        }
+        if (latePct != null) {
+            saved = setLatePct(sheetId, user, latePct);
         }
         return saved;
     }
@@ -107,11 +111,24 @@ public class SettingsService {
         return sheets.load(sheetId, user).getTerms();
     }
 
-    /** Change the sheet's terms (days). */
+    /** Change the sheet's terms (days); ROLLUP/TOTALS lines follow for the late charges they move. */
     @Transactional
     public Sheet setTerms(String sheetId, String user, int terms) {
-        Sheet saved = sheets.setTerms(sheetId, user, terms);
-        audit.change("SETTING_CHANGED", sheetId, user, "key=terms", "value=" + terms);
-        return saved;
+        return sheets.setTerms(sheetId, user, terms,
+                () -> audit.change("SETTING_CHANGED", sheetId, user, "key=terms", "value=" + terms));
+    }
+
+    /** The sheet's late percent (two decimals). */
+    @Transactional
+    public BigDecimal latePct(String sheetId, String user) {
+        return sheets.load(sheetId, user).getLatePct();
+    }
+
+    /** Change the sheet's late percent; ROLLUP/TOTALS lines follow for the figures it moves. */
+    @Transactional
+    public Sheet setLatePct(String sheetId, String user, BigDecimal latePct) {
+        BigDecimal value = latePct.setScale(2, RoundingMode.UNNECESSARY);
+        return sheets.setLatePct(sheetId, user, value, () -> audit.change("SETTING_CHANGED", sheetId, user,
+                "key=late-pct", "value=" + value.toPlainString()));
     }
 }

@@ -5,11 +5,12 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { FLOOR, LIMIT, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+import { FLOOR, LATE_PCT, LIMIT, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
 import type { SettingsChange } from './settingsQuery';
 
 // The sheet's settings: the clerk limit (the largest due a clerk may settle), the floor (a claim's
-// live due is at least this), the terms (a claim is due by its date plus this many days), and the role each
+// live due is at least this), the terms (a claim is due by its date plus this many days), the late percent (an
+// overdue claim's due gains this percent of its figure per full 30 days overdue), and the role each
 // user name holds — clerk (the default for any name) or steward (settles anything).
 function SettingsPanel() {
   const [user] = useCurrentUser();
@@ -35,6 +36,9 @@ function SettingsPanel() {
       <p>
         Terms in force (days): <span data-testid="setting-terms-current">{settings.data?.terms ?? ''}</span>
       </p>
+      <p>
+        Late percent in force: <span data-testid="setting-late-pct-current">{settings.data?.latePct ?? ''}</span>
+      </p>
       {settings.isError && <p role="alert">The settings could not be loaded.</p>}
       <h3>Roles</h3>
       <RoleForm sheetId={sheetId} user={user} />
@@ -50,16 +54,17 @@ function SettingsPanel() {
   );
 }
 
-// The settings form: the clerk limit, the floor and the terms. Only a field touched since the last save is
+// The settings form: the clerk limit, the floor, the terms and the late percent. Only a field touched since the last save is
 // saved — one left alone keeps its value; a touched, blank clerk limit means no limit.
-type Touched = { limit: boolean; floor: boolean; terms: boolean };
+type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean };
 
 function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const [limit, setLimit] = useState('');
   const [floor, setFloor] = useState('');
   const [terms, setTerms] = useState('');
-  const [touched, setTouched] = useState<Touched>({ limit: false, floor: false, terms: false });
+  const [latePct, setLatePct] = useState('');
+  const [touched, setTouched] = useState<Touched>({ limit: false, floor: false, terms: false, latePct: false });
   const [error, setError] = useState('');
 
   const save = useSingleMutation({
@@ -69,7 +74,8 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setLimit('');
       setFloor('');
       setTerms('');
-      setTouched({ limit: false, floor: false, terms: false });
+      setLatePct('');
+      setTouched({ limit: false, floor: false, terms: false, latePct: false });
     },
     onError: () => setError('The settings could not be saved.'),
   });
@@ -101,6 +107,14 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
         return;
       }
       change.terms = t;
+    }
+    const lp = latePct.trim();
+    if (touched.latePct && lp !== '') {
+      if (!LATE_PCT.test(lp)) {
+        setError('A late percent is 0.00 or more, with up to two decimals.');
+        return;
+      }
+      change.latePct = lp;
     }
     save.mutate(change);
   };
@@ -150,6 +164,21 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => {
             setTerms(e.target.value);
             touch('terms');
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        Late percent{' '}
+        <input
+          data-testid="setting-late-pct"
+          inputMode="decimal"
+          placeholder="unchanged"
+          value={latePct}
+          onFocus={() => touch('latePct')}
+          onChange={(e) => {
+            setLatePct(e.target.value);
+            touch('latePct');
             setError('');
           }}
         />

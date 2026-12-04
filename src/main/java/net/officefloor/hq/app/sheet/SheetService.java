@@ -54,12 +54,34 @@ public class SheetService {
         return sheets.saveAndFlush(sheet);
     }
 
-    /** Change the sheet's terms (days). */
+    /** Change the sheet's terms (days), auditing how the sheet's figures moved after {@code then} runs. */
     @Transactional
-    public Sheet setTerms(String id, String user, int terms) {
+    public Sheet setTerms(String id, String user, int terms, Runnable then) {
         Sheet sheet = load(id, user);
+        RollupService.Snapshot before = rollup.snapshot(id);
         sheet.setTerms(terms);
-        return sheets.saveAndFlush(sheet);
+        Sheet saved = sheets.saveAndFlush(sheet);
+        then.run();
+        rollup.audit(id, user, before);
+        return saved;
+    }
+
+    /** Change the sheet's late percent, auditing how the sheet's figures moved after {@code then} runs. */
+    @Transactional
+    public Sheet setLatePct(String id, String user, BigDecimal latePct, Runnable then) {
+        Sheet sheet = load(id, user);
+        RollupService.Snapshot before = rollup.snapshot(id);
+        sheet.setLatePct(latePct);
+        Sheet saved = sheets.saveAndFlush(sheet);
+        then.run();
+        rollup.audit(id, user, before);
+        return saved;
+    }
+
+    /** A claim's figure (null: n/a) with its late charge on top, as of the sheet's today. */
+    @Transactional
+    public BigDecimal withLateCharge(String id, String user, BigDecimal figure, boolean open, LocalDate claimDate) {
+        return load(id, user).withLateCharge(figure, open, claimDate);
     }
 
     /** Change the sheet's floor, auditing how the sheet's figures moved after {@code then} runs. */

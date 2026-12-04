@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/** A sheet's settings: roles, the clerk limit, the floor and the terms. The signed-in name travels in the X-User header. */
+/** A sheet's settings: roles, the clerk limit, the floor, the terms and the late percent. The signed-in name travels in the X-User header. */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}")
 @Validated
@@ -41,19 +41,21 @@ public class SettingsController {
     }
 
     /** The sheet's settings; clerkLimit carries two decimals, null for no limit; floor carries two
-     *  decimals; terms is the days after a claim's date it is due by. */
-    public record SettingsView(String clerkLimit, String floor, int terms) {
+     *  decimals; terms is the days after a claim's date it is due by; latePct carries two decimals. */
+    public record SettingsView(String clerkLimit, String floor, int terms, String latePct) {
     }
 
     /**
      * Settings as the form submits them: a clerk limit (0.00 or more, up to two decimals), or null for
      * none — left as it is when keepClerkLimit is true; and a floor (0.00 or more, up to two decimals),
-     * left as it is when null; and terms (whole days, 0 or more), left as they are when null.
+     * left as it is when null; and terms (whole days, 0 or more), left as they are when null; and a
+     * late percent (0.00 or more, up to two decimals), left as it is when null.
      */
     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
             boolean keepClerkLimit,
             @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal floor,
-            @Min(0) @Max(36500) Integer terms) {
+            @Min(0) @Max(36500) Integer terms,
+            @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal latePct) {
     }
 
     private final SettingsService service;
@@ -86,7 +88,8 @@ public class SettingsController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
         String u = userOf(user);
-        return view(service.clerkLimit(sheetId, u), service.floor(sheetId, u), service.terms(sheetId, u));
+        return view(service.clerkLimit(sheetId, u), service.floor(sheetId, u), service.terms(sheetId, u),
+                service.latePct(sheetId, u));
     }
 
     @PutMapping("/settings")
@@ -96,12 +99,13 @@ public class SettingsController {
             @RequestBody @Valid @NotNull SettingsRequest request) {
         String u = userOf(user);
         Sheet saved = service.save(sheetId, u, !request.keepClerkLimit(), request.clerkLimit(), request.floor(),
-                request.terms());
-        return view(saved.getClerkLimit(), saved.getFloor(), saved.getTerms());
+                request.terms(), request.latePct());
+        return view(saved.getClerkLimit(), saved.getFloor(), saved.getTerms(), saved.getLatePct());
     }
 
-    private static SettingsView view(BigDecimal limit, BigDecimal floor, int terms) {
-        return new SettingsView(limit == null ? null : limit.toPlainString(), floor.toPlainString(), terms);
+    private static SettingsView view(BigDecimal limit, BigDecimal floor, int terms, BigDecimal latePct) {
+        return new SettingsView(limit == null ? null : limit.toPlainString(), floor.toPlainString(), terms,
+                latePct.toPlainString());
     }
 
     private static String userOf(String user) {

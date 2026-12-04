@@ -82,14 +82,16 @@ public class StatementService {
         int counting = 0;
         boolean kept = false;
         for (Claim c : theirs) {
-            if (!c.getStatus().counts()) {
+            if (!person.counts(c.getStatus())) {
                 c.unbind();
                 continue;
             }
+            // The statement binds the figure under the late charge; its due-total is what each claim shows.
             BigDecimal figure = claimService.figure(sheetId, person, c);
+            BigDecimal shown = claimService.shown(sheetId, user, person, c);
             counting++;
             if (figure != null) {
-                cents += figure.movePointRight(2).longValueExact();
+                cents += shown.movePointRight(2).longValueExact();
                 if ((c.getStatus() == ClaimStatus.SETTLED && c.getSettledDue() != null) || c.isStated()) {
                     kept = true;
                 }

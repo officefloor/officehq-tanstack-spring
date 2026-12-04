@@ -5,8 +5,10 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 
 /** A sheet: the unit everything else in the app is kept under. */
 @Entity
@@ -43,6 +45,16 @@ public class Sheet {
     /** The sheet's terms: a claim is due by its date plus this many days. */
     @Column(name = "terms", nullable = false)
     private int terms = DEFAULT_TERMS;
+
+    /** The late percent a sheet starts with. */
+    public static final BigDecimal DEFAULT_LATE_PCT = new BigDecimal("0.00");
+
+    /** Days in each late period: an overdue claim is charged once for every full period it is overdue. */
+    public static final int LATE_PERIOD_DAYS = 30;
+
+    /** The sheet's late percent (two decimals): charged on an overdue claim's figure per full late period. */
+    @Column(name = "late_pct", nullable = false, precision = 7, scale = 2)
+    private BigDecimal latePct = DEFAULT_LATE_PCT;
 
     protected Sheet() {
     }
@@ -101,5 +113,42 @@ public class Sheet {
     /** A live due raised to the sheet's floor; null (n/a) stays null. */
     public BigDecimal floored(BigDecimal due) {
         return due == null || floor == null || due.compareTo(floor) >= 0 ? due : floor;
+    }
+
+    public BigDecimal getLatePct() {
+        return latePct;
+    }
+
+    public void setLatePct(BigDecimal latePct) {
+        this.latePct = latePct;
+    }
+
+    /**
+     * A claim's figure with its late charge on top: when the claim is OPEN and overdue (its date plus
+     * the terms is before the sheet's today), the late percent of the figure for every full 30 days it
+     * is overdue, rounded half to even to two decimals. The figure itself (null: n/a) is unchanged
+     * otherwise.
+     */
+    public BigDecimal withLateCharge(BigDecimal figure, boolean open, LocalDate claimDate) {
+        return figure == null ? null : figure.add(lateCharge(figure, open, claimDate, today, terms, latePct));
+    }
+
+    /** The late charge on a figure; zero when the claim is not OPEN and overdue a full period. */
+    public static BigDecimal lateCharge(BigDecimal figure, boolean open, LocalDate claimDate, LocalDate today,
+            int terms, BigDecimal latePct) {
+        BigDecimal none = BigDecimal.ZERO.setScale(2);
+        if (figure == null || !open || today == null || latePct == null || latePct.signum() == 0) {
+            return none;
+        }
+        LocalDate dueBy = claimDate.plusDays(terms);
+        if (!dueBy.isBefore(today)) {
+            return none;
+        }
+        long periods = ChronoUnit.DAYS.between(dueBy, today) / LATE_PERIOD_DAYS;
+        if (periods == 0) {
+            return none;
+        }
+        return figure.multiply(latePct).multiply(BigDecimal.valueOf(periods)).movePointLeft(2)
+                .setScale(2, RoundingMode.HALF_EVEN);
     }
 }

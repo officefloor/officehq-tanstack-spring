@@ -138,7 +138,8 @@ public class ClaimService {
             claim.number(sheets.nextClaimNumber(sheetId, user));
             claim.openedBy(user);
         } else if (next == ClaimStatus.SETTLED) {
-            BigDecimal due = figure(sheetId, person, claim);
+            // Settling freezes the late charge in with the figure under it.
+            BigDecimal due = shown(sheetId, user, person, claim, was);
             requireWithinLimit(sheetId, user, due);
             claim.fixDue(due);
         }
@@ -188,7 +189,21 @@ public class ClaimService {
     }
 
     /**
-     * The figure a claim shows: the due fixed when it was settled, else the figure its latest
+     * The due a claim shows: its {@link #figure} with the late charge it has as of the sheet's today
+     * on top (an OPEN, overdue claim's); null for n/a.
+     */
+    public BigDecimal shown(String sheetId, String user, Person person, Claim claim) {
+        return shown(sheetId, user, person, claim, claim.getStatus());
+    }
+
+    /** The due a claim shows while in {@code status} (a claim being settled shows what it had while OPEN). */
+    private BigDecimal shown(String sheetId, String user, Person person, Claim claim, ClaimStatus status) {
+        return sheets.withLateCharge(sheetId, user, figure(sheetId, person, claim), status == ClaimStatus.OPEN,
+                claim.getDate());
+    }
+
+    /**
+     * The figure under a claim's late charge: the due fixed when it was settled, else the figure its latest
      * statement bound it to, else its due now; null for n/a.
      */
     public BigDecimal figure(String sheetId, Person person, Claim claim) {

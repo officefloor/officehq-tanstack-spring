@@ -5,27 +5,28 @@ import { usePeople } from '../people/peopleQuery';
 import { claimDue, NA, rateFor, useRates } from '../rates/ratesQuery';
 import type { Rate } from '../rates/ratesQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
-import { useFloor, useTerms } from '../settings/settingsQuery';
-import { useSheet, useSheetToday } from '../sheet/sheetQuery';
+import { useFloor, useLate } from '../settings/settingsQuery';
+import { useSheet } from '../sheet/sheetQuery';
 import { countsLive, formatCents, toCents, useClaims } from './claimsQuery';
 import type { Claim } from './claimsQuery';
 import { isOverdue } from './overdue';
+import type { Late } from './overdue';
 
 type Overdue = { count: number; cents: number };
 
 /**
  * A person's overdue figures: how many of their counting claims are overdue (OPEN, due-by before
- * the sheet's today), and the sum of those claims' figures as each shows it, skipping n/a. While the
+ * the sheet's today), and the sum of those claims' dues as each shows it (late charge included), skipping n/a. While the
  * person is on hold their OPEN claims do not count.
  */
-function overdueOf(person: Person, claims: Claim[], rates: Rate[], floor: string, terms: number, today: string): Overdue {
+function overdueOf(person: Person, claims: Claim[], rates: Rate[], floor: string, late: Late): Overdue {
   const held = person.held ? new Set([person.id]) : new Set<number>();
   let count = 0;
   let cents = 0;
   for (const c of claims) {
-    if (c.personId !== person.id || !countsLive(c, held) || !isOverdue(c, terms, today)) continue;
+    if (c.personId !== person.id || !countsLive(c, held) || !isOverdue(c, late.terms, late.today)) continue;
     count += 1;
-    const d = claimDue(c, rateFor(rates, person.grade, c.date), floor);
+    const d = claimDue(c, rateFor(rates, person.grade, c.date), floor, late);
     if (d !== NA) cents += toCents(d);
   }
   return { count, cents };
@@ -35,16 +36,15 @@ function useOverdueInputs(sheetId: string, user: string, enabled = true) {
   const claims = useClaims(sheetId, user, enabled);
   const rates = useRates(sheetId, user, enabled);
   const floor = useFloor(sheetId, user, enabled);
-  const terms = useTerms(sheetId, user, enabled);
-  const today = useSheetToday(sheetId, user);
-  if (!claims.data || !rates.data || !floor || terms === undefined || !today) return undefined;
-  return { claims: claims.data, rates: rates.data, floor, terms, today };
+  const late = useLate(sheetId, user, enabled);
+  if (!claims.data || !rates.data || !floor || !late) return undefined;
+  return { claims: claims.data, rates: rates.data, floor, late };
 }
 
 // The "Overdue" columns of the people table: each person's overdue count and overdue-total.
 function OverdueCells({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
   const inputs = useOverdueInputs(sheetId, user);
-  const o = inputs ? overdueOf(person, inputs.claims, inputs.rates, inputs.floor, inputs.terms, inputs.today) : undefined;
+  const o = inputs ? overdueOf(person, inputs.claims, inputs.rates, inputs.floor, inputs.late) : undefined;
   return (
     <>
       <td data-testid="person-overdue-count">{o ? String(o.count) : ''}</td>
@@ -69,7 +69,7 @@ function OverdueTotal() {
     let n = 0;
     let cents = 0;
     for (const p of people.data) {
-      const o = overdueOf(p, inputs.claims, inputs.rates, inputs.floor, inputs.terms, inputs.today);
+      const o = overdueOf(p, inputs.claims, inputs.rates, inputs.floor, inputs.late);
       n += o.count;
       cents += o.cents;
     }

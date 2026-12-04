@@ -11,15 +11,16 @@ import { claimDue, NA, rateFor, useRates } from '../rates/ratesQuery';
 import type { Rate } from '../rates/ratesQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { useFloor } from '../settings/settingsQuery';
+import { useFloor, useLate } from '../settings/settingsQuery';
+import type { Late } from '../claims/overdue';
 import { addPeriod, closePeriod, periodsKey, usePeriods } from './periodsQuery';
 import type { Period } from './periodsQuery';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A period's due-total: the due of the counting claims dated in it, as each claim shows it,
- *  skipping n/a and the OPEN claims of people on hold (a live figure raised to the sheet's floor); 0.00 with nothing that counts. A closed period keeps the total fixed when closed. */
-function periodDueTotal(period: Period, people: Person[], claims: Claim[], rates: Rate[], floor: string): string {
+ *  skipping n/a and the OPEN claims of people on hold (a live figure raised to the sheet's floor, an overdue claim's late charge on top); 0.00 with nothing that counts. A closed period keeps the total fixed when closed. */
+function periodDueTotal(period: Period, people: Person[], claims: Claim[], rates: Rate[], floor: string, late: Late): string {
   if (period.closed && period.closedTotal !== null) return period.closedTotal;
   const grades = new Map(people.map((p) => [p.id, p.grade]));
   const held = heldIds(people);
@@ -28,7 +29,7 @@ function periodDueTotal(period: Period, people: Person[], claims: Claim[], rates
     if (!countsLive(c, held) || c.date < period.from || c.date > period.to) continue;
     const grade = grades.get(c.personId);
     if (grade === undefined) continue;
-    const d = claimDue(c, rateFor(rates, grade, c.date), floor);
+    const d = claimDue(c, rateFor(rates, grade, c.date), floor, late);
     if (d !== NA) cents += toCents(d);
   }
   return formatCents(cents);
@@ -44,9 +45,10 @@ function Periods() {
   const claims = useClaims(sheetId, user, sheet.isSuccess);
   const rates = useRates(sheetId, user, sheet.isSuccess);
   const floor = useFloor(sheetId, user, sheet.isSuccess);
+  const late = useLate(sheetId, user, sheet.isSuccess);
 
   if (!user || !sheet.data) return null;
-  const ready = people.data && claims.data && rates.data && floor;
+  const ready = people.data && claims.data && rates.data && floor && late;
 
   return (
     <section data-testid="periods">
@@ -71,7 +73,7 @@ function Periods() {
               <td data-testid="period-from">{p.from}</td>
               <td data-testid="period-to">{p.to}</td>
               <td data-testid="period-due-total">
-                {ready || p.closed ? periodDueTotal(p, people.data ?? [], claims.data ?? [], rates.data ?? [], floor ?? '0.00') : ''}
+                {ready || p.closed ? periodDueTotal(p, people.data ?? [], claims.data ?? [], rates.data ?? [], floor ?? '0.00', late ?? { today: '', terms: 0, latePct: '0.00' }) : ''}
               </td>
               <td data-testid="period-closed">{p.closed ? 'yes' : 'no'}</td>
               <td>

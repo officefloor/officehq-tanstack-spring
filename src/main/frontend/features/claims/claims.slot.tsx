@@ -10,7 +10,7 @@ import { AMOUNT, addClaim, claimAction, claimsKey, updateClaim, useClaims } from
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
-import { useFloor, useTerms } from '../settings/settingsQuery';
+import { useFloor, useLate, useTerms } from '../settings/settingsQuery';
 import { dueBy, isOverdue } from './overdue';
 import { useSheetToday } from '../sheet/sheetQuery';
 
@@ -24,6 +24,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
   const floor = useFloor(sheetId, user);
   const terms = useTerms(sheetId, user);
   const today = useSheetToday(sheetId, user);
+  const late = useLate(sheetId, user);
   const [editingId, setEditingId] = useSearchParam('editClaim', asNumber);
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
   const editing = mine.find((c) => c.id === editingId);
@@ -53,7 +54,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-amount">{c.amount}</span>{' '}
             <span data-testid="claim-date">{c.date}</span>{' '}
             <span data-testid="claim-note">{c.note}</span>{' '}
-            <span data-testid="claim-due">{rates.data && floor ? claimDue(c, rateFor(rates.data, person.grade, c.date), floor) : ''}</span>{' '}
+            <span data-testid="claim-due">{rates.data && floor && late ? claimDue(c, rateFor(rates.data, person.grade, c.date), floor, late) : ''}</span>{' '}
             <span data-testid="claim-due-by">{terms !== undefined ? dueBy(c, terms) : ''}</span>{' '}
             <span data-testid="claim-overdue">{terms !== undefined && today ? (isOverdue(c, terms, today) ? 'yes' : 'no') : ''}</span>{' '}
             <span data-testid="claim-period">{periodOf(periods.data, c.date)?.name ?? ''}</span>{' '}
