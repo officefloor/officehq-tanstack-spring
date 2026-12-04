@@ -362,6 +362,7 @@ public class ClaimService implements TodayListener {
         // of one above the sheet's clerk limit makes it PENDING instead
         if (next == ClaimStatus.OPEN) {
             refuseIfOverCap(sheetId, claim);
+            refuseIfOverMaxOpen(sheetId, claim);
             refuseIfUnnoted(sheetId, claim, dues.shown(sheetId, person, claim, sheets.today(sheetId)));
         }
         BigDecimal due = null;
@@ -1200,6 +1201,26 @@ public class ClaimService implements TodayListener {
         if (held >= period.getCap()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the person already has " + held
                     + " open or pending claims in period " + period.getName() + ", its cap");
+        }
+    }
+
+    /**
+     * Refuses (409) opening a claim when the sheet has a maximum of open claims per person and the
+     * person already has that many OPEN or PENDING claims. Called with the sheet locked, so two
+     * claims opened at once are counted one after the other.
+     */
+    private void refuseIfOverMaxOpen(String sheetId, Claim claim) {
+        Integer max = settings.maxOpen(sheetId);
+        if (max == null) {
+            return;
+        }
+        long held = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, claim.getPersonId()).stream()
+                .filter(c -> !c.getId().equals(claim.getId()))
+                .filter(c -> c.getStatus().isOpen())
+                .count();
+        if (held >= max) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the person already has " + held
+                    + " open or pending claims, the sheet's maximum");
         }
     }
 

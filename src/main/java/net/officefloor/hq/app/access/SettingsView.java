@@ -33,6 +33,7 @@ import java.util.Map;
  * force on the sheet's today (two decimals), null when none (the sheet's applies).
  * {@code scoreMid}, {@code scoreHigh} are the score thresholds (whole numbers, not dated), null when blank.
  * {@code scoreLog} is the score log switch (not dated): "on", null when blank (off).
+ * {@code maxOpen} is the maximum of open claims per person (whole number, not dated), null when blank (none).
  * {@code proofKinds} is the proof kinds (a comma separated list, not dated), null when blank (none).
  */
 public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
@@ -43,7 +44,7 @@ public record SettingsView(String clerkLimit, String floor, int terms, String la
         int fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
         Integer escalateAfter, Integer reviewSla, String proofKinds,
         String defaultGrade, String clerkLimitA, String clerkLimitB, String clerkLimitC,
-        Integer scoreMid, Integer scoreHigh, String scoreLog) {
+        Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen) {
 
     /** One recorded value of a dated setting: its key, from-date (yyyy-MM-dd) and value (null: blank). */
     public record Recorded(String key, String from, String value) {

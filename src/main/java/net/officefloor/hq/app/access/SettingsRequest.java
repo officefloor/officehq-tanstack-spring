@@ -105,5 +105,6 @@ public record SettingsRequest(
         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String clerkLimitCFrom,
         @Pattern(regexp = "\\s*(-?\\d{1,6}\\s*)?") String scoreMid,
         @Pattern(regexp = "\\s*(-?\\d{1,6}\\s*)?") String scoreHigh,
-        @Pattern(regexp = "\\s*(on\\s*)?") String scoreLog) {
+        @Pattern(regexp = "\\s*(on\\s*)?") String scoreLog,
+        @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String maxOpen) {
 }

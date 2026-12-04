@@ -41,6 +41,10 @@ public class SheetSettings {
      *  review day plus it is before the sheet's today is review-late. */
     public static final String REVIEW_SLA = "review-sla";
 
+    /** The sheet's maximum of open claims per person: a whole number (blank: none); not dated.
+     *  Opening a claim is refused when its person already has that many OPEN or PENDING claims. */
+    public static final String MAX_OPEN = "max-open";
+
     /** The sheet's mid score threshold: a whole number (blank: none); not dated. */
     public static final String SCORE_MID = "score-mid";
 
@@ -188,6 +192,11 @@ public class SheetSettings {
     public Integer reviewSla(String sheetId) {
         String value = undatedValue(sheetId, REVIEW_SLA);
         return value == null || value.isBlank() ? null : Integer.valueOf(value.strip());
+    }
+
+    /** The sheet's maximum of open claims per person; null when blank (none). */
+    public Integer maxOpen(String sheetId) {
+        return wholeUndated(sheetId, MAX_OPEN);
     }
 
     /** The sheet's mid score threshold; null when blank (none). */

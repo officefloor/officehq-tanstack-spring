@@ -345,6 +345,14 @@ public class AccessService {
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
                     + SheetSettings.REVIEW_SLA + " value=" + (value == null ? "" : value));
         }
+        if (r.maxOpen() != null) {
+            // not dated: opening a claim is refused when its person already has this many OPEN or PENDING claims (blank: none)
+            String text = r.maxOpen().strip();
+            String value = text.isEmpty() ? null : Integer.valueOf(text).toString();
+            settings.recordUndated(sheetId, SheetSettings.MAX_OPEN, value);
+            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
+                    + SheetSettings.MAX_OPEN + " value=" + (value == null ? "" : value));
+        }
         for (String[] score : new String[][] {
                 { SheetSettings.SCORE_MID, r.scoreMid() }, { SheetSettings.SCORE_HIGH, r.scoreHigh() } }) {
             if (score[1] != null) {
@@ -549,6 +557,7 @@ public class AccessService {
                                 && !r.getKey().equals(SheetSettings.ALERT_THRESHOLD)
                                 && !r.getKey().equals(SheetSettings.ESCALATE_AFTER)
                                 && !r.getKey().equals(SheetSettings.REVIEW_SLA)
+                                && !r.getKey().equals(SheetSettings.MAX_OPEN)
                                 && !r.getKey().equals(SheetSettings.SCORE_MID)
                                 && !r.getKey().equals(SheetSettings.SCORE_HIGH)
                                 && !r.getKey().equals(SheetSettings.SCORE_LOG)
@@ -575,7 +584,7 @@ public class AccessService {
                 money(settings.gradeClerkLimitOn(sheetId, "B", today)),
                 money(settings.gradeClerkLimitOn(sheetId, "C", today)),
                 settings.scoreMid(sheetId), settings.scoreHigh(sheetId),
-                settings.scoreLog(sheetId) ? "on" : null);
+                settings.scoreLog(sheetId) ? "on" : null, settings.maxOpen(sheetId));
     }
 
     private static String money(BigDecimal value) {
