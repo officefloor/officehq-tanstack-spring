@@ -137,8 +137,8 @@ public class PersonController {
     public record ImportRequest(@Size(max = 1_000_000) String text) {
     }
 
-    /** How an import went: how many people it added. */
-    public record ImportView(int added) {
+    /** How an import went: how many people it added and how many it updated. */
+    public record ImportView(int added, int updated) {
     }
 
     /** Add a person per pasted line, all or none, each as the person form would. */
@@ -147,7 +147,8 @@ public class PersonController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid ImportRequest request) {
-        return new ImportView(service.importPeople(sheetId, userOf(user), request.text()));
+        PersonService.ImportResult result = service.importPeople(sheetId, userOf(user), request.text());
+        return new ImportView(result.added(), result.updated());
     }
 
     @PutMapping("/{id}")

@@ -7,9 +7,10 @@ import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet, sheetKey } from '../sheet/sheetQuery';
 import { importPeople } from './peopleQuery';
 
-// The import box: lines of name,grade,terms,contact (terms and contact may be absent or blank) each
-// add a person, as the person form would. The server checks every line by the form's rules first:
-// one refused line refuses the whole import. Shows how many were added; the count is cleared while
+// The import box: lines of name,grade,terms,contact (terms and contact may be absent or blank). A line
+// whose name matches a person on the sheet (by name or alias) updates them as the edit form would;
+// any other adds a person, as the person form would. The server checks every line first: one refused
+// line refuses the whole import. Shows how many were added and updated; the counts are cleared while
 // a new import runs.
 function ImportPeople() {
   const [user] = useCurrentUser();
@@ -17,10 +18,10 @@ function ImportPeople() {
   const sheet = useSheet(sheetId, user);
   const queryClient = useQueryClient();
   const [text, setText] = useState('');
-  const [added, setAdded] = useState<number | null>(null);
+  const [result, setResult] = useState<{ added: number; updated: number } | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
-    setAdded(null);
+    setResult(null);
     setError('');
   }, [sheetId]);
 
@@ -28,17 +29,17 @@ function ImportPeople() {
     mutationFn: (t: string) => importPeople(sheetId, t, user),
     onSuccess: async (r) => {
       setText('');
-      setAdded(r.added);
+      setResult({ added: r.added, updated: r.updated });
       await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
     },
-    onError: () => setError('The people could not be imported: nothing was added.'),
+    onError: () => setError('The people could not be imported: nothing was changed.'),
   });
 
   if (!user || !sheet.data) return null;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    setAdded(null);
+    setResult(null);
     setError('');
     if (!text.trim()) {
       setError('Paste at least one line of name,grade,terms,contact.');
@@ -63,9 +64,10 @@ function ImportPeople() {
       <button type="submit" data-testid="import-submit" disabled={run.isPending}>
         Import people
       </button>{' '}
-      {added !== null && (
+      {result !== null && (
         <>
-          Added <span data-testid="import-added">{added}</span>
+          Added <span data-testid="import-added">{result.added}</span>, updated{' '}
+          <span data-testid="import-updated">{result.updated}</span>
         </>
       )}
       {error && (

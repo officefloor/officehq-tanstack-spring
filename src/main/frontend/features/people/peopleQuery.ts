@@ -109,7 +109,8 @@ export function transferPerson(sheetId: string, id: number, toSheet: string, use
   return postJson<void>(`${base(sheetId)}/${id}/transfer`, { toSheet }, user);
 }
 
-/** Import lines of name,grade,terms,contact: a person per line, all or none; how many were added. */
+/** Import lines of name,grade,terms,contact: a line naming a person on the sheet (by name or alias)
+ *  updates them, any other adds a person; all or none. How many were added and updated. */
 export function importPeople(sheetId: string, text: string, user: string) {
-  return postJson<{ added: number }>(`${base(sheetId)}/import`, { text }, user);
+  return postJson<{ added: number; updated: number }>(`${base(sheetId)}/import`, { text }, user);
 }

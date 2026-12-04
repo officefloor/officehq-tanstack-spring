@@ -73,19 +73,29 @@ public class PersonService {
         return added;
     }
 
-    /** A pasted person: the line's values, as the person form would submit them. */
-    private record ImportLine(String name, String grade, Integer terms, String contact) {
+    /**
+     * A pasted person: the line's values, as the person form would submit them; {@code existing} is
+     * the person on the sheet the name matches (by name or alias), to be updated, or null to add.
+     */
+    private record ImportLine(String name, String grade, Integer terms, String contact, Person existing) {
+    }
+
+    /** How an import went: how many people it added and how many it updated. */
+    public record ImportResult(int added, int updated) {
     }
 
     /**
      * Import people: each non-blank line is name,grade,terms,contact (terms and contact may be absent
-     * or blank). One change: every line is first held to exactly the person form's rules (a name or
-     * alias, or a contact, already on the sheet or its tree, or repeated within the paste, is
-     * refused), and if any is refused (422/409) nothing is added and nothing is written; otherwise
-     * every person is added in order, each as the form would add them. Returns how many were added.
+     * or blank). A line whose name matches a person on the sheet (by name or alias, as names are
+     * compared) updates that person as the edit form would: their grade from the sheet's today, and
+     * their terms and contact when the line gives them. Other lines add a person as the person form
+     * would. One change: every line is first held to the forms' rules (a new name already used on the
+     * tree or repeated within the paste, a person matched twice, or a contact another person has or
+     * repeated within the paste, is refused), and if any is refused (422/409) nothing is changed and
+     * nothing is written; otherwise every line is applied in order.
      */
     @Transactional
-    public int importPeople(String sheetId, String user, String text) {
+    public ImportResult importPeople(String sheetId, String user, String text) {
         sheets.load(sheetId, user);
         List<String> lines = text == null ? List.of() : text.lines().filter(l -> !l.isBlank()).toList();
         if (lines.isEmpty()) {
@@ -93,6 +103,7 @@ public class PersonService {
         }
         Set<String> tree = treeKeys(sheetId);
         Set<String> names = new java.util.HashSet<>();
+        Set<Long> matched = new java.util.HashSet<>();
         Set<String> contacts = new java.util.HashSet<>();
         List<ImportLine> parsed = new ArrayList<>();
         int n = 0;
@@ -123,21 +134,42 @@ public class PersonService {
                 throw invalidLine(n, "the contact is too long");
             }
             String key = Person.keyOf(name);
-            if (!names.add(key) || people.existsBySheetIdAndNameKey(sheetId, key)
-                    || people.existsAlias(sheetId, key) || tree.contains(key)) {
+            if (!names.add(key) || tree.contains(key)) {
                 throw nameInUse();
             }
-            String contactKey = Person.contactOf(contact);
-            if (contactKey != null
-                    && (!contacts.add(contactKey) || people.existsBySheetIdAndContact(sheetId, contactKey))) {
-                throw contactInUse();
+            Person existing = people.findOneGoingBy(sheetId, key).orElse(null);
+            if (existing != null) {
+                // the edit form refuses a person whose name or alias clashes with the tree
+                if (!matched.add(existing.getId()) || existing.nameKeys().stream().anyMatch(tree::contains)) {
+                    throw nameInUse();
+                }
             }
-            parsed.add(new ImportLine(name, grade, terms, contact));
+            String contactKey = Person.contactOf(contact);
+            if (contactKey != null) {
+                boolean taken = existing == null
+                        ? people.existsBySheetIdAndContact(sheetId, contactKey)
+                        : people.existsBySheetIdAndContactAndIdNot(sheetId, contactKey, existing.getId());
+                if (!contacts.add(contactKey) || taken) {
+                    throw contactInUse();
+                }
+            }
+            parsed.add(new ImportLine(name, grade, terms, contact, existing));
         }
+        int added = 0;
+        int updated = 0;
         for (ImportLine p : parsed) {
-            add(sheetId, user, p.name(), p.grade(), p.terms(), p.contact());
+            if (p.existing() == null) {
+                add(sheetId, user, p.name(), p.grade(), p.terms(), p.contact());
+                added++;
+            } else {
+                Person e = people.findByIdAndSheetId(p.existing().getId(), sheetId).orElseThrow();
+                update(sheetId, user, e.getId(), e.getVersion(), e.getName(), p.grade(), null,
+                        p.terms() != null ? p.terms() : e.getTerms(),
+                        Person.contactOf(p.contact()) != null ? p.contact() : e.getContact());
+                updated++;
+            }
         }
-        return parsed.size();
+        return new ImportResult(added, updated);
     }
 
     private static ResponseStatusException invalidLine(int n, String why) {
