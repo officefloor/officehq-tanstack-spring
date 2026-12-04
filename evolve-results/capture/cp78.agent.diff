@@ -1,0 +1,86 @@
+diff --git a/src/main/frontend/features/rates/due.slot.tsx b/src/main/frontend/features/rates/due.slot.tsx
+index d997e7b77..3e76f9561 100644
+--- a/src/main/frontend/features/rates/due.slot.tsx
++++ b/src/main/frontend/features/rates/due.slot.tsx
+@@ -6,7 +6,7 @@ import { usePeople } from '../people/peopleQuery';
+ import { useCurrentUser, useSheetId } from '../session/session';
+ import { useSheet, useSheetToday } from '../sheet/sheetQuery';
+ import { useFloor, useLate } from '../settings/settingsQuery';
+-import { dueTotal, excess, trimmedSum } from './dueTotal';
++import { agedDue, dueTotal, excess, trimmedSum } from './dueTotal';
+ import { NA, useRates } from './ratesQuery';
+ import type { Rate } from './ratesQuery';
+ import type { Claim } from '../claims/claimsQuery';
+@@ -40,6 +40,25 @@ function ExcessCell({ person, sheetId, user }: { person: Person; sheetId: string
+   );
+ }
+ 
++// The "Aged" columns of the people table: the due of each person's counting open claims, split
++// by the claim's age on the sheet's today (0-30, 31-60, 61+ days).
++function AgedCells({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
++  const claims = useClaims(sheetId, user);
++  const rates = useRates(sheetId, user);
++  const today = useSheetToday(sheetId, user);
++  const floor = useFloor(sheetId, user);
++  const late = useLate(sheetId, user);
++  const a = claims.data && rates.data && today && floor && late
++    ? agedDue(person, claims.data, rates.data, today, floor, late) : null;
++  return (
++    <>
++      <td data-testid="person-aged-0-30">{a?.d0to30 ?? ''}</td>
++      <td data-testid="person-aged-31-60">{a?.d31to60 ?? ''}</td>
++      <td data-testid="person-aged-61">{a?.d61 ?? ''}</td>
++    </>
++  );
++}
++
+ /** The sheet's due-total in cents: everyone's due-total added up, skipping n/a, trimmed (see {@link trimmedSum}). */
+ export function sheetDueCents(people: Person[], claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): number {
+   const figures: number[] = [];
+@@ -81,5 +100,10 @@ export const contributions = [
+   PersonColumnCells.fill({ order: 15, Component: DueCell }),
+   PersonColumnHeads.fill({ order: 15.5, Component: () => <th>Excess</th> }),
+   PersonColumnCells.fill({ order: 15.5, Component: ExcessCell }),
++  PersonColumnHeads.fill({
++    order: 15.6,
++    Component: () => (<><th>0-30 days</th><th>31-60 days</th><th>61+ days</th></>),
++  }),
++  PersonColumnCells.fill({ order: 15.6, Component: AgedCells }),
+   HomeMain.fill({ order: 21, Component: DueTotal }),
+ ];
+diff --git a/src/main/frontend/features/rates/dueTotal.ts b/src/main/frontend/features/rates/dueTotal.ts
+index eb22cb000..e043dbd02 100644
+--- a/src/main/frontend/features/rates/dueTotal.ts
++++ b/src/main/frontend/features/rates/dueTotal.ts
+@@ -1,4 +1,4 @@
+-import { countsLive, holdsOf, formatCents, isBound, toCents } from '../claims/claimsQuery';
++import { countsLive, holdsOf, formatCents, isBound, isOpen, toCents } from '../claims/claimsQuery';
+ import type { Claim } from '../claims/claimsQuery';
+ import type { Late } from '../claims/overdue';
+ import { gradeOn } from '../people/peopleQuery';
+@@ -61,3 +61,25 @@ export function trimmedSum(figures: number[]): number {
+   if (figures.length < 3) return sum;
+   return sum - Math.max(...figures) - Math.min(...figures);
+ }
++
++/** A person's open-claim due split by age: the figures (as their due-total takes them, skipping
++ *  n/a) of their counting OPEN and PENDING claims, by the days from the claim's date to the
++ *  sheet's today — 0 to 30, 31 to 60, and 61 or more; a claim dated after today counts as 0 to 30. */
++export function agedDue(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late):
++  { d0to30: string; d31to60: string; d61: string } {
++  const held = holdsOf([person]);
++  const buckets = [0, 0, 0];
++  for (const c of claims) {
++    if (c.personId !== person.id || !isOpen(c) || !countsLive(c, held, today)) continue;
++    const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
++    if (d === NA) continue;
++    const age = ageInDays(c.date, today);
++    buckets[age <= 30 ? 0 : age <= 60 ? 1 : 2] += toCents(d);
++  }
++  return { d0to30: formatCents(buckets[0]), d31to60: formatCents(buckets[1]), d61: formatCents(buckets[2]) };
++}
++
++/** Whole days from one date (yyyy-MM-dd) to another; negative when the first is later. */
++function ageInDays(from: string, to: string): number {
++  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
++}
