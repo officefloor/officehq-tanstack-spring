@@ -1,0 +1,70 @@
+diff --git a/src/main/frontend/features/patrons/patrons.slot.tsx b/src/main/frontend/features/patrons/patrons.slot.tsx
+index 618103428..0027462b5 100644
+--- a/src/main/frontend/features/patrons/patrons.slot.tsx
++++ b/src/main/frontend/features/patrons/patrons.slot.tsx
+@@ -4,26 +4,42 @@ import { HttpError } from '../../api/http';
+ import { useSingleMutation } from '../../query/useSingleMutation';
+ import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
+ import { formatCents, toCents, useClaims } from '../claims/claimsQuery';
++import type { Claim } from '../claims/claimsQuery';
+ import { usePeople } from '../people/peopleQuery';
+ import type { Person } from '../people/peopleQuery';
+-import { dueTotal } from '../rates/dueTotal';
+-import { NA, useRates } from '../rates/ratesQuery';
+-import { useFloor, useLate } from '../settings/settingsQuery';
+ import { useSheetToday } from '../sheet/sheetQuery';
+ import { addPatron, patronsKey, usePatrons } from './patronsQuery';
+ 
+ // The "Patrons" and "Backing" columns of the people table: the people this person has named as
+ // patrons (names sorted, comma separated) with a picker that adds one more, and their backing —
+-// their patrons' due-totals added up, skipping n/a; 0.00 with no patrons.
++// the sum of their patrons' SETTLED claims dated within the 90 days up to and including the sheet's
++// today, each at its frozen (settled) figure; 0.00 with none.
++
++/** How many days back (counting today) a patron's settled claim counts toward backing. */
++const BACKING_DAYS = 90;
++
++/** The first date (yyyy-MM-dd) of the backing window ending on `today`. */
++function backingFrom(today: string): string {
++  const d = new Date(`${today}T00:00:00Z`);
++  d.setUTCDate(d.getUTCDate() - (BACKING_DAYS - 1));
++  return d.toISOString().slice(0, 10);
++}
++
++/** A person's backing in cents: their patrons' recent settled figures added up. */
++function backingCents(patrons: Person[], claims: Claim[], today: string): number {
++  const ids = new Set(patrons.map((p) => p.id));
++  const from = backingFrom(today);
++  return claims
++    .filter((c) => ids.has(c.personId) && c.status === 'SETTLED' && c.settledDue !== null)
++    .filter((c) => c.date >= from && c.date <= today)
++    .reduce((sum, c) => sum + toCents(c.settledDue as string), 0);
++}
+ function PatronCells({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
+   const queryClient = useQueryClient();
+   const people = usePeople(sheetId, user, true);
+   const links = usePatrons(sheetId, user);
+   const claims = useClaims(sheetId, user);
+-  const rates = useRates(sheetId, user);
+   const today = useSheetToday(sheetId, user);
+-  const floor = useFloor(sheetId, user);
+-  const late = useLate(sheetId, user);
+   const [chosen, setChosen] = useState('');
+   const [error, setError] = useState('');
+ 
+@@ -51,13 +67,8 @@ function PatronCells({ person, sheetId, user }: { person: Person; sheetId: strin
+   const names = patrons.map((p) => p.name).sort((a, b) => a.localeCompare(b));
+ 
+   let backing = '';
+-  if (links.data && claims.data && rates.data && today && floor && late) {
+-    let cents = 0;
+-    for (const p of patrons) {
+-      const d = dueTotal(p, claims.data, rates.data, today, floor, late);
+-      if (d !== NA) cents += toCents(d);
+-    }
+-    backing = formatCents(cents);
++  if (links.data && claims.data && today) {
++    backing = formatCents(backingCents(patrons, claims.data, today));
+   }
+ 
+   return (
