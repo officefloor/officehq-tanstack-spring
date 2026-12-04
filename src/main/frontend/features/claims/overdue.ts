@@ -22,7 +22,36 @@ export function isOverdue(claim: Claim, today: string): boolean {
  *  blank) and, by person and number, the date of each numbered claim (a correction rounds by the
  *  date of the claim it corrects). It also carries the sheet's cap (two decimals; null or absent for
  *  none), which holds each person's due-total. */
-export type Late = { today: string; terms: number; latePct: string; policyDate: string; dates: Map<string, string>; cap?: string | null };
+export type Late = { today: string; terms: number; latePct: string; policyDate: string; dates: Map<string, string>; cap?: string | null; floors?: DatedValue[]; latePcts?: DatedValue[] };
+
+/** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
+export type DatedValue = { from: string | null; value: string | null };
+
+/** The value in force on a date: the one with the latest from-date on or before it; undefined when none is. */
+export function inForceOn(values: DatedValue[], date: string): DatedValue | undefined {
+  let best: DatedValue | undefined;
+  for (const v of values) {
+    if (v.from !== null && v.from > date) continue;
+    if (best === undefined || (best.from ?? '') <= (v.from ?? '')) best = v;
+  }
+  return best;
+}
+
+/** The floor a sheet starts with, and its late percent: in force before every from-date. */
+export const START_FLOOR = '1.00';
+export const START_LATE_PCT = '0.00';
+
+/** The floor in force on a claim's date (the sheet's floor as given when no dated floors are known). */
+export function floorOn(late: Late, date: string, floor: string): string {
+  if (!late.floors) return floor;
+  return inForceOn(late.floors, date)?.value ?? START_FLOOR;
+}
+
+/** The late percent in force on a claim's date. */
+export function latePctOn(late: Late, date: string): string {
+  if (!late.latePcts) return late.latePct;
+  return inForceOn(late.latePcts, date)?.value ?? START_LATE_PCT;
+}
 
 /** The key a numbered claim's date is kept under in {@link Late.dates}. */
 export function numberKey(personId: number, num: string): string {
@@ -61,7 +90,7 @@ function daysBetween(from: string, to: string): number {
 
 /**
  * A claim's late charge in whole cents on a figure (in cents): when it is open and overdue, the late
- * percent of the figure for every full 30 days past its due-by, rounded like its due (half up before
+ * percent in force on the claim's date of the figure for every full 30 days past its due-by, rounded like its due (half up before
  * the policy date, half to even on or after it);
  * 0 otherwise. Never bound by a statement: it follows the sheet's today.
  */
@@ -69,7 +98,7 @@ export function lateCents(claim: Claim, figureCents: number, late: Late): number
   if (!isOverdue(claim, late.today)) return 0;
   const periods = Math.floor(daysBetween(dueBy(claim), late.today) / LATE_PERIOD_DAYS);
   if (periods <= 0) return 0;
-  const [whole, frac = ''] = late.latePct.split('.');
+  const [whole, frac = ''] = latePctOn(late, claim.date).split('.');
   const pct = BigInt(Number(whole) * 100 + Number(frac.padEnd(2, '0')));
   const signed = BigInt(figureCents) * pct * BigInt(periods);
   const rounded = roundBasis(signed < 0n ? -signed : signed, halfUp(claim, late));

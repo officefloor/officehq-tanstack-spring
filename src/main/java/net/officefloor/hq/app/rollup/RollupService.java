@@ -60,7 +60,6 @@ public class RollupService {
     public Snapshot snapshot(String sheetId) {
         Sheet sheet = sheets.findById(sheetId).orElse(null);
         LocalDate today = sheet == null ? null : sheet.getToday();
-        BigDecimal floor = floorOf(sheetId);
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromAscIdAsc(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         Map<Long, Figures> figures = new LinkedHashMap<>();
@@ -77,7 +76,7 @@ public class RollupService {
                     continue;
                 }
                 claimed += cents(c.getAmount());
-                BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c, floor), c);
+                BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c), c);
                 if (figure == null) {
                     continue;
                 }
@@ -113,7 +112,6 @@ public class RollupService {
      */
     public String dueTotal(String sheetId, LocalDate from, LocalDate to) {
         Sheet sheet = sheets.findById(sheetId).orElse(null);
-        BigDecimal floor = floorOf(sheetId);
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromAscIdAsc(sheetId);
         Map<Long, Person> byId = new LinkedHashMap<>();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
@@ -126,7 +124,7 @@ public class RollupService {
             if (p == null || !p.counts(c) || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
                 continue;
             }
-            BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c, floor), c);
+            BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c), c);
             if (figure != null) {
                 due += cents(figure);
             }
@@ -140,7 +138,6 @@ public class RollupService {
      */
     public Map<Long, String> dueTotals(String sheetId, LocalDate from, LocalDate to) {
         Sheet sheet = sheets.findById(sheetId).orElse(null);
-        BigDecimal floor = floorOf(sheetId);
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromAscIdAsc(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         Map<Long, String> totals = new LinkedHashMap<>();
@@ -151,7 +148,7 @@ public class RollupService {
                         || c.getDate().isAfter(to)) {
                     continue;
                 }
-                BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c, floor), c);
+                BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c), c);
                 if (figure != null) {
                     due += cents(figure);
                 }
@@ -188,16 +185,13 @@ public class RollupService {
                 && claim.getDueBy().isBefore(today);
     }
 
-    private BigDecimal floorOf(String sheetId) {
-        return sheets.findById(sheetId).map(s -> s.getFloor()).orElse(Sheet.DEFAULT_FLOOR);
-    }
-
     /**
      * The figure under a claim's late charge: its settled due, else its stated figure (unless PENDING), else its due now (rounded by the sheet's policy date) raised to
-     * the floor, unless a correction (null: n/a).
+     * the floor in force on its date, unless a correction (null: n/a).
      */
     private static BigDecimal figure(Sheet sheet, List<Claim> sheetClaims, List<Rate> sheetRates, Person person,
-            Claim claim, BigDecimal floor) {
+            Claim claim) {
+        BigDecimal floor = sheet == null ? Sheet.DEFAULT_FLOOR : sheet.floorOn(claim.getDate());
         if (claim.getSettledDue() != null) {
             return claim.getSettledDue();
         }

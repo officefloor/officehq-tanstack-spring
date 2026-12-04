@@ -11,9 +11,12 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.officefloor.hq.app.sheet.DatedSetting;
 import net.officefloor.hq.app.sheet.Sheet;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
@@ -47,9 +50,16 @@ public class SettingsController {
      *  decimals; terms is the days after a claim's date it is due by; latePct carries two decimals;
      *  policyDate is yyyy-MM-dd, null when blank (the sheet's today); periodNumberingFrom is
      *  yyyy-MM-dd, null when blank (off); gradeTerms is, by grade (A, B, C), the terms in force for
-     *  that grade: its own, else the sheet's; cap carries two decimals, null for none. */
+     *  that grade: its own, else the sheet's; cap carries two decimals, null for none. Each is the value
+     *  in force on the sheet's today. dated is every dated value recorded, by key, each from its
+     *  from-date (null: the beginning of time), ordered by from-date. */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
-            String periodNumberingFrom, Map<String, Integer> gradeTerms, String cap) {
+            String periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
+            Map<String, List<DatedView>> dated) {
+    }
+
+    /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
+    public record DatedView(String from, String value) {
     }
 
     /**
@@ -61,7 +71,9 @@ public class SettingsController {
      * numbering from-date (yyyy-MM-dd), or null for blank (off) — changed only when
      * changePeriodNumberingFrom is true; and gradeTerms, the terms (whole days, 0 or more) to set
      * for a grade (A, B or C), by grade — a grade not given is left as it is; and a cap (0.00 or
-     * more, up to two decimals), or null for none — changed only when changeCap is true.
+     * more, up to two decimals), or null for none — changed only when changeCap is true. from gives,
+     * by key (clerk-limit, floor, terms, terms-A, terms-B, terms-C, late-pct, cap), the date a dated
+     * setting saved is recorded from; a key not given is recorded from the sheet's today.
      */
     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
             boolean keepClerkLimit,
@@ -71,7 +83,8 @@ public class SettingsController {
             @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal latePct,
             LocalDate policyDate, boolean changePolicyDate,
             LocalDate periodNumberingFrom, boolean changePeriodNumberingFrom,
-            @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal cap, boolean changeCap) {
+            @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal cap, boolean changeCap,
+            Map<String, LocalDate> from) {
     }
 
     private final SettingsService service;
@@ -119,16 +132,22 @@ public class SettingsController {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A grade is A, B or C");
             }
         }
+        Map<String, LocalDate> from = request.from() == null ? Map.of() : request.from();
+        for (String key : from.keySet()) {
+            if (!SettingsService.DATED_KEYS.contains(key)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a dated setting: " + key);
+            }
+        }
         Sheet saved = service.save(sheetId, u, !request.keepClerkLimit(), request.clerkLimit(), request.floor(),
                 request.terms(), gradeTerms, request.latePct(), request.changePolicyDate(), request.policyDate(),
-                request.changePeriodNumberingFrom(), request.periodNumberingFrom(), request.changeCap(), request.cap());
+                request.changePeriodNumberingFrom(), request.periodNumberingFrom(), request.changeCap(), request.cap(), from);
         return view(saved);
     }
 
     private static SettingsView view(Sheet s) {
         Map<String, Integer> gradeTerms = new LinkedHashMap<>();
         for (String grade : SettingsService.GRADES) {
-            gradeTerms.put(grade, s.termsFor(grade));
+            gradeTerms.put(grade, s.termsFor(grade, s.getToday()));
         }
         BigDecimal limit = s.getClerkLimit();
         LocalDate policyDate = s.getPolicyDate();
@@ -137,7 +156,19 @@ public class SettingsController {
         return new SettingsView(limit == null ? null : limit.toPlainString(), s.getFloor().toPlainString(),
                 s.getTerms(), s.getLatePct().toPlainString(), policyDate == null ? null : policyDate.toString(),
                 periodNumberingFrom == null ? null : periodNumberingFrom.toString(), gradeTerms,
-                cap == null ? null : cap.toPlainString());
+                cap == null ? null : cap.toPlainString(), dated(s));
+    }
+
+    private static Map<String, List<DatedView>> dated(Sheet s) {
+        Map<String, List<DatedView>> dated = new LinkedHashMap<>();
+        for (String key : SettingsService.DATED_KEYS) {
+            dated.put(key, new ArrayList<>());
+        }
+        s.getSettings().stream()
+                .sorted(Comparator.comparing(DatedSetting::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .forEach(d -> dated.computeIfAbsent(d.getKey(), k -> new ArrayList<>())
+                        .add(new DatedView(d.getFrom() == null ? null : d.getFrom().toString(), d.getValue())));
+        return dated;
     }
 
     private static String userOf(String user) {

@@ -3,7 +3,7 @@ import { getJson, putJson } from '../../api/http';
 import { sheetKey } from '../sheet/sheetQuery';
 import { isBound, isCorrection, toCents, formatCents } from '../claims/claimsQuery';
 import type { Claim } from '../claims/claimsQuery';
-import { halfUp, lateCents, roundBasis } from '../claims/overdue';
+import { floorOn, halfUp, lateCents, roundBasis } from '../claims/overdue';
 import type { Late } from '../claims/overdue';
 
 /** A grade's rate as the store holds it: `pct` is a percent with two decimals, in force from
@@ -71,14 +71,14 @@ export function due(amount: string, pct: string | undefined): string {
 /** A claim's figure: the figure fixed when it was settled, else the figure its person's latest
  *  statement bound it to (a PENDING claim is not bound), else live at its person's grade rate in force on the claim's date,
  *  rounded half up when dated before the sheet's policy date (a correction: when the claim it
- *  corrects is) and half to even otherwise, raised to the sheet's floor unless it is a correction
+ *  corrects is) and half to even otherwise, raised to the floor in force on its date unless it is a correction
  *  (two decimals). */
 export function claimFigure(claim: Claim, pct: string | undefined, floor: string, late: Late): string {
   if (claim.settledDue !== null) return claim.settledDue;
   if (isBound(claim)) return claim.statedDue ?? NA;
   if (pct === undefined) return NA;
   const cents = dueCents(claim.amount, pct, halfUp(claim, late));
-  return formatCents(isCorrection(claim) ? cents : Math.max(cents, toCents(floor)));
+  return formatCents(isCorrection(claim) ? cents : Math.max(cents, toCents(floorOn(late, claim.date, floor))));
 }
 
 /** A claim's due: its figure with the late charge of an open (OPEN or PENDING), overdue claim on top (two decimals);

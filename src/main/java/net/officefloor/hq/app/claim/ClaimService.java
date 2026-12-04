@@ -85,7 +85,7 @@ public class ClaimService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         LocalDate on = date == null ? today : date;
         // The due-by is fixed now: the claim's date plus the terms of its person's grade in force then.
-        LocalDate dueBy = on.plusDays(sheets.load(sheetId, user).termsFor(person.gradeOn(on)));
+        LocalDate dueBy = on.plusDays(sheets.load(sheetId, user).termsFor(person.gradeOn(on), on));
         Claim claim = new Claim(sheetId, personId, amount, on, dueBy, note, corrects);
         claim.listAt(claims.nextListOrder());
         Claim added = claims.saveAndFlush(claim);
@@ -512,7 +512,7 @@ public class ClaimService {
                         person.gradeOn(claim.getDate()), claim.getDate())
                 .map(r -> claim.getAmount().multiply(r.getPct()).movePointLeft(2).setScale(2, rounding))
                 .orElse(null);
-        return claim.isCorrection() ? due : sheets.floored(sheetId, due); // a correction has no floor
+        return claim.isCorrection() ? due : sheets.floored(sheetId, due, claim.getDate()); // a correction has no floor
     }
 
     /**

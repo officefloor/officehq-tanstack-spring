@@ -5,8 +5,8 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { CAP, FLOOR, GRADES, LATE_PCT, LIMIT, POLICY_DATE, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
-import type { Grade, SettingsChange } from './settingsQuery';
+import { CAP, DATED_KEYS, FLOOR, GRADES, LATE_PCT, LIMIT, POLICY_DATE, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+import type { DatedKey, Grade, SettingsChange } from './settingsQuery';
 
 // The sheet's settings: the clerk limit (the largest due a clerk may settle), the floor (a claim's
 // live due is at least this), the terms (a claim is due by its date plus this many days; a grade may
@@ -17,6 +17,9 @@ import type { Grade, SettingsChange } from './settingsQuery';
 // it (blank: the sheet's today). From the period numbering date (blank: off), a claim opened is
 // numbered within its period (<period>-<n>), or X-<n> when in no period. The cap (blank: none)
 // is the most a person's due-total can be; what their figures add up to above it is their excess.
+// The settings that carry a figure (all but the policy date and the period numbering date) are
+// dated: each is saved from a from-date (blank: the sheet's today), and the panel shows the value
+// in force on the sheet's today.
 function SettingsPanel() {
   const [user] = useCurrentUser();
   const [sheetId] = useSheetId();
@@ -96,6 +99,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [periodNumberingFrom, setPeriodNumberingFrom] = useState('');
   const [cap, setCap] = useState('');
   const [touched, setTouched] = useState<Touched>(UNTOUCHED);
+  const [from, setFrom] = useState<Partial<Record<DatedKey, string>>>({});
   const [error, setError] = useState('');
 
   const save = useSingleMutation({
@@ -110,6 +114,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setPolicyDate('');
       setPeriodNumberingFrom('');
       setCap('');
+      setFrom({});
       setTouched(UNTOUCHED);
     },
     onError: () => setError('The settings could not be saved.'),
@@ -184,8 +189,40 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       }
       change.cap = cp;
     }
+    const saved = new Set<DatedKey>();
+    if (change.clerkLimit !== undefined) saved.add('clerk-limit');
+    if (change.floor !== undefined) saved.add('floor');
+    if (change.terms !== undefined) saved.add('terms');
+    for (const g of GRADES) if (change.gradeTerms?.[g] !== undefined) saved.add(`terms-${g}`);
+    if (change.latePct !== undefined) saved.add('late-pct');
+    if (change.cap !== undefined) saved.add('cap');
+    for (const key of DATED_KEYS) {
+      const fd = (from[key] ?? '').trim();
+      if (fd === '' || !saved.has(key)) continue;
+      if (!(POLICY_DATE.test(fd) && !Number.isNaN(Date.parse(fd)))) {
+        setError("A from-date is a date (yyyy-mm-dd), or blank for the sheet's today.");
+        return;
+      }
+      change.from = { ...change.from, [key]: fd };
+    }
     save.mutate(change);
   };
+
+  // The from-date a dated setting is saved from (blank: the sheet's today).
+  const fromInput = (key: DatedKey) => (
+    <input
+      data-testid={`setting-${key}-from`}
+      placeholder="from today"
+      aria-label={`${key} from`}
+      size={10}
+      value={from[key] ?? ''}
+      onChange={(e) => {
+        const v = e.target.value;
+        setFrom((cur) => ({ ...cur, [key]: v }));
+        setError('');
+      }}
+    />
+  );
 
   const touch = (field: keyof Touched) => setTouched((t) => (t[field] ? t : { ...t, [field]: true }));
 
@@ -204,7 +241,8 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
             touch('limit');
             setError('');
           }}
-        />
+        />{' '}
+        {fromInput('clerk-limit')}
       </label>{' '}
       <label>
         Floor{' '}
@@ -219,7 +257,8 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
             touch('floor');
             setError('');
           }}
-        />
+        />{' '}
+        {fromInput('floor')}
       </label>{' '}
       <label>
         Terms (days){' '}
@@ -234,7 +273,8 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
             touch('terms');
             setError('');
           }}
-        />
+        />{' '}
+        {fromInput('terms')}
       </label>{' '}
       {GRADES.map((g) => (
         <label key={g}>
@@ -250,6 +290,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
               setError('');
             }}
           />{' '}
+          {fromInput(`terms-${g}`)}{' '}
         </label>
       ))}
       <label>
@@ -265,7 +306,8 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
             touch('latePct');
             setError('');
           }}
-        />
+        />{' '}
+        {fromInput('late-pct')}
       </label>{' '}
       <label>
         Policy date{' '}
@@ -308,7 +350,8 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
             touch('cap');
             setError('');
           }}
-        />
+        />{' '}
+        {fromInput('cap')}
       </label>{' '}
       <button type="submit" data-testid="settings-save" disabled={save.isPending}>
         Save settings

@@ -47,46 +47,6 @@ public class SheetService {
         return saved;
     }
 
-    /** Change the sheet's clerk limit (null: no limit). */
-    @Transactional
-    public Sheet setClerkLimit(String id, String user, BigDecimal limit) {
-        Sheet sheet = load(id, user);
-        sheet.setClerkLimit(limit);
-        return sheets.saveAndFlush(sheet);
-    }
-
-    /** Change the sheet's terms (days), auditing how the sheet's figures moved after {@code then} runs. */
-    @Transactional
-    public Sheet setTerms(String id, String user, int terms, Runnable then) {
-        Sheet sheet = load(id, user);
-        RollupService.Snapshot before = rollup.snapshot(id);
-        sheet.setTerms(terms);
-        Sheet saved = sheets.saveAndFlush(sheet);
-        then.run();
-        rollup.audit(id, user, before);
-        return saved;
-    }
-
-    /** Set a grade's own terms (days); claims already made keep the due-by they were given. */
-    @Transactional
-    public Sheet setGradeTerms(String id, String user, String grade, int terms) {
-        Sheet sheet = load(id, user);
-        sheet.setGradeTerms(grade, terms);
-        return sheets.saveAndFlush(sheet);
-    }
-
-    /** Change the sheet's late percent, auditing how the sheet's figures moved after {@code then} runs. */
-    @Transactional
-    public Sheet setLatePct(String id, String user, BigDecimal latePct, Runnable then) {
-        Sheet sheet = load(id, user);
-        RollupService.Snapshot before = rollup.snapshot(id);
-        sheet.setLatePct(latePct);
-        Sheet saved = sheets.saveAndFlush(sheet);
-        then.run();
-        rollup.audit(id, user, before);
-        return saved;
-    }
-
     /** Change the sheet's policy date (null: the sheet's today), auditing how the sheet's figures moved after {@code then} runs. */
     @Transactional
     public Sheet setPolicyDate(String id, String user, LocalDate policyDate, Runnable then) {
@@ -112,34 +72,29 @@ public class SheetService {
         return load(id, user).withLateCharge(figure, open, claimDate, dueBy);
     }
 
-    /** Change the sheet's cap (null: none), auditing how the sheet's figures moved after {@code then} runs. */
+    /**
+     * Record a dated setting's value (null: none) from a date (see {@link Sheet#record}). When
+     * {@code moves} is true, how the sheet's figures moved is audited after {@code then} runs;
+     * otherwise {@code then} just runs.
+     */
     @Transactional
-    public Sheet setCap(String id, String user, BigDecimal cap, Runnable then) {
+    public Sheet record(String id, String user, String key, LocalDate from, String value, boolean moves,
+            Runnable then) {
         Sheet sheet = load(id, user);
-        RollupService.Snapshot before = rollup.snapshot(id);
-        sheet.setCap(cap);
+        RollupService.Snapshot before = moves ? rollup.snapshot(id) : null;
+        sheet.record(key, from, value);
         Sheet saved = sheets.saveAndFlush(sheet);
         then.run();
-        rollup.audit(id, user, before);
+        if (moves) {
+            rollup.audit(id, user, before);
+        }
         return saved;
     }
 
-    /** Change the sheet's floor, auditing how the sheet's figures moved after {@code then} runs. */
-    @Transactional
-    public Sheet setFloor(String id, String user, BigDecimal floor, Runnable then) {
-        Sheet sheet = load(id, user);
-        RollupService.Snapshot before = rollup.snapshot(id);
-        sheet.setFloor(floor);
-        Sheet saved = sheets.saveAndFlush(sheet);
-        then.run();
-        rollup.audit(id, user, before);
-        return saved;
-    }
-
-    /** A live due raised to the sheet's floor (the default floor for a sheet not yet stored). */
+    /** A live due of a claim dated {@code date} raised to the floor in force then (the starting floor for a sheet not yet stored). */
     @Transactional(readOnly = true)
-    public BigDecimal floored(String id, BigDecimal due) {
-        return sheets.findById(id).map(s -> s.floored(due))
+    public BigDecimal floored(String id, BigDecimal due, LocalDate date) {
+        return sheets.findById(id).map(s -> s.floored(due, date))
                 .orElseGet(() -> due == null || due.compareTo(Sheet.DEFAULT_FLOOR) >= 0 ? due : Sheet.DEFAULT_FLOOR);
     }
 

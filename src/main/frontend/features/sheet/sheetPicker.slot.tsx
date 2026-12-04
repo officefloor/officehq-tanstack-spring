@@ -22,6 +22,8 @@ function SheetPicker() {
       // Everything on the sheet that depends on the date is re-read against the new today.
       queryClient.setQueryData(sheetKey(saved.id), saved);
       void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'sheet' });
+      // The settings shown are those in force on the sheet's today.
+      void queryClient.invalidateQueries({ queryKey: [...sheetKey(saved.id), 'settings'] });
     },
     onError: () => setTodayError('That date could not be set as the sheet\'s today.'),
   });

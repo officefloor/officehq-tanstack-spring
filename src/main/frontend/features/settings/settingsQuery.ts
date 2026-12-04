@@ -4,7 +4,7 @@ import { sheetKey, useSheetToday } from '../sheet/sheetQuery';
 import { useMemo } from 'react';
 import { useClaims } from '../claims/claimsQuery';
 import { numberKey } from '../claims/overdue';
-import type { Late } from '../claims/overdue';
+import type { DatedValue, Late } from '../claims/overdue';
 
 /** A role a user name holds on the sheet; any name without one is a clerk. */
 export type RoleRow = { user: string; role: string };
@@ -14,8 +14,14 @@ export type RoleRow = { user: string; role: string };
  *  late percent (two decimals) an overdue claim is charged per full 30 days; the policy date
  *  (yyyy-MM-dd) a claim dated before rounds half up (else half to even), null when blank (the
  *  sheet's today); the period numbering from-date (yyyy-MM-dd), null when blank (off); the cap (two
- *  decimals) a person's due-total is held to, null when blank (none). */
-export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null };
+ *  decimals) a person's due-total is held to, null when blank (none). Each is the value in force on
+ *  the sheet's today; `dated` is every value recorded for a dated setting, by key, each from its
+ *  from-date, ordered by from-date. */
+export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; dated?: Record<string, DatedValue[]> };
+
+/** The settings that are dated, by key: each is saved from a from-date (blank: the sheet's today). */
+export const DATED_KEYS = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'cap'] as const;
+export type DatedKey = (typeof DATED_KEYS)[number];
 
 /** The grades terms can be set for. */
 export const GRADES = ['A', 'B', 'C'] as const;
@@ -50,8 +56,9 @@ export function useSettings(sheetId: string, user: string, enabled = true) {
 }
 
 /** The settings the form changed: an absent key is left as it is; a blank clerk limit means no
- *  limit; a blank policy date means the sheet's today. */
-export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string };
+ *  limit; a blank policy date means the sheet's today. `from` gives, by key, the date a dated
+ *  setting saved is recorded from (absent: the sheet's today). */
+export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; from?: Partial<Record<DatedKey, string>> };
 
 /** Save the settings the form changed. */
 export function saveSettings(sheetId: string, change: SettingsChange, user: string) {
@@ -70,6 +77,7 @@ export function saveSettings(sheetId: string, change: SettingsChange, user: stri
       changePeriodNumberingFrom: change.periodNumberingFrom !== undefined,
       cap: change.cap ? change.cap : null,
       changeCap: change.cap !== undefined,
+      from: change.from ?? {},
     },
     user,
   );
@@ -85,8 +93,8 @@ export function useTerms(sheetId: string, user: string, enabled = true): number 
   return useSettings(sheetId, user, enabled).data?.terms;
 }
 
-/** What a claim's late charge and rounding depend on (the sheet's today, terms, late percent, policy
- *  date and the dates of its numbered claims), once loaded. */
+/** What a claim's late charge, floor and rounding depend on (the sheet's today, terms, late percent
+ *  and floor by date, policy date and the dates of its numbered claims), once loaded. */
 export function useLate(sheetId: string, user: string, enabled = true): Late | undefined {
   const settings = useSettings(sheetId, user, enabled).data;
   const today = useSheetToday(sheetId, user);
@@ -97,7 +105,7 @@ export function useLate(sheetId: string, user: string, enabled = true): Late | u
     return m;
   }, [claims]);
   if (!settings || !today || !claims) return undefined;
-  return { today, terms: settings.terms, latePct: settings.latePct, policyDate: settings.policyDate ?? today, dates, cap: settings.cap };
+  return { today, terms: settings.terms, latePct: settings.latePct, policyDate: settings.policyDate ?? today, dates, cap: settings.cap, floors: settings.dated?.floor, latePcts: settings.dated?.['late-pct'] };
 }
 
 /** A policy date as the form takes it: yyyy-MM-dd, or blank for the sheet's today. */

@@ -65,48 +65,43 @@ public class SettingsService {
         return sheets.load(sheetId, user).getClerkLimit();
     }
 
-    /** Change the sheet's clerk limit (null: no limit). */
-    @Transactional
-    public Sheet setClerkLimit(String sheetId, String user, BigDecimal limit) {
-        BigDecimal value = limit == null ? null : limit.setScale(2, RoundingMode.UNNECESSARY);
-        Sheet saved = sheets.setClerkLimit(sheetId, user, value);
-        audit.change("SETTING_CHANGED", sheetId, user, "key=clerk-limit",
-                "value=" + (value == null ? "" : value.toPlainString()));
-        return saved;
-    }
-
     /**
      * Save the settings the form changed, in one go: the clerk limit when {@code setLimit} (null: no
      * limit), then the floor when it is given, then the terms when they are given, then each grade's
-     * own terms given (A, B, C), then the late
-     * percent when it is given, then the policy date when {@code setPolicyDate} (null: blank, the
-     * sheet's today), then the period numbering from-date when {@code setPeriodNumberingFrom} (null: off), then the cap when
-     * {@code setCap} (null: none).
+     * own terms given (A, B, C), then the late percent when it is given, then the policy date when
+     * {@code setPolicyDate} (null: blank, the sheet's today), then the period numbering from-date when
+     * {@code setPeriodNumberingFrom} (null: off), then the cap when {@code setCap} (null: none). Each
+     * dated setting (all but the policy date and the period numbering date) is recorded from its
+     * from-date in {@code from}, by key, or from the sheet's today when none is given.
      */
     @Transactional
     public Sheet save(String sheetId, String user, boolean setLimit, BigDecimal limit, BigDecimal floor,
             Integer terms, Map<String, Integer> gradeTerms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate,
-            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, boolean setCap, BigDecimal cap) {
+            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, boolean setCap, BigDecimal cap,
+            Map<String, LocalDate> from) {
         Sheet saved = sheets.load(sheetId, user);
+        Map<String, LocalDate> froms = from == null ? Map.of() : from;
         if (setLimit) {
-            saved = setClerkLimit(sheetId, user, limit);
+            saved = record(sheetId, user, Sheet.CLERK_LIMIT, froms.get(Sheet.CLERK_LIMIT), amount(limit), false);
         }
         if (floor != null) {
-            saved = setFloor(sheetId, user, floor);
+            saved = record(sheetId, user, Sheet.FLOOR, froms.get(Sheet.FLOOR), amount(floor), true);
         }
         if (terms != null) {
-            saved = setTerms(sheetId, user, terms);
+            saved = record(sheetId, user, Sheet.TERMS, froms.get(Sheet.TERMS), String.valueOf(terms), true);
         }
         if (gradeTerms != null) {
             for (String grade : GRADES) {
                 Integer t = gradeTerms.get(grade);
                 if (t != null) {
-                    saved = setGradeTerms(sheetId, user, grade, t);
+                    // claims already made keep their due-by: nothing moves
+                    String key = Sheet.gradeTermsKey(grade);
+                    saved = record(sheetId, user, key, froms.get(key), String.valueOf(t), false);
                 }
             }
         }
         if (latePct != null) {
-            saved = setLatePct(sheetId, user, latePct);
+            saved = record(sheetId, user, Sheet.LATE_PCT, froms.get(Sheet.LATE_PCT), amount(latePct), true);
         }
         if (setPolicyDate) {
             saved = setPolicyDate(sheetId, user, policyDate);
@@ -115,70 +110,39 @@ public class SettingsService {
             saved = setPeriodNumberingFrom(sheetId, user, periodNumberingFrom);
         }
         if (setCap) {
-            saved = setCap(sheetId, user, cap);
+            saved = record(sheetId, user, Sheet.CAP, froms.get(Sheet.CAP), amount(cap), true);
         }
         return saved;
     }
 
-    /** The sheet's floor (two decimals). */
-    @Transactional
-    public BigDecimal floor(String sheetId, String user) {
-        return sheets.load(sheetId, user).getFloor();
+    /** The keys of the dated settings. */
+    public static final List<String> DATED_KEYS = List.of(Sheet.CLERK_LIMIT, Sheet.FLOOR, Sheet.TERMS,
+            Sheet.gradeTermsKey("A"), Sheet.gradeTermsKey("B"), Sheet.gradeTermsKey("C"), Sheet.LATE_PCT, Sheet.CAP);
+
+    /** An amount as it is recorded: two decimals; null (none) stays null. */
+    private static String amount(BigDecimal value) {
+        return value == null ? null : value.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
     }
 
-    /** Change the sheet's floor; ROLLUP/TOTALS lines follow for the figures it moves. */
-    @Transactional
-    public Sheet setFloor(String sheetId, String user, BigDecimal floor) {
-        BigDecimal value = floor.setScale(2, RoundingMode.UNNECESSARY);
-        return sheets.setFloor(sheetId, user, value, () -> audit.change("SETTING_CHANGED", sheetId, user,
-                "key=floor", "value=" + value.toPlainString()));
-    }
-
-    /** Change the sheet's cap (null: none); ROLLUP/TOTALS lines follow for the due-totals it moves. */
-    @Transactional
-    public Sheet setCap(String sheetId, String user, BigDecimal cap) {
-        BigDecimal value = cap == null ? null : cap.setScale(2, RoundingMode.UNNECESSARY);
-        return sheets.setCap(sheetId, user, value, () -> audit.change("SETTING_CHANGED", sheetId, user,
-                "key=cap", "value=" + (value == null ? "" : value.toPlainString())));
-    }
-
-    /** The sheet's terms (days). */
-    @Transactional
-    public int terms(String sheetId, String user) {
-        return sheets.load(sheetId, user).getTerms();
-    }
-
-    /** Change the sheet's terms (days); ROLLUP/TOTALS lines follow for the late charges they move. */
-    @Transactional
-    public Sheet setTerms(String sheetId, String user, int terms) {
-        return sheets.setTerms(sheetId, user, terms,
-                () -> audit.change("SETTING_CHANGED", sheetId, user, "key=terms", "value=" + terms));
+    /**
+     * Record a dated setting's value from a date (null: the sheet's today), replacing a value
+     * recorded from that date. SETTING_CHANGED carries from=&lt;date&gt; at its end when a from-date
+     * was given; ROLLUP/TOTALS lines follow for the figures it moves when {@code moves}.
+     */
+    private Sheet record(String sheetId, String user, String key, LocalDate from, String value, boolean moves) {
+        LocalDate on = from == null ? sheets.today(sheetId, user) : from;
+        return sheets.record(sheetId, user, key, on, value, moves, () -> {
+            String v = "value=" + (value == null ? "" : value);
+            if (from == null) {
+                audit.change("SETTING_CHANGED", sheetId, user, "key=" + key, v);
+            } else {
+                audit.change("SETTING_CHANGED", sheetId, user, "key=" + key, v, "from=" + from);
+            }
+        });
     }
 
     /** The grades terms can be set for. */
     public static final List<String> GRADES = List.of("A", "B", "C");
-
-    /** Set a grade's own terms (days); claims already made keep their due-by. */
-    @Transactional
-    public Sheet setGradeTerms(String sheetId, String user, String grade, int terms) {
-        Sheet saved = sheets.setGradeTerms(sheetId, user, grade, terms);
-        audit.change("SETTING_CHANGED", sheetId, user, "key=terms-" + grade, "value=" + terms);
-        return saved;
-    }
-
-    /** The sheet's late percent (two decimals). */
-    @Transactional
-    public BigDecimal latePct(String sheetId, String user) {
-        return sheets.load(sheetId, user).getLatePct();
-    }
-
-    /** Change the sheet's late percent; ROLLUP/TOTALS lines follow for the figures it moves. */
-    @Transactional
-    public Sheet setLatePct(String sheetId, String user, BigDecimal latePct) {
-        BigDecimal value = latePct.setScale(2, RoundingMode.UNNECESSARY);
-        return sheets.setLatePct(sheetId, user, value, () -> audit.change("SETTING_CHANGED", sheetId, user,
-                "key=late-pct", "value=" + value.toPlainString()));
-    }
 
     /** The sheet's policy date; null when blank (the sheet's today). */
     @Transactional
