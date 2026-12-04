@@ -7,19 +7,37 @@ import { claimDue, NA, rateFor } from '../rates/ratesQuery';
 import type { Rate } from '../rates/ratesQuery';
 import type { Period } from './periodsQuery';
 
-/** A period's due-total: the due of the counting claims dated in it, as each claim shows it,
- *  skipping n/a and the open claims dated within a hold of their person (a live figure raised to the sheet's floor, an overdue claim's late charge on top); 0.00 with nothing that counts. A closed period keeps the total fixed when closed. */
-export function periodDueTotal(period: Period, people: Person[], claims: Claim[], rates: Rate[], floor: string, late: Late): string {
-  if (period.closed && period.closedTotal !== null) return period.closedTotal;
-  const byId = new Map(people.map((p) => [p.id, p]));
-  const held = holdsOf(people);
+/** A person's live due-total for a period, in cents: the due of their counting claims dated in it,
+ *  as each claim shows it, skipping n/a and their open claims dated within one of their holds. */
+function personLiveCents(period: Period, person: Person, claims: Claim[], rates: Rate[], floor: string, late: Late): number {
+  const held = holdsOf([person]);
   let cents = 0;
   for (const c of claims) {
-    if (!countsLive(c, held) || c.date < period.from || c.date > period.to) continue;
-    const person = byId.get(c.personId);
-    if (person === undefined) continue;
+    if (c.personId !== person.id || !countsLive(c, held) || c.date < period.from || c.date > period.to) continue;
     const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
     if (d !== NA) cents += toCents(d);
   }
+  return cents;
+}
+
+/** A person's due-total for a period: live while it is open; once closed, the figure fixed for
+ *  them when it was closed (0.00 for a person added since). */
+export function personPeriodDueTotal(period: Period, person: Person, claims: Claim[], rates: Rate[], floor: string, late: Late): string {
+  if (period.closed) return closedPersonDueTotal(period, person);
+  return formatCents(personLiveCents(period, person, claims, rates, floor, late));
+}
+
+/** A person's due-total fixed for a closed period; 0.00 for a person added since it closed. */
+export function closedPersonDueTotal(period: Period, person: Person): string {
+  return period.closedPersonTotals?.[String(person.id)] ?? '0.00';
+}
+
+/** A period's due-total: the sum of the people's due-totals for it (a live figure raised to the
+ *  sheet's floor, an overdue claim's late charge on top); 0.00 with nothing that counts. A closed
+ *  period keeps the total fixed when closed (the sum of the people's fixed figures). */
+export function periodDueTotal(period: Period, people: Person[], claims: Claim[], rates: Rate[], floor: string, late: Late): string {
+  if (period.closed && period.closedTotal !== null) return period.closedTotal;
+  let cents = 0;
+  for (const p of people) cents += personLiveCents(period, p, claims, rates, floor, late);
   return formatCents(cents);
 }

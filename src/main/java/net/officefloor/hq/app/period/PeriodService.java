@@ -2,7 +2,9 @@ package net.officefloor.hq.app.period;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.settings.Role;
@@ -76,8 +78,16 @@ public class PeriodService {
         sheetRows.lockById(sheetId);
         Period period = periods.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such period"));
-        String total = rollup.dueTotal(sheetId, period.getFrom(), period.getTo());
-        if (!period.close(new BigDecimal(total))) {
+        Map<Long, String> personTotals = rollup.dueTotals(sheetId, period.getFrom(), period.getTo());
+        Map<Long, BigDecimal> fixed = new LinkedHashMap<>();
+        BigDecimal sum = BigDecimal.ZERO.setScale(2);
+        for (Map.Entry<Long, String> e : personTotals.entrySet()) {
+            BigDecimal t = new BigDecimal(e.getValue());
+            fixed.put(e.getKey(), t);
+            sum = sum.add(t);
+        }
+        String total = sum.toPlainString();
+        if (!period.close(sum, fixed)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The period is already closed.");
         }
         Period saved = periods.saveAndFlush(period);

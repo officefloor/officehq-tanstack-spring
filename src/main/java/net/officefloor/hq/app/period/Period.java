@@ -1,6 +1,11 @@
 package net.officefloor.hq.app.period;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -8,6 +13,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /** A named span of a sheet's dates, from and to inclusive. A sheet's periods never overlap. */
 @Entity
@@ -36,6 +43,13 @@ public class Period {
     /** The due-total fixed when the period was closed; null while open. */
     @Column(name = "closed_total")
     private BigDecimal closedTotal;
+
+    /** Each person's due-total for the period, fixed when it was closed (by person id); empty while open. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_person_total", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "person_id")
+    @Column(name = "total", nullable = false)
+    private Map<Long, BigDecimal> closedPersonTotals = new LinkedHashMap<>();
 
     protected Period() {
     }
@@ -80,13 +94,19 @@ public class Period {
         return closedTotal;
     }
 
-    /** Close the period, fixing its due-total; false when it is already closed. */
-    public boolean close(BigDecimal total) {
+    public Map<Long, BigDecimal> getClosedPersonTotals() {
+        return closedPersonTotals;
+    }
+
+    /** Close the period, fixing its due-total and each person's; false when it is already closed. */
+    public boolean close(BigDecimal total, Map<Long, BigDecimal> personTotals) {
         if (closed) {
             return false;
         }
         closed = true;
         closedTotal = total;
+        closedPersonTotals.clear();
+        closedPersonTotals.putAll(personTotals);
         return true;
     }
 
@@ -97,6 +117,7 @@ public class Period {
         }
         closed = false;
         closedTotal = null;
+        closedPersonTotals.clear();
         return true;
     }
 

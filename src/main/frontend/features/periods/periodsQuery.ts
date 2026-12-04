@@ -12,6 +12,9 @@ export type Period = {
   /** A closed period's due-total is fixed (closedTotal), and no claim dated in it may change. */
   closed: boolean;
   closedTotal: string | null;
+  /** Each person's due-total for the period, fixed when it was closed (by person id); empty while
+   *  open. A person added since has none (0.00). */
+  closedPersonTotals: Record<string, string>;
 };
 export type PeriodInput = { name: string; from: string; to: string };
 

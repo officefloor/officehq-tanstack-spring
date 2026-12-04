@@ -134,6 +134,33 @@ public class RollupService {
         return format(due);
     }
 
+    /**
+     * Each person's due-total for the claims dated from..to (inclusive), by person id in the order
+     * added: the counting claims' figures as {@link #dueTotal} takes them; 0.00 with nothing that counts.
+     */
+    public Map<Long, String> dueTotals(String sheetId, LocalDate from, LocalDate to) {
+        Sheet sheet = sheets.findById(sheetId).orElse(null);
+        BigDecimal floor = floorOf(sheetId);
+        List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromAscIdAsc(sheetId);
+        List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+        Map<Long, String> totals = new LinkedHashMap<>();
+        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            long due = 0;
+            for (Claim c : sheetClaims) {
+                if (!c.getPersonId().equals(p.getId()) || !p.counts(c) || c.getDate().isBefore(from)
+                        || c.getDate().isAfter(to)) {
+                    continue;
+                }
+                BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c, floor), c);
+                if (figure != null) {
+                    due += cents(figure);
+                }
+            }
+            totals.put(p.getId(), format(due));
+        }
+        return totals;
+    }
+
     /** Audit how the sheet's figures moved since {@code before}; nothing when none moved. */
     public void audit(String sheetId, String user, Snapshot before) {
         Snapshot after = snapshot(sheetId);
