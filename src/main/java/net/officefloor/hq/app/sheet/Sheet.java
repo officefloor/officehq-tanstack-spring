@@ -56,6 +56,10 @@ public class Sheet {
     @Column(name = "late_pct", nullable = false, precision = 7, scale = 2)
     private BigDecimal latePct = DEFAULT_LATE_PCT;
 
+    /** The sheet's rounding policy date; null (blank) for the sheet's today. */
+    @Column(name = "policy_date")
+    private LocalDate policyDate;
+
     protected Sheet() {
     }
 
@@ -115,6 +119,29 @@ public class Sheet {
         return due == null || floor == null || due.compareTo(floor) >= 0 ? due : floor;
     }
 
+    public LocalDate getPolicyDate() {
+        return policyDate;
+    }
+
+    public void setPolicyDate(LocalDate policyDate) {
+        this.policyDate = policyDate;
+    }
+
+    /**
+     * How a claim's live figures round, by the date they round by (a claim's own date; a
+     * correction's, the date of the claim it corrects): half up before the policy date, half to even
+     * on or after it. A blank policy date is the sheet's today.
+     */
+    public RoundingMode roundingFor(LocalDate roundDate) {
+        return rounding(roundDate, policyDate == null ? today : policyDate);
+    }
+
+    /** Half up for a date before the policy date, half to even on or after it (or with no date). */
+    public static RoundingMode rounding(LocalDate roundDate, LocalDate policy) {
+        return roundDate != null && policy != null && roundDate.isBefore(policy) ? RoundingMode.HALF_UP
+                : RoundingMode.HALF_EVEN;
+    }
+
     public BigDecimal getLatePct() {
         return latePct;
     }
@@ -126,16 +153,16 @@ public class Sheet {
     /**
      * A claim's figure with its late charge on top: when the claim is OPEN and overdue (its date plus
      * the terms is before the sheet's today), the late percent of the figure for every full 30 days it
-     * is overdue, rounded half to even to two decimals. The figure itself (null: n/a) is unchanged
+     * is overdue, rounded to two decimals by the claim's date (see {@link #roundingFor}). The figure itself (null: n/a) is unchanged
      * otherwise.
      */
     public BigDecimal withLateCharge(BigDecimal figure, boolean open, LocalDate claimDate) {
-        return figure == null ? null : figure.add(lateCharge(figure, open, claimDate, today, terms, latePct));
+        return figure == null ? null : figure.add(lateCharge(figure, open, claimDate, today, terms, latePct, roundingFor(claimDate)));
     }
 
     /** The late charge on a figure; zero when the claim is not OPEN and overdue a full period. */
     public static BigDecimal lateCharge(BigDecimal figure, boolean open, LocalDate claimDate, LocalDate today,
-            int terms, BigDecimal latePct) {
+            int terms, BigDecimal latePct, RoundingMode rounding) {
         BigDecimal none = BigDecimal.ZERO.setScale(2);
         if (figure == null || !open || today == null || latePct == null || latePct.signum() == 0) {
             return none;
@@ -149,6 +176,6 @@ public class Sheet {
             return none;
         }
         return figure.multiply(latePct).multiply(BigDecimal.valueOf(periods)).movePointLeft(2)
-                .setScale(2, RoundingMode.HALF_EVEN);
+                .setScale(2, rounding);
     }
 }

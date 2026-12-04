@@ -1,6 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson, putJson } from '../../api/http';
 import { sheetKey, useSheetToday } from '../sheet/sheetQuery';
+import { useMemo } from 'react';
+import { useClaims } from '../claims/claimsQuery';
+import { numberKey } from '../claims/overdue';
 import type { Late } from '../claims/overdue';
 
 /** A role a user name holds on the sheet; any name without one is a clerk. */
@@ -8,8 +11,10 @@ export type RoleRow = { user: string; role: string };
 
 /** The sheet's settings: the clerk limit (two decimals), or null for no limit; the floor (two
  *  decimals) a claim's live due is raised to; the terms (days) a claim is due by after its date; the
- *  late percent (two decimals) an overdue claim is charged per full 30 days. */
-export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string };
+ *  late percent (two decimals) an overdue claim is charged per full 30 days; the policy date
+ *  (yyyy-MM-dd) a claim dated before rounds half up (else half to even), null when blank (the
+ *  sheet's today). */
+export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null };
 
 export const ROLES = ['clerk', 'steward'] as const;
 
@@ -39,8 +44,9 @@ export function useSettings(sheetId: string, user: string, enabled = true) {
   });
 }
 
-/** The settings the form changed: an absent key is left as it is; a blank clerk limit means no limit. */
-export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string };
+/** The settings the form changed: an absent key is left as it is; a blank clerk limit means no
+ *  limit; a blank policy date means the sheet's today. */
+export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string };
 
 /** Save the settings the form changed. */
 export function saveSettings(sheetId: string, change: SettingsChange, user: string) {
@@ -52,6 +58,8 @@ export function saveSettings(sheetId: string, change: SettingsChange, user: stri
       floor: change.floor === undefined ? null : change.floor,
       terms: change.terms === undefined ? null : Number(change.terms),
       latePct: change.latePct === undefined ? null : change.latePct,
+      policyDate: change.policyDate ? change.policyDate : null,
+      changePolicyDate: change.policyDate !== undefined,
     },
     user,
   );
@@ -67,13 +75,23 @@ export function useTerms(sheetId: string, user: string, enabled = true): number 
   return useSettings(sheetId, user, enabled).data?.terms;
 }
 
-/** What a claim's late charge depends on (the sheet's today, terms and late percent), once loaded. */
+/** What a claim's late charge and rounding depend on (the sheet's today, terms, late percent, policy
+ *  date and the dates of its numbered claims), once loaded. */
 export function useLate(sheetId: string, user: string, enabled = true): Late | undefined {
   const settings = useSettings(sheetId, user, enabled).data;
   const today = useSheetToday(sheetId, user);
-  if (!settings || !today) return undefined;
-  return { today, terms: settings.terms, latePct: settings.latePct };
+  const claims = useClaims(sheetId, user, enabled).data;
+  const dates = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const c of claims ?? []) if (c.number !== null) m.set(numberKey(c.personId, c.number), c.date);
+    return m;
+  }, [claims]);
+  if (!settings || !today || !claims) return undefined;
+  return { today, terms: settings.terms, latePct: settings.latePct, policyDate: settings.policyDate ?? today, dates };
 }
+
+/** A policy date as the form takes it: yyyy-MM-dd, or blank for the sheet's today. */
+export const POLICY_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A clerk limit as the form takes it: 0.00 or more, with up to two decimals. */
 export const LIMIT = /^\d{1,13}(\.\d{1,2})?$/;

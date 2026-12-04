@@ -74,7 +74,7 @@ public class RollupService {
                     continue;
                 }
                 claimed += cents(c.getAmount());
-                BigDecimal figure = charged(sheet, figure(sheetRates, p, c, floor), c);
+                BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c, floor), c);
                 if (figure == null) {
                     continue;
                 }
@@ -108,12 +108,13 @@ public class RollupService {
             byId.put(p.getId(), p);
         }
         long due = 0;
-        for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+        List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+        for (Claim c : sheetClaims) {
             Person p = byId.get(c.getPersonId());
             if (p == null || !p.counts(c.getStatus()) || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
                 continue;
             }
-            BigDecimal figure = charged(sheet, figure(sheetRates, p, c, floor), c);
+            BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c, floor), c);
             if (figure != null) {
                 due += cents(figure);
             }
@@ -145,20 +146,36 @@ public class RollupService {
     }
 
     /**
-     * The figure under a claim's late charge: its settled due, else its stated figure, else its due now raised to
+     * The figure under a claim's late charge: its settled due, else its stated figure, else its due now (rounded by the sheet's policy date) raised to
      * the floor, unless a correction (null: n/a).
      */
-    private static BigDecimal figure(List<Rate> sheetRates, Person person, Claim claim, BigDecimal floor) {
+    private static BigDecimal figure(Sheet sheet, List<Claim> sheetClaims, List<Rate> sheetRates, Person person,
+            Claim claim, BigDecimal floor) {
         if (claim.getSettledDue() != null) {
             return claim.getSettledDue();
         }
         if (claim.isStated()) {
             return claim.getStatedDue();
         }
+        RoundingMode rounding = sheet == null ? RoundingMode.HALF_EVEN
+                : sheet.roundingFor(roundDate(sheetClaims, claim));
         return Rate.inForce(sheetRates, person.gradeOn(claim.getDate()), claim.getDate())
-                .map(r -> claim.getAmount().multiply(r.getPct()).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
+                .map(r -> claim.getAmount().multiply(r.getPct()).movePointLeft(2).setScale(2, rounding))
                 .map(d -> claim.isCorrection() || d.compareTo(floor) >= 0 ? d : floor)
                 .orElse(null);
+    }
+
+    /** The date a claim's live figures round by: its own, or for a correction that of the claim it corrects. */
+    private static LocalDate roundDate(List<Claim> sheetClaims, Claim claim) {
+        if (!claim.isCorrection()) {
+            return claim.getDate();
+        }
+        for (Claim c : sheetClaims) {
+            if (c.getPersonId().equals(claim.getPersonId()) && claim.getCorrects().equals(c.getNumber())) {
+                return c.getDate();
+            }
+        }
+        return claim.getDate();
     }
 
     /** A claim's figure with its late charge on top (none for a sheet not yet stored). */

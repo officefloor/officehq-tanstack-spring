@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.sheet;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import net.officefloor.hq.app.rollup.RollupService;
@@ -76,6 +77,24 @@ public class SheetService {
         then.run();
         rollup.audit(id, user, before);
         return saved;
+    }
+
+    /** Change the sheet's policy date (null: the sheet's today), auditing how the sheet's figures moved after {@code then} runs. */
+    @Transactional
+    public Sheet setPolicyDate(String id, String user, LocalDate policyDate, Runnable then) {
+        Sheet sheet = load(id, user);
+        RollupService.Snapshot before = rollup.snapshot(id);
+        sheet.setPolicyDate(policyDate);
+        Sheet saved = sheets.saveAndFlush(sheet);
+        then.run();
+        rollup.audit(id, user, before);
+        return saved;
+    }
+
+    /** How a live figure rounds by this date (a claim's, or the corrected claim's): see {@link Sheet#roundingFor}. */
+    @Transactional(readOnly = true)
+    public RoundingMode rounding(String id, LocalDate roundDate) {
+        return sheets.findById(id).map(s -> s.roundingFor(roundDate)).orElse(RoundingMode.HALF_EVEN);
     }
 
     /** A claim's figure (null: n/a) with its late charge on top, as of the sheet's today. */

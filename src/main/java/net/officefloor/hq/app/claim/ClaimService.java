@@ -250,14 +250,27 @@ public class ClaimService {
 
     /**
      * A claim's due now: amount x its person's grade rate in force on the claim's date / 100, rounded
-     * half to even, and (unless a correction) at least the sheet's floor; null with no rate in force then.
+     * by the sheet's policy date (see {@link #roundDate}), and (unless a correction) at least the sheet's floor; null with no rate in force then.
      */
     private BigDecimal dueNow(String sheetId, Person person, Claim claim) {
+        RoundingMode rounding = sheets.rounding(sheetId, roundDate(sheetId, claim));
         BigDecimal due = Rate.inForce(rates.findBySheetIdAndGrade(sheetId, person.gradeOn(claim.getDate())),
                         person.gradeOn(claim.getDate()), claim.getDate())
-                .map(r -> claim.getAmount().multiply(r.getPct()).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
+                .map(r -> claim.getAmount().multiply(r.getPct()).movePointLeft(2).setScale(2, rounding))
                 .orElse(null);
         return claim.isCorrection() ? due : sheets.floored(sheetId, due); // a correction has no floor
+    }
+
+    /**
+     * The date a claim's live figures round by: its own date, or for a correction the date of the
+     * claim (same person, by number) it corrects.
+     */
+    private LocalDate roundDate(String sheetId, Claim claim) {
+        if (!claim.isCorrection()) {
+            return claim.getDate();
+        }
+        return claims.findBySheetIdAndPersonIdAndNumber(sheetId, claim.getPersonId(), claim.getCorrects())
+                .map(Claim::getDate).orElse(claim.getDate());
     }
 
     /**

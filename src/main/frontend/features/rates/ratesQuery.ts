@@ -3,7 +3,7 @@ import { getJson, putJson } from '../../api/http';
 import { sheetKey } from '../sheet/sheetQuery';
 import { isCorrection, toCents, formatCents } from '../claims/claimsQuery';
 import type { Claim } from '../claims/claimsQuery';
-import { lateCents } from '../claims/overdue';
+import { halfUp, lateCents, roundBasis } from '../claims/overdue';
 import type { Late } from '../claims/overdue';
 
 /** A grade's rate as the store holds it: `pct` is a percent with two decimals, in force from
@@ -51,16 +51,13 @@ export function rateFor(rates: Rate[] | undefined, grade: string, date: string):
 }
 
 /**
- * An amount's due at a rate, in whole cents: amount x rate / 100, rounded half to even
- * (banker's rounding) to two decimals. Exact: both are held as integers (cents, hundredths of a
+ * An amount's due at a rate, in whole cents: amount x rate / 100, rounded to two decimals half to
+ * even (banker's rounding), or half up (away from zero) when {@code up}. Exact: both are held as integers (cents, hundredths of a
  * percent).
  */
-export function dueCents(amount: string, pct: string): number {
+export function dueCents(amount: string, pct: string, up = false): number {
   const signed = BigInt(toCents(amount)) * BigInt(toCents(pct));
-  const n = signed < 0n ? -signed : signed;
-  const q = n / 10000n;
-  const r = n % 10000n;
-  const rounded = Number(r > 5000n || (r === 5000n && q % 2n === 1n) ? q + 1n : q);
+  const rounded = Number(roundBasis(signed < 0n ? -signed : signed, up));
   return signed < 0n ? -rounded : rounded;
 }
 
@@ -71,12 +68,14 @@ export function due(amount: string, pct: string | undefined): string {
 
 /** A claim's figure: the figure fixed when it was settled, else the figure its person's latest
  *  statement bound it to, else live at its person's grade rate in force on the claim's date,
- *  raised to the sheet's floor unless it is a correction (two decimals). */
-export function claimFigure(claim: Claim, pct: string | undefined, floor: string): string {
+ *  rounded half up when dated before the sheet's policy date (a correction: when the claim it
+ *  corrects is) and half to even otherwise, raised to the sheet's floor unless it is a correction
+ *  (two decimals). */
+export function claimFigure(claim: Claim, pct: string | undefined, floor: string, late: Late): string {
   if (claim.settledDue !== null) return claim.settledDue;
   if (claim.stated) return claim.statedDue ?? NA;
   if (pct === undefined) return NA;
-  const cents = dueCents(claim.amount, pct);
+  const cents = dueCents(claim.amount, pct, halfUp(claim, late));
   return formatCents(isCorrection(claim) ? cents : Math.max(cents, toCents(floor)));
 }
 
@@ -84,7 +83,7 @@ export function claimFigure(claim: Claim, pct: string | undefined, floor: string
  *  n/a when its figure is. A settled claim's figure already holds the charge frozen in; a correction
  *  has no late charge. */
 export function claimDue(claim: Claim, pct: string | undefined, floor: string, late: Late): string {
-  const figure = claimFigure(claim, pct, floor);
+  const figure = claimFigure(claim, pct, floor, late);
   if (figure === NA) return NA;
   const cents = toCents(figure);
   return formatCents(isCorrection(claim) ? cents : cents + lateCents(claim, cents, late));

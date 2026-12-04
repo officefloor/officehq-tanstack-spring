@@ -2,6 +2,7 @@ package net.officefloor.hq.app.settings;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.Sheet;
@@ -9,7 +10,7 @@ import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** A sheet's settings: the role each user name holds, the clerk limit, the floor, the terms and the late percent. */
+/** A sheet's settings: the role each user name holds, the clerk limit, the floor, the terms, the late percent and the policy date. */
 @Service
 public class SettingsService {
 
@@ -70,11 +71,12 @@ public class SettingsService {
     /**
      * Save the settings the form changed, in one go: the clerk limit when {@code setLimit} (null: no
      * limit), then the floor when it is given, then the terms when they are given, then the late
-     * percent when it is given.
+     * percent when it is given, then the policy date when {@code setPolicyDate} (null: blank, the
+     * sheet's today).
      */
     @Transactional
     public Sheet save(String sheetId, String user, boolean setLimit, BigDecimal limit, BigDecimal floor,
-            Integer terms, BigDecimal latePct) {
+            Integer terms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate) {
         Sheet saved = sheets.load(sheetId, user);
         if (setLimit) {
             saved = setClerkLimit(sheetId, user, limit);
@@ -87,6 +89,9 @@ public class SettingsService {
         }
         if (latePct != null) {
             saved = setLatePct(sheetId, user, latePct);
+        }
+        if (setPolicyDate) {
+            saved = setPolicyDate(sheetId, user, policyDate);
         }
         return saved;
     }
@@ -130,5 +135,18 @@ public class SettingsService {
         BigDecimal value = latePct.setScale(2, RoundingMode.UNNECESSARY);
         return sheets.setLatePct(sheetId, user, value, () -> audit.change("SETTING_CHANGED", sheetId, user,
                 "key=late-pct", "value=" + value.toPlainString()));
+    }
+
+    /** The sheet's policy date; null when blank (the sheet's today). */
+    @Transactional
+    public LocalDate policyDate(String sheetId, String user) {
+        return sheets.load(sheetId, user).getPolicyDate();
+    }
+
+    /** Change the sheet's policy date (null: blank); ROLLUP/TOTALS lines follow for the figures it moves. */
+    @Transactional
+    public Sheet setPolicyDate(String sheetId, String user, LocalDate policyDate) {
+        return sheets.setPolicyDate(sheetId, user, policyDate, () -> audit.change("SETTING_CHANGED", sheetId, user,
+                "key=policy-date", "value=" + (policyDate == null ? "" : policyDate.toString())));
     }
 }

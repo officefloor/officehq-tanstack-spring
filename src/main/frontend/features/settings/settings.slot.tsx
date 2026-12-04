@@ -5,13 +5,15 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { FLOOR, LATE_PCT, LIMIT, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+import { FLOOR, LATE_PCT, LIMIT, POLICY_DATE, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
 import type { SettingsChange } from './settingsQuery';
 
 // The sheet's settings: the clerk limit (the largest due a clerk may settle), the floor (a claim's
 // live due is at least this), the terms (a claim is due by its date plus this many days), the late percent (an
 // overdue claim's due gains this percent of its figure per full 30 days overdue), and the role each
-// user name holds — clerk (the default for any name) or steward (settles anything).
+// user name holds — clerk (the default for any name) or steward (settles anything). The policy date
+// decides how a claim's live figures round: half up when dated before it, half to even on or after
+// it (blank: the sheet's today).
 function SettingsPanel() {
   const [user] = useCurrentUser();
   const [sheetId] = useSheetId();
@@ -39,6 +41,11 @@ function SettingsPanel() {
       <p>
         Late percent in force: <span data-testid="setting-late-pct-current">{settings.data?.latePct ?? ''}</span>
       </p>
+      <p>
+        Policy date in force:{' '}
+        <span data-testid="setting-policy-date-current">{settings.data?.policyDate ?? ''}</span>
+        {settings.data && settings.data.policyDate === null && " (the sheet's today)"}
+      </p>
       {settings.isError && <p role="alert">The settings could not be loaded.</p>}
       <h3>Roles</h3>
       <RoleForm sheetId={sheetId} user={user} />
@@ -54,9 +61,9 @@ function SettingsPanel() {
   );
 }
 
-// The settings form: the clerk limit, the floor, the terms and the late percent. Only a field touched since the last save is
-// saved — one left alone keeps its value; a touched, blank clerk limit means no limit.
-type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean };
+// The settings form: the clerk limit, the floor, the terms, the late percent and the policy date. Only a field touched since the last save is
+// saved — one left alone keeps its value; a touched, blank clerk limit means no limit; a touched, blank policy date means the sheet's today.
+type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean };
 
 function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
@@ -64,7 +71,8 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [floor, setFloor] = useState('');
   const [terms, setTerms] = useState('');
   const [latePct, setLatePct] = useState('');
-  const [touched, setTouched] = useState<Touched>({ limit: false, floor: false, terms: false, latePct: false });
+  const [policyDate, setPolicyDate] = useState('');
+  const [touched, setTouched] = useState<Touched>({ limit: false, floor: false, terms: false, latePct: false, policyDate: false });
   const [error, setError] = useState('');
 
   const save = useSingleMutation({
@@ -75,7 +83,8 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setFloor('');
       setTerms('');
       setLatePct('');
-      setTouched({ limit: false, floor: false, terms: false, latePct: false });
+      setPolicyDate('');
+      setTouched({ limit: false, floor: false, terms: false, latePct: false, policyDate: false });
     },
     onError: () => setError('The settings could not be saved.'),
   });
@@ -115,6 +124,14 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
         return;
       }
       change.latePct = lp;
+    }
+    const pd = policyDate.trim();
+    if (touched.policyDate) {
+      if (pd !== '' && !(POLICY_DATE.test(pd) && !Number.isNaN(Date.parse(pd)))) {
+        setError("A policy date is a date (yyyy-mm-dd), or blank for the sheet's today.");
+        return;
+      }
+      change.policyDate = pd;
     }
     save.mutate(change);
   };
@@ -179,6 +196,20 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => {
             setLatePct(e.target.value);
             touch('latePct');
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        Policy date{' '}
+        <input
+          data-testid="setting-policy-date"
+          placeholder="the sheet's today"
+          value={policyDate}
+          onFocus={() => touch('policyDate')}
+          onChange={(e) => {
+            setPolicyDate(e.target.value);
+            touch('policyDate');
             setError('');
           }}
         />

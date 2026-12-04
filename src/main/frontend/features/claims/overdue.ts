@@ -16,9 +16,34 @@ export function isOverdue(claim: Claim, terms: number, today: string): boolean {
   return claim.status === 'OPEN' && dueBy(claim, terms) < today;
 }
 
-/** What a claim's late charge depends on: the sheet's today, its terms (days) and its late percent
- *  (two decimals). */
-export type Late = { today: string; terms: number; latePct: string };
+/** What a claim's live figures depend on besides its rate and the floor: the sheet's today, its
+ *  terms (days), its late percent (two decimals), its policy date (yyyy-MM-dd; the sheet's today when
+ *  blank) and, by person and number, the date of each numbered claim (a correction rounds by the
+ *  date of the claim it corrects). */
+export type Late = { today: string; terms: number; latePct: string; policyDate: string; dates: Map<string, string> };
+
+/** The key a numbered claim's date is kept under in {@link Late.dates}. */
+export function numberKey(personId: number, num: number): string {
+  return `${personId}:${num}`;
+}
+
+/** The date a claim's live figures round by: its own, or for a correction the corrected claim's. */
+export function roundDate(claim: Claim, late: Late): string {
+  if (claim.corrects === null || claim.corrects === undefined) return claim.date;
+  return late.dates.get(numberKey(claim.personId, claim.corrects)) ?? claim.date;
+}
+
+/** Whether a claim's live figures round half up (dated before the policy date) rather than half to even. */
+export function halfUp(claim: Claim, late: Late): boolean {
+  return roundDate(claim, late) < late.policyDate;
+}
+
+/** A non-negative n / 10000 rounded to a whole number, half up or half to even. */
+export function roundBasis(n: bigint, up: boolean): bigint {
+  const q = n / 10000n;
+  const r = n % 10000n;
+  return r > 5000n || (r === 5000n && (up || q % 2n === 1n)) ? q + 1n : q;
+}
 
 /** Days in each late period: an overdue claim is charged once for every full period it is overdue. */
 export const LATE_PERIOD_DAYS = 30;
@@ -34,7 +59,8 @@ function daysBetween(from: string, to: string): number {
 
 /**
  * A claim's late charge in whole cents on a figure (in cents): when it is OPEN and overdue, the late
- * percent of the figure for every full 30 days past its due-by, rounded half to even like a due;
+ * percent of the figure for every full 30 days past its due-by, rounded like its due (half up before
+ * the policy date, half to even on or after it);
  * 0 otherwise. Never bound by a statement: it follows the sheet's today.
  */
 export function lateCents(claim: Claim, figureCents: number, late: Late): number {
@@ -43,8 +69,7 @@ export function lateCents(claim: Claim, figureCents: number, late: Late): number
   if (periods <= 0) return 0;
   const [whole, frac = ''] = late.latePct.split('.');
   const pct = BigInt(Number(whole) * 100 + Number(frac.padEnd(2, '0')));
-  const n = BigInt(figureCents) * pct * BigInt(periods);
-  const q = n / 10000n;
-  const r = n % 10000n;
-  return Number(r > 5000n || (r === 5000n && q % 2n === 1n) ? q + 1n : q);
+  const signed = BigInt(figureCents) * pct * BigInt(periods);
+  const rounded = roundBasis(signed < 0n ? -signed : signed, halfUp(claim, late));
+  return Number(signed < 0n ? -rounded : rounded);
 }

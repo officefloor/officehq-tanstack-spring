@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.sheet.Sheet;
 import org.springframework.http.HttpStatus;
@@ -41,21 +42,24 @@ public class SettingsController {
     }
 
     /** The sheet's settings; clerkLimit carries two decimals, null for no limit; floor carries two
-     *  decimals; terms is the days after a claim's date it is due by; latePct carries two decimals. */
-    public record SettingsView(String clerkLimit, String floor, int terms, String latePct) {
+     *  decimals; terms is the days after a claim's date it is due by; latePct carries two decimals;
+     *  policyDate is yyyy-MM-dd, null when blank (the sheet's today). */
+    public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate) {
     }
 
     /**
      * Settings as the form submits them: a clerk limit (0.00 or more, up to two decimals), or null for
      * none — left as it is when keepClerkLimit is true; and a floor (0.00 or more, up to two decimals),
      * left as it is when null; and terms (whole days, 0 or more), left as they are when null; and a
-     * late percent (0.00 or more, up to two decimals), left as it is when null.
+     * late percent (0.00 or more, up to two decimals), left as it is when null; and a policy date
+     * (yyyy-MM-dd), or null for blank — changed only when changePolicyDate is true.
      */
     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
             boolean keepClerkLimit,
             @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal floor,
             @Min(0) @Max(36500) Integer terms,
-            @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal latePct) {
+            @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal latePct,
+            LocalDate policyDate, boolean changePolicyDate) {
     }
 
     private final SettingsService service;
@@ -89,7 +93,7 @@ public class SettingsController {
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
         String u = userOf(user);
         return view(service.clerkLimit(sheetId, u), service.floor(sheetId, u), service.terms(sheetId, u),
-                service.latePct(sheetId, u));
+                service.latePct(sheetId, u), service.policyDate(sheetId, u));
     }
 
     @PutMapping("/settings")
@@ -99,13 +103,15 @@ public class SettingsController {
             @RequestBody @Valid @NotNull SettingsRequest request) {
         String u = userOf(user);
         Sheet saved = service.save(sheetId, u, !request.keepClerkLimit(), request.clerkLimit(), request.floor(),
-                request.terms(), request.latePct());
-        return view(saved.getClerkLimit(), saved.getFloor(), saved.getTerms(), saved.getLatePct());
+                request.terms(), request.latePct(), request.changePolicyDate(), request.policyDate());
+        return view(saved.getClerkLimit(), saved.getFloor(), saved.getTerms(), saved.getLatePct(),
+                saved.getPolicyDate());
     }
 
-    private static SettingsView view(BigDecimal limit, BigDecimal floor, int terms, BigDecimal latePct) {
+    private static SettingsView view(BigDecimal limit, BigDecimal floor, int terms, BigDecimal latePct,
+            LocalDate policyDate) {
         return new SettingsView(limit == null ? null : limit.toPlainString(), floor.toPlainString(), terms,
-                latePct.toPlainString());
+                latePct.toPlainString(), policyDate == null ? null : policyDate.toString());
     }
 
     private static String userOf(String user) {
