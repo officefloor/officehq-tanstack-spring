@@ -6,7 +6,7 @@ import { usePeople } from '../people/peopleQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet, useSheetToday } from '../sheet/sheetQuery';
 import { useFloor, useLate } from '../settings/settingsQuery';
-import { dueTotal, excess } from './dueTotal';
+import { dueTotal, excess, trimmedSum } from './dueTotal';
 import { NA, useRates } from './ratesQuery';
 import type { Rate } from './ratesQuery';
 import type { Claim } from '../claims/claimsQuery';
@@ -40,17 +40,17 @@ function ExcessCell({ person, sheetId, user }: { person: Person; sheetId: string
   );
 }
 
-/** The sheet's due-total in cents: everyone's due-total added up, skipping n/a. */
+/** The sheet's due-total in cents: everyone's due-total added up, skipping n/a, trimmed (see {@link trimmedSum}). */
 export function sheetDueCents(people: Person[], claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): number {
-  let cents = 0;
+  const figures: number[] = [];
   for (const p of people) {
     const d = dueTotal(p, claims, rates, today, floor, late);
-    if (d !== NA) cents += toCents(d);
+    if (d !== NA) figures.push(toCents(d));
   }
-  return cents;
+  return trimmedSum(figures);
 }
 
-// The sheet's due-total: everyone's due-total added up, skipping n/a.
+// The sheet's due-total: everyone's due-total added up, skipping n/a, trimmed.
 function DueTotal() {
   const [user] = useCurrentUser();
   const [sheetId] = useSheetId();

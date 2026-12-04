@@ -26,7 +26,8 @@ import org.springframework.stereotype.Service;
  * claimed-total, due-total and overdue-total — as the screen shows them. A change takes a {@link Snapshot} before it alters anything
  * and calls {@link #audit} after its own audit lines: one ROLLUP line per person whose figures moved
  * (in the order they were added; a new person counts as moved), then a TOTALS line when the sheet's
- * totals moved.
+ * totals moved. The sheet's due-total and overdue-total leave out the single highest and the single
+ * lowest person's figure when three or more people have one (an n/a due-total is no figure).
  */
 @Service
 public class RollupService {
@@ -68,8 +69,8 @@ public class RollupService {
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         Map<Long, Figures> figures = new LinkedHashMap<>();
         long claimedTotal = 0;
-        long dueTotal = 0;
-        long overdueTotal = 0;
+        List<Long> dueFigures = new java.util.ArrayList<>();
+        List<Long> overdueFigures = new java.util.ArrayList<>();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             long claimed = 0;
             long due = 0;
@@ -101,13 +102,29 @@ public class RollupService {
             }
             String personDue = !rateToday && !kept ? NA : format(due);
             claimedTotal += claimed;
-            overdueTotal += overdue;
+            overdueFigures.add(overdue);
             if (!NA.equals(personDue)) {
-                dueTotal += due;
+                dueFigures.add(due);
             }
             figures.put(p.getId(), new Figures(p.getName(), format(claimed), personDue, format(overdue)));
         }
-        return new Snapshot(figures, format(claimedTotal), format(dueTotal), format(overdueTotal));
+        return new Snapshot(figures, format(claimedTotal), format(trimmedSum(dueFigures)),
+                format(trimmedSum(overdueFigures)));
+    }
+
+    /**
+     * A sheet total from each person's figure (in cents): with three or more figures, the single
+     * highest and the single lowest are left out.
+     */
+    static long trimmedSum(List<Long> figures) {
+        long sum = 0;
+        for (long f : figures) {
+            sum += f;
+        }
+        if (figures.size() < 3) {
+            return sum;
+        }
+        return sum - java.util.Collections.max(figures) - java.util.Collections.min(figures);
     }
 
     /**

@@ -53,3 +53,11 @@ function sumOfFigures(person: Person, claims: Claim[], rates: Rate[], today: str
   if (rateFor(rates, gradeOn(person, today), today) === undefined && !keptSettled) return NA;
   return formatCents(cents);
 }
+
+/** A sheet total in cents from each person's figure: with three or more figures, the single
+ *  highest and the single lowest are left out. */
+export function trimmedSum(figures: number[]): number {
+  const sum = figures.reduce((a, b) => a + b, 0);
+  if (figures.length < 3) return sum;
+  return sum - Math.max(...figures) - Math.min(...figures);
+}

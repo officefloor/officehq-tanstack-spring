@@ -10,6 +10,7 @@ import { useSheet } from '../sheet/sheetQuery';
 import { countsLive, formatCents, holdsOf, toCents, useClaims } from './claimsQuery';
 import type { Claim } from './claimsQuery';
 import { isOverdue } from './overdue';
+import { trimmedSum } from '../rates/dueTotal';
 import type { Late } from './overdue';
 
 type Overdue = { count: number; cents: number };
@@ -32,16 +33,17 @@ function overdueOf(person: Person, claims: Claim[], rates: Rate[], floor: string
   return { count, cents };
 }
 
-/** The sheet's overdue figures: everyone's added up. */
+/** The sheet's overdue figures: everyone's added up (the total trimmed, see {@link trimmedSum}). */
 export function sheetOverdue(people: Person[], claims: Claim[], rates: Rate[], floor: string, late: Late): Overdue {
   let count = 0;
-  let cents = 0;
+  const figures: number[] = [];
   for (const p of people) {
     const o = overdueOf(p, claims, rates, floor, late);
     count += o.count;
-    cents += o.cents;
+    figures.push(o.cents);
   }
-  return { count, cents };
+  // the overdue-total leaves out the highest and lowest person's figure (three or more); the count is not trimmed
+  return { count, cents: trimmedSum(figures) };
 }
 
 export function useOverdueInputs(sheetId: string, user: string, enabled = true) {
