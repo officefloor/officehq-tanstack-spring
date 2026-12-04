@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,8 +17,10 @@ public class RateService {
     private final RateRepository rates;
     private final SheetService sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
-    public RateService(RateRepository rates, SheetService sheets, Audit audit) {
+    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup) {
+        this.rollup = rollup;
         this.rates = rates;
         this.sheets = sheets;
         this.audit = audit;
@@ -37,6 +40,7 @@ public class RateService {
     @Transactional
     public Rate set(String sheetId, String user, String grade, LocalDate from, BigDecimal pct) {
         sheets.load(sheetId, user);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Rate rate = (from == null
                 ? rates.findBySheetIdAndGradeAndFromIsNull(sheetId, grade)
                 : rates.findBySheetIdAndGradeAndFrom(sheetId, grade, from)).orElse(null);
@@ -52,6 +56,7 @@ public class RateService {
             fields.add("from=" + saved.getFrom());
         }
         audit.change("RATE_SET", sheetId, user, fields.toArray(String[]::new));
+        rollup.audit(sheetId, user, before);
         return saved;
     }
 }

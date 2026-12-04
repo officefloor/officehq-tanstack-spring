@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimService;
@@ -38,9 +39,11 @@ public class StatementService {
     private final RateRepository rates;
     private final SheetService sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
     public StatementService(StatementRepository statements, ClaimRepository claims, ClaimService claimService,
-            PersonRepository people, RateRepository rates, SheetService sheets, Audit audit) {
+            PersonRepository people, RateRepository rates, SheetService sheets, Audit audit, RollupService rollup) {
+        this.rollup = rollup;
         this.statements = statements;
         this.claims = claims;
         this.claimService = claimService;
@@ -73,6 +76,7 @@ public class StatementService {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         List<Claim> theirs = claims.lockBySheetIdAndPersonId(sheetId, personId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
 
         long cents = 0;
         int counting = 0;
@@ -99,6 +103,7 @@ public class StatementService {
         Statement taken = statements.saveAndFlush(new Statement(sheetId, personId, dueTotal, today, counting, user));
         audit.change("STATEMENT", sheetId, user, "name=" + person.getName(), "due-total=" + dueTotal,
                 "claims=" + counting);
+        rollup.audit(sheetId, user, before);
         return taken;
     }
 }

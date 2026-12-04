@@ -2,6 +2,7 @@ package net.officefloor.hq.app.person;
 
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -17,8 +18,10 @@ public class PersonService {
     private final PersonRepository people;
     private final SheetService sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
-    public PersonService(PersonRepository people, SheetService sheets, Audit audit) {
+    public PersonService(PersonRepository people, SheetService sheets, Audit audit, RollupService rollup) {
+        this.rollup = rollup;
         this.people = people;
         this.sheets = sheets;
         this.audit = audit;
@@ -37,8 +40,10 @@ public class PersonService {
         if (people.existsBySheetIdAndNameKey(sheetId, Person.keyOf(name))) {
             throw nameInUse();
         }
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person added = save(new Person(sheetId, name, grade));
         audit.change("PERSON_ADDED", sheetId, user, "name=" + added.getName(), "grade=" + added.getGrade());
+        rollup.audit(sheetId, user, before);
         return added;
     }
 
@@ -53,10 +58,12 @@ public class PersonService {
         if (people.existsBySheetIdAndNameKeyAndIdNot(sheetId, Person.keyOf(name), id)) {
             throw nameInUse();
         }
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         person.setName(name);
         person.setGrade(grade);
         Person edited = save(person);
         audit.change("PERSON_EDITED", sheetId, user, "name=" + edited.getName(), "grade=" + edited.getGrade());
+        rollup.audit(sheetId, user, before);
         return edited;
     }
 

@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
@@ -25,9 +26,11 @@ public class ClaimService {
     private final RateRepository rates;
     private final SheetService sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
-            Audit audit) {
+            Audit audit, RollupService rollup) {
+        this.rollup = rollup;
         this.claims = claims;
         this.people = people;
         this.rates = rates;
@@ -48,8 +51,10 @@ public class ClaimService {
         LocalDate today = sheets.today(sheetId, user);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim added = claims.saveAndFlush(new Claim(sheetId, personId, amount, date == null ? today : date, note));
         record("CLAIM_ADDED", user, person, added, added.getNumber());
+        rollup.audit(sheetId, user, before);
         return added;
     }
 
@@ -59,11 +64,13 @@ public class ClaimService {
         LocalDate today = sheets.today(sheetId, user);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         claim.change(amount, date == null ? today : date, note);
         Claim edited = claims.saveAndFlush(claim);
         Person person = people.findByIdAndSheetId(edited.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         record("CLAIM_EDITED", user, person, edited, edited.getNumber());
+        rollup.audit(sheetId, user, before);
         return edited;
     }
 
@@ -76,6 +83,7 @@ public class ClaimService {
         sheets.load(sheetId, user);
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         ClaimStatus was = claim.getStatus();
         Long hadNumber = claim.getNumber();
         if (next == ClaimStatus.SETTLED && was == ClaimStatus.OPEN && user.equals(claim.getOpenedBy())) {
@@ -111,6 +119,7 @@ public class ClaimService {
         } else {
             record(event, user, person, moved, number);
         }
+        rollup.audit(sheetId, user, before);
         return moved;
     }
 
