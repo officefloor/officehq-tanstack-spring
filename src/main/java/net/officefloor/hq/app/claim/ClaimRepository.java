@@ -19,7 +19,7 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
 
     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
 
-    /** The claim, locked until the transaction ends, so two status changes to it run one after the other. */
+    /** The claim, locked until the transaction ends, so two changes to it (a status move, an edit) run one after the other. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from Claim c where c.id = :id and c.sheetId = :sheetId")
     Optional<Claim> lockByIdAndSheetId(Long id, String sheetId);

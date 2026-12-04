@@ -40,7 +40,7 @@ public class Claim {
     @Column(name = "status", nullable = false, length = 10)
     private ClaimStatus status = ClaimStatus.DRAFT;
 
-    /** The sheet's number for this claim, given when it is opened; none while DRAFT or once VOID. */
+    /** The sheet's number for this claim, given when it is opened; none while DRAFT; a VOID claim keeps the number it had. */
     @Column(name = "claim_number")
     private Long number;
 
@@ -97,11 +97,6 @@ public class Claim {
 
     public String getOpenedBy() {
         return openedBy;
-    }
-
-    /** Clear the claim's number (the number is not given to anyone else). */
-    public void clearNumber() {
-        this.number = null;
     }
 
     /** Fix the claim's due as it is at settling (null when there is no rate to settle at). */

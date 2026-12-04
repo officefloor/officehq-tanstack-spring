@@ -12,7 +12,8 @@ import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
 
 // The "Claims" column of the people table: a person's claims, newest first, and the form that
-// adds one (or saves the claim being edited — URL search param `editClaim`).
+// adds one (or saves the claim being edited — URL search param `editClaim`). Only a DRAFT claim can
+// be edited: the server refuses the save of any other, and that refusal shows on the claim.
 function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
   const claims = useClaims(sheetId, user);
   const rates = useRates(sheetId, user);
@@ -20,6 +21,12 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
   const [editingId, setEditingId] = useSearchParam('editClaim', asNumber);
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
   const editing = mine.find((c) => c.id === editingId);
+  // The claim whose edit the server refused (it is no longer a DRAFT), shown on that claim's row.
+  const [refused, setRefused] = useState<{ id: number; message: string } | null>(null);
+  const editClaim = (id: number | undefined) => {
+    setRefused(null);
+    setEditingId(id);
+  };
 
   return (
     <td>
@@ -29,7 +36,9 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
         user={user}
         person={person}
         editing={editing}
-        onDone={() => setEditingId(undefined)}
+        onDone={() => editClaim(undefined)}
+        onFormChanged={() => setRefused(null)}
+        onRefused={(id, message) => setRefused({ id, message })}
       />
       <ul>
         {mine.map((c) => (
@@ -42,13 +51,19 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-period">{periodOf(periods.data, c.date)?.name ?? ''}</span>{' '}
             <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
-            <ClaimStatusActions sheetId={sheetId} user={user} claim={c} />{' '}
+            <ClaimStatusActions
+              sheetId={sheetId}
+              user={user}
+              claim={c}
+              refused={refused?.id === c.id ? refused.message : ''}
+              onAct={() => setRefused(null)}
+            />{' '}
             {c.id === editing?.id ? (
-              <button type="button" data-testid="claim-cancel" onClick={() => setEditingId(undefined)}>
+              <button type="button" data-testid="claim-cancel" onClick={() => editClaim(undefined)}>
                 Cancel
               </button>
             ) : (
-              <button type="button" data-testid="claim-edit" onClick={() => setEditingId(c.id)}>
+              <button type="button" data-testid="claim-edit" onClick={() => editClaim(c.id)}>
                 Edit
               </button>
             )}
@@ -67,8 +82,20 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
 
 // A claim's status and the buttons that change it. Every button is always offered; the server
 // refuses a change the claim's status does not allow (or the opener settling it), and the refusal
-// shows on the claim.
-function ClaimStatusActions({ sheetId, user, claim }: { sheetId: string; user: string; claim: Claim }) {
+// shows on the claim — as does a refused edit of the claim (`refused`), cleared by the next action.
+function ClaimStatusActions({
+  sheetId,
+  user,
+  claim,
+  refused,
+  onAct,
+}: {
+  sheetId: string;
+  user: string;
+  claim: Claim;
+  refused: string;
+  onAct: () => void;
+}) {
   const queryClient = useQueryClient();
   const [error, setError] = useState('');
 
@@ -94,15 +121,16 @@ function ClaimStatusActions({ sheetId, user, claim }: { sheetId: string; user: s
           disabled={move.isPending}
           onClick={() => {
             setError('');
+            onAct();
             move.mutate(action);
           }}
         >
           {label}
         </button>
       ))}
-      {error && (
+      {(error || refused) && (
         <span data-testid="claim-error" role="alert">
-          {error}
+          {error || refused}
         </span>
       )}
     </>
@@ -115,12 +143,16 @@ function ClaimForm({
   person,
   editing,
   onDone,
+  onFormChanged,
+  onRefused,
 }: {
   sheetId: string;
   user: string;
   person: Person;
   editing?: Claim;
   onDone: () => void;
+  onFormChanged: () => void;
+  onRefused: (claimId: number, message: string) => void;
 }) {
   const queryClient = useQueryClient();
   const [amount, setAmount] = useState(editing?.amount ?? '');
@@ -141,12 +173,24 @@ function ClaimForm({
         setNote('');
       }
     },
-    onError: () => setError('The claim could not be saved.'),
+    onError: async (e) => {
+      if (editing && e instanceof HttpError && e.status === 409) {
+        // Re-read the claims: a claim past DRAFT cannot be edited, and that refusal shows on the claim.
+        await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+        const now = queryClient.getQueryData<Claim[]>(claimsKey(sheetId))?.find((c) => c.id === editing.id);
+        if (now && now.status !== 'DRAFT') {
+          onRefused(editing.id, `A ${now.status} claim cannot be edited; void it and add a new one.`);
+          return;
+        }
+      }
+      setError('The claim could not be saved.');
+    },
   });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    onFormChanged();
     const a = amount.trim();
     if (!AMOUNT.test(a)) {
       setError('An amount is 0.00 or more, with up to two decimals.');
@@ -158,6 +202,7 @@ function ClaimForm({
   const edited = <T,>(set: (v: T) => void) => (v: T) => {
     set(v);
     setError('');
+    onFormChanged();
   };
 
   return (

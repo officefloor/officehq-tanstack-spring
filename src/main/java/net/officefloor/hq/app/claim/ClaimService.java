@@ -78,12 +78,19 @@ public class ClaimService {
         return add(sheetId, user, person.getId(), amount, null, "");
     }
 
-    /** Change a claim's amount, date and note; a missing date takes the sheet's today. */
+    /**
+     * Change a DRAFT claim's amount, date and note; a missing date takes the sheet's today. A claim
+     * past DRAFT is refused (409): to change an open claim, void it and add a new one.
+     */
     @Transactional
     public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note) {
         LocalDate today = sheets.today(sheetId, user);
-        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Only a DRAFT claim can be edited; this one is " + claim.getStatus());
+        }
         periods.requireOpen(sheetId, claim.getDate());
         periods.requireOpen(sheetId, date == null ? today : date);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
@@ -108,7 +115,6 @@ public class ClaimService {
         periods.requireOpen(sheetId, claim.getDate());
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         ClaimStatus was = claim.getStatus();
-        Long hadNumber = claim.getNumber();
         if (next == ClaimStatus.SETTLED && was == ClaimStatus.OPEN && user.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "The user who opened a claim cannot settle it");
@@ -122,8 +128,6 @@ public class ClaimService {
         if (next == ClaimStatus.OPEN) {
             claim.number(sheets.nextClaimNumber(sheetId, user));
             claim.openedBy(user);
-        } else if (next == ClaimStatus.VOID) {
-            claim.clearNumber();
         } else if (next == ClaimStatus.SETTLED) {
             claim.fixDue(figure(sheetId, person, claim));
         }
@@ -134,8 +138,8 @@ public class ClaimService {
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalStateException("A claim never returns to DRAFT");
         };
-        // A voided claim's line carries the number it had; a settled claim's line ends with the due it keeps.
-        Long number = next == ClaimStatus.VOID ? hadNumber : moved.getNumber();
+        // A voided claim keeps its number (never given to another); a settled claim's line ends with the due it keeps.
+        Long number = moved.getNumber();
         if (next == ClaimStatus.SETTLED) {
             BigDecimal due = moved.getSettledDue();
             record(event, user, person, moved, number, "due=" + (due == null ? "n/a" : due.toPlainString()));
