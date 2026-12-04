@@ -5,11 +5,11 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { FLOOR, LIMIT, ROLES, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+import { FLOOR, LIMIT, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
 import type { SettingsChange } from './settingsQuery';
 
 // The sheet's settings: the clerk limit (the largest due a clerk may settle), the floor (a claim's
-// live due is at least this), and the role each
+// live due is at least this), the terms (a claim is due by its date plus this many days), and the role each
 // user name holds — clerk (the default for any name) or steward (settles anything).
 function SettingsPanel() {
   const [user] = useCurrentUser();
@@ -32,6 +32,9 @@ function SettingsPanel() {
       <p>
         Floor in force: <span data-testid="setting-floor-current">{settings.data?.floor ?? ''}</span>
       </p>
+      <p>
+        Terms in force (days): <span data-testid="setting-terms-current">{settings.data?.terms ?? ''}</span>
+      </p>
       {settings.isError && <p role="alert">The settings could not be loaded.</p>}
       <h3>Roles</h3>
       <RoleForm sheetId={sheetId} user={user} />
@@ -47,13 +50,16 @@ function SettingsPanel() {
   );
 }
 
-// The settings form: the clerk limit and the floor. Only a field touched since the last save is
+// The settings form: the clerk limit, the floor and the terms. Only a field touched since the last save is
 // saved — one left alone keeps its value; a touched, blank clerk limit means no limit.
+type Touched = { limit: boolean; floor: boolean; terms: boolean };
+
 function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const [limit, setLimit] = useState('');
   const [floor, setFloor] = useState('');
-  const [touched, setTouched] = useState<{ limit: boolean; floor: boolean }>({ limit: false, floor: false });
+  const [terms, setTerms] = useState('');
+  const [touched, setTouched] = useState<Touched>({ limit: false, floor: false, terms: false });
   const [error, setError] = useState('');
 
   const save = useSingleMutation({
@@ -62,7 +68,8 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
       setLimit('');
       setFloor('');
-      setTouched({ limit: false, floor: false });
+      setTerms('');
+      setTouched({ limit: false, floor: false, terms: false });
     },
     onError: () => setError('The settings could not be saved.'),
   });
@@ -87,10 +94,18 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       }
       change.floor = f;
     }
+    const t = terms.trim();
+    if (touched.terms && t !== '') {
+      if (!TERMS.test(t)) {
+        setError('Terms are a whole number of days, 0 or more.');
+        return;
+      }
+      change.terms = t;
+    }
     save.mutate(change);
   };
 
-  const touch = (field: 'limit' | 'floor') => setTouched((t) => (t[field] ? t : { ...t, [field]: true }));
+  const touch = (field: keyof Touched) => setTouched((t) => (t[field] ? t : { ...t, [field]: true }));
 
   return (
     <form onSubmit={submit} data-testid="settings-form">
@@ -120,6 +135,21 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => {
             setFloor(e.target.value);
             touch('floor');
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        Terms (days){' '}
+        <input
+          data-testid="setting-terms"
+          inputMode="numeric"
+          placeholder="unchanged"
+          value={terms}
+          onFocus={() => touch('terms')}
+          onChange={(e) => {
+            setTerms(e.target.value);
+            touch('terms');
             setError('');
           }}
         />

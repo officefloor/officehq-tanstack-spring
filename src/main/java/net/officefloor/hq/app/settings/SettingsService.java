@@ -9,7 +9,7 @@ import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** A sheet's settings: the role each user name holds, the clerk limit and the floor. */
+/** A sheet's settings: the role each user name holds, the clerk limit, the floor and the terms. */
 @Service
 public class SettingsService {
 
@@ -69,16 +69,20 @@ public class SettingsService {
 
     /**
      * Save the settings the form changed, in one go: the clerk limit when {@code setLimit} (null: no
-     * limit), then the floor when it is given.
+     * limit), then the floor when it is given, then the terms when they are given.
      */
     @Transactional
-    public Sheet save(String sheetId, String user, boolean setLimit, BigDecimal limit, BigDecimal floor) {
+    public Sheet save(String sheetId, String user, boolean setLimit, BigDecimal limit, BigDecimal floor,
+            Integer terms) {
         Sheet saved = sheets.load(sheetId, user);
         if (setLimit) {
             saved = setClerkLimit(sheetId, user, limit);
         }
         if (floor != null) {
             saved = setFloor(sheetId, user, floor);
+        }
+        if (terms != null) {
+            saved = setTerms(sheetId, user, terms);
         }
         return saved;
     }
@@ -95,5 +99,19 @@ public class SettingsService {
         BigDecimal value = floor.setScale(2, RoundingMode.UNNECESSARY);
         return sheets.setFloor(sheetId, user, value, () -> audit.change("SETTING_CHANGED", sheetId, user,
                 "key=floor", "value=" + value.toPlainString()));
+    }
+
+    /** The sheet's terms (days). */
+    @Transactional
+    public int terms(String sheetId, String user) {
+        return sheets.load(sheetId, user).getTerms();
+    }
+
+    /** Change the sheet's terms (days). */
+    @Transactional
+    public Sheet setTerms(String sheetId, String user, int terms) {
+        Sheet saved = sheets.setTerms(sheetId, user, terms);
+        audit.change("SETTING_CHANGED", sheetId, user, "key=terms", "value=" + terms);
+        return saved;
     }
 }

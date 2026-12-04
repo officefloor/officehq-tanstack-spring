@@ -54,6 +54,14 @@ public class SheetService {
         return sheets.saveAndFlush(sheet);
     }
 
+    /** Change the sheet's terms (days). */
+    @Transactional
+    public Sheet setTerms(String id, String user, int terms) {
+        Sheet sheet = load(id, user);
+        sheet.setTerms(terms);
+        return sheets.saveAndFlush(sheet);
+    }
+
     /** Change the sheet's floor, auditing how the sheet's figures moved after {@code then} runs. */
     @Transactional
     public Sheet setFloor(String id, String user, BigDecimal floor, Runnable then) {

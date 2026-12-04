@@ -6,8 +6,8 @@ import { sheetKey } from '../sheet/sheetQuery';
 export type RoleRow = { user: string; role: string };
 
 /** The sheet's settings: the clerk limit (two decimals), or null for no limit; the floor (two
- *  decimals) a claim's live due is raised to. */
-export type Settings = { clerkLimit: string | null; floor: string };
+ *  decimals) a claim's live due is raised to; the terms (days) a claim is due by after its date. */
+export type Settings = { clerkLimit: string | null; floor: string; terms: number };
 
 export const ROLES = ['clerk', 'steward'] as const;
 
@@ -38,7 +38,7 @@ export function useSettings(sheetId: string, user: string, enabled = true) {
 }
 
 /** The settings the form changed: an absent key is left as it is; a blank clerk limit means no limit. */
-export type SettingsChange = { clerkLimit?: string; floor?: string };
+export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string };
 
 /** Save the settings the form changed. */
 export function saveSettings(sheetId: string, change: SettingsChange, user: string) {
@@ -48,6 +48,7 @@ export function saveSettings(sheetId: string, change: SettingsChange, user: stri
       clerkLimit: change.clerkLimit ? change.clerkLimit : null,
       keepClerkLimit: change.clerkLimit === undefined,
       floor: change.floor === undefined ? null : change.floor,
+      terms: change.terms === undefined ? null : Number(change.terms),
     },
     user,
   );
@@ -58,8 +59,16 @@ export function useFloor(sheetId: string, user: string, enabled = true): string 
   return useSettings(sheetId, user, enabled).data?.floor;
 }
 
+/** The sheet's terms (days), once its settings are loaded. */
+export function useTerms(sheetId: string, user: string, enabled = true): number | undefined {
+  return useSettings(sheetId, user, enabled).data?.terms;
+}
+
 /** A clerk limit as the form takes it: 0.00 or more, with up to two decimals. */
 export const LIMIT = /^\d{1,13}(\.\d{1,2})?$/;
 
 /** A floor as the form takes it: 0.00 or more, with up to two decimals. */
 export const FLOOR = LIMIT;
+
+/** Terms as the form takes them: a whole number of days, 0 or more. */
+export const TERMS = /^\d{1,5}$/;
