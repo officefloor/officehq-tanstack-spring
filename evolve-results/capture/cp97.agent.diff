@@ -1,0 +1,84 @@
+diff --git a/src/main/frontend/features/rates/due.slot.tsx b/src/main/frontend/features/rates/due.slot.tsx
+index 0f837d66b..b592ac1ad 100644
+--- a/src/main/frontend/features/rates/due.slot.tsx
++++ b/src/main/frontend/features/rates/due.slot.tsx
+@@ -6,7 +6,7 @@ import { usePeople } from '../people/peopleQuery';
+ import { useCurrentUser, useSheetId } from '../session/session';
+ import { useSheet, useSheetToday } from '../sheet/sheetQuery';
+ import { useFloor, useLate } from '../settings/settingsQuery';
+-import { agedDue, dueTotal, excess, splitDue, tagDue, trimmedSum } from './dueTotal';
++import { agedDue, dueTotal, excess, monthDue, splitDue, tagDue, trimmedSum } from './dueTotal';
+ import { NA, useRates } from './ratesQuery';
+ import type { Rate } from './ratesQuery';
+ import type { Claim } from '../claims/claimsQuery';
+@@ -178,6 +178,36 @@ function TagTotals() {
+   );
+ }
+ 
++// The sheet's due per calendar month: for every month (yyyy-mm) any claim is dated in, the due of
++// the counting claims dated in it.
++function MonthTotals() {
++  const [user] = useCurrentUser();
++  const [sheetId] = useSheetId();
++  const sheet = useSheet(sheetId, user);
++  const people = usePeople(sheetId, user, sheet.isSuccess);
++  const claims = useClaims(sheetId, user, sheet.isSuccess);
++  const rates = useRates(sheetId, user, sheet.isSuccess);
++  const floor = useFloor(sheetId, user, sheet.isSuccess);
++  const late = useLate(sheetId, user, sheet.isSuccess);
++
++  if (!user || !sheet.data) return null;
++  const today = sheet.data?.today ?? '';
++  const rows = people.data && claims.data && rates.data && today && floor && late
++    ? monthDue(people.data, claims.data, rates.data, today, floor, late) : [];
++
++  return (
++    <section data-testid="rollup-months">
++      Due by month:{' '}
++      {rows.map((r, i) => (
++        <span key={r.month}>
++          {i > 0 ? ', ' : ''}
++          {r.month}: <strong data-testid={`month-${r.month}-due-total`}>{r.total}</strong>
++        </span>
++      ))}
++    </section>
++  );
++}
++
+ export const contributions = [
+   PersonColumnHeads.fill({ order: 15, Component: () => <th>Due</th> }),
+   PersonColumnCells.fill({ order: 15, Component: DueCell }),
+@@ -193,4 +223,5 @@ export const contributions = [
+   HomeMain.fill({ order: 21, Component: DueTotal }),
+   HomeMain.fill({ order: 21.1, Component: SplitTotals }),
+   HomeMain.fill({ order: 21.2, Component: TagTotals }),
++  HomeMain.fill({ order: 21.3, Component: MonthTotals }),
+ ];
+diff --git a/src/main/frontend/features/rates/dueTotal.ts b/src/main/frontend/features/rates/dueTotal.ts
+index cfab1756e..6e97e3419 100644
+--- a/src/main/frontend/features/rates/dueTotal.ts
++++ b/src/main/frontend/features/rates/dueTotal.ts
+@@ -121,3 +121,23 @@ export function tagDue(people: Person[], claims: Claim[], rates: Rate[], today:
+   }
+   return [...cents.keys()].sort().map((tag) => ({ tag, total: formatCents(cents.get(tag) ?? 0) }));
+ }
++
++/** The sheet's due per calendar month (yyyy-mm), for every month any of its claims is dated in
++ *  (sorted): the figures (as a due-total takes them, before the cap, skipping n/a) of the counting
++ *  claims dated in that month. 0.00 for a month no counting claim is dated in. */
++export function monthDue(people: Person[], claims: Claim[], rates: Rate[], today: string, floor: string, late: Late):
++  { month: string; total: string }[] {
++  const cents = new Map<string, number>();
++  for (const c of claims) if (c.date) cents.set(c.date.slice(0, 7), 0);
++  const held = holdsOf(people);
++  const byId = new Map(people.map((p) => [p.id, p]));
++  for (const c of claims) {
++    const person = byId.get(c.personId);
++    if (!c.date || !person || !countsLive(c, held, today)) continue;
++    const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
++    if (d === NA) continue;
++    const m = c.date.slice(0, 7);
++    cents.set(m, (cents.get(m) ?? 0) + toCents(d));
++  }
++  return [...cents.keys()].sort().map((month) => ({ month, total: formatCents(cents.get(month) ?? 0) }));
++}
