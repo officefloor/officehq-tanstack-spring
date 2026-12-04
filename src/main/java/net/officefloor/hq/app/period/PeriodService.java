@@ -78,6 +78,33 @@ public class PeriodService {
         Period period = periods.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such period"));
         settings.requireAllowed(sheetId, user, "close", "Your role may not close a period.");
+        if (period.isClosed()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The period is already closed.");
+        }
+        return close(sheetId, user, period, false);
+    }
+
+    /**
+     * Close, in order of their to-dates, every open period whose to-date plus the sheet's grace days
+     * is before the sheet's today (nothing when grace days are off); each as a close by hand would,
+     * its PERIOD_CLOSED line carrying auto=yes.
+     */
+    @Transactional
+    public void autoClose(String sheetId, String user) {
+        net.officefloor.hq.app.sheet.Sheet sheet = sheets.load(sheetId, user);
+        Integer grace = sheet.getGraceDays();
+        if (grace == null) {
+            return;
+        }
+        sheetRows.lockById(sheetId);
+        LocalDate today = sheet.getToday();
+        periods.findBySheetIdOrderByFromAscIdAsc(sheetId).stream()
+                .filter(p -> !p.isClosed() && p.getTo().plusDays(grace).isBefore(today))
+                .sorted(java.util.Comparator.comparing(Period::getTo).thenComparing(Period::getId))
+                .forEach(p -> close(sheetId, user, p, true));
+    }
+
+    private Period close(String sheetId, String user, Period period, boolean auto) {
         Map<Long, String> personTotals = rollup.dueTotals(sheetId, period.getFrom(), period.getTo());
         Map<Long, BigDecimal> fixed = new LinkedHashMap<>();
         BigDecimal sum = BigDecimal.ZERO.setScale(2);
@@ -91,7 +118,11 @@ public class PeriodService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The period is already closed.");
         }
         Period saved = periods.saveAndFlush(period);
-        audit.change("PERIOD_CLOSED", sheetId, user, "period=" + saved.getName(), "total=" + total);
+        if (auto) {
+            audit.change("PERIOD_CLOSED", sheetId, user, "period=" + saved.getName(), "total=" + total, "auto=yes");
+        } else {
+            audit.change("PERIOD_CLOSED", sheetId, user, "period=" + saved.getName(), "total=" + total);
+        }
         return saved;
     }
 

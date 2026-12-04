@@ -57,6 +57,17 @@ public class Sheet {
     public static final String FLOOR = "floor", LATE_PCT = "late-pct", TERMS = "terms", CLERK_LIMIT = "clerk-limit",
             CAP = "cap", PROOF_THRESHOLD = "proof-threshold";
 
+    /** The grace days key: not dated; blank (none) is off. */
+    public static final String GRACE_DAYS = "grace-days";
+
+    /**
+     * The sheet's grace days: when its today is changed, every open period whose to-date plus
+     * these days is before the new today is closed; null when off.
+     */
+    public Integer getGraceDays() {
+        return inForce(GRACE_DAYS, null).map(DatedSetting::getValue).map(Integer::valueOf).orElse(null);
+    }
+
     /** The key of a grade's own terms. */
     public static String gradeTermsKey(String grade) {
         return TERMS + "-" + grade;

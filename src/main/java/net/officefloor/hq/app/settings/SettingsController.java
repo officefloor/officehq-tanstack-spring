@@ -54,10 +54,12 @@ public class SettingsController {
      *  in force on the sheet's today. dated is every dated value recorded, by key, each from its
      *  from-date (null: the beginning of time), ordered by from-date. proofThreshold carries two decimals,
      *  null for none. permissions is, by action (open, settle, void, reassign, close, reopen), the
-     *  roles that may take it as a comma separated list; blank for the standing rule. */
+     *  roles that may take it as a comma separated list; blank for the standing rule. graceDays is the
+     *  sheet's grace days, null when off. */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
-            Map<String, List<DatedView>> dated, String proofThreshold, Map<String, String> permissions) {
+            Map<String, List<DatedView>> dated, String proofThreshold, Map<String, String> permissions,
+            Integer graceDays) {
     }
 
     /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
@@ -80,7 +82,8 @@ public class SettingsController {
      * setting saved is recorded from; a key not given is recorded from the sheet's today. permissions
      * gives, by action (open, settle, void, reassign, close, reopen), the roles that may take it as a
      * comma separated list of clerk and steward (blank: the standing rule); an action not given is
-     * left as it is. Permissions are not dated.
+     * left as it is. Permissions are not dated. graceDays (whole days, 0 or more), or null for off —
+     * changed only when changeGraceDays is true; not dated.
      */
     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
             boolean keepClerkLimit,
@@ -94,7 +97,8 @@ public class SettingsController {
             Map<String, LocalDate> from,
             @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal proofThreshold,
             boolean changeProofThreshold,
-            Map<String, @Size(max = 40) String> permissions) {
+            Map<String, @Size(max = 40) String> permissions,
+            @Min(0) @Max(36500) Integer graceDays, boolean changeGraceDays) {
     }
 
     private final SettingsService service;
@@ -158,7 +162,8 @@ public class SettingsController {
         Sheet saved = service.save(sheetId, u, !request.keepClerkLimit(), request.clerkLimit(), request.floor(),
                 request.terms(), gradeTerms, request.latePct(), request.changePolicyDate(), request.policyDate(),
                 request.changePeriodNumberingFrom(), request.periodNumberingFrom(), request.changeCap(), request.cap(),
-                request.changeProofThreshold(), request.proofThreshold(), from);
+                request.changeProofThreshold(), request.proofThreshold(), from, request.changeGraceDays(),
+                request.graceDays());
         if (!permissions.isEmpty()) {
             saved = service.savePermissions(sheetId, u, permissions);
         }
@@ -179,7 +184,7 @@ public class SettingsController {
                 s.getTerms(), s.getLatePct().toPlainString(), policyDate == null ? null : policyDate.toString(),
                 periodNumberingFrom == null ? null : periodNumberingFrom.toString(), gradeTerms,
                 cap == null ? null : cap.toPlainString(), dated(s),
-                proofThreshold == null ? null : proofThreshold.toPlainString(), permissions(s));
+                proofThreshold == null ? null : proofThreshold.toPlainString(), permissions(s), s.getGraceDays());
     }
 
     private static Map<String, String> permissions(Sheet s) {

@@ -167,7 +167,8 @@ public class SettingsService {
     public Sheet save(String sheetId, String user, boolean setLimit, BigDecimal limit, BigDecimal floor,
             Integer terms, Map<String, Integer> gradeTerms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate,
             boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, boolean setCap, BigDecimal cap,
-            boolean setProofThreshold, BigDecimal proofThreshold, Map<String, LocalDate> from) {
+            boolean setProofThreshold, BigDecimal proofThreshold, Map<String, LocalDate> from,
+            boolean setGraceDays, Integer graceDays) {
         Sheet saved = sheets.load(sheetId, user);
         Map<String, LocalDate> froms = from == null ? Map.of() : from;
         if (setLimit) {
@@ -206,6 +207,9 @@ public class SettingsService {
             saved = record(sheetId, user, Sheet.PROOF_THRESHOLD, froms.get(Sheet.PROOF_THRESHOLD),
                     amount(proofThreshold), false);
         }
+        if (setGraceDays) {
+            saved = setGraceDays(sheetId, user, graceDays);
+        }
         return saved;
     }
 
@@ -234,6 +238,14 @@ public class SettingsService {
                 audit.change("SETTING_CHANGED", sheetId, user, "key=" + key, v, "from=" + from);
             }
         });
+    }
+
+    /** Change the sheet's grace days (null: off). Not dated: nothing moves until the today changes. */
+    @Transactional
+    public Sheet setGraceDays(String sheetId, String user, Integer graceDays) {
+        String value = graceDays == null ? null : String.valueOf(graceDays);
+        return sheets.record(sheetId, user, Sheet.GRACE_DAYS, null, value, false, () -> audit.change(
+                "SETTING_CHANGED", sheetId, user, "key=" + Sheet.GRACE_DAYS, "value=" + (value == null ? "" : value)));
     }
 
     /** The grades terms can be set for. */

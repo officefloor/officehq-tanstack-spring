@@ -18,7 +18,7 @@ export type RoleRow = { user: string; role: string };
  *  decimals) above which a claim's due needs a proof to be settled or approved, null when blank (none). Each is the value in force on
  *  the sheet's today; `dated` is every value recorded for a dated setting, by key, each from its
  *  from-date, ordered by from-date. `permissions` is, by action, the roles that may take it ('' for the standing rule). */
-export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>> };
+export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>>; graceDays?: number | null };
 
 /** The actions the permission matrix covers: each takes a comma separated list of roles that may do
  *  it; a blank entry keeps the standing rule (open, settle, void and close by clerk and steward;
@@ -82,7 +82,7 @@ export function useSettings(sheetId: string, user: string, enabled = true) {
 /** The settings the form changed: an absent key is left as it is; a blank clerk limit means no
  *  limit; a blank policy date means the sheet's today. `from` gives, by key, the date a dated
  *  setting saved is recorded from (absent: the sheet's today). */
-export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; permissions?: Partial<Record<PermAction, string>>; from?: Partial<Record<DatedKey, string>> };
+export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; graceDays?: string; permissions?: Partial<Record<PermAction, string>>; from?: Partial<Record<DatedKey, string>> };
 
 /** Save the settings the form changed. */
 export function saveSettings(sheetId: string, change: SettingsChange, user: string) {
@@ -103,6 +103,8 @@ export function saveSettings(sheetId: string, change: SettingsChange, user: stri
       changeCap: change.cap !== undefined,
       proofThreshold: change.proofThreshold ? change.proofThreshold : null,
       changeProofThreshold: change.proofThreshold !== undefined,
+      graceDays: change.graceDays ? Number(change.graceDays) : null,
+      changeGraceDays: change.graceDays !== undefined,
       from: change.from ?? {},
       permissions: change.permissions ?? {},
     },
@@ -149,6 +151,9 @@ export const PROOF_THRESHOLD = LIMIT;
 
 /** A floor as the form takes it: 0.00 or more, with up to two decimals. */
 export const FLOOR = LIMIT;
+
+/** Grace days as the form takes them: a whole number of days, 0 or more, or blank for off. */
+export const GRACE_DAYS = /^\d{1,5}$/;
 
 /** Terms as the form takes them: a whole number of days, 0 or more. */
 export const TERMS = /^\d{1,5}$/;

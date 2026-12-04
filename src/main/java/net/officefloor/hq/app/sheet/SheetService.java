@@ -36,13 +36,17 @@ public class SheetService {
         return load(id, user).getToday();
     }
 
-    /** Change the sheet's today. */
+    /**
+     * Change the sheet's today; {@code then} runs once the new today is set, before how the sheet's
+     * figures moved is audited.
+     */
     @Transactional
-    public Sheet setToday(String id, String user, LocalDate today) {
+    public Sheet setToday(String id, String user, LocalDate today, Runnable then) {
         Sheet sheet = load(id, user);
         RollupService.Snapshot before = rollup.snapshot(id);
         sheet.setToday(today);
         Sheet saved = sheets.saveAndFlush(sheet);
+        then.run();
         rollup.audit(id, user, before);
         return saved;
     }

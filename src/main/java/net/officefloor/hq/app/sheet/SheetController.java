@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import net.officefloor.hq.app.period.PeriodService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,9 +33,11 @@ public class SheetController {
     }
 
     private final SheetService service;
+    private final PeriodService periods;
 
-    public SheetController(SheetService service) {
+    public SheetController(SheetService service, PeriodService periods) {
         this.service = service;
+        this.periods = periods;
     }
 
     /** Load a sheet by id; an id never used before starts an empty sheet. */
@@ -51,7 +54,8 @@ public class SheetController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String id,
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid TodayRequest request) {
-        return SheetView.of(service.setToday(id, userOf(user), request.today()));
+        return SheetView.of(service.setToday(id, userOf(user), request.today(),
+                () -> periods.autoClose(id, userOf(user))));
     }
 
     private static String userOf(String user) {

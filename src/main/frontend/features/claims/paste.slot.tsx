@@ -27,9 +27,10 @@ function PasteClaims() {
   const run = useSingleMutation({
     mutationFn: (t: string) => pasteClaims(sheetId, t, user),
     onSuccess: async (r) => {
-      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
+      // The count shows as soon as the paste is done, before (not after) the new rows appear.
       setText('');
       setAdded(r.added);
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
     },
     onError: () => setError('The claims could not be pasted: nothing was added.'),
   });

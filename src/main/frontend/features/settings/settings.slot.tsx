@@ -5,7 +5,7 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { CAP, DATED_KEYS, FLOOR, GRADES, LATE_PCT, LIMIT, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+import { CAP, DATED_KEYS, FLOOR, GRACE_DAYS, GRADES, LATE_PCT, LIMIT, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
 import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuery';
 
 // The sheet's settings: the clerk limit (the largest due a clerk may settle), the floor (a claim's
@@ -77,6 +77,11 @@ function SettingsPanel() {
         <span data-testid="setting-proof-threshold-current">{settings.data?.proofThreshold ?? ''}</span>
         {settings.data && (settings.data.proofThreshold ?? null) === null && ' (none)'}
       </p>
+      <p>
+        Grace days:{' '}
+        <span data-testid="setting-grace-days-current">{settings.data?.graceDays ?? ''}</span>
+        {settings.data && (settings.data.graceDays ?? null) === null && ' (off)'}
+      </p>
       <h3>Permissions</h3>
       <ul>
         {PERM_ACTIONS.map((a) => (
@@ -103,9 +108,9 @@ function SettingsPanel() {
 
 // The settings form: the clerk limit, the floor, the terms, the late percent, the policy date and the period numbering from-date (blank: off). Only a field touched since the last save is
 // saved — one left alone keeps its value; a touched, blank clerk limit means no limit; a touched, blank policy date means the sheet's today.
-type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean };
+type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean };
 
-const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false };
+const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false };
 
 function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
@@ -118,6 +123,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [periodNumberingFrom, setPeriodNumberingFrom] = useState('');
   const [cap, setCap] = useState('');
   const [proofThreshold, setProofThreshold] = useState('');
+  const [graceDays, setGraceDays] = useState('');
   const [touched, setTouched] = useState<Touched>(UNTOUCHED);
   // A permission entry touched since the last save is saved, blank meaning the standing rule.
   const [perms, setPerms] = useState<Partial<Record<PermAction, string>>>({});
@@ -137,6 +143,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setPeriodNumberingFrom('');
       setCap('');
       setProofThreshold('');
+      setGraceDays('');
       setFrom({});
       setPerms({});
       setTouched(UNTOUCHED);
@@ -220,6 +227,14 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
         return;
       }
       change.proofThreshold = pt;
+    }
+    const gd = graceDays.trim();
+    if (touched.graceDays) {
+      if (gd !== '' && !GRACE_DAYS.test(gd)) {
+        setError('Grace days are a whole number of days, 0 or more, or blank for off.');
+        return;
+      }
+      change.graceDays = gd;
     }
     for (const a of PERM_ACTIONS) {
       const v = perms[a];
@@ -411,6 +426,21 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
           }}
         />{' '}
         {fromInput('proof-threshold')}
+      </label>{' '}
+      <label>
+        Grace days{' '}
+        <input
+          data-testid="setting-grace-days"
+          inputMode="numeric"
+          placeholder="off"
+          value={graceDays}
+          onFocus={() => touch('graceDays')}
+          onChange={(e) => {
+            setGraceDays(e.target.value);
+            touch('graceDays');
+            setError('');
+          }}
+        />
       </label>{' '}
       {PERM_ACTIONS.map((a) => (
         <label key={a}>
