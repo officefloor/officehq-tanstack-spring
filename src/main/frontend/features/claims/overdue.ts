@@ -23,7 +23,7 @@ export function isOverdue(claim: Claim, terms: number, today: string): boolean {
 export type Late = { today: string; terms: number; latePct: string; policyDate: string; dates: Map<string, string> };
 
 /** The key a numbered claim's date is kept under in {@link Late.dates}. */
-export function numberKey(personId: number, num: number): string {
+export function numberKey(personId: number, num: string): string {
   return `${personId}:${num}`;
 }
 

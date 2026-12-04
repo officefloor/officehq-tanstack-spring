@@ -7,7 +7,7 @@ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
 /** A status change a claim's buttons ask for. */
 export type ClaimAction = 'open' | 'settle' | 'void';
 
-/** A claim as the store holds it; `number` is the sheet's number for it, null while DRAFT or once VOID. `amount` always has two decimals; `date` is yyyy-MM-dd. `settledDue` is the due fixed when it was settled (two decimals), null when none was fixed. `openedBy` is who opened it, null until opened. `stated` is whether the person's latest statement bound it, to the figure `statedDue` (null when n/a). */
+/** A claim as the store holds it; `number` is its number (sheet-wide digits, or <period>-<n> / X-<n> under period numbering), null while DRAFT. `amount` always has two decimals; `date` is yyyy-MM-dd. `settledDue` is the due fixed when it was settled (two decimals), null when none was fixed. `openedBy` is who opened it, null until opened. `stated` is whether the person's latest statement bound it, to the figure `statedDue` (null when n/a). */
 export type Claim = {
   id: number;
   personId: number;
@@ -15,17 +15,17 @@ export type Claim = {
   date: string;
   note: string;
   status: ClaimStatus;
-  number: number | null;
+  number: string | null;
   settledDue: string | null;
   openedBy: string | null;
   stated: boolean;
   statedDue: string | null;
   /** The number of the SETTLED claim (same person) this one corrects; null unless it is a correction. */
-  corrects: number | null;
+  corrects: string | null;
 };
 /** A claim as the form submits it; a null date takes the sheet's today. A negative amount is a
  *  correction and must name (`corrects`) the number of a SETTLED claim of the same person. */
-export type ClaimInput = { amount: string; date: string | null; note: string; corrects: number | null };
+export type ClaimInput = { amount: string; date: string | null; note: string; corrects: string | null };
 
 /** Whether a claim is a correction: its due has no floor and no late charge. */
 export function isCorrection(claim: Claim): boolean {

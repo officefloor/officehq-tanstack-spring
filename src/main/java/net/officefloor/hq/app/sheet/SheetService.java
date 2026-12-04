@@ -134,6 +134,20 @@ public class SheetService {
         return sheets.lastClaimNumber(id);
     }
 
+    /** Change the sheet's period numbering from-date (null: off). */
+    @Transactional
+    public Sheet setPeriodNumberingFrom(String id, String user, LocalDate from) {
+        Sheet sheet = load(id, user);
+        sheet.setPeriodNumberingFrom(from);
+        return sheets.saveAndFlush(sheet);
+    }
+
+    /** Lock the sheet's row until the transaction ends. */
+    @Transactional
+    public void lock(String id) {
+        sheets.lockById(id);
+    }
+
     private Sheet create(String id, String user) {
         try {
             // The only read of the real clock: a new sheet's today starts as the real date.

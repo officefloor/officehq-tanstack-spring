@@ -72,11 +72,12 @@ public class SettingsService {
      * Save the settings the form changed, in one go: the clerk limit when {@code setLimit} (null: no
      * limit), then the floor when it is given, then the terms when they are given, then the late
      * percent when it is given, then the policy date when {@code setPolicyDate} (null: blank, the
-     * sheet's today).
+     * sheet's today), then the period numbering from-date when {@code setPeriodNumberingFrom} (null: off).
      */
     @Transactional
     public Sheet save(String sheetId, String user, boolean setLimit, BigDecimal limit, BigDecimal floor,
-            Integer terms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate) {
+            Integer terms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate,
+            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom) {
         Sheet saved = sheets.load(sheetId, user);
         if (setLimit) {
             saved = setClerkLimit(sheetId, user, limit);
@@ -92,6 +93,9 @@ public class SettingsService {
         }
         if (setPolicyDate) {
             saved = setPolicyDate(sheetId, user, policyDate);
+        }
+        if (setPeriodNumberingFrom) {
+            saved = setPeriodNumberingFrom(sheetId, user, periodNumberingFrom);
         }
         return saved;
     }
@@ -148,5 +152,20 @@ public class SettingsService {
     public Sheet setPolicyDate(String sheetId, String user, LocalDate policyDate) {
         return sheets.setPolicyDate(sheetId, user, policyDate, () -> audit.change("SETTING_CHANGED", sheetId, user,
                 "key=policy-date", "value=" + (policyDate == null ? "" : policyDate.toString())));
+    }
+
+    /** The date period numbering starts from; null when off. */
+    @Transactional
+    public LocalDate periodNumberingFrom(String sheetId, String user) {
+        return sheets.load(sheetId, user).getPeriodNumberingFrom();
+    }
+
+    /** Change the date period numbering starts from (null: off). */
+    @Transactional
+    public Sheet setPeriodNumberingFrom(String sheetId, String user, LocalDate from) {
+        Sheet saved = sheets.setPeriodNumberingFrom(sheetId, user, from);
+        audit.change("SETTING_CHANGED", sheetId, user, "key=period-numbering-from",
+                "value=" + (from == null ? "" : from.toString()));
+        return saved;
     }
 }

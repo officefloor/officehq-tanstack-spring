@@ -43,8 +43,10 @@ public class SettingsController {
 
     /** The sheet's settings; clerkLimit carries two decimals, null for no limit; floor carries two
      *  decimals; terms is the days after a claim's date it is due by; latePct carries two decimals;
-     *  policyDate is yyyy-MM-dd, null when blank (the sheet's today). */
-    public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate) {
+     *  policyDate is yyyy-MM-dd, null when blank (the sheet's today); periodNumberingFrom is
+     *  yyyy-MM-dd, null when blank (off). */
+    public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
+            String periodNumberingFrom) {
     }
 
     /**
@@ -52,14 +54,17 @@ public class SettingsController {
      * none — left as it is when keepClerkLimit is true; and a floor (0.00 or more, up to two decimals),
      * left as it is when null; and terms (whole days, 0 or more), left as they are when null; and a
      * late percent (0.00 or more, up to two decimals), left as it is when null; and a policy date
-     * (yyyy-MM-dd), or null for blank — changed only when changePolicyDate is true.
+     * (yyyy-MM-dd), or null for blank — changed only when changePolicyDate is true; and a period
+     * numbering from-date (yyyy-MM-dd), or null for blank (off) — changed only when
+     * changePeriodNumberingFrom is true.
      */
     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
             boolean keepClerkLimit,
             @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal floor,
             @Min(0) @Max(36500) Integer terms,
             @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal latePct,
-            LocalDate policyDate, boolean changePolicyDate) {
+            LocalDate policyDate, boolean changePolicyDate,
+            LocalDate periodNumberingFrom, boolean changePeriodNumberingFrom) {
     }
 
     private final SettingsService service;
@@ -93,7 +98,7 @@ public class SettingsController {
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
         String u = userOf(user);
         return view(service.clerkLimit(sheetId, u), service.floor(sheetId, u), service.terms(sheetId, u),
-                service.latePct(sheetId, u), service.policyDate(sheetId, u));
+                service.latePct(sheetId, u), service.policyDate(sheetId, u), service.periodNumberingFrom(sheetId, u));
     }
 
     @PutMapping("/settings")
@@ -103,15 +108,17 @@ public class SettingsController {
             @RequestBody @Valid @NotNull SettingsRequest request) {
         String u = userOf(user);
         Sheet saved = service.save(sheetId, u, !request.keepClerkLimit(), request.clerkLimit(), request.floor(),
-                request.terms(), request.latePct(), request.changePolicyDate(), request.policyDate());
+                request.terms(), request.latePct(), request.changePolicyDate(), request.policyDate(),
+                request.changePeriodNumberingFrom(), request.periodNumberingFrom());
         return view(saved.getClerkLimit(), saved.getFloor(), saved.getTerms(), saved.getLatePct(),
-                saved.getPolicyDate());
+                saved.getPolicyDate(), saved.getPeriodNumberingFrom());
     }
 
     private static SettingsView view(BigDecimal limit, BigDecimal floor, int terms, BigDecimal latePct,
-            LocalDate policyDate) {
+            LocalDate policyDate, LocalDate periodNumberingFrom) {
         return new SettingsView(limit == null ? null : limit.toPlainString(), floor.toPlainString(), terms,
-                latePct.toPlainString(), policyDate == null ? null : policyDate.toString());
+                latePct.toPlainString(), policyDate == null ? null : policyDate.toString(),
+                periodNumberingFrom == null ? null : periodNumberingFrom.toString());
     }
 
     private static String userOf(String user) {

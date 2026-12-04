@@ -42,7 +42,15 @@ public class Claim {
 
     /** The sheet's number for this claim, given when it is opened; none while DRAFT; a VOID claim keeps the number it had. */
     @Column(name = "claim_number")
-    private Long number;
+    private String number;
+
+    /** The per-period sequence the number was taken from (P&lt;period id&gt;, or X for no period); null for a sheet-wide number. */
+    @Column(name = "number_seq")
+    private String numberSeq;
+
+    /** The number's place in its per-period sequence; null for a sheet-wide number. */
+    @Column(name = "number_seq_n")
+    private Long numberSeqN;
 
     /** The due fixed when the claim was settled; null while unsettled, or when its grade had no rate then. */
     @Column(name = "settled_due", precision = 15, scale = 2)
@@ -62,19 +70,19 @@ public class Claim {
 
     /** The number of the SETTLED claim (same person) this one corrects; null unless it is a correction. */
     @Column(name = "corrects")
-    private Long corrects;
+    private String corrects;
 
     protected Claim() {
     }
 
-    public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, Long corrects) {
+    public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String corrects) {
         this.sheetId = sheetId;
         this.personId = personId;
         change(amount, date, note, corrects);
     }
 
     /** Set the claim's amount, date, note and the number it corrects (null: not a correction). */
-    public void change(BigDecimal amount, LocalDate date, String note, Long corrects) {
+    public void change(BigDecimal amount, LocalDate date, String note, String corrects) {
         this.amount = amount.setScale(2, RoundingMode.UNNECESSARY);
         this.date = date;
         this.note = note == null ? "" : note;
@@ -82,7 +90,7 @@ public class Claim {
     }
 
     /** The number of the claim this one corrects; null unless it is a correction. */
-    public Long getCorrects() {
+    public String getCorrects() {
         return corrects;
     }
 
@@ -100,9 +108,16 @@ public class Claim {
         return true;
     }
 
-    /** Give the claim its number on the sheet. */
+    /** Give the claim its sheet-wide number. */
     public void number(long number) {
-        this.number = number;
+        this.number = Long.toString(number);
+    }
+
+    /** Give the claim a number within a sequence: {@code label} shown, the {@code n}th of {@code seq}. */
+    public void number(String label, String seq, long n) {
+        this.number = label;
+        this.numberSeq = seq;
+        this.numberSeqN = n;
     }
 
     /** Record who opened the claim. */
@@ -143,7 +158,7 @@ public class Claim {
         return settledDue;
     }
 
-    public Long getNumber() {
+    public String getNumber() {
         return number;
     }
 

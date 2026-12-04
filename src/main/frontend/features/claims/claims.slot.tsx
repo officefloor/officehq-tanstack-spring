@@ -180,7 +180,7 @@ function ClaimForm({
   const [amount, setAmount] = useState(editing?.amount ?? '');
   const [date, setDate] = useState(editing?.date ?? '');
   const [note, setNote] = useState(editing?.note ?? '');
-  const [corrects, setCorrects] = useState(editing?.corrects != null ? String(editing.corrects) : '');
+  const [corrects, setCorrects] = useState(editing?.corrects ?? '');
   const [error, setError] = useState('');
 
   const save = useSingleMutation({
@@ -225,7 +225,7 @@ function ClaimForm({
       return;
     }
     const k = corrects.trim();
-    if (k !== '' && !/^[1-9]\d{0,15}$/.test(k)) {
+    if (k !== '' && !/^\S{1,220}$/.test(k)) {
       setError('Corrects is the number of a settled claim.');
       return;
     }
@@ -233,7 +233,7 @@ function ClaimForm({
       setError('A negative amount is a correction: name the number of the settled claim it corrects.');
       return;
     }
-    save.mutate({ amount: a, date: date.trim() || null, note, corrects: k === '' ? null : Number(k) });
+    save.mutate({ amount: a, date: date.trim() || null, note, corrects: k === '' ? null : k });
   };
 
   const edited = <T,>(set: (v: T) => void) => (v: T) => {
@@ -270,7 +270,6 @@ function ClaimForm({
         data-testid="claim-form-corrects"
         aria-label="Corrects claim number"
         placeholder="Corrects no."
-        inputMode="numeric"
         value={corrects}
         onChange={(e) => edited(setCorrects)(e.target.value)}
       />{' '}

@@ -13,8 +13,8 @@ export type RoleRow = { user: string; role: string };
  *  decimals) a claim's live due is raised to; the terms (days) a claim is due by after its date; the
  *  late percent (two decimals) an overdue claim is charged per full 30 days; the policy date
  *  (yyyy-MM-dd) a claim dated before rounds half up (else half to even), null when blank (the
- *  sheet's today). */
-export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null };
+ *  sheet's today); the period numbering from-date (yyyy-MM-dd), null when blank (off). */
+export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null };
 
 export const ROLES = ['clerk', 'steward'] as const;
 
@@ -46,7 +46,7 @@ export function useSettings(sheetId: string, user: string, enabled = true) {
 
 /** The settings the form changed: an absent key is left as it is; a blank clerk limit means no
  *  limit; a blank policy date means the sheet's today. */
-export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string };
+export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string };
 
 /** Save the settings the form changed. */
 export function saveSettings(sheetId: string, change: SettingsChange, user: string) {
@@ -60,6 +60,8 @@ export function saveSettings(sheetId: string, change: SettingsChange, user: stri
       latePct: change.latePct === undefined ? null : change.latePct,
       policyDate: change.policyDate ? change.policyDate : null,
       changePolicyDate: change.policyDate !== undefined,
+      periodNumberingFrom: change.periodNumberingFrom ? change.periodNumberingFrom : null,
+      changePeriodNumberingFrom: change.periodNumberingFrom !== undefined,
     },
     user,
   );

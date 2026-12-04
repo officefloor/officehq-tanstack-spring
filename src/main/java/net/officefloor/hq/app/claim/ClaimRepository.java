@@ -18,7 +18,11 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     List<Claim> lockBySheetIdAndPersonId(String sheetId, Long personId);
 
     /** A person's claim by its number on the sheet. */
-    Optional<Claim> findBySheetIdAndPersonIdAndNumber(String sheetId, Long personId, Long number);
+    Optional<Claim> findBySheetIdAndPersonIdAndNumber(String sheetId, Long personId, String number);
+
+    /** The last place taken in a per-period numbering sequence on the sheet; null when none yet. */
+    @Query("select max(c.numberSeqN) from Claim c where c.sheetId = :sheetId and c.numberSeq = :seq")
+    Long lastInSequence(String sheetId, String seq);
 
     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
 

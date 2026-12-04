@@ -9,8 +9,10 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.period.Period;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.person.Person;
@@ -20,6 +22,7 @@ import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateRepository;
 import net.officefloor.hq.app.settings.Role;
 import net.officefloor.hq.app.settings.SettingsService;
+import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -67,7 +70,7 @@ public class ClaimService {
     /** Add a claim for a person; a missing date takes the sheet's today. */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
-            Long corrects) {
+            String corrects) {
         LocalDate today = sheets.today(sheetId, user);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
@@ -101,7 +104,7 @@ public class ClaimService {
      */
     @Transactional
     public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note,
-            Long corrects) {
+            String corrects) {
         LocalDate today = sheets.today(sheetId, user);
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
@@ -148,7 +151,7 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         if (next == ClaimStatus.OPEN) {
-            claim.number(sheets.nextClaimNumber(sheetId, user));
+            number(sheetId, user, claim);
             claim.openedBy(user);
         } else if (next == ClaimStatus.SETTLED) {
             // Settling freezes the late charge in with the figure under it.
@@ -164,7 +167,7 @@ public class ClaimService {
             case DRAFT -> throw new IllegalStateException("A claim never returns to DRAFT");
         };
         // A voided claim keeps its number (never given to another); a settled claim's line ends with the due it keeps.
-        Long number = moved.getNumber();
+        String number = moved.getNumber();
         if (next == ClaimStatus.SETTLED) {
             BigDecimal due = moved.getSettledDue();
             record(event, user, person, moved, number, "due=" + (due == null ? "n/a" : due.toPlainString()));
@@ -173,6 +176,27 @@ public class ClaimService {
         }
         rollup.audit(sheetId, user, before);
         return moved;
+    }
+
+    /**
+     * Number a claim as it opens: while the sheet's period numbering is on (a from-date on or before
+     * the sheet's today), within the period its date falls in (&lt;period&gt;-&lt;n&gt;), or X-&lt;n&gt;
+     * when it is in no period; otherwise the next sheet-wide number. Taken under the sheet row's lock.
+     */
+    private void number(String sheetId, String user, Claim claim) {
+        Sheet sheet = sheets.load(sheetId, user);
+        LocalDate from = sheet.getPeriodNumberingFrom();
+        if (from == null || sheet.getToday().isBefore(from)) {
+            claim.number(sheets.nextClaimNumber(sheetId, user));
+            return;
+        }
+        sheets.lock(sheetId);
+        Optional<Period> period = periods.periodOn(sheetId, claim.getDate());
+        String seq = period.map(p -> "P" + p.getId()).orElse("X");
+        String prefix = period.map(Period::getName).orElse("X");
+        Long last = claims.lastInSequence(sheetId, seq);
+        long n = (last == null ? 0 : last) + 1;
+        claim.number(prefix + "-" + n, seq, n);
     }
 
     /** How a bulk action went: how many claims it changed and how many it refused. */
@@ -230,7 +254,7 @@ public class ClaimService {
      * Refuse (422) a negative amount that does not name, by number, a SETTLED claim of the same
      * person it corrects, and a correction number on an amount that is not negative.
      */
-    private void requireValidCorrection(String sheetId, long personId, BigDecimal amount, Long corrects) {
+    private void requireValidCorrection(String sheetId, long personId, BigDecimal amount, String corrects) {
         if (amount.signum() >= 0) {
             if (corrects != null) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
@@ -319,7 +343,7 @@ public class ClaimService {
      * Audit a claim change: the person's name, the amount as shown (two decimals) and the date
      * (yyyy-mm-dd), then number=&lt;number&gt; when the claim has one.
      */
-    private void record(String event, String user, Person person, Claim claim, Long number, String... more) {
+    private void record(String event, String user, Person person, Claim claim, String number, String... more) {
         List<String> fields = new ArrayList<>(List.of("person=" + person.getName(),
                 "amount=" + claim.getAmount().toPlainString(), "date=" + claim.getDate()));
         if (number != null) {

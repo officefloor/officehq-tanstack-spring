@@ -60,6 +60,10 @@ public class Sheet {
     @Column(name = "policy_date")
     private LocalDate policyDate;
 
+    /** From this date (on or before the sheet's today) claims opened are numbered within their period; null: off. */
+    @Column(name = "period_numbering_from")
+    private LocalDate periodNumberingFrom;
+
     protected Sheet() {
     }
 
@@ -117,6 +121,14 @@ public class Sheet {
     /** A live due raised to the sheet's floor; null (n/a) stays null. */
     public BigDecimal floored(BigDecimal due) {
         return due == null || floor == null || due.compareTo(floor) >= 0 ? due : floor;
+    }
+
+    public LocalDate getPeriodNumberingFrom() {
+        return periodNumberingFrom;
+    }
+
+    public void setPeriodNumberingFrom(LocalDate periodNumberingFrom) {
+        this.periodNumberingFrom = periodNumberingFrom;
     }
 
     public LocalDate getPolicyDate() {

@@ -6,7 +6,6 @@ import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -31,8 +30,8 @@ public class ClaimController {
      *  due fixed at settling (two decimals), null when none was fixed; stated is whether the person's
      *  latest statement bound it, and statedDue the figure it was bound to (null when n/a). */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note,
-            ClaimStatus status, Long number, String settledDue, String openedBy, boolean stated,
-            String statedDue, Long corrects) {
+            ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
+            String statedDue, String corrects) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
@@ -49,7 +48,7 @@ public class ClaimController {
             @NotNull @Digits(integer = 13, fraction = 2) BigDecimal amount,
             LocalDate date,
             @Size(max = 1000) String note,
-            @Positive Long corrects) {
+            @Size(max = 220) @Pattern(regexp = "[^\\s]+") String corrects) {
     }
 
     /** A quick-add as the bar submits it: a person's name (required) and an amount. */

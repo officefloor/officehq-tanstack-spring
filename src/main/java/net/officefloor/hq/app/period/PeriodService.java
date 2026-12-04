@@ -112,4 +112,10 @@ public class PeriodService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim's date is inside a closed period.");
         }
     }
+
+    /** The period whose dates contain the date, if any (periods never overlap). */
+    public java.util.Optional<Period> periodOn(String sheetId, LocalDate date) {
+        return periods.findBySheetIdOrderByFromAscIdAsc(sheetId).stream()
+                .filter(p -> !date.isBefore(p.getFrom()) && !date.isAfter(p.getTo())).findFirst();
+    }
 }
