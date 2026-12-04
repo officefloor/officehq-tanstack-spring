@@ -18,14 +18,14 @@ function divHalfEven(n: bigint, d: bigint): bigint {
 }
 
 /**
- * A person's score: their settled-total divided by 100, minus 5 for every overdue claim of theirs
+ * A person's score: their settled-total (leaving out corrections) divided by 100, minus 5 for every overdue claim of theirs
  * that counts, rounded half to even to a whole number. Figures are in hundredths.
  */
 export function useScore(sheetId: string): (personId: number) => bigint {
   const splitOf = useSplitTotals(sheetId);
   const overdueOf = useOverdue(sheetId);
   return (personId) => {
-    const { settled } = splitOf(personId);
+    const { scoreSettled: settled } = splitOf(personId);
     const { count } = overdueOf(personId);
     // settled is in hundredths: settled/100/100 - 5*count = (settled - 50000*count) / 10000
     return divHalfEven(settled - 50000n * BigInt(count), 10000n);

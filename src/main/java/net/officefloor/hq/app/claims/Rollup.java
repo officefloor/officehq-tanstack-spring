@@ -27,7 +27,7 @@ public class Rollup {
 
     /**
      * A person's figures as shown: claimed, due-total (n/a when null) and overdue-total, and their
-     * score: their settled-total divided by 100, minus 5 for each overdue claim of theirs that
+     * score: their settled-total (leaving out corrections) divided by 100, minus 5 for each overdue claim of theirs that
      * counts, rounded half to even to a whole number.
      */
     public record Figures(String name, String claimed, String dueTotal, String overdueTotal, String score) {
@@ -91,7 +91,8 @@ public class Rollup {
             int overdueCount = 0;
             if (today != null) {
                 for (Claim claim : theirs) {
-                    if (claim.getStatus() == ClaimStatus.SETTLED) {
+                    // the score's settled figures leave out corrections (claims that correct another)
+                    if (claim.getStatus() == ClaimStatus.SETTLED && !claim.correctsAnother()) {
                         BigDecimal shown = dues.shown(sheetId, person, claim, today);
                         if (shown != null) {
                             settled = settled.add(shown);

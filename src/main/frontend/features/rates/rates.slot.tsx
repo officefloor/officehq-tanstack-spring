@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
-import { countsLive, heldIdsOf, isOpen, useClaims } from '../claims/useClaims';
+import { correctsAnother, countsLive, heldIdsOf, isOpen, useClaims } from '../claims/useClaims';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { useColumnShown } from '../columns/useColumns';
 import { SheetView } from '../../slots/defs/sheetView';
@@ -399,7 +399,9 @@ function SheetDueTotal({ sheetId }: { sheetId: string }) {
 /** A person's settled-total and open-total in hundredths: the dues shown of their SETTLED, and of
  *  their OPEN and PENDING, claims that count live (n/a ones add nothing). Together they make the
  *  uncapped due-total. */
-export function useSplitTotals(sheetId: string): (personId: number) => { settled: bigint; open: bigint } {
+export function useSplitTotals(
+  sheetId: string,
+): (personId: number) => { settled: bigint; open: bigint; scoreSettled: bigint } {
   const people = usePeople(sheetId).data ?? [];
   const claims = useClaims(sheetId).data ?? [];
   const dueOfClaim = useClaimDue(sheetId);
@@ -408,13 +410,17 @@ export function useSplitTotals(sheetId: string): (personId: number) => { settled
     const heldIds = heldIdsOf(person ? [person] : []);
     let settled = 0n;
     let open = 0n;
+    // the score's settled figures leave out corrections (claims that correct another)
+    let scoreSettled = 0n;
     for (const c of claims) {
       if (c.personId !== personId || !countsLive(c, heldIds)) continue;
       const due = dueOfClaim(c, gradeOn(person, c.date)) ?? 0n;
-      if (c.status === 'SETTLED') settled += due;
-      else if (isOpen(c)) open += due;
+      if (c.status === 'SETTLED') {
+        settled += due;
+        if (!correctsAnother(c)) scoreSettled += due;
+      } else if (isOpen(c)) open += due;
     }
-    return { settled, open };
+    return { settled, open, scoreSettled };
   };
 }
 
