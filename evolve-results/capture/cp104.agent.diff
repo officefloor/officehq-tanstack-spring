@@ -1,0 +1,51 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 0da54b5ba..11debaa98 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -290,7 +290,7 @@ public class Claim {
+     }
+ 
+     /**
+-     * Move the claim to another person: it keeps its number and date, loses any figure a statement
++     * Move the claim to another person: it keeps its date (its number is given anew by the service), loses any figure a statement
+      * bound it to, and is listed at {@code order} (as the new person's newest claim).
+      */
+     public void reassignTo(Long personId, long order) {
+@@ -346,6 +346,8 @@ public class Claim {
+     /** Give the claim its sheet-wide number. */
+     public void number(long number) {
+         this.number = Long.toString(number);
++        this.numberSeq = null;
++        this.numberSeqN = null;
+     }
+ 
+     /** Give the claim a number within a sequence: {@code label} shown, the {@code n}th of {@code seq}. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 00bb47e30..ab208e03c 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -673,8 +673,8 @@ public class ClaimService {
+     }
+ 
+     /**
+-     * A user whose role may reassign (a steward, unless the permission matrix says otherwise) moves a DRAFT, OPEN or PENDING claim to another person on the sheet. It keeps its number
+-     * and date, loses any figure a statement bound it to, and is listed as the new person's newest claim.
++     * A user whose role may reassign (a steward, unless the permission matrix says otherwise) moves a DRAFT, OPEN or PENDING claim to another person on the sheet. It keeps its date
++     * and takes the next number in the sequence it would be numbered in (a draft has none to take); it loses any figure a statement bound it to, and is listed as the new person's newest claim.
+      * A role the permission matrix does not allow is refused (403); a SETTLED or VOID claim, the claim's own person, a claim in a closed
+      * period, or a date after the new person's retirement (409).
+      */
+@@ -707,6 +707,13 @@ public class ClaimService {
+         requireNotRetired(to, claim.getDate());
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         claim.reassignTo(to.getId(), claims.nextListOrder());
++        if (claim.getNumber() != null) {
++            // A moved claim takes the next number in its sequence; its old number is never given again.
++            if (claim.getNumberSeq() != null) {
++                retiredNumbers.save(new RetiredNumber(sheetId, claim.getNumberSeq(), claim.getNumberSeqN()));
++            }
++            number(sheetId, user, claim);
++        }
+         Claim moved = claims.saveAndFlush(claim);
+         record("CLAIM_REASSIGNED", user, to, moved, moved.getNumber(), "from=" + from.getName(), "to=" + to.getName());
+         rollup.audit(sheetId, user, before);
