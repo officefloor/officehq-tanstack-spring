@@ -349,6 +349,20 @@ public class ClaimService {
      * one that cannot be opened (or is not on the sheet) is refused and left as it is, writing nothing.
      */
     public BulkResult bulkOpen(String sheetId, String user, List<Long> ids) {
+        return bulkMove(sheetId, user, ids, ClaimStatus.OPEN);
+    }
+
+    /**
+     * Settle the selected claims together, in list order, each by exactly the rules of settling one
+     * claim: one a clerk settles above the clerk limit goes PENDING and counts as settled; one that
+     * cannot be settled is refused and left as it is, writing nothing.
+     */
+    public BulkResult bulkSettle(String sheetId, String user, List<Long> ids) {
+        return bulkMove(sheetId, user, ids, ClaimStatus.SETTLED);
+    }
+
+    /** Move the selected claims, in list order, each in its own change; a refused one is left as it is. */
+    private BulkResult bulkMove(String sheetId, String user, List<Long> ids, ClaimStatus next) {
         transactions.executeWithoutResult(t -> sheets.load(sheetId, user));
         Set<Long> selected = new LinkedHashSet<>(ids);
         Map<Long, Integer> personOrder = new HashMap<>();
@@ -361,16 +375,16 @@ public class ClaimService {
                 .filter(c -> selected.contains(c.getId()))
                 .sorted(Comparator.comparing((Claim c) -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE)))
                 .toList();
-        int opened = 0;
+        int done = 0;
         for (Claim c : ordered) {
             try {
-                transactions.executeWithoutResult(t -> moveTo(sheetId, user, c.getId(), ClaimStatus.OPEN));
-                opened++;
+                transactions.executeWithoutResult(t -> moveTo(sheetId, user, c.getId(), next));
+                done++;
             } catch (ResponseStatusException refused) {
                 // left as it is
             }
         }
-        return new BulkResult(opened, selected.size() - opened);
+        return new BulkResult(done, selected.size() - done);
     }
 
     /**

@@ -138,6 +138,20 @@ public class ClaimController {
         return new BulkOpenView(r.done(), r.refused());
     }
 
+    /** How a bulk settle went: how many claims settled (or went PENDING) and how many were refused. */
+    public record BulkSettleView(int settled, int refused) {
+    }
+
+    /** Settle the selected claims together, in list order; a claim that cannot be settled is left as it is. */
+    @PostMapping("/claims/bulk-settle")
+    public BulkSettleView bulkSettle(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid BulkRequest request) {
+        ClaimService.BulkResult r = service.bulkSettle(sheetId, userOf(user), request.ids());
+        return new BulkSettleView(r.done(), r.refused());
+    }
+
     /** Settle an OPEN claim; the user who opened it may not (403); a clerk above the clerk limit makes it PENDING. */
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(

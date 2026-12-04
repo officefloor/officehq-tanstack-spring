@@ -141,3 +141,9 @@ export function claimed(claims: Claim[], held: Holds = new Map()): string {
 export function bulkOpen(sheetId: string, ids: number[], user: string) {
   return postJson<{ opened: number; refused: number }>(`${base(sheetId)}/claims/bulk-open`, { ids }, user);
 }
+
+/** Settle the given claims together, in list order, each as a single settle would (one a clerk
+ *  settles above the clerk limit goes PENDING and counts as settled); those that cannot be settled are left as they are. */
+export function bulkSettle(sheetId: string, ids: number[], user: string) {
+  return postJson<{ settled: number; refused: number }>(`${base(sheetId)}/claims/bulk-settle`, { ids }, user);
+}
