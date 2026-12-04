@@ -1,0 +1,152 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { HomeMain } from '../../slots/defs/homeMain';
+import { asNumber, useSearchParam } from '../../url/useSearchParam';
+import { useCurrentUser, useSheetId } from '../session/session';
+import { useSheet } from '../sheet/sheetQuery';
+import { GRADES, addPerson, peopleKey, updatePerson, usePeople } from './peopleQuery';
+import type { Person, PersonInput } from './peopleQuery';
+
+// The people on the sheet: a form that adds a person (or saves the one being edited — URL search
+// param `editPerson`), and the list of everyone in the order they were added.
+function People() {
+  const [user] = useCurrentUser();
+  const [sheetId] = useSheetId();
+  const sheet = useSheet(sheetId, user);
+  const people = usePeople(sheetId, user, sheet.isSuccess);
+  const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
+
+  if (!user || !sheet.data) return null;
+
+  const editing = people.data?.find((p) => p.id === editingId);
+
+  return (
+    <section data-testid="people">
+      <h2>People</h2>
+      <PersonForm
+        key={editing ? `edit-${editing.id}` : 'add'}
+        sheetId={sheetId}
+        user={user}
+        editing={editing}
+        onDone={() => setEditingId(undefined)}
+      />
+      {people.isError && <p role="alert">The people could not be loaded.</p>}
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Grade</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {(people.data ?? []).map((p) => (
+            <tr key={p.id} data-testid={`person-row-${p.id}`}>
+              <td data-testid="person-name">{p.name}</td>
+              <td data-testid="person-grade">{p.grade}</td>
+              <td>
+                <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => setEditingId(p.id)}>
+                  Edit
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function PersonForm({
+  sheetId,
+  user,
+  editing,
+  onDone,
+}: {
+  sheetId: string;
+  user: string;
+  editing?: Person;
+  onDone: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [name, setName] = useState(editing?.name ?? '');
+  const [grade, setGrade] = useState(editing?.grade ?? 'A');
+  const [error, setError] = useState('');
+
+  const save = useMutation({
+    mutationFn: (input: PersonInput) =>
+      editing ? updatePerson(sheetId, editing.id, input, user) : addPerson(sheetId, input, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+      if (editing) {
+        onDone();
+      } else {
+        setName('');
+        setGrade('A');
+      }
+    },
+    onError: () => setError('The person could not be saved.'),
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!name.trim()) {
+      setError('A person needs a name.');
+      return;
+    }
+    save.mutate({ name, grade });
+  };
+
+  return (
+    <form onSubmit={submit} data-testid="person-form">
+      <label>
+        Name{' '}
+        <input
+          data-testid="person-form-name"
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        Grade{' '}
+        <select
+          data-testid="person-form-grade"
+          value={grade}
+          onChange={(e) => {
+            setGrade(e.target.value);
+            setError('');
+          }}
+        >
+          {GRADES.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </select>
+      </label>{' '}
+      <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
+        {editing ? 'Save' : 'Add person'}
+      </button>
+      {editing && (
+        <>
+          {' '}
+          <button type="button" data-testid="person-form-cancel" onClick={onDone}>
+            Cancel
+          </button>
+        </>
+      )}
+      {error && (
+        <span data-testid="person-form-error" role="alert">
+          {error}
+        </span>
+      )}
+    </form>
+  );
+}
+
+export const contribution = HomeMain.fill({ order: 10, Component: People });
