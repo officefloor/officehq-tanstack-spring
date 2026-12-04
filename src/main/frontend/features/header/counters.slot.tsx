@@ -1,13 +1,24 @@
 import { AppHeader } from '../../slots/defs/appHeader';
 import { formatCents, useClaims } from '../claims/claimsQuery';
-import { sheetOverdue, useOverdueInputs } from '../claims/overdue.slot';
+import { overdueOf, sheetOverdue, useOverdueInputs } from '../claims/overdue.slot';
 import { usePeople } from '../people/peopleQuery';
 import { sheetDueCents } from '../rates/due.slot';
+import { dueTotal } from '../rates/dueTotal';
+import type { Person } from '../people/peopleQuery';
 import { useRates } from '../rates/ratesQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useFloor, useLate } from '../settings/settingsQuery';
 import { useSheet } from '../sheet/sheetQuery';
 import { STATUSES, statusCount } from '../summary/summary.slot';
+
+/** A name as names are compared: trimmed and lower-cased. */
+const nameKey = (name: string) => name.trim().toLowerCase();
+
+/** The person on the sheet who has the user's name, by name or alias; undefined when there is none. */
+function personOf(people: Person[], user: string): Person | undefined {
+  const key = nameKey(user);
+  return people.find((p) => nameKey(p.name) === key || p.aliases.some((a) => nameKey(a) === key));
+}
 
 // The header's counters, shown at all times: the people on the sheet (retired included), the claims
 // per status, and the sheet's due-total and overdue-total. Each is worked out by the same function
@@ -37,6 +48,15 @@ function HeaderCounters() {
         )
       : '';
 
+  // the signed-in user's own figures: those of the person on the sheet with the user's name
+  const me = people.data ? personOf(people.data, user) : undefined;
+  const myDue =
+    me && claims.data && rates.data && today && floor && late ? dueTotal(me, claims.data, rates.data, today, floor, late) : '';
+  const myOverdue =
+    me && overdueInputs
+      ? formatCents(overdueOf(me, overdueInputs.claims, overdueInputs.rates, overdueInputs.floor, overdueInputs.late).cents)
+      : '';
+
   return (
     <section data-testid="header-counters">
       People: <strong data-testid="header-people-count">{people.data ? String(people.data.length) : ''}</strong>
@@ -47,7 +67,9 @@ function HeaderCounters() {
         </span>
       ))}{' '}
       Due total: <strong data-testid="header-due-total">{due}</strong>{' '}
-      Overdue total: <strong data-testid="header-overdue-total">{overdue}</strong>
+      Overdue total: <strong data-testid="header-overdue-total">{overdue}</strong>{' '}
+      My due total: <strong data-testid="my-due-total">{myDue}</strong>{' '}
+      My overdue total: <strong data-testid="my-overdue-total">{myOverdue}</strong>
     </section>
   );
 }

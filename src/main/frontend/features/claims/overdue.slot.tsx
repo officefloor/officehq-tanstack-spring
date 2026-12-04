@@ -20,7 +20,7 @@ type Overdue = { count: number; cents: number };
  * the sheet's today), and the sum of those claims' dues as each shows it (late charge included), skipping n/a. Their open
  * claims dated within one of their holds do not count, unless a statement binds them.
  */
-function overdueOf(person: Person, claims: Claim[], rates: Rate[], floor: string, late: Late): Overdue {
+export function overdueOf(person: Person, claims: Claim[], rates: Rate[], floor: string, late: Late): Overdue {
   const held = holdsOf([person]);
   let count = 0;
   let cents = 0;
