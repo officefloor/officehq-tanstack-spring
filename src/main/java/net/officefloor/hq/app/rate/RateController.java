@@ -1,0 +1,63 @@
+package net.officefloor.hq.app.rate;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.util.List;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** The rates on a sheet, one per grade. The signed-in name travels in the X-User header. */
+@RestController
+@RequestMapping("/api/sheets/{sheetId}/rates")
+@Validated
+public class RateController {
+
+    /** A rate as the screen shows it; the percent always carries two decimals. */
+    public record RateView(String grade, String pct) {
+        static RateView of(Rate r) {
+            return new RateView(r.getGrade(), r.getPct().toPlainString());
+        }
+    }
+
+    /** A rate as the form submits it: a percent, 0.00 or more, with up to two decimals. */
+    public record RateRequest(@NotNull @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal pct) {
+    }
+
+    private final RateService service;
+
+    public RateController(RateService service) {
+        this.service = service;
+    }
+
+    @GetMapping
+    public List<RateView> list(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return service.list(sheetId, userOf(user)).stream().map(RateView::of).toList();
+    }
+
+    @PutMapping("/{grade}")
+    public RateView set(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable @Pattern(regexp = "[ABC]") String grade,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid RateRequest request) {
+        return RateView.of(service.set(sheetId, userOf(user), grade, request.pct()));
+    }
+
+    private static String userOf(String user) {
+        return user.isBlank() ? "?" : user.trim();
+    }
+}

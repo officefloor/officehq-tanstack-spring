@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
 import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
+import { due, rateFor, useRates } from '../rates/ratesQuery';
 import { AMOUNT, addClaim, claimsKey, updateClaim, useClaims } from './claimsQuery';
 import type { Claim, ClaimInput } from './claimsQuery';
 
@@ -11,6 +12,7 @@ import type { Claim, ClaimInput } from './claimsQuery';
 // adds one (or saves the claim being edited — URL search param `editClaim`).
 function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
   const claims = useClaims(sheetId, user);
+  const rates = useRates(sheetId, user);
   const [editingId, setEditingId] = useSearchParam('editClaim', asNumber);
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
   const editing = mine.find((c) => c.id === editingId);
@@ -31,6 +33,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-amount">{c.amount}</span>{' '}
             <span data-testid="claim-date">{c.date}</span>{' '}
             <span data-testid="claim-note">{c.note}</span>{' '}
+            <span data-testid="claim-due">{rates.data ? due(c.amount, rateFor(rates.data, person.grade)) : ''}</span>{' '}
             {c.id === editing?.id ? (
               <button type="button" data-testid="claim-cancel" onClick={() => setEditingId(undefined)}>
                 Cancel

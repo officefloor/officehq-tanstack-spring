@@ -1,0 +1,50 @@
+import { useQuery } from '@tanstack/react-query';
+import { getJson, putJson } from '../../api/http';
+import { sheetKey } from '../sheet/sheetQuery';
+import { toCents, formatCents } from '../claims/claimsQuery';
+
+/** A grade's rate as the store holds it: `pct` is a percent with two decimals. */
+export type Rate = { grade: string; pct: string };
+
+// Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.
+export const ratesKey = (sheetId: string) => [...sheetKey(sheetId), 'rates'] as const;
+
+const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/rates`;
+
+/** The sheet's rates; a grade with no rate is absent. */
+export function useRates(sheetId: string, user: string, enabled = true) {
+  return useQuery({
+    queryKey: ratesKey(sheetId),
+    queryFn: () => getJson<Rate[]>(base(sheetId), user),
+    enabled: enabled && sheetId !== '' && user !== '',
+  });
+}
+
+export function setRate(sheetId: string, grade: string, pct: string, user: string) {
+  return putJson<Rate>(`${base(sheetId)}/${encodeURIComponent(grade)}`, { pct }, user);
+}
+
+/** A percent as a rate takes it: 0.00 or more, with up to two decimals. */
+export const PCT = /^\d{1,5}(\.\d{1,2})?$/;
+
+/** Shown for a due whose grade has no rate. */
+export const NA = 'n/a';
+
+/** The rate (percent, two decimals) for a grade, or undefined when the grade has none. */
+export function rateFor(rates: Rate[] | undefined, grade: string): string | undefined {
+  return rates?.find((r) => r.grade === grade)?.pct;
+}
+
+/**
+ * An amount's due at a rate, in whole cents: amount x rate / 100, rounded half up (away from
+ * zero) to two decimals. Exact: both are held as integers (cents, hundredths of a percent).
+ */
+export function dueCents(amount: string, pct: string): number {
+  const n = BigInt(toCents(amount)) * BigInt(toCents(pct));
+  return Number((n + 5000n) / 10000n);
+}
+
+/** An amount's due at a grade's rate, with two decimals, or n/a when the grade has no rate. */
+export function due(amount: string, pct: string | undefined): string {
+  return pct === undefined ? NA : formatCents(dueCents(amount, pct));
+}
