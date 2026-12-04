@@ -24,6 +24,8 @@ export type Claim = {
   personId: number;
   amount: string;
   date: string;
+  /** The date it is due by (yyyy-MM-dd), fixed when it was created from its grade's terms then. */
+  dueBy: string;
   note: string;
   status: ClaimStatus;
   number: string | null;

@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -52,6 +53,12 @@ public class SettingsService {
         return roles.findBySheetIdAndUserName(sheetId, name).map(SheetRole::getRole).orElse(Role.CLERK);
     }
 
+    /** The sheet, with all its settings. */
+    @Transactional
+    public Sheet sheet(String sheetId, String user) {
+        return sheets.load(sheetId, user);
+    }
+
     /** The sheet's clerk limit; null for no limit. */
     @Transactional
     public BigDecimal clerkLimit(String sheetId, String user) {
@@ -70,13 +77,14 @@ public class SettingsService {
 
     /**
      * Save the settings the form changed, in one go: the clerk limit when {@code setLimit} (null: no
-     * limit), then the floor when it is given, then the terms when they are given, then the late
+     * limit), then the floor when it is given, then the terms when they are given, then each grade's
+     * own terms given (A, B, C), then the late
      * percent when it is given, then the policy date when {@code setPolicyDate} (null: blank, the
      * sheet's today), then the period numbering from-date when {@code setPeriodNumberingFrom} (null: off).
      */
     @Transactional
     public Sheet save(String sheetId, String user, boolean setLimit, BigDecimal limit, BigDecimal floor,
-            Integer terms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate,
+            Integer terms, Map<String, Integer> gradeTerms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate,
             boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom) {
         Sheet saved = sheets.load(sheetId, user);
         if (setLimit) {
@@ -87,6 +95,14 @@ public class SettingsService {
         }
         if (terms != null) {
             saved = setTerms(sheetId, user, terms);
+        }
+        if (gradeTerms != null) {
+            for (String grade : GRADES) {
+                Integer t = gradeTerms.get(grade);
+                if (t != null) {
+                    saved = setGradeTerms(sheetId, user, grade, t);
+                }
+            }
         }
         if (latePct != null) {
             saved = setLatePct(sheetId, user, latePct);
@@ -125,6 +141,17 @@ public class SettingsService {
     public Sheet setTerms(String sheetId, String user, int terms) {
         return sheets.setTerms(sheetId, user, terms,
                 () -> audit.change("SETTING_CHANGED", sheetId, user, "key=terms", "value=" + terms));
+    }
+
+    /** The grades terms can be set for. */
+    public static final List<String> GRADES = List.of("A", "B", "C");
+
+    /** Set a grade's own terms (days); claims already made keep their due-by. */
+    @Transactional
+    public Sheet setGradeTerms(String sheetId, String user, String grade, int terms) {
+        Sheet saved = sheets.setGradeTerms(sheetId, user, grade, terms);
+        audit.change("SETTING_CHANGED", sheetId, user, "key=terms-" + grade, "value=" + terms);
+        return saved;
     }
 
     /** The sheet's late percent (two decimals). */

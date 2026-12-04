@@ -31,13 +31,13 @@ public class ClaimController {
      *  latest statement bound it, and statedDue the figure it was bound to (null when n/a). */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note,
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
-            String statedDue, String corrects) {
+            String statedDue, String corrects, LocalDate dueBy) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(), c.getOpenedBy(),
                     c.isStated(), c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
-                    c.getCorrects());
+                    c.getCorrects(), c.getDueBy());
         }
     }
 

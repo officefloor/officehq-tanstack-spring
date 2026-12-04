@@ -181,7 +181,7 @@ public class RollupService {
     /** A claim's figure with its late charge on top (none for a sheet not yet stored). */
     private static BigDecimal charged(Sheet sheet, BigDecimal figure, Claim claim) {
         return sheet == null || claim.isCorrection() ? figure
-                : sheet.withLateCharge(figure, claim.getStatus().isOpen(), claim.getDate());
+                : sheet.withLateCharge(figure, claim.getStatus().isOpen(), claim.getDate(), claim.getDueBy());
     }
 
     private static long cents(BigDecimal amount) {

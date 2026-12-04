@@ -14,7 +14,11 @@ export type RoleRow = { user: string; role: string };
  *  late percent (two decimals) an overdue claim is charged per full 30 days; the policy date
  *  (yyyy-MM-dd) a claim dated before rounds half up (else half to even), null when blank (the
  *  sheet's today); the period numbering from-date (yyyy-MM-dd), null when blank (off). */
-export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null };
+export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number> };
+
+/** The grades terms can be set for. */
+export const GRADES = ['A', 'B', 'C'] as const;
+export type Grade = (typeof GRADES)[number];
 
 export const ROLES = ['clerk', 'steward'] as const;
 
@@ -46,7 +50,7 @@ export function useSettings(sheetId: string, user: string, enabled = true) {
 
 /** The settings the form changed: an absent key is left as it is; a blank clerk limit means no
  *  limit; a blank policy date means the sheet's today. */
-export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; latePct?: string; policyDate?: string; periodNumberingFrom?: string };
+export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string };
 
 /** Save the settings the form changed. */
 export function saveSettings(sheetId: string, change: SettingsChange, user: string) {
@@ -57,6 +61,7 @@ export function saveSettings(sheetId: string, change: SettingsChange, user: stri
       keepClerkLimit: change.clerkLimit === undefined,
       floor: change.floor === undefined ? null : change.floor,
       terms: change.terms === undefined ? null : Number(change.terms),
+      gradeTerms: Object.fromEntries(Object.entries(change.gradeTerms ?? {}).map(([g, t]) => [g, Number(t)])),
       latePct: change.latePct === undefined ? null : change.latePct,
       policyDate: change.policyDate ? change.policyDate : null,
       changePolicyDate: change.policyDate !== undefined,

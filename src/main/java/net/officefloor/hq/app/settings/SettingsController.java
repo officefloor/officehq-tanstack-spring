@@ -11,7 +11,9 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.sheet.Sheet;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
@@ -44,9 +46,10 @@ public class SettingsController {
     /** The sheet's settings; clerkLimit carries two decimals, null for no limit; floor carries two
      *  decimals; terms is the days after a claim's date it is due by; latePct carries two decimals;
      *  policyDate is yyyy-MM-dd, null when blank (the sheet's today); periodNumberingFrom is
-     *  yyyy-MM-dd, null when blank (off). */
+     *  yyyy-MM-dd, null when blank (off); gradeTerms is, by grade (A, B, C), the terms in force for
+     *  that grade: its own, else the sheet's. */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
-            String periodNumberingFrom) {
+            String periodNumberingFrom, Map<String, Integer> gradeTerms) {
     }
 
     /**
@@ -56,12 +59,14 @@ public class SettingsController {
      * late percent (0.00 or more, up to two decimals), left as it is when null; and a policy date
      * (yyyy-MM-dd), or null for blank — changed only when changePolicyDate is true; and a period
      * numbering from-date (yyyy-MM-dd), or null for blank (off) — changed only when
-     * changePeriodNumberingFrom is true.
+     * changePeriodNumberingFrom is true; and gradeTerms, the terms (whole days, 0 or more) to set
+     * for a grade (A, B or C), by grade — a grade not given is left as it is.
      */
     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
             boolean keepClerkLimit,
             @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal floor,
             @Min(0) @Max(36500) Integer terms,
+            Map<String, @Min(0) @Max(36500) Integer> gradeTerms,
             @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal latePct,
             LocalDate policyDate, boolean changePolicyDate,
             LocalDate periodNumberingFrom, boolean changePeriodNumberingFrom) {
@@ -97,8 +102,7 @@ public class SettingsController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
         String u = userOf(user);
-        return view(service.clerkLimit(sheetId, u), service.floor(sheetId, u), service.terms(sheetId, u),
-                service.latePct(sheetId, u), service.policyDate(sheetId, u), service.periodNumberingFrom(sheetId, u));
+        return view(service.sheet(sheetId, u));
     }
 
     @PutMapping("/settings")
@@ -107,18 +111,29 @@ public class SettingsController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid @NotNull SettingsRequest request) {
         String u = userOf(user);
+        Map<String, Integer> gradeTerms = request.gradeTerms() == null ? Map.of() : request.gradeTerms();
+        for (String grade : gradeTerms.keySet()) {
+            if (!SettingsService.GRADES.contains(grade)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A grade is A, B or C");
+            }
+        }
         Sheet saved = service.save(sheetId, u, !request.keepClerkLimit(), request.clerkLimit(), request.floor(),
-                request.terms(), request.latePct(), request.changePolicyDate(), request.policyDate(),
+                request.terms(), gradeTerms, request.latePct(), request.changePolicyDate(), request.policyDate(),
                 request.changePeriodNumberingFrom(), request.periodNumberingFrom());
-        return view(saved.getClerkLimit(), saved.getFloor(), saved.getTerms(), saved.getLatePct(),
-                saved.getPolicyDate(), saved.getPeriodNumberingFrom());
+        return view(saved);
     }
 
-    private static SettingsView view(BigDecimal limit, BigDecimal floor, int terms, BigDecimal latePct,
-            LocalDate policyDate, LocalDate periodNumberingFrom) {
-        return new SettingsView(limit == null ? null : limit.toPlainString(), floor.toPlainString(), terms,
-                latePct.toPlainString(), policyDate == null ? null : policyDate.toString(),
-                periodNumberingFrom == null ? null : periodNumberingFrom.toString());
+    private static SettingsView view(Sheet s) {
+        Map<String, Integer> gradeTerms = new LinkedHashMap<>();
+        for (String grade : SettingsService.GRADES) {
+            gradeTerms.put(grade, s.termsFor(grade));
+        }
+        BigDecimal limit = s.getClerkLimit();
+        LocalDate policyDate = s.getPolicyDate();
+        LocalDate periodNumberingFrom = s.getPeriodNumberingFrom();
+        return new SettingsView(limit == null ? null : limit.toPlainString(), s.getFloor().toPlainString(),
+                s.getTerms(), s.getLatePct().toPlainString(), policyDate == null ? null : policyDate.toString(),
+                periodNumberingFrom == null ? null : periodNumberingFrom.toString(), gradeTerms);
     }
 
     private static String userOf(String user) {

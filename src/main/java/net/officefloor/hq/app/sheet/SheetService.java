@@ -67,6 +67,14 @@ public class SheetService {
         return saved;
     }
 
+    /** Set a grade's own terms (days); claims already made keep the due-by they were given. */
+    @Transactional
+    public Sheet setGradeTerms(String id, String user, String grade, int terms) {
+        Sheet sheet = load(id, user);
+        sheet.setGradeTerms(grade, terms);
+        return sheets.saveAndFlush(sheet);
+    }
+
     /** Change the sheet's late percent, auditing how the sheet's figures moved after {@code then} runs. */
     @Transactional
     public Sheet setLatePct(String id, String user, BigDecimal latePct, Runnable then) {
@@ -99,8 +107,9 @@ public class SheetService {
 
     /** A claim's figure (null: n/a) with its late charge on top, as of the sheet's today. */
     @Transactional
-    public BigDecimal withLateCharge(String id, String user, BigDecimal figure, boolean open, LocalDate claimDate) {
-        return load(id, user).withLateCharge(figure, open, claimDate);
+    public BigDecimal withLateCharge(String id, String user, BigDecimal figure, boolean open, LocalDate claimDate,
+            LocalDate dueBy) {
+        return load(id, user).withLateCharge(figure, open, claimDate, dueBy);
     }
 
     /** Change the sheet's floor, auditing how the sheet's figures moved after {@code then} runs. */

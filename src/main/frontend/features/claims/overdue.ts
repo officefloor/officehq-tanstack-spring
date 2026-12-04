@@ -7,14 +7,14 @@ export function addDays(date: string, days: number): string {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
-/** A claim's due-by: its date plus the sheet's terms (days). */
-export function dueBy(claim: Claim, terms: number): string {
-  return addDays(claim.date, terms);
+/** A claim's due-by: fixed when it was created (its date plus its person's grade's terms then). */
+export function dueBy(claim: Claim): string {
+  return claim.dueBy;
 }
 
 /** Whether a claim is overdue: it is open (OPEN or PENDING) and its due-by is before the sheet's today. */
-export function isOverdue(claim: Claim, terms: number, today: string): boolean {
-  return isOpen(claim) && dueBy(claim, terms) < today;
+export function isOverdue(claim: Claim, today: string): boolean {
+  return isOpen(claim) && dueBy(claim) < today;
 }
 
 /** What a claim's live figures depend on besides its rate and the floor: the sheet's today, its
@@ -65,8 +65,8 @@ function daysBetween(from: string, to: string): number {
  * 0 otherwise. Never bound by a statement: it follows the sheet's today.
  */
 export function lateCents(claim: Claim, figureCents: number, late: Late): number {
-  if (!isOverdue(claim, late.terms, late.today)) return 0;
-  const periods = Math.floor(daysBetween(dueBy(claim, late.terms), late.today) / LATE_PERIOD_DAYS);
+  if (!isOverdue(claim, late.today)) return 0;
+  const periods = Math.floor(daysBetween(dueBy(claim), late.today) / LATE_PERIOD_DAYS);
   if (periods <= 0) return 0;
   const [whole, frac = ''] = late.latePct.split('.');
   const pct = BigInt(Number(whole) * 100 + Number(frac.padEnd(2, '0')));

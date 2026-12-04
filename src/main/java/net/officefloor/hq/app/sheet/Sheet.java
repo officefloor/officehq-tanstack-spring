@@ -1,7 +1,12 @@
 package net.officefloor.hq.app.sheet;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
@@ -9,6 +14,8 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.Map;
+import java.util.TreeMap;
 
 /** A sheet: the unit everything else in the app is kept under. */
 @Entity
@@ -45,6 +52,13 @@ public class Sheet {
     /** The sheet's terms: a claim is due by its date plus this many days. */
     @Column(name = "terms", nullable = false)
     private int terms = DEFAULT_TERMS;
+
+    /** Terms (days) set per grade; a grade without its own uses the sheet's terms. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "sheet_grade_terms", joinColumns = @JoinColumn(name = "sheet_id"))
+    @MapKeyColumn(name = "grade")
+    @Column(name = "terms", nullable = false)
+    private Map<String, Integer> gradeTerms = new TreeMap<>();
 
     /** The late percent a sheet starts with. */
     public static final BigDecimal DEFAULT_LATE_PCT = new BigDecimal("0.00");
@@ -118,6 +132,22 @@ public class Sheet {
         this.terms = terms;
     }
 
+    /** The terms each grade has set of its own, by grade. */
+    public Map<String, Integer> getGradeTerms() {
+        return Map.copyOf(gradeTerms);
+    }
+
+    /** Set a grade's own terms (days). */
+    public void setGradeTerms(String grade, int terms) {
+        gradeTerms.put(grade, terms);
+    }
+
+    /** The terms (days) for a grade: its own, else the sheet's. */
+    public int termsFor(String grade) {
+        Integer own = grade == null ? null : gradeTerms.get(grade);
+        return own == null ? terms : own;
+    }
+
     /** A live due raised to the sheet's floor; null (n/a) stays null. */
     public BigDecimal floored(BigDecimal due) {
         return due == null || floor == null || due.compareTo(floor) >= 0 ? due : floor;
@@ -163,23 +193,22 @@ public class Sheet {
     }
 
     /**
-     * A claim's figure with its late charge on top: when the claim is OPEN and overdue (its date plus
-     * the terms is before the sheet's today), the late percent of the figure for every full 30 days it
+     * A claim's figure with its late charge on top: when the claim is OPEN and overdue (its due-by,
+     * fixed when it was created, is before the sheet's today), the late percent of the figure for every full 30 days it
      * is overdue, rounded to two decimals by the claim's date (see {@link #roundingFor}). The figure itself (null: n/a) is unchanged
      * otherwise.
      */
-    public BigDecimal withLateCharge(BigDecimal figure, boolean open, LocalDate claimDate) {
-        return figure == null ? null : figure.add(lateCharge(figure, open, claimDate, today, terms, latePct, roundingFor(claimDate)));
+    public BigDecimal withLateCharge(BigDecimal figure, boolean open, LocalDate claimDate, LocalDate dueBy) {
+        return figure == null ? null : figure.add(lateCharge(figure, open, dueBy, today, latePct, roundingFor(claimDate)));
     }
 
     /** The late charge on a figure; zero when the claim is not OPEN and overdue a full period. */
-    public static BigDecimal lateCharge(BigDecimal figure, boolean open, LocalDate claimDate, LocalDate today,
-            int terms, BigDecimal latePct, RoundingMode rounding) {
+    public static BigDecimal lateCharge(BigDecimal figure, boolean open, LocalDate dueBy, LocalDate today,
+            BigDecimal latePct, RoundingMode rounding) {
         BigDecimal none = BigDecimal.ZERO.setScale(2);
         if (figure == null || !open || today == null || latePct == null || latePct.signum() == 0) {
             return none;
         }
-        LocalDate dueBy = claimDate.plusDays(terms);
         if (!dueBy.isBefore(today)) {
             return none;
         }

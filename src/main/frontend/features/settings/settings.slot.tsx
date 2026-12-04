@@ -5,11 +5,12 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { FLOOR, LATE_PCT, LIMIT, POLICY_DATE, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
-import type { SettingsChange } from './settingsQuery';
+import { FLOOR, GRADES, LATE_PCT, LIMIT, POLICY_DATE, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+import type { Grade, SettingsChange } from './settingsQuery';
 
 // The sheet's settings: the clerk limit (the largest due a clerk may settle), the floor (a claim's
-// live due is at least this), the terms (a claim is due by its date plus this many days), the late percent (an
+// live due is at least this), the terms (a claim is due by its date plus this many days; a grade may
+// have its own, and a claim's due-by is fixed when it is created), the late percent (an
 // overdue claim's due gains this percent of its figure per full 30 days overdue), and the role each
 // user name holds — clerk (the default for any name) or steward (settles anything). The policy date
 // decides how a claim's live figures round: half up when dated before it, half to even on or after
@@ -39,6 +40,12 @@ function SettingsPanel() {
       <p>
         Terms in force (days): <span data-testid="setting-terms-current">{settings.data?.terms ?? ''}</span>
       </p>
+      {GRADES.map((g) => (
+        <p key={g}>
+          Terms in force for grade {g} (days):{' '}
+          <span data-testid={`setting-terms-${g}-current`}>{settings.data?.gradeTerms?.[g] ?? ''}</span>
+        </p>
+      ))}
       <p>
         Late percent in force: <span data-testid="setting-late-pct-current">{settings.data?.latePct ?? ''}</span>
       </p>
@@ -78,6 +85,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [limit, setLimit] = useState('');
   const [floor, setFloor] = useState('');
   const [terms, setTerms] = useState('');
+  const [gradeTerms, setGradeTerms] = useState<Partial<Record<Grade, string>>>({});
   const [latePct, setLatePct] = useState('');
   const [policyDate, setPolicyDate] = useState('');
   const [periodNumberingFrom, setPeriodNumberingFrom] = useState('');
@@ -91,6 +99,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setLimit('');
       setFloor('');
       setTerms('');
+      setGradeTerms({});
       setLatePct('');
       setPolicyDate('');
       setPeriodNumberingFrom('');
@@ -126,6 +135,15 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
         return;
       }
       change.terms = t;
+    }
+    for (const g of GRADES) {
+      const gt = (gradeTerms[g] ?? '').trim();
+      if (gt === '') continue;
+      if (!TERMS.test(gt)) {
+        setError(`Terms for grade ${g} are a whole number of days, 0 or more.`);
+        return;
+      }
+      change.gradeTerms = { ...change.gradeTerms, [g]: gt };
     }
     const lp = latePct.trim();
     if (touched.latePct && lp !== '') {
@@ -203,6 +221,22 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
           }}
         />
       </label>{' '}
+      {GRADES.map((g) => (
+        <label key={g}>
+          Terms for grade {g} (days){' '}
+          <input
+            data-testid={`setting-terms-${g}`}
+            inputMode="numeric"
+            placeholder="unchanged"
+            value={gradeTerms[g] ?? ''}
+            onChange={(e) => {
+              const v = e.target.value;
+              setGradeTerms((cur) => ({ ...cur, [g]: v }));
+              setError('');
+            }}
+          />{' '}
+        </label>
+      ))}
       <label>
         Late percent{' '}
         <input

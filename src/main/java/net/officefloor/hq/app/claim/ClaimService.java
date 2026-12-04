@@ -67,7 +67,10 @@ public class ClaimService {
         return claims.listBySheetId(sheetId);
     }
 
-    /** Add a claim for a person; a missing date takes the sheet's today. */
+    /**
+     * Add a claim for a person; a missing date takes the sheet's today. Its due-by is fixed here, from
+     * the terms of its person's grade in force on its date, and does not follow later changes.
+     */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
             String corrects) {
@@ -78,7 +81,10 @@ public class ClaimService {
         periods.requireOpen(sheetId, date == null ? today : date);
         requireValidCorrection(sheetId, personId, amount, corrects);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
-        Claim claim = new Claim(sheetId, personId, amount, date == null ? today : date, note, corrects);
+        LocalDate on = date == null ? today : date;
+        // The due-by is fixed now: the claim's date plus the terms of its person's grade in force then.
+        LocalDate dueBy = on.plusDays(sheets.load(sheetId, user).termsFor(person.gradeOn(on)));
+        Claim claim = new Claim(sheetId, personId, amount, on, dueBy, note, corrects);
         claim.listAt(claims.nextListOrder());
         Claim added = claims.saveAndFlush(claim);
         record("CLAIM_ADDED", user, person, added, added.getNumber());
@@ -398,7 +404,7 @@ public class ClaimService {
             return figure(sheetId, person, claim); // a correction has no late charge
         }
         return sheets.withLateCharge(sheetId, user, figure(sheetId, person, claim, status), status.isOpen(),
-                claim.getDate());
+                claim.getDate(), claim.getDueBy());
     }
 
     /**
