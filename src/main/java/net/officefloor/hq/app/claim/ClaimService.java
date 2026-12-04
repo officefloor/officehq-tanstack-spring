@@ -673,8 +673,8 @@ public class ClaimService {
     }
 
     /**
-     * A user whose role may reassign (a steward, unless the permission matrix says otherwise) moves a DRAFT, OPEN or PENDING claim to another person on the sheet. It keeps its number
-     * and date, loses any figure a statement bound it to, and is listed as the new person's newest claim.
+     * A user whose role may reassign (a steward, unless the permission matrix says otherwise) moves a DRAFT, OPEN or PENDING claim to another person on the sheet. It keeps its date
+     * and takes the next number in the sequence it would be numbered in (a draft has none to take); it loses any figure a statement bound it to, and is listed as the new person's newest claim.
      * A role the permission matrix does not allow is refused (403); a SETTLED or VOID claim, the claim's own person, a claim in a closed
      * period, or a date after the new person's retirement (409).
      */
@@ -707,6 +707,13 @@ public class ClaimService {
         requireNotRetired(to, claim.getDate());
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         claim.reassignTo(to.getId(), claims.nextListOrder());
+        if (claim.getNumber() != null) {
+            // A moved claim takes the next number in its sequence; its old number is never given again.
+            if (claim.getNumberSeq() != null) {
+                retiredNumbers.save(new RetiredNumber(sheetId, claim.getNumberSeq(), claim.getNumberSeqN()));
+            }
+            number(sheetId, user, claim);
+        }
         Claim moved = claims.saveAndFlush(claim);
         record("CLAIM_REASSIGNED", user, to, moved, moved.getNumber(), "from=" + from.getName(), "to=" + to.getName());
         rollup.audit(sheetId, user, before);

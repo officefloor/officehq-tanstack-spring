@@ -290,7 +290,7 @@ public class Claim {
     }
 
     /**
-     * Move the claim to another person: it keeps its number and date, loses any figure a statement
+     * Move the claim to another person: it keeps its date (its number is given anew by the service), loses any figure a statement
      * bound it to, and is listed at {@code order} (as the new person's newest claim).
      */
     public void reassignTo(Long personId, long order) {
@@ -346,6 +346,8 @@ public class Claim {
     /** Give the claim its sheet-wide number. */
     public void number(long number) {
         this.number = Long.toString(number);
+        this.numberSeq = null;
+        this.numberSeqN = null;
     }
 
     /** Give the claim a number within a sequence: {@code label} shown, the {@code n}th of {@code seq}. */
