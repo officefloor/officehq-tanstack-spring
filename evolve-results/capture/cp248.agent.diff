@@ -1,0 +1,316 @@
+diff --git a/src/main/frontend/features/access/settings.slot.tsx b/src/main/frontend/features/access/settings.slot.tsx
+index 456f3f5dd..a7fd28c40 100644
+--- a/src/main/frontend/features/access/settings.slot.tsx
++++ b/src/main/frontend/features/access/settings.slot.tsx
+@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { SheetView } from '../../slots/defs/sheetView';
+ import { GRADES } from '../people/usePeople';
+-import { PERM_ACTIONS, useSaveSettings, useSettings, type PermAction, type SettingsInput } from './useAccess';
++import { PERM_ACTIONS, policyVersion, useSaveSettings, useSettings, type PermAction, type SettingsInput } from './useAccess';
+ import { Fig } from '../locale/Fig';
+ 
+ type Key = keyof SettingsInput;
+@@ -77,6 +77,9 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
+   return (
+     <section data-testid="settings">
+       <h2>Settings</h2>
++      <p>
++        Policy version <span data-testid="policy-version">{policyVersion(current)}</span>
++      </p>
+       <form data-testid="settings-form" onSubmit={submit}>
+         <label>
+           Clerk limit {field('clerkLimit', 'setting-clerk-limit', '0.00 (blank: no limit)')}
+diff --git a/src/main/frontend/features/access/useAccess.ts b/src/main/frontend/features/access/useAccess.ts
+index 931b4f0d6..78bdba736 100644
+--- a/src/main/frontend/features/access/useAccess.ts
++++ b/src/main/frontend/features/access/useAccess.ts
+@@ -29,7 +29,7 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
+    *  that date uses it in place of the sheet's proof threshold; null when blank (none). */
+   proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null;
+   /** Each grade's own clerk limit in force on the sheet's today (two decimals, dated like the floor,
+-   *  key clerk-limit-<grade>): a claim whose person's grade on the sheet's today has one set uses it
++   *  key clerk-limit-<grade>): a claim whose person's grade on the sheet's today has one set on the claim's date uses it
+    *  in place of the sheet's clerk limit; null when blank (none). */
+   clerkLimitA: string | null; clerkLimitB: string | null; clerkLimitC: string | null;
+   /** The grace days (whole days, not dated): an open period closes once its to-date plus them is
+@@ -81,6 +81,10 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
+    *  key rounding): a claim whose date has one in force rounds its live figures by it; null when none. */
+   rounding: string | null;
+   recorded: RecordedSetting[];
++  /** The from-date (yyyy-mm-dd) of each policy version, in the order made: every change to the
++   *  rounding mode, the floor, the cap, the terms, the late percent or the clerk limit (the sheet's
++   *  own) is a new version, numbered from 1. */
++  policyVersions: string[];
+   /** The permission matrix as entered, by action: the roles (comma separated) that may take it;
+    *  '' when blank (the standing rule: open, settle, void and close by clerk and steward; reassign
+    *  and reopen by steward). Not dated. */
+@@ -102,6 +106,14 @@ export function settingOn(settings: Settings | undefined, key: string, date: str
+   }
+   return found === undefined ? start : found.value;
+ }
++/** The current policy version: how many versions have been made. */
++export function policyVersion(settings: Settings | undefined): number {
++  return settings?.policyVersions?.length ?? 0;
++}
++/** The policy version in force on the date: how many versions are from a date on or before it. */
++export function policyVersionOn(settings: Settings | undefined, date: string): number {
++  return (settings?.policyVersions ?? []).filter((from) => !from || from <= date).length;
++}
+ /** The grace days of the grade in force on the date (key grace-<grade>); 0 when it has none then. */
+ export function graceOn(settings: Settings | undefined, grade: string, date: string): number {
+   const value = settingOn(settings, `grace-${grade}`, date, null);
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index c5a989e85..7fb431540 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -7,7 +7,7 @@ import { periodOf, usePeriods } from '../periods/usePeriods';
+ import { money, useClaimDue, useOverdueFrom } from '../rates/useRates';
+ import { useSheetToday } from '../sheet/useSheet';
+ import { useSession } from '../session/useSession';
+-import { useRoles, useSettings } from '../access/useAccess';
++import { policyVersionOn, useRoles, useSettings } from '../access/useAccess';
+ import { useVoidReasons } from '../voidreasons/useVoidReasons';
+ import { useClaimFromTemplate, useTemplates } from '../templates/useTemplates';
+ import { selectClaim, useClaimSelection } from './useClaimSelection';
+@@ -89,8 +89,9 @@ function ClaimRow({
+   const period = periodOf(usePeriods(sheetId).data ?? [], c.dueBy);
+   // due by the date fixed when it was created; overdue when OPEN and that is before the sheet's today
+   const today = useSheetToday(sheetId);
+-  const reviewSla = useSettings(sheetId).data?.reviewSla;
+-  const pendingSla = useSettings(sheetId).data?.pendingSla;
++  const settings = useSettings(sheetId).data;
++  const reviewSla = settings?.reviewSla;
++  const pendingSla = settings?.pendingSla;
+   // the grace days of the person's grade on the claim's date put off when it is overdue
+   const owner = (usePeople(sheetId).data ?? []).find((p) => p.id === c.personId);
+   const overdueFrom = useOverdueFrom(sheetId)(c, gradeOn(owner, c.date));
+@@ -210,6 +211,7 @@ function ClaimRow({
+       <span data-testid="claim-period">{period?.name ?? ''}</span>{' '}
+       <span data-testid="claim-note">{c.note}</span>{' '}
+       <span data-testid="claim-due"><Fig v={due} /></span>{' '}
++      policy <span data-testid="claim-policy">{policyVersionOn(settings, c.date)}</span>{' '}
+       <span data-testid="claim-status">{c.status}</span>{' '}
+       due by <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
+       overdue <span data-testid="claim-overdue">{isOverdue(c, today, overdueFrom) ? 'yes' : 'no'}</span>{' '}
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index c5e48f0d9..186233103 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -6,7 +6,7 @@ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+ import { useColumnShown } from '../columns/useColumns';
+ import { SheetView } from '../../slots/defs/sheetView';
+ import { gradeOn, usePeople, type Grade } from '../people/usePeople';
+-import { useSettings } from '../access/useAccess';
++import { settingOn, useSettings } from '../access/useAccess';
+ import { useSheetToday } from '../sheet/useSheet';
+ import { hundredths, keepsFigure, keepsSettledDue, roundsHalfUp, useClaimDue, money, trimmedSum, useRateOf, useRates, useSetRate, useWithdrawRate } from './useRates';
+ import { Fig } from '../locale/Fig';
+@@ -436,21 +436,38 @@ function useUncappedDueTotals(sheetId: string): (personId: number) => bigint | n
+   };
+ }
+ 
+-/** The sheet's cap in hundredths: a person's due-total is at most it; null when none is set. */
+-function useCap(sheetId: string): bigint | null {
+-  const cap = useSettings(sheetId).data?.cap ?? null;
+-  // the server gives it with two decimals
+-  return cap === null ? null : BigInt(cap.replace('.', ''));
++/**
++ * A person's cap in hundredths: the one in force on the date of their latest claim that counts
++ * (with none, on the sheet's today); null when none is in force then.
++ */
++function useCapOf(sheetId: string): (personId: number) => bigint | null {
++  const settings = useSettings(sheetId).data;
++  const people = usePeople(sheetId).data ?? [];
++  const claims = useClaims(sheetId).data ?? [];
++  const today = useSheetToday(sheetId);
++  return (personId) => {
++    const person = people.find((p) => p.id === personId);
++    const heldIds = heldIdsOf(person ? [person] : []);
++    let latest: string | null = null;
++    for (const c of claims) {
++      if (c.personId === personId && countsLive(c, heldIds) && (latest === null || c.date > latest)) latest = c.date;
++    }
++    const date = latest ?? today;
++    const cap = date ? settingOn(settings, 'cap', date, null) : null;
++    // recorded with two decimals; blank is none
++    return cap === null || cap.trim() === '' ? null : hundredths(cap);
++  };
+ }
+ 
+ /**
+- * The most a person's due-total may be, in hundredths: the sheet's cap less their cut total (not
+- * below 0.00); null when no cap is set.
++ * The most a person's due-total may be, in hundredths: their cap (see {@link useCapOf}) less their
++ * cut total (not below 0.00); null when no cap is in force for them.
+  */
+ function useRoom(sheetId: string): (personId: number) => bigint | null {
+-  const cap = useCap(sheetId);
++  const capOf = useCapOf(sheetId);
+   const cutOf = useCutTotals(sheetId);
+   return (personId) => {
++    const cap = capOf(personId);
+     if (cap === null) return null;
+     const room = cap - cutOf(personId);
+     return room > 0n ? room : 0n;
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 6131a99c4..219d8e8d2 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -598,7 +598,8 @@ public class AccessService {
+                 money(settings.gradeClerkLimitOn(sheetId, "C", today)),
+                 settings.scoreMid(sheetId), settings.scoreHigh(sheetId),
+                 settings.scoreLog(sheetId) ? "on" : null, settings.maxOpen(sheetId),
+-                settings.pendingSla(sheetId));
++                settings.pendingSla(sheetId),
++                settings.policyVersions(sheetId).stream().map(LocalDate::toString).toList());
+     }
+ 
+     private static String money(BigDecimal value) {
+@@ -633,24 +634,25 @@ public class AccessService {
+     }
+ 
+     /**
+-     * The clerk limit in force for a claim of a person of the grade (null: none): the grade's own
+-     * limit on the sheet's today when one is set, else the sheet's; null for no limit.
++     * The clerk limit in force for a claim, dated {@code date}, of a person of the grade (null:
++     * none): the grade's own limit on the claim's date when one is set, else the sheet's; null for
++     * no limit.
+      */
+     @Transactional(readOnly = true)
+-    public BigDecimal clerkLimitFor(String sheetId, String grade) {
+-        return settings.clerkLimitFor(sheetId, grade, sheets.today(sheetId));
++    public BigDecimal clerkLimitFor(String sheetId, String grade, LocalDate date) {
++        return settings.clerkLimitFor(sheetId, grade, date);
+     }
+ 
+     /**
+-     * Whether the user is a clerk settling a claim, of a person of the grade, whose due is above
+-     * the clerk limit in force for it. A steward settles anything; a due of n/a (null) is within
+-     * any limit.
++     * Whether the user is a clerk settling a claim, dated {@code date}, of a person of the grade,
++     * whose due is above the clerk limit in force on the claim's date. A steward settles anything;
++     * a due of n/a (null) is within any limit.
+      */
+-    public boolean isOverLimit(String sheetId, String user, String grade, BigDecimal due) {
++    public boolean isOverLimit(String sheetId, String user, String grade, LocalDate date, BigDecimal due) {
+         if (due == null || roleOf(sheetId, user) == Role.STEWARD) {
+             return false;
+         }
+-        BigDecimal limit = clerkLimitFor(sheetId, grade);
++        BigDecimal limit = clerkLimitFor(sheetId, grade, date);
+         return limit != null && due.compareTo(limit) > 0;
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/access/SettingsView.java b/src/main/java/net/officefloor/hq/app/access/SettingsView.java
+index 13572ebf7..f5808d3da 100644
+--- a/src/main/java/net/officefloor/hq/app/access/SettingsView.java
++++ b/src/main/java/net/officefloor/hq/app/access/SettingsView.java
+@@ -36,6 +36,9 @@ import java.util.Map;
+  * {@code scoreLog} is the score log switch (not dated): "on", null when blank (off).
+  * {@code maxOpen} is the maximum of open claims per person (whole number, not dated), null when blank (none).
+  * {@code proofKinds} is the proof kinds (a comma separated list, not dated), null when blank (none).
++ * {@code policyVersions} is the from-date (yyyy-MM-dd) of each policy version, in the order made:
++ * the current policy version is how many there are, and a claim's the number of them from a date on
++ * or before its date.
+  */
+ public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
+         String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap,
+@@ -45,7 +48,8 @@ public record SettingsView(String clerkLimit, String floor, int terms, String la
+         int fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
+         Integer escalateAfter, Integer reviewSla, String proofKinds,
+         String defaultGrade, String clerkLimitA, String clerkLimitB, String clerkLimitC,
+-        Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen, Integer pendingSla) {
++        Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen, Integer pendingSla,
++        List<String> policyVersions) {
+ 
+     /** One recorded value of a dated setting: its key, from-date (yyyy-MM-dd) and value (null: blank). */
+     public record Recorded(String key, String from, String value) {
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index e25e3f454..b0564a47d 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -382,7 +382,7 @@ public class ClaimService implements TodayListener {
+                 refuseIfUnproven(sheetId, person, claim, due);
+             }
+             if (access.isOverLimit(sheetId, user,
+-                    person == null ? null : person.gradeOn(sheets.today(sheetId)), due)) {
++                    person == null ? null : person.gradeOn(sheets.today(sheetId)), claim.getDate(), due)) {
+                 next = ClaimStatus.PENDING;
+             }
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Dues.java b/src/main/java/net/officefloor/hq/app/claims/Dues.java
+index efef9afae..6c5a64e21 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Dues.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Dues.java
+@@ -257,8 +257,15 @@ public class Dues {
+         for (BigDecimal part : held) {
+             sum = sum.add(part);
+         }
+-        // the cap in force on the sheet's today, less the person's cut total
+-        return capped(sum, settings.capOn(sheetId, today), sheetId, person);
++        // the cap in force on the date of their latest claim that counts (none: the sheet's today),
++        // less the person's cut total
++        return capped(sum, settings.capOn(sheetId, capDate(counting, today)), sheetId, person);
++    }
++
++    /** The date whose cap holds a person's total: that of their latest claim that counts; {@code otherwise} with none. */
++    private static LocalDate capDate(List<Claim> counting, LocalDate otherwise) {
++        return counting.stream().map(Claim::getDate).filter(java.util.Objects::nonNull)
++                .max(java.util.Comparator.naturalOrder()).orElse(otherwise);
+     }
+ 
+     /**
+@@ -454,6 +461,6 @@ public class Dues {
+                 sum = sum.add(shown);
+             }
+         }
+-        return capped(sum, SheetSettings.capOn(past.settings(), day), sheetId, person);
++        return capped(sum, SheetSettings.capOn(past.settings(), capDate(counting, day)), sheetId, person);
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java b/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java
+index 6dbc13a2e..3b24776ef 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java
+@@ -12,8 +12,12 @@ import org.springframework.stereotype.Component;
+  * the terms, the sheet's and each grade's, the cap) is recorded from a from-date. The value in
+  * force on a date is the one with the latest from-date on or before it; before every from-date the
+  * sheet's starting value (floor 1.00, late percent 0.00, terms 14 days), or none for a key without
+- * one. A claim's floor, late percent and terms are those in force on its date; the clerk limit and
+- * the cap those in force on the sheet's today.
++ * one. A claim's floor, late percent, terms and clerk limit are those in force on its date; a
++ * person's cap the one in force on the date of their latest claim that counts.
++ *
++ * The policy settings (the rounding mode, the floor, the cap, the terms, the late percent and the
++ * clerk limit, the sheet's own) are versioned together: every change to one of them is a new policy
++ * version, numbered from 1 in the order made, from the from-date it was recorded from.
+  */
+ @Component
+ public class SheetSettings {
+@@ -127,6 +131,25 @@ public class SheetSettings {
+                 sheets.findById(sheetId).map(Sheet::getToday).orElse(null)));
+     }
+ 
++    /** The keys of the policy settings: a change to any of them is a new policy version. */
++    public static final java.util.Set<String> POLICY_KEYS = java.util.Set.of(ROUNDING, FLOOR, CAP, TERMS, LATE_PCT, CLERK_LIMIT);
++
++    /** The from-date of each policy version, in the order made (version n is the n-th). */
++    public List<LocalDate> policyVersions(String sheetId) {
++        return changes.findBySheetIdOrderByIdAsc(sheetId).stream()
++                .filter(c -> POLICY_KEYS.contains(c.getKey()))
++                .map(SettingChange::getFrom)
++                .toList();
++    }
++
++    /** The policy version in force on the date: how many versions are from a date on or before it. */
++    public static int policyVersionOn(List<LocalDate> versions, LocalDate date) {
++        if (date == null) {
++            return 0;
++        }
++        return (int) versions.stream().filter(from -> from == null || !from.isAfter(date)).count();
++    }
++
+     /**
+      * The settings as they stood at the end of {@code day}: of the records made by then, the last
+      * for each key and from-date.
