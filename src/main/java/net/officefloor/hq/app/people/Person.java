@@ -26,6 +26,7 @@ import java.util.Locale;
  */
 @Entity
 @Table(name = "person")
+@org.hibernate.annotations.SQLRestriction("merged_into is null")
 public class Person {
 
     @Id
@@ -120,7 +121,22 @@ public class Person {
     @Column(name = "version", nullable = false)
     private long version;
 
+    /** The person they were merged into; null while on the list (a merged person is kept off it). */
+    @Column(name = "merged_into")
+    private Long mergedInto;
+
     protected Person() {
+    }
+
+    /**
+     * Takes the person off the list as merged into {@code intoId}: their holds and contact are
+     * dropped, and their name no longer holds its place on the sheet (their name key is freed).
+     */
+    public void mergedInto(Long intoId) {
+        this.mergedInto = intoId;
+        this.holds.clear();
+        this.contact = null;
+        this.nameKey = "\tmerged:" + id; // no kept name starts with a space
     }
 
     /** A person added on the sheet's {@code today}. */

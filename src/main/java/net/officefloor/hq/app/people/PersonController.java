@@ -186,6 +186,18 @@ public class PersonController {
     }
 
     /**
+     * Whoever made the last merge into the person undoes it, on the sheet-today it was made: the
+     * merged person is back at the end of the list. Not a steward, or someone else: 403; no merge to
+     * undo, or a later day: 409.
+     */
+    @PostMapping("/{personId}/merge-undo")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void mergeUndo(@PathVariable String sheetId, @PathVariable long personId, HttpSession session) {
+        String user = currentUser.require(session);
+        merges.undo(sheetId, user, personId);
+    }
+
+    /**
      * A steward transfers the person to another sheet (by id): they leave this sheet's list. Not a
      * steward: 403; no sheet given: 400; this sheet's own id, or a name, alias or contact already on
      * the other sheet: 409; retired: 422.
