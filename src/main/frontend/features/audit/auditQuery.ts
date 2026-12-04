@@ -1,0 +1,10 @@
+import { getJson } from '../../api/http';
+
+const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
+
+/** The sheet's audit lines as the audit file holds them, newest first; with a name, only the lines
+ *  about that person (name= or person=, case and surrounding spaces ignored). */
+export function fetchAuditLines(sheetId: string, name: string, user: string) {
+  const q = name.trim() === '' ? '' : `?name=${encodeURIComponent(name)}`;
+  return getJson<string[]>(`${base(sheetId)}/audit${q}`, user);
+}

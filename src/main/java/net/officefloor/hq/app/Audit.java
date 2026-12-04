@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import net.officefloor.hq.app.delegation.DelegationService;
 import org.springframework.beans.factory.ObjectProvider;
@@ -82,6 +84,29 @@ public class Audit {
         } else {
             record(line);
         }
+    }
+
+    /**
+     * The lines of one sheet exactly as the file holds them, in the order they were written: those
+     * whose sheet=&lt;id&gt; field (the second) names the sheet. No file yet means no lines.
+     */
+    public synchronized List<String> linesOf(String sheetId) {
+        if (!Files.exists(file)) {
+            return List.of();
+        }
+        String sheetField = "sheet=" + sheetId;
+        List<String> out = new ArrayList<>();
+        try {
+            for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+                String[] parts = line.split(" ", 3);
+                if (parts.length >= 2 && parts[1].equals(sheetField)) {
+                    out.add(line);
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return out;
     }
 
     /** Remove the audit file. */
