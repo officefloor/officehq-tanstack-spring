@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
-import { counts, formatCents, toCents, useClaims } from '../claims/claimsQuery';
+import { countsLive, formatCents, heldIds, toCents, useClaims } from '../claims/claimsQuery';
 import type { Claim } from '../claims/claimsQuery';
 import { usePeople } from '../people/peopleQuery';
 import type { Person } from '../people/peopleQuery';
@@ -17,13 +17,14 @@ import type { Period } from './periodsQuery';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A period's due-total: the due of the counting claims dated in it, as each claim shows it,
- *  skipping n/a; 0.00 with nothing that counts. A closed period keeps the total fixed when closed. */
+ *  skipping n/a and the OPEN claims of people on hold; 0.00 with nothing that counts. A closed period keeps the total fixed when closed. */
 function periodDueTotal(period: Period, people: Person[], claims: Claim[], rates: Rate[]): string {
   if (period.closed && period.closedTotal !== null) return period.closedTotal;
   const grades = new Map(people.map((p) => [p.id, p.grade]));
+  const held = heldIds(people);
   let cents = 0;
   for (const c of claims) {
-    if (!counts(c) || c.date < period.from || c.date > period.to) continue;
+    if (!countsLive(c, held) || c.date < period.from || c.date > period.to) continue;
     const grade = grades.get(c.personId);
     if (grade === undefined) continue;
     const d = claimDue(c, rateFor(rates, grade, c.date));

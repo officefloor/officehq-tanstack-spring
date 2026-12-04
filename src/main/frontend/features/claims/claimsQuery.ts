@@ -61,6 +61,16 @@ export function counts(claim: Claim): boolean {
   return claim.status === 'OPEN' || claim.status === 'SETTLED';
 }
 
+/** The ids of the people on hold: their OPEN claims count in no live total. */
+export function heldIds(people: { id: number; held: boolean }[]): Set<number> {
+  return new Set(people.filter((p) => p.held).map((p) => p.id));
+}
+
+/** Whether a claim counts toward the live totals: it counts, and is not OPEN for a person on hold. */
+export function countsLive(claim: Claim, held: Set<number>): boolean {
+  return counts(claim) && !(claim.status === 'OPEN' && held.has(claim.personId));
+}
+
 /** An amount as a claim takes it: 0.00 or more, with up to two decimals. */
 export const AMOUNT = /^\d+(\.\d{1,2})?$/;
 
@@ -75,7 +85,8 @@ export function formatCents(cents: number): string {
   return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
 }
 
-/** The sum of the counting (OPEN and SETTLED) claims' amounts, with two decimals. */
-export function claimed(claims: Claim[]): string {
-  return formatCents(claims.filter(counts).reduce((sum, c) => sum + toCents(c.amount), 0));
+/** The sum of the counting (OPEN and SETTLED) claims' amounts, with two decimals, leaving out the
+ *  OPEN claims of the people on hold. */
+export function claimed(claims: Claim[], held: Set<number> = new Set()): string {
+  return formatCents(claims.filter((c) => countsLive(c, held)).reduce((sum, c) => sum + toCents(c.amount), 0));
 }

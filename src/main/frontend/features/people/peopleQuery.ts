@@ -13,6 +13,7 @@ export type Person = {
   version: number;
   retired: boolean;
   retiredFrom: string | null;
+  held: boolean;
 };
 export type PersonInput = { name: string; grade: string };
 
@@ -37,6 +38,11 @@ export function addPerson(sheetId: string, input: PersonInput, user: string) {
 /** Save an edit made to `version` of the person; refused (412) when someone saved it since. */
 export function updatePerson(sheetId: string, id: number, version: number, input: PersonInput, user: string) {
   return putJson<Person>(`${base(sheetId)}/${id}`, { ...input, version }, user);
+}
+
+/** Put the person on hold (true) or take them off it (false); refused (409) when already so. */
+export function holdPerson(sheetId: string, id: number, held: boolean, user: string) {
+  return postJson<Person>(`${base(sheetId)}/${id}/${held ? 'hold' : 'release'}`, {}, user);
 }
 
 /** Retire the person from a date ('' for the sheet's today). */

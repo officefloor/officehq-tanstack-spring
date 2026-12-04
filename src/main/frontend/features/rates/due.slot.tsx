@@ -1,6 +1,6 @@
 import { HomeMain } from '../../slots/defs/homeMain';
 import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
-import { counts, formatCents, toCents, useClaims } from '../claims/claimsQuery';
+import { countsLive, formatCents, toCents, useClaims } from '../claims/claimsQuery';
 import type { Claim } from '../claims/claimsQuery';
 import type { Person } from '../people/peopleQuery';
 import { usePeople } from '../people/peopleQuery';
@@ -14,13 +14,14 @@ import type { Rate } from './ratesQuery';
  * claim's frozen figure, else a stated claim's bound figure, else live at the grade's rate on the
  * claim's date), skipping n/a; 0.00 with nothing that counts. When the grade has no rate on the
  * sheet's today it is n/a, unless a settled or stated claim keeps a figure: then it is the sum of
- * the figures there are.
+ * the figures there are. While the person is on hold their OPEN claims count for nothing.
  */
 function dueTotal(person: Person, claims: Claim[], rates: Rate[], today: string): string {
+  const held = person.held ? new Set([person.id]) : new Set<number>();
   let cents = 0;
   let keptSettled = false;
   for (const c of claims) {
-    if (c.personId !== person.id || !counts(c)) continue;
+    if (c.personId !== person.id || !countsLive(c, held)) continue;
     const d = claimDue(c, rateFor(rates, person.grade, c.date));
     if (d === NA) continue;
     cents += toCents(d);

@@ -68,7 +68,7 @@ public class RollupService {
             long due = 0;
             boolean kept = false;
             for (Claim c : sheetClaims) {
-                if (!c.getPersonId().equals(p.getId()) || !c.getStatus().counts()) {
+                if (!c.getPersonId().equals(p.getId()) || !p.counts(c.getStatus())) {
                     continue;
                 }
                 claimed += cents(c.getAmount());
@@ -105,7 +105,7 @@ public class RollupService {
         long due = 0;
         for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
             Person p = byId.get(c.getPersonId());
-            if (p == null || !c.getStatus().counts() || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
+            if (p == null || !p.counts(c.getStatus()) || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
                 continue;
             }
             List<Rate> gradeRates = sheetRates.stream().filter(r -> r.getGrade().equals(p.getGrade())).toList();

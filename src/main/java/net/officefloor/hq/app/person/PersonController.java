@@ -25,10 +25,10 @@ public class PersonController {
 
     /** A person as the screen shows it; retiredFrom is null when the person is not retired. */
     public record PersonView(long id, String name, String grade, long version, boolean retired,
-            LocalDate retiredFrom) {
+            LocalDate retiredFrom, boolean held) {
         static PersonView of(Person p) {
             return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.isRetired(),
-                    p.getRetiredFrom());
+                    p.getRetiredFrom(), p.isHeld());
         }
     }
 
@@ -86,6 +86,24 @@ public class PersonController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody RetireRequest request) {
         return PersonView.of(service.retire(sheetId, userOf(user), id, request.from()));
+    }
+
+    /** Put the person on hold; refused (409) when they are already held. */
+    @PostMapping("/{id}/hold")
+    public PersonView hold(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return PersonView.of(service.hold(sheetId, userOf(user), id, true));
+    }
+
+    /** Take the person off hold; refused (409) when they are not held. */
+    @PostMapping("/{id}/release")
+    public PersonView release(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return PersonView.of(service.hold(sheetId, userOf(user), id, false));
     }
 
     private static String userOf(String user) {

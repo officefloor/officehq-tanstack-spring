@@ -81,6 +81,27 @@ public class PersonService {
         return retired;
     }
 
+    /**
+     * Put the person on hold (held true) or take them off it (false), auditing PERSON_HELD or
+     * PERSON_RELEASED and how the figures moved. Refused (409) when they already are so.
+     */
+    @Transactional
+    public Person hold(String sheetId, String user, long id, boolean held) {
+        sheets.load(sheetId, user);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        if (person.isHeld() == held) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    held ? "The person is already on hold" : "The person is not on hold");
+        }
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        person.setHeld(held);
+        Person saved = save(person);
+        audit.change(held ? "PERSON_HELD" : "PERSON_RELEASED", sheetId, user, "name=" + saved.getName());
+        rollup.audit(sheetId, user, before);
+        return saved;
+    }
+
     /** Save, refusing a name another person took meanwhile (the store's unique constraint). */
     private Person save(Person person) {
         try {

@@ -6,7 +6,8 @@ import { claimed, useClaims } from './claimsQuery';
 function ClaimedCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
   const claims = useClaims(sheetId, user);
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
-  return <td data-testid="person-claimed">{claims.data ? claimed(mine) : ''}</td>;
+  const held = person.held ? new Set([person.id]) : new Set<number>();
+  return <td data-testid="person-claimed">{claims.data ? claimed(mine, held) : ''}</td>;
 }
 
 export const contributions = [
