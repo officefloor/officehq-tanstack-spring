@@ -27,13 +27,16 @@ import org.springframework.web.bind.annotation.RestController;
 public class ClaimController {
 
     /** A claim as the screen shows it; the amount always carries two decimals; settledDue is the
-     *  due fixed at settling (two decimals), null when none was fixed. */
+     *  due fixed at settling (two decimals), null when none was fixed; stated is whether the person's
+     *  latest statement bound it, and statedDue the figure it was bound to (null when n/a). */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note,
-            ClaimStatus status, Long number, String settledDue, String openedBy) {
+            ClaimStatus status, Long number, String settledDue, String openedBy, boolean stated,
+            String statedDue) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
-                    c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(), c.getOpenedBy());
+                    c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(), c.getOpenedBy(),
+                    c.isStated(), c.getStatedDue() == null ? null : c.getStatedDue().toPlainString());
         }
     }
 

@@ -37,6 +37,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-date">{c.date}</span>{' '}
             <span data-testid="claim-note">{c.note}</span>{' '}
             <span data-testid="claim-due">{rates.data ? claimDue(c, rateFor(rates.data, person.grade, c.date)) : ''}</span>{' '}
+            <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
             <ClaimStatusActions sheetId={sheetId} user={user} claim={c} />{' '}
             {c.id === editing?.id ? (

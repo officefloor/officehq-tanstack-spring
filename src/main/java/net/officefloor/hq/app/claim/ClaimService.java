@@ -94,7 +94,7 @@ public class ClaimService {
         } else if (next == ClaimStatus.VOID) {
             claim.clearNumber();
         } else if (next == ClaimStatus.SETTLED) {
-            claim.fixDue(dueNow(sheetId, person, claim));
+            claim.fixDue(figure(sheetId, person, claim));
         }
         Claim moved = claims.saveAndFlush(claim);
         String event = switch (next) {
@@ -112,6 +112,20 @@ public class ClaimService {
             record(event, user, person, moved, number);
         }
         return moved;
+    }
+
+    /**
+     * The figure a claim shows: the due fixed when it was settled, else the figure its latest
+     * statement bound it to, else its due now; null for n/a.
+     */
+    public BigDecimal figure(String sheetId, Person person, Claim claim) {
+        if (claim.getSettledDue() != null) {
+            return claim.getSettledDue();
+        }
+        if (claim.isStated()) {
+            return claim.getStatedDue();
+        }
+        return dueNow(sheetId, person, claim);
     }
 
     /**

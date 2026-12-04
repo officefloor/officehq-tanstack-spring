@@ -65,9 +65,11 @@ export function due(amount: string, pct: string | undefined): string {
   return pct === undefined ? NA : formatCents(dueCents(amount, pct));
 }
 
-/** A claim's due: the figure fixed when it was settled, else live at its person's grade rate in
- *  force on the claim's date. */
+/** A claim's due: the figure fixed when it was settled, else the figure its person's latest
+ *  statement bound it to, else live at its person's grade rate in force on the claim's date. */
 export function claimDue(claim: Claim, pct: string | undefined): string {
-  return claim.settledDue ?? due(claim.amount, pct);
+  if (claim.settledDue !== null) return claim.settledDue;
+  if (claim.stated) return claim.statedDue ?? NA;
+  return due(claim.amount, pct);
 }
 

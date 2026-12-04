@@ -52,6 +52,14 @@ public class Claim {
     @Column(name = "opened_by", length = 100)
     private String openedBy;
 
+    /** Whether the person's latest statement bound this claim to the figure it had then. */
+    @Column(name = "stated", nullable = false)
+    private boolean stated;
+
+    /** The figure the latest statement bound this claim to; null when unbound, or when it was n/a. */
+    @Column(name = "stated_due", precision = 15, scale = 2)
+    private BigDecimal statedDue;
+
     protected Claim() {
     }
 
@@ -99,6 +107,26 @@ public class Claim {
     /** Fix the claim's due as it is at settling (null when there is no rate to settle at). */
     public void fixDue(BigDecimal due) {
         this.settledDue = due;
+    }
+
+    /** Bind the claim to the figure it has at a statement (null: n/a). */
+    public void bind(BigDecimal figure) {
+        this.stated = true;
+        this.statedDue = figure;
+    }
+
+    /** Leave the claim unbound (live again). */
+    public void unbind() {
+        this.stated = false;
+        this.statedDue = null;
+    }
+
+    public boolean isStated() {
+        return stated;
+    }
+
+    public BigDecimal getStatedDue() {
+        return statedDue;
     }
 
     public BigDecimal getSettledDue() {

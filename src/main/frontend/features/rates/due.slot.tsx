@@ -11,9 +11,10 @@ import type { Rate } from './ratesQuery';
 
 /**
  * A person's due-total: the sum of their counting claims' figures as each claim shows it (a settled
- * claim's frozen figure, else live at the grade's rate on the claim's date), skipping n/a; 0.00
- * with nothing that counts. When the grade has no rate on the sheet's today it is n/a, unless a
- * settled claim keeps a figure: then it is the sum of the figures there are.
+ * claim's frozen figure, else a stated claim's bound figure, else live at the grade's rate on the
+ * claim's date), skipping n/a; 0.00 with nothing that counts. When the grade has no rate on the
+ * sheet's today it is n/a, unless a settled or stated claim keeps a figure: then it is the sum of
+ * the figures there are.
  */
 function dueTotal(person: Person, claims: Claim[], rates: Rate[], today: string): string {
   let cents = 0;
@@ -23,7 +24,7 @@ function dueTotal(person: Person, claims: Claim[], rates: Rate[], today: string)
     const d = claimDue(c, rateFor(rates, person.grade, c.date));
     if (d === NA) continue;
     cents += toCents(d);
-    if (c.status === 'SETTLED' && c.settledDue !== null) keptSettled = true;
+    if ((c.status === 'SETTLED' && c.settledDue !== null) || c.stated) keptSettled = true;
   }
   if (rateFor(rates, person.grade, today) === undefined && !keptSettled) return NA;
   return formatCents(cents);

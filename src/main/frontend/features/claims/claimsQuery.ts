@@ -7,7 +7,7 @@ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
 /** A status change a claim's buttons ask for. */
 export type ClaimAction = 'open' | 'settle' | 'void';
 
-/** A claim as the store holds it; `number` is the sheet's number for it, null while DRAFT or once VOID. `amount` always has two decimals; `date` is yyyy-MM-dd. `settledDue` is the due fixed when it was settled (two decimals), null when none was fixed. `openedBy` is who opened it, null until opened. */
+/** A claim as the store holds it; `number` is the sheet's number for it, null while DRAFT or once VOID. `amount` always has two decimals; `date` is yyyy-MM-dd. `settledDue` is the due fixed when it was settled (two decimals), null when none was fixed. `openedBy` is who opened it, null until opened. `stated` is whether the person's latest statement bound it, to the figure `statedDue` (null when n/a). */
 export type Claim = {
   id: number;
   personId: number;
@@ -18,6 +18,8 @@ export type Claim = {
   number: number | null;
   settledDue: string | null;
   openedBy: string | null;
+  stated: boolean;
+  statedDue: string | null;
 };
 /** A claim as the form submits it; a null date takes the sheet's today. */
 export type ClaimInput = { amount: string; date: string | null; note: string };
