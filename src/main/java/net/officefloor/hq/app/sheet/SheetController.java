@@ -41,13 +41,23 @@ public class SheetController {
     public record TodayRequest(@NotNull LocalDate today) {
     }
 
+    /** The id of the sheet to clone this one to. */
+    public record CloneRequest(String to) {
+    }
+
+    /** The id of the sheet a clone was made as. */
+    public record CloneView(String to) {
+    }
+
     private final SheetService service;
+    private final CloneService cloner;
     private final PeriodService periods;
     private final SettingsService settings;
     private final ClaimService claims;
 
     public SheetController(SheetService service, PeriodService periods, SettingsService settings,
-            ClaimService claims) {
+            ClaimService claims, CloneService cloner) {
+        this.cloner = cloner;
         this.claims = claims;
         this.service = service;
         this.periods = periods;
@@ -94,6 +104,18 @@ public class SheetController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can archive the sheet");
         }
         return SheetView.of(service.archive(id, userOf(user)));
+    }
+
+    /**
+     * Clone the sheet to another, never-used id: a steward only (403 for anyone else; 409 when the
+     * other sheet is not empty; 422 for a malformed id).
+     */
+    @PostMapping("/{id}/clone")
+    public CloneView cloneSheet(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody CloneRequest request) {
+        return new CloneView(cloner.cloneSheet(id, userOf(user), request.to()));
     }
 
     private static String userOf(String user) {

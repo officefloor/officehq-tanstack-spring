@@ -7,7 +7,7 @@ import { useCurrentUser, useSheetId } from '../session/session';
 import { useClaims } from '../claims/claimsQuery';
 import { usePeople } from '../people/peopleQuery';
 import { useSettings } from '../settings/settingsQuery';
-import { postArchive, putToday, sheetKey, useSheet } from './sheetQuery';
+import { postArchive, postClone, putToday, sheetKey, useSheet } from './sheetQuery';
 
 // Sheet picker: type a sheet id and load it. Loading an id again re-reads it from the store.
 function SheetPicker() {
@@ -46,7 +46,39 @@ function SheetPicker() {
     onError: () => setArchiveError('The sheet could not be archived.'),
   });
 
+  // Clone the sheet to another id: the id it was cloned to is shown once done.
+  const [cloneTo, setCloneTo] = useState('');
+  const [clonedTo, setClonedTo] = useState('');
+  const [cloneError, setCloneError] = useState('');
+  const makeClone = useSingleMutation({
+    mutationFn: (to: string) => postClone(sheetId, to, user),
+    onSuccess: (made) => {
+      setClonedTo(made.to);
+      // The clone is a new sheet: drop anything cached for its id.
+      void queryClient.resetQueries({ queryKey: sheetKey(made.to) });
+    },
+    onError: () => setCloneError('The sheet could not be cloned to that id.'),
+  });
+
   if (!user) return null;
+
+  const clearActionErrors = () => {
+    setTodayError('');
+    setArchiveError('');
+    setCloneError('');
+  };
+
+  const submitClone = (e: FormEvent) => {
+    e.preventDefault();
+    clearActionErrors();
+    setClonedTo('');
+    const to = cloneTo.trim();
+    if (!/^[A-Za-z0-9._-]{1,100}$/.test(to)) {
+      setCloneError('A sheet id is letters, digits, dots, dashes or underscores.');
+      return;
+    }
+    makeClone.mutate(to);
+  };
 
   const load = (e: FormEvent) => {
     e.preventDefault();
@@ -58,6 +90,8 @@ function SheetPicker() {
     setFormError('');
     setTodayError('');
     setArchiveError('');
+    setCloneError('');
+    setClonedTo('');
     // Drop whatever was cached for this id so the screen shows what the store holds now.
     void queryClient.resetQueries({ queryKey: sheetKey(id) });
     setSheetId(id);
@@ -65,8 +99,7 @@ function SheetPicker() {
 
   const submitToday = (e: FormEvent) => {
     e.preventDefault();
-    setTodayError('');
-    setArchiveError('');
+    clearActionErrors();
     const today = todayInput.trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(today) || !isRealDate(today)) {
       setTodayError('Today is a date, yyyy-mm-dd.');
@@ -76,7 +109,7 @@ function SheetPicker() {
   };
 
   const error =
-    formError || todayError || archiveError || (sheet.isError ? 'The sheet could not be loaded.' : '');
+    formError || todayError || archiveError || cloneError || (sheet.isError ? 'The sheet could not be loaded.' : '');
 
   return (
     <>
@@ -126,13 +159,31 @@ function SheetPicker() {
           data-testid="sheet-archive"
           disabled={archive.isPending}
           onClick={() => {
-            setArchiveError('');
-            setTodayError('');
+            clearActionErrors();
             archive.mutate();
           }}
         >
           Archive sheet
         </button>
+      </form>
+    )}
+    {sheet.data && (
+      <form onSubmit={submitClone}>
+        <label>
+          Clone to{' '}
+          <input
+            data-testid="sheet-clone-to"
+            value={cloneTo}
+            onChange={(e) => {
+              setCloneTo(e.target.value);
+              setCloneError('');
+            }}
+          />
+        </label>{' '}
+        <button type="submit" data-testid="sheet-clone" disabled={makeClone.isPending}>
+          Clone sheet
+        </button>{' '}
+        Cloned to: <strong data-testid="sheet-cloned-to">{clonedTo}</strong>
       </form>
     )}
     </>

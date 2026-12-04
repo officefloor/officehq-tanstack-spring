@@ -136,6 +136,18 @@ public class Sheet {
         this.today = today;
     }
 
+    /**
+     * A new sheet, {@code id}, cloned from this one: its today, settings, policy date and period
+     * numbering; not archived, with no claim numbered and no settle batch yet.
+     */
+    public Sheet cloneAs(String id, String createdBy, Instant createdAt) {
+        Sheet s = new Sheet(id, createdBy, createdAt, today);
+        settings.forEach(d -> s.settings.add(new DatedSetting(d.getKey(), d.getFrom(), d.getValue())));
+        s.policyDate = policyDate;
+        s.periodNumberingFrom = periodNumberingFrom;
+        return s;
+    }
+
     public String getId() {
         return id;
     }

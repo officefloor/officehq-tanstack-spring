@@ -118,6 +118,27 @@ public class Person {
         return p;
     }
 
+    /**
+     * A copy of the person for a clone of their sheet: every grade (with its from-date), their terms,
+     * contact, aliases, holds, retirement (current and past), place in the list and origin.
+     */
+    public Person cloneTo(String sheetId) {
+        Person p = new Person();
+        p.sheetId = sheetId;
+        p.listPosition = listPosition;
+        p.name = name;
+        p.nameKey = nameKey;
+        grades.forEach(g -> p.grades.add(new DatedGrade(g.getFrom(), g.getGrade())));
+        aliases.forEach(a -> p.aliases.add(new Alias(a.getAlias())));
+        holds.forEach(h -> p.holds.add(new Hold(h.getFrom(), h.getTo())));
+        pastRetirements.forEach(r -> p.pastRetirements.add(new PastRetirement(r.getFrom(), r.getTo())));
+        p.retiredFrom = retiredFrom;
+        p.terms = terms;
+        p.contact = contact;
+        p.originSheetId = originSheetId;
+        return p;
+    }
+
     /** The compared forms of the names the person goes by: their name, then their aliases. */
     List<String> nameKeys() {
         List<String> keys = new ArrayList<>();

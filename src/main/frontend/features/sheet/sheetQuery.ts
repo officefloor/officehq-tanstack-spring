@@ -32,3 +32,8 @@ export function useSheetToday(id: string, user: string): string {
 export function postArchive(id: string, user: string) {
   return postJson<Sheet>(`/api/sheets/${encodeURIComponent(id)}/archive`, {}, user);
 }
+
+/** Clone the sheet to another, never-used id (a steward only); resolves to the id the clone was made as. */
+export function postClone(id: string, to: string, user: string) {
+  return postJson<{ to: string }>(`/api/sheets/${encodeURIComponent(id)}/clone`, { to }, user);
+}
