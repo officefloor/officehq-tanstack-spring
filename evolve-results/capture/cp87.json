@@ -1,0 +1,64 @@
+{
+  "checkpoint": 87,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp87_external-reference",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A claim may carry an external reference: a text on the claim form (surrounding spaces removed),\nshown on the claim. A reference already used on the sheet, comparing without regard to case, is\nrefused with an error on the form, and nothing is saved; a blank reference is no reference. A\npasted line gives it at the end of its note as ` #<reference>` (a space, a hash, the reference:\nthat part is the reference, not part of the note), checked the same way and refusing the whole\npaste on a repeat, within the paste too. CLAIM_ADDED gains ref=<reference> at its end when one was\ngiven.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA claim may carry an external reference: a text on the claim form (surrounding spaces removed),\nshown on the claim. A reference already used on the sheet, comparing without regard to case, is\nrefused with an error on the form, and nothing is saved; a blank reference is no reference. A\npasted line gives it at the end of its note as ` #<reference>` (a space, a hash, the reference:\nthat part is the reference, not part of the note), checked the same way and refusing the whole\npaste on a repeat, within the paste too. CLAIM_ADDED gains ref=<reference> at its end when one was\ngiven.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "1a24b3ac81c84024c45253294e680dada7c4601d",
+  "reset_sha": "",
+  "preagent_sha": "9232f204be88702d0f1abf0451fa4ff488c216ec",
+  "prev_sha": "9232f204be88702d0f1abf0451fa4ff488c216ec",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.1591318000000002,
+    "input_tokens": 52,
+    "output_tokens": 12216,
+    "cache_read_tokens": 1461819,
+    "cache_creation_tokens": 77780,
+    "num_turns": 26,
+    "duration_ms": 343313,
+    "duration_api_ms": 125264,
+    "model": "claude-opus-5-5",
+    "session_id": "12dd6e27-3a12-4c81-a8cc-dd361676506d",
+    "stop_reason": "success",
+    "result_text": "Claims can now carry an external reference, and `bin/e2e` passes all 4 tests in the spec.\n\n**How it behaves**\n- **Claim form:** there's a new reference field (`claim-form-ref`), and each claim row shows its reference (`claim-ref`). Spaces around the reference are removed, and a blank one means no reference. The editor fills in the claim's current reference, so saving a claim with its own reference isn't refused.\n- **Repeats:** a reference already used on the sheet, ignoring case, is refused. The server checks this when a claim is added or edited, and refuses before anything is saved or written to the audit file. The form then shows `claim-form-error`. A unique index in the database is a second guard against two users saving the same reference at once.\n- **Paste:** a line's note may end with ` #<reference>`. That part becomes the reference and is removed from the note. A note that is only `#x` stays a note, because nothing comes before the space. A repeat, whether against the sheet or another line in the same paste, refuses the whole paste and adds nothing.\n- **Audit:** `CLAIM_ADDED` gets ` ref=<reference>` at the end only when a reference was given. `CLAIM_EDITED` is unchanged, as the spec expects.\n\n**Where the changes are**\n- New migration `V52__claim_ref.sql`: adds `ref` and a lower-case `ref_key` column with a unique index on sheet and key, and recreates the claim journal trigger so it records the new columns.\n- `Claim`, `ClaimRepository`, `ClaimController` and `ClaimService` carry the reference through add, quick-add (always none), paste, edit and the in-row amount change (which keeps the existing reference).\n- `claimsQuery.ts`, `claims.slot.tsx`, and the paste box's placeholder in `paste.slot.tsx`.\n\n**Choices worth checking**\n- **Imprecise error message:** the server doesn't send its reason to the browser, so the form can't tell a repeated reference from other refusals of the same kind. When a reference was typed, the message says it \"may already be used on this sheet (or the claim is refused for another reason)\". I considered checking for repeats in the browser to give an exact message. I didn't, because another user's changes could make it refuse a valid reference.\n- **Split claims:** a claim split off another doesn't copy its reference, since a copy would be a repeat.\n- **Old claims count:** voided claims still hold their reference, so it can't be reused on that sheet.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.1591318000000002,
+        "num_turns": 26,
+        "duration_ms": 343313,
+        "duration_api_ms": 125264,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp87.agent.jsonl",
+  "agent_diff_file": "cp87.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
