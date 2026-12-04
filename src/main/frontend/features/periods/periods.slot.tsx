@@ -10,7 +10,7 @@ import { useRates } from '../rates/ratesQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
 import { useFloor, useLate } from '../settings/settingsQuery';
-import { addPeriod, closePeriod, reopenPeriod, periodsKey, usePeriods } from './periodsQuery';
+import { addPeriod, closePeriod, generatePeriods, reopenPeriod, periodsKey, usePeriods } from './periodsQuery';
 import type { Period } from './periodsQuery';
 import { periodDueTotal } from './periodDueTotal';
 
@@ -35,6 +35,7 @@ function Periods() {
     <section data-testid="periods">
       <h2>Periods</h2>
       <PeriodForm sheetId={sheetId} user={user} />
+      <GenerateForm sheetId={sheetId} user={user} />
       {periods.isError && <p role="alert">The periods could not be loaded.</p>}
       <table>
         <thead>
@@ -193,6 +194,70 @@ function PeriodForm({ sheetId, user }: { sheetId: string; user: string }) {
       </button>
       {error && (
         <span data-testid="period-form-error" role="alert">
+          {error}
+        </span>
+      )}
+    </form>
+  );
+}
+
+// Generates one period per calendar month between two dates, and shows how many were made.
+function GenerateForm({ sheetId, user }: { sheetId: string; user: string }) {
+  const queryClient = useQueryClient();
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [error, setError] = useState('');
+  const [made, setMade] = useState<number | null>(null);
+
+  const generate = useSingleMutation({
+    mutationFn: (v: { from: string | null; to: string | null }) => generatePeriods(sheetId, v, user),
+    onSuccess: async (r) => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+      setMade(r.made);
+    },
+    onError: () => setError('The periods could not be generated: the to-date is before the from-date.'),
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setMade(null);
+    const f = from.trim();
+    const t = to.trim();
+    if ((f !== '' && !DATE.test(f)) || (t !== '' && !DATE.test(t))) {
+      setError('Dates are yyyy-mm-dd.');
+      return;
+    }
+    if (f !== '' && t !== '' && t < f) {
+      setError('The periods could not be generated: the to-date is before the from-date.');
+      return;
+    }
+    generate.mutate({ from: f === '' ? null : f, to: t === '' ? null : t });
+  };
+
+  const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {
+    set(e.target.value);
+    setError('');
+  };
+
+  return (
+    <form onSubmit={submit} data-testid="period-generate-form">
+      <label>
+        From <input data-testid="period-generate-from" type="date" value={from} onChange={field(setFrom)} />
+      </label>{' '}
+      <label>
+        To <input data-testid="period-generate-to" type="date" value={to} onChange={field(setTo)} />
+      </label>{' '}
+      <button type="submit" data-testid="period-generate" disabled={generate.isPending}>
+        Generate monthly periods
+      </button>
+      {made !== null && (
+        <span>
+          {' '}Made: <span data-testid="period-generated">{made}</span>
+        </span>
+      )}
+      {error && (
+        <span data-testid="period-generate-error" role="alert">
           {error}
         </span>
       )}

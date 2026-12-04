@@ -68,6 +68,40 @@ public class PeriodService {
     }
 
     /**
+     * Generate one period per calendar month from the from-date's month to the to-date's month, each
+     * from the first to the last day of its month and named yyyy-mm, each written as PERIOD_ADDED. A
+     * month whose name is already a period, or whose days overlap a period on the sheet, is left out.
+     * A blank from-date (or to-date) is the sheet's today. Refused (400) when the to-date is before
+     * the from-date. Returns how many were made.
+     */
+    @Transactional
+    public int generate(String sheetId, String user, LocalDate from, LocalDate to) {
+        LocalDate today = sheets.load(sheetId, user).getToday();
+        sheetRows.lockById(sheetId);
+        LocalDate f = from == null ? today : from;
+        LocalDate t = to == null ? today : to;
+        if (t.isBefore(f)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The to-date is on or after the from-date.");
+        }
+        List<Period> existing = new java.util.ArrayList<>(periods.findBySheetIdOrderByFromAscIdAsc(sheetId));
+        int made = 0;
+        for (java.time.YearMonth m = java.time.YearMonth.from(f); !m.isAfter(java.time.YearMonth.from(t)); m = m.plusMonths(1)) {
+            String name = String.format("%04d-%02d", m.getYear(), m.getMonthValue());
+            LocalDate start = m.atDay(1);
+            LocalDate end = m.atEndOfMonth();
+            if (existing.stream().anyMatch(p -> p.getName().equalsIgnoreCase(name) || p.overlaps(start, end))) {
+                continue;
+            }
+            Period saved = periods.saveAndFlush(new Period(sheetId, name, start, end));
+            existing.add(saved);
+            audit.change("PERIOD_ADDED", sheetId, user, "period=" + saved.getName(), "from=" + saved.getFrom(),
+                    "to=" + saved.getTo());
+            made++;
+        }
+        return made;
+    }
+
+    /**
      * Close a period, fixing its due-total as the screen shows it now. Refused (403) for a role the
      * permission matrix does not allow, (409) when it is already closed.
      */

@@ -65,6 +65,22 @@ public class PeriodController {
         return PeriodView.of(service.add(sheetId, userOf(user), request.name(), request.from(), request.to()));
     }
 
+    /** A month-by-month generation: a from and a to date, each blank for the sheet's today. */
+    public record GenerateRequest(LocalDate from, LocalDate to) {
+    }
+
+    /** How many periods a generation made. */
+    public record GenerateResult(int made) {
+    }
+
+    @PostMapping("/generate")
+    public GenerateResult generate(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody GenerateRequest request) {
+        return new GenerateResult(service.generate(sheetId, userOf(user), request.from(), request.to()));
+    }
+
     @PostMapping("/{id}/close")
     public PeriodView close(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,

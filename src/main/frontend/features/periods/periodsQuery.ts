@@ -38,6 +38,14 @@ export function addPeriod(sheetId: string, input: PeriodInput, user: string) {
   return postJson<Period>(base(sheetId), input, user);
 }
 
+/** Generate one period per calendar month (named yyyy-mm, first to last day) from the from-date's
+ *  month to the to-date's month, leaving out months whose name is taken or whose days overlap a
+ *  period; a blank date is the sheet's today. The server refuses (400) a to-date before the
+ *  from-date. Resolves to how many were made. */
+export function generatePeriods(sheetId: string, input: { from: string | null; to: string | null }, user: string) {
+  return postJson<{ made: number }>(`${base(sheetId)}/generate`, input, user);
+}
+
 /** Close a period, fixing its due-total; the server refuses (403) a role the permission matrix does
  *  not allow, and (409) one already closed. */
 export function closePeriod(sheetId: string, id: number, user: string) {
