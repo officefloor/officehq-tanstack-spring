@@ -56,6 +56,12 @@ public class Person {
     @OrderColumn(name = "position")
     private List<Hold> holds = new ArrayList<>();
 
+    /** The other names the person goes by, in the order they were added. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_alias", joinColumns = @JoinColumn(name = "person_id"))
+    @OrderColumn(name = "position")
+    private List<Alias> aliases = new ArrayList<>();
+
     /** The person's own terms (days); null when they have none. */
     @Column(name = "terms")
     private Integer terms;
@@ -128,6 +134,24 @@ public class Person {
             }
         }
         grades.add(new DatedGrade(from, grade));
+    }
+
+    /** The person's aliases, sorted as names are compared. */
+    public List<String> getAliases() {
+        return aliases.stream()
+                .sorted(Comparator.comparing(Alias::getAliasKey).thenComparing(Alias::getAlias))
+                .map(Alias::getAlias)
+                .toList();
+    }
+
+    /** Whether the person goes by this name (in its compared form), as their name or an alias. */
+    public boolean goesBy(String key) {
+        return nameKey.equals(key) || aliases.stream().anyMatch(a -> a.getAliasKey().equals(key));
+    }
+
+    /** Add an alias, stored trimmed. */
+    public void addAlias(String alias) {
+        aliases.add(new Alias(alias));
     }
 
     public Integer getTerms() {

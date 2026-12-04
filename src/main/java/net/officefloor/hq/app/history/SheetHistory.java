@@ -39,6 +39,7 @@ public class SheetHistory {
     private static final Table SETTING = new Table("SHEET_SETTING", List.of());
     private static final Table GRADE = new Table("PERSON_GRADE", List.of());
     private static final Table HOLD = new Table("PERSON_HOLD", List.of("PERSON_ID", "POSITION"));
+    private static final Table ALIAS = new Table("PERSON_ALIAS", List.of("PERSON_ID", "POSITION"));
     private static final Table PERIOD_TOTAL = new Table("PERIOD_PERSON_TOTAL", List.of("PERIOD_ID", "PERSON_ID"));
 
     private static final Table STATEMENT = new Table("STATEMENT", List.of("ID"));
@@ -51,10 +52,10 @@ public class SheetHistory {
     private static final Table RETIRED_NUMBER = new Table("CLAIM_NUMBER_RETIRED", List.of("ID"));
 
     private static final List<Table> TABLES = List.of(SHEET, PERSON, CLAIM, PERIOD, RATE, SETTING, GRADE, HOLD,
-            PERIOD_TOTAL, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER);
+            ALIAS, PERIOD_TOTAL, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER);
 
     /** The tables nothing else refers to: replaced outright by their rows as of the date. */
-    private static final List<Table> LEAVES = List.of(RATE, SETTING, GRADE, HOLD, PERIOD_TOTAL, STATEMENT, CLAIM_LOG,
+    private static final List<Table> LEAVES = List.of(RATE, SETTING, GRADE, HOLD, ALIAS, PERIOD_TOTAL, STATEMENT, CLAIM_LOG,
             CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER);
 
     private final JdbcTemplate jdbc;
@@ -80,6 +81,7 @@ public class SheetHistory {
         // Rows nothing else refers to are replaced outright.
         jdbc.update("DELETE FROM period_person_total WHERE period_id IN (SELECT id FROM period WHERE sheet_id = ?)", sheetId);
         jdbc.update("DELETE FROM person_hold WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
+        jdbc.update("DELETE FROM person_alias WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
         jdbc.update("DELETE FROM person_grade WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
         for (Table t : List.of(SETTING, RATE, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER)) {
             jdbc.update("DELETE FROM " + t.name() + " WHERE sheet_id = ?", sheetId);

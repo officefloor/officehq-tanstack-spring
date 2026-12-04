@@ -30,13 +30,14 @@ public class PersonController {
      *  the dated ones; retiredFrom is null when the person is not retired. */
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
             boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds, Integer terms,
-            String contact) {
+            String contact, List<String> aliases) {
         /** The person as shown on the sheet's today: with the grade in force then. */
         static PersonView of(Person p, LocalDate today) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today),
                     p.getGrades().stream().map(g -> new GradeView(g.getFrom(), g.getGrade())).toList(), p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
-                    p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), p.getTerms(), p.getContact());
+                    p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), p.getTerms(), p.getContact(),
+                    p.getAliases());
         }
     }
 
@@ -71,6 +72,10 @@ public class PersonController {
 
     /** A hold: its from-date (blank for the sheet's today) and its to-date (blank: open-ended). */
     public record HoldRequest(LocalDate from, LocalDate to) {
+    }
+
+    /** An alias to add: another name the person goes by (required). */
+    public record AliasRequest(@Size(max = 200) String alias) {
     }
 
     /** A retirement: the date the person is retired from (blank for the sheet's today). */
@@ -140,6 +145,16 @@ public class PersonController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody RetireRequest request) {
         return view(sheetId, user, service.retire(sheetId, userOf(user), id, request.from()));
+    }
+
+    /** Give the person an alias; refused when blank (422) or already a name or alias on the sheet (409). */
+    @PostMapping("/{id}/aliases")
+    public PersonView addAlias(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid AliasRequest request) {
+        return view(sheetId, user, service.addAlias(sheetId, userOf(user), id, request.alias()));
     }
 
     /** Put a hold on the person; refused (400) when it ends before it starts. */

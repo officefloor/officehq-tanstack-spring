@@ -24,6 +24,8 @@ export type Person = {
   terms: number | null;
   /** The person's contact (trimmed, lower-cased); null when they have none. */
   contact: string | null;
+  /** The other names the person goes by, sorted as names are compared. */
+  aliases: string[];
 };
 /** A hold on a person over dates, inclusive; a null end is open. */
 export type Hold = { from: string | null; to: string | null };
@@ -77,6 +79,11 @@ export function updatePerson(sheetId: string, id: number, version: number, input
  *  refused (400) when it ends before it starts. */
 export function holdPerson(sheetId: string, id: number, from: string, to: string, user: string) {
   return postJson<Person>(`${base(sheetId)}/${id}/hold`, { from: from === '' ? null : from, to: to === '' ? null : to }, user);
+}
+
+/** Give the person an alias; refused when blank or already a name or alias on the sheet. */
+export function addAlias(sheetId: string, id: number, alias: string, user: string) {
+  return postJson<Person>(`${base(sheetId)}/${id}/aliases`, { alias }, user);
 }
 
 /** Retire the person from a date ('' for the sheet's today). */

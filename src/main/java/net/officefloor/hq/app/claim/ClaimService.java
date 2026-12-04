@@ -132,13 +132,13 @@ public class ClaimService {
 
     /**
      * Quick-add: a DRAFT claim of this amount, dated the sheet's today with an empty note, for the
-     * person going by this name; a name not on the sheet first adds that person with grade A. One
+     * person going by this name (or alias); a name not on the sheet first adds that person with grade A. One
      * change: a refused claim rolls back the person added for it, and writes nothing.
      */
     @Transactional
     public Claim quickAdd(String sheetId, String user, String name, BigDecimal amount) {
         sheets.load(sheetId, user);
-        Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(name))
+        Person person = people.findOneGoingBy(sheetId, Person.keyOf(name))
                 .orElseGet(() -> personService.add(sheetId, user, name, "A", null, null));
         return add(sheetId, user, person.getId(), amount, null, "", null, null, null);
     }
@@ -194,7 +194,7 @@ public class ClaimService {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Line " + n + ": the note is too long");
             }
             final int lineNo = n;
-            Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(parts[0]))
+            Person person = people.findOneGoingBy(sheetId, Person.keyOf(parts[0]))
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
                             "Line " + lineNo + ": no one on the sheet goes by " + parts[0].trim()));
             add(sheetId, user, person.getId(), new BigDecimal(amountText).setScale(2), date, note, null, ref, null);

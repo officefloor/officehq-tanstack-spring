@@ -46,7 +46,8 @@ public class PersonService {
     @Transactional
     public Person add(String sheetId, String user, String name, String grade, Integer terms, String contact) {
         sheets.load(sheetId, user);
-        if (people.existsBySheetIdAndNameKey(sheetId, Person.keyOf(name))) {
+        if (people.existsBySheetIdAndNameKey(sheetId, Person.keyOf(name))
+                || people.existsAlias(sheetId, Person.keyOf(name))) {
             throw nameInUse();
         }
         String contactKey = Person.contactOf(contact);
@@ -85,7 +86,8 @@ public class PersonService {
         if (person.getVersion() != version) {
             throw editedMeanwhile();
         }
-        if (people.existsBySheetIdAndNameKeyAndIdNot(sheetId, Person.keyOf(name), id)) {
+        if (people.existsBySheetIdAndNameKeyAndIdNot(sheetId, Person.keyOf(name), id)
+                || people.existsAlias(sheetId, Person.keyOf(name))) {
             throw nameInUse();
         }
         String contactKey = Person.contactOf(contact);
@@ -179,6 +181,28 @@ public class PersonService {
         Person saved = save(person);
         audit.change("PERSON_HELD", sheetId, user, "name=" + saved.getName(), "from=" + start);
         rollup.audit(sheetId, user, before);
+        return saved;
+    }
+
+    /**
+     * Give the person an alias, stored trimmed, auditing PERSON_ALIAS_ADDED. Refused (422) when blank,
+     * and (409) when it equals, as names are compared, any name or alias on the sheet.
+     */
+    @Transactional
+    public Person addAlias(String sheetId, String user, long id, String alias) {
+        sheets.load(sheetId, user);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        if (alias == null || alias.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "An alias cannot be blank");
+        }
+        String key = Person.keyOf(alias);
+        if (people.existsBySheetIdAndNameKey(sheetId, key) || people.existsAlias(sheetId, key)) {
+            throw nameInUse();
+        }
+        person.addAlias(alias);
+        Person saved = save(person);
+        audit.change("PERSON_ALIAS_ADDED", sheetId, user, "name=" + saved.getName(), "alias=" + alias.trim());
         return saved;
     }
 

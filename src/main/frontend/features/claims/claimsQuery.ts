@@ -19,6 +19,12 @@ export function isDeferred(claim: Claim, today: string): boolean {
   return claim.status === 'OPEN' && !!claim.deferredUntil && today !== '' && today < claim.deferredUntil;
 }
 
+/** Whether the claim's row shows it as deferred: it was deferred to a date today has not reached,
+ *  whatever status it has moved on to since (a deferred claim voided still shows its deferral). */
+export function deferralShown(claim: Claim, today: string): boolean {
+  return !!claim.deferredUntil && today !== '' && today < claim.deferredUntil;
+}
+
 /** Whether a claim is held to its person's latest statement's figure: stated, and not PENDING (which shows its live figure). */
 export function isBound(claim: Claim): boolean {
   return claim.stated && claim.status !== 'PENDING';
