@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.settings.ViewerCounts;
+import net.officefloor.hq.app.template.ClaimTemplateService;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -99,9 +100,11 @@ public class ClaimController {
     }
 
     private final ClaimService service;
+    private final ClaimTemplateService templates;
 
-    public ClaimController(ClaimService service) {
+    public ClaimController(ClaimService service, ClaimTemplateService templates) {
         this.service = service;
+        this.templates = templates;
     }
 
     /** Every claim on the sheet, newest first. */
@@ -124,6 +127,20 @@ public class ClaimController {
             @RequestBody @Valid ClaimRequest request) {
         return view(service.add(sheetId, userOf(user), personId, request.amount(), request.date(), request.note(),
                 request.corrects(), request.ref(), request.tags()));
+    }
+
+    /** A claim from a template, as the person's row submits it: the template's name. */
+    public record FromTemplateRequest(@NotBlank @Size(max = 1000) String template) {
+    }
+
+    /** Add a DRAFT claim for a person with a template's amount and note as they are now, undated. */
+    @PostMapping("/people/{personId}/claims/from-template")
+    public ClaimView addFromTemplate(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long personId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid FromTemplateRequest request) {
+        return view(templates.addClaim(sheetId, userOf(user), personId, request.template()));
     }
 
     /** Quick-add a DRAFT claim for a person by name, adding the person (grade A) when new. */

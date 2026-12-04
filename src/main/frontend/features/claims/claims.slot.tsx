@@ -17,6 +17,7 @@ import { useSheet, useSheetToday } from '../sheet/sheetQuery';
 import { selectClaim, useSelectedClaims } from './claimSelection';
 import { useVoidReasons } from '../voidReasons/voidReasonsQuery';
 import { useDelegations } from '../delegation/delegationQuery';
+import { claimFromTemplate, useTemplates } from '../templates/templatesQuery';
 
 // The "Claims" column of the people table: a person's claims, newest first, and the form that
 // adds one (or saves the claim being edited — URL search param `editClaim`). The edit button asks the
@@ -710,6 +711,32 @@ function ClaimForm({
   const [ref, setRef] = useState(editing?.ref ?? '');
   const [tags, setTags] = useState(editing ? tagsShown(editing) : '');
   const [error, setError] = useState('');
+  // The template a claim is added from (by name): a DRAFT claim with its amount and note as they are now.
+  const templates = useTemplates(sheetId, user, !editing);
+  const [template, setTemplate] = useState('');
+
+  const fromTemplate = useSingleMutation({
+    mutationFn: (name: string) => claimFromTemplate(sheetId, person.id, name, user),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 404
+          ? 'That template is not on this sheet.'
+          : e instanceof HttpError && e.status === 403
+            ? 'Your role may not add a claim.'
+            : 'The claim could not be added from the template (its date may fall in a closed period, or the person is retired then).',
+      ),
+  });
+
+  const addFromTemplate = () => {
+    setError('');
+    onFormChanged();
+    if (template === '') {
+      setError('Choose a template to add a claim from.');
+      return;
+    }
+    fromTemplate.mutate(template);
+  };
 
   const save = useSingleMutation({
     mutationFn: (input: ClaimInput) =>
@@ -836,6 +863,32 @@ function ClaimForm({
       <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
         {editing ? 'Save claim' : 'Add claim'}
       </button>
+      {!editing && (
+        <>
+          {' '}
+          <select
+            data-testid="claim-template-select"
+            aria-label="Template"
+            value={template}
+            onChange={(e) => edited(setTemplate)(e.target.value)}
+          >
+            <option value="">Template…</option>
+            {(templates.data ?? []).map((t) => (
+              <option key={t.id} value={t.name}>
+                {t.name}
+              </option>
+            ))}
+          </select>{' '}
+          <button
+            type="button"
+            data-testid="claim-template-add"
+            disabled={fromTemplate.isPending}
+            onClick={addFromTemplate}
+          >
+            Add from template
+          </button>
+        </>
+      )}
       {error && (
         <span data-testid="claim-form-error" role="alert">
           {error}
