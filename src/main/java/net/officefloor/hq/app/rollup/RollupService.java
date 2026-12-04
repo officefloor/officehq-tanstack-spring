@@ -144,7 +144,7 @@ public class RollupService {
         Map<Long, ClaimStatus> asOf = statusesAsOf(sheetId, to);
         for (Claim c : sheetClaims) {
             Person p = byId.get(c.getPersonId());
-            if (p == null || c.getDate().isBefore(from) || c.getDate().isAfter(to)
+            if (p == null || c.getDueBy().isBefore(from) || c.getDueBy().isAfter(to)
                     || !p.countsAs(c, asOf.get(c.getId()), today)) {
                 continue;
             }
@@ -170,7 +170,7 @@ public class RollupService {
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             long due = 0;
             for (Claim c : sheetClaims) {
-                if (!c.getPersonId().equals(p.getId()) || c.getDate().isBefore(from) || c.getDate().isAfter(to)
+                if (!c.getPersonId().equals(p.getId()) || c.getDueBy().isBefore(from) || c.getDueBy().isAfter(to)
                         || !p.countsAs(c, asOf.get(c.getId()), today)) {
                     continue;
                 }

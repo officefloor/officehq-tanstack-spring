@@ -9,13 +9,13 @@ export type Period = {
   name: string;
   from: string;
   to: string;
-  /** A closed period's due-total is fixed (closedTotal), and no claim dated in it may change. */
+  /** A closed period's due-total is fixed (closedTotal), and no claim whose due-by is in it may change. */
   closed: boolean;
   closedTotal: string | null;
   /** Each person's due-total for the period, fixed when it was closed (by person id); empty while
    *  open. A person added since has none (0.00). */
   closedPersonTotals: Record<string, string>;
-  /** A soft-closed period is closed (its figures fixed), yet claims dated in it may still change. */
+  /** A soft-closed period is closed (its figures fixed), yet claims whose due-by is in it may still change. */
   soft: boolean;
 };
 export type PeriodInput = { name: string; from: string; to: string };

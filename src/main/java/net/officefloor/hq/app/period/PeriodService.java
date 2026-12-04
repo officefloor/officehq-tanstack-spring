@@ -120,7 +120,7 @@ public class PeriodService {
 
     /**
      * Soft-close an open period: its due-total and each person's figure are fixed now, but claims
-     * dated inside it may still be added and changed. Refused (403) for a role the permission matrix
+     * whose due-by is inside it may still be added and changed. Refused (403) for a role the permission matrix
      * does not allow to close, (409) when it is already closed or soft-closed.
      */
     @Transactional
@@ -199,10 +199,10 @@ public class PeriodService {
         return saved;
     }
 
-    /** Refuse (409) a change to a claim dated inside a period closed outright (a soft-closed one allows it). */
+    /** Refuse (409) a change to a claim whose due-by is inside a period closed outright (a soft-closed one allows it). */
     public void requireOpen(String sheetId, LocalDate date) {
         if (date != null && periods.closedOn(sheetId, date)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim's date is inside a closed period.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim's due-by is inside a closed period.");
         }
     }
 

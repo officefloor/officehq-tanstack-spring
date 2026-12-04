@@ -16,13 +16,14 @@ export function statusAsOf(claim: Claim, day: string): Claim['status'] | undefin
 }
 
 /** A person's live due-total for a period, in cents: the due (as each claim shows it now) of their
- *  claims dated in it that counted by the status they had at the end of its last day, skipping n/a,
- *  their deferred claims and their open claims dated within one of their holds. */
+ *  claims whose due-by falls in it (a claim's period is the one containing its due-by) that counted
+ *  by the status they had at the end of its last day, skipping n/a, their deferred claims and their
+ *  open claims dated within one of their holds. */
 function personLiveCents(period: Period, person: Person, claims: Claim[], rates: Rate[], floor: string, late: Late): number {
   const held = holdsOf([person]);
   let cents = 0;
   for (const c of claims) {
-    if (c.personId !== person.id || c.date < period.from || c.date > period.to) continue;
+    if (c.personId !== person.id || c.dueBy < period.from || c.dueBy > period.to) continue;
     const status = statusAsOf(c, period.to);
     if (status === undefined || !countsLive({ ...c, status }, held, late.today)) continue;
     const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);

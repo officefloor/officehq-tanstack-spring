@@ -98,7 +98,7 @@ public class Period {
         return closed && soft;
     }
 
-    /** Whether the period is closed outright (not soft-closed): no claim dated in it may change. */
+    /** Whether the period is closed outright (not soft-closed): no claim whose due-by is in it may change. */
     public boolean isHardClosed() {
         return closed && !soft;
     }
