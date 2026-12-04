@@ -27,7 +27,8 @@ public class PoolController {
     }
 
     /** A member as the pool's row submits it: the person, or the pool (exactly one), and its share percent. */
-    public record MemberRequest(Long personId, Long poolId, @NotBlank @Size(max = 50) String share) {
+    public record MemberRequest(Long personId, Long poolId, @NotBlank @Size(max = 50) String share,
+            @Size(max = 20) String from, @Size(max = 20) String to) {
     }
 
     private final PoolService service;
@@ -69,9 +70,11 @@ public class PoolController {
                     "A member is a person or a pool.");
         }
         if (request.poolId() != null) {
-            service.addPoolMember(sheetId, userOf(user), poolId, request.poolId(), request.share());
+            service.addPoolMember(sheetId, userOf(user), poolId, request.poolId(), request.share(),
+                    request.from(), request.to());
         } else {
-            service.addMember(sheetId, userOf(user), poolId, request.personId(), request.share());
+            service.addMember(sheetId, userOf(user), poolId, request.personId(), request.share(),
+                    request.from(), request.to());
         }
     }
 

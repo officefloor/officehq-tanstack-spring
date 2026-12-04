@@ -16,6 +16,12 @@ export type PoolMember = {
   /** A person with a hold in force on the sheet's today: their cut is 0.00, their share spread over
    *  the members with a cut. */
   held: boolean;
+  /** The membership's from-date and to-date (yyyy-mm-dd, inclusive), null when not given. */
+  from: string | null;
+  to: string | null;
+  /** Whether the membership's dates include the sheet's today. A member that is not current is left
+   *  out entirely: not in the total share, not in the balance, no cut (`cut` is null). */
+  current: boolean;
 };
 
 /** A pool on the sheet, with its members (in the order added), total share and whether it is
@@ -43,13 +49,15 @@ export function addPool(sheetId: string, name: string, user: string) {
 
 /** Add a person, or another pool, to a pool with a share; the server refuses (422) a bad share,
  *  (409) a person already in the pool, and (409) a pool already a member of one, one that would
- *  contain itself, or a chain of pools more than three deep. */
+ *  contain itself, or a chain of pools more than three deep; (422) a to-date before the from-date.
+ *  Blank dates are sent as '' (no date). */
 export function addPoolMember(
   sheetId: string,
   poolId: number,
   member: { personId: number } | { poolId: number },
   share: string,
+  dates: { from: string; to: string },
   user: string,
 ) {
-  return postJson<void>(`${base(sheetId)}/${poolId}/members`, { ...member, share }, user);
+  return postJson<void>(`${base(sheetId)}/${poolId}/members`, { ...member, share, ...dates }, user);
 }

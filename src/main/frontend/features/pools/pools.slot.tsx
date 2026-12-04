@@ -22,6 +22,11 @@ function shareProblem(share: string): string {
   return '';
 }
 
+/** Why a membership's dates are refused, or '' when they are fine: a to-date is never before the from-date. */
+function datesProblem(from: string, to: string): string {
+  return from !== '' && to !== '' && to < from ? 'The to-date cannot be before the from-date.' : '';
+}
+
 const MAX_DEPTH = 3;
 
 /** Why adding pool `memberId` to pool `poolId` is refused, or '' when it is fine: a pool is a member
@@ -75,21 +80,25 @@ function PoolRow({
   // 'person:<id>' or 'pool:<id>'
   const [member, setMember] = useState('');
   const [share, setShare] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [error, setError] = useState('');
 
   const add = useSingleMutation({
     mutationFn: (v: { member: { personId: number } | { poolId: number }; share: string }) =>
-      addPoolMember(sheetId, pool.id, v.member, v.share, user),
+      addPoolMember(sheetId, pool.id, v.member, v.share, { from, to }, user),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
       setShare('');
+      setFrom('');
+      setTo('');
     },
     onError: (e) =>
       setError(
         e instanceof HttpError && e.status === 409
           ? 'That member cannot be added to the pool.'
           : e instanceof HttpError && (e.status === 400 || e.status === 422)
-            ? 'The share must be more than 0.00 and at most 100.00, with two decimals.'
+            ? 'The share must be more than 0.00 and at most 100.00, with two decimals, and the to-date not before the from-date.'
             : 'The member could not be added.',
       ),
   });
@@ -99,7 +108,7 @@ function PoolRow({
     setError('');
     const [kind, raw] = member.split(':');
     const id = Number(raw);
-    const problem = shareProblem(share);
+    const problem = shareProblem(share) || datesProblem(from, to);
     if (kind === 'pool' && pools.some((p) => p.id === id)) {
       const nest = nestProblem(pools, pool.id, id);
       if (nest) {
@@ -140,7 +149,9 @@ function PoolRow({
             data-testid={m.poolId != null ? `pool-member-${pool.name}-pool-${m.name}` : `pool-member-${pool.name}-${m.personId}`}
           >
             <span data-testid="pool-member-name">{m.poolId != null ? `pool:${m.name}` : m.name}</span>{' '}
-            <span data-testid="pool-share">{m.share}</span>%{m.retired ? ' (retired)' : ''}, cut{' '}
+            <span data-testid="pool-share">{m.share}</span>%{m.retired ? ' (retired)' : ''}
+            {m.from || m.to ? ` (${m.from ?? '…'} to ${m.to ?? '…'})` : ''}
+            {m.current ? '' : ' (not current)'}, cut{' '}
             <span data-testid="pool-cut">{m.cut ?? ''}</span>
           </li>
         ))}
@@ -177,6 +188,30 @@ function PoolRow({
             setError('');
           }}
         />{' '}
+        <label>
+          From{' '}
+          <input
+            data-testid="pool-member-from"
+            type="date"
+            value={from}
+            onChange={(e) => {
+              setFrom(e.target.value);
+              setError('');
+            }}
+          />
+        </label>{' '}
+        <label>
+          To{' '}
+          <input
+            data-testid="pool-member-to"
+            type="date"
+            value={to}
+            onChange={(e) => {
+              setTo(e.target.value);
+              setError('');
+            }}
+          />
+        </label>{' '}
         <button type="submit" data-testid="pool-member-add" disabled={add.isPending}>
           Add member
         </button>
