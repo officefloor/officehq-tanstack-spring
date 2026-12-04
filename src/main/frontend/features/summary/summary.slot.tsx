@@ -1,5 +1,6 @@
 import { HomeMain } from '../../slots/defs/homeMain';
 import { formatCents, toCents, useClaims } from '../claims/claimsQuery';
+import type { Claim } from '../claims/claimsQuery';
 import { GRADES, gradeOn, usePeople } from '../people/peopleQuery';
 import { periodDueTotal } from '../periods/periodDueTotal';
 import { usePeriods } from '../periods/periodsQuery';
@@ -10,7 +11,12 @@ import { useFloor, useLate } from '../settings/settingsQuery';
 import { useSheet } from '../sheet/sheetQuery';
 
 /** Every status the summary counts, in the order shown. */
-const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+
+/** How many of the claims are in a status. */
+export function statusCount(claims: Claim[], status: string): number {
+  return claims.filter((c) => c.status === status).length;
+}
 
 // The summary panel: per grade, the people on it today (retired people left out) and their
 // due-totals added up (skipping n/a); per period, its due-total; per status, the claims in it.
@@ -87,7 +93,7 @@ function Summary() {
             <tr key={s} data-testid={`summary-status-${s}`}>
               <td>{s}</td>
               <td data-testid={`summary-status-${s}-count`}>
-                {claims.data ? String(claims.data.filter((c) => c.status === s).length) : ''}
+                {claims.data ? String(statusCount(claims.data, s)) : ''}
               </td>
             </tr>
           ))}

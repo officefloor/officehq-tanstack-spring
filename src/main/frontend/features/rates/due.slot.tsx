@@ -8,6 +8,9 @@ import { useSheet, useSheetToday } from '../sheet/sheetQuery';
 import { useFloor, useLate } from '../settings/settingsQuery';
 import { dueTotal } from './dueTotal';
 import { NA, useRates } from './ratesQuery';
+import type { Rate } from './ratesQuery';
+import type { Claim } from '../claims/claimsQuery';
+import type { Late } from '../claims/overdue';
 
 // The "Due" column of the people table: each person's due-total.
 function DueCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
@@ -21,6 +24,16 @@ function DueCell({ person, sheetId, user }: { person: Person; sheetId: string; u
       {claims.data && rates.data && today && floor && late ? dueTotal(person, claims.data, rates.data, today, floor, late) : ''}
     </td>
   );
+}
+
+/** The sheet's due-total in cents: everyone's due-total added up, skipping n/a. */
+export function sheetDueCents(people: Person[], claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): number {
+  let cents = 0;
+  for (const p of people) {
+    const d = dueTotal(p, claims, rates, today, floor, late);
+    if (d !== NA) cents += toCents(d);
+  }
+  return cents;
 }
 
 // The sheet's due-total: everyone's due-total added up, skipping n/a.
@@ -39,12 +52,7 @@ function DueTotal() {
   let total = '';
   const today = sheet.data?.today ?? '';
   if (people.data && claims.data && rates.data && today && floor && late) {
-    let cents = 0;
-    for (const p of people.data) {
-      const d = dueTotal(p, claims.data, rates.data, today, floor, late);
-      if (d !== NA) cents += toCents(d);
-    }
-    total = formatCents(cents);
+    total = formatCents(sheetDueCents(people.data, claims.data, rates.data, today, floor, late));
   }
 
   return (

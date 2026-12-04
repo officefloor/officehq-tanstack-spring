@@ -32,7 +32,19 @@ function overdueOf(person: Person, claims: Claim[], rates: Rate[], floor: string
   return { count, cents };
 }
 
-function useOverdueInputs(sheetId: string, user: string, enabled = true) {
+/** The sheet's overdue figures: everyone's added up. */
+export function sheetOverdue(people: Person[], claims: Claim[], rates: Rate[], floor: string, late: Late): Overdue {
+  let count = 0;
+  let cents = 0;
+  for (const p of people) {
+    const o = overdueOf(p, claims, rates, floor, late);
+    count += o.count;
+    cents += o.cents;
+  }
+  return { count, cents };
+}
+
+export function useOverdueInputs(sheetId: string, user: string, enabled = true) {
   const claims = useClaims(sheetId, user, enabled);
   const rates = useRates(sheetId, user, enabled);
   const floor = useFloor(sheetId, user, enabled);
@@ -66,15 +78,9 @@ function OverdueTotal() {
   let count = '';
   let total = '';
   if (people.data && inputs) {
-    let n = 0;
-    let cents = 0;
-    for (const p of people.data) {
-      const o = overdueOf(p, inputs.claims, inputs.rates, inputs.floor, inputs.late);
-      n += o.count;
-      cents += o.cents;
-    }
-    count = String(n);
-    total = formatCents(cents);
+    const o = sheetOverdue(people.data, inputs.claims, inputs.rates, inputs.floor, inputs.late);
+    count = String(o.count);
+    total = formatCents(o.cents);
   }
 
   return (
