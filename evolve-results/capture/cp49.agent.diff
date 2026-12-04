@@ -1,0 +1,190 @@
+diff --git a/src/main/frontend/features/claims/claimsQuery.ts b/src/main/frontend/features/claims/claimsQuery.ts
+index f28f6cf8d..4100866ad 100644
+--- a/src/main/frontend/features/claims/claimsQuery.ts
++++ b/src/main/frontend/features/claims/claimsQuery.ts
+@@ -147,3 +147,8 @@ export function bulkOpen(sheetId: string, ids: number[], user: string) {
+ export function bulkSettle(sheetId: string, ids: number[], user: string) {
+   return postJson<{ settled: number; refused: number }>(`${base(sheetId)}/claims/bulk-settle`, { ids }, user);
+ }
++
++/** Paste lines of name,amount,date,note: a DRAFT claim per line, all or none; how many were added. */
++export function pasteClaims(sheetId: string, text: string, user: string) {
++  return postJson<{ added: number }>(`${base(sheetId)}/claims/paste`, { text }, user);
++}
+diff --git a/src/main/frontend/features/claims/paste.slot.tsx b/src/main/frontend/features/claims/paste.slot.tsx
+new file mode 100644
+index 000000000..e80e1c3f8
+--- /dev/null
++++ b/src/main/frontend/features/claims/paste.slot.tsx
+@@ -0,0 +1,80 @@
++import { useEffect, useState } from 'react';
++import type { FormEvent } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { useSingleMutation } from '../../query/useSingleMutation';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { useCurrentUser, useSheetId } from '../session/session';
++import { useSheet, sheetKey } from '../sheet/sheetQuery';
++import { pasteClaims } from './claimsQuery';
++
++// The paste box: lines of name,amount,date,note (date blank for the sheet's today, the note optional
++// and may hold commas) each add a DRAFT claim for the person going by that name. The server checks
++// every line by the claim form's rules first: one refused line refuses the whole paste. Shows how
++// many were added; the count is cleared while a new paste runs.
++function PasteClaims() {
++  const [user] = useCurrentUser();
++  const [sheetId] = useSheetId();
++  const sheet = useSheet(sheetId, user);
++  const queryClient = useQueryClient();
++  const [text, setText] = useState('');
++  const [added, setAdded] = useState<number | null>(null);
++  const [error, setError] = useState('');
++  useEffect(() => {
++    setAdded(null);
++    setError('');
++  }, [sheetId]);
++
++  const run = useSingleMutation({
++    mutationFn: (t: string) => pasteClaims(sheetId, t, user),
++    onSuccess: async (r) => {
++      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
++      setText('');
++      setAdded(r.added);
++    },
++    onError: () => setError('The claims could not be pasted: nothing was added.'),
++  });
++
++  if (!user || !sheet.data) return null;
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setAdded(null);
++    setError('');
++    if (!text.trim()) {
++      setError('Paste at least one line of name,amount,date,note.');
++      return;
++    }
++    run.mutate(text);
++  };
++
++  return (
++    <form onSubmit={submit} data-testid="paste-panel">
++      <textarea
++        data-testid="paste-claims"
++        aria-label="Paste claims (name,amount,date,note)"
++        placeholder="name,amount,date,note"
++        rows={4}
++        value={text}
++        onChange={(e) => {
++          setText(e.target.value);
++          setError('');
++        }}
++      />{' '}
++      <button type="submit" data-testid="paste-submit" disabled={run.isPending}>
++        Paste claims
++      </button>{' '}
++      {added !== null && (
++        <>
++          Added <span data-testid="paste-added">{added}</span>
++        </>
++      )}
++      {error && (
++        <span data-testid="paste-error" role="alert">
++          {error}
++        </span>
++      )}
++    </form>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 14, Component: PasteClaims });
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 3731e0176..76024876b 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -109,6 +109,23 @@ public class ClaimController {
+         return view(service.quickAdd(sheetId, userOf(user), request.name(), request.amount()));
+     }
+ 
++    /** A paste of claims: lines of name,amount,date,note. */
++    public record PasteRequest(@Size(max = 1_000_000) String text) {
++    }
++
++    /** How a paste went: how many claims it added. */
++    public record PasteView(int added) {
++    }
++
++    /** Add a DRAFT claim per pasted line, all or none. */
++    @PostMapping("/claims/paste")
++    public PasteView paste(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @RequestHeader(name = "X-User", defaultValue = "") String user,
++            @RequestBody @Valid PasteRequest request) {
++        return new PasteView(service.paste(sheetId, userOf(user), request.text()));
++    }
++
+     @PutMapping("/claims/{id}")
+     public ClaimView update(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 9ce29dd14..6cd75116d 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -108,6 +108,58 @@ public class ClaimService {
+         return add(sheetId, user, person.getId(), amount, null, "", null);
+     }
+ 
++    /** The claim form's amount: up to two decimals, negative only for a correction. */
++    private static final java.util.regex.Pattern PASTE_AMOUNT = java.util.regex.Pattern.compile("-?\\d{1,13}(\\.\\d{1,2})?");
++
++    /**
++     * Paste claims: each non-blank line is name,amount,date,note (the date blank for the sheet's
++     * today, the note optional and may hold commas) and adds a DRAFT claim, in order, for the person
++     * on the sheet going by that name. One change: every line is held to exactly the claim form's
++     * rules, and if any is refused (422/404/409) nothing is added and nothing is written.
++     */
++    @Transactional
++    public int paste(String sheetId, String user, String text) {
++        sheets.load(sheetId, user);
++        List<String> lines = text == null ? List.of()
++                : text.lines().filter(l -> !l.isBlank()).toList();
++        if (lines.isEmpty()) {
++            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Paste at least one line");
++        }
++        int n = 0;
++        for (String line : lines) {
++            n++;
++            String[] parts = line.split(",", 4);
++            if (parts.length < 2 || parts[0].isBlank()) {
++                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
++                        "Line " + n + " needs name,amount,date,note");
++            }
++            String amountText = parts[1].trim();
++            if (!PASTE_AMOUNT.matcher(amountText).matches()) {
++                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
++                        "Line " + n + ": the amount must have at most two decimals");
++            }
++            LocalDate date = null;
++            if (parts.length > 2 && !parts[2].isBlank()) {
++                try {
++                    date = LocalDate.parse(parts[2].trim());
++                } catch (java.time.format.DateTimeParseException e) {
++                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
++                            "Line " + n + ": the date must be yyyy-MM-dd");
++                }
++            }
++            String note = parts.length > 3 ? parts[3].trim() : "";
++            if (note.length() > 1000) {
++                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Line " + n + ": the note is too long");
++            }
++            final int lineNo = n;
++            Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(parts[0]))
++                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
++                            "Line " + lineNo + ": no one on the sheet goes by " + parts[0].trim()));
++            add(sheetId, user, person.getId(), new BigDecimal(amountText).setScale(2), date, note, null);
++        }
++        return n;
++    }
++
+     /**
+      * Change a DRAFT claim's amount, date and note; a missing date takes the sheet's today. A claim
+      * past DRAFT is refused (409): to change an open claim, void it and add a new one.
