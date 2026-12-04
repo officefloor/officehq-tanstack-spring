@@ -104,3 +104,8 @@ export function formatCents(cents: number): string {
 export function claimed(claims: Claim[], held: Set<number> = new Set()): string {
   return formatCents(claims.filter((c) => countsLive(c, held)).reduce((sum, c) => sum + toCents(c.amount), 0));
 }
+
+/** Open the given claims together, in list order; those that cannot be opened are left as they are. */
+export function bulkOpen(sheetId: string, ids: number[], user: string) {
+  return postJson<{ opened: number; refused: number }>(`${base(sheetId)}/claims/bulk-open`, { ids }, user);
+}

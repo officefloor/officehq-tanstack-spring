@@ -14,6 +14,7 @@ import { periodOf, usePeriods } from '../periods/periodsQuery';
 import { useFloor, useLate, useTerms } from '../settings/settingsQuery';
 import { dueBy, isOverdue } from './overdue';
 import { useSheetToday } from '../sheet/sheetQuery';
+import { selectClaim, useSelectedClaims } from './claimSelection';
 
 // The "Claims" column of the people table: a person's claims, newest first, and the form that
 // adds one (or saves the claim being edited — URL search param `editClaim`). Only a DRAFT claim can
@@ -27,6 +28,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
   const today = useSheetToday(sheetId, user);
   const late = useLate(sheetId, user);
   const [editingId, setEditingId] = useSearchParam('editClaim', asNumber);
+  const selected = useSelectedClaims();
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
   const editing = mine.find((c) => c.id === editingId);
   // The claim whose edit the server refused (it is no longer a DRAFT), shown on that claim's row.
@@ -51,6 +53,13 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
       <ul>
         {mine.map((c) => (
           <li key={c.id} data-testid={`claim-row-${c.id}`}>
+            <input
+              type="checkbox"
+              data-testid="claim-select"
+              aria-label="Select claim"
+              checked={selected.has(c.id)}
+              onChange={(e) => selectClaim(c.id, e.target.checked)}
+            />{' '}
             <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
             <span data-testid="claim-amount">{c.amount}</span>{' '}
             <span data-testid="claim-date">{c.date}</span>{' '}

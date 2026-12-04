@@ -58,6 +58,14 @@ public class ClaimController {
             @NotNull @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal amount) {
     }
 
+    /** The claims a bulk action is asked for. */
+    public record BulkRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids) {
+    }
+
+    /** How a bulk open went: how many claims opened and how many were refused. */
+    public record BulkOpenView(int opened, int refused) {
+    }
+
     private final ClaimService service;
 
     public ClaimController(ClaimService service) {
@@ -108,6 +116,16 @@ public class ClaimController {
             @PathVariable long id,
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
         return ClaimView.of(service.moveTo(sheetId, userOf(user), id, ClaimStatus.OPEN));
+    }
+
+    /** Open the selected claims together, in list order; a claim that cannot be opened is left as it is. */
+    @PostMapping("/claims/bulk-open")
+    public BulkOpenView bulkOpen(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid BulkRequest request) {
+        ClaimService.BulkResult r = service.bulkOpen(sheetId, userOf(user), request.ids());
+        return new BulkOpenView(r.done(), r.refused());
     }
 
     /** Settle an OPEN claim; the user who opened it may not (403). */

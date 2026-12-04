@@ -4,7 +4,12 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.rollup.RollupService;
@@ -19,6 +24,7 @@ import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /** The claims people make on each sheet. */
@@ -34,10 +40,12 @@ public class ClaimService {
     private final PeriodService periods;
     private final PersonService personService;
     private final SettingsService settings;
+    private final TransactionTemplate transactions;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, PersonService personService,
-            SettingsService settings) {
+            SettingsService settings, TransactionTemplate transactions) {
+        this.transactions = transactions;
         this.settings = settings;
         this.personService = personService;
         this.periods = periods;
@@ -165,6 +173,40 @@ public class ClaimService {
         }
         rollup.audit(sheetId, user, before);
         return moved;
+    }
+
+    /** How a bulk action went: how many claims it changed and how many it refused. */
+    public record BulkResult(int done, int refused) {
+    }
+
+    /**
+     * Open the selected claims together, in list order (people in the order they were added, newest
+     * claim first within a person), numbering each as it opens. Each claim opens in its own change:
+     * one that cannot be opened (or is not on the sheet) is refused and left as it is, writing nothing.
+     */
+    public BulkResult bulkOpen(String sheetId, String user, List<Long> ids) {
+        transactions.executeWithoutResult(t -> sheets.load(sheetId, user));
+        Set<Long> selected = new LinkedHashSet<>(ids);
+        Map<Long, Integer> personOrder = new HashMap<>();
+        List<Person> listed = people.findBySheetIdOrderByIdAsc(sheetId);
+        for (int i = 0; i < listed.size(); i++) {
+            personOrder.put(listed.get(i).getId(), i);
+        }
+        List<Claim> ordered = claims.findBySheetIdOrderByIdDesc(sheetId).stream()
+                .filter(c -> selected.contains(c.getId()))
+                .sorted(Comparator.comparing((Claim c) -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE))
+                        .thenComparing(Claim::getId, Comparator.reverseOrder()))
+                .toList();
+        int opened = 0;
+        for (Claim c : ordered) {
+            try {
+                transactions.executeWithoutResult(t -> moveTo(sheetId, user, c.getId(), ClaimStatus.OPEN));
+                opened++;
+            } catch (ResponseStatusException refused) {
+                // left as it is
+            }
+        }
+        return new BulkResult(opened, selected.size() - opened);
     }
 
     /**
