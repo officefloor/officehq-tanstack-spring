@@ -315,7 +315,7 @@ public class Sheet {
      * A claim's figure with its late charge on top: when the claim is OPEN and overdue (its due-by,
      * fixed when it was created, is before the sheet's today), for each full 30 days it is overdue,
      * the late percent in force on that boundary date (the due-by plus 30, 60, 90 ... days) of the
-     * figure, each rounded to two decimals by the claim's date (see {@link #roundingFor}), the
+     * figure plus the charges of the boundaries before it (compounding), each rounded to two decimals by the claim's date (see {@link #roundingFor}), the
      * charges added up. The figure itself (null: n/a) is unchanged otherwise. With grace days for the
      * person's grade ({@code grade}, the grade on the claim's date) in force on the claim's date, the
      * due-by plus the grace stands in for the due-by (see {@link #lateFrom}).
@@ -327,7 +327,8 @@ public class Sheet {
 
     /**
      * The late charge on a figure: the sum, over each 30-day boundary past the due-by up to today, of
-     * the late percent in force on that boundary of the figure, rounded; zero when the claim is not
+     * the late percent in force on that boundary of the figure plus the charges of the boundaries
+     * before it (compounding), rounded; zero when the claim is not
      * OPEN and overdue a full period.
      */
     public static BigDecimal lateCharge(BigDecimal figure, boolean open, LocalDate dueBy, LocalDate today,
@@ -342,7 +343,7 @@ public class Sheet {
             if (pct == null || pct.signum() == 0) {
                 continue;
             }
-            total = total.add(figure.multiply(pct).movePointLeft(2).setScale(2, rounding));
+            total = total.add(figure.add(total).multiply(pct).movePointLeft(2).setScale(2, rounding));
         }
         return total;
     }

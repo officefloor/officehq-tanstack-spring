@@ -113,7 +113,8 @@ function daysBetween(from: string, to: string): number {
 /**
  * A claim's late charge in whole cents on a figure (in cents): when it is open and overdue, for each
  * full 30 days past its due-by (plus its grace days), the late percent in force on that boundary date
- * (the due-by plus the grace, plus 30, 60, 90 ... days) of the figure, each rounded like its due (half up before the policy date, half to
+ * (the due-by plus the grace, plus 30, 60, 90 ... days) of the figure plus the charges of the
+ * boundaries before it (compounding), each rounded like its due (half up before the policy date, half to
  * even on or after it), the charges added up; a boundary whose percent is 0.00 adds nothing.
  * 0 otherwise. Never bound by a statement: it follows the sheet's today.
  */
@@ -127,7 +128,7 @@ export function lateCents(claim: Claim, figureCents: number, late: Late): number
     const [whole, frac = ''] = latePctOn(late, addDays(from, n * LATE_PERIOD_DAYS)).split('.');
     const pct = BigInt(Number(whole) * 100 + Number(frac.padEnd(2, '0')));
     if (pct === 0n) continue;
-    const signed = BigInt(figureCents) * pct;
+    const signed = BigInt(figureCents + total) * pct;
     const rounded = roundBasis(signed < 0n ? -signed : signed, up);
     total += Number(signed < 0n ? -rounded : rounded);
   }
