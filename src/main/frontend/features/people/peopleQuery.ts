@@ -100,6 +100,11 @@ export function bulkGrade(sheetId: string, ids: number[], grade: string, from: s
   return postJson<{ graded: number }>(`${base(sheetId)}/bulk-grade`, { ids, grade, from: from === '' ? null : from }, user);
 }
 
+/** Retire the selected people from a date ('' for the sheet's today), in list order; how many were retired. */
+export function bulkRetire(sheetId: string, ids: number[], from: string, user: string) {
+  return postJson<{ retired: number }>(`${base(sheetId)}/bulk-retire`, { ids, from: from === '' ? null : from }, user);
+}
+
 /** A steward merges the person into another; refused for anyone else, the same person, or either retired. */
 export function mergePerson(sheetId: string, id: number, intoId: number, user: string) {
   return postJson<Person>(`${base(sheetId)}/${id}/merge`, { intoId }, user);

@@ -253,6 +253,31 @@ public class PersonService {
     }
 
     /**
+     * Retire the selected people from a date (null: the sheet's today), in list order, each exactly as
+     * the row's retire would: auditing PERSON_RETIRED and how the figures moved. Refused (404),
+     * changing nothing, when one of them is not on the sheet. Returns how many were retired.
+     */
+    @Transactional
+    public int bulkRetire(String sheetId, String user, List<Long> ids, LocalDate from) {
+        sheets.load(sheetId, user);
+        Set<Long> selected = new LinkedHashSet<>(ids);
+        List<Person> chosen = people.findBySheetIdOrderByListPositionAscIdAsc(sheetId).stream()
+                .filter(p -> selected.contains(p.getId()))
+                .toList();
+        if (chosen.size() != selected.size()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person");
+        }
+        if (settings.isViewer(sheetId, user) || sheets.isArchived(sheetId)) {
+            // a viewer's press, or any on an archived sheet, goes through with nothing done: no one is retired
+            return 0;
+        }
+        for (Person p : chosen) {
+            retire(sheetId, user, p.getId(), from);
+        }
+        return chosen.size();
+    }
+
+    /**
      * Move the person one place up (towards the top) or down the list, swapping places with the
      * person there, auditing PERSON_MOVED with their new place (counting from 1). Refused (422),
      * changing nothing, for the top person moving up or the bottom one moving down.

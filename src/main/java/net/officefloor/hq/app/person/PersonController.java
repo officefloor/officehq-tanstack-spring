@@ -97,6 +97,16 @@ public class PersonController {
     public record BulkGradeView(int graded) {
     }
 
+    /** A bulk retirement: the selected people and the date they are retired from (blank for the sheet's today). */
+    public record BulkRetireRequest(
+            @NotNull @Size(max = 10000) List<@NotNull Long> ids,
+            LocalDate from) {
+    }
+
+    /** How a bulk retirement went: how many people were retired. */
+    public record BulkRetireView(int retired) {
+    }
+
     /** A merge: the id of the person the merged one is merged into. */
     public record MergeRequest(@NotNull Long intoId) {
     }
@@ -170,6 +180,16 @@ public class PersonController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid BulkGradeRequest request) {
         return new BulkGradeView(service.bulkGrade(sheetId, userOf(user), request.ids(), request.grade(), request.from()));
+    }
+
+    /** Retire the selected people from a date, in list order, each exactly as the row's retire would. */
+    @ViewerCounts
+    @PostMapping("/bulk-retire")
+    public BulkRetireView bulkRetire(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid BulkRetireRequest request) {
+        return new BulkRetireView(service.bulkRetire(sheetId, userOf(user), request.ids(), request.from()));
     }
 
     @PostMapping("/{id}/retire")
