@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 
 /** A sheet: the unit everything else in the app is kept under. */
 @Entity
@@ -254,29 +255,34 @@ public class Sheet {
 
     /**
      * A claim's figure with its late charge on top: when the claim is OPEN and overdue (its due-by,
-     * fixed when it was created, is before the sheet's today), the late percent in force on the claim's date of the figure for every full 30 days it
-     * is overdue, rounded to two decimals by the claim's date (see {@link #roundingFor}). The figure itself (null: n/a) is unchanged
-     * otherwise.
+     * fixed when it was created, is before the sheet's today), for each full 30 days it is overdue,
+     * the late percent in force on that boundary date (the due-by plus 30, 60, 90 ... days) of the
+     * figure, each rounded to two decimals by the claim's date (see {@link #roundingFor}), the
+     * charges added up. The figure itself (null: n/a) is unchanged otherwise.
      */
     public BigDecimal withLateCharge(BigDecimal figure, boolean open, LocalDate claimDate, LocalDate dueBy) {
-        return figure == null ? null : figure.add(lateCharge(figure, open, dueBy, today, latePctOn(claimDate), roundingFor(claimDate)));
+        return figure == null ? null : figure.add(lateCharge(figure, open, dueBy, today, this::latePctOn, roundingFor(claimDate)));
     }
 
-    /** The late charge on a figure; zero when the claim is not OPEN and overdue a full period. */
+    /**
+     * The late charge on a figure: the sum, over each 30-day boundary past the due-by up to today, of
+     * the late percent in force on that boundary of the figure, rounded; zero when the claim is not
+     * OPEN and overdue a full period.
+     */
     public static BigDecimal lateCharge(BigDecimal figure, boolean open, LocalDate dueBy, LocalDate today,
-            BigDecimal latePct, RoundingMode rounding) {
-        BigDecimal none = BigDecimal.ZERO.setScale(2);
-        if (figure == null || !open || today == null || latePct == null || latePct.signum() == 0) {
-            return none;
-        }
-        if (!dueBy.isBefore(today)) {
-            return none;
+            Function<LocalDate, BigDecimal> latePctOn, RoundingMode rounding) {
+        BigDecimal total = BigDecimal.ZERO.setScale(2);
+        if (figure == null || !open || today == null || dueBy == null || !dueBy.isBefore(today)) {
+            return total;
         }
         long periods = ChronoUnit.DAYS.between(dueBy, today) / LATE_PERIOD_DAYS;
-        if (periods == 0) {
-            return none;
+        for (long n = 1; n <= periods; n++) {
+            BigDecimal pct = latePctOn.apply(dueBy.plusDays(n * LATE_PERIOD_DAYS));
+            if (pct == null || pct.signum() == 0) {
+                continue;
+            }
+            total = total.add(figure.multiply(pct).movePointLeft(2).setScale(2, rounding));
         }
-        return figure.multiply(latePct).multiply(BigDecimal.valueOf(periods)).movePointLeft(2)
-                .setScale(2, rounding);
+        return total;
     }
 }
