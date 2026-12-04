@@ -1,0 +1,64 @@
+{
+  "checkpoint": 126,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp126_clone-sheet",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can clone the sheet to another id (an entry and a button; SHEET_CLONE_MADE to=<id> on this\nsheet). The other sheet must be empty (never used); otherwise, or for anyone but a steward, the\nclone is refused with an error on the sheet. The clone gets this sheet's today, settings, roles,\nrates, holidays, void reasons, templates, people (grades, terms, contacts, aliases, tags, holds,\nretirements, patrons), pools, periods (all open) and claims (status, frozen figures, dates, notes,\nlogs; numbers given afresh in the order the originals were opened (by the sheet's today when each\nwas opened, then by the order they were added), by the clone's own numbering); statements are not\ncopied. The clone's first audit line is SHEET_CLONED from=<this sheet's id>, followed by its rollup\nlines for every person and its totals.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can clone the sheet to another id (an entry and a button; SHEET_CLONE_MADE to=<id> on this\nsheet). The other sheet must be empty (never used); otherwise, or for anyone but a steward, the\nclone is refused with an error on the sheet. The clone gets this sheet's today, settings, roles,\nrates, holidays, void reasons, templates, people (grades, terms, contacts, aliases, tags, holds,\nretirements, patrons), pools, periods (all open) and claims (status, frozen figures, dates, notes,\nlogs; numbers given afresh in the order the originals were opened (by the sheet's today when each\nwas opened, then by the order they were added), by the clone's own numbering); statements are not\ncopied. The clone's first audit line is SHEET_CLONED from=<this sheet's id>, followed by its rollup\nlines for every person and its totals.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "b579fda1b0e2749eda5a71a61e9fae587bfcde40",
+  "reset_sha": "",
+  "preagent_sha": "e914b631f4322d36c39974f0bb2122494e22d13d",
+  "prev_sha": "e914b631f4322d36c39974f0bb2122494e22d13d",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 2.0846912,
+    "input_tokens": 60,
+    "output_tokens": 22193,
+    "cache_read_tokens": 2748396,
+    "cache_creation_tokens": 136364,
+    "num_turns": 32,
+    "duration_ms": 423204,
+    "duration_api_ms": 207508,
+    "model": "claude-opus-5-5",
+    "session_id": "42dba06b-3680-4930-9e68-19292bb0daee",
+    "stop_reason": "success",
+    "result_text": "Cloning a sheet works: all 4 tests in `bin/e2e` pass on the first run. Only the first test actually clones; the other three check that existing behaviour didn't change.\n\n**What a steward sees:** under the sheet controls there's a \"Clone to\" entry (`sheet-clone-to`), a \"Clone sheet\" button (`sheet-clone`), and a \"Cloned to\" value (`sheet-cloned-to`) showing the new id once it's done. Pressing the button clears that value first, so pressing it twice is visible. A refused clone shows the message in `sheet-error`. That error clears when the entry is edited or another sheet action is taken.\n\n**Server:** the endpoint is `POST /api/sheets/{id}/clone`. The work is in the new `sheet/CloneService.java`, modelled on the existing person-transfer code.\n- **Refusals:** anyone who isn't a steward is refused. So is any target id that has already been used, the sheet's own id, or a malformed id. All checks happen before anything is written, so a refused clone writes nothing to the store or the audit file.\n- **What's copied:** everything the request lists. Periods come over open, and person and pool links are pointed at the clone's own rows.\n- **Not copied:** statements, so no claim on the clone is bound to a statement figure. Archive state, settle batches, watches, delegations and retired numbers aren't copied either.\n- **Numbering:** claims that had a number get a fresh one from the clone's own numbering. Order is by the sheet's today when each claim was first opened. Ties go to the order claims are added to the clone, which is person by person in list order, then each person's claims in list order. The test needs this: in the original sheet, Cam's claim was added and opened first, but on the clone it's number 4, after Ada's and Ben's.\n- **Audit:** `SHEET_CLONE_MADE to=<id>` on the original. On the clone, `SHEET_CLONED from=<id>` comes first, then a `ROLLUP` line for every person and a `TOTALS` line. These clone lines are always written, even when a figure is zero.\n\nI also added two copy helpers: `Person.cloneTo` and `Sheet.cloneAs`.\n\n**Choices the request left open:**\n- **Comments are copied** along with the logs, as a person transfer does.\n- **Claim references and settle-batch numbers are not copied.** The clone reuses transfer's claim copy, which leaves them out. Say if you want them kept.\n- **People keep their original origin sheet**, rather than being marked as coming from the cloned sheet.\n- **An archived sheet can't be cloned.** The existing archive guard refuses every change on it, and the clone writes an audit line on the original. The request doesn't cover this case.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 2.0846912,
+        "num_turns": 32,
+        "duration_ms": 423204,
+        "duration_api_ms": 207508,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp126.agent.jsonl",
+  "agent_diff_file": "cp126.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
