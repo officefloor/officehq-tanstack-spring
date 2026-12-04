@@ -1,0 +1,313 @@
+diff --git a/src/main/frontend/features/sheet/sheetPicker.slot.tsx b/src/main/frontend/features/sheet/sheetPicker.slot.tsx
+index 2f14c2920..814462a01 100644
+--- a/src/main/frontend/features/sheet/sheetPicker.slot.tsx
++++ b/src/main/frontend/features/sheet/sheetPicker.slot.tsx
+@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
+ import { useSingleMutation } from '../../query/useSingleMutation';
+ import { AppHeader } from '../../slots/defs/appHeader';
+ import { useCurrentUser, useSheetId } from '../session/session';
+-import { putToday, sheetKey, useSheet } from './sheetQuery';
++import { postArchive, putToday, sheetKey, useSheet } from './sheetQuery';
+ 
+ // Sheet picker: type a sheet id and load it. Loading an id again re-reads it from the store.
+ function SheetPicker() {
+@@ -30,6 +30,13 @@ function SheetPicker() {
+     onError: () => setTodayError('That date could not be set as the sheet\'s today.'),
+   });
+ 
++  const [archiveError, setArchiveError] = useState('');
++  const archive = useSingleMutation({
++    mutationFn: () => postArchive(sheetId, user),
++    onSuccess: (saved) => queryClient.setQueryData(sheetKey(saved.id), saved),
++    onError: () => setArchiveError('The sheet could not be archived.'),
++  });
++
+   if (!user) return null;
+ 
+   const load = (e: FormEvent) => {
+@@ -41,6 +48,7 @@ function SheetPicker() {
+     }
+     setFormError('');
+     setTodayError('');
++    setArchiveError('');
+     // Drop whatever was cached for this id so the screen shows what the store holds now.
+     void queryClient.resetQueries({ queryKey: sheetKey(id) });
+     setSheetId(id);
+@@ -49,6 +57,7 @@ function SheetPicker() {
+   const submitToday = (e: FormEvent) => {
+     e.preventDefault();
+     setTodayError('');
++    setArchiveError('');
+     const today = todayInput.trim();
+     if (!/^\d{4}-\d{2}-\d{2}$/.test(today) || !isRealDate(today)) {
+       setTodayError('Today is a date, yyyy-mm-dd.');
+@@ -58,7 +67,7 @@ function SheetPicker() {
+   };
+ 
+   const error =
+-    formError || todayError || (sheet.isError ? 'The sheet could not be loaded.' : '');
++    formError || todayError || archiveError || (sheet.isError ? 'The sheet could not be loaded.' : '');
+ 
+   return (
+     <>
+@@ -95,10 +104,24 @@ function SheetPicker() {
+           onChange={(e) => {
+             setTodayInput(e.target.value);
+             setTodayError('');
++            setArchiveError('');
+           }}
+         />{' '}
+         <button type="submit" data-testid="sheet-today-save" disabled={saveToday.isPending}>
+           Set today
++        </button>{' '}
++        Archived: <strong data-testid="sheet-archived">{sheet.data.archived ? 'yes' : 'no'}</strong>{' '}
++        <button
++          type="button"
++          data-testid="sheet-archive"
++          disabled={archive.isPending}
++          onClick={() => {
++            setArchiveError('');
++            setTodayError('');
++            archive.mutate();
++          }}
++        >
++          Archive sheet
+         </button>
+       </form>
+     )}
+diff --git a/src/main/frontend/features/sheet/sheetQuery.ts b/src/main/frontend/features/sheet/sheetQuery.ts
+index 58240bcf2..ea487e6eb 100644
+--- a/src/main/frontend/features/sheet/sheetQuery.ts
++++ b/src/main/frontend/features/sheet/sheetQuery.ts
+@@ -1,9 +1,10 @@
+ import { useQuery } from '@tanstack/react-query';
+-import { getJson, putJson } from '../../api/http';
++import { getJson, postJson, putJson } from '../../api/http';
+ 
+ /** A sheet as the store holds it. `today` (yyyy-MM-dd) is the sheet's own today: every date
+  *  decision and default date on the sheet uses it, never the real clock. */
+-export type Sheet = { id: string; today: string };
++/** `archived`: every change to the sheet is refused, everything stays visible. */
++export type Sheet = { id: string; today: string; archived: boolean };
+ 
+ export const sheetKey = (id: string) => ['sheet', id] as const;
+ 
+@@ -25,3 +26,8 @@ export function putToday(id: string, today: string, user: string) {
+ export function useSheetToday(id: string, user: string): string {
+   return useSheet(id, user).data?.today ?? '';
+ }
++
++/** Archive the sheet (a steward only); resolves to the sheet as the store now holds it. */
++export function postArchive(id: string, user: string) {
++  return postJson<Sheet>(`/api/sheets/${encodeURIComponent(id)}/archive`, {}, user);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 9ca9105a5..d3b25922f 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -582,8 +582,8 @@ public class ClaimService {
+     private BulkResult bulkMove(String sheetId, String user, List<Long> ids, ClaimStatus next) {
+         transactions.executeWithoutResult(t -> sheets.load(sheetId, user));
+         Set<Long> selected = new LinkedHashSet<>(ids);
+-        if (settings.isViewer(sheetId, user)) {
+-            // a viewer's press goes through with nothing done: every selected claim is refused
++        if (settings.isViewer(sheetId, user) || sheets.isArchived(sheetId)) {
++            // a viewer's press, or any on an archived sheet, goes through with nothing done: every selected claim is refused
+             return new BulkResult(0, selected.size());
+         }
+         Map<Long, Integer> personOrder = new HashMap<>();
+diff --git a/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java b/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java
+index f17785527..917ba28a6 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java
++++ b/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java
+@@ -3,6 +3,7 @@ package net.officefloor.hq.app.settings;
+ import jakarta.servlet.http.HttpServletRequest;
+ import jakarta.servlet.http.HttpServletResponse;
+ import java.util.Map;
++import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.http.HttpMethod;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Component;
+@@ -12,16 +13,20 @@ import org.springframework.web.servlet.HandlerInterceptor;
+ import org.springframework.web.servlet.HandlerMapping;
+ 
+ /**
+- * Refuses (403) every change a viewer asks of a sheet: any request on a sheet that is not a GET.
+- * A handler marked {@link ViewerCounts} is let through, and does nothing for a viewer itself.
++ * Refuses (403) every change a viewer asks of a sheet: any request on a sheet that is not a GET;
++ * and refuses (409) every change to an archived sheet, by anyone.
++ * A handler marked {@link ViewerCounts} is let through, and does nothing for a viewer, or on an
++ * archived sheet, itself.
+  */
+ @Component
+ public class ViewerGuard implements HandlerInterceptor {
+ 
+     private final SettingsService settings;
++    private final SheetService sheets;
+ 
+-    public ViewerGuard(SettingsService settings) {
++    public ViewerGuard(SettingsService settings, SheetService sheets) {
+         this.settings = settings;
++        this.sheets = sheets;
+     }
+ 
+     @Override
+@@ -48,6 +53,9 @@ public class ViewerGuard implements HandlerInterceptor {
+         if (settings.isViewer(sheetId, name)) {
+             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A viewer can change nothing");
+         }
++        if (sheets.isArchived(sheetId)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "An archived sheet can change nothing");
++        }
+         return true;
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index aa0633c9e..aafbbd4b2 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -82,9 +82,21 @@ public class Sheet {
+     @Column(name = "period_numbering_from")
+     private LocalDate periodNumberingFrom;
+ 
++    /** An archived sheet: everything stays visible, every change is refused. */
++    @Column(name = "archived", nullable = false)
++    private boolean archived;
++
+     protected Sheet() {
+     }
+ 
++    public boolean isArchived() {
++        return archived;
++    }
++
++    public void setArchived(boolean archived) {
++        this.archived = archived;
++    }
++
+     public Sheet(String id, String createdBy, Instant createdAt, LocalDate today) {
+         this.id = id;
+         this.createdBy = createdBy;
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index bd9c4bbd3..cdb4443ff 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -7,6 +7,11 @@ import jakarta.validation.constraints.Pattern;
+ import jakarta.validation.constraints.Size;
+ import java.time.LocalDate;
+ import net.officefloor.hq.app.period.PeriodService;
++import net.officefloor.hq.app.settings.Role;
++import net.officefloor.hq.app.settings.SettingsService;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.server.ResponseStatusException;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+@@ -22,9 +27,9 @@ import org.springframework.web.bind.annotation.RestController;
+ @Validated
+ public class SheetController {
+ 
+-    public record SheetView(String id, LocalDate today) {
++    public record SheetView(String id, LocalDate today, boolean archived) {
+         static SheetView of(Sheet sheet) {
+-            return new SheetView(sheet.getId(), sheet.getToday());
++            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived());
+         }
+     }
+ 
+@@ -34,10 +39,12 @@ public class SheetController {
+ 
+     private final SheetService service;
+     private final PeriodService periods;
++    private final SettingsService settings;
+ 
+-    public SheetController(SheetService service, PeriodService periods) {
++    public SheetController(SheetService service, PeriodService periods, SettingsService settings) {
+         this.service = service;
+         this.periods = periods;
++        this.settings = settings;
+     }
+ 
+     /** Load a sheet by id; an id never used before starts an empty sheet. */
+@@ -58,6 +65,17 @@ public class SheetController {
+                 () -> periods.autoClose(id, userOf(user))));
+     }
+ 
++    /** Archive the sheet: a steward only (403 for anyone else). */
++    @PostMapping("/{id}/archive")
++    public SheetView archive(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String id,
++            @RequestHeader(name = "X-User", defaultValue = "") String user) {
++        if (settings.roleOf(id, userOf(user)) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can archive the sheet");
++        }
++        return SheetView.of(service.archive(id, userOf(user)));
++    }
++
+     private static String userOf(String user) {
+         return user.isBlank() ? "?" : user.trim();
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 3c16ba28f..2fba37623 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -4,7 +4,10 @@ import java.math.BigDecimal;
+ import java.math.RoundingMode;
+ import java.time.Instant;
+ import java.time.LocalDate;
++import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.rollup.RollupService;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.server.ResponseStatusException;
+ import org.springframework.dao.DataIntegrityViolationException;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -15,10 +18,12 @@ public class SheetService {
+ 
+     private final SheetRepository sheets;
+     private final RollupService rollup;
++    private final Audit audit;
+ 
+-    public SheetService(SheetRepository sheets, RollupService rollup) {
++    public SheetService(SheetRepository sheets, RollupService rollup, Audit audit) {
+         this.sheets = sheets;
+         this.rollup = rollup;
++        this.audit = audit;
+     }
+ 
+     /** The sheet with this id, created (empty) the first time the id is loaded. */
+@@ -122,6 +127,25 @@ public class SheetService {
+         return sheets.saveAndFlush(sheet);
+     }
+ 
++    /** Whether the sheet is archived (a sheet not yet stored is not). */
++    @Transactional(readOnly = true)
++    public boolean isArchived(String id) {
++        return sheets.findById(id).map(Sheet::isArchived).orElse(false);
++    }
++
++    /** Archive the sheet: from now on every change to it is refused (409 when it already is). */
++    @Transactional
++    public Sheet archive(String id, String user) {
++        Sheet sheet = load(id, user);
++        if (sheet.isArchived()) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "The sheet is archived");
++        }
++        sheet.setArchived(true);
++        Sheet saved = sheets.saveAndFlush(sheet);
++        audit.change("SHEET_ARCHIVED", id, user);
++        return saved;
++    }
++
+     /** Lock the sheet's row until the transaction ends. */
+     @Transactional
+     public void lock(String id) {
+diff --git a/src/main/resources/db/migration/V42__sheet_archived.sql b/src/main/resources/db/migration/V42__sheet_archived.sql
+new file mode 100644
+index 000000000..53fd8b1ef
+--- /dev/null
++++ b/src/main/resources/db/migration/V42__sheet_archived.sql
+@@ -0,0 +1,2 @@
++-- An archived sheet: everything stays visible, every change is refused.
++ALTER TABLE sheet ADD COLUMN archived BOOLEAN DEFAULT FALSE NOT NULL;
