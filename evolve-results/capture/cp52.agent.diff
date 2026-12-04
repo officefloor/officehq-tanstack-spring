@@ -1,0 +1,136 @@
+diff --git a/src/main/frontend/features/periods/periodDueTotal.ts b/src/main/frontend/features/periods/periodDueTotal.ts
+index 8c12da597..10edb9290 100644
+--- a/src/main/frontend/features/periods/periodDueTotal.ts
++++ b/src/main/frontend/features/periods/periodDueTotal.ts
+@@ -7,13 +7,24 @@ import { claimDue, NA, rateFor } from '../rates/ratesQuery';
+ import type { Rate } from '../rates/ratesQuery';
+ import type { Period } from './periodsQuery';
+ 
+-/** A person's live due-total for a period, in cents: the due of their counting claims dated in it,
+- *  as each claim shows it, skipping n/a and their open claims dated within one of their holds. */
++/** A claim's status at the end of a day (yyyy-MM-dd), as its status log records it: the status of
++ *  its last log line made on or before that day; undefined when it was added after it. */
++export function statusAsOf(claim: Claim, day: string): Claim['status'] | undefined {
++  let status: Claim['status'] | undefined;
++  for (const line of claim.log ?? []) if (line.on <= day) status = line.status;
++  return status;
++}
++
++/** A person's live due-total for a period, in cents: the due (as each claim shows it now) of their
++ *  claims dated in it that counted by the status they had at the end of its last day, skipping n/a,
++ *  their deferred claims and their open claims dated within one of their holds. */
+ function personLiveCents(period: Period, person: Person, claims: Claim[], rates: Rate[], floor: string, late: Late): number {
+   const held = holdsOf([person]);
+   let cents = 0;
+   for (const c of claims) {
+-    if (c.personId !== person.id || !countsLive(c, held, late.today) || c.date < period.from || c.date > period.to) continue;
++    if (c.personId !== person.id || c.date < period.from || c.date > period.to) continue;
++    const status = statusAsOf(c, period.to);
++    if (status === undefined || !countsLive({ ...c, status }, held, late.today)) continue;
+     const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
+     if (d !== NA) cents += toCents(d);
+   }
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 9a78d69ce..bf9b282a8 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -167,6 +167,23 @@ public class Person {
+         return counts(claim) && !claim.isDeferredOn(today);
+     }
+ 
++    /** Whether a claim of this person counts toward a period's figure, taken at the status it had at
++     *  the period's end: as {@link #counts(Claim, LocalDate)}, but by that status (null: it was added
++     *  after, and does not count). */
++    public boolean countsAs(Claim claim, net.officefloor.hq.app.claim.ClaimStatus status, LocalDate today) {
++        if (status == null || !status.counts()) {
++            return false;
++        }
++        if (status == net.officefloor.hq.app.claim.ClaimStatus.OPEN && claim.getDeferredUntil() != null && today != null
++                && today.isBefore(claim.getDeferredUntil())) {
++            return false;
++        }
++        if (!status.isOpen() || (claim.isStated() && status.isBound())) {
++            return true;
++        }
++        return holds.stream().noneMatch(h -> h.covers(claim.getDate()));
++    }
++
+     /** Whether a claim dated so is refused: the person is retired from an earlier date. */
+     public boolean refusesClaimOn(LocalDate date) {
+         return retiredFrom != null && date.isAfter(retiredFrom);
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 3b1aad373..74115fb6a 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -9,6 +9,8 @@ import java.util.Map;
+ import java.util.Objects;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.claim.ClaimLogEntry;
++import net.officefloor.hq.app.claim.ClaimLogRepository;
+ import net.officefloor.hq.app.claim.ClaimRepository;
+ import net.officefloor.hq.app.claim.ClaimStatus;
+ import net.officefloor.hq.app.person.Person;
+@@ -46,9 +48,11 @@ public class RollupService {
+     private final RateRepository rates;
+     private final SheetRepository sheets;
+     private final Audit audit;
++    private final ClaimLogRepository log;
+ 
+     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
+-            SheetRepository sheets, Audit audit) {
++            SheetRepository sheets, Audit audit, ClaimLogRepository log) {
++        this.log = log;
+         this.people = people;
+         this.claims = claims;
+         this.rates = rates;
+@@ -120,9 +124,11 @@ public class RollupService {
+         LocalDate today = sheet == null ? null : sheet.getToday();
+         long due = 0;
+         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
++        Map<Long, ClaimStatus> asOf = statusesAsOf(sheetId, to);
+         for (Claim c : sheetClaims) {
+             Person p = byId.get(c.getPersonId());
+-            if (p == null || !p.counts(c, today) || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
++            if (p == null || c.getDate().isBefore(from) || c.getDate().isAfter(to)
++                    || !p.countsAs(c, asOf.get(c.getId()), today)) {
+                 continue;
+             }
+             BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c), c);
+@@ -142,12 +148,13 @@ public class RollupService {
+         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromAscIdAsc(sheetId);
+         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+         LocalDate today = sheet == null ? null : sheet.getToday();
++        Map<Long, ClaimStatus> asOf = statusesAsOf(sheetId, to);
+         Map<Long, String> totals = new LinkedHashMap<>();
+         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+             long due = 0;
+             for (Claim c : sheetClaims) {
+-                if (!c.getPersonId().equals(p.getId()) || !p.counts(c, today) || c.getDate().isBefore(from)
+-                        || c.getDate().isAfter(to)) {
++                if (!c.getPersonId().equals(p.getId()) || c.getDate().isBefore(from) || c.getDate().isAfter(to)
++                        || !p.countsAs(c, asOf.get(c.getId()), today)) {
+                     continue;
+                 }
+                 BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c), c);
+@@ -160,6 +167,20 @@ public class RollupService {
+         return totals;
+     }
+ 
++    /**
++     * Each claim's status at the end of a day, as its status log records it (by claim id): the
++     * status of its last line made on or before the day; a claim added after the day has none.
++     */
++    private Map<Long, ClaimStatus> statusesAsOf(String sheetId, LocalDate day) {
++        Map<Long, ClaimStatus> asOf = new java.util.HashMap<>();
++        for (ClaimLogEntry e : log.findBySheetIdOrderByIdAsc(sheetId)) {
++            if (!e.getChangedOn().isAfter(day)) {
++                asOf.put(e.getClaimId(), e.getStatus());
++            }
++        }
++        return asOf;
++    }
++
+     /** Audit how the sheet's figures moved since {@code before}; nothing when none moved. */
+     public void audit(String sheetId, String user, Snapshot before) {
+         Snapshot after = snapshot(sheetId);
