@@ -402,12 +402,15 @@ public class AccessService {
             rollup.recordChanges(sheetId, by, before);
         }
         if (r.pot() != null) {
-            // not dated: each balanced pool shares it out among its members (blank: none)
+            // not dated: each balanced pool shares it out among its members (blank: none); a cut
+            // counts against the cap, so the rollup lines follow it
             String text = r.pot().strip();
             BigDecimal value = text.isEmpty() ? null : new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
+            Rollup.Snapshot before = rollup.snapshot(sheetId);
             sheet.setPot(value);
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key=pot value="
                     + (value == null ? "" : value.toPlainString()));
+            rollup.recordChanges(sheetId, by, before);
         }
         // a grade's grace days (blank: none): they put off when its claims are overdue and their late
         // charges, so the rollup lines follow them

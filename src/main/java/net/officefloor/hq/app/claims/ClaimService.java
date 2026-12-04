@@ -763,8 +763,8 @@ public class ClaimService implements TodayListener {
         Claim kept = claims.saveAndFlush(claim);
 
         Claim part = new Claim(sheetId, person.getId(), amount, claim.getDate(), claim.getNote());
-        // the part keeps the terms the original was fixed with on the day it was created
-        int partTerms = claim.getTerms() != null ? claim.getTerms() : termsOf(sheetId, person);
+        // the part's due-by is fixed now, from the terms of its person in force today
+        int partTerms = termsOf(sheetId, person);
         part.setDueBy(holidays.businessDaysAfter(sheetId, claim.getDate(), partTerms));
         part.setTerms(partTerms);
         part.setListed(claims.lastListed(sheetId) + 1);

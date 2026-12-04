@@ -10,6 +10,7 @@ import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
 import { hundredths, keepsFigure, useClaimDue, money, trimmedSum, useRateOf, useRates, useSetRate } from './useRates';
 import { Fig } from '../locale/Fig';
+import { useCutTotals } from '../pools/cutTotals.slot';
 
 /**
  * Each grade's rate in force on the sheet's today (n/a when none applies), every rate set with its
@@ -367,25 +368,45 @@ function useCap(sheetId: string): bigint | null {
 }
 
 /**
- * A person's due-total in hundredths, as everything that adds due-totals up uses it: the sum of
- * their figures (see {@link useUncappedDueTotals}), at most the sheet's cap; n/a is not capped.
+ * The most a person's due-total may be, in hundredths: the sheet's cap less their cut total (not
+ * below 0.00); null when no cap is set.
  */
-export function useDueTotals(sheetId: string): (personId: number) => bigint | null {
-  const uncapped = useUncappedDueTotals(sheetId);
+function useRoom(sheetId: string): (personId: number) => bigint | null {
   const cap = useCap(sheetId);
+  const cutOf = useCutTotals(sheetId);
   return (personId) => {
-    const due = uncapped(personId);
-    return due !== null && cap !== null && due > cap ? cap : due;
+    if (cap === null) return null;
+    const room = cap - cutOf(personId);
+    return room > 0n ? room : 0n;
   };
 }
 
-/** A person's excess in hundredths: how far the sum of their figures is above the cap; 0 otherwise (and for n/a). */
-export function useExcess(sheetId: string): (personId: number) => bigint {
+/**
+ * A person's due-total in hundredths, as everything that adds due-totals up uses it: the sum of
+ * their figures (see {@link useUncappedDueTotals}), at most the sheet's cap less their cut total
+ * (not below 0.00); n/a is not capped.
+ */
+export function useDueTotals(sheetId: string): (personId: number) => bigint | null {
   const uncapped = useUncappedDueTotals(sheetId);
-  const cap = useCap(sheetId);
+  const roomOf = useRoom(sheetId);
   return (personId) => {
     const due = uncapped(personId);
-    return due !== null && cap !== null && due > cap ? due - cap : 0n;
+    const room = roomOf(personId);
+    return due !== null && room !== null && due > room ? room : due;
+  };
+}
+
+/**
+ * A person's excess in hundredths: how far the sum of their figures is above the cap less their
+ * cut total (not below 0.00); 0 otherwise (and for n/a).
+ */
+export function useExcess(sheetId: string): (personId: number) => bigint {
+  const uncapped = useUncappedDueTotals(sheetId);
+  const roomOf = useRoom(sheetId);
+  return (personId) => {
+    const due = uncapped(personId);
+    const room = roomOf(personId);
+    return due !== null && room !== null && due > room ? due - room : 0n;
   };
 }
 
@@ -400,7 +421,7 @@ function DueTotalHead({ sheetId }: { sheetId: string }) {
   );
 }
 
-/** The person's due-total (their claims' rounded figures added up, at most the cap; n/a as above) and their excess over the cap. */
+/** The person's due-total (their claims' rounded figures added up, at most the cap less their cut total; n/a as above) and their excess over that. */
 function PersonDueTotal({ sheetId, personId }: { sheetId: string; personId: number }) {
   const due = useDueTotals(sheetId)(personId);
   const excess = useExcess(sheetId)(personId);

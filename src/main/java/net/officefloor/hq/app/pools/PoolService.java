@@ -192,6 +192,23 @@ public class PoolService {
         return out;
     }
 
+    /**
+     * Each person's cut total: their cuts (as {@link #views} shows them) across every pool and crew
+     * they are a member of, added up; a person with no cut is not in the map.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, BigDecimal> cutTotals(String sheetId) {
+        Map<Long, BigDecimal> out = new HashMap<>();
+        for (PoolView pool : views(sheetId)) {
+            for (PoolView.Member m : pool.members()) {
+                if (m.personId() != null && m.cut() != null) {
+                    out.merge(m.personId(), new BigDecimal(m.cut()), BigDecimal::add);
+                }
+            }
+        }
+        return out;
+    }
+
     /** Each crew as a pool: the lead and the members at equal shares, with the sheet's pot. */
     private List<PoolView> crewPools(String sheetId, Map<Long, Person> byId, BigDecimal pot, LocalDate today) {
         Map<Long, List<Long>> membersOf = new HashMap<>();

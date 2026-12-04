@@ -14,6 +14,8 @@ import java.util.Map;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import net.officefloor.hq.app.sheet.SheetSettings;
+import net.officefloor.hq.app.pools.PoolService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /** The figures claims and people show: each claim's due and a person's due-total. */
@@ -25,9 +27,12 @@ public class Dues {
     private final SheetRepository sheets;
     private final ClaimRepository claims;
     private final SheetSettings settings;
+    /** The pools, for each person's cut total (looked up lazily: the pools depend on the sheet, which depends on these). */
+    private final ObjectProvider<PoolService> pools;
 
     public Dues(RateLookup rates, RateChangeRepository rateChanges, SheetRepository sheets, ClaimRepository claims,
-            SheetSettings settings) {
+            SheetSettings settings, ObjectProvider<PoolService> pools) {
+        this.pools = pools;
         this.rateChanges = rateChanges;
         this.settings = settings;
         this.rates = rates;
@@ -218,7 +223,8 @@ public class Dues {
      * nothing), 0.00 with none. Null (n/a) when their grade in force on the sheet's today has no rate
      * then — unless a claim that counts keeps a figure of its own, or has a due at another grade
      * (the one the person had on its date), or is dated on or before today and has a due (at a rate
-     * that has since ended). At most the sheet's cap when one is set (n/a is not capped).
+     * that has since ended). When the sheet has a cap, at most the cap less the person's cut total (not
+     * below 0.00; n/a is not capped).
      */
     public BigDecimal total(String sheetId, Person person, List<Claim> theirs, LocalDate today) {
         return total(sheetId, person, theirs, List.of(), today);
@@ -248,9 +254,26 @@ public class Dues {
         for (BigDecimal part : held) {
             sum = sum.add(part);
         }
-        // the cap in force on the sheet's today
-        BigDecimal cap = settings.capOn(sheetId, today);
-        return cap != null && sum.compareTo(cap) > 0 ? cap.setScale(2) : sum;
+        // the cap in force on the sheet's today, less the person's cut total
+        return capped(sum, settings.capOn(sheetId, today), sheetId, person);
+    }
+
+    /**
+     * The sum held to the cap less the person's cut total (not below 0.00); the sum as it is when
+     * there is no cap.
+     */
+    private BigDecimal capped(BigDecimal sum, BigDecimal cap, String sheetId, Person person) {
+        if (cap == null) {
+            return sum;
+        }
+        BigDecimal cut = cutTotal(sheetId, person);
+        BigDecimal room = cap.subtract(cut).max(BigDecimal.ZERO).setScale(2);
+        return sum.compareTo(room) > 0 ? room : sum;
+    }
+
+    /** The person's cut total: their cuts across every pool they are a member of, 0.00 with none. */
+    public BigDecimal cutTotal(String sheetId, Person person) {
+        return pools.getObject().cutTotals(sheetId).getOrDefault(person.getId(), BigDecimal.ZERO).setScale(2);
     }
 
     /** A holder's part of a claim's due: the due times their share divided by 100, rounded half to even. */
@@ -403,7 +426,6 @@ public class Dues {
                 sum = sum.add(shown);
             }
         }
-        BigDecimal cap = SheetSettings.capOn(past.settings(), day);
-        return cap != null && sum.compareTo(cap) > 0 ? cap.setScale(2) : sum;
+        return capped(sum, SheetSettings.capOn(past.settings(), day), sheetId, person);
     }
 }
