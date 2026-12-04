@@ -20,7 +20,8 @@ export type Plan = {
   /** The changes of the plan's amount, oldest first: the date (yyyy-MM-dd) and the new amount. */
   changes: { date: string; amount: string }[];
 };
-export type PlanInput = { amount: string; start: string; every: string; day: string; end: string };
+/** The plan form; `sheet` names one of the sheet's descendants to make the claims on (blank: this sheet). */
+export type PlanInput = { amount: string; start: string; every: string; day: string; end: string; sheet: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
 const plansKey = (sheetId: string) => ['sheet', sheetId, 'plans'];

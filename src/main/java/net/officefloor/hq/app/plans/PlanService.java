@@ -14,6 +14,7 @@ import net.officefloor.hq.app.claims.ClaimRequest;
 import net.officefloor.hq.app.claims.ClaimService;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
+import net.officefloor.hq.app.sheet.SheetParents;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -29,7 +30,9 @@ import org.springframework.web.server.ResponseStatusException;
  * for each plan date (the start, then every N days) up to its end and the sheet's today that has no
  * claim from the plan yet, adds a DRAFT claim of the plan's amount dated that day with an empty note,
  * by the claim form's rules. A date the claim form refuses is skipped (nothing written) and tried
- * again on the next generate.
+ * again on the next generate. A plan may name one of the sheet's descendants: its claims are then
+ * made on that sheet for the person of the same name there (none when there is no such person), by
+ * that sheet's rules and written in its audit; the plan still counts them.
  */
 @Service
 public class PlanService {
@@ -42,11 +45,13 @@ public class PlanService {
     private final Audit audit;
     private final TransactionTemplate eachClaim;
     private final AccessService access;
+    private final SheetParents parents;
 
     public PlanService(PlanRepository plans, PlanClaimRepository planClaims, PersonRepository people,
             ClaimService claims, SheetService sheets, Audit audit, PlatformTransactionManager transactionManager,
-            AccessService access) {
+            AccessService access, SheetParents parents) {
         this.access = access;
+        this.parents = parents;
         this.plans = plans;
         this.planClaims = planClaims;
         this.people = people;
@@ -106,11 +111,18 @@ public class PlanService {
         if (end.isBefore(start)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a plan's end cannot be before its start");
         }
+        String target = request.sheet() == null || request.sheet().isBlank() ? null : request.sheet().strip();
+        if (target != null && !parents.descendants(sheetId).contains(target)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, target + " is not a descendant of this sheet");
+        }
         sheets.lock(sheetId);
-        Plan saved = plans.saveAndFlush(new Plan(sheetId, person.getId(), amount, start, every, day, end));
+        Plan plan = new Plan(sheetId, person.getId(), amount, start, every, day, end);
+        plan.setTargetSheetId(target);
+        Plan saved = plans.saveAndFlush(plan);
         audit.recordOnCommit("PLAN_ADDED sheet=" + sheetId + " by=" + user + " name=" + person.getName()
                 + " amount=" + amount.toPlainString() + " start=" + start
-                + (day != null ? " day=" + day : " every=" + every) + " end=" + end);
+                + (day != null ? " day=" + day : " every=" + every) + " end=" + end
+                + (target != null ? " sheet=" + target : ""));
         return saved;
     }
 
@@ -176,13 +188,28 @@ public class PlanService {
         LocalDate today = sheets.today(sheetId);
         int made = 0;
         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
+            // a plan naming a descendant makes its claims there, for the person of the same name
+            String claimSheet = plan.getTargetSheetId() == null ? sheetId : plan.getTargetSheetId();
+            Long claimPerson = plan.getPersonId();
+            if (!claimSheet.equals(sheetId)) {
+                if (access.isViewer(claimSheet, user) || access.isArchived(claimSheet)) {
+                    continue;
+                }
+                claimPerson = people.findByIdAndSheetId(plan.getPersonId(), sheetId)
+                        .flatMap(p -> people.findBySheetIdAndNameKey(claimSheet, p.getNameKey()))
+                        .map(Person::getId).orElse(null);
+                if (claimPerson == null) {
+                    continue;
+                }
+            }
+            long personId = claimPerson;
             for (LocalDate day : plan.datesUpTo(today)) {
                 if (planClaims.existsByPlanIdAndPlanOn(plan.getId(), day)) {
                     continue;
                 }
                 try {
                     eachClaim.executeWithoutResult(tx -> {
-                        Claim claim = claims.add(sheetId, user, plan.getPersonId(),
+                        Claim claim = claims.add(claimSheet, user, personId,
                                 new ClaimRequest(plan.getAmount().toPlainString(), day.toString(), "", null));
                         planClaims.saveAndFlush(new PlanClaim(sheetId, plan.getId(), claim.getId(), day));
                     });

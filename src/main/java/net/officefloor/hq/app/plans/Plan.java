@@ -50,6 +50,10 @@ public class Plan {
     @Column(name = "end_on", nullable = false)
     private LocalDate end;
 
+    /** The descendant sheet the plan makes its claims on; null for the plan's own sheet. */
+    @Column(name = "target_sheet_id")
+    private String targetSheetId;
+
     /** The plan's pauses, oldest first; the last is open while the plan is paused. */
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "plan_pause", joinColumns = @JoinColumn(name = "plan_id"))
@@ -206,5 +210,14 @@ public class Plan {
 
     public LocalDate getEnd() {
         return end;
+    }
+
+    /** The descendant sheet the plan makes its claims on; null for the plan's own sheet. */
+    public String getTargetSheetId() {
+        return targetSheetId;
+    }
+
+    public void setTargetSheetId(String targetSheetId) {
+        this.targetSheetId = targetSheetId;
     }
 }

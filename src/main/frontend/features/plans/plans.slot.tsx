@@ -100,6 +100,7 @@ function PersonPlans({ sheetId, personId }: { sheetId: string; personId: number 
   const [every, setEvery] = useState('');
   const [day, setDay] = useState('');
   const [end, setEnd] = useState('');
+  const [target, setTarget] = useState('');
 
   const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {
     set(e.target.value);
@@ -109,13 +110,14 @@ function PersonPlans({ sheetId, personId }: { sheetId: string; personId: number 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     touchRow();
-    addOnce({ amount, start, every, day, end }, {
+    addOnce({ amount, start, every, day, end, sheet: target }, {
       onSuccess: () => {
         setAmount('');
         setStart('');
         setEvery('');
         setDay('');
         setEnd('');
+        setTarget('');
       },
     });
   };
@@ -150,13 +152,20 @@ function PersonPlans({ sheetId, personId }: { sheetId: string; personId: number 
         <input data-testid="plan-form-every" placeholder="every N days" value={every} onChange={field(setEvery)} />{' '}
         <input data-testid="plan-form-day" placeholder="or day of month" value={day} onChange={field(setDay)} />{' '}
         <input data-testid="plan-form-end" type="date" value={end} onChange={field(setEnd)} />{' '}
+        <input
+          data-testid="plan-form-sheet"
+          placeholder="on descendant sheet (optional)"
+          value={target}
+          onChange={field(setTarget)}
+        />{' '}
         <button type="submit" data-testid="plan-form-submit" disabled={add.isPending}>
           Add plan
         </button>
         {add.isError && (
           <p role="alert" data-testid="plan-error">
             Enter an amount with up to two decimals, a start, either every N days (a whole number, at least 1) or a
-            day of the month (1 to 31), and an end not before the start.
+            day of the month (1 to 31), an end not before the start, and, if a sheet is named, one of this sheet's
+            descendants.
           </p>
         )}
       </form>
