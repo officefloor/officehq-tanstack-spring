@@ -1,0 +1,103 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index f3cb7779b..1eec66b82 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -142,6 +142,7 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
+       <td data-testid="period-fy">{period.fy}</td>
+       <td data-testid="period-cap"><Fig v={period.cap} /></td>
+       <td data-testid="period-locked">{period.locked ? 'yes' : 'no'}</td>
++      <td data-testid="period-claims-count">{period.claimsCount}</td>
+       <td>
+         <button
+           type="button"
+@@ -435,6 +436,7 @@ function Periods({ sheetId }: { sheetId: string }) {
+             <th>Fiscal year</th>
+             <th>Cap</th>
+             <th>Locked</th>
++            <th>Claims</th>
+             <th></th>
+           </tr>
+         </thead>
+diff --git a/src/main/frontend/features/periods/usePeriods.ts b/src/main/frontend/features/periods/usePeriods.ts
+index 13c163455..d0873d236 100644
+--- a/src/main/frontend/features/periods/usePeriods.ts
++++ b/src/main/frontend/features/periods/usePeriods.ts
+@@ -22,7 +22,9 @@ export type Period = { id: number; name: string; from: string; to: string;
+   /** The most OPEN or PENDING claims a person may have in it; null: no cap. */
+   cap: number | null;
+   /** Whether a steward has locked it: a locked period cannot be reopened. */
+-  locked: boolean };
++  locked: boolean;
++  /** How many claims belong to it (due-by inside it), VOID and DELETED claims left out. */
++  claimsCount: number };
+ /** The period form: a blank from-date is the sheet's today; a blank cap is none. */
+ export type PeriodInput = { name: string; from: string; to: string; cap: string };
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+index 0b84598bf..50c35e431 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+@@ -85,7 +85,8 @@ public class PeriodService implements TodayListener {
+                 all.stream().filter(Period::isFixed).map(Period::getId).toList());
+         int start = settings.fiscalStartMonth(sheetId);
+         List<OpeningBalance> opening = openings.findBySheetId(sheetId);
+-        return all.stream().map(p -> PeriodView.of(p, fixed, start, opening)).toList();
++        List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
++        return all.stream().map(p -> PeriodView.of(p, fixed, start, opening, sheetClaims)).toList();
+     }
+ 
+     /** The period as the screen sees it, with its people's fixed figures when closed. */
+@@ -93,7 +94,8 @@ public class PeriodService implements TodayListener {
+     public PeriodView view(Period period) {
+         return PeriodView.of(period, period.isFixed()
+                 ? personTotals.findByPeriodIdIn(List.of(period.getId())) : List.of(),
+-                settings.fiscalStartMonth(period.getSheetId()), openings.findByPeriodId(period.getId()));
++                settings.fiscalStartMonth(period.getSheetId()), openings.findByPeriodId(period.getId()),
++                claims.findBySheetIdOrderByIdDesc(period.getSheetId()));
+     }
+ 
+     @Transactional
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodView.java b/src/main/java/net/officefloor/hq/app/periods/PeriodView.java
+index 6f8dd32f3..ed499cc0f 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodView.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodView.java
+@@ -3,6 +3,8 @@ package net.officefloor.hq.app.periods;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
++import net.officefloor.hq.app.claims.Claim;
++import net.officefloor.hq.app.claims.ClaimStatus;
+ import net.officefloor.hq.app.sheet.SheetSettings;
+ 
+ /**
+@@ -14,14 +16,19 @@ import net.officefloor.hq.app.sheet.SheetSettings;
+  * year of the fiscal year's first day, the sheet's fiscal start month). {@code personOpening} is each
+  * person's opening balance for it, the sum of the pasted lines, by person id (a person with none is left
+  * out), open or closed: while open it is added to their live carried figure. {@code locked}: a steward
+- * has locked it, so it cannot be reopened.
++ * has locked it, so it cannot be reopened. {@code claimsCount}: how many of the sheet's claims belong to
++ * it, by their due-by falling inside it, VOID and DELETED claims left out.
+  */
+ public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal,
+         Map<String, String> personTotals, boolean soft, String fy, Integer cap, Map<String, String> personCarried,
+-        Map<String, String> personOpening, boolean locked) {
++        Map<String, String> personOpening, boolean locked, int claimsCount) {
+ 
+     static PeriodView of(Period period, List<PeriodPersonTotal> fixed, int fiscalStartMonth,
+-            List<OpeningBalance> openings) {
++            List<OpeningBalance> openings, List<Claim> claims) {
++        int claimsCount = (int) claims.stream()
++                .filter(c -> c.getStatus() != ClaimStatus.VOID && c.getStatus() != ClaimStatus.DELETED)
++                .filter(c -> c.getDueBy() != null && period.contains(c.getDueBy()))
++                .count();
+         Map<String, java.math.BigDecimal> opening = new LinkedHashMap<>();
+         for (OpeningBalance o : openings) {
+             if (o.getPeriodId().equals(period.getId())) {
+@@ -49,6 +56,6 @@ public record PeriodView(long id, String name, String from, String to, boolean c
+                 period.getClosedTotal() == null ? null : period.getClosedTotal().toPlainString(), personTotals,
+                 period.isSoftClosed(),
+                 "FY" + SheetSettings.fiscalYearOf(period.getFrom(), fiscalStartMonth),
+-                period.getCap(), personCarried, personOpening, period.isLocked());
++                period.getCap(), personCarried, personOpening, period.isLocked(), claimsCount);
+     }
+ }
