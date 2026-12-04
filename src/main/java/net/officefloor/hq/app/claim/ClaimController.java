@@ -234,7 +234,7 @@ public class ClaimController {
         return new BulkReassignView(r.done(), r.refused());
     }
 
-    /** How a bulk settle went: how many claims settled (or went PENDING) and how many were refused. */
+    /** How a bulk settle went (all or nothing): how many claims settled (or went PENDING) and how many were refused. */
     public record BulkSettleView(int settled, int refused) {
     }
 

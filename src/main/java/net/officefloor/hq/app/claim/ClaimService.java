@@ -864,20 +864,46 @@ public class ClaimService {
     }
 
     /**
-     * Settle the selected claims together, in list order, each by exactly the rules of settling one
-     * claim: one a clerk settles above the clerk limit goes PENDING and counts as settled; one that
-     * cannot be settled is refused and left as it is, writing nothing.
+     * Settle the selected claims together, all or nothing, in list order, each by exactly the rules of
+     * settling one claim (one a clerk settles above the clerk limit goes PENDING and counts as settled).
+     * If any selected claim cannot be settled (or is not on the sheet), none is: every one counts as
+     * refused and nothing is written. Otherwise they form one batch, and after the claims' own lines a
+     * BATCH_SETTLED line gives its number, its count and the frozen figures of those SETTLED added up.
      */
     public BulkResult bulkSettle(String sheetId, String user, List<Long> ids) {
-        // The first claim the press settles starts the batch (in that claim's own change); the rest join it.
-        Integer[] batch = {null};
-        return bulk(sheetId, user, ids, id -> {
-            Claim moved = moveTo(sheetId, user, id, ClaimStatus.SETTLED);
-            int number = batch[0] != null ? batch[0] : sheets.nextSettleBatch(sheetId);
-            moved.settledInBatch(number);
-            claims.saveAndFlush(moved);
-            batch[0] = number;
-        });
+        transactions.executeWithoutResult(t -> sheets.load(sheetId, user));
+        Set<Long> selected = new LinkedHashSet<>(ids);
+        if (selected.isEmpty()) {
+            return new BulkResult(0, 0);
+        }
+        if (settings.isViewer(sheetId, user) || sheets.isArchived(sheetId)) {
+            return new BulkResult(0, selected.size());
+        }
+        List<Claim> ordered = inListOrder(sheetId, selected);
+        if (ordered.size() != selected.size()) {
+            // a selected claim not on the sheet is a refusal: none is settled
+            return new BulkResult(0, selected.size());
+        }
+        try {
+            transactions.executeWithoutResult(t -> {
+                int batch = sheets.nextSettleBatch(sheetId);
+                BigDecimal total = BigDecimal.ZERO.setScale(2);
+                for (Claim c : ordered) {
+                    Claim moved = moveTo(sheetId, user, c.getId(), ClaimStatus.SETTLED);
+                    moved.settledInBatch(batch);
+                    claims.saveAndFlush(moved);
+                    if (moved.getStatus() == ClaimStatus.SETTLED && moved.getSettledDue() != null) {
+                        total = total.add(moved.getSettledDue());
+                    }
+                }
+                audit.change("BATCH_SETTLED", sheetId, user, "batch=" + batch, "count=" + ordered.size(),
+                        "total=" + total.toPlainString());
+            });
+        } catch (ResponseStatusException refused) {
+            // the whole batch is rolled back: nothing settled, nothing written
+            return new BulkResult(0, selected.size());
+        }
+        return new BulkResult(ordered.size(), 0);
     }
 
     /**
@@ -902,16 +928,7 @@ public class ClaimService {
             // a viewer's press, or any on an archived sheet, goes through with nothing done: every selected claim is refused
             return new BulkResult(0, selected.size());
         }
-        Map<Long, Integer> personOrder = new HashMap<>();
-        List<Person> listed = people.findBySheetIdOrderByIdAsc(sheetId);
-        for (int i = 0; i < listed.size(); i++) {
-            personOrder.put(listed.get(i).getId(), i);
-        }
-        // listBySheetId is newest first; the stable sort keeps that order within a person.
-        List<Claim> ordered = claims.listBySheetId(sheetId).stream()
-                .filter(c -> selected.contains(c.getId()))
-                .sorted(Comparator.comparing((Claim c) -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE)))
-                .toList();
+        List<Claim> ordered = inListOrder(sheetId, selected);
         int done = 0;
         for (Claim c : ordered) {
             try {
@@ -922,6 +939,20 @@ public class ClaimService {
             }
         }
         return new BulkResult(done, selected.size() - done);
+    }
+
+    /** The selected claims on the sheet in list order: people in the order they were added, newest claim first within a person. */
+    private List<Claim> inListOrder(String sheetId, Set<Long> selected) {
+        Map<Long, Integer> personOrder = new HashMap<>();
+        List<Person> listed = people.findBySheetIdOrderByIdAsc(sheetId);
+        for (int i = 0; i < listed.size(); i++) {
+            personOrder.put(listed.get(i).getId(), i);
+        }
+        // listBySheetId is newest first; the stable sort keeps that order within a person.
+        return claims.listBySheetId(sheetId).stream()
+                .filter(c -> selected.contains(c.getId()))
+                .sorted(Comparator.comparing((Claim c) -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE)))
+                .toList();
     }
 
     /**

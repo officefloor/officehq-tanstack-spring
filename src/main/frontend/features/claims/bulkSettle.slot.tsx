@@ -7,9 +7,9 @@ import { useSheet, sheetKey } from '../sheet/sheetQuery';
 import { bulkSettle } from './claimsQuery';
 import { clearSelectedClaims, useSelectedClaims } from './claimSelection';
 
-// "Settle selected": settles every ticked claim, in list order, by the rules of settling one claim
-// (a claim that goes PENDING counts as settled), and shows how many settled and how many were
-// refused. The counts are cleared while a new press runs.
+// "Settle selected": settles every ticked claim, all or nothing, in list order, by the rules of
+// settling one claim (a claim that goes PENDING counts as settled); if any one is refused, none is
+// settled and all count as refused. Shows how many settled and how many were refused. The counts are cleared while a new press runs.
 function BulkSettle() {
   const [user] = useCurrentUser();
   const [sheetId] = useSheetId();
