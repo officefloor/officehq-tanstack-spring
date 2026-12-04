@@ -58,6 +58,12 @@ public class SettingsService {
         return roles.findBySheetIdAndUserName(sheetId, name).map(SheetRole::getRole).orElse(Role.CLERK);
     }
 
+    /** Whether a user name is a viewer on the sheet: one who sees everything and can change nothing. */
+    @Transactional(readOnly = true)
+    public boolean isViewer(String sheetId, String name) {
+        return roleOf(sheetId, name) == Role.VIEWER;
+    }
+
     /** The actions the permission matrix covers, each with the roles that may take it under the standing rule. */
     public static final Map<String, List<Role>> PERMISSIONS = permissions();
 
@@ -88,7 +94,7 @@ public class SettingsService {
             return out;
         }
         for (String part : value.split(",", -1)) {
-            Role r = Role.parse(part.trim()).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            Role r = Role.parse(part.trim()).filter(x -> x != Role.VIEWER).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "A permission is a comma separated list of roles: clerk, steward"));
             if (!out.contains(r)) {
                 out.add(r);

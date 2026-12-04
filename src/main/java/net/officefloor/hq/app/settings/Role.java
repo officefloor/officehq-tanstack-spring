@@ -2,9 +2,9 @@ package net.officefloor.hq.app.settings;
 
 import java.util.Optional;
 
-/** The role a user name holds on a sheet. Any name without one is a clerk. */
+/** The role a user name holds on a sheet. Any name without one is a clerk. A viewer sees everything and can change nothing. */
 public enum Role {
-    CLERK, STEWARD;
+    CLERK, STEWARD, VIEWER;
 
     /** The role as it is written (lower case). */
     public String value() {

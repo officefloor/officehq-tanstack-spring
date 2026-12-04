@@ -5,14 +5,15 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { CAP, DATED_KEYS, FLOOR, GRADES, LATE_PCT, LIMIT, PERM_ACTIONS, PERM_ROLES, PERM_STANDING, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+import { CAP, DATED_KEYS, FLOOR, GRADES, LATE_PCT, LIMIT, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
 import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuery';
 
 // The sheet's settings: the clerk limit (the largest due a clerk may settle), the floor (a claim's
 // live due is at least this), the terms (a claim is due by its date plus this many days; a grade may
 // have its own, and a claim's due-by is fixed when it is created), the late percent (an
 // overdue claim's due gains this percent of its figure per full 30 days overdue), and the role each
-// user name holds — clerk (the default for any name) or steward (settles anything). The policy date
+// user name holds — clerk (the default for any name), steward (settles anything) or viewer (sees
+// everything, changes nothing). The policy date
 // decides how a claim's live figures round: half up when dated before it, half to even on or after
 // it (blank: the sheet's today). From the period numbering date (blank: off), a claim opened is
 // numbered within its period (<period>-<n>), or X-<n> when in no period. The cap (blank: none)
@@ -225,7 +226,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       if (v === undefined) continue;
       const pv = v.trim();
       if (pv !== '' && !PERM_ROLES.test(pv)) {
-        setError(`Who may ${a} is a comma separated list of roles (${ROLES.join(', ')}), or blank for the standing rule.`);
+        setError(`Who may ${a} is a comma separated list of roles (${PERM_ROLE_NAMES.join(', ')}), or blank for the standing rule.`);
         return;
       }
       change.permissions = { ...change.permissions, [a]: pv };
@@ -466,7 +467,7 @@ function RoleForm({ sheetId, user }: { sheetId: string; user: string }) {
       return;
     }
     if (!(ROLES as readonly string[]).includes(r)) {
-      setError(`A role is ${ROLES.join(' or ')}.`);
+      setError(`A role is ${ROLES.join(', ')}.`);
       return;
     }
     save.mutate({ name: n, role: r });

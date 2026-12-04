@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import net.officefloor.hq.app.settings.ViewerCounts;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -148,6 +149,7 @@ public class ClaimController {
     }
 
     /** Open the selected claims together, in list order; a claim that cannot be opened is left as it is. */
+    @ViewerCounts
     @PostMapping("/claims/bulk-open")
     public BulkOpenView bulkOpen(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
@@ -162,6 +164,7 @@ public class ClaimController {
     }
 
     /** Settle the selected claims together, in list order; a claim that cannot be settled is left as it is. */
+    @ViewerCounts
     @PostMapping("/claims/bulk-settle")
     public BulkSettleView bulkSettle(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,

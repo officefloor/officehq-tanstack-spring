@@ -7,6 +7,7 @@ import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
 import { peopleKey, retirePerson } from '../people/peopleQuery';
 import type { Person } from '../people/peopleQuery';
+import { useRowError } from '../people/rowError';
 import { useShowRetired } from './showRetired';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -16,7 +17,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 function RetireCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const [from, setFrom] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useRowError(person.id);
 
   const retire = useSingleMutation({
     mutationFn: (date: string) => retirePerson(sheetId, person.id, date, user),

@@ -4,6 +4,7 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
 import { holdPerson, peopleKey } from '../people/peopleQuery';
 import type { Person } from '../people/peopleQuery';
+import { useRowError } from '../people/rowError';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -15,7 +16,7 @@ function HoldCell({ person, sheetId, user }: { person: Person; sheetId: string; 
   const queryClient = useQueryClient();
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useRowError(person.id);
 
   const hold = useSingleMutation({
     mutationFn: (f: { from: string; to: string }) => holdPerson(sheetId, person.id, f.from, f.to, user),

@@ -1,8 +1,8 @@
-import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSingleMutation } from '../../query/useSingleMutation';
 import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
 import type { Person } from '../people/peopleQuery';
+import { useRowError } from '../people/rowError';
 import { claimsKey } from '../claims/claimsQuery';
 import { statementsKey, takeStatement, useStatements } from './statementsQuery';
 
@@ -11,7 +11,7 @@ import { statementsKey, takeStatement, useStatements } from './statementsQuery';
 function StatementCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const statements = useStatements(sheetId, user);
-  const [error, setError] = useState('');
+  const [error, setError] = useRowError(person.id);
   const mine = statements.data?.find((s) => s.personId === person.id);
 
   const take = useSingleMutation({

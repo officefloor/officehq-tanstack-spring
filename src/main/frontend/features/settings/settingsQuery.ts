@@ -47,7 +47,11 @@ export type DatedKey = (typeof DATED_KEYS)[number];
 export const GRADES = ['A', 'B', 'C'] as const;
 export type Grade = (typeof GRADES)[number];
 
-export const ROLES = ['clerk', 'steward'] as const;
+/** The roles a user name can be given: a viewer sees everything and can change nothing. */
+export const ROLES = ['clerk', 'steward', 'viewer'] as const;
+
+/** The roles a permission entry can name. */
+export const PERM_ROLE_NAMES = ['clerk', 'steward'] as const;
 
 // Kept under the sheet's key, so (re-)loading a sheet drops them and re-reads them from the store.
 export const rolesKey = (sheetId: string) => [...sheetKey(sheetId), 'roles'] as const;

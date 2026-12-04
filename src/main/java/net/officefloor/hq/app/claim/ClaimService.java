@@ -527,6 +527,10 @@ public class ClaimService {
     private BulkResult bulkMove(String sheetId, String user, List<Long> ids, ClaimStatus next) {
         transactions.executeWithoutResult(t -> sheets.load(sheetId, user));
         Set<Long> selected = new LinkedHashSet<>(ids);
+        if (settings.isViewer(sheetId, user)) {
+            // a viewer's press goes through with nothing done: every selected claim is refused
+            return new BulkResult(0, selected.size());
+        }
         Map<Long, Integer> personOrder = new HashMap<>();
         List<Person> listed = people.findBySheetIdOrderByIdAsc(sheetId);
         for (int i = 0; i < listed.size(); i++) {
