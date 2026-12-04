@@ -167,6 +167,19 @@ public class Claim {
         return listOrder;
     }
 
+    /** Re-date the claim: only its date changes (its due-by, number and any bound figure stay). */
+    public void redate(LocalDate date) {
+        this.date = date;
+    }
+
+    public String getNumberSeq() {
+        return numberSeq;
+    }
+
+    public Long getNumberSeqN() {
+        return numberSeqN;
+    }
+
     /** Set the claim's amount, date, note and the number it corrects (null: not a correction). */
     public void change(BigDecimal amount, LocalDate date, String note, String corrects) {
         this.amount = amount.setScale(2, RoundingMode.UNNECESSARY);

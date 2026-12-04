@@ -94,6 +94,13 @@ export function deferClaim(sheetId: string, id: number, until: string, user: str
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/defer`, { until }, user);
 }
 
+/** Re-date an OPEN or PENDING claim (a steward), returned; refused (403) for anyone but a steward,
+ *  (409) for a claim not OPEN or PENDING, a claim in a closed period, a new date inside one, or a new
+ *  date after its person's retirement. */
+export function redateClaim(sheetId: string, id: number, date: string, user: string) {
+  return postJson<Claim>(`${base(sheetId)}/claims/${id}/redate`, { date }, user);
+}
+
 /** Split an amount (more than 0.00, less than the claim's amount) off an OPEN claim into a new OPEN
  *  claim, returned; refused (403) for a role that may not open a claim, (409) for a claim not OPEN,
  *  deferred or in a closed period, (422) for an amount out of range. */

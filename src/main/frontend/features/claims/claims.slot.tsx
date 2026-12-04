@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
 import { gradeOn, usePeople } from '../people/peopleQuery';
 import { claimDue, rateFor, useRates } from '../rates/ratesQuery';
-import { AMOUNT, SIGNED_AMOUNT, addClaim, addProof, claimAction, claimsKey, deferClaim, isDeferred, reassignClaim, splitClaim, toCents, updateClaim, useClaims } from './claimsQuery';
+import { AMOUNT, SIGNED_AMOUNT, addClaim, addProof, claimAction, claimsKey, deferClaim, isDeferred, reassignClaim, redateClaim, splitClaim, toCents, updateClaim, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
@@ -138,6 +138,7 @@ function ClaimStatusActions({
   const [reassignTo, setReassignTo] = useState('');
   const [deferTo, setDeferTo] = useState('');
   const [splitAmount, setSplitAmount] = useState('');
+  const [redateTo, setRedateTo] = useState('');
   const today = useSheetToday(sheetId, user);
 
   const move = useSingleMutation({
@@ -234,6 +235,22 @@ function ClaimStatusActions({
               : isDeferred(claim, today)
                 ? 'A deferred claim cannot be split.'
                 : 'This claim cannot be split (its date is inside a closed period).',
+      ),
+  });
+
+  const redate = useSingleMutation({
+    mutationFn: (date: string) => redateClaim(sheetId, claim.id, date, user),
+    onSuccess: () => {
+      setRedateTo('');
+      return queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'Only a steward can re-date a claim.'
+          : claim.status !== 'OPEN' && claim.status !== 'PENDING'
+            ? `A ${claim.status} claim cannot be re-dated; only an OPEN or PENDING one can.`
+            : "This claim cannot be re-dated to that date (a closed period, or after the person's retirement).",
       ),
   });
 
@@ -369,6 +386,33 @@ function ClaimStatusActions({
         }}
       >
         Split
+      </button>{' '}
+      <input
+        type="date"
+        data-testid="claim-date-new"
+        aria-label="New date"
+        value={redateTo}
+        onChange={(e) => {
+          setRedateTo(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-redate"
+        disabled={redate.isPending}
+        onClick={() => {
+          setError('');
+          onAct();
+          const date = redateTo.trim();
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+            setError('Choose the new date for the claim.');
+            return;
+          }
+          redate.mutate(date);
+        }}
+      >
+        Re-date
       </button>{' '}
       {(error || refused) && (
         <span data-testid="claim-error" role="alert">

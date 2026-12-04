@@ -47,11 +47,13 @@ public class ClaimService {
     private final TransactionTemplate transactions;
     private final ClaimLogRepository log;
     private final WatchService watches;
+    private final RetiredNumberRepository retiredNumbers;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, PersonService personService,
             SettingsService settings, TransactionTemplate transactions, ClaimLogRepository log,
-            WatchService watches) {
+            WatchService watches, RetiredNumberRepository retiredNumbers) {
+        this.retiredNumbers = retiredNumbers;
         this.watches = watches;
         this.log = log;
         this.transactions = transactions;
@@ -584,9 +586,60 @@ public class ClaimService {
         Optional<Period> period = periods.periodOn(sheetId, claim.getDate());
         String seq = period.map(p -> "P" + p.getId()).orElse("X");
         String prefix = period.map(Period::getName).orElse("X");
-        Long last = claims.lastInSequence(sheetId, seq);
-        long n = (last == null ? 0 : last) + 1;
+        long n = nextInSequence(sheetId, seq);
         claim.number(prefix + "-" + n, seq, n);
+    }
+
+    /** The next place in a per-period sequence: after every place a claim holds or has given up. */
+    private long nextInSequence(String sheetId, String seq) {
+        Long held = claims.lastInSequence(sheetId, seq);
+        Long retired = retiredNumbers.lastInSequence(sheetId, seq);
+        return Math.max(held == null ? 0 : held, retired == null ? 0 : retired) + 1;
+    }
+
+    /**
+     * A steward re-dates an OPEN or PENDING claim. Its due-by stays as it was fixed and a figure a
+     * statement bound it to stays bound; its period follows the new date. While the sheet's period
+     * numbering is on and the new date falls in another period (or none), it takes the next number of
+     * its new period's sequence and its old per-period number is never given again. Refused (403) for
+     * anyone but a steward; (409) for a claim not OPEN or PENDING, a claim in a closed period, a new
+     * date inside one, or a new date after its person's retirement.
+     */
+    @Transactional
+    public Claim redate(String sheetId, String user, long id, LocalDate date) {
+        Sheet sheet = sheets.load(sheetId, user);
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can re-date a claim");
+        }
+        if (!claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Only an OPEN or PENDING claim can be re-dated; this one is " + claim.getStatus());
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        periods.requireOpen(sheetId, date);
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        requireNotRetired(person, date);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        LocalDate old = claim.getDate();
+        Optional<Long> oldPeriod = periods.periodOn(sheetId, old).map(Period::getId);
+        Optional<Long> newPeriod = periods.periodOn(sheetId, date).map(Period::getId);
+        claim.redate(date);
+        LocalDate from = sheet.getPeriodNumberingFrom();
+        boolean periodNumbering = from != null && !sheet.getToday().isBefore(from);
+        if (periodNumbering && !oldPeriod.equals(newPeriod)) {
+            sheets.lock(sheetId);
+            if (claim.getNumberSeq() != null) {
+                retiredNumbers.save(new RetiredNumber(sheetId, claim.getNumberSeq(), claim.getNumberSeqN()));
+            }
+            number(sheetId, user, claim);
+        }
+        Claim redated = claims.saveAndFlush(claim);
+        record("CLAIM_REDATED", user, person, redated, redated.getNumber(), "old=" + old, "new=" + date);
+        rollup.audit(sheetId, user, before);
+        return redated;
     }
 
     /** How a bulk action went: how many claims it changed and how many it refused. */

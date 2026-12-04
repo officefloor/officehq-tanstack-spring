@@ -252,6 +252,20 @@ public class ClaimController {
         return view(service.defer(sheetId, userOf(user), id, request.until()));
     }
 
+    /** A re-dating as the claim's row submits it: the claim's new date. */
+    public record RedateRequest(@NotNull LocalDate date) {
+    }
+
+    /** Re-date an OPEN or PENDING claim (a steward). */
+    @PostMapping("/claims/{id}/redate")
+    public ClaimView redate(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid RedateRequest request) {
+        return view(service.redate(sheetId, userOf(user), id, request.date()));
+    }
+
     /** A split as the claim's row submits it: the amount to split off (two decimals at most). */
     public record SplitRequest(@NotNull @Digits(integer = 13, fraction = 2) BigDecimal amount) {
     }
