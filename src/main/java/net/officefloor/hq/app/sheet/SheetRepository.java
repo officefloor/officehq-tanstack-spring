@@ -15,6 +15,15 @@ public interface SheetRepository extends JpaRepository<Sheet, String> {
     @Query(value = "UPDATE sheet SET last_claim_number = last_claim_number + 1 WHERE id = :id", nativeQuery = true)
     int advanceClaimNumber(String id);
 
+    /** Set the sheet's last claim number; the row stays locked until the transaction ends. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "UPDATE sheet SET last_claim_number = :n WHERE id = :id", nativeQuery = true)
+    int setLastClaimNumber(String id, long n);
+
+    /** The highest last claim number among these sheets; 0 when none. */
+    @Query(value = "SELECT COALESCE(MAX(last_claim_number), 0) FROM sheet WHERE id IN (:ids)", nativeQuery = true)
+    long maxLastClaimNumber(java.util.Collection<String> ids);
+
     /** Advance the sheet's last settle batch number by one; the row stays locked until the transaction ends. */
     @Modifying(flushAutomatically = true)
     @Query(value = "UPDATE sheet SET last_settle_batch = last_settle_batch + 1 WHERE id = :id", nativeQuery = true)

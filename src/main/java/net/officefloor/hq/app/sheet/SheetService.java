@@ -174,15 +174,24 @@ public class SheetService {
     }
 
     /**
-     * The sheet's next claim number: 1 for the first, then 2, and so on. Taken under the sheet row's
-     * lock, so two claims opened at the same moment get different numbers, and a number taken by a
+     * The sheet's next claim number: the next after the last number given on any sheet of its tree
+     * (its ancestors and every descendant of its topmost ancestor), 1 for the first. Taken under the
+     * locks of the tree's sheet rows, so two claims opened at the same moment get different numbers, and a number taken by a
      * change that is rolled back is handed out again (no gaps).
      */
     @Transactional
     public long nextClaimNumber(String id, String user) {
         load(id, user);
-        sheets.advanceClaimNumber(id);
-        return sheets.lastClaimNumber(id);
+        // The sheets of a tree share one sequence: lock every sheet of the tree (in id order, so two
+        // sheets of the tree numbering at once never deadlock), then take the next after the last given anywhere.
+        java.util.TreeSet<String> tree = new java.util.TreeSet<>(treeOthers(id));
+        tree.add(id);
+        for (String at : tree) {
+            sheets.lockById(at);
+        }
+        long next = sheets.maxLastClaimNumber(tree) + 1;
+        sheets.setLastClaimNumber(id, next);
+        return next;
     }
 
     /** Change the sheet's period numbering from-date (null: off). */

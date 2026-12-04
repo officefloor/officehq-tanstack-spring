@@ -864,7 +864,8 @@ public class ClaimService {
     /**
      * Number a claim as it opens: while the sheet's period numbering is on (a from-date on or before
      * the sheet's today), within the period its due-by falls in (&lt;period&gt;-&lt;n&gt;), or X-&lt;n&gt;
-     * when it is in no period; otherwise the next sheet-wide number. Taken under the sheet row's lock.
+     * when it is in no period; otherwise the next number of the sequence the sheets of its tree share.
+     * Taken under the sheet row's lock.
      */
     public void number(String sheetId, String user, Claim claim) {
         Sheet sheet = sheets.load(sheetId, user);
