@@ -32,7 +32,9 @@ public interface RateChangeRepository extends JpaRepository<RateChange, Long> {
                 continue;
             }
             if (set.getFrom() == null) {
-                undated = Optional.of(set);
+                undated = set.isWithdrawn() ? Optional.empty() : Optional.of(set);
+            } else if (set.isWithdrawn()) {
+                standing.remove(set.getFrom());
             } else {
                 standing.put(set.getFrom(), set);
             }

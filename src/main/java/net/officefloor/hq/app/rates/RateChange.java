@@ -44,7 +44,22 @@ public class RateChange {
     @Column(name = "forward_after")
     private Long forwardAfter;
 
+    /** A withdrawal that left the grade and from-date with no rate: it removes the rate from then on. */
+    @Column(name = "withdrawn", nullable = false)
+    private boolean withdrawn;
+
     protected RateChange() {
+    }
+
+    /** The rate (grade and from-date) withdrawn with no version before it: gone from {@code madeOn}. */
+    public static RateChange withdrawal(Rate rate, LocalDate madeOn) {
+        RateChange gone = new RateChange(rate, madeOn);
+        gone.withdrawn = true;
+        return gone;
+    }
+
+    public boolean isWithdrawn() {
+        return withdrawn;
     }
 
     public RateChange(Rate rate, LocalDate madeOn) {

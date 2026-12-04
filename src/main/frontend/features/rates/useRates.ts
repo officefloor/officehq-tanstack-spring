@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { getJson, putJson } from '../../api/http';
+import { getJson, postJson, putJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 import type { Grade } from '../people/usePeople';
 import { useSheetToday } from '../sheet/useSheet';
@@ -30,8 +30,14 @@ const ratesPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId
 const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'];
 
 /** The sheet's rates, one per grade that has one, under ['sheet', id, 'rates']. */
+/** The sheet's rates, under ['sheet', id, 'rates']. */
+export const ratesQuery = (sheetId: string) => ({
+  queryKey: ratesKey(sheetId),
+  queryFn: () => getJson<Rate[]>(ratesPath(sheetId)),
+});
+
 export function useRates(sheetId: string) {
-  return useQuery({ queryKey: ratesKey(sheetId), queryFn: () => getJson<Rate[]>(ratesPath(sheetId)) });
+  return useQuery(ratesQuery(sheetId));
 }
 
 /**
@@ -88,6 +94,17 @@ export function useSetRate(sheetId: string) {
   return useMutation({
     mutationFn: (input: RateInput) => putJson<Rate>(ratesPath(sheetId), input),
     onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ratesKey(sheetId) });
+    },
+  });
+}
+
+/** A steward withdraws a rate (grade and from-date, null: the one with none): its newest version goes. */
+export function useWithdrawRate(sheetId: string) {
+  return useMutation({
+    mutationFn: (input: { grade: Grade; from: string | null }) =>
+      postJson<void>(`${ratesPath(sheetId)}/withdraw`, { grade: input.grade, from: input.from ?? '' }),
+    onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: ratesKey(sheetId) });
     },
   });

@@ -72,7 +72,10 @@ public class RateLookup {
         java.util.Map<String, RateChange> last = new java.util.LinkedHashMap<>();
         java.util.Map<String, Integer> count = new java.util.HashMap<>();
         for (RateChange set : sets) {
-            if (set.madeBy(day)) {
+            if (set.madeBy(day) && set.isWithdrawn()) {
+                last.remove(set.getGrade() + "|" + set.getFrom());
+                count.remove(set.getGrade() + "|" + set.getFrom());
+            } else if (set.madeBy(day)) {
                 last.put(set.getGrade() + "|" + set.getFrom(), set);
                 count.merge(set.getGrade() + "|" + set.getFrom(), 1, Integer::sum);
             }

@@ -109,6 +109,15 @@ public class Rate {
         this.to = to;
     }
 
+    /**
+     * Withdraws the newest version: the one before it (its percent and to-date) is in force again.
+     */
+    public void backTo(RateVersion previous) {
+        this.versions = previous.getVersion();
+        this.rate = previous.getRate();
+        this.to = previous.getTo();
+    }
+
     /** Whether this rate applies on the date: it has no from-date, or its from-date is on or before it. */
     public boolean appliesOn(LocalDate date) {
         return from == null || !from.isAfter(date);

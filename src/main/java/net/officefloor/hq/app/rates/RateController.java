@@ -4,12 +4,14 @@ import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import java.util.List;
 import net.officefloor.hq.app.session.CurrentUser;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** List the sheet's rates and set a grade's rate (from a date). Signed-in only. */
@@ -50,6 +52,18 @@ public class RateController {
             HttpSession session) {
         String user = currentUser.require(session);
         return RateView.of(rates.set(sheetId, user, request.grade(), request.rate(), request.from(), request.to()));
+    }
+
+    /**
+     * A steward withdraws the newest version of a grade's rate for a from-date (none: the rate with
+     * no from-date); the version before it applies again, or the rate is gone. Refused 403/404.
+     */
+    @PostMapping("/withdraw")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void withdraw(@PathVariable String sheetId, @Valid @RequestBody RateWithdrawRequest request,
+            HttpSession session) {
+        String user = currentUser.require(session);
+        rates.withdraw(sheetId, user, request.grade(), request.from());
     }
 
     /** The rate import box: a rate set per pasted line, all or none. */

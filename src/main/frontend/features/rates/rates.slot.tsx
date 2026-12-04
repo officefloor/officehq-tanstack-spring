@@ -8,7 +8,7 @@ import { SheetView } from '../../slots/defs/sheetView';
 import { gradeOn, usePeople, type Grade } from '../people/usePeople';
 import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
-import { hundredths, keepsFigure, keepsSettledDue, roundsHalfUp, useClaimDue, money, trimmedSum, useRateOf, useRates, useSetRate } from './useRates';
+import { hundredths, keepsFigure, keepsSettledDue, roundsHalfUp, useClaimDue, money, trimmedSum, useRateOf, useRates, useSetRate, useWithdrawRate } from './useRates';
 import { Fig } from '../locale/Fig';
 import { useCutTotals } from '../pools/cutTotals.slot';
 import { useGradeCodes } from '../grades/useGrades';
@@ -21,6 +21,7 @@ function Rates({ sheetId }: { sheetId: string }) {
   const rateOf = useRateOf(sheetId);
   const all = useRates(sheetId).data ?? [];
   const save = useSetRate(sheetId);
+  const withdraw = useWithdrawRate(sheetId);
   const GRADES = useGradeCodes(sheetId);
   const submitOnce = useSubmitOnce(save);
   const [grade, setGrade] = useState<Grade>('A');
@@ -30,6 +31,7 @@ function Rates({ sheetId }: { sheetId: string }) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    withdraw.reset();
     // a rate that is not a percent of 0.00 or more with up to two decimals, or a from-date that
     // is not a date, or a to-date that is not a date or is before the from-date, is refused (400);
     // a blank from-date sets the rate from the beginning of time, a blank to-date sets no end
@@ -57,6 +59,7 @@ function Rates({ sheetId }: { sheetId: string }) {
             onChange={(e) => {
               setGrade(e.target.value as Grade);
               save.reset();
+              withdraw.reset();
             }}
           >
             {GRADES.map((g) => (
@@ -75,6 +78,7 @@ function Rates({ sheetId }: { sheetId: string }) {
             onChange={(e) => {
               setRate(e.target.value);
               save.reset();
+              withdraw.reset();
             }}
           />
         </label>{' '}
@@ -87,6 +91,7 @@ function Rates({ sheetId }: { sheetId: string }) {
             onChange={(e) => {
               setFrom(e.target.value);
               save.reset();
+              withdraw.reset();
             }}
           />
         </label>{' '}
@@ -99,12 +104,18 @@ function Rates({ sheetId }: { sheetId: string }) {
             onChange={(e) => {
               setTo(e.target.value);
               save.reset();
+              withdraw.reset();
             }}
           />
         </label>{' '}
         <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
           Set rate
         </button>
+        {withdraw.isError && !save.isError && (
+          <p role="alert" data-testid="rate-form-error">
+            Only a steward may withdraw a rate.
+          </p>
+        )}
         {save.isError && (
           <p role="alert" data-testid="rate-form-error">
             Choose a grade, enter a rate of 0.00 or more with up to two decimals, a from-date as yyyy-mm-dd or blank, and a to-date as yyyy-mm-dd (not before the from-date) or blank.
@@ -137,6 +148,7 @@ function Rates({ sheetId }: { sheetId: string }) {
             <th>To</th>
             <th>Rate %</th>
             <th>Versions</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -149,6 +161,20 @@ function Rates({ sheetId }: { sheetId: string }) {
                 <td data-testid="rate-to">{r.to ?? ''}</td>
                 <td data-testid="rate-pct"><Fig v={r.rate} /></td>
                 <td data-testid="rate-version">{r.versions}</td>
+                <td>
+                  <button
+                    type="button"
+                    data-testid="rate-withdraw"
+                    disabled={withdraw.isPending}
+                    onClick={() => {
+                      save.reset();
+                      withdraw.reset();
+                      withdraw.mutate({ grade: r.grade, from: r.from });
+                    }}
+                  >
+                    Withdraw
+                  </button>
+                </td>
               </tr>
             ))}
         </tbody>

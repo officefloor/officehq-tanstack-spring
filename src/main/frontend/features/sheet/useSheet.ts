@@ -6,6 +6,7 @@ import { myRoleQuery } from '../access/useAccess';
 import { claimsQuery } from '../claims/useClaims';
 import { notesQuery } from '../notes/useNotes';
 import { peopleQuery } from '../people/usePeople';
+import { ratesQuery } from '../rates/useRates';
 
 /**
  * A sheet as the server reports it; `today` (yyyy-MM-dd) is the sheet's own date. An archived
@@ -32,13 +33,14 @@ export function useLoadSheet() {
     onSuccess: async (sheet) => {
       await queryClient.invalidateQueries({ queryKey: ['sheet', sheet.id] });
       await queryClient.invalidateQueries({ queryKey: ['sheet'], refetchType: 'none' });
-      // its people, claims, notes and the user's role (which decides whose rows show) are read before it becomes the active sheet, so the screen never
+      // its people, claims, notes, rates and the user's role (which decides whose rows show) are read before it becomes the active sheet, so the screen never
       // shows the sheet's id beside rows still to come
       await Promise.all([
         queryClient.fetchQuery(peopleQuery(sheet.id)),
         queryClient.fetchQuery(claimsQuery(sheet.id)),
         queryClient.fetchQuery(notesQuery(sheet.id)),
         queryClient.fetchQuery(myRoleQuery(sheet.id)),
+        queryClient.fetchQuery(ratesQuery(sheet.id)),
       ]);
       setActive(sheet.id);
     },

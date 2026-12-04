@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.claims.ClaimRepository;
 import net.officefloor.hq.app.claims.Rollup;
 import net.officefloor.hq.app.grades.GradeService;
@@ -31,10 +32,12 @@ public class RateService {
     private final Rollup rollup;
     private final ClaimRepository claims;
     private final GradeService grades;
+    private final AccessService access;
 
     public RateService(RateRepository rates, RateChangeRepository changes,
             RateVersionRepository versions, SheetService sheets, Audit audit, Rollup rollup, ClaimRepository claims,
-            GradeService grades) {
+            GradeService grades, AccessService access) {
+        this.access = access;
         this.grades = grades;
         this.claims = claims;
         this.rates = rates;
@@ -89,6 +92,42 @@ public class RateService {
                 + (to == null ? "" : " to=" + to));
         rollup.recordChanges(sheetId, user, before);
         return saved;
+    }
+
+    /**
+     * A steward withdraws a rate (a grade and from-date, blank: the one with none): its newest
+     * version is removed and the version before it, when there is one, applies again; with none
+     * before it the rate is gone. Not a steward: 403; no such rate: 404; a bad date: 400.
+     */
+    @Transactional
+    public void withdraw(String sheetId, String user, String grade, String fromDate) {
+        LocalDate from = fromOf(fromDate);
+        sheets.load(sheetId);
+        access.refuseUnlessSteward(sheetId, user, "withdraw a rate");
+        Rate rate = rates.findExact(sheetId, grade, from)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such rate"));
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        LocalDate today = sheets.today(sheetId);
+        List<RateVersion> kept = versions.findByRateIdOrderByVersionAsc(rate.getId());
+        RateVersion newest = kept.isEmpty() ? null : kept.get(kept.size() - 1);
+        RateVersion previous = kept.size() < 2 ? null : kept.get(kept.size() - 2);
+        if (previous == null) {
+            versions.deleteAll(kept);
+            versions.flush();
+            changes.saveAndFlush(RateChange.withdrawal(rate, today));
+            rates.delete(rate);
+            rates.flush();
+        } else {
+            versions.delete(newest);
+            versions.flush();
+            rate.backTo(previous);
+            Rate saved = rates.saveAndFlush(rate);
+            // the version that applies again, kept as set now
+            changes.saveAndFlush(new RateChange(saved, today));
+        }
+        audit.recordOnCommit("RATE_WITHDRAWN sheet=" + sheetId + " by=" + user + " grade=" + grade
+                + (from == null ? "" : " from=" + from));
+        rollup.recordChanges(sheetId, user, before);
     }
 
     /** The date given, or null (from-date: the beginning of time; to-date: none) when blank; anything else is refused (400). */
