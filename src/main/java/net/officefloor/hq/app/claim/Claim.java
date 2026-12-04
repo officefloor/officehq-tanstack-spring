@@ -112,7 +112,35 @@ public class Claim {
     @Column(name = "ref_key", length = 200)
     private String refKey;
 
+    /** The claim's tags: trimmed, lower-cased, without repeats, sorted and comma separated; null when it has none. */
+    @Column(name = "tags", length = 1000)
+    private String tags;
+
     protected Claim() {
+    }
+
+    /** Tags as given (comma separated) in their stored form: each trimmed and lower-cased, blanks and
+     *  repeats dropped, sorted and joined by commas; null when there are none. */
+    public static String tagsOf(String tags) {
+        if (tags == null) {
+            return null;
+        }
+        String joined = java.util.Arrays.stream(tags.split(","))
+                .map(t -> t.trim().toLowerCase(java.util.Locale.ROOT))
+                .filter(t -> !t.isEmpty())
+                .distinct()
+                .sorted()
+                .collect(java.util.stream.Collectors.joining(","));
+        return joined.isEmpty() ? null : joined;
+    }
+
+    /** Set the claim's tags (comma separated; blank: none). */
+    public void tag(String tags) {
+        this.tags = tagsOf(tags);
+    }
+
+    public String getTags() {
+        return tags;
     }
 
     /** The reference as given: trimmed, and null when blank. */

@@ -6,7 +6,7 @@ import { usePeople } from '../people/peopleQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet, useSheetToday } from '../sheet/sheetQuery';
 import { useFloor, useLate } from '../settings/settingsQuery';
-import { agedDue, dueTotal, excess, splitDue, trimmedSum } from './dueTotal';
+import { agedDue, dueTotal, excess, splitDue, tagDue, trimmedSum } from './dueTotal';
 import { NA, useRates } from './ratesQuery';
 import type { Rate } from './ratesQuery';
 import type { Claim } from '../claims/claimsQuery';
@@ -149,6 +149,35 @@ function DueTotal() {
   );
 }
 
+// The sheet's due per tag: for every tag used on its claims, the due of the counting claims carrying it.
+function TagTotals() {
+  const [user] = useCurrentUser();
+  const [sheetId] = useSheetId();
+  const sheet = useSheet(sheetId, user);
+  const people = usePeople(sheetId, user, sheet.isSuccess);
+  const claims = useClaims(sheetId, user, sheet.isSuccess);
+  const rates = useRates(sheetId, user, sheet.isSuccess);
+  const floor = useFloor(sheetId, user, sheet.isSuccess);
+  const late = useLate(sheetId, user, sheet.isSuccess);
+
+  if (!user || !sheet.data) return null;
+  const today = sheet.data?.today ?? '';
+  const rows = people.data && claims.data && rates.data && today && floor && late
+    ? tagDue(people.data, claims.data, rates.data, today, floor, late) : [];
+
+  return (
+    <section data-testid="rollup-tags">
+      Due by tag:{' '}
+      {rows.map((r, i) => (
+        <span key={r.tag}>
+          {i > 0 ? ', ' : ''}
+          {r.tag}: <strong data-testid={`tag-${r.tag}-due-total`}>{r.total}</strong>
+        </span>
+      ))}
+    </section>
+  );
+}
+
 export const contributions = [
   PersonColumnHeads.fill({ order: 15, Component: () => <th>Due</th> }),
   PersonColumnCells.fill({ order: 15, Component: DueCell }),
@@ -163,4 +192,5 @@ export const contributions = [
   PersonColumnCells.fill({ order: 15.65, Component: SplitCells }),
   HomeMain.fill({ order: 21, Component: DueTotal }),
   HomeMain.fill({ order: 21.1, Component: SplitTotals }),
+  HomeMain.fill({ order: 21.2, Component: TagTotals }),
 ];

@@ -39,7 +39,7 @@ public class ClaimController {
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
             String statedDue, String corrects, LocalDate dueBy, List<LogLine> log, LocalDate deferredUntil,
             int proofs, String splitFrom, String lockedBy, boolean lateEntry,
-            LocalDate remindedOn, String ref) {
+            LocalDate remindedOn, String ref, String tags) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
@@ -47,7 +47,8 @@ public class ClaimController {
                     c.isStated(), c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
                     c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList(), c.getDeferredUntil(),
                     c.getProofs(), c.getSplitFrom(), c.getLockedBy(), c.isLateEntry(),
-                    c.getRemindedOn(), c.getRef() == null ? "" : c.getRef());
+                    c.getRemindedOn(), c.getRef() == null ? "" : c.getRef(),
+                    c.getTags() == null ? "" : c.getTags());
         }
     }
 
@@ -66,7 +67,8 @@ public class ClaimController {
             LocalDate date,
             @Size(max = 1000) String note,
             @Size(max = 220) @Pattern(regexp = "[^\\s]+") String corrects,
-            @Size(max = 200) String ref) {
+            @Size(max = 200) String ref,
+            @Size(max = 1000) String tags) {
     }
 
     /** A quick-add as the bar submits it: a person's name (required) and an amount. */
@@ -106,7 +108,7 @@ public class ClaimController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid ClaimRequest request) {
         return view(service.add(sheetId, userOf(user), personId, request.amount(), request.date(), request.note(),
-                request.corrects(), request.ref()));
+                request.corrects(), request.ref(), request.tags()));
     }
 
     /** Quick-add a DRAFT claim for a person by name, adding the person (grade A) when new. */
@@ -142,7 +144,7 @@ public class ClaimController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid ClaimRequest request) {
         return view(service.update(sheetId, userOf(user), id, request.amount(), request.date(), request.note(),
-                request.corrects(), request.ref()));
+                request.corrects(), request.ref(), request.tags()));
     }
 
     /** An in-row change of a claim's amount. */

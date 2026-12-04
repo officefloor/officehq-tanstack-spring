@@ -53,6 +53,8 @@ export type Claim = {
   lateEntry?: boolean;
   /** The claim's external reference, trimmed ('' when it has none); unique on the sheet without regard to case. */
   ref?: string;
+  /** The claim's tags as stored: lower-cased, without repeats, sorted and comma separated ('' when it has none). */
+  tags?: string;
   /** Each status the claim has had, oldest first: who moved it there, the sheet's today then (yyyy-MM-dd) and its due then (two decimals, or n/a). */
   log: ClaimLogLine[];
 };
@@ -60,7 +62,17 @@ export type Claim = {
 export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: string };
 /** A claim as the form submits it; a null date takes the sheet's today. A negative amount is a
  *  correction and must name (`corrects`) the number of a SETTLED claim of the same person. */
-export type ClaimInput = { amount: string; date: string | null; note: string; corrects: string | null; ref: string | null };
+export type ClaimInput = { amount: string; date: string | null; note: string; corrects: string | null; ref: string | null; tags: string | null };
+
+/** A claim's tags as the screen shows them: sorted, comma and space separated ('' for none). */
+export function tagsShown(claim: Claim): string {
+  return tagList(claim).join(', ');
+}
+
+/** A claim's tags, sorted (empty for none). */
+export function tagList(claim: Claim): string[] {
+  return (claim.tags ?? '').split(',').filter((t) => t !== '');
+}
 
 /** Whether a claim is a correction: its due has no floor and no late charge. */
 export function isCorrection(claim: Claim): boolean {

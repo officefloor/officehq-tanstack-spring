@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
 import { gradeOn, usePeople } from '../people/peopleQuery';
 import { claimDue, rateFor, useRates } from '../rates/ratesQuery';
-import { AMOUNT, SIGNED_AMOUNT, addClaim, addProof, claimAction, claimsKey, deferClaim, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, splitClaim, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
+import { AMOUNT, SIGNED_AMOUNT, addClaim, addProof, claimAction, claimsKey, deferClaim, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, splitClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
@@ -176,6 +176,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-date">{c.date}</span>{' '}
             <span data-testid="claim-note">{c.note}</span>{' '}
             <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
+            <span data-testid="claim-tags">{tagsShown(c)}</span>{' '}
             <span data-testid="claim-due">{rates.data && floor && late ? claimDue(c, rateFor(rates.data, gradeOn(person, c.date), c.date), floor, late) : ''}</span>{' '}
             <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
             <span data-testid="claim-overdue">{today && late ? (isOverdue(c, today, late) ? 'yes' : 'no') : ''}</span>{' '}
@@ -618,6 +619,7 @@ function ClaimForm({
   const [note, setNote] = useState(editing?.note ?? '');
   const [corrects, setCorrects] = useState(editing?.corrects ?? '');
   const [ref, setRef] = useState(editing?.ref ?? '');
+  const [tags, setTags] = useState(editing ? tagsShown(editing) : '');
   const [error, setError] = useState('');
 
   const save = useSingleMutation({
@@ -633,6 +635,7 @@ function ClaimForm({
         setNote('');
         setCorrects('');
         setRef('');
+        setTags('');
       }
     },
     onError: async (e) => {
@@ -682,7 +685,12 @@ function ClaimForm({
       setError('A reference has at most 200 characters.');
       return;
     }
-    save.mutate({ amount: a, date: date.trim() || null, note, corrects: k === '' ? null : k, ref: rf === '' ? null : rf });
+    const tg = tags.trim();
+    if (tg.length > 1000) {
+      setError('Tags have at most 1000 characters.');
+      return;
+    }
+    save.mutate({ amount: a, date: date.trim() || null, note, corrects: k === '' ? null : k, ref: rf === '' ? null : rf, tags: tg === '' ? null : tg });
   };
 
   const edited = <T,>(set: (v: T) => void) => (v: T) => {
@@ -728,6 +736,13 @@ function ClaimForm({
         placeholder="Reference"
         value={ref}
         onChange={(e) => edited(setRef)(e.target.value)}
+      />{' '}
+      <input
+        data-testid="claim-form-tags"
+        aria-label="Tags"
+        placeholder="Tags (comma separated)"
+        value={tags}
+        onChange={(e) => edited(setTags)(e.target.value)}
       />{' '}
       <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
         {editing ? 'Save claim' : 'Add claim'}

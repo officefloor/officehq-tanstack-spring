@@ -84,7 +84,7 @@ public class ClaimService {
      */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
-            String corrects, String ref) {
+            String corrects, String ref, String tags) {
         // a missing date takes the sheet's entry date while one is set, else the sheet's today
         LocalDate today = sheets.entryDate(sheetId, user);
         Person person = people.findByIdAndSheetId(personId, sheetId)
@@ -100,6 +100,7 @@ public class ClaimService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = new Claim(sheetId, personId, amount, on, dueBy, note, corrects);
         claim.reference(ref);
+        claim.tag(tags);
         claim.listAt(claims.nextListOrder());
         boolean late = periods.softClosedOn(sheetId, dueBy);
         if (late) {
@@ -107,11 +108,14 @@ public class ClaimService {
         }
         Claim added = claims.saveAndFlush(claim);
         logStatus(sheetId, user, person, added);
+        List<String> extra = new ArrayList<>();
         if (added.getRef() != null) {
-            record("CLAIM_ADDED", user, person, added, added.getNumber(), "ref=" + added.getRef());
-        } else {
-            record("CLAIM_ADDED", user, person, added, added.getNumber());
+            extra.add("ref=" + added.getRef());
         }
+        if (added.getTags() != null) {
+            extra.add("tags=" + added.getTags());
+        }
+        record("CLAIM_ADDED", user, person, added, added.getNumber(), extra.toArray(String[]::new));
         if (late) {
             record("LATE_ENTRY", user, person, added, added.getNumber());
         }
@@ -129,7 +133,7 @@ public class ClaimService {
         sheets.load(sheetId, user);
         Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(name))
                 .orElseGet(() -> personService.add(sheetId, user, name, "A", null));
-        return add(sheetId, user, person.getId(), amount, null, "", null, null);
+        return add(sheetId, user, person.getId(), amount, null, "", null, null, null);
     }
 
     /** The claim form's amount: up to two decimals, negative only for a correction. */
@@ -186,7 +190,7 @@ public class ClaimService {
             Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(parts[0]))
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
                             "Line " + lineNo + ": no one on the sheet goes by " + parts[0].trim()));
-            add(sheetId, user, person.getId(), new BigDecimal(amountText).setScale(2), date, note, null, ref);
+            add(sheetId, user, person.getId(), new BigDecimal(amountText).setScale(2), date, note, null, ref, null);
         }
         return n;
     }
@@ -197,7 +201,7 @@ public class ClaimService {
      */
     @Transactional
     public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note,
-            String corrects, String ref) {
+            String corrects, String ref, String tags) {
         LocalDate today = sheets.today(sheetId, user);
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
@@ -216,6 +220,7 @@ public class ClaimService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         claim.change(amount, date == null ? today : date, note, corrects);
         claim.reference(ref);
+        claim.tag(tags);
         claim.lockFor(null);
         Claim edited = claims.saveAndFlush(claim);
         Person person = people.findByIdAndSheetId(edited.getPersonId(), sheetId)
@@ -234,7 +239,7 @@ public class ClaimService {
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         return update(sheetId, user, id, amount, claim.getDate(), claim.getNote(), claim.getCorrects(),
-                claim.getRef());
+                claim.getRef(), claim.getTags());
     }
 
     /**
@@ -538,6 +543,7 @@ public class ClaimService {
         number(sheetId, user, part);
         part.openedBy(user);
         part.splitFrom(kept.getNumber());
+        part.tag(kept.getTags());
         // the part is a late entry when its own due-by falls in a soft-closed period
         if (periods.softClosedOn(sheetId, dueBy)) {
             part.markLateEntry();

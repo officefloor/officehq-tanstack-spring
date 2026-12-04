@@ -1,4 +1,4 @@
-import { countsLive, holdsOf, formatCents, isBound, isOpen, toCents } from '../claims/claimsQuery';
+import { countsLive, holdsOf, formatCents, isBound, isOpen, tagList, toCents } from '../claims/claimsQuery';
 import type { Claim } from '../claims/claimsQuery';
 import type { Late } from '../claims/overdue';
 import { gradeOn } from '../people/peopleQuery';
@@ -100,4 +100,24 @@ export function agedDue(person: Person, claims: Claim[], rates: Rate[], today: s
 /** Whole days from one date (yyyy-MM-dd) to another; negative when the first is later. */
 function ageInDays(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+/** The sheet's due per tag, for every tag used on any of its claims (sorted): the figures (as a
+ *  due-total takes them, before the cap, skipping n/a) of the counting claims carrying the tag; a
+ *  claim with several tags counts in each. 0.00 for a tag no counting claim carries. */
+export function tagDue(people: Person[], claims: Claim[], rates: Rate[], today: string, floor: string, late: Late):
+  { tag: string; total: string }[] {
+  const cents = new Map<string, number>();
+  for (const c of claims) for (const t of tagList(c)) cents.set(t, 0);
+  const held = holdsOf(people);
+  const byId = new Map(people.map((p) => [p.id, p]));
+  for (const c of claims) {
+    const tags = tagList(c);
+    const person = byId.get(c.personId);
+    if (tags.length === 0 || !person || !countsLive(c, held, today)) continue;
+    const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
+    if (d === NA) continue;
+    for (const t of tags) cents.set(t, (cents.get(t) ?? 0) + toCents(d));
+  }
+  return [...cents.keys()].sort().map((tag) => ({ tag, total: formatCents(cents.get(tag) ?? 0) }));
 }
