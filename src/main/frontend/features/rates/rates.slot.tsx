@@ -7,6 +7,10 @@ import { GRADES } from '../people/peopleQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
 import { NA, PCT, rateFor, ratesKey, setRate, useRates } from './ratesQuery';
+import { previewRate } from './ratePreview';
+import { useClaims } from '../claims/claimsQuery';
+import { usePeople } from '../people/peopleQuery';
+import { useFloor, useLate } from '../settings/settingsQuery';
 
 /** A from-date as the form takes it: yyyy-MM-dd, or blank for the beginning of time. */
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -25,6 +29,7 @@ function Rates() {
     <section data-testid="rates">
       <h2>Rates</h2>
       <RateForm sheetId={sheetId} user={user} />
+      <RatePreview sheetId={sheetId} user={user} />
       {rates.isError && <p role="alert">The rates could not be loaded.</p>}
       <table>
         <thead>
@@ -171,6 +176,86 @@ function RateForm({ sheetId, user }: { sheetId: string; user: string }) {
       </button>
       {error && (
         <span data-testid="rate-form-error" role="alert">
+          {error}
+        </span>
+      )}
+    </form>
+  );
+}
+
+// A candidate rate's effect on a grade's open claims: how many would show a different due, and by
+// how much in all. Worked out on the screen from what is loaded; nothing is saved.
+function RatePreview({ sheetId, user }: { sheetId: string; user: string }) {
+  const people = usePeople(sheetId, user, true);
+  const claims = useClaims(sheetId, user);
+  const rates = useRates(sheetId, user);
+  const floor = useFloor(sheetId, user);
+  const late = useLate(sheetId, user);
+  const [grade, setGrade] = useState<string>('A');
+  const [pct, setPct] = useState('');
+  const [result, setResult] = useState<{ count: number; diff: string } | null>(null);
+  const [error, setError] = useState('');
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setResult(null);
+    const p = pct.trim();
+    if (!PCT.test(p)) {
+      setError('A rate is a percent, 0.00 or more, with up to two decimals.');
+      return;
+    }
+    if (!people.data || !claims.data || !rates.data || floor === undefined || !late) {
+      setError('The sheet is still loading; try again.');
+      return;
+    }
+    setResult(previewRate(people.data, claims.data, rates.data, grade, p, floor, late));
+  };
+
+  return (
+    <form onSubmit={submit} data-testid="rate-preview-form">
+      <label>
+        Preview grade{' '}
+        <select
+          data-testid="rate-preview-grade"
+          value={grade}
+          onChange={(e) => {
+            setGrade(e.target.value);
+            setError('');
+            setResult(null);
+          }}
+        >
+          {GRADES.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </select>
+      </label>{' '}
+      <label>
+        Candidate rate (%){' '}
+        <input
+          data-testid="rate-preview-pct"
+          inputMode="decimal"
+          value={pct}
+          onChange={(e) => {
+            setPct(e.target.value);
+            setError('');
+            setResult(null);
+          }}
+        />
+      </label>{' '}
+      <button type="submit" data-testid="rate-preview">
+        Preview
+      </button>{' '}
+      {result && (
+        <span>
+          <span data-testid="rate-preview-count">{result.count}</span> claim(s) would change, by{' '}
+          <span data-testid="rate-preview-diff">{result.diff}</span> in all
+        </span>
+      )}
+      {error && (
+        <span data-testid="rate-preview-error" role="alert">
           {error}
         </span>
       )}
