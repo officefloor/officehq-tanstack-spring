@@ -1,0 +1,64 @@
+{
+  "checkpoint": 5,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp05_claims",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A person can have claims. A claim has an amount (required; a number with up to two decimals,\n0.00 or more), a date (defaults to the sheet's today) and a note (may be empty). Claims are added\nfrom the person's row and listed under it, newest first, each showing its amount with two\ndecimals, its date and its note. A claim can be edited (amount, date, note) through the same\nform. Show each person's claimed: the sum of their claims' amounts, with two decimals. Show the\nsheet's claimed-total: everyone's claimed added up.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA person can have claims. A claim has an amount (required; a number with up to two decimals,\n0.00 or more), a date (defaults to the sheet's today) and a note (may be empty). Claims are added\nfrom the person's row and listed under it, newest first, each showing its amount with two\ndecimals, its date and its note. A claim can be edited (amount, date, note) through the same\nform. Show each person's claimed: the sum of their claims' amounts, with two decimals. Show the\nsheet's claimed-total: everyone's claimed added up.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "30fecb2aa181b12bffbcfad0857599da7175573d",
+  "reset_sha": "",
+  "preagent_sha": "c76ac882a32eec979b6c55855988e2e0c0e4f2c6",
+  "prev_sha": "c76ac882a32eec979b6c55855988e2e0c0e4f2c6",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.9094718,
+    "input_tokens": 24,
+    "output_tokens": 12699,
+    "cache_read_tokens": 602939,
+    "cache_creation_tokens": 66851,
+    "num_turns": 14,
+    "duration_ms": 237753,
+    "duration_api_ms": 106564,
+    "model": "claude-opus-5-5",
+    "session_id": "1942dc69-0f2a-42bb-b342-8506859b8fd7",
+    "stop_reason": "success",
+    "result_text": "Claims are in. `bin/e2e` passes all 4 acceptance tests, and the TypeScript type check passes with no errors.\n\n**What a person can do now**\n- Each person's row has a claim form (amount, date, note). Claims show under the person, newest added first, with the amount to two decimals, the date and the note.\n- **Edit** on a claim opens it in the same form with its current values. While it's open, the button changes to **Cancel**.\n- Each person's row shows a \"Claimed\" sum. A new panel shows the sheet's claimed total.\n\n**Rules**\n- The amount must be 0.00 or more with at most two decimals. The screen checks this first and the server checks it again, so \"-1.00\" or \"1.234\" shows the form's error and saves nothing.\n- A blank date becomes the sheet's today, set by the server.\n- A note can be empty.\n\n**Where it lives**\n- **Stored data:** a new migration, `V5__claim.sql`, adds a `claim` table. The database itself refuses negative amounts.\n- **Server:** a new `claim` package with the usual controller, service, repository and entity. It lists a sheet's claims, adds one to a person and updates one.\n- **Front end:**\n  - I added `slots/defs/personColumns.ts` so features can add their own columns to the people table. That needed a two-line change to `people.slot.tsx`.\n  - The claims column, the claimed column and the total panel are separate files under `features/claims/`.\n  - Sums are worked out in whole cents so they come out exact.\n  - Which claim is being edited is kept in the URL (`editClaim`), the same way the people form tracks the person being edited.\n\nThe tests check nothing in the audit file and the existing person actions don't write to it, so adding or editing a claim doesn't write an audit record either.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.9094718,
+        "num_turns": 14,
+        "duration_ms": 237753,
+        "duration_api_ms": 106564,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp05.agent.jsonl",
+  "agent_diff_file": "cp05.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
