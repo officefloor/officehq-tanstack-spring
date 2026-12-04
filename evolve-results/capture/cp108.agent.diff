@@ -1,0 +1,82 @@
+diff --git a/src/main/frontend/features/patrons/patrons.slot.tsx b/src/main/frontend/features/patrons/patrons.slot.tsx
+index 0027462b5..d523aeeb9 100644
+--- a/src/main/frontend/features/patrons/patrons.slot.tsx
++++ b/src/main/frontend/features/patrons/patrons.slot.tsx
+@@ -11,9 +11,12 @@ import { useSheetToday } from '../sheet/sheetQuery';
+ import { addPatron, patronsKey, usePatrons } from './patronsQuery';
+ 
+ // The "Patrons" and "Backing" columns of the people table: the people this person has named as
+-// patrons (names sorted, comma separated) with a picker that adds one more, and their backing —
+-// the sum of their patrons' SETTLED claims dated within the 90 days up to and including the sheet's
+-// today, each at its frozen (settled) figure; 0.00 with none.
++// patrons, each with their share (`<name> <share>`, sorted by name, comma separated) with a picker
++// that adds one more, and their backing. Shares split 100.00 equally among the patrons in the order
++// named, each rounded half to even to two decimals, the remainder going to the first-named patron.
++// A patron's figure is the sum of their SETTLED claims dated within the 90 days up to and including
++// the sheet's today, each at its frozen (settled) figure; backing is the sum over the patrons of
++// figure × share / 100, rounded half to even to cents; 0.00 with none.
+ 
+ /** How many days back (counting today) a patron's settled claim counts toward backing. */
+ const BACKING_DAYS = 90;
+@@ -25,15 +28,37 @@ function backingFrom(today: string): string {
+   return d.toISOString().slice(0, 10);
+ }
+ 
+-/** A person's backing in cents: their patrons' recent settled figures added up. */
+-function backingCents(patrons: Person[], claims: Claim[], today: string): number {
+-  const ids = new Set(patrons.map((p) => p.id));
++/** `n / d` (d > 0) rounded half to even to a whole number. */
++function divHalfEven(n: number, d: number): number {
++  const q = Math.floor(n / d);
++  const r = n - q * d;
++  if (2 * r > d || (2 * r === d && q % 2 !== 0)) return q + 1;
++  return q;
++}
++
++/** The patrons' shares in hundredths (10000 = 100.00), in the order the patrons were named. */
++function shares(count: number): number[] {
++  if (count === 0) return [];
++  const each = divHalfEven(10000, count);
++  const result = Array.from({ length: count }, () => each);
++  result[0] += 10000 - each * count;
++  return result;
++}
++
++/** A patron's figure in cents: their settled figures in the backing window added up. */
++function figureCents(patronId: number, claims: Claim[], today: string): number {
+   const from = backingFrom(today);
+   return claims
+-    .filter((c) => ids.has(c.personId) && c.status === 'SETTLED' && c.settledDue !== null)
++    .filter((c) => c.personId === patronId && c.status === 'SETTLED' && c.settledDue !== null)
+     .filter((c) => c.date >= from && c.date <= today)
+     .reduce((sum, c) => sum + toCents(c.settledDue as string), 0);
+ }
++
++/** A person's backing in cents: each patron's figure times their share / 100, rounded half to even. */
++function backingCents(patrons: { person: Person; share: number }[], claims: Claim[], today: string): number {
++  const scaled = patrons.reduce((sum, p) => sum + figureCents(p.person.id, claims, today) * p.share, 0);
++  return divHalfEven(scaled, 10000);
++}
+ function PatronCells({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
+   const queryClient = useQueryClient();
+   const people = usePeople(sheetId, user, true);
+@@ -58,13 +83,17 @@ function PatronCells({ person, sheetId, user }: { person: Person; sheetId: strin
+   });
+ 
+   const everyone = people.data ?? [];
+-  const patrons = links.data
++  const named = links.data
+     ? links.data
+         .filter((l) => l.personId === person.id)
+         .map((l) => everyone.find((p) => p.id === l.patronId))
+         .filter((p): p is Person => p !== undefined)
+     : [];
+-  const names = patrons.map((p) => p.name).sort((a, b) => a.localeCompare(b));
++  const split = shares(named.length);
++  const patrons = named.map((p, i) => ({ person: p, share: split[i] }));
++  const names = [...patrons]
++    .sort((a, b) => a.person.name.localeCompare(b.person.name))
++    .map((p) => `${p.person.name} ${formatCents(p.share)}`);
+ 
+   let backing = '';
+   if (links.data && claims.data && today) {
