@@ -21,9 +21,11 @@ public class ClaimController {
     private final BulkClaimService bulk;
     private final CurrentUser currentUser;
     private final SettleAsOf settleAsOf;
+    private final GradeDueTotals gradeDues;
 
     public ClaimController(ClaimService claims, BulkClaimService bulk, CurrentUser currentUser,
-            SettleAsOf settleAsOf) {
+            SettleAsOf settleAsOf, GradeDueTotals gradeDues) {
+        this.gradeDues = gradeDues;
         this.settleAsOf = settleAsOf;
         this.claims = claims;
         this.bulk = bulk;
@@ -41,6 +43,14 @@ public class ClaimController {
     public SheetTotals totals(@PathVariable String sheetId, HttpSession session) {
         currentUser.require(session);
         return claims.totals(sheetId);
+    }
+
+    /** Whether the sheet exists and, if so, per grade with anyone on it, its summary due-total; a sheet never loaded is not made. */
+    @GetMapping("/grade-due-totals")
+    public GradeDueTotalsView gradeDueTotals(@PathVariable String sheetId, HttpSession session) {
+        currentUser.require(session);
+        java.util.Map<String, String> grades = gradeDues.of(sheetId);
+        return new GradeDueTotalsView(grades != null, grades == null ? java.util.Map.of() : grades);
     }
 
     /** Every tag ever used on the sheet's claims, sorted. */

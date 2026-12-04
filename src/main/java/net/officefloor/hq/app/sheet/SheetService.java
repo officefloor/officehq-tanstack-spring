@@ -44,6 +44,12 @@ public class SheetService {
         }
     }
 
+    /** Whether a sheet with this id has ever been loaded (looking does not make it). */
+    @Transactional(readOnly = true)
+    public boolean exists(String id) {
+        return sheets.existsById(id);
+    }
+
     /** Whether the sheet is archived (a sheet never loaded is not). */
     @Transactional(readOnly = true)
     public boolean isArchived(String id) {
