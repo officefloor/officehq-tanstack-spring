@@ -1,0 +1,238 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 98448441e..fe717ba98 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -54,7 +54,9 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
+   const queryClient = useQueryClient();
+   const LOCKED = 'Another user is editing this claim; try again once they save or cancel.';
+   const cannotEdit = (c: Claim) =>
+-    c.status !== 'DRAFT'
++    c.status === 'DELETED'
++      ? 'A deleted claim cannot be edited; restore it first.'
++      : c.status !== 'DRAFT'
+       ? `A ${c.status} claim cannot be edited; void it and add a new one.`
+       : periodOf(periods.data, c.dueBy)?.closed && !periodOf(periods.data, c.dueBy)?.soft
+         ? 'A claim in a closed period cannot be edited.'
+@@ -268,6 +270,8 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
+   { action: 'reject', label: 'Reject' },
+   { action: 'void', label: 'Void' },
+   { action: 'resettle', label: 'Re-settle' },
++  { action: 'delete', label: 'Delete' },
++  { action: 'restore', label: 'Restore' },
+ ];
+ 
+ // A claim's status and the buttons that change it. Every button is always offered; the server
+@@ -342,6 +346,10 @@ function ClaimStatusActions({
+               ? `A claim deferred until ${claim.deferredUntil} cannot be settled before then.`
+             : action === 'void' && claim.status === 'SETTLED'
+               ? 'A settled claim can be voided only within 7 days of its settlement, and not in a closed period.'
++            : action === 'delete'
++              ? 'Only a DRAFT claim outside a closed period can be deleted.'
++            : action === 'restore'
++              ? 'A deleted claim can be restored only on the day it was deleted.'
+             : action === 'resettle' && claim.status === 'SETTLED'
+               ? 'A claim in a closed period cannot be re-settled.'
+               : `A ${claim.status} claim cannot change that way.`,
+@@ -764,7 +772,9 @@ function ClaimForm({
+         await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+         const now = queryClient.getQueryData<Claim[]>(claimsKey(sheetId))?.find((c) => c.id === editing.id);
+         if (now && now.status !== 'DRAFT') {
+-          onRefused(editing.id, `A ${now.status} claim cannot be edited; void it and add a new one.`);
++          onRefused(editing.id, now.status === 'DELETED'
++            ? 'A deleted claim cannot be edited; restore it first.'
++            : `A ${now.status} claim cannot be edited; void it and add a new one.`);
+           return;
+         }
+       }
+diff --git a/src/main/frontend/features/claims/claimsQuery.ts b/src/main/frontend/features/claims/claimsQuery.ts
+index 0808af724..1d8ba23f9 100644
+--- a/src/main/frontend/features/claims/claimsQuery.ts
++++ b/src/main/frontend/features/claims/claimsQuery.ts
+@@ -3,10 +3,11 @@ import { deleteJson, getJson, postJson, putJson } from '../../api/http';
+ import { sheetKey } from '../sheet/sheetQuery';
+ 
+ /** Where a claim is in its life: DRAFT -> OPEN -> SETTLED; a DRAFT, OPEN or PENDING claim can become VOID.
+- *  A clerk settling above the clerk limit makes it PENDING: a steward approves it (SETTLED) or rejects it (OPEN). */
+-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
++ *  A clerk settling above the clerk limit makes it PENDING: a steward approves it (SETTLED) or rejects it (OPEN).
++ *  A DRAFT claim can be DELETED (it counts nowhere), and restored to DRAFT on the same sheet-today. */
++export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED';
+ /** A status change a claim's buttons ask for. */
+-export type ClaimAction = 'open' | 'settle' | 'approve' | 'reject' | 'void' | 'resettle';
++export type ClaimAction = 'open' | 'settle' | 'approve' | 'reject' | 'void' | 'resettle' | 'delete' | 'restore';
+ 
+ /** Whether a claim is open (OPEN or PENDING): it goes overdue, bears the late charge, and a hold takes it out of the totals. */
+ export function isOpen(claim: Claim): boolean {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 237dfbeb0..6556fd79e 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -391,6 +391,24 @@ public class ClaimController {
+         return view(service.split(sheetId, userOf(user), id, request.amount()));
+     }
+ 
++    /** Delete a DRAFT claim: it becomes DELETED and counts nowhere. */
++    @PostMapping("/claims/{id}/delete")
++    public ClaimView delete(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @PathVariable long id,
++            @RequestHeader(name = "X-User", defaultValue = "") String user) {
++        return view(service.delete(sheetId, userOf(user), id));
++    }
++
++    /** Restore a DELETED claim to DRAFT, on the same sheet-today it was deleted. */
++    @PostMapping("/claims/{id}/restore")
++    public ClaimView restore(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @PathVariable long id,
++            @RequestHeader(name = "X-User", defaultValue = "") String user) {
++        return view(service.restore(sheetId, userOf(user), id));
++    }
++
+     /** A void as the claim's row submits it: the reason chosen from the sheet's list (none: null or blank). */
+     public record VoidRequest(@Size(max = 1000) String reason) {
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 379ed3900..0afe04a48 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -319,6 +319,9 @@ public class ClaimService {
+         if (next == ClaimStatus.PENDING) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "A claim becomes PENDING only by being settled");
+         }
++        if (next == ClaimStatus.DRAFT || next == ClaimStatus.DELETED) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "A claim is deleted or restored, not moved");
++        }
+         sheets.load(sheetId, user);
+         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+@@ -379,7 +382,7 @@ public class ClaimService {
+             case PENDING -> "CLAIM_PENDING";
+             case SETTLED -> "CLAIM_SETTLED";
+             case VOID -> "CLAIM_VOIDED";
+-            case DRAFT -> throw new IllegalStateException("A claim never returns to DRAFT");
++            case DRAFT, DELETED -> throw new IllegalStateException("Deleting and restoring are not moves");
+         };
+         // A voided claim keeps its number (never given to another); a settled claim's line ends with the due it keeps.
+         String number = moved.getNumber();
+@@ -397,6 +400,65 @@ public class ClaimService {
+         return moved;
+     }
+ 
++    /**
++     * Delete a DRAFT claim: it becomes DELETED and counts nowhere. Refused (409) for any other
++     * status, a claim in a closed period, or one another user is editing (423).
++     */
++    @Transactional
++    public Claim delete(String sheetId, String user, long id) {
++        sheets.load(sheetId, user);
++        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
++        if (claim.getStatus() != ClaimStatus.DRAFT) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "Only a DRAFT claim can be deleted; this one is " + claim.getStatus());
++        }
++        periods.requireOpen(sheetId, claim.getDueBy());
++        requireNotLockedAgainst(claim, user);
++        return deleteOrRestore(sheetId, user, claim, ClaimStatus.DELETED, "CLAIM_DELETED");
++    }
++
++    /**
++     * Restore a DELETED claim to DRAFT, on the same sheet-today it was deleted. Refused (409) for a
++     * claim not DELETED, one deleted on an earlier day, or one in a closed period.
++     */
++    @Transactional
++    public Claim restore(String sheetId, String user, long id) {
++        LocalDate today = sheets.today(sheetId, user);
++        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
++        if (claim.getStatus() != ClaimStatus.DELETED) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "Only a DELETED claim can be restored; this one is " + claim.getStatus());
++        }
++        List<ClaimLogEntry> entries = logOf(claim);
++        LocalDate deletedOn = null;
++        for (ClaimLogEntry e : entries) {
++            if (e.getStatus() == ClaimStatus.DELETED) {
++                deletedOn = e.getChangedOn();
++            }
++        }
++        if (deletedOn == null || !deletedOn.equals(today)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "A deleted claim can be restored only on the day it was deleted");
++        }
++        periods.requireOpen(sheetId, claim.getDueBy());
++        return deleteOrRestore(sheetId, user, claim, ClaimStatus.DRAFT, "CLAIM_RESTORED");
++    }
++
++    private Claim deleteOrRestore(String sheetId, String user, Claim claim, ClaimStatus next, String event) {
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++        claim.moveTo(next);
++        claim.lockFor(null);
++        Claim moved = claims.saveAndFlush(claim);
++        logStatus(sheetId, user, person, moved);
++        record(event, user, person, moved, moved.getNumber());
++        rollup.audit(sheetId, user, before);
++        return moved;
++    }
++
+     /** A void's audit fields, ending with reason=&lt;reason&gt; when one was given. */
+     private static String[] withReason(String reason, String... fields) {
+         List<String> all = new ArrayList<>(List.of(fields));
+@@ -468,7 +530,8 @@ public class ClaimService {
+         sheets.load(sheetId, user);
+         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+-        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID) {
++        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID
++                || claim.getStatus() == ClaimStatus.DELETED) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT,
+                     "A " + claim.getStatus() + " claim cannot gain a proof");
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java b/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java
+index 969ac9b39..f9f2d1c3c 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java
+@@ -3,10 +3,11 @@ package net.officefloor.hq.app.claim;
+ /**
+  * Where a claim is in its life: DRAFT, then OPEN, then SETTLED; a DRAFT, OPEN or PENDING claim can
+  * be VOID, and so can a SETTLED claim (a steward, within a week of its settlement). A clerk settling an OPEN claim above the clerk limit makes it PENDING instead: a steward
+- * then approves it (SETTLED) or rejects it (back to OPEN).
++ * then approves it (SETTLED) or rejects it (back to OPEN). A DRAFT claim can be DELETED, and restored
++ * to DRAFT on the same sheet-today; a DELETED claim counts nowhere.
+  */
+ public enum ClaimStatus {
+-    DRAFT, OPEN, PENDING, SETTLED, VOID;
++    DRAFT, OPEN, PENDING, SETTLED, VOID, DELETED;
+ 
+     /** Whether a claim in this status may move to {@code next}. */
+     public boolean canBecome(ClaimStatus next) {
+@@ -15,7 +16,8 @@ public enum ClaimStatus {
+             case PENDING -> this == OPEN;
+             case SETTLED -> this == OPEN || this == PENDING;
+             case VOID -> this == DRAFT || this == OPEN || this == PENDING || this == SETTLED;
+-            case DRAFT -> false;
++            case DRAFT -> this == DELETED;
++            case DELETED -> this == DRAFT;
+         };
+     }
+ 
+diff --git a/src/main/resources/db/migration/V65__claim_deleted.sql b/src/main/resources/db/migration/V65__claim_deleted.sql
+new file mode 100644
+index 000000000..a12131620
+--- /dev/null
++++ b/src/main/resources/db/migration/V65__claim_deleted.sql
+@@ -0,0 +1,11 @@
++-- A DRAFT claim can be DELETED (and restored to DRAFT on the same sheet-today). The status column is
++-- replaced so its check allows it, and the claim's journal trigger is created again to read the
++-- columns as they now are.
++ALTER TABLE claim ADD COLUMN status_new VARCHAR(10) NOT NULL DEFAULT 'DRAFT'
++    CHECK (status_new IN ('DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'DELETED'));
++UPDATE claim SET status_new = status;
++ALTER TABLE claim DROP COLUMN status;
++ALTER TABLE claim ALTER COLUMN status_new RENAME TO status;
++DROP TRIGGER journal_claim;
++CREATE TRIGGER journal_claim AFTER INSERT, UPDATE, DELETE ON claim FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.ChangeJournalTrigger';
