@@ -1,0 +1,83 @@
+diff --git a/src/main/java/net/officefloor/hq/app/grades/GradeController.java b/src/main/java/net/officefloor/hq/app/grades/GradeController.java
+index b3a304330..ce792fefe 100644
+--- a/src/main/java/net/officefloor/hq/app/grades/GradeController.java
++++ b/src/main/java/net/officefloor/hq/app/grades/GradeController.java
+@@ -52,7 +52,8 @@ public class GradeController {
+ 
+     /**
+      * A steward merges a grade into another: everyone whose grade in force today is the merged
+-     * grade is given the other from the sheet's today. Not a steward 403, the same grade twice 409.
++     * grade is moved to the other, every grade record of theirs on it, whatever its date, becoming
++     * the other. Not a steward 403, the same grade twice 409.
+      */
+     @PostMapping("/merge")
+     public GradeMergeResult merge(@PathVariable String sheetId, @RequestBody GradeMergeRequest request,
+diff --git a/src/main/java/net/officefloor/hq/app/people/Person.java b/src/main/java/net/officefloor/hq/app/people/Person.java
+index 513cfb4cf..c001f6087 100644
+--- a/src/main/java/net/officefloor/hq/app/people/Person.java
++++ b/src/main/java/net/officefloor/hq/app/people/Person.java
+@@ -226,6 +226,21 @@ public class Person {
+         grades.add(new PersonGrade(from, grade, today));
+     }
+ 
++    /**
++     * A grade merge: every grade record on {@code from} becomes {@code into}, whatever its date.
++     * Returns whether any record changed.
++     */
++    public boolean mergeGrade(String from, String into) {
++        boolean changed = false;
++        for (PersonGrade g : grades) {
++            if (from.equals(g.getGrade())) {
++                g.becomes(into);
++                changed = true;
++            }
++        }
++        return changed;
++    }
++
+     /**
+      * The grade in force on {@code date} as the grades stood at the end of {@code day}: as
+      * {@link #gradeOn}, of those recorded by then (the first grade when none is).
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonGrade.java b/src/main/java/net/officefloor/hq/app/people/PersonGrade.java
+index 7fe6b9418..08d2c5dce 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonGrade.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonGrade.java
+@@ -54,6 +54,11 @@ public class PersonGrade {
+         return grade;
+     }
+ 
++    /** The record becomes {@code grade}, keeping its from-date and when it was made (a grade merge). */
++    void becomes(String grade) {
++        this.grade = grade;
++    }
++
+     /** True when the grade applies on {@code date}: no from-date, or one on or before it. */
+     public boolean appliesOn(LocalDate date) {
+         return from == null || !from.isAfter(date);
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonService.java b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+index b2865d3e9..d9badae5c 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+@@ -318,7 +318,9 @@ public class PersonService {
+      * A steward merges grade {@code from} into grade {@code into}: GRADE_MERGED is recorded, then
+      * every person (in list order) whose grade in force on the sheet's today is {@code from} is
+      * given {@code into} from the sheet's today exactly as the person form would (PERSON_EDITED
+-     * and the rollup lines that move), then the rollup lines the merge as a whole moved. Refused: anyone not a steward (403), a grade not one of the
++     * and the rollup lines that move); the merge is retroactive, so every grade record of theirs on
++     * {@code from}, whatever its date, then becomes {@code into} (frozen figures and figures bound
++     * by a statement are kept as they are); then the rollup lines the merge as a whole moved. Refused: anyone not a steward (403), a grade not one of the
+      * sheet's (400), the same grade twice (409), a retired grade to merge into (409). Returns how
+      * many people were changed.
+      */
+@@ -348,6 +350,11 @@ public class PersonService {
+             }
+             update(sheetId, user, person.getId(), person.getVersion(), person.getName(), into, "",
+                     person.getTerms(), person.getContact());
++            // retroactive: every grade record of theirs on the merged grade becomes the other
++            Person moved = people.findByIdAndSheetId(person.getId(), sheetId).orElseThrow();
++            if (moved.mergeGrade(from, into)) {
++                save(moved);
++            }
+             changed++;
+         }
+         rollup.recordChanges(sheetId, user, before);
