@@ -1,0 +1,33 @@
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+index 3b99c48a5..c2ed8cb32 100644
+--- a/src/main/frontend/features/header/header.slot.tsx
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -17,7 +17,8 @@ import { useSession } from '../session/useSession';
+  * signed-in user's own figures: the due-total and overdue-total of the person on the sheet with
+  * their name or alias (as the server compares names), blank when there is no such person; and
+  * their crew total: the due-totals of the crews that person leads, added up, blank when they lead none;
+- * and how many REVIEW claims on the sheet are assigned to them for review.
++ * and how many REVIEW claims on the sheet are assigned to them for review; and their watched total:
++ * the due-totals of the people they watch, added up, n/a skipped (0.00 when watching no one).
+  */
+ function HeaderCounters({ sheetId }: { sheetId: string }) {
+   const people = usePeople(sheetId).data ?? [];
+@@ -38,6 +39,7 @@ function HeaderCounters({ sheetId }: { sheetId: string }) {
+   const claims = useClaims(sheetId).data ?? [];
+   const myReviews = signedIn === null ? 0
+     : claims.filter((c) => c.status === 'REVIEW' && c.reviewAssignee === signedIn).length;
++  const watchedText = money(people.filter((p) => p.watched).reduce((sum, p) => sum + (dueOf(p.id) ?? 0n), 0n));
+   return (
+     <header data-testid="header-counters">
+       <span>
+@@ -73,6 +75,10 @@ function HeaderCounters({ sheetId }: { sheetId: string }) {
+         {' '}
+         My reviews: <strong data-testid="my-reviews-count">{myReviews}</strong>
+       </span>
++      <span>
++        {' '}
++        Watched due: <strong data-testid="watched-due-total"><Fig v={watchedText} /></strong>
++      </span>
+     </header>
+   );
+ }
