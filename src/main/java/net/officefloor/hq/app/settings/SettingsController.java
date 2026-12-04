@@ -55,11 +55,11 @@ public class SettingsController {
      *  from-date (null: the beginning of time), ordered by from-date. proofThreshold carries two decimals,
      *  null for none. permissions is, by action (open, settle, void, reassign, close, reopen), the
      *  roles that may take it as a comma separated list; blank for the standing rule. graceDays is the
-     *  sheet's grace days, null when off. */
+     *  sheet's grace days, null when off. noteThreshold carries two decimals, null for none. */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedView>> dated, String proofThreshold, Map<String, String> permissions,
-            Integer graceDays) {
+            Integer graceDays, String noteThreshold) {
     }
 
     /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
@@ -83,7 +83,8 @@ public class SettingsController {
      * gives, by action (open, settle, void, reassign, close, reopen), the roles that may take it as a
      * comma separated list of clerk and steward (blank: the standing rule); an action not given is
      * left as it is. Permissions are not dated. graceDays (whole days, 0 or more), or null for off —
-     * changed only when changeGraceDays is true; not dated.
+     * changed only when changeGraceDays is true; not dated. noteThreshold (0.00 or more, up to two
+     * decimals), or null for none — changed only when changeNoteThreshold is true; dated (key note-threshold).
      */
     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
             boolean keepClerkLimit,
@@ -98,7 +99,9 @@ public class SettingsController {
             @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal proofThreshold,
             boolean changeProofThreshold,
             Map<String, @Size(max = 40) String> permissions,
-            @Min(0) @Max(36500) Integer graceDays, boolean changeGraceDays) {
+            @Min(0) @Max(36500) Integer graceDays, boolean changeGraceDays,
+            @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal noteThreshold,
+            boolean changeNoteThreshold) {
     }
 
     private final SettingsService service;
@@ -163,7 +166,7 @@ public class SettingsController {
                 request.terms(), gradeTerms, request.latePct(), request.changePolicyDate(), request.policyDate(),
                 request.changePeriodNumberingFrom(), request.periodNumberingFrom(), request.changeCap(), request.cap(),
                 request.changeProofThreshold(), request.proofThreshold(), from, request.changeGraceDays(),
-                request.graceDays());
+                request.graceDays(), request.changeNoteThreshold(), request.noteThreshold());
         if (!permissions.isEmpty()) {
             saved = service.savePermissions(sheetId, u, permissions);
         }
@@ -180,11 +183,13 @@ public class SettingsController {
         LocalDate periodNumberingFrom = s.getPeriodNumberingFrom();
         BigDecimal cap = s.getCap();
         BigDecimal proofThreshold = s.getProofThreshold();
+        BigDecimal noteThreshold = s.getNoteThreshold();
         return new SettingsView(limit == null ? null : limit.toPlainString(), s.getFloor().toPlainString(),
                 s.getTerms(), s.getLatePct().toPlainString(), policyDate == null ? null : policyDate.toString(),
                 periodNumberingFrom == null ? null : periodNumberingFrom.toString(), gradeTerms,
                 cap == null ? null : cap.toPlainString(), dated(s),
-                proofThreshold == null ? null : proofThreshold.toPlainString(), permissions(s), s.getGraceDays());
+                proofThreshold == null ? null : proofThreshold.toPlainString(), permissions(s), s.getGraceDays(),
+                noteThreshold == null ? null : noteThreshold.toPlainString());
     }
 
     private static Map<String, String> permissions(Sheet s) {

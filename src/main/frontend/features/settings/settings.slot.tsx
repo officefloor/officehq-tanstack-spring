@@ -5,7 +5,7 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { CAP, DATED_KEYS, FLOOR, GRACE_DAYS, GRADES, LATE_PCT, LIMIT, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+import { CAP, DATED_KEYS, FLOOR, GRACE_DAYS, GRADES, LATE_PCT, LIMIT, NOTE_THRESHOLD, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
 import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuery';
 
 // The sheet's settings: the clerk limit (the largest due a clerk may settle), the floor (a claim's
@@ -19,7 +19,8 @@ import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuer
 // numbered within its period (<period>-<n>), or X-<n> when in no period. The cap (blank: none)
 // is the most a person's due-total can be; what their figures add up to above it is their excess.
 // A claim whose due is above the proof threshold in force on its date (blank: none) cannot be
-// settled or approved while it has no proof. The permission matrix gives, for each of open, settle,
+// settled or approved while it has no proof. A claim whose due is above the note threshold in force
+// on its date (blank: none) cannot be opened while its note is empty. The permission matrix gives, for each of open, settle,
 // void, reassign, close and reopen, the roles that may do it (blank: the standing rule); it is not
 // dated.
 // The settings that carry a figure (all but the policy date and the period numbering date) are
@@ -78,6 +79,11 @@ function SettingsPanel() {
         {settings.data && (settings.data.proofThreshold ?? null) === null && ' (none)'}
       </p>
       <p>
+        Note threshold in force:{' '}
+        <span data-testid="setting-note-threshold-current">{settings.data?.noteThreshold ?? ''}</span>
+        {settings.data && (settings.data.noteThreshold ?? null) === null && ' (none)'}
+      </p>
+      <p>
         Grace days:{' '}
         <span data-testid="setting-grace-days-current">{settings.data?.graceDays ?? ''}</span>
         {settings.data && (settings.data.graceDays ?? null) === null && ' (off)'}
@@ -108,9 +114,9 @@ function SettingsPanel() {
 
 // The settings form: the clerk limit, the floor, the terms, the late percent, the policy date and the period numbering from-date (blank: off). Only a field touched since the last save is
 // saved — one left alone keeps its value; a touched, blank clerk limit means no limit; a touched, blank policy date means the sheet's today.
-type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean };
+type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; noteThreshold: boolean };
 
-const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false };
+const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, noteThreshold: false };
 
 function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
@@ -124,6 +130,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [cap, setCap] = useState('');
   const [proofThreshold, setProofThreshold] = useState('');
   const [graceDays, setGraceDays] = useState('');
+  const [noteThreshold, setNoteThreshold] = useState('');
   const [touched, setTouched] = useState<Touched>(UNTOUCHED);
   // A permission entry touched since the last save is saved, blank meaning the standing rule.
   const [perms, setPerms] = useState<Partial<Record<PermAction, string>>>({});
@@ -144,6 +151,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setCap('');
       setProofThreshold('');
       setGraceDays('');
+      setNoteThreshold('');
       setFrom({});
       setPerms({});
       setTouched(UNTOUCHED);
@@ -236,6 +244,14 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       }
       change.graceDays = gd;
     }
+    const nt = noteThreshold.trim();
+    if (touched.noteThreshold) {
+      if (nt !== '' && !NOTE_THRESHOLD.test(nt)) {
+        setError('A note threshold is an amount, 0.00 or more, with up to two decimals, or blank for none.');
+        return;
+      }
+      change.noteThreshold = nt;
+    }
     for (const a of PERM_ACTIONS) {
       const v = perms[a];
       if (v === undefined) continue;
@@ -254,6 +270,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
     if (change.latePct !== undefined) saved.add('late-pct');
     if (change.cap !== undefined) saved.add('cap');
     if (change.proofThreshold !== undefined) saved.add('proof-threshold');
+    if (change.noteThreshold !== undefined) saved.add('note-threshold');
     for (const key of DATED_KEYS) {
       const fd = (from[key] ?? '').trim();
       if (fd === '' || !saved.has(key)) continue;
@@ -426,6 +443,22 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
           }}
         />{' '}
         {fromInput('proof-threshold')}
+      </label>{' '}
+      <label>
+        Note threshold{' '}
+        <input
+          data-testid="setting-note-threshold"
+          inputMode="decimal"
+          placeholder="none"
+          value={noteThreshold}
+          onFocus={() => touch('noteThreshold')}
+          onChange={(e) => {
+            setNoteThreshold(e.target.value);
+            touch('noteThreshold');
+            setError('');
+          }}
+        />{' '}
+        {fromInput('note-threshold')}
       </label>{' '}
       <label>
         Grace days{' '}

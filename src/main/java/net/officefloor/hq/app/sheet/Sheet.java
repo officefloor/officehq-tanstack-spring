@@ -56,7 +56,7 @@ public class Sheet {
 
     /** The dated settings keys. */
     public static final String FLOOR = "floor", LATE_PCT = "late-pct", TERMS = "terms", CLERK_LIMIT = "clerk-limit",
-            CAP = "cap", PROOF_THRESHOLD = "proof-threshold";
+            CAP = "cap", PROOF_THRESHOLD = "proof-threshold", NOTE_THRESHOLD = "note-threshold";
 
     /** The grace days key: not dated; blank (none) is off. */
     public static final String GRACE_DAYS = "grace-days";
@@ -177,6 +177,19 @@ public class Sheet {
      */
     public BigDecimal proofThresholdOn(LocalDate date) {
         return amountOn(PROOF_THRESHOLD, date, null);
+    }
+
+    /** The note threshold in force on the sheet's today; null for none. */
+    public BigDecimal getNoteThreshold() {
+        return noteThresholdOn(today);
+    }
+
+    /**
+     * The note threshold in force on a date: a claim of that date whose due is above it cannot be
+     * opened while its note is empty; null for none.
+     */
+    public BigDecimal noteThresholdOn(LocalDate date) {
+        return amountOn(NOTE_THRESHOLD, date, null);
     }
 
     /** A person's due-total in cents held to the cap (unchanged with no cap). */

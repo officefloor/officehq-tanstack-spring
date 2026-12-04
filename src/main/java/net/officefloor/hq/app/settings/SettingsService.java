@@ -169,7 +169,8 @@ public class SettingsService {
      * own terms given (A, B, C), then the late percent when it is given, then the policy date when
      * {@code setPolicyDate} (null: blank, the sheet's today), then the period numbering from-date when
      * {@code setPeriodNumberingFrom} (null: off), then the cap when {@code setCap} (null: none), then the proof threshold when
-     * {@code setProofThreshold} (null: none). Each
+     * {@code setProofThreshold} (null: none), then the grace days when {@code setGraceDays}, then the note
+     * threshold when {@code setNoteThreshold} (null: none). Each
      * dated setting (all but the policy date and the period numbering date) is recorded from its
      * from-date in {@code from}, by key, or from the sheet's today when none is given.
      */
@@ -178,7 +179,7 @@ public class SettingsService {
             Integer terms, Map<String, Integer> gradeTerms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate,
             boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, boolean setCap, BigDecimal cap,
             boolean setProofThreshold, BigDecimal proofThreshold, Map<String, LocalDate> from,
-            boolean setGraceDays, Integer graceDays) {
+            boolean setGraceDays, Integer graceDays, boolean setNoteThreshold, BigDecimal noteThreshold) {
         Sheet saved = sheets.load(sheetId, user);
         Map<String, LocalDate> froms = from == null ? Map.of() : from;
         if (setLimit) {
@@ -220,13 +221,18 @@ public class SettingsService {
         if (setGraceDays) {
             saved = setGraceDays(sheetId, user, graceDays);
         }
+        if (setNoteThreshold) {
+            // no figure moves: the threshold only decides whether a claim may be opened with an empty note
+            saved = record(sheetId, user, Sheet.NOTE_THRESHOLD, froms.get(Sheet.NOTE_THRESHOLD),
+                    amount(noteThreshold), false);
+        }
         return saved;
     }
 
     /** The keys of the dated settings. */
     public static final List<String> DATED_KEYS = List.of(Sheet.CLERK_LIMIT, Sheet.FLOOR, Sheet.TERMS,
             Sheet.gradeTermsKey("A"), Sheet.gradeTermsKey("B"), Sheet.gradeTermsKey("C"), Sheet.LATE_PCT, Sheet.CAP,
-            Sheet.PROOF_THRESHOLD);
+            Sheet.PROOF_THRESHOLD, Sheet.NOTE_THRESHOLD);
 
     /** An amount as it is recorded: two decimals; null (none) stays null. */
     private static String amount(BigDecimal value) {

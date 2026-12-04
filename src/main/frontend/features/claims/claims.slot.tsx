@@ -188,6 +188,7 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
 // refuses a change the claim's status does not allow (or the opener settling or approving it, or a
 // clerk approving or rejecting it), and the refusal shows on the claim. A reject carries the reason
 // typed beside it. A claim above the proof threshold with no proof cannot be settled or approved;
+// a claim above the note threshold with an empty note cannot be opened;
 // the proof button raises its proofs count by one. The refusal shows on the claim — as does a refused edit of the claim (`refused`), cleared by the next action.
 function ClaimStatusActions({
   sheetId,
@@ -241,6 +242,8 @@ function ClaimStatusActions({
             ? 'A rejection needs a reason.'
           : e instanceof HttpError && e.status === 422 && (action === 'settle' || action === 'approve')
             ? 'This claim is above the proof threshold: add a proof before it can be settled or approved.'
+          : e instanceof HttpError && e.status === 422 && action === 'open'
+            ? 'This claim is above the note threshold: give it a note before it can be opened.'
             : action === 'settle' && isDeferred(claim, today)
               ? `A claim deferred until ${claim.deferredUntil} cannot be settled before then.`
             : action === 'void' && claim.status === 'SETTLED'

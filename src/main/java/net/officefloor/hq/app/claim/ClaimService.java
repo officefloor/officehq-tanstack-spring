@@ -306,6 +306,9 @@ public class ClaimService {
                 next = ClaimStatus.PENDING;
             }
         }
+        if (next == ClaimStatus.OPEN) {
+            requireNote(sheetId, user, claim, shown(sheetId, user, person, claim, was));
+        }
         claim.moveTo(next);
         if (next == ClaimStatus.OPEN) {
             number(sheetId, user, claim);
@@ -372,6 +375,19 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
                     "A claim whose due is above the proof threshold (" + threshold.toPlainString()
                             + ") cannot be " + verb + " without a proof");
+        }
+    }
+
+    /**
+     * Refuse (422) opening a claim whose due is above the note threshold in force on the claim's date
+     * while its note is empty. A due of n/a and a date with no threshold pass.
+     */
+    private void requireNote(String sheetId, String user, Claim claim, BigDecimal due) {
+        BigDecimal threshold = sheets.load(sheetId, user).noteThresholdOn(claim.getDate());
+        if (claim.getNote().isBlank() && due != null && threshold != null && due.compareTo(threshold) > 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                    "A claim whose due is above the note threshold (" + threshold.toPlainString()
+                            + ") cannot be opened with an empty note");
         }
     }
 
