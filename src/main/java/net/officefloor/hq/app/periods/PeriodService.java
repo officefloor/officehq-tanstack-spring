@@ -22,6 +22,7 @@ import net.officefloor.hq.app.claims.ClaimStatus;
 import net.officefloor.hq.app.claims.Dues;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
+import net.officefloor.hq.app.pools.PoolCutFreezer;
 import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.sheet.SheetSettings;
 import net.officefloor.hq.app.sheet.TodayListener;
@@ -49,11 +50,13 @@ public class PeriodService implements TodayListener {
     private final ClaimLogRepository log;
     private final SheetSettings settings;
     private final OpeningBalanceRepository openings;
+    private final PoolCutFreezer poolCuts;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit,
             ClaimRepository claims, PersonRepository people, Dues dues, AccessService access,
             PeriodPersonTotalRepository personTotals, ClaimLogRepository log, SheetSettings settings,
-            OpeningBalanceRepository openings) {
+            OpeningBalanceRepository openings, PoolCutFreezer poolCuts) {
+        this.poolCuts = poolCuts;
         this.openings = openings;
         this.settings = settings;
         this.log = log;
@@ -384,6 +387,8 @@ public class PeriodService implements TodayListener {
             personTotals.save(new PeriodPersonTotal(period.getId(), e.getKey(), e.getValue(),
                     carriedByPerson.getOrDefault(e.getKey(), BigDecimal.ZERO.setScale(2))));
         }
+        // every pool member's cut for the period is fixed as it stands now
+        poolCuts.freeze(sheetId, period.getId());
         if (soft) {
             period.softClose(total);
         } else {
@@ -413,6 +418,7 @@ public class PeriodService implements TodayListener {
         }
         period.reopen();
         personTotals.deleteByPeriod(period.getId());
+        poolCuts.release(period.getId());
         Period reopened = periods.saveAndFlush(period);
         audit.recordOnCommit("PERIOD_REOPENED sheet=" + sheetId + " by=" + user + " period=" + reopened.getName());
         return reopened;

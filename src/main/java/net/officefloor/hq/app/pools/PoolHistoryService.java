@@ -23,6 +23,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * the pot and the holds as they were then, with that day as the sheet's today ({@link AsOfService})
  * — null when there was none (the pool or the member not there then, or no cut).
  * <p>
+ * A closed or soft-closed period instead shows each member's cut fixed when it was closed
+ * ({@link PoolCutFreezer}), whenever that was and whatever its to-date (null for a member not in
+ * the pool then, or with no cut then); reopening it makes it live again.
+ * <p>
  * The sheet as of each such day is put back on a transaction that is always rolled back, so the
  * store, the audit file and every other user are unaffected.
  */
@@ -30,15 +34,17 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class PoolHistoryService {
 
     private final PoolService pools;
+    private final PoolPeriodCutRepository fixedCuts;
     private final PeriodRepository periods;
     private final SheetService sheets;
     private final AsOfService asOf;
     private final EntityManager entityManager;
     private final TransactionTemplate transactions;
 
-    public PoolHistoryService(PoolService pools, PeriodRepository periods, SheetService sheets, AsOfService asOf,
+    public PoolHistoryService(PoolService pools, PoolPeriodCutRepository fixedCuts, PeriodRepository periods, SheetService sheets, AsOfService asOf,
             EntityManager entityManager, PlatformTransactionManager transactionManager) {
         this.pools = pools;
+        this.fixedCuts = fixedCuts;
         this.periods = periods;
         this.sheets = sheets;
         this.asOf = asOf;
@@ -60,18 +66,35 @@ public class PoolHistoryService {
         LocalDate today = sheets.today(sheetId);
         List<Period> ended = new ArrayList<>();
         for (Period p : periods.findBySheetIdOrderByFromAsc(sheetId)) {
-            if (!p.getTo().isAfter(today)) {
+            if (!p.getTo().isAfter(today) || p.isFixed()) {
                 ended.add(p);
             }
         }
         if (ended.isEmpty()) {
             return now;
         }
+        // the cuts fixed when each closed or soft-closed period was closed
+        Map<Long, Map<Key, String>> fixedOf = new HashMap<>();
+        for (Period p : ended) {
+            if (p.isFixed()) {
+                fixedOf.put(p.getId(), new HashMap<>());
+            }
+        }
+        for (PoolPeriodCut c : fixedCuts.findBySheetId(sheetId)) {
+            Map<Key, String> cuts = fixedOf.get(c.getPeriodId());
+            if (cuts != null) {
+                cuts.put(new Key(c.isCrew(), c.getPoolId(), c.getPersonId(), c.getMemberPoolId()),
+                        c.getCut() == null ? null : c.getCut().setScale(2).toPlainString());
+            }
+        }
         // the cuts at the end of each day that ends a period (once per day), worked out on a
         // rolled-back transaction (the as-of read's own, when this is one)
         Map<LocalDate, Map<Key, String>> cutsOn = new LinkedHashMap<>();
         List<LocalDate> days = new ArrayList<>();
         for (Period p : ended) {
+            if (p.isFixed()) {
+                continue;
+            }
             if (!cutsOn.containsKey(p.getTo())) {
                 cutsOn.put(p.getTo(), Map.of());
                 if (asOf.hasStateOn(sheetId, p.getTo())) {
@@ -110,7 +133,8 @@ public class PoolHistoryService {
                 Key key = Key.of(pool, m);
                 List<PoolView.PeriodCut> history = new ArrayList<>();
                 for (Period p : ended) {
-                    history.add(new PoolView.PeriodCut(p.getName(), cutsOn.get(p.getTo()).get(key)));
+                    Map<Key, String> cuts = p.isFixed() ? fixedOf.get(p.getId()) : cutsOn.get(p.getTo());
+                    history.add(new PoolView.PeriodCut(p.getName(), cuts.get(key)));
                 }
                 members.add(m.withPeriodCuts(history));
             }

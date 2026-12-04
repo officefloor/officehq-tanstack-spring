@@ -16,7 +16,8 @@ public record PoolView(Long id, String name, List<Member> members, String totalS
      * null when the pool is not balanced, has no pot, or the member's dates leave out the sheet's
      * today; the membership's from- and to-dates (null when open); and, for every period whose
      * to-date is on or before the sheet's today, the member's cut as it stood at the end of that
-     * period (null when there was none).
+     * period (null when there was none); for a closed or soft-closed period (listed whatever its
+     * to-date), the cut fixed when it was closed.
      */
     public record Member(Long personId, Long poolId, String name, String share, boolean retired, String cut,
             String from, String to, List<PeriodCut> periodCuts) {
