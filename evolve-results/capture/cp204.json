@@ -1,0 +1,70 @@
+{
+  "checkpoint": 204,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp204_trim-at-consolidation",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    110,
+    201
+  ],
+  "replaced_tests": [
+    "cp110_consolidated-figures.spec.ts::consolidated figures",
+    "cp201_consolidated-grades.spec.ts::consolidated grades"
+  ],
+  "request": {
+    "spec": "The trim rule now applies once over the whole tree: the consolidated due-total and overdue-total\nleave out the single highest and the single lowest person's figure over all people of the tree\nwhen three or more have one, instead of adding up each sheet's trimmed total. The consolidated\npeople count counts each person once across the tree: people whose names or aliases match (as names\nare compared) are one person.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe trim rule now applies once over the whole tree: the consolidated due-total and overdue-total\nleave out the single highest and the single lowest person's figure over all people of the tree\nwhen three or more have one, instead of adding up each sheet's trimmed total. The consolidated\npeople count counts each person once across the tree: people whose names or aliases match (as names\nare compared) are one person.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "3a7c600c2c4d1d9140fbd1b6edba3b97858249e7",
+  "reset_sha": "",
+  "preagent_sha": "77c73b83750b70d6b5704a36bf32e0fb695dbf95",
+  "prev_sha": "77c73b83750b70d6b5704a36bf32e0fb695dbf95",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.0799648,
+    "input_tokens": 56,
+    "output_tokens": 13159,
+    "cache_read_tokens": 1388804,
+    "cache_creation_tokens": 67350,
+    "num_turns": 29,
+    "duration_ms": 708891,
+    "duration_api_ms": 123016,
+    "model": "claude-opus-5-5",
+    "session_id": "0efd1130-eeb9-4272-add3-de24ec18a114",
+    "stop_reason": "success",
+    "result_text": "The change is in and all 4 tests in `bin/e2e` pass.\n\n**What the consolidated figures do now** (`src/main/frontend/features/consolidated/consolidated.slot.tsx`)\n- **Due-total and overdue-total:** every person's figure from every sheet in the tree goes into one list. If three or more people have a figure, the single highest and single lowest are dropped and the rest are added up. Before, each sheet was trimmed separately and the results were added. People whose due-total is n/a are left out. In the first test this gives 1, 4, 4, 2, 3 \u2192 **9.00**.\n- **People count:** a person is counted once across the tree. People whose names or aliases match are one person, comparing names the way the app already does (spaces trimmed, case ignored). A match through a third person also counts: if A matches B and B matches C, they are all one person. Two \"Ada\" rows count as one, so the first test shows **5** where there are 6 rows.\n- The per-grade and per-status figures are unchanged.\n\n**Server**\n- `/api/sheets/{id}/totals` now also returns each person's due and overdue figures (`dueFigures`, `overdueFigures`). These are added at the end of the response, after the existing totals. The front end needs them to trim over the whole tree when the screen shows an as-of date (a past date).\n\n**A bug I found and fixed along the way**\nScenario 2 failed every time, whether or not my change was involved. When it reloaded a sheet in as-of mode, the server hit a database foreign-key error. The as-of code in `SheetState.java` didn't recognise the `plan_pause` table as part of a sheet, because it links to its sheet only through `plan_id`. When the sheet's rows were put back, deleting the plans failed because their pause rows were still there. Now a table can also belong to a sheet through a foreign key to another table that does. I left links that point straight at the `sheet` table out of this, so the links between sheets (`SHEET_PARENT`, `SHEET_SOURCE`) behave as before. This touches the as-of feature in general, not only consolidation, so it's worth a look in review.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.0799648,
+        "num_turns": 29,
+        "duration_ms": 708891,
+        "duration_api_ms": 123016,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp204.agent.jsonl",
+  "agent_diff_file": "cp204.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

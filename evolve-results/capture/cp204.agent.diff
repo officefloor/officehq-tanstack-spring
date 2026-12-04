@@ -1,0 +1,277 @@
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index b6082862a..ced3aae50 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -3,18 +3,21 @@ import { useCallback, useEffect, useState } from 'react';
+ import { useAsOf } from '../../api/asOf';
+ import { getCurrentJson, getJson } from '../../api/http';
+ import { SheetView } from '../../slots/defs/sheetView';
+-import { useSheetOverdue } from '../overdue/overdue.slot';
++import { useOverdue } from '../overdue/overdue.slot';
+ import { GRADES, usePeople, type Person } from '../people/usePeople';
+-import { useDueTotals, useSheetDueTotal } from '../rates/rates.slot';
++import { useDueTotals } from '../rates/rates.slot';
+ import { STATUSES, useStatusCounts } from '../summary/summary.slot';
+-import { hundredths, money } from '../rates/useRates';
++import { hundredths, money, trimmedSum } from '../rates/useRates';
+ import { Fig } from '../locale/Fig';
+ 
+ /** A sheet's own figures, as its header shows them; null until its people have been read. */
+ type Figures = {
+-  people: number;
+-  due: bigint;
+-  overdue: bigint;
++  /** per person on the sheet, their name and aliases as names are compared */
++  people: string[][];
++  /** every person's due-total (n/a ones left out) */
++  due: bigint[];
++  /** every person's overdue-total */
++  overdue: bigint[];
+   /** per grade, the due-totals of the people on it (retired people left out) added up */
+   grades: Record<string, bigint>;
+   /** per status, how many of the sheet's claims have it */
+@@ -49,14 +52,19 @@ function useAsOfTotals(sheetId: string, asOf: string) {
+   return useQuery({
+     queryKey: ['sheet', sheetId, 'totals', 'as-of', asOf],
+     queryFn: () =>
+-      getJson<{ dueTotal: string; overdueTotal: string }>(`/api/sheets/${encodeURIComponent(sheetId)}/totals`),
++      getJson<{ dueTotal: string; overdueTotal: string; dueFigures: string[]; overdueFigures: string[] }>(
++        `/api/sheets/${encodeURIComponent(sheetId)}/totals`,
++      ),
+     enabled: asOf !== '',
+   });
+ }
+ 
++/** A name as compared: without surrounding spaces, without regard to case. */
++const nameKey = (name: string) => name.trim().toLowerCase();
++
+ /**
+- * Works out one sheet's figures — the people on it, its due-total and its overdue-total, each as
+- * that sheet shows them — and reports them. Shows nothing. With no as-of date they are of the sheet
++ * Works out one sheet's figures — the people on it (by name and aliases), and each person's
++ * due-total and overdue-total as that sheet shows them — and reports them. Shows nothing. With no as-of date they are of the sheet
+  * as it is now; with one, of the sheet as it stood at the end of that day, with that date as its
+  * today.
+  */
+@@ -66,14 +74,19 @@ function SheetFigures({ sheetId, report }: { sheetId: string; report: (id: strin
+   // while the screen shows an as-of date every sheet's figures come from the server as of that
+   // date (nothing can change meanwhile); otherwise they are the live ones
+   const dated = useAsOfTotals(sheetId, asOf).data;
+-  const liveDue = useSheetDueTotal(sheetId);
+-  const liveOverdue = useSheetOverdue(sheetId).total;
+-  const due = asOf !== '' ? (dated ? hundredths(dated.dueTotal) : undefined) : liveDue;
+-  const overdue = asOf !== '' ? (dated ? hundredths(dated.overdueTotal) : undefined) : liveOverdue;
+-  const count = people.data?.length;
+-  // per grade and per status, as the sheet's summary works them out
+   const listed = usePeople(sheetId).data ?? [];
+   const dueOfPerson = useDueTotals(sheetId);
++  const overdueOf = useOverdue(sheetId);
++  const liveDue = listed.map((p) => dueOfPerson(p.id)).filter((d): d is bigint => d !== null);
++  const liveOverdue = listed.map((p) => overdueOf(p.id).total);
++  const due = asOf !== '' ? (dated ? dated.dueFigures.map(hundredths) : undefined) : liveDue;
++  const overdue = asOf !== '' ? (dated ? dated.overdueFigures.map(hundredths) : undefined) : liveOverdue;
++  const dueKey = due?.join(',');
++  const overdueKey = overdue?.join(',');
++  const peopleKey = people.data
++    ? JSON.stringify(people.data.map((p) => [p.name, ...(p.aliases ?? [])].map(nameKey)))
++    : undefined;
++  // per grade and per status, as the sheet's summary works them out
+   const countOf = useStatusCounts(sheetId);
+   const active = listed.filter((p) => !p.retired);
+   const gradeKey = GRADES.map((g) =>
+@@ -85,23 +98,43 @@ function SheetFigures({ sheetId, report }: { sheetId: string; report: (id: strin
+     const statusCounts = statusKey.split(',');
+     report(
+       sheetId,
+-      count === undefined || due === undefined || overdue === undefined
++      peopleKey === undefined || dueKey === undefined || overdueKey === undefined
+         ? null
+         : {
+-            people: count,
+-            due,
+-            overdue,
++            people: JSON.parse(peopleKey) as string[][],
++            due: dueKey === '' ? [] : dueKey.split(',').map(BigInt),
++            overdue: overdueKey === '' ? [] : overdueKey.split(',').map(BigInt),
+             grades: Object.fromEntries(GRADES.map((g, i) => [g, BigInt(gradeDues[i])])),
+             statuses: Object.fromEntries(STATUSES.map((s, i) => [s, Number(statusCounts[i])])),
+           },
+     );
+-  }, [report, sheetId, count, due, overdue, gradeKey, statusKey]);
++  }, [report, sheetId, peopleKey, dueKey, overdueKey, gradeKey, statusKey]);
+   return null;
+ }
+ 
+ /**
+- * The consolidated figures over the sheet and all its descendants: the number of people, and the
+- * due-total and overdue-total of each sheet as that sheet shows them, added up — while an as-of
++ * How many people there are over the tree, each counted once: people whose names or aliases match
++ * (as names are compared), directly or through others, are one person.
++ */
++function distinctPeople(people: string[][]): number {
++  const parent = people.map((_, i) => i);
++  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
++  const owner = new Map<string, number>();
++  people.forEach((keys, i) => {
++    for (const k of keys) {
++      const j = owner.get(k);
++      if (j === undefined) owner.set(k, i);
++      else parent[find(i)] = find(j);
++    }
++  });
++  return people.filter((_, i) => find(i) === i).length;
++}
++
++/**
++ * The consolidated figures over the sheet and all its descendants: the number of people, each
++ * counted once across the tree (see {@link distinctPeople}); the due-total and overdue-total,
++ * every person's figure over the tree (each as their sheet shows it) added up once, leaving out the
++ * single highest and the single lowest when three or more people have one — while an as-of
+  * date is shown, every sheet as it stood at the end of that day; per grade, the due-totals of the
+  * people on it (retired people left out) added up over the tree; and per status, how many claims
+  * over the tree have it. A sheet with no children shows its own figures.
+@@ -115,6 +148,7 @@ function Consolidated({ sheetId }: { sheetId: string }) {
+   }, []);
+   const all = sheets.map((id) => figures[id] ?? null);
+   const ready = all.every((f) => f !== null);
++  const flat = (pick: (f: NonNullable<Figures>) => bigint[]) => all.flatMap((f) => (f ? pick(f) : []));
+   const sum = (pick: (f: NonNullable<Figures>) => bigint) =>
+     all.reduce((s, f) => s + (f ? pick(f) : 0n), 0n);
+   return (
+@@ -124,9 +158,9 @@ function Consolidated({ sheetId }: { sheetId: string }) {
+       ))}
+       <p>
+         Consolidated ({sheets.length} sheet{sheets.length === 1 ? '' : 's'}): people{' '}
+-        <strong data-testid="consolidated-people-count">{ready ? sum((f) => BigInt(f.people)).toString() : ''}</strong>, due
+-        total <strong data-testid="consolidated-due-total"><Fig v={ready ? money(sum((f) => f.due)) : ''} /></strong>, overdue
+-        total <strong data-testid="consolidated-overdue-total"><Fig v={ready ? money(sum((f) => f.overdue)) : ''} /></strong>
++        <strong data-testid="consolidated-people-count">{ready ? distinctPeople(all.flatMap((f) => (f ? f.people : []))).toString() : ''}</strong>, due
++        total <strong data-testid="consolidated-due-total"><Fig v={ready ? money(trimmedSum(flat((f) => f.due))) : ''} /></strong>, overdue
++        total <strong data-testid="consolidated-overdue-total"><Fig v={ready ? money(trimmedSum(flat((f) => f.overdue))) : ''} /></strong>
+       </p>
+       <table>
+         <thead>
+diff --git a/src/main/java/net/officefloor/hq/app/asof/SheetState.java b/src/main/java/net/officefloor/hq/app/asof/SheetState.java
+index d0e10c846..768f73f27 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/SheetState.java
++++ b/src/main/java/net/officefloor/hq/app/asof/SheetState.java
+@@ -232,6 +232,9 @@ public class SheetState {
+             }
+             Map<String, Scoped> scoped = new HashMap<>();
+             Map<String, Set<String>> parents = new HashMap<>();
++            Map<String, Set<String>> columnsOf = new HashMap<>();
++            Map<String, List<Ref>> refsOf = new HashMap<>();
++            Map<String, String> whereOf = new HashMap<>();
+             for (String name : names) {
+                 if (NOT_STATE.contains(name)) {
+                     continue;
+@@ -242,7 +245,18 @@ public class SheetState {
+                         cols.add(rs.getString("COLUMN_NAME").toUpperCase(Locale.ROOT));
+                     }
+                 }
+-                String where;
++                List<Ref> refs = new ArrayList<>();
++                try (ResultSet rs = md.getImportedKeys(null, schema, name)) {
++                    while (rs.next()) {
++                        String parent = rs.getString("PKTABLE_NAME").toUpperCase(Locale.ROOT);
++                        if (!parent.equals(name)) {
++                            refs.add(new Ref(rs.getString("FKCOLUMN_NAME").toUpperCase(Locale.ROOT), parent));
++                        }
++                    }
++                }
++                columnsOf.put(name, cols);
++                refsOf.put(name, refs);
++                String where = null;
+                 if (name.equals("SHEET")) {
+                     where = "ID = ?";
+                 } else if (cols.contains("SHEET_ID")) {
+@@ -253,22 +267,42 @@ public class SheetState {
+                     where = "CLAIM_ID IN (SELECT id FROM claim WHERE sheet_id = ?)";
+                 } else if (cols.contains("PERIOD_ID")) {
+                     where = "PERIOD_ID IN (SELECT id FROM period WHERE sheet_id = ?)";
+-                } else {
+-                    LOG.warn("table {} is not kept per sheet: an as-of view shows it as it is now", name);
+-                    continue;
+                 }
+-                Set<String> ps = new LinkedHashSet<>();
+-                List<Ref> refs = new ArrayList<>();
+-                try (ResultSet rs = md.getImportedKeys(null, schema, name)) {
+-                    while (rs.next()) {
+-                        String parent = rs.getString("PKTABLE_NAME").toUpperCase(Locale.ROOT);
+-                        if (!parent.equals(name)) {
+-                            ps.add(parent);
+-                            refs.add(new Ref(rs.getString("FKCOLUMN_NAME").toUpperCase(Locale.ROOT), parent));
++                if (where != null) {
++                    whereOf.put(name, where);
++                }
++            }
++            // a table with none of those columns belongs to a sheet through the row of a sheet's
++            // table it refers to (a collection of a plan, say); links between sheets stay as they are
++            boolean found = true;
++            while (found) {
++                found = false;
++                for (String name : columnsOf.keySet().stream().sorted().toList()) {
++                    if (whereOf.containsKey(name)) {
++                        continue;
++                    }
++                    for (Ref ref : refsOf.get(name)) {
++                        String parentWhere = whereOf.get(ref.parent());
++                        if (parentWhere != null && !ref.parent().equals("SHEET")
++                                && columnsOf.get(ref.parent()).contains("ID")) {
++                            whereOf.put(name, ref.column() + " IN (SELECT id FROM " + ref.parent() + " WHERE "
++                                    + parentWhere + ")");
++                            found = true;
++                            break;
+                         }
+                     }
+                 }
+-                scoped.put(name, new Scoped(name, where, cols.contains("ID"), List.copyOf(refs)));
++            }
++            for (String name : columnsOf.keySet()) {
++                String where = whereOf.get(name);
++                if (where == null) {
++                    LOG.warn("table {} is not kept per sheet: an as-of view shows it as it is now", name);
++                    continue;
++                }
++                List<Ref> refs = refsOf.get(name);
++                Set<String> ps = new LinkedHashSet<>();
++                refs.forEach(r -> ps.add(r.parent()));
++                scoped.put(name, new Scoped(name, where, columnsOf.get(name).contains("ID"), List.copyOf(refs)));
+                 parents.put(name, ps);
+             }
+             // parents first; ties by name, so the order is the same on every run
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index fa3893385..53418880d 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -81,7 +81,10 @@ public class ClaimService implements TodayListener {
+     @Transactional(readOnly = true)
+     public SheetTotals totals(String sheetId) {
+         Rollup.Snapshot now = rollup.snapshot(sheetId);
+-        return new SheetTotals(now.claimedTotal(), now.dueTotal(), now.overdueTotal());
++        List<String> dueFigures = now.people().values().stream().map(Rollup.Figures::dueTotal)
++                .filter(d -> !"n/a".equals(d)).toList();
++        List<String> overdueFigures = now.people().values().stream().map(Rollup.Figures::overdueTotal).toList();
++        return new SheetTotals(now.claimedTotal(), now.dueTotal(), now.overdueTotal(), dueFigures, overdueFigures);
+     }
+ 
+     /** The sheet's claims as the screen sees them, newest first, each with its status log. */
+diff --git a/src/main/java/net/officefloor/hq/app/claims/SheetTotals.java b/src/main/java/net/officefloor/hq/app/claims/SheetTotals.java
+index de2736d05..d0e8a6edb 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/SheetTotals.java
++++ b/src/main/java/net/officefloor/hq/app/claims/SheetTotals.java
+@@ -1,5 +1,12 @@
+ package net.officefloor.hq.app.claims;
+ 
+-/** A sheet's rollup totals, each with two decimals: claimed-total, due-total and overdue-total. */
+-public record SheetTotals(String claimedTotal, String dueTotal, String overdueTotal) {
++import java.util.List;
++
++/**
++ * A sheet's rollup totals, each with two decimals: claimed-total, due-total and overdue-total;
++ * and every person's due-total (n/a ones left out) and overdue-total, in list order, from which a
++ * tree's consolidated totals are trimmed once over all its people.
++ */
++public record SheetTotals(String claimedTotal, String dueTotal, String overdueTotal, List<String> dueFigures,
++        List<String> overdueFigures) {
+ }
