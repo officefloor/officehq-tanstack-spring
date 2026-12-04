@@ -1,0 +1,67 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 06334a443..9b6dcafb7 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -864,7 +864,8 @@ public class ClaimService {
+     /**
+      * Number a claim as it opens: while the sheet's period numbering is on (a from-date on or before
+      * the sheet's today), within the period its due-by falls in (&lt;period&gt;-&lt;n&gt;), or X-&lt;n&gt;
+-     * when it is in no period; otherwise the next sheet-wide number. Taken under the sheet row's lock.
++     * when it is in no period; otherwise the next number of the sequence the sheets of its tree share.
++     * Taken under the sheet row's lock.
+      */
+     public void number(String sheetId, String user, Claim claim) {
+         Sheet sheet = sheets.load(sheetId, user);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+index 77e358e9b..120eb02f7 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+@@ -15,6 +15,15 @@ public interface SheetRepository extends JpaRepository<Sheet, String> {
+     @Query(value = "UPDATE sheet SET last_claim_number = last_claim_number + 1 WHERE id = :id", nativeQuery = true)
+     int advanceClaimNumber(String id);
+ 
++    /** Set the sheet's last claim number; the row stays locked until the transaction ends. */
++    @Modifying(flushAutomatically = true)
++    @Query(value = "UPDATE sheet SET last_claim_number = :n WHERE id = :id", nativeQuery = true)
++    int setLastClaimNumber(String id, long n);
++
++    /** The highest last claim number among these sheets; 0 when none. */
++    @Query(value = "SELECT COALESCE(MAX(last_claim_number), 0) FROM sheet WHERE id IN (:ids)", nativeQuery = true)
++    long maxLastClaimNumber(java.util.Collection<String> ids);
++
+     /** Advance the sheet's last settle batch number by one; the row stays locked until the transaction ends. */
+     @Modifying(flushAutomatically = true)
+     @Query(value = "UPDATE sheet SET last_settle_batch = last_settle_batch + 1 WHERE id = :id", nativeQuery = true)
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 1e5ef3bad..f1cdbefcb 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -174,15 +174,24 @@ public class SheetService {
+     }
+ 
+     /**
+-     * The sheet's next claim number: 1 for the first, then 2, and so on. Taken under the sheet row's
+-     * lock, so two claims opened at the same moment get different numbers, and a number taken by a
++     * The sheet's next claim number: the next after the last number given on any sheet of its tree
++     * (its ancestors and every descendant of its topmost ancestor), 1 for the first. Taken under the
++     * locks of the tree's sheet rows, so two claims opened at the same moment get different numbers, and a number taken by a
+      * change that is rolled back is handed out again (no gaps).
+      */
+     @Transactional
+     public long nextClaimNumber(String id, String user) {
+         load(id, user);
+-        sheets.advanceClaimNumber(id);
+-        return sheets.lastClaimNumber(id);
++        // The sheets of a tree share one sequence: lock every sheet of the tree (in id order, so two
++        // sheets of the tree numbering at once never deadlock), then take the next after the last given anywhere.
++        java.util.TreeSet<String> tree = new java.util.TreeSet<>(treeOthers(id));
++        tree.add(id);
++        for (String at : tree) {
++            sheets.lockById(at);
++        }
++        long next = sheets.maxLastClaimNumber(tree) + 1;
++        sheets.setLastClaimNumber(id, next);
++        return next;
+     }
+ 
+     /** Change the sheet's period numbering from-date (null: off). */
