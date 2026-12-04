@@ -78,3 +78,8 @@ export function holdPerson(sheetId: string, id: number, from: string, to: string
 export function retirePerson(sheetId: string, id: number, from: string, user: string) {
   return postJson<Person>(`${base(sheetId)}/${id}/retire`, { from: from === '' ? null : from }, user);
 }
+
+/** Give the selected people a grade from a date ('' for the sheet's today), in list order; how many changed. */
+export function bulkGrade(sheetId: string, ids: number[], grade: string, from: string, user: string) {
+  return postJson<{ graded: number }>(`${base(sheetId)}/bulk-grade`, { ids, grade, from: from === '' ? null : from }, user);
+}

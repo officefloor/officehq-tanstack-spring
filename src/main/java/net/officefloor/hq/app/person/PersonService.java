@@ -2,8 +2,10 @@ package net.officefloor.hq.app.person;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -89,6 +91,28 @@ public class PersonService {
         audit.change("PERSON_EDITED", sheetId, user, fields.toArray(String[]::new));
         rollup.audit(sheetId, user, before);
         return edited;
+    }
+
+    /**
+     * Give the selected people a grade from a date (null: the sheet's today), in list order (the
+     * order they were added), each exactly as saving the person form with that grade and date would:
+     * auditing PERSON_EDITED and how the figures moved. Refused (404), changing nothing, when one of
+     * them is not on the sheet. Returns how many were changed.
+     */
+    @Transactional
+    public int bulkGrade(String sheetId, String user, List<Long> ids, String grade, LocalDate from) {
+        sheets.load(sheetId, user);
+        Set<Long> selected = new LinkedHashSet<>(ids);
+        List<Person> chosen = people.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .filter(p -> selected.contains(p.getId()))
+                .toList();
+        if (chosen.size() != selected.size()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person");
+        }
+        for (Person p : chosen) {
+            update(sheetId, user, p.getId(), p.getVersion(), p.getName(), grade, from, p.getTerms());
+        }
+        return chosen.size();
     }
 
     /** The sheet's today: the date whose grade in force a person's row shows. */
