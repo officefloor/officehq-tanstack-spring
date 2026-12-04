@@ -129,7 +129,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-note">{c.note}</span>{' '}
             <span data-testid="claim-due">{rates.data && floor && late ? claimDue(c, rateFor(rates.data, gradeOn(person, c.date), c.date), floor, late) : ''}</span>{' '}
             <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
-            <span data-testid="claim-overdue">{today ? (isOverdue(c, today) ? 'yes' : 'no') : ''}</span>{' '}
+            <span data-testid="claim-overdue">{today && late ? (isOverdue(c, today, late) ? 'yes' : 'no') : ''}</span>{' '}
             <span data-testid="claim-deferred">{today ? (isDeferred(c, today) ? 'yes' : 'no') : ''}</span>{' '}
             <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
             <span data-testid="claim-period">{periodOf(periods.data, c.dueBy)?.name ?? ''}</span>{' '}

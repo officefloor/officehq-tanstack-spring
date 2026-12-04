@@ -25,7 +25,7 @@ function overdueOf(person: Person, claims: Claim[], rates: Rate[], floor: string
   let count = 0;
   let cents = 0;
   for (const c of claims) {
-    if (c.personId !== person.id || !countsLive(c, held, late.today) || !isOverdue(c, late.today)) continue;
+    if (c.personId !== person.id || !countsLive(c, held, late.today) || !isOverdue(c, late.today, late)) continue;
     count += 1;
     const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
     if (d !== NA) cents += toCents(d);

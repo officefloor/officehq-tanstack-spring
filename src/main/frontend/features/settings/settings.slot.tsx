@@ -89,6 +89,13 @@ function SettingsPanel() {
         <span data-testid="setting-grace-days-current">{settings.data?.graceDays ?? ''}</span>
         {settings.data && (settings.data.graceDays ?? null) === null && ' (off)'}
       </p>
+      {GRADES.map((g) => (
+        <p key={`grace-${g}`}>
+          Grace days in force for grade {g}:{' '}
+          <span data-testid={`setting-grace-${g}-current`}>{settings.data?.gradeGrace?.[g] ?? ''}</span>
+          {settings.data && (settings.data.gradeGrace?.[g] ?? null) === null && ' (none)'}
+        </p>
+      ))}
       <p>
         Entry date:{' '}
         <span data-testid="setting-entry-date-current">{settings.data?.entryDate ?? ''}</span>
@@ -130,6 +137,8 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [floor, setFloor] = useState('');
   const [terms, setTerms] = useState('');
   const [gradeTerms, setGradeTerms] = useState<Partial<Record<Grade, string>>>({});
+  // A grade's grace days touched since the last save are saved, blank meaning none.
+  const [gradeGrace, setGradeGrace] = useState<Partial<Record<Grade, string>>>({});
   const [latePct, setLatePct] = useState('');
   const [policyDate, setPolicyDate] = useState('');
   const [periodNumberingFrom, setPeriodNumberingFrom] = useState('');
@@ -152,6 +161,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setFloor('');
       setTerms('');
       setGradeTerms({});
+      setGradeGrace({});
       setLatePct('');
       setPolicyDate('');
       setPeriodNumberingFrom('');
@@ -203,6 +213,16 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
         return;
       }
       change.gradeTerms = { ...change.gradeTerms, [g]: gt };
+    }
+    for (const g of GRADES) {
+      const v = gradeGrace[g];
+      if (v === undefined) continue;
+      const gg = v.trim();
+      if (gg !== '' && !GRACE_DAYS.test(gg)) {
+        setError(`Grace days for grade ${g} are a whole number of days, 0 or more, or blank for none.`);
+        return;
+      }
+      change.gradeGrace = { ...change.gradeGrace, [g]: gg };
     }
     const lp = latePct.trim();
     if (touched.latePct && lp !== '') {
@@ -283,6 +303,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
     if (change.floor !== undefined) saved.add('floor');
     if (change.terms !== undefined) saved.add('terms');
     for (const g of GRADES) if (change.gradeTerms?.[g] !== undefined) saved.add(`terms-${g}`);
+    for (const g of GRADES) if (change.gradeGrace?.[g] !== undefined) saved.add(`grace-${g}`);
     if (change.latePct !== undefined) saved.add('late-pct');
     if (change.cap !== undefined) saved.add('cap');
     if (change.proofThreshold !== undefined) saved.add('proof-threshold');
@@ -382,6 +403,24 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
             }}
           />{' '}
           {fromInput(`terms-${g}`)}{' '}
+        </label>
+      ))}
+      {GRADES.map((g) => (
+        <label key={`grace-${g}`}>
+          Grace days for grade {g}{' '}
+          <input
+            data-testid={`setting-grace-${g}`}
+            inputMode="numeric"
+            placeholder="unchanged"
+            value={gradeGrace[g] ?? ''}
+            onFocus={() => setGradeGrace((cur) => (cur[g] === undefined ? { ...cur, [g]: '' } : cur))}
+            onChange={(e) => {
+              const v = e.target.value;
+              setGradeGrace((cur) => ({ ...cur, [g]: v }));
+              setError('');
+            }}
+          />{' '}
+          {fromInput(`grace-${g}`)}{' '}
         </label>
       ))}
       <label>

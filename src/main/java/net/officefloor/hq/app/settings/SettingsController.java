@@ -56,11 +56,12 @@ public class SettingsController {
      *  null for none. permissions is, by action (open, settle, void, reassign, close, reopen), the
      *  roles that may take it as a comma separated list; blank for the standing rule. graceDays is the
      *  sheet's grace days, null when off. noteThreshold carries two decimals, null for none. entryDate is
-     *  yyyy-MM-dd, null when blank (off: a new claim's date defaults to the sheet's today). */
+     *  yyyy-MM-dd, null when blank (off: a new claim's date defaults to the sheet's today). gradeGrace is,
+     *  by grade (A, B, C), the grace days in force for that grade, null for none. */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedView>> dated, String proofThreshold, Map<String, String> permissions,
-            Integer graceDays, String noteThreshold, String entryDate) {
+            Integer graceDays, String noteThreshold, String entryDate, Map<String, Integer> gradeGrace) {
     }
 
     /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
@@ -87,6 +88,8 @@ public class SettingsController {
      * changed only when changeGraceDays is true; not dated. noteThreshold (0.00 or more, up to two
      * decimals), or null for none — changed only when changeNoteThreshold is true; dated (key note-threshold).
      * entryDate (yyyy-MM-dd), or null for blank (off) — changed only when changeEntryDate is true; not dated.
+     * gradeGrace gives, by grade (A, B, C), the grace days (whole days, 0 or more) to set, null for none —
+     * a grade not given is left as it is; dated (keys grace-A, grace-B, grace-C).
      */
     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
             boolean keepClerkLimit,
@@ -104,7 +107,8 @@ public class SettingsController {
             @Min(0) @Max(36500) Integer graceDays, boolean changeGraceDays,
             @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal noteThreshold,
             boolean changeNoteThreshold,
-            LocalDate entryDate, boolean changeEntryDate) {
+            LocalDate entryDate, boolean changeEntryDate,
+            Map<String, @Min(0) @Max(36500) Integer> gradeGrace) {
     }
 
     private final SettingsService service;
@@ -152,6 +156,12 @@ public class SettingsController {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A grade is A, B or C");
             }
         }
+        Map<String, Integer> gradeGrace = request.gradeGrace() == null ? Map.of() : request.gradeGrace();
+        for (String grade : gradeGrace.keySet()) {
+            if (!SettingsService.GRADES.contains(grade)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A grade is A, B or C");
+            }
+        }
         Map<String, LocalDate> from = request.from() == null ? Map.of() : request.from();
         for (String key : from.keySet()) {
             if (!SettingsService.DATED_KEYS.contains(key)) {
@@ -170,7 +180,7 @@ public class SettingsController {
                 request.changePeriodNumberingFrom(), request.periodNumberingFrom(), request.changeCap(), request.cap(),
                 request.changeProofThreshold(), request.proofThreshold(), from, request.changeGraceDays(),
                 request.graceDays(), request.changeNoteThreshold(), request.noteThreshold(), request.changeEntryDate(),
-                request.entryDate());
+                request.entryDate(), gradeGrace);
         if (!permissions.isEmpty()) {
             saved = service.savePermissions(sheetId, u, permissions);
         }
@@ -181,6 +191,10 @@ public class SettingsController {
         Map<String, Integer> gradeTerms = new LinkedHashMap<>();
         for (String grade : SettingsService.GRADES) {
             gradeTerms.put(grade, s.termsFor(grade, s.getToday()));
+        }
+        Map<String, Integer> gradeGrace = new LinkedHashMap<>();
+        for (String grade : SettingsService.GRADES) {
+            gradeGrace.put(grade, s.graceFor(grade, s.getToday()));
         }
         BigDecimal limit = s.getClerkLimit();
         LocalDate policyDate = s.getPolicyDate();
@@ -195,7 +209,7 @@ public class SettingsController {
                 cap == null ? null : cap.toPlainString(), dated(s),
                 proofThreshold == null ? null : proofThreshold.toPlainString(), permissions(s), s.getGraceDays(),
                 noteThreshold == null ? null : noteThreshold.toPlainString(),
-                entryDate == null ? null : entryDate.toString());
+                entryDate == null ? null : entryDate.toString(), gradeGrace);
     }
 
     private static Map<String, String> permissions(Sheet s) {

@@ -1,5 +1,7 @@
 import { isDeferred, isOpen } from './claimsQuery';
 import type { Claim } from './claimsQuery';
+import { gradeOn } from '../people/peopleQuery';
+import type { Person } from '../people/peopleQuery';
 
 /** A yyyy-MM-dd date moved on by a number of days (calendar arithmetic in UTC, so no DST drift). */
 export function addDays(date: string, days: number): string {
@@ -12,9 +14,27 @@ export function dueBy(claim: Claim): string {
   return claim.dueBy;
 }
 
-/** Whether a claim is overdue: it is open (OPEN or PENDING), not deferred, and its due-by is before the sheet's today. */
-export function isOverdue(claim: Claim, today: string): boolean {
-  return isOpen(claim) && !isDeferred(claim, today) && dueBy(claim) < today;
+/** Whether a claim is overdue: it is open (OPEN or PENDING), not deferred, and its due-by — plus
+ *  the grace days of its person's grade, when `late` gives them (see {@link lateFrom}) — is before
+ *  the sheet's today. */
+export function isOverdue(claim: Claim, today: string, late?: Late): boolean {
+  return isOpen(claim) && !isDeferred(claim, today) && (late ? lateFrom(claim, late) : dueBy(claim)) < today;
+}
+
+/** The grace days of a claim: those of its person's grade on the claim's date in force on that
+ *  date; 0 when there are none (blank, or nothing recorded). */
+export function graceDays(claim: Claim, late: Late): number {
+  const person = late.persons?.get(claim.personId);
+  if (!person || !late.graces) return 0;
+  const v = inForceOn(late.graces[gradeOn(person, claim.date)] ?? [], claim.date)?.value;
+  return v === null || v === undefined || v === '' ? 0 : Number(v);
+}
+
+/** The date a claim is overdue after and its late periods are counted from: its due-by plus its
+ *  grace days. The due-by shown is unchanged. */
+export function lateFrom(claim: Claim, late: Late): string {
+  const g = graceDays(claim, late);
+  return g === 0 ? dueBy(claim) : addDays(dueBy(claim), g);
 }
 
 /** What a claim's live figures depend on besides its rate and the floor: the sheet's today, its
@@ -22,7 +42,9 @@ export function isOverdue(claim: Claim, today: string): boolean {
  *  blank) and, by person and number, the date of each numbered claim (a correction rounds by the
  *  date of the claim it corrects). It also carries the sheet's cap (two decimals; null or absent for
  *  none), which holds each person's due-total. */
-export type Late = { today: string; terms: number; latePct: string; policyDate: string; dates: Map<string, string>; cap?: string | null; floors?: DatedValue[]; latePcts?: DatedValue[] };
+export type Late = { today: string; terms: number; latePct: string; policyDate: string; dates: Map<string, string>; cap?: string | null; floors?: DatedValue[]; latePcts?: DatedValue[];
+  /** Each grade's grace days by date, and the sheet's people by id (whose grade on a claim's date picks them). */
+  graces?: Record<string, DatedValue[]>; persons?: Map<number, Pick<Person, 'grade' | 'grades'>> };
 
 /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
 export type DatedValue = { from: string | null; value: string | null };
@@ -90,18 +112,19 @@ function daysBetween(from: string, to: string): number {
 
 /**
  * A claim's late charge in whole cents on a figure (in cents): when it is open and overdue, for each
- * full 30 days past its due-by, the late percent in force on that boundary date (the due-by plus 30,
- * 60, 90 ... days) of the figure, each rounded like its due (half up before the policy date, half to
+ * full 30 days past its due-by (plus its grace days), the late percent in force on that boundary date
+ * (the due-by plus the grace, plus 30, 60, 90 ... days) of the figure, each rounded like its due (half up before the policy date, half to
  * even on or after it), the charges added up; a boundary whose percent is 0.00 adds nothing.
  * 0 otherwise. Never bound by a statement: it follows the sheet's today.
  */
 export function lateCents(claim: Claim, figureCents: number, late: Late): number {
-  if (!isOverdue(claim, late.today)) return 0;
-  const periods = Math.floor(daysBetween(dueBy(claim), late.today) / LATE_PERIOD_DAYS);
+  if (!isOverdue(claim, late.today, late)) return 0;
+  const from = lateFrom(claim, late);
+  const periods = Math.floor(daysBetween(from, late.today) / LATE_PERIOD_DAYS);
   const up = halfUp(claim, late);
   let total = 0;
   for (let n = 1; n <= periods; n++) {
-    const [whole, frac = ''] = latePctOn(late, addDays(dueBy(claim), n * LATE_PERIOD_DAYS)).split('.');
+    const [whole, frac = ''] = latePctOn(late, addDays(from, n * LATE_PERIOD_DAYS)).split('.');
     const pct = BigInt(Number(whole) * 100 + Number(frac.padEnd(2, '0')));
     if (pct === 0n) continue;
     const signed = BigInt(figureCents) * pct;

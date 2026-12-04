@@ -573,7 +573,8 @@ public class ClaimService {
         BigDecimal due = dueNow(sheetId, person, claim);
         if (!claim.isCorrection()) {
             due = sheets.floored(sheetId,
-                    sheets.withLateCharge(sheetId, user, due, true, claim.getDate(), claim.getDueBy()), claim.getDate());
+                    sheets.withLateCharge(sheetId, user, due, true, claim.getDate(), claim.getDueBy(),
+                person.gradeOn(claim.getDate())), claim.getDate());
         }
         claim.fixDue(due);
         Claim moved = claims.saveAndFlush(claim);
@@ -855,7 +856,8 @@ public class ClaimService {
         boolean open = status.isOpen() && !claim.isDeferredOn(sheets.today(sheetId, user));
         // The late charge is worked out on the figure alone; the floor in force on the claim's date is applied last.
         return sheets.floored(sheetId, sheets.withLateCharge(sheetId, user, figure, open,
-                claim.getDate(), claim.getDueBy()), claim.getDate());
+                claim.getDate(), claim.getDueBy(),
+                person.gradeOn(claim.getDate())), claim.getDate());
     }
 
     /**

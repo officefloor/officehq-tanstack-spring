@@ -4,6 +4,7 @@ import { sheetKey, useSheetToday } from '../sheet/sheetQuery';
 import { useMemo } from 'react';
 import { useClaims } from '../claims/claimsQuery';
 import { numberKey } from '../claims/overdue';
+import { usePeople } from '../people/peopleQuery';
 import type { DatedValue, Late } from '../claims/overdue';
 
 /** A role a user name holds on the sheet; any name without one is a clerk. */
@@ -19,8 +20,8 @@ export type RoleRow = { user: string; role: string };
  *  (two decimals) above which a claim's due needs a note to be opened, null when blank (none); the entry date
  *  (yyyy-MM-dd) a new claim with no date takes in place of the sheet's today, null when blank (off). Each is the value in force on
  *  the sheet's today; `dated` is every value recorded for a dated setting, by key, each from its
- *  from-date, ordered by from-date. `permissions` is, by action, the roles that may take it ('' for the standing rule). */
-export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>>; graceDays?: number | null; noteThreshold?: string | null; entryDate?: string | null };
+ *  from-date, ordered by from-date. `gradeGrace` is, by grade, the grace days in force (null: none). `permissions` is, by action, the roles that may take it ('' for the standing rule). */
+export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>>; graceDays?: number | null; noteThreshold?: string | null; entryDate?: string | null; gradeGrace?: Partial<Record<string, number | null>> };
 
 /** The actions the permission matrix covers: each takes a comma separated list of roles that may do
  *  it; a blank entry keeps the standing rule (open, settle, void and close by clerk and steward;
@@ -42,7 +43,7 @@ export const PERM_STANDING: Record<PermAction, string> = {
 export const PERM_ROLES = /^\s*(clerk|steward)\s*(,\s*(clerk|steward)\s*)*$/;
 
 /** The settings that are dated, by key: each is saved from a from-date (blank: the sheet's today). */
-export const DATED_KEYS = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'cap', 'proof-threshold', 'note-threshold'] as const;
+export const DATED_KEYS = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'cap', 'proof-threshold', 'note-threshold', 'grace-A', 'grace-B', 'grace-C'] as const;
 export type DatedKey = (typeof DATED_KEYS)[number];
 
 /** The grades terms can be set for. */
@@ -84,7 +85,7 @@ export function useSettings(sheetId: string, user: string, enabled = true) {
 /** The settings the form changed: an absent key is left as it is; a blank clerk limit means no
  *  limit; a blank policy date means the sheet's today. `from` gives, by key, the date a dated
  *  setting saved is recorded from (absent: the sheet's today). */
-export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; graceDays?: string; noteThreshold?: string; entryDate?: string; permissions?: Partial<Record<PermAction, string>>; from?: Partial<Record<DatedKey, string>> };
+export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; graceDays?: string; noteThreshold?: string; entryDate?: string; gradeGrace?: Partial<Record<Grade, string>>; permissions?: Partial<Record<PermAction, string>>; from?: Partial<Record<DatedKey, string>> };
 
 /** Save the settings the form changed. */
 export function saveSettings(sheetId: string, change: SettingsChange, user: string) {
@@ -111,6 +112,8 @@ export function saveSettings(sheetId: string, change: SettingsChange, user: stri
       changeNoteThreshold: change.noteThreshold !== undefined,
       entryDate: change.entryDate ? change.entryDate : null,
       changeEntryDate: change.entryDate !== undefined,
+      // a blank grace is none (null); a grade not given is left as it is
+      gradeGrace: Object.fromEntries(Object.entries(change.gradeGrace ?? {}).map(([g, d]) => [g, d ? Number(d) : null])),
       from: change.from ?? {},
       permissions: change.permissions ?? {},
     },
@@ -129,18 +132,22 @@ export function useTerms(sheetId: string, user: string, enabled = true): number 
 }
 
 /** What a claim's late charge, floor and rounding depend on (the sheet's today, terms, late percent
- *  and floor by date, policy date and the dates of its numbered claims), once loaded. */
+ *  and floor by date, policy date, the dates of its numbered claims, and each grade's grace days by
+ *  date with the people whose grade decides them), once loaded. */
 export function useLate(sheetId: string, user: string, enabled = true): Late | undefined {
   const settings = useSettings(sheetId, user, enabled).data;
   const today = useSheetToday(sheetId, user);
   const claims = useClaims(sheetId, user, enabled).data;
+  const people = usePeople(sheetId, user, enabled).data;
+  const persons = useMemo(() => new Map((people ?? []).map((p) => [p.id, p])), [people]);
   const dates = useMemo(() => {
     const m = new Map<string, string>();
     for (const c of claims ?? []) if (c.number !== null) m.set(numberKey(c.personId, c.number), c.date);
     return m;
   }, [claims]);
-  if (!settings || !today || !claims) return undefined;
-  return { today, terms: settings.terms, latePct: settings.latePct, policyDate: settings.policyDate ?? today, dates, cap: settings.cap, floors: settings.dated?.floor, latePcts: settings.dated?.['late-pct'] };
+  if (!settings || !today || !claims || !people) return undefined;
+  const graces = Object.fromEntries(GRADES.map((g) => [g, settings.dated?.[`grace-${g}`] ?? []]));
+  return { today, terms: settings.terms, latePct: settings.latePct, policyDate: settings.policyDate ?? today, dates, cap: settings.cap, floors: settings.dated?.floor, latePcts: settings.dated?.['late-pct'], graces, persons };
 }
 
 /** A policy date as the form takes it: yyyy-MM-dd, or blank for the sheet's today. */

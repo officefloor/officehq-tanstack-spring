@@ -171,7 +171,7 @@ public class SettingsService {
      * {@code setPeriodNumberingFrom} (null: off), then the cap when {@code setCap} (null: none), then the proof threshold when
      * {@code setProofThreshold} (null: none), then the grace days when {@code setGraceDays}, then the note
      * threshold when {@code setNoteThreshold} (null: none), then the entry date when {@code setEntryDate}
-     * (null: off). Each
+     * (null: off), then each grade's grace days given in {@code gradeGrace} (A, B, C; null: none). Each
      * dated setting (all but the policy date and the period numbering date) is recorded from its
      * from-date in {@code from}, by key, or from the sheet's today when none is given.
      */
@@ -181,7 +181,7 @@ public class SettingsService {
             boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, boolean setCap, BigDecimal cap,
             boolean setProofThreshold, BigDecimal proofThreshold, Map<String, LocalDate> from,
             boolean setGraceDays, Integer graceDays, boolean setNoteThreshold, BigDecimal noteThreshold,
-            boolean setEntryDate, LocalDate entryDate) {
+            boolean setEntryDate, LocalDate entryDate, Map<String, Integer> gradeGrace) {
         Sheet saved = sheets.load(sheetId, user);
         Map<String, LocalDate> froms = from == null ? Map.of() : from;
         if (setLimit) {
@@ -231,13 +231,23 @@ public class SettingsService {
         if (setEntryDate) {
             saved = setEntryDate(sheetId, user, entryDate);
         }
+        if (gradeGrace != null) {
+            for (String grade : GRADES) {
+                if (gradeGrace.containsKey(grade)) {
+                    // a grade's grace moves when its claims are overdue and how their late charge is counted
+                    Integer g = gradeGrace.get(grade);
+                    String key = Sheet.graceKey(grade);
+                    saved = record(sheetId, user, key, froms.get(key), g == null ? null : String.valueOf(g), true);
+                }
+            }
+        }
         return saved;
     }
 
     /** The keys of the dated settings. */
     public static final List<String> DATED_KEYS = List.of(Sheet.CLERK_LIMIT, Sheet.FLOOR, Sheet.TERMS,
             Sheet.gradeTermsKey("A"), Sheet.gradeTermsKey("B"), Sheet.gradeTermsKey("C"), Sheet.LATE_PCT, Sheet.CAP,
-            Sheet.PROOF_THRESHOLD, Sheet.NOTE_THRESHOLD);
+            Sheet.PROOF_THRESHOLD, Sheet.NOTE_THRESHOLD, Sheet.graceKey("A"), Sheet.graceKey("B"), Sheet.graceKey("C"));
 
     /** An amount as it is recorded: two decimals; null (none) stays null. */
     private static String amount(BigDecimal value) {

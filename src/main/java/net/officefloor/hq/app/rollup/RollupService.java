@@ -81,12 +81,12 @@ public class RollupService {
                     continue;
                 }
                 claimed += cents(c.getAmount());
-                BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c), c);
+                BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c), c, p.gradeOn(c.getDate()));
                 if (figure == null) {
                     continue;
                 }
                 due += cents(figure);
-                if (isOverdue(c, today)) {
+                if (isOverdue(c, today, sheet == null ? c.getDueBy() : sheet.lateFrom(c.getDueBy(), p.gradeOn(c.getDate()), c.getDate()))) {
                     overdue += cents(figure);
                 }
                 if ((c.getStatus() == ClaimStatus.SETTLED && c.getSettledDue() != null) || (c.isStated() && c.getStatus().isBound())
@@ -148,7 +148,7 @@ public class RollupService {
                     || !p.countsAs(c, asOf.get(c.getId()), today)) {
                 continue;
             }
-            BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c), c);
+            BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c), c, p.gradeOn(c.getDate()));
             if (figure != null) {
                 due += cents(figure);
             }
@@ -174,7 +174,7 @@ public class RollupService {
                         || !p.countsAs(c, asOf.get(c.getId()), today)) {
                     continue;
                 }
-                BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c), c);
+                BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c), c, p.gradeOn(c.getDate()));
                 if (figure != null) {
                     due += cents(figure);
                 }
@@ -219,10 +219,13 @@ public class RollupService {
         }
     }
 
-    /** Whether a claim is overdue: open (OPEN or PENDING) and its due-by before the sheet's today. */
-    private static boolean isOverdue(Claim claim, LocalDate today) {
-        return today != null && claim.getStatus().isOpen() && !claim.isDeferredOn(today) && claim.getDueBy() != null
-                && claim.getDueBy().isBefore(today);
+    /**
+     * Whether a claim is overdue: open (OPEN or PENDING) and its due-by — plus the grace days of its
+     * person's grade, when there are any ({@code lateFrom}) — before the sheet's today.
+     */
+    private static boolean isOverdue(Claim claim, LocalDate today, LocalDate lateFrom) {
+        return today != null && claim.getStatus().isOpen() && !claim.isDeferredOn(today) && lateFrom != null
+                && lateFrom.isBefore(today);
     }
 
     /**
@@ -258,7 +261,7 @@ public class RollupService {
     }
 
     /** A claim's figure with its late charge on top (none for a sheet not yet stored). */
-    private static BigDecimal charged(Sheet sheet, BigDecimal figure, Claim claim) {
+    private static BigDecimal charged(Sheet sheet, BigDecimal figure, Claim claim, String grade) {
         if (claim.isCorrection() || claim.getSettledDue() != null) {
             return figure; // a correction has no floor and no charge; a settled figure stays frozen
         }
@@ -267,7 +270,7 @@ public class RollupService {
         }
         // The late charge is worked out on the figure alone; the floor is applied last.
         return sheet.floored(sheet.withLateCharge(figure, claim.getStatus().isOpen() && !claim.isDeferredOn(sheet.getToday()),
-                claim.getDate(), claim.getDueBy()), claim.getDate());
+                claim.getDate(), claim.getDueBy(), grade), claim.getDate());
     }
 
     private static long cents(BigDecimal amount) {

@@ -90,8 +90,8 @@ public class SheetService {
     /** A claim's figure (null: n/a) with its late charge on top, as of the sheet's today. */
     @Transactional
     public BigDecimal withLateCharge(String id, String user, BigDecimal figure, boolean open, LocalDate claimDate,
-            LocalDate dueBy) {
-        return load(id, user).withLateCharge(figure, open, claimDate, dueBy);
+            LocalDate dueBy, String grade) {
+        return load(id, user).withLateCharge(figure, open, claimDate, dueBy, grade);
     }
 
     /**

@@ -238,6 +238,31 @@ public class Sheet {
         return termsOn(date);
     }
 
+    /** The key of a grade's grace days. */
+    public static String graceKey(String grade) {
+        return "grace-" + grade;
+    }
+
+    /** A grade's grace days in force on a date; null when none (blank, or nothing recorded). */
+    public Integer graceFor(String grade, LocalDate date) {
+        if (grade == null) {
+            return null;
+        }
+        return inForce(graceKey(grade), date).map(DatedSetting::getValue).map(Integer::valueOf).orElse(null);
+    }
+
+    /**
+     * The date a claim is overdue after and its late periods are counted from: its due-by plus the
+     * grace days of its person's grade on the claim's date in force on that date (none: the due-by).
+     */
+    public LocalDate lateFrom(LocalDate dueBy, String grade, LocalDate claimDate) {
+        if (dueBy == null) {
+            return null;
+        }
+        Integer grace = claimDate == null ? null : graceFor(grade, claimDate);
+        return grace == null ? dueBy : dueBy.plusDays(grace);
+    }
+
     /** A live due of a claim dated {@code date} raised to the floor in force then; null (n/a) stays null. */
     public BigDecimal floored(BigDecimal due, LocalDate date) {
         BigDecimal floor = floorOn(date);
@@ -291,10 +316,13 @@ public class Sheet {
      * fixed when it was created, is before the sheet's today), for each full 30 days it is overdue,
      * the late percent in force on that boundary date (the due-by plus 30, 60, 90 ... days) of the
      * figure, each rounded to two decimals by the claim's date (see {@link #roundingFor}), the
-     * charges added up. The figure itself (null: n/a) is unchanged otherwise.
+     * charges added up. The figure itself (null: n/a) is unchanged otherwise. With grace days for the
+     * person's grade ({@code grade}, the grade on the claim's date) in force on the claim's date, the
+     * due-by plus the grace stands in for the due-by (see {@link #lateFrom}).
      */
-    public BigDecimal withLateCharge(BigDecimal figure, boolean open, LocalDate claimDate, LocalDate dueBy) {
-        return figure == null ? null : figure.add(lateCharge(figure, open, dueBy, today, this::latePctOn, roundingFor(claimDate)));
+    public BigDecimal withLateCharge(BigDecimal figure, boolean open, LocalDate claimDate, LocalDate dueBy, String grade) {
+        return figure == null ? null : figure.add(lateCharge(figure, open, lateFrom(dueBy, grade, claimDate), today,
+                this::latePctOn, roundingFor(claimDate)));
     }
 
     /**
