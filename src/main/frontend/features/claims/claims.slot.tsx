@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
+import { useSingleMutation } from '../../query/useSingleMutation';
 import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
 import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
@@ -67,7 +68,7 @@ function ClaimStatusActions({ sheetId, user, claim }: { sheetId: string; user: s
   const queryClient = useQueryClient();
   const [error, setError] = useState('');
 
-  const move = useMutation({
+  const move = useSingleMutation({
     mutationFn: (action: ClaimAction) => claimAction(sheetId, claim.id, action, user),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
     onError: (e) =>
@@ -123,7 +124,7 @@ function ClaimForm({
   const [note, setNote] = useState(editing?.note ?? '');
   const [error, setError] = useState('');
 
-  const save = useMutation({
+  const save = useSingleMutation({
     mutationFn: (input: ClaimInput) =>
       editing ? updateClaim(sheetId, editing.id, input, user) : addClaim(sheetId, person.id, input, user),
     onSuccess: async () => {

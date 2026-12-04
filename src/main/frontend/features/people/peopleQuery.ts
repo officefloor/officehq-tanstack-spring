@@ -4,8 +4,8 @@ import { sheetKey } from '../sheet/sheetQuery';
 
 export const GRADES = ['A', 'B', 'C'] as const;
 
-/** A person on a sheet as the store holds it. */
-export type Person = { id: number; name: string; grade: string };
+/** A person on a sheet as the store holds it; `version` goes up with every save. */
+export type Person = { id: number; name: string; grade: string; version: number };
 export type PersonInput = { name: string; grade: string };
 
 // Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.
@@ -26,6 +26,7 @@ export function addPerson(sheetId: string, input: PersonInput, user: string) {
   return postJson<Person>(base(sheetId), input, user);
 }
 
-export function updatePerson(sheetId: string, id: number, input: PersonInput, user: string) {
-  return putJson<Person>(`${base(sheetId)}/${id}`, input, user);
+/** Save an edit made to `version` of the person; refused (412) when someone saved it since. */
+export function updatePerson(sheetId: string, id: number, version: number, input: PersonInput, user: string) {
+  return putJson<Person>(`${base(sheetId)}/${id}`, { ...input, version }, user);
 }

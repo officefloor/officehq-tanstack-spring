@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
+import { useSingleMutation } from '../../query/useSingleMutation';
 import { HttpError } from '../../api/http';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
@@ -77,10 +78,25 @@ function PersonForm({
   const [name, setName] = useState(editing?.name ?? '');
   const [grade, setGrade] = useState(editing?.grade ?? 'A');
   const [error, setError] = useState('');
+  // The version of the person this editor loaded: the save is refused if someone saved it since.
+  const [version, setVersion] = useState(editing?.version ?? 0);
 
-  const save = useMutation({
+  // Someone else saved the person meanwhile: re-read the sheet's people and show the current
+  // values (and remember their version), so saving again from here works.
+  const reloadEditing = async () => {
+    if (!editing) return;
+    await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    const current = queryClient.getQueryData<Person[]>(peopleKey(sheetId))?.find((p) => p.id === editing.id);
+    if (current) {
+      setName(current.name);
+      setGrade(current.grade);
+      setVersion(current.version);
+    }
+  };
+
+  const save = useSingleMutation({
     mutationFn: (input: PersonInput) =>
-      editing ? updatePerson(sheetId, editing.id, input, user) : addPerson(sheetId, input, user),
+      editing ? updatePerson(sheetId, editing.id, version, input, user) : addPerson(sheetId, input, user),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
       if (editing) {
@@ -90,12 +106,18 @@ function PersonForm({
         setGrade('A');
       }
     },
-    onError: (e) =>
+    onError: async (e) => {
+      if (e instanceof HttpError && e.status === 412) {
+        setError('Someone else saved this person since you opened it. The form now shows the current values.');
+        await reloadEditing();
+        return;
+      }
       setError(
         e instanceof HttpError && e.status === 409
           ? 'That name is already in use on the sheet.'
           : 'The person could not be saved.',
-      ),
+      );
+    },
   });
 
   const submit = (e: FormEvent) => {

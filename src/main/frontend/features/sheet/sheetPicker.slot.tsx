@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
+import { useSingleMutation } from '../../query/useSingleMutation';
 import { AppHeader } from '../../slots/defs/appHeader';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { putToday, sheetKey, useSheet } from './sheetQuery';
@@ -15,7 +16,7 @@ function SheetPicker() {
   const sheet = useSheet(sheetId, user);
   const [todayInput, setTodayInput] = useState('');
   const [todayError, setTodayError] = useState('');
-  const saveToday = useMutation({
+  const saveToday = useSingleMutation({
     mutationFn: (today: string) => putToday(sheetId, today, user),
     onSuccess: (saved) => {
       // Everything on the sheet that depends on the date is re-read against the new today.

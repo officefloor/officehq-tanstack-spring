@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
+import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { GRADES } from '../people/peopleQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
@@ -67,7 +68,7 @@ function RateForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [from, setFrom] = useState('');
   const [error, setError] = useState('');
 
-  const save = useMutation({
+  const save = useSingleMutation({
     mutationFn: (v: { grade: string; pct: string; from: string }) => setRate(sheetId, v.grade, v.pct, v.from, user),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ratesKey(sheetId) });
