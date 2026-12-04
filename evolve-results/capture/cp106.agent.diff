@@ -1,0 +1,397 @@
+diff --git a/src/main/frontend/features/pools/pools.slot.tsx b/src/main/frontend/features/pools/pools.slot.tsx
+index b93d2c6d3..6865789c1 100644
+--- a/src/main/frontend/features/pools/pools.slot.tsx
++++ b/src/main/frontend/features/pools/pools.slot.tsx
+@@ -75,7 +75,8 @@ function PoolRow({ pool, people, sheetId, user }: { pool: Pool; people: Person[]
+         {pool.members.map((m) => (
+           <li key={m.personId} data-testid={`pool-member-${pool.name}-${m.personId}`}>
+             <span data-testid="pool-member-name">{m.name}</span>{' '}
+-            <span data-testid="pool-share">{m.share}</span>%{m.retired ? ' (retired)' : ''}
++            <span data-testid="pool-share">{m.share}</span>%{m.retired ? ' (retired)' : ''}, cut{' '}
++            <span data-testid="pool-cut">{m.cut ?? ''}</span>
+           </li>
+         ))}
+       </ul>
+diff --git a/src/main/frontend/features/pools/poolsQuery.ts b/src/main/frontend/features/pools/poolsQuery.ts
+index b2e459301..17f0a5148 100644
+--- a/src/main/frontend/features/pools/poolsQuery.ts
++++ b/src/main/frontend/features/pools/poolsQuery.ts
+@@ -3,8 +3,9 @@ import { getJson, postJson } from '../../api/http';
+ import { sheetKey } from '../sheet/sheetQuery';
+ 
+ /** A member of a pool: a person with their share percent (two decimals). A retired member's share
+- *  counts as 0.00 toward the pool's total. */
+-export type PoolMember = { personId: number; name: string; share: string; retired: boolean };
++ *  counts as 0.00 toward the pool's total. `cut` is their cut of the sheet's pot (two decimals), null
++ *  when the pool is unbalanced or there is no pot. */
++export type PoolMember = { personId: number; name: string; share: string; retired: boolean; cut: string | null };
+ 
+ /** A pool on the sheet, with its members (in the order added), total share and whether it is
+  *  balanced (the total is exactly 100.00). */
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index c59add1b5..c2380066b 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -5,7 +5,8 @@ import { useSingleMutation } from '../../query/useSingleMutation';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { useCurrentUser, useSheetId } from '../session/session';
+ import { useSheet } from '../sheet/sheetQuery';
+-import { CAP, DATED_KEYS, FLOOR, GRACE_DAYS, GRADES, LATE_PCT, LIMIT, NOTE_THRESHOLD, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
++import { CAP, DATED_KEYS, FLOOR, GRACE_DAYS, GRADES, LATE_PCT, LIMIT, NOTE_THRESHOLD, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, POT, PROOF_THRESHOLD, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
++import { poolsKey } from '../pools/poolsQuery';
+ import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuery';
+ 
+ // The sheet's settings: the clerk limit (the largest due a clerk may settle), the floor (a claim's
+@@ -24,7 +25,8 @@ import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuer
+ // on its date (blank: none) cannot be opened while its note is empty. The permission matrix gives, for each of open, settle,
+ // void, reassign, close and reopen, the roles that may do it (blank: the standing rule); it is not
+ // dated. The entry date (blank: off) is the date a new claim with no date given takes in place of the
+-// sheet's today; it is not dated.
++// sheet's today; it is not dated. The pot (blank: none) is shared out among the members of each
++// balanced pool as their cuts; it is not dated.
+ // The settings that carry a figure (all but the policy date and the period numbering date) are
+ // dated: each is saved from a from-date (blank: the sheet's today), and the panel shows the value
+ // in force on the sheet's today.
+@@ -109,6 +111,10 @@ function SettingsPanel() {
+         <span data-testid="setting-entry-date-current">{settings.data?.entryDate ?? ''}</span>
+         {settings.data && (settings.data.entryDate ?? null) === null && " (off: the sheet's today)"}
+       </p>
++      <p>
++        Pot: <span data-testid="setting-pot-current">{settings.data?.pot ?? ''}</span>
++        {settings.data && (settings.data.pot ?? null) === null && ' (none)'}
++      </p>
+       <h3>Permissions</h3>
+       <ul>
+         {PERM_ACTIONS.map((a) => (
+@@ -135,9 +141,9 @@ function SettingsPanel() {
+ 
+ // The settings form: the clerk limit, the floor, the terms, the late percent, the policy date and the period numbering from-date (blank: off). Only a field touched since the last save is
+ // saved — one left alone keeps its value; a touched, blank clerk limit means no limit; a touched, blank policy date means the sheet's today.
+-type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; noteThreshold: boolean; entryDate: boolean };
++type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; noteThreshold: boolean; entryDate: boolean; pot: boolean };
+ 
+-const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, noteThreshold: false, entryDate: false };
++const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, noteThreshold: false, entryDate: false, pot: false };
+ 
+ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+   const queryClient = useQueryClient();
+@@ -157,6 +163,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+   const [graceDays, setGraceDays] = useState('');
+   const [noteThreshold, setNoteThreshold] = useState('');
+   const [entryDate, setEntryDate] = useState('');
++  const [pot, setPot] = useState('');
+   const [touched, setTouched] = useState<Touched>(UNTOUCHED);
+   // A permission entry touched since the last save is saved, blank meaning the standing rule.
+   const [perms, setPerms] = useState<Partial<Record<PermAction, string>>>({});
+@@ -167,6 +174,8 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+     mutationFn: (v: SettingsChange) => saveSettings(sheetId, v, user),
+     onSuccess: async () => {
+       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
++      // the pot decides each balanced pool's cuts
++      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
+       setLimit('');
+       setFloor('');
+       setTerms('');
+@@ -181,6 +190,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+       setGraceDays('');
+       setNoteThreshold('');
+       setEntryDate('');
++      setPot('');
+       setFrom({});
+       setPerms({});
+       setTouched(UNTOUCHED);
+@@ -309,6 +319,14 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+       }
+       change.entryDate = ed;
+     }
++    const po = pot.trim();
++    if (touched.pot) {
++      if (po !== '' && !POT.test(po)) {
++        setError('A pot is an amount, 0.00 or more, with up to two decimals, or blank for none.');
++        return;
++      }
++      change.pot = po;
++    }
+     for (const a of PERM_ACTIONS) {
+       const v = perms[a];
+       if (v === undefined) continue;
+@@ -584,6 +602,21 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+           }}
+         />
+       </label>{' '}
++      <label>
++        Pot{' '}
++        <input
++          data-testid="setting-pot"
++          inputMode="decimal"
++          placeholder="none"
++          value={pot}
++          onFocus={() => touch('pot')}
++          onChange={(e) => {
++            setPot(e.target.value);
++            touch('pot');
++            setError('');
++          }}
++        />
++      </label>{' '}
+       {PERM_ACTIONS.map((a) => (
+         <label key={a}>
+           Who may {a}{' '}
+diff --git a/src/main/frontend/features/settings/settingsQuery.ts b/src/main/frontend/features/settings/settingsQuery.ts
+index 449597ffc..10df78bf8 100644
+--- a/src/main/frontend/features/settings/settingsQuery.ts
++++ b/src/main/frontend/features/settings/settingsQuery.ts
+@@ -20,8 +20,8 @@ export type RoleRow = { user: string; role: string };
+  *  (two decimals) above which a claim's due needs a note to be opened, null when blank (none); the entry date
+  *  (yyyy-MM-dd) a new claim with no date takes in place of the sheet's today, null when blank (off). Each is the value in force on
+  *  the sheet's today; `dated` is every value recorded for a dated setting, by key, each from its
+- *  from-date, ordered by from-date. `gradeGrace` is, by grade, the grace days in force (null: none). `gradeProofThreshold` is, by grade, the grade's own proof threshold in force (two decimals; null: none — the sheet's applies). `permissions` is, by action, the roles that may take it ('' for the standing rule). */
+-export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>>; graceDays?: number | null; noteThreshold?: string | null; entryDate?: string | null; gradeGrace?: Partial<Record<string, number | null>>; gradeProofThreshold?: Partial<Record<string, string | null>> };
++ *  from-date, ordered by from-date. `gradeGrace` is, by grade, the grace days in force (null: none). `gradeProofThreshold` is, by grade, the grade's own proof threshold in force (two decimals; null: none — the sheet's applies). `permissions` is, by action, the roles that may take it ('' for the standing rule). `pot` (two decimals) is shared out among each balanced pool's members, null when blank (none); not dated. */
++export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>>; graceDays?: number | null; noteThreshold?: string | null; entryDate?: string | null; gradeGrace?: Partial<Record<string, number | null>>; gradeProofThreshold?: Partial<Record<string, string | null>>; pot?: string | null };
+ 
+ /** The actions the permission matrix covers: each takes a comma separated list of roles that may do
+  *  it; a blank entry keeps the standing rule (open, settle, void and close by clerk and steward;
+@@ -85,7 +85,7 @@ export function useSettings(sheetId: string, user: string, enabled = true) {
+ /** The settings the form changed: an absent key is left as it is; a blank clerk limit means no
+  *  limit; a blank policy date means the sheet's today. `from` gives, by key, the date a dated
+  *  setting saved is recorded from (absent: the sheet's today). */
+-export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; graceDays?: string; noteThreshold?: string; entryDate?: string; gradeGrace?: Partial<Record<Grade, string>>; gradeProofThreshold?: Partial<Record<Grade, string>>; permissions?: Partial<Record<PermAction, string>>; from?: Partial<Record<DatedKey, string>> };
++export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; graceDays?: string; noteThreshold?: string; entryDate?: string; gradeGrace?: Partial<Record<Grade, string>>; gradeProofThreshold?: Partial<Record<Grade, string>>; permissions?: Partial<Record<PermAction, string>>; pot?: string; from?: Partial<Record<DatedKey, string>> };
+ 
+ /** Save the settings the form changed. */
+ export function saveSettings(sheetId: string, change: SettingsChange, user: string) {
+@@ -116,6 +116,8 @@ export function saveSettings(sheetId: string, change: SettingsChange, user: stri
+       gradeGrace: Object.fromEntries(Object.entries(change.gradeGrace ?? {}).map(([g, d]) => [g, d ? Number(d) : null])),
+       // a blank grade proof threshold is none (null): the sheet's applies; a grade not given is left as it is
+       gradeProofThreshold: Object.fromEntries(Object.entries(change.gradeProofThreshold ?? {}).map(([g, t]) => [g, t ? t : null])),
++      pot: change.pot ? change.pot : null,
++      changePot: change.pot !== undefined,
+       from: change.from ?? {},
+       permissions: change.permissions ?? {},
+     },
+@@ -167,6 +169,9 @@ export const PROOF_THRESHOLD = LIMIT;
+ /** A note threshold as the form takes it: 0.00 or more, with up to two decimals, or blank for none. */
+ export const NOTE_THRESHOLD = LIMIT;
+ 
++/** A pot as the form takes it: 0.00 or more, with up to two decimals, or blank for none. */
++export const POT = LIMIT;
++
+ /** A floor as the form takes it: 0.00 or more, with up to two decimals. */
+ export const FLOOR = LIMIT;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+index af002954e..fc4cb44cf 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -23,7 +23,10 @@ import org.springframework.web.server.ResponseStatusException;
+ /**
+  * A sheet's pools and their members. A pool's total share counts each member's share, a retired
+  * member's (one with a retirement date set, whatever the date) as 0.00; it is balanced when the total
+- * is exactly 100.00.
++ * is exactly 100.00. With a pot set on the sheet, each member of a balanced pool shows a cut: the pot
++ * times their share divided by 100, rounded half to even to two decimals (a retired member's 0.00);
++ * what is left over (the pot less the cuts added up) goes to the member with the largest share, the
++ * earliest added on a tie, so the cuts total exactly the pot. An unbalanced pool, or no pot, has no cuts.
+  */
+ @Service
+ public class PoolService {
+@@ -31,8 +34,11 @@ public class PoolService {
+     private static final BigDecimal HUNDRED = new BigDecimal("100.00");
+     private static final Pattern SHARE = Pattern.compile("\\d{1,3}(\\.\\d{1,2})?");
+ 
+-    /** A member as the screen shows it. */
+-    public record MemberSummary(long personId, String name, String share, boolean retired) {
++    /** A member as the screen shows it; cut is two decimals, null when the pool has none. */
++    public record MemberSummary(long personId, String name, String share, boolean retired, String cut) {
++        MemberSummary withCut(String c) {
++            return new MemberSummary(personId, name, share, retired, c);
++        }
+     }
+ 
+     /** A pool with its members, total share and whether it is balanced. */
+@@ -60,7 +66,7 @@ public class PoolService {
+     /** The sheet's pools, in the order they were added, each with its members in the order added. */
+     @Transactional
+     public List<PoolSummary> list(String sheetId, String user) {
+-        sheets.load(sheetId, user);
++        BigDecimal pot = sheets.load(sheetId, user).getPot();
+         List<Pool> all = pools.findBySheetIdOrderByIdAsc(sheetId);
+         Map<Long, Person> byId = people.findBySheetIdOrderByIdAsc(sheetId).stream()
+                 .collect(Collectors.toMap(Person::getId, Function.identity()));
+@@ -75,16 +81,44 @@ public class PoolService {
+                     continue;
+                 }
+                 byPool.get(m.getPoolId()).add(new MemberSummary(person.getId(), person.getName(),
+-                        m.getShare().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), person.isRetired()));
++                        m.getShare().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), person.isRetired(), null));
+             }
+         }
+-        return all.stream().map(p -> summarise(p, byPool.get(p.getId()))).toList();
++        return all.stream().map(p -> summarise(p, byPool.get(p.getId()), pot)).toList();
+     }
+ 
+-    private static PoolSummary summarise(Pool pool, List<MemberSummary> list) {
++    private static PoolSummary summarise(Pool pool, List<MemberSummary> list, BigDecimal pot) {
+         BigDecimal total = list.stream().filter(m -> !m.retired()).map(m -> new BigDecimal(m.share()))
+                 .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.UNNECESSARY);
+-        return new PoolSummary(pool.getId(), pool.getName(), list, total.toPlainString(), total.compareTo(HUNDRED) == 0);
++        boolean balanced = total.compareTo(HUNDRED) == 0;
++        List<MemberSummary> members = balanced && pot != null ? withCuts(list, pot) : list;
++        return new PoolSummary(pool.getId(), pool.getName(), members, total.toPlainString(), balanced);
++    }
++
++    /** The members (in the order added) each with their cut of the pot; the cuts total exactly the pot. */
++    private static List<MemberSummary> withCuts(List<MemberSummary> list, BigDecimal pot) {
++        BigDecimal[] cuts = new BigDecimal[list.size()];
++        BigDecimal sum = BigDecimal.ZERO;
++        int largest = -1;
++        for (int i = 0; i < list.size(); i++) {
++            MemberSummary m = list.get(i);
++            BigDecimal share = new BigDecimal(m.share());
++            cuts[i] = m.retired() ? BigDecimal.ZERO.setScale(2)
++                    : pot.multiply(share).divide(HUNDRED).setScale(2, RoundingMode.HALF_EVEN);
++            sum = sum.add(cuts[i]);
++            // the largest share among the members cutting, the earliest added on a tie
++            if (!m.retired() && (largest < 0 || share.compareTo(new BigDecimal(list.get(largest).share())) > 0)) {
++                largest = i;
++            }
++        }
++        if (largest >= 0) {
++            cuts[largest] = cuts[largest].add(pot.subtract(sum));
++        }
++        List<MemberSummary> out = new ArrayList<>(list.size());
++        for (int i = 0; i < list.size(); i++) {
++            out.add(list.get(i).withCut(cuts[i].setScale(2, RoundingMode.UNNECESSARY).toPlainString()));
++        }
++        return out;
+     }
+ 
+     /** Add a pool (name trimmed); refused (422) when blank or too long, (409) when the name is taken. */
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingsController.java b/src/main/java/net/officefloor/hq/app/settings/SettingsController.java
+index 0cc57f963..1cd6c8920 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingsController.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingsController.java
+@@ -58,12 +58,13 @@ public class SettingsController {
+      *  sheet's grace days, null when off. noteThreshold carries two decimals, null for none. entryDate is
+      *  yyyy-MM-dd, null when blank (off: a new claim's date defaults to the sheet's today). gradeGrace is,
+      *  by grade (A, B, C), the grace days in force for that grade, null for none. gradeProofThreshold is,
+-     *  by grade (A, B, C), the grade's own proof threshold in force (two decimals), null for none. */
++     *  by grade (A, B, C), the grade's own proof threshold in force (two decimals), null for none. pot carries
++     *  two decimals, null for none; not dated. */
+     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
+             String periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
+             Map<String, List<DatedView>> dated, String proofThreshold, Map<String, String> permissions,
+             Integer graceDays, String noteThreshold, String entryDate, Map<String, Integer> gradeGrace,
+-            Map<String, String> gradeProofThreshold) {
++            Map<String, String> gradeProofThreshold, String pot) {
+     }
+ 
+     /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
+@@ -94,6 +95,7 @@ public class SettingsController {
+      * a grade not given is left as it is; dated (keys grace-A, grace-B, grace-C). gradeProofThreshold gives,
+      * by grade (A, B, C), the grade's own proof threshold (0.00 or more, up to two decimals), null for none —
+      * a grade not given is left as it is; dated (keys proof-threshold-A, proof-threshold-B, proof-threshold-C).
++     * pot (0.00 or more, up to two decimals), or null for none — changed only when changePot is true; not dated.
+      */
+     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
+             boolean keepClerkLimit,
+@@ -113,7 +115,8 @@ public class SettingsController {
+             boolean changeNoteThreshold,
+             LocalDate entryDate, boolean changeEntryDate,
+             Map<String, @Min(0) @Max(36500) Integer> gradeGrace,
+-            Map<String, @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal> gradeProofThreshold) {
++            Map<String, @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal> gradeProofThreshold,
++            @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal pot, boolean changePot) {
+     }
+ 
+     private final SettingsService service;
+@@ -192,7 +195,7 @@ public class SettingsController {
+                 request.changePeriodNumberingFrom(), request.periodNumberingFrom(), request.changeCap(), request.cap(),
+                 request.changeProofThreshold(), request.proofThreshold(), from, request.changeGraceDays(),
+                 request.graceDays(), request.changeNoteThreshold(), request.noteThreshold(), request.changeEntryDate(),
+-                request.entryDate(), gradeGrace, gradeProofThreshold);
++                request.entryDate(), gradeGrace, gradeProofThreshold, request.changePot(), request.pot());
+         if (!permissions.isEmpty()) {
+             saved = service.savePermissions(sheetId, u, permissions);
+         }
+@@ -220,13 +223,15 @@ public class SettingsController {
+         BigDecimal proofThreshold = s.getProofThreshold();
+         BigDecimal noteThreshold = s.getNoteThreshold();
+         LocalDate entryDate = s.getEntryDate();
++        BigDecimal pot = s.getPot();
+         return new SettingsView(limit == null ? null : limit.toPlainString(), s.getFloor().toPlainString(),
+                 s.getTerms(), s.getLatePct().toPlainString(), policyDate == null ? null : policyDate.toString(),
+                 periodNumberingFrom == null ? null : periodNumberingFrom.toString(), gradeTerms,
+                 cap == null ? null : cap.toPlainString(), dated(s),
+                 proofThreshold == null ? null : proofThreshold.toPlainString(), permissions(s), s.getGraceDays(),
+                 noteThreshold == null ? null : noteThreshold.toPlainString(),
+-                entryDate == null ? null : entryDate.toString(), gradeGrace, gradeProofThreshold);
++                entryDate == null ? null : entryDate.toString(), gradeGrace, gradeProofThreshold,
++                pot == null ? null : pot.toPlainString());
+     }
+ 
+     private static Map<String, String> permissions(Sheet s) {
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+index 9f35b602e..15c07037b 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+@@ -172,7 +172,8 @@ public class SettingsService {
+      * {@code setProofThreshold} (null: none), then the grace days when {@code setGraceDays}, then the note
+      * threshold when {@code setNoteThreshold} (null: none), then the entry date when {@code setEntryDate}
+      * (null: off), then each grade's grace days given in {@code gradeGrace} (A, B, C; null: none), then each
+-     * grade's proof threshold given in {@code gradeProofThreshold} (A, B, C; null: none). Each
++     * grade's proof threshold given in {@code gradeProofThreshold} (A, B, C; null: none), then the pot
++     * when {@code setPot} (null: none; not dated). Each
+      * dated setting (all but the policy date and the period numbering date) is recorded from its
+      * from-date in {@code from}, by key, or from the sheet's today when none is given.
+      */
+@@ -183,7 +184,7 @@ public class SettingsService {
+             boolean setProofThreshold, BigDecimal proofThreshold, Map<String, LocalDate> from,
+             boolean setGraceDays, Integer graceDays, boolean setNoteThreshold, BigDecimal noteThreshold,
+             boolean setEntryDate, LocalDate entryDate, Map<String, Integer> gradeGrace,
+-            Map<String, BigDecimal> gradeProofThreshold) {
++            Map<String, BigDecimal> gradeProofThreshold, boolean setPot, BigDecimal pot) {
+         Sheet saved = sheets.load(sheetId, user);
+         Map<String, LocalDate> froms = from == null ? Map.of() : from;
+         if (setLimit) {
+@@ -252,9 +253,20 @@ public class SettingsService {
+                 }
+             }
+         }
++        if (setPot) {
++            saved = setPot(sheetId, user, pot);
++        }
+         return saved;
+     }
+ 
++    /** Change the sheet's pot (null: none). Not dated; no figure in the audit moves. */
++    @Transactional
++    public Sheet setPot(String sheetId, String user, BigDecimal pot) {
++        String value = amount(pot);
++        return sheets.record(sheetId, user, Sheet.POT, null, value, false, () -> audit.change(
++                "SETTING_CHANGED", sheetId, user, "key=" + Sheet.POT, "value=" + (value == null ? "" : value)));
++    }
++
+     /** The keys of the dated settings. */
+     public static final List<String> DATED_KEYS = List.of(Sheet.CLERK_LIMIT, Sheet.FLOOR, Sheet.TERMS,
+             Sheet.gradeTermsKey("A"), Sheet.gradeTermsKey("B"), Sheet.gradeTermsKey("C"), Sheet.LATE_PCT, Sheet.CAP,
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 5b294e63f..9abcba85b 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -77,6 +77,14 @@ public class Sheet {
+         return inForce(ENTRY_DATE, null).map(DatedSetting::getValue).map(LocalDate::parse).orElse(null);
+     }
+ 
++    /** The pot key: not dated; blank (none) is no pot. */
++    public static final String POT = "pot";
++
++    /** The sheet's pot (two decimals), shared out among each balanced pool's members; null when none. */
++    public BigDecimal getPot() {
++        return amountOn(POT, null, null);
++    }
++
+     /** The key of a grade's own terms. */
+     public static String gradeTermsKey(String grade) {
+         return TERMS + "-" + grade;
