@@ -1,0 +1,15 @@
+diff --git a/src/main/frontend/features/export/export.slot.tsx b/src/main/frontend/features/export/export.slot.tsx
+index c97c76018..e934bef06 100644
+--- a/src/main/frontend/features/export/export.slot.tsx
++++ b/src/main/frontend/features/export/export.slot.tsx
+@@ -8,6 +8,10 @@ import { useClaims } from '../claims/useClaims';
+ import { periodOf, usePeriods } from '../periods/usePeriods';
+ import { usePools } from '../pools/usePools';
+ 
++// Every export is built from the figures this screen shows: while a preview date is set
++// (features/preview), the reads behind them carry it, so an export taken then uses the preview
++// figures (dues, late charges, the grade and rate in force) — never the sheet's real today.
++
+ /** A CSV value: one holding a comma, a quote or a line break is wrapped in double quotes, with any
+  *  quote inside doubled. */
+ function csvValue(value: string): string {
