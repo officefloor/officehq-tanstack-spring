@@ -37,7 +37,7 @@ import jakarta.validation.constraints.Size;
  * The default grade is A, B or C (blank: A; not dated): the grade of a person the quick-add bar
  * adds, and of an import line with a blank grade; anything else is refused.
  * The pot is 0.00 or more with up to two decimals (blank: none; not dated): each balanced pool shares it out.
- * Each permission (perm-open, perm-settle, perm-void, perm-reassign, perm-close, perm-reopen) is a
+ * Each permission (perm-open, perm-settle, perm-void, perm-reassign, perm-close, perm-reopen, perm-today) is a
  * comma separated list of roles (clerk, steward) that may take that action; blank: the standing rule.
  * Each figure setting (the clerk limit, the floor, the terms, each grade's terms, the late percent,
  * the cap, the proof threshold, the note threshold: 0.00 or more with up to two decimals, blank: none) has a from-date: a yyyy-MM-dd date it is recorded from (blank: the sheet's today).
@@ -107,5 +107,6 @@ public record SettingsRequest(
         @Pattern(regexp = "\\s*(-?\\d{1,6}\\s*)?") String scoreHigh,
         @Pattern(regexp = "\\s*(on\\s*)?") String scoreLog,
         @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String maxOpen,
-        @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String pendingSla) {
+        @Pattern(regexp = "\\s*(\\d{1,5}\\s*)?") String pendingSla,
+        @Size(max = 200) String permToday) {
 }

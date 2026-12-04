@@ -30,7 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class AccessService {
 
     /** The actions the permission matrix covers, in the order the screen shows them. */
-    public static final List<String> ACTIONS = List.of("open", "settle", "void", "reassign", "close", "reopen");
+    public static final List<String> ACTIONS = List.of("open", "settle", "void", "reassign", "close", "reopen", "today");
 
     private final SheetRoleRepository roles;
     private final SheetService sheets;
@@ -213,6 +213,7 @@ public class AccessService {
         putPerm(perms, "reassign", r.permReassign());
         putPerm(perms, "close", r.permClose());
         putPerm(perms, "reopen", r.permReopen());
+        putPerm(perms, "today", r.permToday());
         // a fiscal start month outside 1 to 12 is refused (400) before anything is saved
         Integer fiscalStart = null;
         if (r.fiscalStartMonth() != null) {
@@ -463,7 +464,7 @@ public class AccessService {
     /**
      * The roles that may take the action: those the permission matrix names for it, or when its
      * entry is blank the standing rule (open, settle, void and close by clerk and steward; reassign
-     * and reopen by steward).
+     * and reopen by steward; today by anyone but a viewer).
      */
     @Transactional(readOnly = true)
     public Set<Role> rolesFor(String sheetId, String action) {

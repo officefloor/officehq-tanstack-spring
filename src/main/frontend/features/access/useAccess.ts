@@ -86,7 +86,7 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
    *  and reopen by steward). Not dated. */
   perms: Record<PermAction, string> };
 /** The actions the permission matrix covers. */
-export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
+export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen', 'today'] as const;
 export type PermAction = (typeof PERM_ACTIONS)[number];
 /** One recorded value of a dated setting (key: clerk-limit, floor, terms, terms-A/B/C, late-pct,
  *  cap): in force from its from-date until a later one; null value: blank. The values shown above
@@ -122,7 +122,7 @@ export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: strin
   clerkLimitA?: string; clerkLimitB?: string; clerkLimitC?: string;
   clerkLimitAFrom?: string; clerkLimitBFrom?: string; clerkLimitCFrom?: string;
   rounding?: string; roundingFrom?: string;
-  permOpen?: string; permSettle?: string; permVoid?: string; permReassign?: string; permClose?: string; permReopen?: string };
+  permOpen?: string; permSettle?: string; permVoid?: string; permReassign?: string; permClose?: string; permReopen?: string; permToday?: string };
 
 const sheetPath = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
 const rolesKey = (sheetId: string) => ['sheet', sheetId, 'roles'];

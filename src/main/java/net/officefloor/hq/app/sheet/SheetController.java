@@ -59,6 +59,8 @@ public class SheetController {
     public SheetView setToday(@PathVariable String id, @Valid @RequestBody SetTodayRequest request,
             HttpSession session) {
         String user = currentUser.require(session);
+        // the permission matrix decides who may change it (blank: anyone but a viewer)
+        access.refuseUnlessAllowed(id, user, "today", "change the sheet's today");
         return SheetView.of(sheets.setToday(id, user, request.today()));
     }
 

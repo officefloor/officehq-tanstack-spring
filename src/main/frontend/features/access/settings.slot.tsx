@@ -266,7 +266,7 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
         </label>{' '}
         now <span data-testid="setting-default-grade-current">{current?.defaultGrade ?? ''}</span>{' '}
         <fieldset data-testid="settings-perms">
-          <legend>Who may (roles, comma separated; blank: open, settle, void and close by clerk and steward, reassign and reopen by steward)</legend>
+          <legend>Who may (roles, comma separated; blank: open, settle, void and close by clerk and steward, reassign and reopen by steward, today by anyone but a viewer)</legend>
           {PERM_ACTIONS.map((a) => (
             <span key={a}>
               <label>
