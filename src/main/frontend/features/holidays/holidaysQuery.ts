@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson, postJson } from '../../api/http';
 import { sheetKey } from '../sheet/sheetQuery';
 
-/** A holiday on the sheet: its date (yyyy-MM-dd). A claim's due-by, fixed when it is created, is
- *  moved past the holidays on the sheet then. */
+/** A holiday on the sheet: its date (yyyy-MM-dd). A claim's due-by is moved past the holidays on
+ *  the sheet; adding one re-fixes every live (not SETTLED or VOID) claim's due-by on or after it. */
 export type Holiday = { id: number; date: string };
 
 // Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.

@@ -5,6 +5,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimStatus;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -21,9 +25,14 @@ public class HolidayService {
     private final SheetService sheets;
     private final SheetRepository sheetRows;
     private final Audit audit;
+    private final ClaimRepository claims;
+    private final RollupService rollup;
 
-    public HolidayService(HolidayRepository holidays, SheetService sheets, SheetRepository sheetRows, Audit audit) {
+    public HolidayService(HolidayRepository holidays, SheetService sheets, SheetRepository sheetRows, Audit audit,
+            ClaimRepository claims, RollupService rollup) {
         this.holidays = holidays;
+        this.claims = claims;
+        this.rollup = rollup;
         this.sheets = sheets;
         this.sheetRows = sheetRows;
         this.audit = audit;
@@ -36,7 +45,12 @@ public class HolidayService {
         return holidays.findBySheetIdOrderByDayAsc(sheetId);
     }
 
-    /** Add a holiday; refused (409) when the date is already on the sheet's list. */
+    /**
+     * Add a holiday; refused (409) when the date is already on the sheet's list. Every claim on the
+     * sheet that is not SETTLED or VOID and whose due-by is on or after the new holiday has its due-by
+     * worked out again from its date, with the terms it was fixed with, over the holidays now on the
+     * sheet; HOLIDAY_ADDED is followed by the rollup lines when any figure moved.
+     */
     @Transactional
     public Holiday add(String sheetId, String user, LocalDate day) {
         sheets.load(sheetId, user);
@@ -44,22 +58,45 @@ public class HolidayService {
         if (holidays.existsBySheetIdAndDay(sheetId, day)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "That date is already a holiday.");
         }
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Holiday saved;
         try {
             saved = holidays.saveAndFlush(new Holiday(sheetId, day));
         } catch (DataIntegrityViolationException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "That date is already a holiday.");
         }
+        refixDueBys(sheetId, day);
         audit.change("HOLIDAY_ADDED", sheetId, user, "date=" + saved.getDay());
+        rollup.audit(sheetId, user, before);
         return saved;
     }
 
-    /** The terms-th business day after a date, skipping Saturdays, Sundays and the sheet's holidays. */
-    public LocalDate businessDaysAfter(String sheetId, LocalDate date, int terms) {
+    /** Re-fix the due-by of each live claim whose due-by is on or after a newly added holiday. */
+    private void refixDueBys(String sheetId, LocalDate holiday) {
+        Set<LocalDate> days = holidayDays(sheetId);
+        for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+            if (c.getStatus() == ClaimStatus.SETTLED || c.getStatus() == ClaimStatus.VOID
+                    || c.getDueTerms() == null || c.getDueBy().isBefore(holiday)) {
+                continue;
+            }
+            LocalDate worked = BusinessDays.after(c.getDate(), c.getDueTerms(), days);
+            if (!worked.equals(c.getDueBy())) {
+                c.refixDueBy(worked);
+            }
+        }
+        claims.flush();
+    }
+
+    private Set<LocalDate> holidayDays(String sheetId) {
         Set<LocalDate> days = new HashSet<>();
         for (Holiday h : holidays.findBySheetIdOrderByDayAsc(sheetId)) {
             days.add(h.getDay());
         }
-        return BusinessDays.after(date, terms, days);
+        return days;
+    }
+
+    /** The terms-th business day after a date, skipping Saturdays, Sundays and the sheet's holidays. */
+    public LocalDate businessDaysAfter(String sheetId, LocalDate date, int terms) {
+        return BusinessDays.after(date, terms, holidayDays(sheetId));
     }
 }

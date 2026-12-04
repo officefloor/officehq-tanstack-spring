@@ -87,6 +87,10 @@ public class Claim {
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
 
+    /** The business-day terms the due-by was fixed with; a holiday added later re-fixes it with these. */
+    @Column(name = "due_terms")
+    private Integer dueTerms;
+
     /** The date the claim is deferred until; null when it was never deferred. */
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
@@ -258,11 +262,12 @@ public class Claim {
         return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
     }
 
-    public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, LocalDate dueBy, String note,
-            String corrects) {
+    public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, LocalDate dueBy, int dueTerms,
+            String note, String corrects) {
         this.sheetId = sheetId;
         this.personId = personId;
         this.dueBy = dueBy;
+        this.dueTerms = dueTerms;
         change(amount, date, note, corrects);
     }
 
@@ -415,6 +420,16 @@ public class Claim {
 
     public LocalDate getDueBy() {
         return dueBy;
+    }
+
+    /** The business-day terms the due-by was fixed with (null for a claim stored before they were kept). */
+    public Integer getDueTerms() {
+        return dueTerms;
+    }
+
+    /** Re-fix the due-by (a holiday was added): worked out again over the sheet's holidays now. */
+    public void refixDueBy(LocalDate dueBy) {
+        this.dueBy = dueBy;
     }
 
     public LocalDate getDate() {

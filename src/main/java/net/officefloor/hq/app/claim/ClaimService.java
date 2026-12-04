@@ -86,7 +86,7 @@ public class ClaimService {
 
     /**
      * Add a claim for a person; a missing date takes the sheet's entry date, else its today. Its due-by is fixed here, from
-     * the terms of its person's grade in force on its date, and does not follow later changes.
+     * the terms of its person's grade in force on its date; only a holiday added on or before it re-fixes it, with the same terms.
      */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
@@ -99,12 +99,13 @@ public class ClaimService {
         requireNotRetired(person, on);
         // The due-by is fixed now: the claim's date plus the person's own terms, else those of their
         // grade in force then, else the sheet's. The claim belongs to the period its due-by falls in.
-        LocalDate dueBy = dueBy(sheetId, user, person, on);
+        int terms = dueTerms(sheetId, user, person, on);
+        LocalDate dueBy = holidays.businessDaysAfter(sheetId, on, terms);
         periods.requireOpen(sheetId, dueBy);
         requireValidCorrection(sheetId, personId, amount, corrects);
         requireFreeRef(sheetId, ref, null);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
-        Claim claim = new Claim(sheetId, personId, amount, on, dueBy, note, corrects);
+        Claim claim = new Claim(sheetId, personId, amount, on, dueBy, terms, note, corrects);
         claim.reference(ref);
         claim.tag(tags);
         claim.listAt(claims.nextListOrder());
@@ -567,8 +568,9 @@ public class ClaimService {
         claim.splitOff(amount);
         Claim kept = claims.saveAndFlush(claim);
         LocalDate on = kept.getDate();
-        LocalDate dueBy = dueBy(sheetId, user, person, on);
-        Claim part = new Claim(sheetId, person.getId(), amount, on, dueBy, kept.getNote(), null);
+        int terms = dueTerms(sheetId, user, person, on);
+        LocalDate dueBy = holidays.businessDaysAfter(sheetId, on, terms);
+        Claim part = new Claim(sheetId, person.getId(), amount, on, dueBy, terms, kept.getNote(), null);
         part.listAt(claims.nextListOrder());
         part.moveTo(ClaimStatus.OPEN);
         number(sheetId, user, part);
@@ -1052,12 +1054,12 @@ public class ClaimService {
         audit.change(event, claim.getSheetId(), user, fields.toArray(String[]::new));
     }
 
-    /** A claim's due-by, fixed at creation: the terms-th business day after its date, with the
-     *  person's own terms, else the terms of their grade in force on the date, else the sheet's terms
-     *  then; the holidays are those on the sheet now (a holiday added later leaves it as it is). */
-    private LocalDate dueBy(String sheetId, String user, Person person, LocalDate on) {
+    /** The terms a claim's due-by is fixed with at creation: the person's own terms, else the terms
+     *  of their grade in force on the date, else the sheet's terms then. The due-by is the terms-th
+     *  business day after its date over the holidays on the sheet now; adding a holiday re-fixes it
+     *  with these same terms (see {@code HolidayService#add}). */
+    private int dueTerms(String sheetId, String user, Person person, LocalDate on) {
         Integer own = person.getTerms();
-        int terms = own != null ? own : sheets.load(sheetId, user).termsFor(person.gradeOn(on), on);
-        return holidays.businessDaysAfter(sheetId, on, terms);
+        return own != null ? own : sheets.load(sheetId, user).termsFor(person.gradeOn(on), on);
     }
 }

@@ -8,7 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
 
-/** A holiday on a sheet: a date a claim's due-by never falls on (when fixed after it was added). */
+/** A holiday on a sheet: a date a claim's due-by never falls on (re-fixed when a holiday is added). */
 @Entity
 @Table(name = "holiday")
 public class Holiday {
