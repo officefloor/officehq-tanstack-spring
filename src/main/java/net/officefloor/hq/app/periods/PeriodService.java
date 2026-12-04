@@ -85,7 +85,8 @@ public class PeriodService implements TodayListener {
                 all.stream().filter(Period::isFixed).map(Period::getId).toList());
         int start = settings.fiscalStartMonth(sheetId);
         List<OpeningBalance> opening = openings.findBySheetId(sheetId);
-        return all.stream().map(p -> PeriodView.of(p, fixed, start, opening)).toList();
+        List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+        return all.stream().map(p -> PeriodView.of(p, fixed, start, opening, sheetClaims)).toList();
     }
 
     /** The period as the screen sees it, with its people's fixed figures when closed. */
@@ -93,7 +94,8 @@ public class PeriodService implements TodayListener {
     public PeriodView view(Period period) {
         return PeriodView.of(period, period.isFixed()
                 ? personTotals.findByPeriodIdIn(List.of(period.getId())) : List.of(),
-                settings.fiscalStartMonth(period.getSheetId()), openings.findByPeriodId(period.getId()));
+                settings.fiscalStartMonth(period.getSheetId()), openings.findByPeriodId(period.getId()),
+                claims.findBySheetIdOrderByIdDesc(period.getSheetId()));
     }
 
     @Transactional

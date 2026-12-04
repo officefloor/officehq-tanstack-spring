@@ -22,7 +22,9 @@ export type Period = { id: number; name: string; from: string; to: string;
   /** The most OPEN or PENDING claims a person may have in it; null: no cap. */
   cap: number | null;
   /** Whether a steward has locked it: a locked period cannot be reopened. */
-  locked: boolean };
+  locked: boolean;
+  /** How many claims belong to it (due-by inside it), VOID and DELETED claims left out. */
+  claimsCount: number };
 /** The period form: a blank from-date is the sheet's today; a blank cap is none. */
 export type PeriodInput = { name: string; from: string; to: string; cap: string };
 

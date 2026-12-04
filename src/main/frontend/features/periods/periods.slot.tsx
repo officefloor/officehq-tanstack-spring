@@ -142,6 +142,7 @@ function PeriodRow({ sheetId, period, dueTotal }: { sheetId: string; period: Per
       <td data-testid="period-fy">{period.fy}</td>
       <td data-testid="period-cap"><Fig v={period.cap} /></td>
       <td data-testid="period-locked">{period.locked ? 'yes' : 'no'}</td>
+      <td data-testid="period-claims-count">{period.claimsCount}</td>
       <td>
         <button
           type="button"
@@ -435,6 +436,7 @@ function Periods({ sheetId }: { sheetId: string }) {
             <th>Fiscal year</th>
             <th>Cap</th>
             <th>Locked</th>
+            <th>Claims</th>
             <th></th>
           </tr>
         </thead>
