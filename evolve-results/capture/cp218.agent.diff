@@ -1,0 +1,496 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 40a0c8f2a..24d587179 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -11,7 +11,7 @@ import { useRoles, useSettings } from '../access/useAccess';
+ import { useVoidReasons } from '../voidreasons/useVoidReasons';
+ import { useClaimFromTemplate, useTemplates } from '../templates/useTemplates';
+ import { selectClaim, useClaimSelection } from './useClaimSelection';
+-import { claimed, dueBy, heldIdsOf, isOverdue, isReviewLate, useClaimAction, useAddProof, useClaims, PROOF_KINDS, type ProofKind, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useWaiveClaim, useHoldClaim, useCommentClaim, useShareClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, useSettlePart, type Claim, type ClaimAction } from './useClaims';
++import { claimed, dueBy, heldIdsOf, isOverdue, isReviewLate, useClaimAction, useAddProof, useClaims, PROOF_KINDS, type ProofKind, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useWaiveClaim, useHoldClaim, useCommentClaim, useShareClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useAssignReview, useSaveClaim, useSplitClaim, useSettlePart, type Claim, type ClaimAction } from './useClaims';
+ import { Fig } from '../locale/Fig';
+ import { ClaimTimeline } from '../auditview/ClaimTimeline';
+ import { useColumnShown } from '../columns/useColumns';
+@@ -132,6 +132,7 @@ function ClaimRow({
+     split.reset();
+     settlePart.reset();
+     redate.reset();
++    assign.reset();
+     inline.reset();
+     addLine.reset();
+     share.reset();
+@@ -153,6 +154,9 @@ function ClaimRow({
+   const redate = useRedateClaim(sheetId, c.id);
+   const redateOnce = useSubmitOnce(redate);
+   const [newDate, setNewDate] = useState('');
++  const assign = useAssignReview(sheetId, c.id);
++  const assignOnce = useSubmitOnce(assign);
++  const [reviewUser, setReviewUser] = useState('');
+   const inline = useInlineAmount(sheetId, c.id);
+   const inlineOnce = useSubmitOnce(inline);
+   const [inlineAmount, setInlineAmount] = useState('');
+@@ -171,6 +175,7 @@ function ClaimRow({
+     split.reset();
+     settlePart.reset();
+     redate.reset();
++    assign.reset();
+     inline.reset();
+     addLine.reset();
+     share.reset();
+@@ -232,6 +237,7 @@ function ClaimRow({
+       </select>{' '}
+       split from <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
+       held <span data-testid="claim-held">{c.held ? 'yes' : 'no'}</span>{' '}
++      review assigned <span data-testid="claim-review-assigned">{c.reviewAssignee ?? ''}</span>{' '}
+       waived <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
+       late entry <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
+       <button
+@@ -251,6 +257,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -275,6 +282,7 @@ function ClaimRow({
+             split.reset();
+             settlePart.reset();
+             redate.reset();
++            assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -300,6 +308,7 @@ function ClaimRow({
+             split.reset();
+             settlePart.reset();
+             redate.reset();
++            assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -356,6 +365,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -378,6 +388,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -445,6 +456,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -470,6 +482,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -492,6 +505,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -517,6 +531,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -542,6 +557,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -567,6 +583,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -592,6 +609,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -621,6 +639,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -648,6 +667,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -670,6 +690,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -696,6 +717,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -718,6 +740,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -744,6 +767,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -766,6 +790,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -773,7 +798,36 @@ function ClaimRow({
+         }}
+       >
+         Re-date
++      </button>{' '}
++      <input
++        data-testid="claim-review-user"
++        placeholder="assign review to"
++        value={reviewUser}
++        onChange={(e) => {
++          setReviewUser(e.target.value);
++          resetForShare();
++        }}
++      />{' '}
++      <button
++        type="button"
++        data-testid="claim-review-assign"
++        disabled={assign.isPending}
++        onClick={() => {
++          resetForShare();
++          assignOnce(reviewUser, { onSuccess: () => setReviewUser('') });
++        }}
++      >
++        Assign review
+       </button>
++      {assign.isError && (
++        <p role="alert" data-testid="claim-error">
++          {assign.error instanceof HttpError && assign.error.status === 403
++            ? 'Only a steward can assign a claim\'s review.'
++            : assign.error instanceof HttpError && assign.error.status === 409
++              ? 'Only a claim in review can have its review assigned.'
++              : 'Enter the user to assign the review to.'}
++        </p>
++      )}
+       {inline.isError && (
+         <p role="alert" data-testid="claim-error">
+           {inline.error instanceof HttpError && inline.error.status === 403
+@@ -940,6 +994,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -963,6 +1018,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -986,6 +1042,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -1008,6 +1065,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLineOnce({ label: lineLabel, qty: lineQty, unit: lineUnit }, {
+             onSuccess: () => {
+@@ -1102,6 +1160,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+@@ -1123,6 +1182,7 @@ function ClaimRow({
+           split.reset();
+           settlePart.reset();
+           redate.reset();
++          assign.reset();
+           inline.reset();
+           addLine.reset();
+           share.reset();
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 46840b32b..443f855a7 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -39,6 +39,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
+   photoProofs: number;
+   /** Whether a steward waived the claim's late charge: it bears none from then on. */
+   waived: boolean;
++  /** The user a steward assigned the claim's review to; null when never assigned. */
++  reviewAssignee: string | null;
+   /** Whether the claim is held: while held (and unbound by a statement) an OPEN or PENDING claim
+    *  counts in no live total, as a held person's claims do. */
+   held: boolean;
+@@ -278,6 +280,17 @@ export function useSettlePart(sheetId: string, claimId: number) {
+   });
+ }
+ 
++/** A steward assigns a REVIEW claim's review to a user; anyone else (403), a blank user (400) or
++ *  another status (409) is refused. */
++export function useAssignReview(sheetId: string, claimId: number) {
++  return useMutation({
++    mutationFn: (user: string) => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/assign-review`, { user }),
++    onSettled: async () => {
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
++    },
++  });
++}
++
+ /** A steward re-dates an OPEN or PENDING claim; anyone else (403), another status or a closed
+  *  period old or new (409), a date after the person's retirement (422) or not a date (400) is refused. */
+ export function useRedateClaim(sheetId: string, claimId: number) {
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+index c91040591..3b99c48a5 100644
+--- a/src/main/frontend/features/header/header.slot.tsx
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -7,6 +7,8 @@ import { STATUSES, useStatusCounts } from '../summary/summary.slot';
+ import { Fig } from '../locale/Fig';
+ import { useCrewDueTotal } from '../crews/crews.slot';
+ import { useCrews } from '../crews/useCrews';
++import { useClaims } from '../claims/useClaims';
++import { useSession } from '../session/useSession';
+ 
+ /**
+  * The sheet's header counters, shown at the top at all times. Each repeats a figure shown
+@@ -14,7 +16,8 @@ import { useCrews } from '../crews/useCrews';
+  * summary's claim count per status, and the sheet's due-total and overdue-total. Then the
+  * signed-in user's own figures: the due-total and overdue-total of the person on the sheet with
+  * their name or alias (as the server compares names), blank when there is no such person; and
+- * their crew total: the due-totals of the crews that person leads, added up, blank when they lead none.
++ * their crew total: the due-totals of the crews that person leads, added up, blank when they lead none;
++ * and how many REVIEW claims on the sheet are assigned to them for review.
+  */
+ function HeaderCounters({ sheetId }: { sheetId: string }) {
+   const people = usePeople(sheetId).data ?? [];
+@@ -31,6 +34,10 @@ function HeaderCounters({ sheetId }: { sheetId: string }) {
+   const crewDueOf = useCrewDueTotal(sheetId);
+   const myCrews = me === undefined ? [] : crews.filter((c) => c.lead?.id === me.id);
+   const myCrewText = myCrews.length === 0 ? '' : money(myCrews.reduce((sum, c) => sum + crewDueOf(c), 0n));
++  const signedIn = useSession().data?.user ?? null;
++  const claims = useClaims(sheetId).data ?? [];
++  const myReviews = signedIn === null ? 0
++    : claims.filter((c) => c.status === 'REVIEW' && c.reviewAssignee === signedIn).length;
+   return (
+     <header data-testid="header-counters">
+       <span>
+@@ -62,6 +69,10 @@ function HeaderCounters({ sheetId }: { sheetId: string }) {
+         {' '}
+         My crew due: <strong data-testid="my-crew-due-total"><Fig v={myCrewText} /></strong>
+       </span>
++      <span>
++        {' '}
++        My reviews: <strong data-testid="my-reviews-count">{myReviews}</strong>
++      </span>
+     </header>
+   );
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/AssignReviewRequest.java b/src/main/java/net/officefloor/hq/app/claims/AssignReviewRequest.java
+new file mode 100644
+index 000000000..c2e290e0a
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claims/AssignReviewRequest.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.claims;
++
++/** The user a REVIEW claim is to be assigned to. */
++public record AssignReviewRequest(String user) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Claim.java b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+index fbcf5176c..9b4e90b00 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+@@ -124,6 +124,10 @@ public class Claim {
+     @Column(name = "held_on")
+     private LocalDate heldOn;
+ 
++    /** The user a steward assigned the claim's review to; null when never assigned. */
++    @Column(name = "review_assignee")
++    private String reviewAssignee;
++
+     /** How many proofs the claim has: raised by one at a time. */
+     @Column(name = "proofs", nullable = false)
+     private int proofs;
+@@ -441,6 +445,14 @@ public class Claim {
+         return waivedOn != null;
+     }
+ 
++    public String getReviewAssignee() {
++        return reviewAssignee;
++    }
++
++    public void setReviewAssignee(String reviewAssignee) {
++        this.reviewAssignee = reviewAssignee;
++    }
++
+     public LocalDate getHeldOn() {
+         return heldOn;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+index 33699a989..c52579981 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+@@ -231,6 +231,14 @@ public class ClaimController {
+         return claims.view(claims.redate(sheetId, user, claimId, request.date()));
+     }
+ 
++    /** A steward assigns a REVIEW claim's review to a user; refused otherwise (400/403/409). */
++    @PostMapping("/claims/{claimId}/assign-review")
++    public ClaimView assignReview(@PathVariable String sheetId, @PathVariable long claimId,
++            @RequestBody AssignReviewRequest request, HttpSession session) {
++        String user = currentUser.require(session);
++        return claims.view(claims.assignReview(sheetId, user, claimId, request.user()));
++    }
++
+     /** A steward reviews a REVIEW claim (it becomes OPEN, numbered now); refused otherwise (403/409). */
+     @PostMapping("/claims/{claimId}/review")
+     public ClaimView review(@PathVariable String sheetId, @PathVariable long claimId, HttpSession session) {
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 247ca3ec4..2fbdce06e 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -463,6 +463,30 @@ public class ClaimService implements TodayListener {
+         return changed;
+     }
+ 
++    /**
++     * A steward assigns a REVIEW claim's review to a user (trimmed), written as REVIEW_ASSIGNED
++     * ending user=&lt;user&gt;. Not a steward: 403; a blank user: 400; not REVIEW: 409.
++     */
++    @Transactional
++    public Claim assignReview(String sheetId, String user, long claimId, String assignee) {
++        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        access.refuseUnlessSteward(sheetId, user, "assign a claim's review");
++        String to = assignee == null ? "" : assignee.strip();
++        if (to.isEmpty()) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a user to assign the review to is required");
++        }
++        if (claim.getStatus() != ClaimStatus.REVIEW) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "a " + claim.getStatus() + " claim is not in review");
++        }
++        Person person = personOf(sheetId, claim);
++        claim.setReviewAssignee(to);
++        Claim assigned = claims.saveAndFlush(claim);
++        record("REVIEW_ASSIGNED", user, person, assigned, assigned.getNumber(), " user=" + to);
++        return assigned;
++    }
++
+     /**
+      * Defers an OPEN claim until a date after the sheet's today: until the sheet's today reaches it
+      * the claim counts in no total, is not overdue, cannot be settled and is left unbound by a
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimView.java b/src/main/java/net/officefloor/hq/app/claims/ClaimView.java
+index fde2e75d1..3dbb0c82e 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimView.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimView.java
+@@ -22,7 +22,8 @@ import java.util.List;
+  * the bulk settle batch that settled it (or made it PENDING), null when none; lines its lines, in the
+  * order added: &lt;label&gt; &lt;qty&gt; x &lt;unit&gt;; waived whether a steward waived its late charge;
+  * receiptProofs and photoProofs how many of its proofs are of each kind; held whether the claim is held;
+- * shares the people holding a share of it, in the order added, each with its percent (two decimals).
++ * shares the people holding a share of it, in the order added, each with its percent (two decimals);
++ * reviewAssignee the user a steward assigned its review to, null when never assigned.
+  */
+ public record ClaimView(long id, long personId, String amount, String date, String note, String status,
+         String number, String settledDue, String openedBy, boolean stated, String statedDue,
+@@ -30,7 +31,8 @@ public record ClaimView(long id, long personId, String amount, String date, Stri
+         List<StatusChange> statuses, String splitFrom, String lockedBy,
+         boolean lateEntry, String reminded, String ref, List<String> tags,
+         String voidReason, List<String> comments, Long settleBatch, List<String> lines,
+-        boolean waived, int receiptProofs, int photoProofs, boolean held, List<ShareView> shares) {
++        boolean waived, int receiptProofs, int photoProofs, boolean held, List<ShareView> shares,
++        String reviewAssignee) {
+ 
+     /** A share of the claim: the person holding it and their percent (two decimals). */
+     public record ShareView(long personId, String share) {
+@@ -62,6 +64,7 @@ public record ClaimView(long id, long personId, String amount, String date, Stri
+                 claim.getSettleBatch(), lines.stream().map(ClaimLine::line).toList(), claim.isWaived(),
+                 claim.getReceiptProofs(), claim.getPhotoProofs(), claim.isHeld(),
+                 claim.getShares().stream()
+-                        .map(s -> new ShareView(s.personId(), s.share().setScale(2).toPlainString())).toList());
++                        .map(s -> new ShareView(s.personId(), s.share().setScale(2).toPlainString())).toList(),
++                claim.getReviewAssignee());
+     }
+ }
+diff --git a/src/main/resources/db/migration/V103__claim_review_assignee.sql b/src/main/resources/db/migration/V103__claim_review_assignee.sql
+new file mode 100644
+index 000000000..939f98f5b
+--- /dev/null
++++ b/src/main/resources/db/migration/V103__claim_review_assignee.sql
+@@ -0,0 +1,2 @@
++-- A steward may assign a REVIEW claim to a user: the user it is assigned to, null when never assigned.
++ALTER TABLE claim ADD COLUMN review_assignee VARCHAR(255);
