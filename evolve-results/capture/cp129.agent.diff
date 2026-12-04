@@ -1,0 +1,142 @@
+diff --git a/src/main/frontend/features/export/csv.ts b/src/main/frontend/features/export/csv.ts
+new file mode 100644
+index 000000000..36d54a520
+--- /dev/null
++++ b/src/main/frontend/features/export/csv.ts
+@@ -0,0 +1,19 @@
++// CSV helpers shared by the exports.
++
++/** A CSV field: wrapped in double quotes (any quote inside doubled) when it holds a comma, a quote
++ *  or a line break. */
++export function csvField(value: string): string {
++  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
++}
++
++/** Downloads `text` as a CSV file named `name`. */
++export function download(name: string, text: string) {
++  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
++  const a = document.createElement('a');
++  a.href = url;
++  a.download = name;
++  document.body.appendChild(a);
++  a.click();
++  a.remove();
++  setTimeout(() => URL.revokeObjectURL(url), 0);
++}
+diff --git a/src/main/frontend/features/export/exportClaims.slot.tsx b/src/main/frontend/features/export/exportClaims.slot.tsx
+new file mode 100644
+index 000000000..f1b8521e0
+--- /dev/null
++++ b/src/main/frontend/features/export/exportClaims.slot.tsx
+@@ -0,0 +1,72 @@
++import { HomeMain } from '../../slots/defs/homeMain';
++import { useClaims } from '../claims/claimsQuery';
++import type { Claim } from '../claims/claimsQuery';
++import type { Late } from '../claims/overdue';
++import { gradeOn, usePeople } from '../people/peopleQuery';
++import type { Person } from '../people/peopleQuery';
++import { periodOf, usePeriods } from '../periods/periodsQuery';
++import type { Period } from '../periods/periodsQuery';
++import { claimDue, rateFor, useRates } from '../rates/ratesQuery';
++import type { Rate } from '../rates/ratesQuery';
++import { useCurrentUser, useSheetId } from '../session/session';
++import { useFloor, useLate } from '../settings/settingsQuery';
++import { useSheet } from '../sheet/sheetQuery';
++import { csvField, download } from './csv';
++
++/** The claims as CSV: a header line, then one line per claim — people in list order (retired
++ *  people included), each person's claims oldest first — with the number, date, amount, due,
++ *  status and period as the claims list shows them (an empty number or period, n/a as it is).
++ *  Every line ends with a line feed. */
++export function claimsCsv(people: Person[], claims: Claim[], rates: Rate[], periods: Period[], floor: string, late: Late): string {
++  const lines = [['person', 'number', 'date', 'amount', 'due', 'status', 'period']];
++  for (const p of people) {
++    // The store lists claims newest first; the export lists them oldest first.
++    const mine = claims.filter((c) => c.personId === p.id).reverse();
++    for (const c of mine) {
++      lines.push([
++        p.name,
++        c.number == null ? '' : String(c.number),
++        c.date,
++        c.amount,
++        claimDue(c, rateFor(rates, gradeOn(p, c.date), c.date), floor, late),
++        c.status,
++        periodOf(periods, c.dueBy)?.name ?? '',
++      ]);
++    }
++  }
++  return lines.map((l) => l.map(csvField).join(',') + '\n').join('');
++}
++
++// The button that downloads the sheet's claims as a CSV file.
++function ExportClaims() {
++  const [user] = useCurrentUser();
++  const [sheetId] = useSheetId();
++  const sheet = useSheet(sheetId, user);
++  const people = usePeople(sheetId, user, sheet.isSuccess);
++  const claims = useClaims(sheetId, user, sheet.isSuccess);
++  const rates = useRates(sheetId, user, sheet.isSuccess);
++  const periods = usePeriods(sheetId, user, sheet.isSuccess);
++  const floor = useFloor(sheetId, user, sheet.isSuccess);
++  const late = useLate(sheetId, user, sheet.isSuccess);
++
++  if (!user || !sheet.data) return null;
++  const ready = Boolean(people.data && claims.data && rates.data && periods.data && floor && late);
++
++  return (
++    <section>
++      <button
++        type="button"
++        data-testid="export-claims"
++        disabled={!ready}
++        onClick={() => {
++          if (!ready) return;
++          download(`claims-${sheetId}.csv`, claimsCsv(people.data!, claims.data!, rates.data!, periods.data!, floor!, late!));
++        }}
++      >
++        Export claims (CSV)
++      </button>
++    </section>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 12.1, Component: ExportClaims });
+diff --git a/src/main/frontend/features/export/exportPeople.slot.tsx b/src/main/frontend/features/export/exportPeople.slot.tsx
+index 15774c090..44e80e21a 100644
+--- a/src/main/frontend/features/export/exportPeople.slot.tsx
++++ b/src/main/frontend/features/export/exportPeople.slot.tsx
+@@ -8,15 +8,10 @@ import { dueTotal } from '../rates/dueTotal';
+ import { useRates } from '../rates/ratesQuery';
+ import type { Rate } from '../rates/ratesQuery';
+ import { useCurrentUser, useSheetId } from '../session/session';
++import { csvField, download } from './csv';
+ import { useFloor, useLate } from '../settings/settingsQuery';
+ import { useSheet } from '../sheet/sheetQuery';
+ 
+-/** A CSV field: wrapped in double quotes (any quote inside doubled) when it holds a comma, a quote
+- *  or a line break. */
+-function csvField(value: string): string {
+-  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+-}
+-
+ /** The people as CSV: a header line, then one line per person in list order (retired people
+  *  included) with the grade in force today, the retired-from date or nothing, and the due-total
+  *  as the list shows it. Every line ends with a line feed. */
+@@ -28,17 +23,6 @@ export function peopleCsv(people: Person[], claims: Claim[], rates: Rate[], toda
+   return lines.map((l) => l.map(csvField).join(',') + '\n').join('');
+ }
+ 
+-function download(name: string, text: string) {
+-  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+-  const a = document.createElement('a');
+-  a.href = url;
+-  a.download = name;
+-  document.body.appendChild(a);
+-  a.click();
+-  a.remove();
+-  setTimeout(() => URL.revokeObjectURL(url), 0);
+-}
+-
+ // The button that downloads the sheet's people as a CSV file.
+ function ExportPeople() {
+   const [user] = useCurrentUser();
