@@ -144,21 +144,28 @@ export function counts(claim: Claim): boolean {
 
 /** A hold over dates (yyyy-MM-dd), inclusive; a null end is open. */
 type HoldSpan = { from: string | null; to: string | null };
-/** Each person's holds, by person id. */
-export type Holds = Map<number, HoldSpan[]>;
+/** What takes a person's open claims out of the live totals: their holds, and their retirement date
+ *  (yyyy-MM-dd; null: not retired). */
+type HoldInfo = { spans: HoldSpan[]; retiredFrom: string | null };
+/** Each person's holds and retirement, by person id. */
+export type Holds = Map<number, HoldInfo>;
 
-/** The people's holds, by person id: their open claims dated within one count in no live total. */
-export function holdsOf(people: { id: number; holds?: HoldSpan[] }[]): Holds {
-  return new Map(people.map((p) => [p.id, p.holds ?? []]));
+/** The people's holds and retirement, by person id: their open claims dated within a hold, and all
+ *  their open claims once the sheet's today reaches their retirement date, count in no live total. */
+export function holdsOf(people: { id: number; holds?: HoldSpan[]; retiredFrom?: string | null }[]): Holds {
+  return new Map(people.map((p) => [p.id, { spans: p.holds ?? [], retiredFrom: p.retiredFrom ?? null }]));
 }
 
 /** Whether a claim counts toward the live totals: it counts, is not deferred as of the sheet's
- *  today, and is not an open (OPEN or PENDING) claim dated within a hold of its person, unless a
- *  statement binds it. */
+ *  today, and is not an open (OPEN or PENDING) claim dated within a hold of its person, nor one of
+ *  a person whose retirement date today has reached, unless a statement binds it. */
 export function countsLive(claim: Claim, holds: Holds, today: string): boolean {
   if (!counts(claim) || isDeferred(claim, today)) return false;
   if (!isOpen(claim) || isBound(claim)) return true;
-  return !(holds.get(claim.personId) ?? []).some(
+  const info = holds.get(claim.personId);
+  if (!info) return true;
+  if (info.retiredFrom !== null && today !== '' && today >= info.retiredFrom) return false;
+  return !info.spans.some(
     (h) => (h.from === null || claim.date >= h.from) && (h.to === null || claim.date <= h.to),
   );
 }

@@ -103,10 +103,12 @@ public class PersonService {
         LocalDate today = sheets.today(sheetId, user);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         person.retire(from == null ? today : from);
         Person retired = save(person);
         audit.change("PERSON_RETIRED", sheetId, user, "name=" + retired.getName(),
                 "from=" + retired.getRetiredFrom());
+        rollup.audit(sheetId, user, before);
         return retired;
     }
 

@@ -162,22 +162,12 @@ public class Person {
         holds.add(new Hold(from, to));
     }
 
-    /** Whether a claim of this person counts toward the live totals: a counting status, and not an
-     *  open (OPEN or PENDING) claim dated within one of their holds, unless a statement binds it. */
-    public boolean counts(Claim claim) {
-        if (!claim.getStatus().counts()) {
-            return false;
-        }
-        if (!claim.getStatus().isOpen() || (claim.isStated() && claim.getStatus().isBound())) {
-            return true;
-        }
-        return holds.stream().noneMatch(h -> h.covers(claim.getDate()));
-    }
-
-    /** Whether a claim of this person counts toward the live totals as of the sheet's today: as
-     *  {@link #counts(Claim)}, and not deferred then. */
+    /** Whether a claim of this person counts toward the live totals as of the sheet's today: a
+     *  counting status, not deferred then, and not an open (OPEN or PENDING) claim dated within one of
+     *  their holds, nor one of theirs once today has reached their retirement date, unless a
+     *  statement binds it. */
     public boolean counts(Claim claim, LocalDate today) {
-        return counts(claim) && !claim.isDeferredOn(today);
+        return countsAs(claim, claim.getStatus(), today) && !claim.isDeferredOn(today);
     }
 
     /** Whether a claim of this person counts toward a period's figure, taken at the status it had at
@@ -194,7 +184,16 @@ public class Person {
         if (!status.isOpen() || (claim.isStated() && status.isBound())) {
             return true;
         }
+        if (isRetiredOn(today)) {
+            return false;
+        }
         return holds.stream().noneMatch(h -> h.covers(claim.getDate()));
+    }
+
+    /** Whether the person's retirement date has been reached by the date (the sheet's today): from
+     *  then their open claims, unless a statement binds them, count in no live total. */
+    public boolean isRetiredOn(LocalDate today) {
+        return retiredFrom != null && today != null && !today.isBefore(retiredFrom);
     }
 
     /** Whether a claim dated so is refused: the person is retired from an earlier date. */
