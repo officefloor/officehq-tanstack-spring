@@ -26,12 +26,14 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class ClaimController {
 
-    /** A claim as the screen shows it; the amount always carries two decimals. */
+    /** A claim as the screen shows it; the amount always carries two decimals; settledDue is the
+     *  due fixed at settling (two decimals), null when none was fixed. */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note,
-            ClaimStatus status, Long number) {
+            ClaimStatus status, Long number, String settledDue) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
-                    c.getStatus(), c.getNumber());
+                    c.getStatus(), c.getNumber(),
+                    c.getSettledDue() == null ? null : c.getSettledDue().toPlainString());
         }
     }
 

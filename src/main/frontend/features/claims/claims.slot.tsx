@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
 import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
-import { due, rateFor, useRates } from '../rates/ratesQuery';
+import { claimDue, rateFor, useRates } from '../rates/ratesQuery';
 import { AMOUNT, addClaim, claimAction, claimsKey, updateClaim, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 
@@ -34,7 +34,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-amount">{c.amount}</span>{' '}
             <span data-testid="claim-date">{c.date}</span>{' '}
             <span data-testid="claim-note">{c.note}</span>{' '}
-            <span data-testid="claim-due">{rates.data ? due(c.amount, rateFor(rates.data, person.grade)) : ''}</span>{' '}
+            <span data-testid="claim-due">{rates.data ? claimDue(c, rateFor(rates.data, person.grade)) : ''}</span>{' '}
             <ClaimStatusActions sheetId={sheetId} user={user} claim={c} />{' '}
             {c.id === editing?.id ? (
               <button type="button" data-testid="claim-cancel" onClick={() => setEditingId(undefined)}>

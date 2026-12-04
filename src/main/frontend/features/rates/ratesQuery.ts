@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson, putJson } from '../../api/http';
 import { sheetKey } from '../sheet/sheetQuery';
 import { toCents, formatCents } from '../claims/claimsQuery';
+import type { Claim } from '../claims/claimsQuery';
 
 /** A grade's rate as the store holds it: `pct` is a percent with two decimals. */
 export type Rate = { grade: string; pct: string };
@@ -48,3 +49,9 @@ export function dueCents(amount: string, pct: string): number {
 export function due(amount: string, pct: string | undefined): string {
   return pct === undefined ? NA : formatCents(dueCents(amount, pct));
 }
+
+/** A claim's due: the figure fixed when it was settled, else live at its person's grade rate. */
+export function claimDue(claim: Claim, pct: string | undefined): string {
+  return claim.settledDue ?? due(claim.amount, pct);
+}
+

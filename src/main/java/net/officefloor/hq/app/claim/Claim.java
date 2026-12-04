@@ -44,6 +44,10 @@ public class Claim {
     @Column(name = "claim_number")
     private Long number;
 
+    /** The due fixed when the claim was settled; null while unsettled, or when its grade had no rate then. */
+    @Column(name = "settled_due", precision = 15, scale = 2)
+    private BigDecimal settledDue;
+
     protected Claim() {
     }
 
@@ -77,6 +81,15 @@ public class Claim {
     /** Clear the claim's number (the number is not given to anyone else). */
     public void clearNumber() {
         this.number = null;
+    }
+
+    /** Fix the claim's due as it is at settling (null when there is no rate to settle at). */
+    public void fixDue(BigDecimal due) {
+        this.settledDue = due;
+    }
+
+    public BigDecimal getSettledDue() {
+        return settledDue;
     }
 
     public Long getNumber() {

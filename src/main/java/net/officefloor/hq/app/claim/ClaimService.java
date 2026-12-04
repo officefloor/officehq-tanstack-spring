@@ -1,12 +1,15 @@
 package net.officefloor.hq.app.claim;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.rate.Rate;
+import net.officefloor.hq.app.rate.RateRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -19,12 +22,15 @@ public class ClaimService {
 
     private final ClaimRepository claims;
     private final PersonRepository people;
+    private final RateRepository rates;
     private final SheetService sheets;
     private final Audit audit;
 
-    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit) {
+    public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
+            Audit audit) {
         this.claims = claims;
         this.people = people;
+        this.rates = rates;
         this.sheets = sheets;
         this.audit = audit;
     }
@@ -73,35 +79,51 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A " + was + " claim cannot become " + next);
         }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         if (next == ClaimStatus.OPEN) {
             claim.number(sheets.nextClaimNumber(sheetId, user));
         } else if (next == ClaimStatus.VOID) {
             claim.clearNumber();
+        } else if (next == ClaimStatus.SETTLED) {
+            claim.fixDue(dueNow(sheetId, person, claim));
         }
         Claim moved = claims.saveAndFlush(claim);
-        Person person = people.findByIdAndSheetId(moved.getPersonId(), sheetId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         String event = switch (next) {
             case OPEN -> "CLAIM_OPENED";
             case SETTLED -> "CLAIM_SETTLED";
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalStateException("A claim never returns to DRAFT");
         };
-        // A voided claim's line carries the number it had.
-        record(event, user, person, moved, next == ClaimStatus.VOID ? hadNumber : moved.getNumber());
+        // A voided claim's line carries the number it had; a settled claim's line ends with the due it keeps.
+        Long number = next == ClaimStatus.VOID ? hadNumber : moved.getNumber();
+        if (next == ClaimStatus.SETTLED) {
+            BigDecimal due = moved.getSettledDue();
+            record(event, user, person, moved, number, "due=" + (due == null ? "n/a" : due.toPlainString()));
+        } else {
+            record(event, user, person, moved, number);
+        }
         return moved;
+    }
+
+    /** A claim's due now: amount x its person's grade rate / 100, rounded half up; null with no rate. */
+    private BigDecimal dueNow(String sheetId, Person person, Claim claim) {
+        return rates.findById(new Rate.Key(sheetId, person.getGrade()))
+                .map(r -> claim.getAmount().multiply(r.getPct()).movePointLeft(2).setScale(2, RoundingMode.HALF_UP))
+                .orElse(null);
     }
 
     /**
      * Audit a claim change: the person's name, the amount as shown (two decimals) and the date
      * (yyyy-mm-dd), then number=&lt;number&gt; when the claim has one.
      */
-    private void record(String event, String user, Person person, Claim claim, Long number) {
+    private void record(String event, String user, Person person, Claim claim, Long number, String... more) {
         List<String> fields = new ArrayList<>(List.of("person=" + person.getName(),
                 "amount=" + claim.getAmount().toPlainString(), "date=" + claim.getDate()));
         if (number != null) {
             fields.add("number=" + number);
         }
+        fields.addAll(List.of(more));
         audit.change(event, claim.getSheetId(), user, fields.toArray(String[]::new));
     }
 }
