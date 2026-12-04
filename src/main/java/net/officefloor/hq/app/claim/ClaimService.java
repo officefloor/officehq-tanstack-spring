@@ -57,6 +57,7 @@ public class ClaimService {
         LocalDate today = sheets.today(sheetId, user);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        requireNotRetired(person, date == null ? today : date);
         periods.requireOpen(sheetId, date == null ? today : date);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim added = claims.saveAndFlush(new Claim(sheetId, personId, amount, date == null ? today : date, note));
@@ -93,6 +94,9 @@ public class ClaimService {
         }
         periods.requireOpen(sheetId, claim.getDate());
         periods.requireOpen(sheetId, date == null ? today : date);
+        requireNotRetired(people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person")),
+                date == null ? today : date);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         claim.change(amount, date == null ? today : date, note);
         Claim edited = claims.saveAndFlush(claim);
@@ -148,6 +152,15 @@ public class ClaimService {
         }
         rollup.audit(sheetId, user, before);
         return moved;
+    }
+
+    /** Refuse (409) a claim dated after its person's retirement date. */
+    private static void requireNotRetired(Person person, LocalDate date) {
+        if (person.refusesClaimOn(date)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    person.getName() + " is retired from " + person.getRetiredFrom()
+                            + "; a claim cannot be dated after that");
+        }
     }
 
     /**

@@ -11,15 +11,18 @@ import { useSheet } from '../sheet/sheetQuery';
 import { GRADES, addPerson, peopleKey, updatePerson, usePeople } from './peopleQuery';
 import type { Person, PersonInput } from './peopleQuery';
 import { AMOUNT, claimsKey, quickAdd } from '../claims/claimsQuery';
+import { useShowRetired } from '../retire/showRetired';
 
 // The people on the sheet: a form that adds a person (or saves the one being edited — URL search
-// param `editPerson`), and the list of everyone in the order they were added.
+// param `editPerson`), and the list of everyone in the order they were added — retired people
+// only while "show retired" is on.
 function People() {
   const [user] = useCurrentUser();
   const [sheetId] = useSheetId();
   const sheet = useSheet(sheetId, user);
   const people = usePeople(sheetId, user, sheet.isSuccess);
   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
+  const [showRetired] = useShowRetired();
 
   if (!user || !sheet.data) return null;
 
@@ -47,7 +50,7 @@ function People() {
           </tr>
         </thead>
         <tbody>
-          {(people.data ?? []).map((p) => (
+          {(people.data ?? []).filter((p) => showRetired || !p.retired).map((p) => (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name">{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>

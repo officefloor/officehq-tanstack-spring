@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.person;
 
+import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
@@ -65,6 +66,19 @@ public class PersonService {
         audit.change("PERSON_EDITED", sheetId, user, "name=" + edited.getName(), "grade=" + edited.getGrade());
         rollup.audit(sheetId, user, before);
         return edited;
+    }
+
+    /** Retire the person from a date; a missing date takes the sheet's today. */
+    @Transactional
+    public Person retire(String sheetId, String user, long id, LocalDate from) {
+        LocalDate today = sheets.today(sheetId, user);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        person.retire(from == null ? today : from);
+        Person retired = save(person);
+        audit.change("PERSON_RETIRED", sheetId, user, "name=" + retired.getName(),
+                "from=" + retired.getRetiredFrom());
+        return retired;
     }
 
     /** Save, refusing a name another person took meanwhile (the store's unique constraint). */

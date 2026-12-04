@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,9 +23,12 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class PersonController {
 
-    public record PersonView(long id, String name, String grade, long version) {
+    /** A person as the screen shows it; retiredFrom is null when the person is not retired. */
+    public record PersonView(long id, String name, String grade, long version, boolean retired,
+            LocalDate retiredFrom) {
         static PersonView of(Person p) {
-            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion());
+            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.isRetired(),
+                    p.getRetiredFrom());
         }
     }
 
@@ -39,6 +43,10 @@ public class PersonController {
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             @NotNull Long version) {
+    }
+
+    /** A retirement: the date the person is retired from (blank for the sheet's today). */
+    public record RetireRequest(LocalDate from) {
     }
 
     private final PersonService service;
@@ -69,6 +77,15 @@ public class PersonController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid PersonEditRequest request) {
         return PersonView.of(service.update(sheetId, userOf(user), id, request.version(), request.name(), request.grade()));
+    }
+
+    @PostMapping("/{id}/retire")
+    public PersonView retire(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody RetireRequest request) {
+        return PersonView.of(service.retire(sheetId, userOf(user), id, request.from()));
     }
 
     private static String userOf(String user) {
