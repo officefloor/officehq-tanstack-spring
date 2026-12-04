@@ -1,0 +1,64 @@
+{
+  "checkpoint": 95,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp95_rate-preview",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The rates panel gains a preview: a grade, a candidate rate and a preview button show how many\nOPEN and PENDING claims of people on that grade (the grade in force on the claim's date) would show\na different due if that rate applied to the grade on every date, and the sum of the differences\n(new due minus current due, two decimals, negative when lower). A claim bound by a statement does\nnot change; a settled claim is not counted. Nothing is saved and nothing is written to the audit.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe rates panel gains a preview: a grade, a candidate rate and a preview button show how many\nOPEN and PENDING claims of people on that grade (the grade in force on the claim's date) would show\na different due if that rate applied to the grade on every date, and the sum of the differences\n(new due minus current due, two decimals, negative when lower). A claim bound by a statement does\nnot change; a settled claim is not counted. Nothing is saved and nothing is written to the audit.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "3574d874b43a808287726fa94418f294520c9112",
+  "reset_sha": "",
+  "preagent_sha": "31523ae3fdd6c6059d0664abc91929599a2c4036",
+  "prev_sha": "31523ae3fdd6c6059d0664abc91929599a2c4036",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5885020000000002,
+    "input_tokens": 6,
+    "output_tokens": 733,
+    "cache_read_tokens": 100662,
+    "cache_creation_tokens": 1348,
+    "num_turns": 2,
+    "duration_ms": 8709,
+    "duration_api_ms": 77258,
+    "model": "claude-opus-5-5",
+    "session_id": "521f6a50-8daa-4b12-b3ac-2fd7e05b8b64",
+    "stop_reason": "success",
+    "result_text": "The rates panel now has the preview: pick a grade, type a candidate rate, press Preview, and it shows how many claims would change and the total difference. `bin/e2e` passes all 4 tests in the spec.\n\n**How it works:** the app already works out each claim's due in the browser, so the preview is done there too, with no server or database change. Nothing is saved and nothing goes to the audit file.\n\n- It looks at OPEN and PENDING claims of people whose grade on the claim's date is the chosen one. For each, it works out the due twice: with the current rates, and with that grade's rates replaced by the candidate rate on every date. It reuses the existing due calculation, so the floor, late charges and rounding apply the same way they do on screen.\n- A claim bound by a statement keeps its fixed figure, so it never changes. Settled claims are left out.\n- The difference is new due minus current due, summed to two decimals, negative when lower.\n- A rate that isn't a valid percent shows `rate-preview-error`. Changing either input clears the old result and error.\n\n**Choices the request didn't settle:**\n- If a claim's current due is n/a (no rate for the grade on its date), the preview treats it as 0.00. So a candidate rate counts the claim as changed and adds its full new due to the sum.\n- The preview uses the sheet data already loaded on the page. Another user's changes only show up after the sheet is re-loaded, the same as the rest of the screen.\n- Claims under a hold or deferred are still included, as long as their shown due would change.\n\nThe calculation is in the new file `src/main/frontend/features/rates/ratePreview.ts`, and the form is in `src/main/frontend/features/rates/rates.slot.tsx`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5885020000000002,
+        "num_turns": 2,
+        "duration_ms": 8709,
+        "duration_api_ms": 77258,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp95.agent.jsonl",
+  "agent_diff_file": "cp95.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

@@ -1,0 +1,146 @@
+diff --git a/src/main/frontend/features/rates/ratePreview.ts b/src/main/frontend/features/rates/ratePreview.ts
+new file mode 100644
+index 000000000..da5e2d9e0
+--- /dev/null
++++ b/src/main/frontend/features/rates/ratePreview.ts
+@@ -0,0 +1,32 @@
++import { formatCents, isOpen, toCents } from '../claims/claimsQuery';
++import type { Claim } from '../claims/claimsQuery';
++import type { Late } from '../claims/overdue';
++import { gradeOn } from '../people/peopleQuery';
++import type { Person } from '../people/peopleQuery';
++import { claimDue, NA, rateFor } from './ratesQuery';
++import type { Rate } from './ratesQuery';
++
++/**
++ * A candidate rate's effect on a grade, nothing saved: of the OPEN and PENDING claims of people on
++ * the grade (the grade in force on the claim's date), how many would show a different due were the
++ * candidate the grade's rate on every date, and the sum of the differences (new due minus current
++ * due, two decimals; a current n/a counts as 0.00). A claim bound by a statement keeps its figure,
++ * so it does not change; a settled claim is not counted.
++ */
++export function previewRate(people: Person[], claims: Claim[], rates: Rate[], grade: string, pct: string,
++  floor: string, late: Late): { count: number; diff: string } {
++  const candidate: Rate[] = [...rates.filter((r) => r.grade !== grade), { grade, from: null, pct, to: null }];
++  const byId = new Map(people.map((p) => [p.id, p]));
++  let count = 0;
++  let cents = 0;
++  for (const c of claims) {
++    const person = byId.get(c.personId);
++    if (!person || !isOpen(c) || gradeOn(person, c.date) !== grade) continue;
++    const now = claimDue(c, rateFor(rates, grade, c.date), floor, late);
++    const then = claimDue(c, rateFor(candidate, grade, c.date), floor, late);
++    if (now === then) continue;
++    count += 1;
++    cents += (then === NA ? 0 : toCents(then)) - (now === NA ? 0 : toCents(now));
++  }
++  return { count, diff: formatCents(cents) };
++}
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 33a3a3bd0..306350492 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -7,6 +7,10 @@ import { GRADES } from '../people/peopleQuery';
+ import { useCurrentUser, useSheetId } from '../session/session';
+ import { useSheet } from '../sheet/sheetQuery';
+ import { NA, PCT, rateFor, ratesKey, setRate, useRates } from './ratesQuery';
++import { previewRate } from './ratePreview';
++import { useClaims } from '../claims/claimsQuery';
++import { usePeople } from '../people/peopleQuery';
++import { useFloor, useLate } from '../settings/settingsQuery';
+ 
+ /** A from-date as the form takes it: yyyy-MM-dd, or blank for the beginning of time. */
+ const DATE = /^\d{4}-\d{2}-\d{2}$/;
+@@ -25,6 +29,7 @@ function Rates() {
+     <section data-testid="rates">
+       <h2>Rates</h2>
+       <RateForm sheetId={sheetId} user={user} />
++      <RatePreview sheetId={sheetId} user={user} />
+       {rates.isError && <p role="alert">The rates could not be loaded.</p>}
+       <table>
+         <thead>
+@@ -178,4 +183,84 @@ function RateForm({ sheetId, user }: { sheetId: string; user: string }) {
+   );
+ }
+ 
++// A candidate rate's effect on a grade's open claims: how many would show a different due, and by
++// how much in all. Worked out on the screen from what is loaded; nothing is saved.
++function RatePreview({ sheetId, user }: { sheetId: string; user: string }) {
++  const people = usePeople(sheetId, user, true);
++  const claims = useClaims(sheetId, user);
++  const rates = useRates(sheetId, user);
++  const floor = useFloor(sheetId, user);
++  const late = useLate(sheetId, user);
++  const [grade, setGrade] = useState<string>('A');
++  const [pct, setPct] = useState('');
++  const [result, setResult] = useState<{ count: number; diff: string } | null>(null);
++  const [error, setError] = useState('');
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setError('');
++    setResult(null);
++    const p = pct.trim();
++    if (!PCT.test(p)) {
++      setError('A rate is a percent, 0.00 or more, with up to two decimals.');
++      return;
++    }
++    if (!people.data || !claims.data || !rates.data || floor === undefined || !late) {
++      setError('The sheet is still loading; try again.');
++      return;
++    }
++    setResult(previewRate(people.data, claims.data, rates.data, grade, p, floor, late));
++  };
++
++  return (
++    <form onSubmit={submit} data-testid="rate-preview-form">
++      <label>
++        Preview grade{' '}
++        <select
++          data-testid="rate-preview-grade"
++          value={grade}
++          onChange={(e) => {
++            setGrade(e.target.value);
++            setError('');
++            setResult(null);
++          }}
++        >
++          {GRADES.map((g) => (
++            <option key={g} value={g}>
++              {g}
++            </option>
++          ))}
++        </select>
++      </label>{' '}
++      <label>
++        Candidate rate (%){' '}
++        <input
++          data-testid="rate-preview-pct"
++          inputMode="decimal"
++          value={pct}
++          onChange={(e) => {
++            setPct(e.target.value);
++            setError('');
++            setResult(null);
++          }}
++        />
++      </label>{' '}
++      <button type="submit" data-testid="rate-preview">
++        Preview
++      </button>{' '}
++      {result && (
++        <span>
++          <span data-testid="rate-preview-count">{result.count}</span> claim(s) would change, by{' '}
++          <span data-testid="rate-preview-diff">{result.diff}</span> in all
++        </span>
++      )}
++      {error && (
++        <span data-testid="rate-preview-error" role="alert">
++          {error}
++        </span>
++      )}
++    </form>
++  );
++}
++
+ export const contribution = HomeMain.fill({ order: 5, Component: Rates });
