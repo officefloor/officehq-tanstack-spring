@@ -49,6 +49,13 @@ public class Person {
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
 
+    /** The person's past retirements, each from its from-date to the day they were unretired, in the
+     *  order they ended. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_past_retirement", joinColumns = @JoinColumn(name = "person_id"))
+    @OrderColumn(name = "position")
+    private List<PastRetirement> pastRetirements = new ArrayList<>();
+
     /** The person's holds, in the order they were put on: their open claims dated within one count
      *  in no live total. */
     @ElementCollection(fetch = FetchType.EAGER)
@@ -242,6 +249,16 @@ public class Person {
         this.retiredFrom = from;
     }
 
+    /** Unretire the person on this date: their retirement is kept as a past one, to this date. */
+    public void unretire(LocalDate on) {
+        pastRetirements.add(new PastRetirement(retiredFrom, on));
+        this.retiredFrom = null;
+    }
+
+    public List<PastRetirement> getPastRetirements() {
+        return List.copyOf(pastRetirements);
+    }
+
     /** Whether the person has any hold. */
     public boolean isHeld() {
         return !holds.isEmpty();
@@ -290,8 +307,10 @@ public class Person {
         return retiredFrom != null && today != null && !today.isBefore(retiredFrom);
     }
 
-    /** Whether a claim dated so is refused: the person is retired from an earlier date. */
+    /** Whether a claim dated so is refused: the person is retired from an earlier date, or it falls
+     *  after the from and before the to of a past retirement. */
     public boolean refusesClaimOn(LocalDate date) {
-        return retiredFrom != null && date.isAfter(retiredFrom);
+        return (retiredFrom != null && date.isAfter(retiredFrom))
+                || pastRetirements.stream().anyMatch(r -> r.refuses(date));
     }
 }

@@ -1061,12 +1061,12 @@ public class ClaimService {
         }
     }
 
-    /** Refuse (409) a claim dated after its person's retirement date. */
+    /** Refuse (409) a claim dated after its person's retirement date, or within a past retirement. */
     private static void requireNotRetired(Person person, LocalDate date) {
         if (person.refusesClaimOn(date)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    person.getName() + " is retired from " + person.getRetiredFrom()
-                            + "; a claim cannot be dated after that");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, person.isRetired() && date.isAfter(person.getRetiredFrom())
+                    ? person.getName() + " is retired from " + person.getRetiredFrom() + "; a claim cannot be dated after that"
+                    : person.getName() + " was retired on " + date + "; a claim cannot be dated within a past retirement");
         }
     }
 

@@ -30,6 +30,8 @@ export type Person = {
   clashing: boolean;
   /** The sheet the person was transferred here from; null when they were not transferred here. */
   origin: string | null;
+  /** The person's past retirements, from their from-date to the day they were unretired, yyyy-MM-dd. */
+  pastRetirements: { from: string; to: string }[];
 };
 /** A hold on a person over dates, inclusive; a null end is open. */
 export type Hold = { from: string | null; to: string | null };
@@ -93,6 +95,11 @@ export function addAlias(sheetId: string, id: number, alias: string, user: strin
 /** Retire the person from a date ('' for the sheet's today). */
 export function retirePerson(sheetId: string, id: number, from: string, user: string) {
   return postJson<Person>(`${base(sheetId)}/${id}/retire`, { from: from === '' ? null : from }, user);
+}
+
+/** Unretire a retired person on the sheet's today. */
+export function unretirePerson(sheetId: string, id: number, user: string) {
+  return postJson<Person>(`${base(sheetId)}/${id}/unretire`, {}, user);
 }
 
 /** Give the selected people a grade from a date ('' for the sheet's today), in list order; how many changed. */

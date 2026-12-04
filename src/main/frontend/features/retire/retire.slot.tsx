@@ -5,7 +5,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { peopleKey, retirePerson } from '../people/peopleQuery';
+import { peopleKey, retirePerson, unretirePerson } from '../people/peopleQuery';
 import type { Person } from '../people/peopleQuery';
 import { useRowError } from '../people/rowError';
 import { useShowRetired } from './showRetired';
@@ -14,7 +14,8 @@ import { poolsKey } from '../pools/poolsQuery';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // The "Retired" column of the people table: whether the person is retired and from when, and a
-// date (blank for the sheet's today) with the button that retires them from it.
+// date (blank for the sheet's today) with the button that retires them from it, the button that
+// unretires them, and their past retirements, one line each.
 function RetireCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const [from, setFrom] = useState('');
@@ -29,6 +30,15 @@ function RetireCell({ person, sheetId, user }: { person: Person; sheetId: string
       setFrom('');
     },
     onError: () => setError('The person could not be retired.'),
+  });
+
+  const unretire = useSingleMutation({
+    mutationFn: () => unretirePerson(sheetId, person.id, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
+    },
+    onError: () => setError('Only a retired person can be unretired.'),
   });
 
   return (
@@ -60,7 +70,23 @@ function RetireCell({ person, sheetId, user }: { person: Person; sheetId: string
         }}
       >
         Retire
+      </button>{' '}
+      <button
+        type="button"
+        data-testid="person-unretire"
+        disabled={unretire.isPending}
+        onClick={() => {
+          setError('');
+          unretire.mutate();
+        }}
+      >
+        Unretire
       </button>
+      {person.pastRetirements.map((r, i) => (
+        <div key={i} data-testid="person-retirement-line">
+          {r.from} to {r.to}
+        </div>
+      ))}
       {error && (
         <span data-testid="person-error" role="alert">
           {error}

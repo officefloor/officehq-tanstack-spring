@@ -33,15 +33,21 @@ public class PersonController {
      *  person was transferred here from (null when they were not). */
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
             boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds, Integer terms,
-            String contact, List<String> aliases, boolean clashing, String origin) {
+            String contact, List<String> aliases, boolean clashing, String origin,
+            List<RetirementView> pastRetirements) {
         /** The person as shown on the sheet's today: with the grade in force then. */
         static PersonView of(Person p, LocalDate today, boolean clashing) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today),
                     p.getGrades().stream().map(g -> new GradeView(g.getFrom(), g.getGrade())).toList(), p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), p.getTerms(), p.getContact(),
-                    p.getAliases(), clashing, p.getOriginSheetId());
+                    p.getAliases(), clashing, p.getOriginSheetId(),
+                    p.getPastRetirements().stream().map(r -> new RetirementView(r.getFrom(), r.getTo())).toList());
         }
+    }
+
+    /** A past retirement: from its from-date to the day the person was unretired. */
+    public record RetirementView(LocalDate from, LocalDate to) {
     }
 
     /** One of a person's grades: in force from its from-date (null: from the beginning of time). */
@@ -199,6 +205,15 @@ public class PersonController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody RetireRequest request) {
         return view(sheetId, user, service.retire(sheetId, userOf(user), id, request.from()));
+    }
+
+    /** Unretire a retired person on the sheet's today; refused (409) when they are not retired. */
+    @PostMapping("/{id}/unretire")
+    public PersonView unretire(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return view(sheetId, user, service.unretire(sheetId, userOf(user), id));
     }
 
     /** Give the person an alias; refused when blank (422) or already a name or alias on the sheet (409). */
