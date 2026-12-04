@@ -24,7 +24,8 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The status log, oldest first: one line per status the claim has had,
    *  "<STATUS> by <user> on <date> due=<due>" (the sheet's today and the due as computed then). */
   log: string[];
-  /** Whether the claim is deferred on the sheet's today: OPEN and deferred until a date after it.
+  /** Whether the claim is deferred on the sheet's today: deferred until a date after it and not
+   *  bound by a statement (a deferral of a bound claim takes effect once the binding ends).
    *  A deferred claim counts in no total, is not overdue and cannot be settled. */
   deferred: boolean;
   /** The date (yyyy-MM-dd) the claim was last deferred until; null when never deferred. */

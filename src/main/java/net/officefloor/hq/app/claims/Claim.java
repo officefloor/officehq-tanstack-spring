@@ -538,12 +538,26 @@ public class Claim {
     }
 
     /**
-     * Whether the claim is deferred on the sheet's {@code today}: it is OPEN and deferred until a
-     * date after today. A deferred claim counts in no total, is not overdue, cannot be settled and is
-     * left unbound by a statement; from its date on it is an OPEN claim like any other.
+     * Whether the claim is deferred on the sheet's {@code today}: it was deferred until a date after
+     * today, it counts by its status (OPEN, PENDING or SETTLED: a claim settled while a statement
+     * bound it keeps its deferral), and no statement binds it. A deferred claim counts in no total,
+     * is not overdue, cannot be settled and is left unbound by a statement; from its date on it is
+     * a claim like any other. A deferral of a bound claim takes effect only once the binding ends
+     * (the statement is cancelled, or the next one leaves it unbound): until then it counts, can
+     * be settled and is bound again by the next statement as any other.
      */
     public boolean isDeferredOn(LocalDate today) {
-        return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
+        return !stated && deferralPending(today);
+    }
+
+    /** Whether the claim was deferred at the end of {@code day}, by the binding it had then. */
+    public boolean isDeferredAsOf(LocalDate day) {
+        return !statedAsOf(day) && deferralPending(day);
+    }
+
+    /** Whether the claim carries a deferral until a date after {@code day}, by its status. */
+    private boolean deferralPending(LocalDate day) {
+        return counts() && deferredUntil != null && day != null && day.isBefore(deferredUntil);
     }
 
     /** Whether the claim counts toward every total: only OPEN, PENDING and SETTLED claims do. */
@@ -586,7 +600,7 @@ public class Claim {
      */
     public boolean countsAsOf(ClaimStatus statusThen, Person person, LocalDate day) {
         return statusThen != null && (statusThen.isOpen() || statusThen == ClaimStatus.SETTLED)
-                && !isDeferredOn(day)
+                && !isDeferredAsOf(day)
                 && !(statusThen.isOpen() && !statedAsOf(day) && person != null && person.isRetirementReachedAsOf(day));
     }
 
