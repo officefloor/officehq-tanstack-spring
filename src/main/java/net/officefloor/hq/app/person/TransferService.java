@@ -40,7 +40,10 @@ import org.springframework.web.server.ResponseStatusException;
  * the other sheet, in the order the claims were opened (by the sheet's today when each was opened,
  * then by the order they were added); a figure a statement bound is lost, no statement goes with
  * them, and references are not carried. The person leaves this sheet entirely: their patron links
- * (either way), pool memberships, statements, holds and watches are dropped.
+ * (either way), pool memberships, statements, holds and watches are dropped. When a person on the
+ * other sheet goes by one of their names or aliases, they are merged into that person instead, as a
+ * merge does: their claims are listed after the other's, their name and aliases become the other's
+ * aliases, and their grades, terms and contact are dropped.
  */
 @Service
 public class TransferService {
@@ -89,7 +92,8 @@ public class TransferService {
      * A steward transfers the person to the sheet {@code toSheet}, auditing PERSON_TRANSFERRED on
      * each sheet, each followed by that sheet's rollup lines. Refused (403) for anyone but a steward;
      * (422) for a blank or malformed sheet id; (409) for this sheet's own id, an archived sheet, a
-     * retired person, or a name, alias or contact already on the other sheet; (404) when the person is
+     * retired person, a contact already on the other sheet (unless merged), names or aliases
+     * belonging to more than one person there, or a retired person there to merge into; (404) when the person is
      * not on this sheet.
      */
     @Transactional
@@ -123,21 +127,30 @@ public class TransferService {
         if (from.isRetired()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A retired person cannot be transferred");
         }
+        // A person on the other sheet going by a name or alias of theirs: they are merged into them.
+        Person into = null;
         for (String key : from.nameKeys()) {
-            if (!people.findGoingBy(target, key).isEmpty()) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "A name or alias of the person is already on the other sheet");
+            for (Person p : people.findGoingBy(target, key)) {
+                if (into != null && !into.getId().equals(p.getId())) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "The person's names and aliases belong to more than one person on the other sheet");
+                }
+                into = p;
             }
         }
-        if (from.getContact() != null && people.existsBySheetIdAndContact(target, from.getContact())) {
+        if (into != null && into.isRetired()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A retired person cannot be merged");
+        }
+        if (into == null && from.getContact() != null && people.existsBySheetIdAndContact(target, from.getContact())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The person's contact is already on the other sheet");
         }
 
         RollupService.Snapshot sourceBefore = rollup.snapshot(sheetId);
         RollupService.Snapshot targetBefore = rollup.snapshot(target);
 
-        // The person arrives on the other sheet.
-        Person arrived = people.saveAndFlush(from.copyTo(target, people.nextListPosition(target)));
+        // The person arrives on the other sheet, or their claims go to the person they are merged into.
+        Person arrived = into != null ? into
+                : people.saveAndFlush(from.copyTo(target, people.nextListPosition(target)));
 
         // Their claims, in the order they are listed (oldest first), each listed anew on the other sheet.
         List<Claim> theirs = new ArrayList<>(claims.lockBySheetIdAndPersonId(sheetId, from.getId()));
@@ -208,12 +221,23 @@ public class TransferService {
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
         watches.flush();
         String name = from.getName();
+        List<String> fromAliases = from.getAliases();
         people.delete(from);
         people.flush();
 
+        // Merged: their name and aliases become the other's aliases (as a merge does).
+        if (into != null) {
+            into.addAlias(name);
+            fromAliases.forEach(into::addAlias);
+            arrived = people.saveAndFlush(into);
+        }
+
         audit.change("PERSON_TRANSFERRED", sheetId, user, "name=" + name, "to=" + target);
         rollup.audit(sheetId, user, sourceBefore);
-        audit.change("PERSON_TRANSFERRED", target, user, "name=" + arrived.getName(), "from=" + sheetId);
+        audit.change("PERSON_TRANSFERRED", target, user, "name=" + name, "from=" + sheetId);
+        if (into != null) {
+            audit.change("PERSON_MERGED", target, user, "from=" + name, "into=" + arrived.getName());
+        }
         rollup.audit(target, user, targetBefore);
     }
 
