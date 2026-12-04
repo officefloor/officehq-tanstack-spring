@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.sheet;
 
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -29,4 +30,9 @@ public interface SheetRepository extends JpaRepository<Sheet, String> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM Sheet s WHERE s.id = :id")
     Optional<Sheet> lockById(String id);
+
+    /** The ids of the sheets with a parent setting naming this sheet (whichever its from-date). */
+    @Query(value = "SELECT DISTINCT sheet_id FROM sheet_setting WHERE setting_key = 'parent' AND setting_value = :id",
+            nativeQuery = true)
+    List<String> namingAsParent(String id);
 }

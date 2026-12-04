@@ -3,6 +3,10 @@ package net.officefloor.hq.app.sheet;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.http.HttpStatus;
@@ -31,6 +35,33 @@ public class SheetService {
     @Transactional
     public Sheet load(String id, String user) {
         return sheets.findById(id).orElseGet(() -> create(id, user));
+    }
+
+    /**
+     * The sheet's descendants: the sheets naming it as their parent (its children), their children,
+     * and so on, each once, breadth first and sorted by id within a level. The sheet itself is never
+     * one; nothing is created.
+     */
+    @Transactional(readOnly = true)
+    public List<String> descendants(String id) {
+        Set<String> seen = new LinkedHashSet<>();
+        seen.add(id);
+        List<String> level = List.of(id);
+        while (!level.isEmpty()) {
+            List<String> next = new ArrayList<>();
+            for (String at : level) {
+                for (String child : sheets.namingAsParent(at)) {
+                    boolean isChild = sheets.findById(child).map(Sheet::getParent).filter(at::equals).isPresent();
+                    if (isChild && seen.add(child)) {
+                        next.add(child);
+                    }
+                }
+            }
+            next.sort(null);
+            level = next;
+        }
+        seen.remove(id);
+        return new ArrayList<>(seen);
     }
 
     /**

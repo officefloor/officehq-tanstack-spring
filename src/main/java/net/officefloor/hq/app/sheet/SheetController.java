@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import java.util.List;
 import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.settings.Role;
@@ -59,6 +60,13 @@ public class SheetController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String id,
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
         return SheetView.of(service.load(id, userOf(user)));
+    }
+
+    /** The ids of the sheet's descendants (its children, their children, ...); none for a sheet without children. */
+    @GetMapping("/{id}/descendants")
+    public List<String> descendants(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String id) {
+        return service.descendants(id);
     }
 
     /** Change the sheet's today. */
