@@ -3,7 +3,9 @@ import { HttpError } from '../../api/http';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
+import { useMyRole } from '../access/useAccess';
 import { ColumnChooser } from '../columns/ColumnChooser';
+import { useCrews } from '../crews/useCrews';
 import { useColumnShown } from '../columns/useColumns';
 import { useShowRetired } from '../retire/useShowRetired';
 import { QuickAddBar } from './QuickAddBar';
@@ -12,12 +14,14 @@ import { freshPerson, GRADES, isStale, usePeople, useSavePerson, type Grade, typ
 
 /**
  * The people on the sheet: a form to add one or edit one, and the list in list order (by position). Retired
- * people have no row unless "show retired" is on.
+ * people have no row unless "show retired" is on. A restricted user sees only themselves (the person with
+ * their name) and the people of the crews they lead or belong to; every other figure is still over everyone.
  */
 function People({ sheetId }: { sheetId: string }) {
   const people = usePeople(sheetId);
   const [showRetired, setShowRetired] = useShowRetired();
-  const listed = (people.data ?? []).filter((p) => showRetired || !p.retired);
+  const visible = useVisiblePeople(sheetId, people.data);
+  const listed = (people.data ?? []).filter((p) => (showRetired || !p.retired) && visible(p));
   const [sort, setSort] = usePeopleSort();
   const shown = useSortedPeople(sheetId, listed);
   const save = useSavePerson(sheetId);
@@ -281,6 +285,26 @@ function People({ sheetId }: { sheetId: string }) {
       </table>
     </section>
   );
+}
+
+/**
+ * Which people the signed-in user may see a row for: everyone, unless they act as a restricted user;
+ * then only the person with their name and the leads and members of the crews that person leads or
+ * belongs to (nobody when no person has their name). Nobody while the role is still loading.
+ */
+function useVisiblePeople(sheetId: string, people: Person[] | undefined): (p: Person) => boolean {
+  const role = useMyRole(sheetId);
+  const crews = useCrews(sheetId);
+  if (role.data === undefined) return () => false;
+  if (role.data.role !== 'restricted') return () => true;
+  const me = (people ?? []).find((p) => p.me);
+  if (me === undefined) return () => false;
+  const ids = new Set<number>([me.id]);
+  for (const c of crews.data ?? []) {
+    const people = [...(c.lead ? [c.lead] : []), ...c.members];
+    if (people.some((m) => m.id === me.id)) people.forEach((m) => ids.add(m.id));
+  }
+  return (p) => ids.has(p.id);
 }
 
 export const contribution = SheetView.fill({ order: 10, Component: People });

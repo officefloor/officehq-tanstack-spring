@@ -137,7 +137,7 @@ public class AccessService {
         return saved;
     }
 
-    /** Give the user a role; a role other than clerk, steward or viewer is refused (400). */
+    /** Give the user a role; a role other than clerk, steward, viewer or restricted is refused (400). */
     @Transactional
     public SheetRole setRole(String sheetId, String by, String user, String roleLabel) {
         Role role = Role.of(roleLabel);
@@ -433,7 +433,7 @@ public class AccessService {
         String value = settings.undatedValue(sheetId, SheetSettings.PERM + action);
         if (value == null || value.isBlank()) {
             return action.equals("reassign") || action.equals("reopen") ? EnumSet.of(Role.STEWARD)
-                    : EnumSet.of(Role.CLERK, Role.STEWARD);
+                    : EnumSet.of(Role.CLERK, Role.STEWARD, Role.RESTRICTED);
         }
         Set<Role> allowed = EnumSet.noneOf(Role.class);
         for (String part : value.split(",")) {
