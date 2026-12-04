@@ -26,7 +26,10 @@ function StatementCell({ person, sheetId, user }: { person: Person; sheetId: str
         queryClient.invalidateQueries({ queryKey: statementsKey(sheetId) }),
       ]);
     },
-    onError: () => setError('The statement could not be taken.'),
+    onError: () => {
+      setAsOf(''); // a date typed for a refused statement does not carry into the next one
+      setError('The statement could not be taken.');
+    },
   });
 
   const cancel = useSingleMutation({

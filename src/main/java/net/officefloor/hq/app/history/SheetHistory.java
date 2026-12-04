@@ -41,8 +41,20 @@ public class SheetHistory {
     private static final Table HOLD = new Table("PERSON_HOLD", List.of("PERSON_ID", "POSITION"));
     private static final Table PERIOD_TOTAL = new Table("PERIOD_PERSON_TOTAL", List.of("PERIOD_ID", "PERSON_ID"));
 
+    private static final Table STATEMENT = new Table("STATEMENT", List.of("ID"));
+    private static final Table CLAIM_LOG = new Table("CLAIM_LOG", List.of("ID"));
+    private static final Table PATRON = new Table("PERSON_PATRON", List.of("ID"));
+    private static final Table WATCH = new Table("PERSON_WATCH", List.of("ID"));
+    private static final Table ROLE = new Table("SHEET_ROLE", List.of("SHEET_ID", "USER_NAME"));
+    private static final Table DELEGATION = new Table("DELEGATION", List.of("ID"));
+    private static final Table RETIRED_NUMBER = new Table("CLAIM_NUMBER_RETIRED", List.of("ID"));
+
     private static final List<Table> TABLES = List.of(SHEET, PERSON, CLAIM, PERIOD, RATE, SETTING, GRADE, HOLD,
-            PERIOD_TOTAL);
+            PERIOD_TOTAL, STATEMENT, CLAIM_LOG, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER);
+
+    /** The tables nothing else refers to: replaced outright by their rows as of the date. */
+    private static final List<Table> LEAVES = List.of(RATE, SETTING, GRADE, HOLD, PERIOD_TOTAL, STATEMENT, CLAIM_LOG,
+            PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER);
 
     private final JdbcTemplate jdbc;
 
@@ -54,7 +66,7 @@ public class SheetHistory {
      * Put the sheet's stored rows back as they stood at the end of {@code date}, with that date as
      * the sheet's today, within the current transaction. Only for a transaction that is then rolled
      * back: the figures read in it are the figures as of the date. A person or claim added later is
-     * left as it is; the returned {@link AsOf} says which existed then.
+     * removed; the returned {@link AsOf} says which existed then.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public AsOf restore(String sheetId, LocalDate date) {
@@ -68,8 +80,18 @@ public class SheetHistory {
         jdbc.update("DELETE FROM period_person_total WHERE period_id IN (SELECT id FROM period WHERE sheet_id = ?)", sheetId);
         jdbc.update("DELETE FROM person_hold WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
         jdbc.update("DELETE FROM person_grade WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
-        jdbc.update("DELETE FROM sheet_setting WHERE sheet_id = ?", sheetId);
-        jdbc.update("DELETE FROM rate WHERE sheet_id = ?", sheetId);
+        for (Table t : List.of(SETTING, RATE, STATEMENT, CLAIM_LOG, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER)) {
+            jdbc.update("DELETE FROM " + t.name() + " WHERE sheet_id = ?", sheetId);
+        }
+
+        // The claims, people and periods added later did not exist then: they go first, so that
+        // nothing they hold (a name, a number) stands in the way of the rows put back.
+        Set<Long> people = ids(rows.get(PERSON.name()), columns.get(PERSON.name()));
+        Set<Long> claims = ids(rows.get(CLAIM.name()), columns.get(CLAIM.name()));
+        Set<Long> periods = ids(rows.get(PERIOD.name()), columns.get(PERIOD.name()));
+        deleteMissing("claim", sheetId, claims);
+        deleteMissing("person", sheetId, people);
+        deleteMissing("period", sheetId, periods);
 
         // Rows others refer to are put back in place.
         for (Table t : List.of(SHEET, PERSON, CLAIM, PERIOD)) {
@@ -77,20 +99,13 @@ public class SheetHistory {
                 merge(t, columns.get(t.name()), row);
             }
         }
-        Set<Long> periods = ids(rows.get(PERIOD.name()), columns.get(PERIOD.name()));
-        for (Long id : jdbc.queryForList("SELECT id FROM period WHERE sheet_id = ?", Long.class, sheetId)) {
-            if (!periods.contains(id)) {
-                jdbc.update("DELETE FROM period WHERE id = ?", id);
-            }
-        }
-        for (Table t : List.of(RATE, SETTING, GRADE, HOLD, PERIOD_TOTAL)) {
+        for (Table t : LEAVES) {
             for (Object[] row : rows.get(t.name())) {
                 insert(t, columns.get(t.name()), row);
             }
         }
         jdbc.update("UPDATE sheet SET today = ? WHERE id = ?", date, sheetId);
-        return new AsOf(date, ids(rows.get(PERSON.name()), columns.get(PERSON.name())),
-                ids(rows.get(CLAIM.name()), columns.get(CLAIM.name())));
+        return new AsOf(date, people, claims);
     }
 
     /** Each table's rows for the sheet after the journal's changes made on or before the date, in order. */
@@ -144,6 +159,16 @@ public class SheetHistory {
             key.add(row[columns.indexOf(c)]);
         }
         return key;
+    }
+
+    /** Remove the sheet's rows of the table whose ids are not among those that existed as of the date. */
+    private void deleteMissing(String table, String sheetId, Set<Long> existed) {
+        for (Long id : jdbc.queryForList("SELECT id FROM " + table + " WHERE sheet_id = ? ORDER BY id DESC", Long.class,
+                sheetId)) {
+            if (!existed.contains(id)) {
+                jdbc.update("DELETE FROM " + table + " WHERE id = ?", id);
+            }
+        }
     }
 
     private void merge(Table t, List<String> columns, Object[] row) {

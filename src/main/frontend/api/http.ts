@@ -15,9 +15,20 @@ async function send<T>(path: string, init?: RequestInit): Promise<T> {
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
 
+// The as-of date this screen shows the sheet as of ('' for none). It travels with every request in
+// the X-As-Of header: the server answers a read as the sheet stood at the end of that date and
+// refuses every change. Set by the as-of control (features/asof) from the URL search param `asof`.
+let asOfDate = '';
+
+export function setRequestAsOf(date: string): void {
+  asOfDate = date;
+}
+
 // The signed-in name travels with every request in the X-User header (there is no password).
 function userHeader(user?: string): Record<string, string> {
-  return user ? { 'X-User': user } : {};
+  const headers: Record<string, string> = user ? { 'X-User': user } : {};
+  if (asOfDate) headers['X-As-Of'] = asOfDate;
+  return headers;
 }
 
 export function getJson<T>(path: string, user?: string): Promise<T> {
