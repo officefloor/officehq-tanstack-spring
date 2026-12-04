@@ -30,3 +30,10 @@ export function useRowError(personId: number): [string, (error: string) => void]
   );
   return [error, setError];
 }
+
+/** Remove the error a person's row shows: an action that acts on the row from outside it (a bulk
+ *  action on the selected people) is the next action on that row. */
+export function clearRowError(personId: number): void {
+  const outside = Symbol('row-error-outside');
+  listeners.forEach((l) => l(personId, outside));
+}

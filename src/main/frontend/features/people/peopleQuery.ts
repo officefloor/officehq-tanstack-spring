@@ -55,7 +55,7 @@ export const peopleKey = (sheetId: string) => [...sheetKey(sheetId), 'people'] a
 
 const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/people`;
 
-/** The sheet's people, in the order they were added. */
+/** The sheet's people, in list order (each person's place in the list). */
 export function usePeople(sheetId: string, user: string, enabled: boolean) {
   return useQuery({
     queryKey: peopleKey(sheetId),
@@ -113,4 +113,10 @@ export function transferPerson(sheetId: string, id: number, toSheet: string, use
  *  updates them, any other adds a person; all or none. How many were added and updated. */
 export function importPeople(sheetId: string, text: string, user: string) {
   return postJson<{ added: number; updated: number }>(`${base(sheetId)}/import`, { text }, user);
+}
+
+/** Move the person one place up or down the list, swapping with the person there; refused (422)
+ *  for the top person moving up or the bottom one moving down. */
+export function movePerson(sheetId: string, id: number, direction: 'up' | 'down', user: string) {
+  return postJson<void>(`${base(sheetId)}/${id}/move-${direction}`, {}, user);
 }

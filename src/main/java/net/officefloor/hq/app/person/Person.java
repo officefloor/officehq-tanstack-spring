@@ -70,6 +70,10 @@ public class Person {
     @Column(name = "contact")
     private String contact;
 
+    /** The person's place in the sheet's list: the list runs from the smallest. */
+    @Column(name = "list_position", nullable = false)
+    private long listPosition;
+
     /** Bumped on every save; an edit made against an older version is refused. */
     @Version
     @Column(name = "version", nullable = false)
@@ -78,8 +82,9 @@ public class Person {
     protected Person() {
     }
 
-    public Person(String sheetId, String name, String grade) {
+    public Person(String sheetId, String name, String grade, long listPosition) {
         this.sheetId = sheetId;
+        this.listPosition = listPosition;
         setName(name);
         this.grades.add(new DatedGrade(null, grade));
     }
@@ -88,9 +93,10 @@ public class Person {
      * A copy of the person for another sheet: every grade (with its from-date), their terms, contact
      * and aliases; not their holds.
      */
-    Person copyTo(String sheetId) {
+    Person copyTo(String sheetId, long listPosition) {
         Person p = new Person();
         p.sheetId = sheetId;
+        p.listPosition = listPosition;
         p.name = name;
         p.nameKey = nameKey;
         grades.forEach(g -> p.grades.add(new DatedGrade(g.getFrom(), g.getGrade())));
@@ -115,6 +121,10 @@ public class Person {
 
     public Long getId() {
         return id;
+    }
+
+    public long getListPosition() {
+        return listPosition;
     }
 
     public long getVersion() {

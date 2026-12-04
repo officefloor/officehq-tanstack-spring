@@ -14,7 +14,7 @@ import { AMOUNT, claimsKey, quickAdd } from '../claims/claimsQuery';
 import { useShowRetired } from '../retire/showRetired';
 
 // The people on the sheet: a form that adds a person (or saves the one being edited — URL search
-// param `editPerson`), and the list of everyone in the order they were added — retired people
+// param `editPerson`), and the list of everyone in list order — retired people
 // only while "show retired" is on.
 function People() {
   const [user] = useCurrentUser();

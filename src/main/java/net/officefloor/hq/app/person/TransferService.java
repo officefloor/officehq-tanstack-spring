@@ -137,7 +137,7 @@ public class TransferService {
         RollupService.Snapshot targetBefore = rollup.snapshot(target);
 
         // The person arrives on the other sheet.
-        Person arrived = people.saveAndFlush(from.copyTo(target));
+        Person arrived = people.saveAndFlush(from.copyTo(target, people.nextListPosition(target)));
 
         // Their claims, in the order they are listed (oldest first), each listed anew on the other sheet.
         List<Claim> theirs = new ArrayList<>(claims.lockBySheetIdAndPersonId(sheetId, from.getId()));

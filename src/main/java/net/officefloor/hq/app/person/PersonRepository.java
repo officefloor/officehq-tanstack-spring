@@ -8,8 +8,18 @@ import org.springframework.data.repository.query.Param;
 
 public interface PersonRepository extends JpaRepository<Person, Long> {
 
-    /** The sheet's people in the order they were added. */
-    List<Person> findBySheetIdOrderByIdAsc(String sheetId);
+    /** The sheet's people in list order: by their place in the list. */
+    List<Person> findBySheetIdOrderByListPositionAscIdAsc(String sheetId);
+
+    /** The place after the last person on the sheet: where a new person goes. */
+    @Query("select coalesce(max(p.listPosition), 0) + 1 from Person p where p.sheetId = :sheetId")
+    long nextListPosition(@Param("sheetId") String sheetId);
+
+    /** Put the person at a place in the list, without bumping their version: a move edits no value
+     *  an open editor holds. */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Person p set p.listPosition = :position where p.id = :id")
+    int placeAt(@Param("id") Long id, @Param("position") long position);
 
     /** Whether a person on the sheet already goes by this name (in its compared form). */
     boolean existsBySheetIdAndNameKey(String sheetId, String nameKey);

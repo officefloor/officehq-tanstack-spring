@@ -86,7 +86,7 @@ public class PoolService {
         BigDecimal pot = sheets.load(sheetId, user).getPot();
         List<Pool> all = pools.findBySheetIdOrderByIdAsc(sheetId);
         Map<Long, Pool> poolById = all.stream().collect(Collectors.toMap(Pool::getId, Function.identity()));
-        Map<Long, Person> byId = people.findBySheetIdOrderByIdAsc(sheetId).stream()
+        Map<Long, Person> byId = people.findBySheetIdOrderByListPositionAscIdAsc(sheetId).stream()
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
         Map<Long, List<MemberSummary>> byPool = new LinkedHashMap<>();
         Map<Long, Long> parentOf = new HashMap<>();

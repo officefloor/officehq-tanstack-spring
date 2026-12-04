@@ -25,7 +25,7 @@ import org.springframework.stereotype.Service;
  * The sheet's figures — each person's claimed, due-total and overdue-total, and the sheet's
  * claimed-total, due-total and overdue-total — as the screen shows them. A change takes a {@link Snapshot} before it alters anything
  * and calls {@link #audit} after its own audit lines: one ROLLUP line per person whose figures moved
- * (in the order they were added; a new person counts as moved), then a TOTALS line when the sheet's
+ * (in list order; a new person counts as moved), then a TOTALS line when the sheet's
  * totals moved. The sheet's due-total and overdue-total leave out the single highest and the single
  * lowest person's figure when three or more people have one (an n/a due-total is no figure).
  */
@@ -71,7 +71,7 @@ public class RollupService {
         long claimedTotal = 0;
         List<Long> dueFigures = new java.util.ArrayList<>();
         List<Long> overdueFigures = new java.util.ArrayList<>();
-        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person p : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
             long claimed = 0;
             long due = 0;
             long overdue = 0;
@@ -135,7 +135,7 @@ public class RollupService {
         Sheet sheet = sheets.findById(sheetId).orElse(null);
         List<Rate> sheetRates = rateChain.of(sheetId);
         Map<Long, Person> byId = new LinkedHashMap<>();
-        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person p : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
             byId.put(p.getId(), p);
         }
         LocalDate today = sheet == null ? null : sheet.getToday();
@@ -167,7 +167,7 @@ public class RollupService {
         LocalDate today = sheet == null ? null : sheet.getToday();
         Map<Long, ClaimStatus> asOf = statusesAsOf(sheetId, to);
         Map<Long, String> totals = new LinkedHashMap<>();
-        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person p : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
             long due = 0;
             for (Claim c : sheetClaims) {
                 if (!c.getPersonId().equals(p.getId()) || c.getDueBy().isBefore(from) || c.getDueBy().isAfter(to)

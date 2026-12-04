@@ -7,6 +7,7 @@ import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet, sheetKey } from '../sheet/sheetQuery';
 import type { Person } from './peopleQuery';
 import { GRADES, bulkGrade } from './peopleQuery';
+import { clearRowError } from './rowError';
 import { clearSelectedPeople, selectPerson, useSelectedPeople } from './personSelection';
 
 // The checkbox that ticks a person for a bulk grade.
@@ -97,6 +98,7 @@ function BulkGrade() {
         onClick={() => {
           setGraded(null);
           setError('');
+          selected.forEach((id) => clearRowError(id));
           run.mutate({ ids: [...selected], grade, from: from.trim() });
         }}
       >

@@ -36,11 +36,11 @@ public class PersonService {
         this.audit = audit;
     }
 
-    /** The sheet's people, in the order they were added. */
+    /** The sheet's people, in list order. */
     @Transactional
     public List<Person> list(String sheetId, String user) {
         sheets.load(sheetId, user);
-        return people.findBySheetIdOrderByIdAsc(sheetId);
+        return people.findBySheetIdOrderByListPositionAscIdAsc(sheetId);
     }
 
     @Transactional
@@ -56,7 +56,7 @@ public class PersonService {
             throw contactInUse();
         }
         RollupService.Snapshot before = rollup.snapshot(sheetId);
-        Person person = new Person(sheetId, name, grade);
+        Person person = new Person(sheetId, name, grade, people.nextListPosition(sheetId));
         person.setTerms(terms);
         person.setContact(contactKey);
         Person added = save(person);
@@ -228,8 +228,7 @@ public class PersonService {
     }
 
     /**
-     * Give the selected people a grade from a date (null: the sheet's today), in list order (the
-     * order they were added), each exactly as saving the person form with that grade and date would:
+     * Give the selected people a grade from a date (null: the sheet's today), in list order, each exactly as saving the person form with that grade and date would:
      * auditing PERSON_EDITED and how the figures moved. Refused (404), changing nothing, when one of
      * them is not on the sheet. Returns how many were changed.
      */
@@ -237,7 +236,7 @@ public class PersonService {
     public int bulkGrade(String sheetId, String user, List<Long> ids, String grade, LocalDate from) {
         sheets.load(sheetId, user);
         Set<Long> selected = new LinkedHashSet<>(ids);
-        List<Person> chosen = people.findBySheetIdOrderByIdAsc(sheetId).stream()
+        List<Person> chosen = people.findBySheetIdOrderByListPositionAscIdAsc(sheetId).stream()
                 .filter(p -> selected.contains(p.getId()))
                 .toList();
         if (chosen.size() != selected.size()) {
@@ -251,6 +250,46 @@ public class PersonService {
             update(sheetId, user, p.getId(), p.getVersion(), p.getName(), grade, from, p.getTerms(), p.getContact());
         }
         return chosen.size();
+    }
+
+    /**
+     * Move the person one place up (towards the top) or down the list, swapping places with the
+     * person there, auditing PERSON_MOVED with their new place (counting from 1). Refused (422),
+     * changing nothing, for the top person moving up or the bottom one moving down.
+     */
+    @Transactional
+    public void move(String sheetId, String user, long id, boolean up) {
+        sheets.load(sheetId, user);
+        List<Person> listed = people.findBySheetIdOrderByListPositionAscIdAsc(sheetId);
+        int at = -1;
+        for (int i = 0; i < listed.size(); i++) {
+            if (listed.get(i).getId() == id) {
+                at = i;
+            }
+        }
+        if (at < 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person");
+        }
+        int to = up ? at - 1 : at + 1;
+        if (to < 0 || to >= listed.size()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                    up ? "The top person cannot move up" : "The bottom person cannot move down");
+        }
+        Person moving = listed.get(at);
+        Person other = listed.get(to);
+        long mine = moving.getListPosition();
+        long theirs = other.getListPosition();
+        if (mine == theirs) {
+            // tied places (listed by id): renumber the list so each has its own place
+            for (int i = 0; i < listed.size(); i++) {
+                people.placeAt(listed.get(i).getId(), i + 1L);
+            }
+            mine = at + 1L;
+            theirs = to + 1L;
+        }
+        people.placeAt(moving.getId(), theirs);
+        people.placeAt(other.getId(), mine);
+        audit.change("PERSON_MOVED", sheetId, user, "name=" + moving.getName(), "position=" + (to + 1));
     }
 
     /** The sheet's today: the date whose grade in force a person's row shows. */
@@ -326,7 +365,7 @@ public class PersonService {
     public Set<String> treeKeys(String sheetId) {
         Set<String> keys = new java.util.HashSet<>();
         for (String other : sheets.treeOthers(sheetId)) {
-            people.findBySheetIdOrderByIdAsc(other).forEach(p -> keys.addAll(p.nameKeys()));
+            people.findBySheetIdOrderByListPositionAscIdAsc(other).forEach(p -> keys.addAll(p.nameKeys()));
         }
         return keys;
     }

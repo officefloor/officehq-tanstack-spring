@@ -925,7 +925,7 @@ public class ClaimService {
     }
 
     /**
-     * Open the selected claims together, in list order (people in the order they were added, newest
+     * Open the selected claims together, in list order (people in their places in the list, newest
      * claim first within a person), numbering each as it opens. Each claim opens in its own change:
      * one that cannot be opened (or is not on the sheet) is refused and left as it is, writing nothing.
      */
@@ -1011,10 +1011,10 @@ public class ClaimService {
         return new BulkResult(done, selected.size() - done);
     }
 
-    /** The selected claims on the sheet in list order: people in the order they were added, newest claim first within a person. */
+    /** The selected claims on the sheet in list order: people in their places in the list, newest claim first within a person. */
     private List<Claim> inListOrder(String sheetId, Set<Long> selected) {
         Map<Long, Integer> personOrder = new HashMap<>();
-        List<Person> listed = people.findBySheetIdOrderByIdAsc(sheetId);
+        List<Person> listed = people.findBySheetIdOrderByListPositionAscIdAsc(sheetId);
         for (int i = 0; i < listed.size(); i++) {
             personOrder.put(listed.get(i).getId(), i);
         }
