@@ -1,18 +1,32 @@
 import { HomeMain } from '../../slots/defs/homeMain';
 import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
-import { claimed, formatCents, toCents, useClaims } from '../claims/claimsQuery';
+import { counts, formatCents, toCents, useClaims } from '../claims/claimsQuery';
 import type { Claim } from '../claims/claimsQuery';
 import type { Person } from '../people/peopleQuery';
 import { usePeople } from '../people/peopleQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet, useSheetToday } from '../sheet/sheetQuery';
-import { due, rateFor, useRates } from './ratesQuery';
+import { claimDue, NA, rateFor, useRates } from './ratesQuery';
 import type { Rate } from './ratesQuery';
 
-/** A person's due-total: their claimed x their grade's rate in force on the sheet's today / 100,
- *  rounded half up; n/a with no rate in force. */
+/**
+ * A person's due-total: the sum of their counting claims' figures as each claim shows it (a settled
+ * claim's frozen figure, else live at the grade's rate on the claim's date), skipping n/a; 0.00
+ * with nothing that counts. When the grade has no rate on the sheet's today it is n/a, unless a
+ * settled claim keeps a figure: then it is the sum of the figures there are.
+ */
 function dueTotal(person: Person, claims: Claim[], rates: Rate[], today: string): string {
-  return due(claimed(claims.filter((c) => c.personId === person.id)), rateFor(rates, person.grade, today));
+  let cents = 0;
+  let keptSettled = false;
+  for (const c of claims) {
+    if (c.personId !== person.id || !counts(c)) continue;
+    const d = claimDue(c, rateFor(rates, person.grade, c.date));
+    if (d === NA) continue;
+    cents += toCents(d);
+    if (c.status === 'SETTLED' && c.settledDue !== null) keptSettled = true;
+  }
+  if (rateFor(rates, person.grade, today) === undefined && !keptSettled) return NA;
+  return formatCents(cents);
 }
 
 // The "Due" column of the people table: each person's due-total.
@@ -44,7 +58,7 @@ function DueTotal() {
     let cents = 0;
     for (const p of people.data) {
       const d = dueTotal(p, claims.data, rates.data, today);
-      if (rateFor(rates.data, p.grade, today) !== undefined) cents += toCents(d);
+      if (d !== NA) cents += toCents(d);
     }
     total = formatCents(cents);
   }

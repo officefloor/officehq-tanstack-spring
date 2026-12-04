@@ -49,12 +49,15 @@ export function rateFor(rates: Rate[] | undefined, grade: string, date: string):
 }
 
 /**
- * An amount's due at a rate, in whole cents: amount x rate / 100, rounded half up (away from
- * zero) to two decimals. Exact: both are held as integers (cents, hundredths of a percent).
+ * An amount's due at a rate, in whole cents: amount x rate / 100, rounded half to even
+ * (banker's rounding) to two decimals. Exact: both are held as integers (cents, hundredths of a
+ * percent).
  */
 export function dueCents(amount: string, pct: string): number {
   const n = BigInt(toCents(amount)) * BigInt(toCents(pct));
-  return Number((n + 5000n) / 10000n);
+  const q = n / 10000n;
+  const r = n % 10000n;
+  return Number(r > 5000n || (r === 5000n && q % 2n === 1n) ? q + 1n : q);
 }
 
 /** An amount's due at a grade's rate, with two decimals, or n/a when the grade has no rate. */
