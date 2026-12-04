@@ -5,13 +5,52 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { HttpError } from '../../api/http';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
-import { asNumber, useSearchParam } from '../../url/useSearchParam';
+import { asNumber, asString, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
 import { GRADES, addPerson, peopleKey, personTagsShown, updatePerson, usePeople } from './peopleQuery';
 import type { Person, PersonInput } from './peopleQuery';
 import { AMOUNT, claimsKey, quickAdd } from '../claims/claimsQuery';
 import { useShowRetired } from '../retire/showRetired';
+import { useClaims } from '../claims/claimsQuery';
+import type { Claim } from '../claims/claimsQuery';
+import { useRates, NA } from '../rates/ratesQuery';
+import type { Rate } from '../rates/ratesQuery';
+import { dueTotal } from '../rates/dueTotal';
+import { useSheetToday } from '../sheet/sheetQuery';
+import { useFloor, useLate } from '../settings/settingsQuery';
+import type { Late } from '../claims/overdue';
+
+/** The keys the people list can be sorted by on the screen; `added` is list order. */
+const SORT_KEYS = ['added', 'name', 'grade', 'due-total'] as const;
+type SortKey = (typeof SORT_KEYS)[number];
+const asSortKey = (raw: unknown): SortKey => {
+  const s = asString(raw);
+  return (SORT_KEYS as readonly string[]).includes(s) ? (s as SortKey) : 'added';
+};
+
+/** A name as names are compared: trimmed and lower-cased. */
+const nameKey = (name: string) => name.trim().toLowerCase();
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The people as the screen shows them, sorted by the key; equal keys keep list order (a stable
+ *  sort). Only the display changes: list order itself is untouched. */
+function sortPeople(
+  people: Person[],
+  key: SortKey,
+  due: { claims?: Claim[]; rates?: Rate[]; today?: string; floor?: string; late?: Late },
+): Person[] {
+  if (key === 'added') return people;
+  if (key === 'name') return [...people].sort((a, b) => cmp(nameKey(a.name), nameKey(b.name)));
+  if (key === 'grade') return [...people].sort((a, b) => cmp(a.grade, b.grade));
+  const { claims, rates, today, floor, late } = due;
+  if (!claims || !rates || !today || !floor || !late) return people;
+  const totals = new Map(people.map((p) => {
+    const t = dueTotal(p, claims, rates, today, floor, late);
+    return [p.id, t === NA ? Number.POSITIVE_INFINITY : Number(t)] as const;
+  }));
+  return [...people].sort((a, b) => (totals.get(a.id) ?? 0) - (totals.get(b.id) ?? 0));
+}
 
 // The people on the sheet: a form that adds a person (or saves the one being edited — URL search
 // param `editPerson`), and the list of everyone in list order — retired people
@@ -23,6 +62,13 @@ function People() {
   const people = usePeople(sheetId, user, sheet.isSuccess);
   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
   const [showRetired] = useShowRetired();
+  // How this user's screen sorts the list (URL search param `sort`); list order by default.
+  const [sortKey, setSortKey] = useSearchParam('sort', asSortKey);
+  const claims = useClaims(sheetId, user);
+  const rates = useRates(sheetId, user);
+  const today = useSheetToday(sheetId, user);
+  const floor = useFloor(sheetId, user);
+  const late = useLate(sheetId, user);
   // An error from an edit that was refused and closed, shown on the form that replaces the editor.
   const [carriedError, setCarriedError] = useState('');
   // Bumped each time an editor is opened, so pressing Edit (again) loads the person's current values.
@@ -53,6 +99,20 @@ function People() {
         }}
       />
       <QuickAddBar sheetId={sheetId} user={user} />
+      <label>
+        Sort by{' '}
+        <select
+          data-testid="sort-by"
+          value={sortKey}
+          onChange={(e) => setSortKey(e.target.value === 'added' ? undefined : asSortKey(e.target.value))}
+        >
+          {SORT_KEYS.map((k) => (
+            <option key={k} value={k}>
+              {k}
+            </option>
+          ))}
+        </select>
+      </label>
       {people.isError && <p role="alert">The people could not be loaded.</p>}
       <table>
         <thead>
@@ -68,7 +128,11 @@ function People() {
           </tr>
         </thead>
         <tbody>
-          {(people.data ?? []).filter((p) => showRetired || !p.retired).map((p) => (
+          {sortPeople(
+            (people.data ?? []).filter((p) => showRetired || !p.retired),
+            sortKey,
+            { claims: claims.data, rates: rates.data, today, floor, late },
+          ).map((p) => (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name">{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
