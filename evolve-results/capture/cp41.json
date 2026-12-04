@@ -1,0 +1,64 @@
+{
+  "checkpoint": 41,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp41_header-counters",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The screen gains a header with counters, shown at all times: the number of people on the sheet\n(retired people included), the number of claims in each status (DRAFT, OPEN, PENDING, SETTLED,\nVOID), the sheet's due-total and the sheet's overdue-total. Each counter always equals the figure\nit repeats: the status counts those of the summary, the two totals the sheet's totals.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe screen gains a header with counters, shown at all times: the number of people on the sheet\n(retired people included), the number of claims in each status (DRAFT, OPEN, PENDING, SETTLED,\nVOID), the sheet's due-total and the sheet's overdue-total. Each counter always equals the figure\nit repeats: the status counts those of the summary, the two totals the sheet's totals.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "3b2036061bc01384dd113be114a73aa1a539b65f",
+  "reset_sha": "",
+  "preagent_sha": "ec027fc09f12baaf450b37ea2f94b2e85e6d7b6a",
+  "prev_sha": "ec027fc09f12baaf450b37ea2f94b2e85e6d7b6a",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.41405739999999996,
+    "input_tokens": 22,
+    "output_tokens": 4934,
+    "cache_read_tokens": 315007,
+    "cache_creation_tokens": 31536,
+    "num_turns": 11,
+    "duration_ms": 246486,
+    "duration_api_ms": 45263,
+    "model": "claude-opus-5-5",
+    "session_id": "34543e38-1c48-41e6-97e5-36d5448341c7",
+    "stop_reason": "success",
+    "result_text": "I added the header counters, and all 4 acceptance tests pass under `bin/e2e`.\n\nThe header is a new panel in `features/header/counters.slot.tsx`, so it is always on screen next to sign-in and the sheet picker. It shows:\n- **People:** everyone on the sheet, retired people included (`header-people-count`).\n- **Claims per status:** one count each for DRAFT, OPEN, PENDING, SETTLED and VOID (`header-claims-<STATUS>-count`).\n- **Due total and overdue total:** the sheet's two totals (`header-due-total`, `header-overdue-total`).\n\nTo make sure each counter always matches the figure it repeats, the header uses the same calculations as those figures instead of having its own. I moved those calculations into small shared functions, and the existing panels now call them too:\n- `sheetDueCents` in `features/rates/due.slot.tsx`, for the due total.\n- `sheetOverdue` in `features/claims/overdue.slot.tsx`, for the overdue total.\n- `STATUSES` and `statusCount` in `features/summary/summary.slot.tsx`, for the status counts.\n\nNothing changed on the server or in the stored data, since the screen already had every figure it needed. No audit records were added; the test expects none for this feature.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.41405739999999996,
+        "num_turns": 11,
+        "duration_ms": 246486,
+        "duration_api_ms": 45263,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp41.agent.jsonl",
+  "agent_diff_file": "cp41.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
