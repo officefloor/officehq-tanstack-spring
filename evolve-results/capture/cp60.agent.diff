@@ -1,0 +1,144 @@
+diff --git a/src/main/frontend/features/claims/overdue.slot.tsx b/src/main/frontend/features/claims/overdue.slot.tsx
+index df596218b..a44e62426 100644
+--- a/src/main/frontend/features/claims/overdue.slot.tsx
++++ b/src/main/frontend/features/claims/overdue.slot.tsx
+@@ -10,6 +10,7 @@ import { useSheet } from '../sheet/sheetQuery';
+ import { countsLive, formatCents, holdsOf, toCents, useClaims } from './claimsQuery';
+ import type { Claim } from './claimsQuery';
+ import { isOverdue } from './overdue';
++import { trimmedSum } from '../rates/dueTotal';
+ import type { Late } from './overdue';
+ 
+ type Overdue = { count: number; cents: number };
+@@ -32,16 +33,17 @@ function overdueOf(person: Person, claims: Claim[], rates: Rate[], floor: string
+   return { count, cents };
+ }
+ 
+-/** The sheet's overdue figures: everyone's added up. */
++/** The sheet's overdue figures: everyone's added up (the total trimmed, see {@link trimmedSum}). */
+ export function sheetOverdue(people: Person[], claims: Claim[], rates: Rate[], floor: string, late: Late): Overdue {
+   let count = 0;
+-  let cents = 0;
++  const figures: number[] = [];
+   for (const p of people) {
+     const o = overdueOf(p, claims, rates, floor, late);
+     count += o.count;
+-    cents += o.cents;
++    figures.push(o.cents);
+   }
+-  return { count, cents };
++  // the overdue-total leaves out the highest and lowest person's figure (three or more); the count is not trimmed
++  return { count, cents: trimmedSum(figures) };
+ }
+ 
+ export function useOverdueInputs(sheetId: string, user: string, enabled = true) {
+diff --git a/src/main/frontend/features/rates/due.slot.tsx b/src/main/frontend/features/rates/due.slot.tsx
+index 1cb2b6f2c..d997e7b77 100644
+--- a/src/main/frontend/features/rates/due.slot.tsx
++++ b/src/main/frontend/features/rates/due.slot.tsx
+@@ -6,7 +6,7 @@ import { usePeople } from '../people/peopleQuery';
+ import { useCurrentUser, useSheetId } from '../session/session';
+ import { useSheet, useSheetToday } from '../sheet/sheetQuery';
+ import { useFloor, useLate } from '../settings/settingsQuery';
+-import { dueTotal, excess } from './dueTotal';
++import { dueTotal, excess, trimmedSum } from './dueTotal';
+ import { NA, useRates } from './ratesQuery';
+ import type { Rate } from './ratesQuery';
+ import type { Claim } from '../claims/claimsQuery';
+@@ -40,17 +40,17 @@ function ExcessCell({ person, sheetId, user }: { person: Person; sheetId: string
+   );
+ }
+ 
+-/** The sheet's due-total in cents: everyone's due-total added up, skipping n/a. */
++/** The sheet's due-total in cents: everyone's due-total added up, skipping n/a, trimmed (see {@link trimmedSum}). */
+ export function sheetDueCents(people: Person[], claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): number {
+-  let cents = 0;
++  const figures: number[] = [];
+   for (const p of people) {
+     const d = dueTotal(p, claims, rates, today, floor, late);
+-    if (d !== NA) cents += toCents(d);
++    if (d !== NA) figures.push(toCents(d));
+   }
+-  return cents;
++  return trimmedSum(figures);
+ }
+ 
+-// The sheet's due-total: everyone's due-total added up, skipping n/a.
++// The sheet's due-total: everyone's due-total added up, skipping n/a, trimmed.
+ function DueTotal() {
+   const [user] = useCurrentUser();
+   const [sheetId] = useSheetId();
+diff --git a/src/main/frontend/features/rates/dueTotal.ts b/src/main/frontend/features/rates/dueTotal.ts
+index 1cd8d0b7a..8f1fd433d 100644
+--- a/src/main/frontend/features/rates/dueTotal.ts
++++ b/src/main/frontend/features/rates/dueTotal.ts
+@@ -53,3 +53,11 @@ function sumOfFigures(person: Person, claims: Claim[], rates: Rate[], today: str
+   if (rateFor(rates, gradeOn(person, today), today) === undefined && !keptSettled) return NA;
+   return formatCents(cents);
+ }
++
++/** A sheet total in cents from each person's figure: with three or more figures, the single
++ *  highest and the single lowest are left out. */
++export function trimmedSum(figures: number[]): number {
++  const sum = figures.reduce((a, b) => a + b, 0);
++  if (figures.length < 3) return sum;
++  return sum - Math.max(...figures) - Math.min(...figures);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 74115fb6a..818c338fa 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -26,7 +26,8 @@ import org.springframework.stereotype.Service;
+  * claimed-total, due-total and overdue-total — as the screen shows them. A change takes a {@link Snapshot} before it alters anything
+  * and calls {@link #audit} after its own audit lines: one ROLLUP line per person whose figures moved
+  * (in the order they were added; a new person counts as moved), then a TOTALS line when the sheet's
+- * totals moved.
++ * totals moved. The sheet's due-total and overdue-total leave out the single highest and the single
++ * lowest person's figure when three or more people have one (an n/a due-total is no figure).
+  */
+ @Service
+ public class RollupService {
+@@ -68,8 +69,8 @@ public class RollupService {
+         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+         Map<Long, Figures> figures = new LinkedHashMap<>();
+         long claimedTotal = 0;
+-        long dueTotal = 0;
+-        long overdueTotal = 0;
++        List<Long> dueFigures = new java.util.ArrayList<>();
++        List<Long> overdueFigures = new java.util.ArrayList<>();
+         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+             long claimed = 0;
+             long due = 0;
+@@ -101,13 +102,29 @@ public class RollupService {
+             }
+             String personDue = !rateToday && !kept ? NA : format(due);
+             claimedTotal += claimed;
+-            overdueTotal += overdue;
++            overdueFigures.add(overdue);
+             if (!NA.equals(personDue)) {
+-                dueTotal += due;
++                dueFigures.add(due);
+             }
+             figures.put(p.getId(), new Figures(p.getName(), format(claimed), personDue, format(overdue)));
+         }
+-        return new Snapshot(figures, format(claimedTotal), format(dueTotal), format(overdueTotal));
++        return new Snapshot(figures, format(claimedTotal), format(trimmedSum(dueFigures)),
++                format(trimmedSum(overdueFigures)));
++    }
++
++    /**
++     * A sheet total from each person's figure (in cents): with three or more figures, the single
++     * highest and the single lowest are left out.
++     */
++    static long trimmedSum(List<Long> figures) {
++        long sum = 0;
++        for (long f : figures) {
++            sum += f;
++        }
++        if (figures.size() < 3) {
++            return sum;
++        }
++        return sum - java.util.Collections.max(figures) - java.util.Collections.min(figures);
+     }
+ 
+     /**
