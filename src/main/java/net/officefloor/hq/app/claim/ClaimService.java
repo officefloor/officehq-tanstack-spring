@@ -24,6 +24,7 @@ import net.officefloor.hq.app.settings.Role;
 import net.officefloor.hq.app.settings.SettingsService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.watch.WatchService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,10 +46,13 @@ public class ClaimService {
     private final SettingsService settings;
     private final TransactionTemplate transactions;
     private final ClaimLogRepository log;
+    private final WatchService watches;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, PersonService personService,
-            SettingsService settings, TransactionTemplate transactions, ClaimLogRepository log) {
+            SettingsService settings, TransactionTemplate transactions, ClaimLogRepository log,
+            WatchService watches) {
+        this.watches = watches;
         this.log = log;
         this.transactions = transactions;
         this.settings = settings;
@@ -257,6 +261,7 @@ public class ClaimService {
         String number = moved.getNumber();
         if (next == ClaimStatus.SETTLED) {
             record(event, user, person, moved, number, "due=" + dueText(moved.getSettledDue()));
+            watches.notifyWatchers(sheetId, user, person, number);
         } else {
             record(event, user, person, moved, number);
         }
@@ -396,6 +401,7 @@ public class ClaimService {
         Claim moved = claims.saveAndFlush(claim);
         logStatus(sheetId, user, person, moved);
         record("CLAIM_APPROVED", user, person, moved, moved.getNumber(), "due=" + dueText(moved.getSettledDue()));
+        watches.notifyWatchers(sheetId, user, person, moved.getNumber());
         rollup.audit(sheetId, user, before);
         return moved;
     }
@@ -431,6 +437,7 @@ public class ClaimService {
         logStatus(sheetId, user, person, moved);
         record("CLAIM_RESETTLED", user, person, moved, moved.getNumber(), "old=" + dueText(old),
                 "new=" + dueText(moved.getSettledDue()));
+        watches.notifyWatchers(sheetId, user, person, moved.getNumber());
         rollup.audit(sheetId, user, before);
         return moved;
     }
