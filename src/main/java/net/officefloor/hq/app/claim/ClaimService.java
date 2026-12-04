@@ -25,6 +25,7 @@ import net.officefloor.hq.app.settings.Role;
 import net.officefloor.hq.app.settings.SettingsService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.voidreason.VoidReasonService;
 import net.officefloor.hq.app.watch.WatchService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -50,11 +51,14 @@ public class ClaimService {
     private final ClaimLogRepository log;
     private final WatchService watches;
     private final RetiredNumberRepository retiredNumbers;
+    private final VoidReasonService voidReasons;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, PersonService personService,
             SettingsService settings, TransactionTemplate transactions, ClaimLogRepository log,
-            WatchService watches, RetiredNumberRepository retiredNumbers, HolidayService holidays) {
+            WatchService watches, RetiredNumberRepository retiredNumbers, HolidayService holidays,
+            VoidReasonService voidReasons) {
+        this.voidReasons = voidReasons;
         this.holidays = holidays;
         this.retiredNumbers = retiredNumbers;
         this.watches = watches;
@@ -299,6 +303,15 @@ public class ClaimService {
      */
     @Transactional
     public Claim moveTo(String sheetId, String user, long id, ClaimStatus next) {
+        return moveTo(sheetId, user, id, next, null);
+    }
+
+    /**
+     * Move a claim to a new status, as {@link #moveTo(String, String, long, ClaimStatus)}; a void
+     * carries a reason from the sheet's list, needed while that list is not empty.
+     */
+    @Transactional
+    public Claim moveTo(String sheetId, String user, long id, ClaimStatus next, String voidReason) {
         if (next == ClaimStatus.PENDING) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A claim becomes PENDING only by being settled");
         }
@@ -327,6 +340,7 @@ public class ClaimService {
         if (next == ClaimStatus.VOID && was == ClaimStatus.SETTLED) {
             requireVoidableSettled(sheetId, user, claim);
         }
+        String reason = next == ClaimStatus.VOID ? voidReasons.requireReason(sheetId, voidReason) : null;
         if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheetId, user))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "The claim is deferred until " + claim.getDeferredUntil() + " and cannot be settled before then");
@@ -351,6 +365,8 @@ public class ClaimService {
             claim.openedBy(user);
         } else if (next == ClaimStatus.SETTLED) {
             claim.fixDue(settling);
+        } else if (next == ClaimStatus.VOID) {
+            claim.voidedFor(reason);
         }
         Claim moved = claims.saveAndFlush(claim);
         logStatus(sheetId, user, person, moved);
@@ -368,12 +384,22 @@ public class ClaimService {
             watches.notifyWatchers(sheetId, user, person, number);
         } else if (was == ClaimStatus.SETTLED) {
             // Voiding a settled claim takes its frozen figure out of every total.
-            record(event, user, person, moved, number, "reversed=" + dueText(moved.getSettledDue()));
+            record(event, user, person, moved, number,
+                    withReason(reason, "reversed=" + dueText(moved.getSettledDue())));
         } else {
-            record(event, user, person, moved, number);
+            record(event, user, person, moved, number, withReason(reason));
         }
         rollup.audit(sheetId, user, before);
         return moved;
+    }
+
+    /** A void's audit fields, ending with reason=&lt;reason&gt; when one was given. */
+    private static String[] withReason(String reason, String... fields) {
+        List<String> all = new ArrayList<>(List.of(fields));
+        if (reason != null) {
+            all.add("reason=" + reason);
+        }
+        return all.toArray(String[]::new);
     }
 
     /** How many days after its settlement a SETTLED claim may still be voided. */

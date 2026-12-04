@@ -10,6 +10,7 @@ import { NA, useRates } from '../rates/ratesQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useFloor, useLate } from '../settings/settingsQuery';
 import { useSheet } from '../sheet/sheetQuery';
+import { useVoidReasons } from '../voidReasons/voidReasonsQuery';
 
 /** Every status the summary counts, in the order shown. */
 export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
@@ -17,6 +18,11 @@ export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const
 /** How many of the claims are in a status. */
 export function statusCount(claims: Claim[], status: string): number {
   return claims.filter((c) => c.status === status).length;
+}
+
+/** How many VOID claims were voided with a reason. */
+export function voidReasonCount(claims: Claim[], reason: string): number {
+  return claims.filter((c) => c.status === 'VOID' && c.voidReason === reason).length;
 }
 
 // The summary panel: per grade, the people on it today (retired people left out) and their
@@ -32,6 +38,7 @@ function Summary() {
   const periods = usePeriods(sheetId, user, sheet.isSuccess);
   const floor = useFloor(sheetId, user, sheet.isSuccess);
   const late = useLate(sheetId, user, sheet.isSuccess);
+  const voidReasons = useVoidReasons(sheetId, user, sheet.isSuccess);
 
   if (!user || !sheet.data) return null;
   const today = sheet.data.today ?? '';
@@ -98,6 +105,21 @@ function Summary() {
               <td>{s}</td>
               <td data-testid={`summary-status-${s}-count`}>
                 {claims.data ? String(statusCount(claims.data, s)) : ''}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table>
+        <thead>
+          <tr><th>Void reason</th><th>Voided</th></tr>
+        </thead>
+        <tbody>
+          {(voidReasons.data ?? []).map((v) => (
+            <tr key={v.id} data-testid={`summary-void-${v.reason}`}>
+              <td>{v.reason}</td>
+              <td data-testid={`summary-void-${v.reason}-count`}>
+                {claims.data ? String(voidReasonCount(claims.data, v.reason)) : ''}
               </td>
             </tr>
           ))}

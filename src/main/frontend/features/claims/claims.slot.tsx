@@ -15,6 +15,7 @@ import { useFloor, useLate, useRoles } from '../settings/settingsQuery';
 import { dueBy, isOverdue } from './overdue';
 import { useSheet, useSheetToday } from '../sheet/sheetQuery';
 import { selectClaim, useSelectedClaims } from './claimSelection';
+import { useVoidReasons } from '../voidReasons/voidReasonsQuery';
 
 // The "Claims" column of the people table: a person's claims, newest first, and the form that
 // adds one (or saves the claim being edited — URL search param `editClaim`). The edit button asks the
@@ -279,6 +280,8 @@ function ClaimStatusActions({
   const queryClient = useQueryClient();
   const [error, setError] = useState('');
   const [reason, setReason] = useState('');
+  const [voidReason, setVoidReason] = useState('');
+  const voidReasons = useVoidReasons(sheetId, user);
   const people = usePeople(sheetId, user, true);
   const [reassignTo, setReassignTo] = useState('');
   const [deferTo, setDeferTo] = useState('');
@@ -288,9 +291,10 @@ function ClaimStatusActions({
   useEffect(() => setError(''), [editPresses]);
 
   const move = useSingleMutation({
-    mutationFn: (action: ClaimAction) => claimAction(sheetId, claim.id, action, user, reason.trim()),
+    mutationFn: (action: ClaimAction) => claimAction(sheetId, claim.id, action, user, reason.trim(), voidReason),
     onSuccess: (_claim, action) => {
       if (action === 'reject') setReason('');
+      if (action === 'void') setVoidReason('');
       return queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
     onError: (e, action) =>
@@ -309,6 +313,10 @@ function ClaimStatusActions({
               : action === 'resettle'
                 ? 'Only a steward can re-settle a claim.'
                 : 'Only a steward can reject a claim.'
+          : e instanceof HttpError && e.status === 422 && action === 'void'
+            ? 'Choose a reason from the list to void this claim.'
+          : e instanceof HttpError && e.status === 409 && action === 'void' && voidReason !== ''
+            ? `This claim cannot be voided with that reason, or a ${claim.status} claim cannot be voided.`
           : e instanceof HttpError && e.status === 400
             ? 'A rejection needs a reason.'
           : e instanceof HttpError && e.status === 422 && (action === 'settle' || action === 'approve')
@@ -428,6 +436,26 @@ function ClaimStatusActions({
           setError('');
         }}
       />{' '}
+      {(voidReasons.data ?? []).length > 0 && (
+        <>
+          <select
+            data-testid="claim-void-reason"
+            aria-label="Void reason"
+            value={voidReason}
+            onChange={(e) => {
+              setVoidReason(e.target.value);
+              setError('');
+            }}
+          >
+            <option value="">Void reason…</option>
+            {(voidReasons.data ?? []).map((v) => (
+              <option key={v.id} value={v.reason}>
+                {v.reason}
+              </option>
+            ))}
+          </select>{' '}
+        </>
+      )}
       {ACTIONS.map(({ action, label }) => (
         <button
           key={action}
@@ -439,6 +467,10 @@ function ClaimStatusActions({
             onAct();
             if (action === 'reject' && reason.trim() === '') {
               setError('A rejection needs a reason.');
+              return;
+            }
+            if (action === 'void' && voidReason === '' && (voidReasons.data ?? []).length > 0) {
+              setError('Choose a reason from the list to void this claim.');
               return;
             }
             move.mutate(action);

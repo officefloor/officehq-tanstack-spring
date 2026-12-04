@@ -39,7 +39,7 @@ public class ClaimController {
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
             String statedDue, String corrects, LocalDate dueBy, List<LogLine> log, LocalDate deferredUntil,
             int proofs, String splitFrom, String lockedBy, boolean lateEntry,
-            LocalDate remindedOn, String ref, String tags) {
+            LocalDate remindedOn, String ref, String tags, String voidReason) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
@@ -48,7 +48,7 @@ public class ClaimController {
                     c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList(), c.getDeferredUntil(),
                     c.getProofs(), c.getSplitFrom(), c.getLockedBy(), c.isLateEntry(),
                     c.getRemindedOn(), c.getRef() == null ? "" : c.getRef(),
-                    c.getTags() == null ? "" : c.getTags());
+                    c.getTags() == null ? "" : c.getTags(), c.getVoidReason());
         }
     }
 
@@ -330,13 +330,20 @@ public class ClaimController {
         return view(service.split(sheetId, userOf(user), id, request.amount()));
     }
 
-    /** Void a DRAFT, OPEN or PENDING claim, or (a steward, within 7 days of its settlement) a SETTLED one. */
+    /** A void as the claim's row submits it: the reason chosen from the sheet's list (none: null or blank). */
+    public record VoidRequest(@Size(max = 1000) String reason) {
+    }
+
+    /** Void a DRAFT, OPEN or PENDING claim, or (a steward, within 7 days of its settlement) a SETTLED one;
+     *  while the sheet's list of void reasons is not empty, with one of them. */
     @PostMapping("/claims/{id}/void")
     public ClaimView voidClaim(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
             @PathVariable long id,
-            @RequestHeader(name = "X-User", defaultValue = "") String user) {
-        return view(service.moveTo(sheetId, userOf(user), id, ClaimStatus.VOID));
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody(required = false) @Valid VoidRequest request) {
+        return view(service.moveTo(sheetId, userOf(user), id, ClaimStatus.VOID,
+                request == null ? null : request.reason()));
     }
 
     private static String userOf(String user) {

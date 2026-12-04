@@ -55,6 +55,8 @@ export type Claim = {
   ref?: string;
   /** The claim's tags as stored: lower-cased, without repeats, sorted and comma separated ('' when it has none). */
   tags?: string;
+  /** The reason it was voided with, from the sheet's list; null when none was given. */
+  voidReason?: string | null;
   /** Each status the claim has had, oldest first: who moved it there, the sheet's today then (yyyy-MM-dd) and its due then (two decimals, or n/a). */
   log: ClaimLogLine[];
 };
@@ -155,9 +157,10 @@ export function addProof(sheetId: string, id: number, user: string) {
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/proof`, {}, user);
 }
 
-/** Move a claim to a new status; the server refuses (409) a change its status does not allow, and (403) a role the permission matrix does not allow to open, settle or void, the opener settling or approving it, or a clerk approving or rejecting (or re-settling, which a steward does to a SETTLED claim). A reject carries its reason. */
-export function claimAction(sheetId: string, id: number, action: ClaimAction, user: string, reason?: string) {
-  return postJson<Claim>(`${base(sheetId)}/claims/${id}/${action}`, action === 'reject' ? { reason } : {}, user);
+/** Move a claim to a new status; the server refuses (409) a change its status does not allow, and (403) a role the permission matrix does not allow to open, settle or void, the opener settling or approving it, or a clerk approving or rejecting (or re-settling, which a steward does to a SETTLED claim). A reject carries its reason; a void carries the reason chosen from the sheet's list (`voidReason`), which it needs (422) while that list is not empty. */
+export function claimAction(sheetId: string, id: number, action: ClaimAction, user: string, reason?: string, voidReason?: string) {
+  const body = action === 'reject' ? { reason } : action === 'void' ? { reason: voidReason || null } : {};
+  return postJson<Claim>(`${base(sheetId)}/claims/${id}/${action}`, body, user);
 }
 
 /** Move a DRAFT, OPEN or PENDING claim to another person; refused (403) for a role the permission matrix does not allow (by the standing rule, a clerk), (409) for a SETTLED or VOID claim. */
