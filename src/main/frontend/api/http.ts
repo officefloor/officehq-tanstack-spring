@@ -24,3 +24,11 @@ export function postJson<T>(path: string, body: unknown, user?: string): Promise
     body: JSON.stringify(body),
   });
 }
+
+export function putJson<T>(path: string, body: unknown, user?: string): Promise<T> {
+  return send<T>(path, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...userHeader(user) },
+    body: JSON.stringify(body),
+  });
+}

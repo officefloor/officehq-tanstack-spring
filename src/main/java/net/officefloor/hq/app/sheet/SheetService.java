@@ -1,11 +1,12 @@
 package net.officefloor.hq.app.sheet;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Loads sheets by id; a sheet never loaded before starts empty. */
+/** Loads sheets by id; a sheet never loaded before starts empty. Owns each sheet's "today". */
 @Service
 public class SheetService {
 
@@ -21,9 +22,27 @@ public class SheetService {
         return sheets.findById(id).orElseGet(() -> create(id, user));
     }
 
+    /**
+     * The sheet's today. Every date decision and every default date on a sheet must come from
+     * here, never from the real clock.
+     */
+    @Transactional
+    public LocalDate today(String id, String user) {
+        return load(id, user).getToday();
+    }
+
+    /** Change the sheet's today. */
+    @Transactional
+    public Sheet setToday(String id, String user, LocalDate today) {
+        Sheet sheet = load(id, user);
+        sheet.setToday(today);
+        return sheets.saveAndFlush(sheet);
+    }
+
     private Sheet create(String id, String user) {
         try {
-            return sheets.saveAndFlush(new Sheet(id, user, Instant.now()));
+            // The only read of the real clock: a new sheet's today starts as the real date.
+            return sheets.saveAndFlush(new Sheet(id, user, Instant.now(), LocalDate.now()));
         } catch (DataIntegrityViolationException raced) {
             // Another user loaded the same new id at the same moment: theirs is the sheet.
             return sheets.findById(id).orElseThrow(() -> raced);

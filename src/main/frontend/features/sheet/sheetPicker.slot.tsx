@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AppHeader } from '../../slots/defs/appHeader';
 import { useCurrentUser, useSheetId } from '../session/session';
-import { sheetKey, useSheet } from './sheetQuery';
+import { putToday, sheetKey, useSheet } from './sheetQuery';
 
 // Sheet picker: type a sheet id and load it. Loading an id again re-reads it from the store.
 function SheetPicker() {
@@ -13,6 +13,17 @@ function SheetPicker() {
   const [input, setInput] = useState('');
   const [formError, setFormError] = useState('');
   const sheet = useSheet(sheetId, user);
+  const [todayInput, setTodayInput] = useState('');
+  const [todayError, setTodayError] = useState('');
+  const saveToday = useMutation({
+    mutationFn: (today: string) => putToday(sheetId, today, user),
+    onSuccess: (saved) => {
+      // Everything on the sheet that depends on the date is re-read against the new today.
+      queryClient.setQueryData(sheetKey(saved.id), saved);
+      void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'sheet' });
+    },
+    onError: () => setTodayError('That date could not be set as the sheet\'s today.'),
+  });
 
   if (!user) return null;
 
@@ -24,14 +35,28 @@ function SheetPicker() {
       return;
     }
     setFormError('');
+    setTodayError('');
     // Drop whatever was cached for this id so the screen shows what the store holds now.
     void queryClient.resetQueries({ queryKey: sheetKey(id) });
     setSheetId(id);
   };
 
-  const error = formError || (sheet.isError ? 'The sheet could not be loaded.' : '');
+  const submitToday = (e: FormEvent) => {
+    e.preventDefault();
+    setTodayError('');
+    const today = todayInput.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(today) || !isRealDate(today)) {
+      setTodayError('Today is a date, yyyy-mm-dd.');
+      return;
+    }
+    saveToday.mutate(today);
+  };
+
+  const error =
+    formError || todayError || (sheet.isError ? 'The sheet could not be loaded.' : '');
 
   return (
+    <>
     <form onSubmit={load}>
       <label>
         Sheet{' '}
@@ -54,7 +79,31 @@ function SheetPicker() {
       )}
       {error && <span data-testid="sheet-error" role="alert">{error}</span>}
     </form>
+    {sheet.data && (
+      <form onSubmit={submitToday}>
+        Today: <strong data-testid="sheet-today">{sheet.data.today}</strong>{' '}
+        <input
+          type="date"
+          data-testid="sheet-today-input"
+          aria-label="Sheet today"
+          value={todayInput}
+          onChange={(e) => {
+            setTodayInput(e.target.value);
+            setTodayError('');
+          }}
+        />{' '}
+        <button type="submit" data-testid="sheet-today-save" disabled={saveToday.isPending}>
+          Set today
+        </button>
+      </form>
+    )}
+    </>
   );
+}
+
+function isRealDate(iso: string): boolean {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso;
 }
 
 export const contribution = AppHeader.fill({ order: 10, Component: SheetPicker });

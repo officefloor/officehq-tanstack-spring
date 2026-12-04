@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { getJson } from '../../api/http';
+import { getJson, putJson } from '../../api/http';
 
-export type Sheet = { id: string };
+/** A sheet as the store holds it. `today` (yyyy-MM-dd) is the sheet's own today: every date
+ *  decision and default date on the sheet uses it, never the real clock. */
+export type Sheet = { id: string; today: string };
 
 export const sheetKey = (id: string) => ['sheet', id] as const;
 
@@ -12,4 +14,14 @@ export function useSheet(id: string, user: string) {
     queryFn: () => getJson<Sheet>(`/api/sheets/${encodeURIComponent(id)}`, user),
     enabled: id !== '' && user !== '',
   });
+}
+
+/** Change the sheet's today; resolves to the sheet as the store now holds it. */
+export function putToday(id: string, today: string, user: string) {
+  return putJson<Sheet>(`/api/sheets/${encodeURIComponent(id)}/today`, { today }, user);
+}
+
+/** The sheet's today (yyyy-MM-dd), '' until the sheet is loaded. Use this for every date default. */
+export function useSheetToday(id: string, user: string): string {
+  return useSheet(id, user).data?.today ?? '';
 }
