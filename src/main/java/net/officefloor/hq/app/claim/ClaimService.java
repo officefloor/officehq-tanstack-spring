@@ -108,6 +108,58 @@ public class ClaimService {
         return add(sheetId, user, person.getId(), amount, null, "", null);
     }
 
+    /** The claim form's amount: up to two decimals, negative only for a correction. */
+    private static final java.util.regex.Pattern PASTE_AMOUNT = java.util.regex.Pattern.compile("-?\\d{1,13}(\\.\\d{1,2})?");
+
+    /**
+     * Paste claims: each non-blank line is name,amount,date,note (the date blank for the sheet's
+     * today, the note optional and may hold commas) and adds a DRAFT claim, in order, for the person
+     * on the sheet going by that name. One change: every line is held to exactly the claim form's
+     * rules, and if any is refused (422/404/409) nothing is added and nothing is written.
+     */
+    @Transactional
+    public int paste(String sheetId, String user, String text) {
+        sheets.load(sheetId, user);
+        List<String> lines = text == null ? List.of()
+                : text.lines().filter(l -> !l.isBlank()).toList();
+        if (lines.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Paste at least one line");
+        }
+        int n = 0;
+        for (String line : lines) {
+            n++;
+            String[] parts = line.split(",", 4);
+            if (parts.length < 2 || parts[0].isBlank()) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                        "Line " + n + " needs name,amount,date,note");
+            }
+            String amountText = parts[1].trim();
+            if (!PASTE_AMOUNT.matcher(amountText).matches()) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                        "Line " + n + ": the amount must have at most two decimals");
+            }
+            LocalDate date = null;
+            if (parts.length > 2 && !parts[2].isBlank()) {
+                try {
+                    date = LocalDate.parse(parts[2].trim());
+                } catch (java.time.format.DateTimeParseException e) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                            "Line " + n + ": the date must be yyyy-MM-dd");
+                }
+            }
+            String note = parts.length > 3 ? parts[3].trim() : "";
+            if (note.length() > 1000) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Line " + n + ": the note is too long");
+            }
+            final int lineNo = n;
+            Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(parts[0]))
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                            "Line " + lineNo + ": no one on the sheet goes by " + parts[0].trim()));
+            add(sheetId, user, person.getId(), new BigDecimal(amountText).setScale(2), date, note, null);
+        }
+        return n;
+    }
+
     /**
      * Change a DRAFT claim's amount, date and note; a missing date takes the sheet's today. A claim
      * past DRAFT is refused (409): to change an open claim, void it and add a new one.

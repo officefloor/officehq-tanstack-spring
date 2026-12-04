@@ -109,6 +109,23 @@ public class ClaimController {
         return view(service.quickAdd(sheetId, userOf(user), request.name(), request.amount()));
     }
 
+    /** A paste of claims: lines of name,amount,date,note. */
+    public record PasteRequest(@Size(max = 1_000_000) String text) {
+    }
+
+    /** How a paste went: how many claims it added. */
+    public record PasteView(int added) {
+    }
+
+    /** Add a DRAFT claim per pasted line, all or none. */
+    @PostMapping("/claims/paste")
+    public PasteView paste(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid PasteRequest request) {
+        return new PasteView(service.paste(sheetId, userOf(user), request.text()));
+    }
+
     @PutMapping("/claims/{id}")
     public ClaimView update(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
