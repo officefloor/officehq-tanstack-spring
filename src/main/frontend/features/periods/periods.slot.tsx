@@ -5,7 +5,7 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { countsLive, formatCents, heldIds, toCents, useClaims } from '../claims/claimsQuery';
 import type { Claim } from '../claims/claimsQuery';
-import { usePeople } from '../people/peopleQuery';
+import { gradeOn, usePeople } from '../people/peopleQuery';
 import type { Person } from '../people/peopleQuery';
 import { claimDue, NA, rateFor, useRates } from '../rates/ratesQuery';
 import type { Rate } from '../rates/ratesQuery';
@@ -22,14 +22,14 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
  *  skipping n/a and the OPEN claims of people on hold (a live figure raised to the sheet's floor, an overdue claim's late charge on top); 0.00 with nothing that counts. A closed period keeps the total fixed when closed. */
 function periodDueTotal(period: Period, people: Person[], claims: Claim[], rates: Rate[], floor: string, late: Late): string {
   if (period.closed && period.closedTotal !== null) return period.closedTotal;
-  const grades = new Map(people.map((p) => [p.id, p.grade]));
+  const byId = new Map(people.map((p) => [p.id, p]));
   const held = heldIds(people);
   let cents = 0;
   for (const c of claims) {
     if (!countsLive(c, held) || c.date < period.from || c.date > period.to) continue;
-    const grade = grades.get(c.personId);
-    if (grade === undefined) continue;
-    const d = claimDue(c, rateFor(rates, grade, c.date), floor, late);
+    const person = byId.get(c.personId);
+    if (person === undefined) continue;
+    const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
     if (d !== NA) cents += toCents(d);
   }
   return formatCents(cents);

@@ -1,6 +1,10 @@
 package net.officefloor.hq.app.person;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -8,10 +12,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import net.officefloor.hq.app.claim.ClaimStatus;
 
-/** A person on a sheet: a name and a grade (A, B or C). */
+/** A person on a sheet: a name and a grade (A, B or C), dated: each grade applies from its from-date. */
 @Entity
 @Table(name = "person")
 public class Person {
@@ -30,8 +38,10 @@ public class Person {
     @Column(name = "name_key", nullable = false)
     private String nameKey;
 
-    @Column(name = "grade", nullable = false)
-    private String grade;
+    /** The person's grades, each from its date; the first one given applies from the beginning of time. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_grade", joinColumns = @JoinColumn(name = "person_id"))
+    private List<DatedGrade> grades = new ArrayList<>();
 
     /** The date the person is retired from; null when not retired. Set means retired at once,
      *  whatever the date; claims dated after it are refused. */
@@ -53,7 +63,7 @@ public class Person {
     public Person(String sheetId, String name, String grade) {
         this.sheetId = sheetId;
         setName(name);
-        this.grade = grade;
+        this.grades.add(new DatedGrade(null, grade));
     }
 
     public Long getId() {
@@ -83,12 +93,29 @@ public class Person {
         return name.trim().toLowerCase(Locale.ROOT);
     }
 
-    public String getGrade() {
-        return grade;
+    /** The person's grades, each with the date it applies from. */
+    public List<DatedGrade> getGrades() {
+        return List.copyOf(grades);
     }
 
-    public void setGrade(String grade) {
-        this.grade = grade;
+    /** The grade in force on a date: of the grades started by then, the one with the latest from-date. */
+    public String gradeOn(LocalDate date) {
+        return grades.stream()
+                .filter(g -> date == null ? g.getFrom() == null : g.startedBy(date))
+                .max(Comparator.comparing(DatedGrade::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .map(DatedGrade::getGrade)
+                .orElse(null);
+    }
+
+    /** Record the grade from a date (null: the beginning of time), replacing one recorded from the same date. */
+    public void setGradeFrom(LocalDate from, String grade) {
+        for (DatedGrade g : grades) {
+            if (Objects.equals(g.getFrom(), from)) {
+                g.setGrade(grade);
+                return;
+            }
+        }
+        grades.add(new DatedGrade(from, grade));
     }
 
     public LocalDate getRetiredFrom() {

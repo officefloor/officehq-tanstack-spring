@@ -43,14 +43,21 @@ public class PersonService {
         }
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person added = save(new Person(sheetId, name, grade));
-        audit.change("PERSON_ADDED", sheetId, user, "name=" + added.getName(), "grade=" + added.getGrade());
+        audit.change("PERSON_ADDED", sheetId, user, "name=" + added.getName(),
+                "grade=" + added.gradeOn(sheets.today(sheetId, user)));
         rollup.audit(sheetId, user, before);
         return added;
     }
 
+    /**
+     * Save an edit: the name, and the grade from a date (null: the sheet's today), keeping the grades
+     * already recorded. A grade left as the person holds it on the sheet's today, with no from-date,
+     * records nothing.
+     */
     @Transactional
-    public Person update(String sheetId, String user, long id, long version, String name, String grade) {
-        sheets.load(sheetId, user);
+    public Person update(String sheetId, String user, long id, long version, String name, String grade,
+            LocalDate gradeFrom) {
+        LocalDate today = sheets.today(sheetId, user);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         if (person.getVersion() != version) {
@@ -61,11 +68,19 @@ public class PersonService {
         }
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         person.setName(name);
-        person.setGrade(grade);
+        if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
+            person.setGradeFrom(gradeFrom == null ? today : gradeFrom, grade);
+        }
         Person edited = save(person);
-        audit.change("PERSON_EDITED", sheetId, user, "name=" + edited.getName(), "grade=" + edited.getGrade());
+        audit.change("PERSON_EDITED", sheetId, user, "name=" + edited.getName(), "grade=" + edited.gradeOn(today));
         rollup.audit(sheetId, user, before);
         return edited;
+    }
+
+    /** The sheet's today: the date whose grade in force a person's row shows. */
+    @Transactional
+    public LocalDate today(String sheetId, String user) {
+        return sheets.today(sheetId, user);
     }
 
     /** Retire the person from a date; a missing date takes the sheet's today. */

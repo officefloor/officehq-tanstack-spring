@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.claim.Claim;
@@ -92,14 +93,15 @@ public class StatementService {
             counting++;
             if (figure != null) {
                 cents += shown.movePointRight(2).longValueExact();
-                if ((c.getStatus() == ClaimStatus.SETTLED && c.getSettledDue() != null) || c.isStated()) {
+                if ((c.getStatus() == ClaimStatus.SETTLED && c.getSettledDue() != null) || c.isStated()
+                        || !Objects.equals(person.gradeOn(c.getDate()), person.gradeOn(today))) {
                     kept = true;
                 }
             }
             c.bind(figure);
         }
-        boolean rateToday = Rate.inForce(rates.findBySheetIdAndGrade(sheetId, person.getGrade()), person.getGrade(),
-                today).isPresent();
+        boolean rateToday = Rate.inForce(rates.findBySheetIdAndGrade(sheetId, person.gradeOn(today)),
+                person.gradeOn(today), today).isPresent();
         String dueTotal = !rateToday && !kept ? NA : BigDecimal.valueOf(cents, 2).toPlainString();
         claims.saveAllAndFlush(theirs);
         Statement taken = statements.saveAndFlush(new Statement(sheetId, personId, dueTotal, today, counting, user));

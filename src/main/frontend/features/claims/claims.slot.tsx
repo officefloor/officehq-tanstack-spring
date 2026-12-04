@@ -5,6 +5,7 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
 import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
+import { gradeOn } from '../people/peopleQuery';
 import { claimDue, rateFor, useRates } from '../rates/ratesQuery';
 import { AMOUNT, addClaim, claimAction, claimsKey, updateClaim, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
@@ -54,7 +55,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-amount">{c.amount}</span>{' '}
             <span data-testid="claim-date">{c.date}</span>{' '}
             <span data-testid="claim-note">{c.note}</span>{' '}
-            <span data-testid="claim-due">{rates.data && floor && late ? claimDue(c, rateFor(rates.data, person.grade, c.date), floor, late) : ''}</span>{' '}
+            <span data-testid="claim-due">{rates.data && floor && late ? claimDue(c, rateFor(rates.data, gradeOn(person, c.date), c.date), floor, late) : ''}</span>{' '}
             <span data-testid="claim-due-by">{terms !== undefined ? dueBy(c, terms) : ''}</span>{' '}
             <span data-testid="claim-overdue">{terms !== undefined && today ? (isOverdue(c, terms, today) ? 'yes' : 'no') : ''}</span>{' '}
             <span data-testid="claim-period">{periodOf(periods.data, c.date)?.name ?? ''}</span>{' '}

@@ -82,6 +82,8 @@ function PersonForm({
   const queryClient = useQueryClient();
   const [name, setName] = useState(editing?.name ?? '');
   const [grade, setGrade] = useState(editing?.grade ?? 'A');
+  // The date the grade applies from; blank takes the sheet's today.
+  const [gradeFrom, setGradeFrom] = useState('');
   const [error, setError] = useState('');
   // The version of the person this editor loaded: the save is refused if someone saved it since.
   const [version, setVersion] = useState(editing?.version ?? 0);
@@ -109,6 +111,7 @@ function PersonForm({
       } else {
         setName('');
         setGrade('A');
+        setGradeFrom('');
       }
     },
     onError: async (e) => {
@@ -132,7 +135,7 @@ function PersonForm({
       setError('A person needs a name.');
       return;
     }
-    save.mutate({ name, grade });
+    save.mutate({ name, grade, gradeFrom: gradeFrom.trim() });
   };
 
   return (
@@ -164,6 +167,18 @@ function PersonForm({
             </option>
           ))}
         </select>
+      </label>{' '}
+      <label>
+        Grade from{' '}
+        <input
+          type="date"
+          data-testid="person-form-grade-from"
+          value={gradeFrom}
+          onChange={(e) => {
+            setGradeFrom(e.target.value);
+            setError('');
+          }}
+        />
       </label>{' '}
       <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
         {editing ? 'Save' : 'Add person'}

@@ -221,8 +221,8 @@ public class ClaimService {
      * half to even, and at least the sheet's floor; null with no rate in force then.
      */
     private BigDecimal dueNow(String sheetId, Person person, Claim claim) {
-        return sheets.floored(sheetId, Rate.inForce(rates.findBySheetIdAndGrade(sheetId, person.getGrade()),
-                        person.getGrade(), claim.getDate())
+        return sheets.floored(sheetId, Rate.inForce(rates.findBySheetIdAndGrade(sheetId, person.gradeOn(claim.getDate())),
+                        person.gradeOn(claim.getDate()), claim.getDate())
                 .map(r -> claim.getAmount().multiply(r.getPct()).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
                 .orElse(null));
     }

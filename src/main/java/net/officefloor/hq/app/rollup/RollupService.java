@@ -66,7 +66,6 @@ public class RollupService {
         long claimedTotal = 0;
         long dueTotal = 0;
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
-            List<Rate> gradeRates = sheetRates.stream().filter(r -> r.getGrade().equals(p.getGrade())).toList();
             long claimed = 0;
             long due = 0;
             boolean kept = false;
@@ -75,16 +74,17 @@ public class RollupService {
                     continue;
                 }
                 claimed += cents(c.getAmount());
-                BigDecimal figure = charged(sheet, figure(gradeRates, p, c, floor), c);
+                BigDecimal figure = charged(sheet, figure(sheetRates, p, c, floor), c);
                 if (figure == null) {
                     continue;
                 }
                 due += cents(figure);
-                if ((c.getStatus() == ClaimStatus.SETTLED && c.getSettledDue() != null) || c.isStated()) {
+                if ((c.getStatus() == ClaimStatus.SETTLED && c.getSettledDue() != null) || c.isStated()
+                        || !Objects.equals(p.gradeOn(c.getDate()), p.gradeOn(today))) {
                     kept = true;
                 }
             }
-            boolean rateToday = today != null && Rate.inForce(gradeRates, p.getGrade(), today).isPresent();
+            boolean rateToday = today != null && Rate.inForce(sheetRates, p.gradeOn(today), today).isPresent();
             String personDue = !rateToday && !kept ? NA : format(due);
             claimedTotal += claimed;
             if (!NA.equals(personDue)) {
@@ -113,8 +113,7 @@ public class RollupService {
             if (p == null || !p.counts(c.getStatus()) || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
                 continue;
             }
-            List<Rate> gradeRates = sheetRates.stream().filter(r -> r.getGrade().equals(p.getGrade())).toList();
-            BigDecimal figure = charged(sheet, figure(gradeRates, p, c, floor), c);
+            BigDecimal figure = charged(sheet, figure(sheetRates, p, c, floor), c);
             if (figure != null) {
                 due += cents(figure);
             }
@@ -149,14 +148,14 @@ public class RollupService {
      * The figure under a claim's late charge: its settled due, else its stated figure, else its due now raised to
      * the floor (null: n/a).
      */
-    private static BigDecimal figure(List<Rate> gradeRates, Person person, Claim claim, BigDecimal floor) {
+    private static BigDecimal figure(List<Rate> sheetRates, Person person, Claim claim, BigDecimal floor) {
         if (claim.getSettledDue() != null) {
             return claim.getSettledDue();
         }
         if (claim.isStated()) {
             return claim.getStatedDue();
         }
-        return Rate.inForce(gradeRates, person.getGrade(), claim.getDate())
+        return Rate.inForce(sheetRates, person.gradeOn(claim.getDate()), claim.getDate())
                 .map(r -> claim.getAmount().multiply(r.getPct()).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
                 .map(d -> d.compareTo(floor) >= 0 ? d : floor)
                 .orElse(null);

@@ -1,7 +1,7 @@
 import { HomeMain } from '../../slots/defs/homeMain';
 import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
 import type { Person } from '../people/peopleQuery';
-import { usePeople } from '../people/peopleQuery';
+import { gradeOn, usePeople } from '../people/peopleQuery';
 import { claimDue, NA, rateFor, useRates } from '../rates/ratesQuery';
 import type { Rate } from '../rates/ratesQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
@@ -26,7 +26,7 @@ function overdueOf(person: Person, claims: Claim[], rates: Rate[], floor: string
   for (const c of claims) {
     if (c.personId !== person.id || !countsLive(c, held) || !isOverdue(c, late.terms, late.today)) continue;
     count += 1;
-    const d = claimDue(c, rateFor(rates, person.grade, c.date), floor, late);
+    const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
     if (d !== NA) cents += toCents(d);
   }
   return { count, cents };

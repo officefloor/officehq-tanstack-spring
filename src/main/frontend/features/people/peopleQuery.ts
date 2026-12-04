@@ -9,13 +9,27 @@ export const GRADES = ['A', 'B', 'C'] as const;
 export type Person = {
   id: number;
   name: string;
+  /** The grade in force on the sheet's today. */
   grade: string;
+  /** Every grade recorded, each from its date (null: from the beginning of time). */
+  grades: { from: string | null; grade: string }[];
   version: number;
   retired: boolean;
   retiredFrom: string | null;
   held: boolean;
 };
-export type PersonInput = { name: string; grade: string };
+/** The form's values; `gradeFrom` (yyyy-MM-dd, '' for the sheet's today) is the date the grade applies from. */
+export type PersonInput = { name: string; grade: string; gradeFrom: string };
+
+/** The person's grade in force on a date (yyyy-MM-dd): of the grades started by then, the latest. */
+export function gradeOn(person: Pick<Person, 'grade' | 'grades'>, date: string): string {
+  let best: { from: string | null; grade: string } | undefined;
+  for (const g of person.grades ?? []) {
+    if (g.from !== null && g.from > date) continue;
+    if (best === undefined || (best.from ?? '') < (g.from ?? '')) best = g;
+  }
+  return best?.grade ?? person.grade;
+}
 
 // Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.
 export const peopleKey = (sheetId: string) => [...sheetKey(sheetId), 'people'] as const;
@@ -32,12 +46,16 @@ export function usePeople(sheetId: string, user: string, enabled: boolean) {
 }
 
 export function addPerson(sheetId: string, input: PersonInput, user: string) {
-  return postJson<Person>(base(sheetId), input, user);
+  return postJson<Person>(base(sheetId), { name: input.name, grade: input.grade }, user);
 }
 
 /** Save an edit made to `version` of the person; refused (412) when someone saved it since. */
 export function updatePerson(sheetId: string, id: number, version: number, input: PersonInput, user: string) {
-  return putJson<Person>(`${base(sheetId)}/${id}`, { ...input, version }, user);
+  return putJson<Person>(
+    `${base(sheetId)}/${id}`,
+    { name: input.name, grade: input.grade, gradeFrom: input.gradeFrom === '' ? null : input.gradeFrom, version },
+    user,
+  );
 }
 
 /** Put the person on hold (true) or take them off it (false); refused (409) when already so. */
