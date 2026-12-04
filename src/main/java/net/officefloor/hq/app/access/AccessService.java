@@ -599,7 +599,11 @@ public class AccessService {
                 settings.scoreMid(sheetId), settings.scoreHigh(sheetId),
                 settings.scoreLog(sheetId) ? "on" : null, settings.maxOpen(sheetId),
                 settings.pendingSla(sheetId),
-                settings.policyVersions(sheetId).stream().map(LocalDate::toString).toList());
+                settings.policyVersions(sheetId).stream().map(LocalDate::toString).toList(),
+                settings.policyChanges(sheetId).stream()
+                        .map(c -> new SettingsView.Recorded(c.getKey(),
+                                c.getFrom() == null ? null : c.getFrom().toString(), c.getValue()))
+                        .toList());
     }
 
     private static String money(BigDecimal value) {

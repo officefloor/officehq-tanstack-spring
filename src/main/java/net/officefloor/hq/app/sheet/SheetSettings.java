@@ -142,6 +142,13 @@ public class SheetSettings {
                 .toList();
     }
 
+    /** Each policy version, in the order made (version n is the n-th): the change that made it. */
+    public List<SettingChange> policyChanges(String sheetId) {
+        return changes.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .filter(c -> POLICY_KEYS.contains(c.getKey()))
+                .toList();
+    }
+
     /** The policy version in force on the date: how many versions are from a date on or before it. */
     public static int policyVersionOn(List<LocalDate> versions, LocalDate date) {
         if (date == null) {

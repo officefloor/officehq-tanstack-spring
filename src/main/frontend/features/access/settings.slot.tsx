@@ -2,8 +2,9 @@ import { useRef, useState, type FormEvent } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetView } from '../../slots/defs/sheetView';
 import { GRADES } from '../people/usePeople';
-import { PERM_ACTIONS, policyVersion, useSaveSettings, useSettings, type PermAction, type SettingsInput } from './useAccess';
+import { PERM_ACTIONS, policyVersion, policyVersionOn, useSaveSettings, useSettings, type PermAction, type SettingsInput } from './useAccess';
 import { Fig } from '../locale/Fig';
+import { useClaims } from '../claims/useClaims';
 
 type Key = keyof SettingsInput;
 /** The settings that carry a figure: each is saved from a from-date. */
@@ -30,6 +31,8 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
   const current = useSettings(sheetId).data;
   const save = useSaveSettings(sheetId);
   const submitOnce = useSubmitOnce(save);
+  const claims = useClaims(sheetId).data;
+  const [policyShown, setPolicyShown] = useState(false);
   const [values, setValues] = useState<Record<Key, string>>(EMPTY);
   const [touched, setTouched] = useState<Set<Key>>(new Set());
   // the values as now entered, for a save that answers after fields were entered again
@@ -78,8 +81,24 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
     <section data-testid="settings">
       <h2>Settings</h2>
       <p>
-        Policy version <span data-testid="policy-version">{policyVersion(current)}</span>
+        Policy version <span data-testid="policy-version">{policyVersion(current)}</span>{' '}
+        <button type="button" data-testid="policy-show" onClick={() => setPolicyShown(true)}>
+          Show policy versions
+        </button>
       </p>
+      {policyShown && (
+        <ol data-testid="policy-lines">
+          {(current?.policyChanges ?? []).map((c, i) => {
+            // the claims whose policy version this is (a deleted claim is no longer counted)
+            const count = (claims ?? []).filter((cl) => cl.status !== 'DELETED' && policyVersionOn(current, cl.date) === i + 1).length;
+            return (
+              <li key={i} data-testid="policy-line">
+                {`${i + 1} ${c.from ?? 'start'} ${c.key}=${c.value ?? ''} ${count}`}
+              </li>
+            );
+          })}
+        </ol>
+      )}
       <form data-testid="settings-form" onSubmit={submit}>
         <label>
           Clerk limit {field('clerkLimit', 'setting-clerk-limit', '0.00 (blank: no limit)')}

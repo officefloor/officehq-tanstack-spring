@@ -39,6 +39,8 @@ import java.util.Map;
  * {@code policyVersions} is the from-date (yyyy-MM-dd) of each policy version, in the order made:
  * the current policy version is how many there are, and a claim's the number of them from a date on
  * or before its date.
+ * {@code policyChanges} is, for each policy version in the same order, the setting change that made
+ * it: its key, from-date (yyyy-MM-dd) and value (null: blank).
  */
 public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
         String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap,
@@ -49,7 +51,7 @@ public record SettingsView(String clerkLimit, String floor, int terms, String la
         Integer escalateAfter, Integer reviewSla, String proofKinds,
         String defaultGrade, String clerkLimitA, String clerkLimitB, String clerkLimitC,
         Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen, Integer pendingSla,
-        List<String> policyVersions) {
+        List<String> policyVersions, List<Recorded> policyChanges) {
 
     /** One recorded value of a dated setting: its key, from-date (yyyy-MM-dd) and value (null: blank). */
     public record Recorded(String key, String from, String value) {

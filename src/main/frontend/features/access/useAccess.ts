@@ -85,6 +85,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
    *  rounding mode, the floor, the cap, the terms, the late percent or the clerk limit (the sheet's
    *  own) is a new version, numbered from 1. */
   policyVersions: string[];
+  /** For each policy version, in the same order: the setting change that made it (from: null for
+   *  the start). */
+  policyChanges: { key: string; from: string | null; value: string | null }[];
   /** The permission matrix as entered, by action: the roles (comma separated) that may take it;
    *  '' when blank (the standing rule: open, settle, void and close by clerk and steward; reassign
    *  and reopen by steward). Not dated. */
