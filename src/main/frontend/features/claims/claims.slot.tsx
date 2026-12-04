@@ -1308,6 +1308,9 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
   const person = (usePeople(sheetId).data ?? []).find((p) => p.id === personId);
   const dueOfClaim = useClaimDue(sheetId);
   const [editId, setEditId] = useState<number | null>(null);
+  // whether the error shown is that of an edit the server refused as one the claim cannot take
+  // (409): that editor is closed, the form back to adding, its error still shown until the form changes
+  const [refusedEdit, setRefusedEdit] = useState(false);
   // moves on with each change or submit of the form, clearing a claim's refused-edit error
   const [formStamp, setFormStamp] = useState(0);
   const [amount, setAmount] = useState('');
@@ -1362,12 +1365,29 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
     setFormStamp((n) => n + 1);
     // an amount that is not a number with up to two decimals, 0.00 or more, or a date that is
     // not a date, is refused (400): the form keeps its values and shows its error
-    submitOnce({ id: editId, input: { amount, date, note, corrects, ref, tags } }, { onSuccess: resetForm });
+    setRefusedEdit(false);
+    const id = editId;
+    submitOnce(
+      { id, input: { amount, date, note, corrects, ref, tags } },
+      {
+        onSuccess: resetForm,
+        onError: (error) => {
+          // an edit the claim cannot take (409) closes the editor, releasing its lock; any other
+          // refused save leaves it open
+          if (id === null || !(error instanceof HttpError && error.status === 409)) return;
+          if (editIdRef.current !== id) return;
+          unlock.mutate(id);
+          resetForm();
+          setRefusedEdit(true);
+        },
+      },
+    );
   };
 
   const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {
     set(e.target.value);
     save.reset();
+    setRefusedEdit(false);
     fromTemplate.reset();
     setFormStamp((n) => n + 1);
   };
@@ -1439,7 +1459,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
                 : "The template's claim was refused: its date's due-by (the date plus its terms) must be outside any closed period."}
           </p>
         )}
-        {save.isError && save.error instanceof HttpError && save.error.status === 409 && editId !== null && (
+        {save.isError && save.error instanceof HttpError && save.error.status === 409 && (editId !== null || refusedEdit) && (
           <p role="alert" data-testid="claim-form-error">
             Only a draft claim whose due-by is outside any closed period can be edited: to change an open claim, void it and
             add a new one.
@@ -1458,7 +1478,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
         {save.isError &&
           !(save.error instanceof HttpError && save.error.status === 422) &&
           !(save.error instanceof HttpError && save.error.status === 423 && editId !== null) &&
-          !(save.error instanceof HttpError && save.error.status === 409 && editId !== null) && (
+          !(save.error instanceof HttpError && save.error.status === 409 && (editId !== null || refusedEdit)) && (
           <p role="alert" data-testid="claim-form-error">
             Enter an amount with up to two decimals (a negative one only as a correction naming, by number, a settled claim of this person), and a date as yyyy-mm-dd whose due-by (the date plus its terms) is outside any closed
             period.
