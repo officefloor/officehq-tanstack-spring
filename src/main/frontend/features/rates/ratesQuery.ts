@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson, putJson } from '../../api/http';
 import { sheetKey } from '../sheet/sheetQuery';
-import { isCorrection, toCents, formatCents } from '../claims/claimsQuery';
+import { isBound, isCorrection, toCents, formatCents } from '../claims/claimsQuery';
 import type { Claim } from '../claims/claimsQuery';
 import { halfUp, lateCents, roundBasis } from '../claims/overdue';
 import type { Late } from '../claims/overdue';
@@ -67,19 +67,19 @@ export function due(amount: string, pct: string | undefined): string {
 }
 
 /** A claim's figure: the figure fixed when it was settled, else the figure its person's latest
- *  statement bound it to, else live at its person's grade rate in force on the claim's date,
+ *  statement bound it to (a PENDING claim is not bound), else live at its person's grade rate in force on the claim's date,
  *  rounded half up when dated before the sheet's policy date (a correction: when the claim it
  *  corrects is) and half to even otherwise, raised to the sheet's floor unless it is a correction
  *  (two decimals). */
 export function claimFigure(claim: Claim, pct: string | undefined, floor: string, late: Late): string {
   if (claim.settledDue !== null) return claim.settledDue;
-  if (claim.stated) return claim.statedDue ?? NA;
+  if (isBound(claim)) return claim.statedDue ?? NA;
   if (pct === undefined) return NA;
   const cents = dueCents(claim.amount, pct, halfUp(claim, late));
   return formatCents(isCorrection(claim) ? cents : Math.max(cents, toCents(floor)));
 }
 
-/** A claim's due: its figure with the late charge of an OPEN, overdue claim on top (two decimals);
+/** A claim's due: its figure with the late charge of an open (OPEN or PENDING), overdue claim on top (two decimals);
  *  n/a when its figure is. A settled claim's figure already holds the charge frozen in; a correction
  *  has no late charge. */
 export function claimDue(claim: Claim, pct: string | undefined, floor: string, late: Late): string {

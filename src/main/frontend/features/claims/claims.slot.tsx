@@ -97,12 +97,15 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
 const ACTIONS: { action: ClaimAction; label: string }[] = [
   { action: 'open', label: 'Open' },
   { action: 'settle', label: 'Settle' },
+  { action: 'approve', label: 'Approve' },
+  { action: 'reject', label: 'Reject' },
   { action: 'void', label: 'Void' },
 ];
 
 // A claim's status and the buttons that change it. Every button is always offered; the server
-// refuses a change the claim's status does not allow (or the opener settling it), and the refusal
-// shows on the claim — as does a refused edit of the claim (`refused`), cleared by the next action.
+// refuses a change the claim's status does not allow (or the opener settling or approving it, or a
+// clerk approving or rejecting it), and the refusal shows on the claim. A reject carries the reason
+// typed beside it. The refusal shows on the claim — as does a refused edit of the claim (`refused`), cleared by the next action.
 function ClaimStatusActions({
   sheetId,
   user,
@@ -118,16 +121,24 @@ function ClaimStatusActions({
 }) {
   const queryClient = useQueryClient();
   const [error, setError] = useState('');
+  const [reason, setReason] = useState('');
 
   const move = useSingleMutation({
-    mutationFn: (action: ClaimAction) => claimAction(sheetId, claim.id, action, user),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
-    onError: (e) =>
+    mutationFn: (action: ClaimAction) => claimAction(sheetId, claim.id, action, user, reason.trim()),
+    onSuccess: (_claim, action) => {
+      if (action === 'reject') setReason('');
+      return queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+    onError: (e, action) =>
       setError(
         e instanceof HttpError && e.status === 403
-          ? 'The user who opened a claim cannot settle it.'
-          : e instanceof HttpError && e.status === 422
-            ? 'Its due is above the clerk limit: only a steward can settle it.'
+          ? action === 'settle'
+            ? 'The user who opened a claim cannot settle it.'
+            : action === 'approve'
+              ? 'Only a steward who did not open the claim can approve it.'
+              : 'Only a steward can reject a claim.'
+          : e instanceof HttpError && e.status === 400
+            ? 'A rejection needs a reason.'
             : `A ${claim.status} claim cannot change that way.`,
       ),
   });
@@ -135,6 +146,16 @@ function ClaimStatusActions({
   return (
     <>
       <span data-testid="claim-status">{claim.status}</span>{' '}
+      <input
+        data-testid="claim-reject-reason"
+        aria-label="Reject reason"
+        placeholder="Reject reason"
+        value={reason}
+        onChange={(e) => {
+          setReason(e.target.value);
+          setError('');
+        }}
+      />{' '}
       {ACTIONS.map(({ action, label }) => (
         <button
           key={action}
@@ -144,6 +165,10 @@ function ClaimStatusActions({
           onClick={() => {
             setError('');
             onAct();
+            if (action === 'reject' && reason.trim() === '') {
+              setError('A rejection needs a reason.');
+              return;
+            }
             move.mutate(action);
           }}
         >

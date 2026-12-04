@@ -79,7 +79,7 @@ public class RollupService {
                     continue;
                 }
                 due += cents(figure);
-                if ((c.getStatus() == ClaimStatus.SETTLED && c.getSettledDue() != null) || c.isStated()
+                if ((c.getStatus() == ClaimStatus.SETTLED && c.getSettledDue() != null) || (c.isStated() && c.getStatus().isBound())
                         || !Objects.equals(p.gradeOn(c.getDate()), p.gradeOn(today))) {
                     kept = true;
                 }
@@ -146,7 +146,7 @@ public class RollupService {
     }
 
     /**
-     * The figure under a claim's late charge: its settled due, else its stated figure, else its due now (rounded by the sheet's policy date) raised to
+     * The figure under a claim's late charge: its settled due, else its stated figure (unless PENDING), else its due now (rounded by the sheet's policy date) raised to
      * the floor, unless a correction (null: n/a).
      */
     private static BigDecimal figure(Sheet sheet, List<Claim> sheetClaims, List<Rate> sheetRates, Person person,
@@ -154,7 +154,7 @@ public class RollupService {
         if (claim.getSettledDue() != null) {
             return claim.getSettledDue();
         }
-        if (claim.isStated()) {
+        if (claim.isStated() && claim.getStatus().isBound()) {
             return claim.getStatedDue();
         }
         RoundingMode rounding = sheet == null ? RoundingMode.HALF_EVEN
@@ -181,7 +181,7 @@ public class RollupService {
     /** A claim's figure with its late charge on top (none for a sheet not yet stored). */
     private static BigDecimal charged(Sheet sheet, BigDecimal figure, Claim claim) {
         return sheet == null || claim.isCorrection() ? figure
-                : sheet.withLateCharge(figure, claim.getStatus() == ClaimStatus.OPEN, claim.getDate());
+                : sheet.withLateCharge(figure, claim.getStatus().isOpen(), claim.getDate());
     }
 
     private static long cents(BigDecimal amount) {

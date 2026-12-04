@@ -93,7 +93,7 @@ public class StatementService {
             counting++;
             if (figure != null) {
                 cents += shown.movePointRight(2).longValueExact();
-                if ((c.getStatus() == ClaimStatus.SETTLED && c.getSettledDue() != null) || c.isStated()
+                if ((c.getStatus() == ClaimStatus.SETTLED && c.getSettledDue() != null) || (c.isStated() && c.getStatus().isBound())
                         || !Objects.equals(person.gradeOn(c.getDate()), person.gradeOn(today))) {
                     kept = true;
                 }

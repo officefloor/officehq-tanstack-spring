@@ -1,3 +1,4 @@
+import { isOpen } from './claimsQuery';
 import type { Claim } from './claimsQuery';
 
 /** A yyyy-MM-dd date moved on by a number of days (calendar arithmetic in UTC, so no DST drift). */
@@ -11,9 +12,9 @@ export function dueBy(claim: Claim, terms: number): string {
   return addDays(claim.date, terms);
 }
 
-/** Whether a claim is overdue: it is OPEN and its due-by is before the sheet's today. */
+/** Whether a claim is overdue: it is open (OPEN or PENDING) and its due-by is before the sheet's today. */
 export function isOverdue(claim: Claim, terms: number, today: string): boolean {
-  return claim.status === 'OPEN' && dueBy(claim, terms) < today;
+  return isOpen(claim) && dueBy(claim, terms) < today;
 }
 
 /** What a claim's live figures depend on besides its rate and the floor: the sheet's today, its
@@ -58,7 +59,7 @@ function daysBetween(from: string, to: string): number {
 }
 
 /**
- * A claim's late charge in whole cents on a figure (in cents): when it is OPEN and overdue, the late
+ * A claim's late charge in whole cents on a figure (in cents): when it is open and overdue, the late
  * percent of the figure for every full 30 days past its due-by, rounded like its due (half up before
  * the policy date, half to even on or after it);
  * 0 otherwise. Never bound by a statement: it follows the sheet's today.

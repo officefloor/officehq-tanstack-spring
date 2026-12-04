@@ -140,9 +140,9 @@ public class Person {
     }
 
     /** Whether a claim of this person in this status counts toward the live totals: a counting
-     *  status, and not OPEN while the person is held. */
+     *  status, and not open (OPEN or PENDING) while the person is held. */
     public boolean counts(ClaimStatus status) {
-        return status.counts() && !(held && status == ClaimStatus.OPEN);
+        return status.counts() && !(held && status.isOpen());
     }
 
     /** Whether a claim dated so is refused: the person is retired from an earlier date. */

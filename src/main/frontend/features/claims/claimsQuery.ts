@@ -2,10 +2,21 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson, postJson, putJson } from '../../api/http';
 import { sheetKey } from '../sheet/sheetQuery';
 
-/** Where a claim is in its life: DRAFT -> OPEN -> SETTLED; a DRAFT or OPEN claim can become VOID. */
-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+/** Where a claim is in its life: DRAFT -> OPEN -> SETTLED; a DRAFT, OPEN or PENDING claim can become VOID.
+ *  A clerk settling above the clerk limit makes it PENDING: a steward approves it (SETTLED) or rejects it (OPEN). */
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
 /** A status change a claim's buttons ask for. */
-export type ClaimAction = 'open' | 'settle' | 'void';
+export type ClaimAction = 'open' | 'settle' | 'approve' | 'reject' | 'void';
+
+/** Whether a claim is open (OPEN or PENDING): it goes overdue, bears the late charge, and a hold takes it out of the totals. */
+export function isOpen(claim: Claim): boolean {
+  return claim.status === 'OPEN' || claim.status === 'PENDING';
+}
+
+/** Whether a claim is held to its person's latest statement's figure: stated, and not PENDING (which shows its live figure). */
+export function isBound(claim: Claim): boolean {
+  return claim.stated && claim.status !== 'PENDING';
+}
 
 /** A claim as the store holds it; `number` is its number (sheet-wide digits, or <period>-<n> / X-<n> under period numbering), null while DRAFT. `amount` always has two decimals; `date` is yyyy-MM-dd. `settledDue` is the due fixed when it was settled (two decimals), null when none was fixed. `openedBy` is who opened it, null until opened. `stated` is whether the person's latest statement bound it, to the figure `statedDue` (null when n/a). */
 export type Claim = {
@@ -59,24 +70,24 @@ export function updateClaim(sheetId: string, id: number, input: ClaimInput, user
   return putJson<Claim>(`${base(sheetId)}/claims/${id}`, input, user);
 }
 
-/** Move a claim to a new status; the server refuses (409) a change its status does not allow, and (403) the opener settling it. */
-export function claimAction(sheetId: string, id: number, action: ClaimAction, user: string) {
-  return postJson<Claim>(`${base(sheetId)}/claims/${id}/${action}`, {}, user);
+/** Move a claim to a new status; the server refuses (409) a change its status does not allow, and (403) the opener settling or approving it, or a clerk approving or rejecting. A reject carries its reason. */
+export function claimAction(sheetId: string, id: number, action: ClaimAction, user: string, reason?: string) {
+  return postJson<Claim>(`${base(sheetId)}/claims/${id}/${action}`, action === 'reject' ? { reason } : {}, user);
 }
 
-/** Whether a claim counts toward claimed, due-total and every total: only OPEN and SETTLED do. */
+/** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED do. */
 export function counts(claim: Claim): boolean {
-  return claim.status === 'OPEN' || claim.status === 'SETTLED';
+  return isOpen(claim) || claim.status === 'SETTLED';
 }
 
-/** The ids of the people on hold: their OPEN claims count in no live total. */
+/** The ids of the people on hold: their open (OPEN or PENDING) claims count in no live total. */
 export function heldIds(people: { id: number; held: boolean }[]): Set<number> {
   return new Set(people.filter((p) => p.held).map((p) => p.id));
 }
 
-/** Whether a claim counts toward the live totals: it counts, and is not OPEN for a person on hold. */
+/** Whether a claim counts toward the live totals: it counts, and is not open for a person on hold. */
 export function countsLive(claim: Claim, held: Set<number>): boolean {
-  return counts(claim) && !(claim.status === 'OPEN' && held.has(claim.personId));
+  return counts(claim) && !(isOpen(claim) && held.has(claim.personId));
 }
 
 /** An amount as a claim takes it: 0.00 or more, with up to two decimals. */
@@ -99,8 +110,8 @@ export function formatCents(cents: number): string {
   return `${cents < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
 }
 
-/** The sum of the counting (OPEN and SETTLED) claims' amounts, with two decimals, leaving out the
- *  OPEN claims of the people on hold. */
+/** The sum of the counting (OPEN, PENDING and SETTLED) claims' amounts, with two decimals, leaving out the
+ *  open claims of the people on hold. */
 export function claimed(claims: Claim[], held: Set<number> = new Set()): string {
   return formatCents(claims.filter((c) => countsLive(c, held)).reduce((sum, c) => sum + toCents(c.amount), 0));
 }

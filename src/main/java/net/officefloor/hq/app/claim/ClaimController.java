@@ -127,7 +127,7 @@ public class ClaimController {
         return new BulkOpenView(r.done(), r.refused());
     }
 
-    /** Settle an OPEN claim; the user who opened it may not (403). */
+    /** Settle an OPEN claim; the user who opened it may not (403); a clerk above the clerk limit makes it PENDING. */
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
@@ -136,7 +136,30 @@ public class ClaimController {
         return ClaimView.of(service.moveTo(sheetId, userOf(user), id, ClaimStatus.SETTLED));
     }
 
-    /** Void a DRAFT or OPEN claim. */
+    /** A rejection as the claim's row submits it: the reason (required). */
+    public record RejectRequest(@NotBlank @Size(max = 500) String reason) {
+    }
+
+    /** Approve a PENDING claim (a steward other than its opener): it becomes SETTLED, its due frozen now. */
+    @PostMapping("/claims/{id}/approve")
+    public ClaimView approve(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return ClaimView.of(service.approve(sheetId, userOf(user), id));
+    }
+
+    /** Reject a PENDING claim with a reason (a steward): it is OPEN again. */
+    @PostMapping("/claims/{id}/reject")
+    public ClaimView reject(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid RejectRequest request) {
+        return ClaimView.of(service.reject(sheetId, userOf(user), id, request.reason().trim()));
+    }
+
+    /** Void a DRAFT, OPEN or PENDING claim. */
     @PostMapping("/claims/{id}/void")
     public ClaimView voidClaim(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
