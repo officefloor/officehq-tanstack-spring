@@ -1,0 +1,396 @@
+diff --git a/src/main/frontend/features/hold/hold.slot.tsx b/src/main/frontend/features/hold/hold.slot.tsx
+index f5babe185..f31525700 100644
+--- a/src/main/frontend/features/hold/hold.slot.tsx
++++ b/src/main/frontend/features/hold/hold.slot.tsx
+@@ -4,6 +4,7 @@ import { useSingleMutation } from '../../query/useSingleMutation';
+ import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
+ import { holdPerson, peopleKey } from '../people/peopleQuery';
+ import type { Person } from '../people/peopleQuery';
++import { useRowError } from '../people/rowError';
+ 
+ const DATE = /^\d{4}-\d{2}-\d{2}$/;
+ 
+@@ -15,7 +16,7 @@ function HoldCell({ person, sheetId, user }: { person: Person; sheetId: string;
+   const queryClient = useQueryClient();
+   const [from, setFrom] = useState('');
+   const [to, setTo] = useState('');
+-  const [error, setError] = useState('');
++  const [error, setError] = useRowError(person.id);
+ 
+   const hold = useSingleMutation({
+     mutationFn: (f: { from: string; to: string }) => holdPerson(sheetId, person.id, f.from, f.to, user),
+diff --git a/src/main/frontend/features/people/rowError.ts b/src/main/frontend/features/people/rowError.ts
+new file mode 100644
+index 000000000..eb9eddb61
+--- /dev/null
++++ b/src/main/frontend/features/people/rowError.ts
+@@ -0,0 +1,32 @@
++import { useCallback, useEffect, useRef, useState } from 'react';
++
++// A person's row shows at most one error (person-error) at a time: the cells of a row each keep
++// their own, and any cell that sets or clears its error (an action taken, a field changed on that
++// row) removes the error the row's other cells show.
++type Listener = (personId: number, owner: symbol) => void;
++const listeners = new Set<Listener>();
++
++/** A cell's error for a person's row; setting it (to anything) clears the row's other errors. */
++export function useRowError(personId: number): [string, (error: string) => void] {
++  const [error, setErrorState] = useState('');
++  const owner = useRef(Symbol('row-error'));
++
++  useEffect(() => {
++    const listener: Listener = (id, from) => {
++      if (id === personId && from !== owner.current) setErrorState('');
++    };
++    listeners.add(listener);
++    return () => {
++      listeners.delete(listener);
++    };
++  }, [personId]);
++
++  const setError = useCallback(
++    (next: string) => {
++      listeners.forEach((l) => l(personId, owner.current));
++      setErrorState(next);
++    },
++    [personId],
++  );
++  return [error, setError];
++}
+diff --git a/src/main/frontend/features/retire/retire.slot.tsx b/src/main/frontend/features/retire/retire.slot.tsx
+index 76999bb89..156c4a125 100644
+--- a/src/main/frontend/features/retire/retire.slot.tsx
++++ b/src/main/frontend/features/retire/retire.slot.tsx
+@@ -7,6 +7,7 @@ import { useCurrentUser, useSheetId } from '../session/session';
+ import { useSheet } from '../sheet/sheetQuery';
+ import { peopleKey, retirePerson } from '../people/peopleQuery';
+ import type { Person } from '../people/peopleQuery';
++import { useRowError } from '../people/rowError';
+ import { useShowRetired } from './showRetired';
+ 
+ const DATE = /^\d{4}-\d{2}-\d{2}$/;
+@@ -16,7 +17,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
+ function RetireCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
+   const queryClient = useQueryClient();
+   const [from, setFrom] = useState('');
+-  const [error, setError] = useState('');
++  const [error, setError] = useRowError(person.id);
+ 
+   const retire = useSingleMutation({
+     mutationFn: (date: string) => retirePerson(sheetId, person.id, date, user),
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index a78fc6892..d66876f36 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -5,14 +5,15 @@ import { useSingleMutation } from '../../query/useSingleMutation';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { useCurrentUser, useSheetId } from '../session/session';
+ import { useSheet } from '../sheet/sheetQuery';
+-import { CAP, DATED_KEYS, FLOOR, GRADES, LATE_PCT, LIMIT, PERM_ACTIONS, PERM_ROLES, PERM_STANDING, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
++import { CAP, DATED_KEYS, FLOOR, GRADES, LATE_PCT, LIMIT, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+ import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuery';
+ 
+ // The sheet's settings: the clerk limit (the largest due a clerk may settle), the floor (a claim's
+ // live due is at least this), the terms (a claim is due by its date plus this many days; a grade may
+ // have its own, and a claim's due-by is fixed when it is created), the late percent (an
+ // overdue claim's due gains this percent of its figure per full 30 days overdue), and the role each
+-// user name holds — clerk (the default for any name) or steward (settles anything). The policy date
++// user name holds — clerk (the default for any name), steward (settles anything) or viewer (sees
++// everything, changes nothing). The policy date
+ // decides how a claim's live figures round: half up when dated before it, half to even on or after
+ // it (blank: the sheet's today). From the period numbering date (blank: off), a claim opened is
+ // numbered within its period (<period>-<n>), or X-<n> when in no period. The cap (blank: none)
+@@ -225,7 +226,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+       if (v === undefined) continue;
+       const pv = v.trim();
+       if (pv !== '' && !PERM_ROLES.test(pv)) {
+-        setError(`Who may ${a} is a comma separated list of roles (${ROLES.join(', ')}), or blank for the standing rule.`);
++        setError(`Who may ${a} is a comma separated list of roles (${PERM_ROLE_NAMES.join(', ')}), or blank for the standing rule.`);
+         return;
+       }
+       change.permissions = { ...change.permissions, [a]: pv };
+@@ -466,7 +467,7 @@ function RoleForm({ sheetId, user }: { sheetId: string; user: string }) {
+       return;
+     }
+     if (!(ROLES as readonly string[]).includes(r)) {
+-      setError(`A role is ${ROLES.join(' or ')}.`);
++      setError(`A role is ${ROLES.join(', ')}.`);
+       return;
+     }
+     save.mutate({ name: n, role: r });
+diff --git a/src/main/frontend/features/settings/settingsQuery.ts b/src/main/frontend/features/settings/settingsQuery.ts
+index 69894b4dc..8400bac41 100644
+--- a/src/main/frontend/features/settings/settingsQuery.ts
++++ b/src/main/frontend/features/settings/settingsQuery.ts
+@@ -47,7 +47,11 @@ export type DatedKey = (typeof DATED_KEYS)[number];
+ export const GRADES = ['A', 'B', 'C'] as const;
+ export type Grade = (typeof GRADES)[number];
+ 
+-export const ROLES = ['clerk', 'steward'] as const;
++/** The roles a user name can be given: a viewer sees everything and can change nothing. */
++export const ROLES = ['clerk', 'steward', 'viewer'] as const;
++
++/** The roles a permission entry can name. */
++export const PERM_ROLE_NAMES = ['clerk', 'steward'] as const;
+ 
+ // Kept under the sheet's key, so (re-)loading a sheet drops them and re-reads them from the store.
+ export const rolesKey = (sheetId: string) => [...sheetKey(sheetId), 'roles'] as const;
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index 7873f746f..7966c4775 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -1,8 +1,8 @@
+-import { useState } from 'react';
+ import { useQueryClient } from '@tanstack/react-query';
+ import { useSingleMutation } from '../../query/useSingleMutation';
+ import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
+ import type { Person } from '../people/peopleQuery';
++import { useRowError } from '../people/rowError';
+ import { claimsKey } from '../claims/claimsQuery';
+ import { statementsKey, takeStatement, useStatements } from './statementsQuery';
+ 
+@@ -11,7 +11,7 @@ import { statementsKey, takeStatement, useStatements } from './statementsQuery';
+ function StatementCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
+   const queryClient = useQueryClient();
+   const statements = useStatements(sheetId, user);
+-  const [error, setError] = useState('');
++  const [error, setError] = useRowError(person.id);
+   const mine = statements.data?.find((s) => s.personId === person.id);
+ 
+   const take = useSingleMutation({
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index e4ff22507..886c7f34a 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -11,6 +11,7 @@ import java.math.BigDecimal;
+ import java.time.LocalDate;
+ import java.util.List;
+ import java.util.Map;
++import net.officefloor.hq.app.settings.ViewerCounts;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+@@ -148,6 +149,7 @@ public class ClaimController {
+     }
+ 
+     /** Open the selected claims together, in list order; a claim that cannot be opened is left as it is. */
++    @ViewerCounts
+     @PostMapping("/claims/bulk-open")
+     public BulkOpenView bulkOpen(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+@@ -162,6 +164,7 @@ public class ClaimController {
+     }
+ 
+     /** Settle the selected claims together, in list order; a claim that cannot be settled is left as it is. */
++    @ViewerCounts
+     @PostMapping("/claims/bulk-settle")
+     public BulkSettleView bulkSettle(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 3e34684ea..57612619e 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -527,6 +527,10 @@ public class ClaimService {
+     private BulkResult bulkMove(String sheetId, String user, List<Long> ids, ClaimStatus next) {
+         transactions.executeWithoutResult(t -> sheets.load(sheetId, user));
+         Set<Long> selected = new LinkedHashSet<>(ids);
++        if (settings.isViewer(sheetId, user)) {
++            // a viewer's press goes through with nothing done: every selected claim is refused
++            return new BulkResult(0, selected.size());
++        }
+         Map<Long, Integer> personOrder = new HashMap<>();
+         List<Person> listed = people.findBySheetIdOrderByIdAsc(sheetId);
+         for (int i = 0; i < listed.size(); i++) {
+diff --git a/src/main/java/net/officefloor/hq/app/settings/Role.java b/src/main/java/net/officefloor/hq/app/settings/Role.java
+index 28d8c1d35..4772b262f 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/Role.java
++++ b/src/main/java/net/officefloor/hq/app/settings/Role.java
+@@ -2,9 +2,9 @@ package net.officefloor.hq.app.settings;
+ 
+ import java.util.Optional;
+ 
+-/** The role a user name holds on a sheet. Any name without one is a clerk. */
++/** The role a user name holds on a sheet. Any name without one is a clerk. A viewer sees everything and can change nothing. */
+ public enum Role {
+-    CLERK, STEWARD;
++    CLERK, STEWARD, VIEWER;
+ 
+     /** The role as it is written (lower case). */
+     public String value() {
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingsController.java b/src/main/java/net/officefloor/hq/app/settings/SettingsController.java
+index 87f812786..6fc7b8b76 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingsController.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingsController.java
+@@ -42,7 +42,7 @@ public class SettingsController {
+         }
+     }
+ 
+-    /** A role as the form submits it: clerk or steward. */
++    /** A role as the form submits it: clerk, steward or viewer. */
+     public record RoleRequest(@NotBlank String role) {
+     }
+ 
+@@ -110,7 +110,7 @@ public class SettingsController {
+         return service.roles(sheetId, userOf(user)).stream().map(RoleView::of).toList();
+     }
+ 
+-    /** Assign a role (clerk or steward) to a user name; any other role is refused (400). */
++    /** Assign a role (clerk, steward or viewer) to a user name; any other role is refused (400). */
+     @PutMapping("/roles/{name}")
+     public RoleView setRole(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+@@ -118,7 +118,7 @@ public class SettingsController {
+             @RequestHeader(name = "X-User", defaultValue = "") String user,
+             @RequestBody @Valid @NotNull RoleRequest request) {
+         Role role = Role.parse(request.role().trim())
+-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "A role is clerk or steward"));
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "A role is clerk, steward or viewer"));
+         return RoleView.of(service.setRole(sheetId, userOf(user), name.trim(), role));
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+index 63b037671..67ce8b29e 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+@@ -58,6 +58,12 @@ public class SettingsService {
+         return roles.findBySheetIdAndUserName(sheetId, name).map(SheetRole::getRole).orElse(Role.CLERK);
+     }
+ 
++    /** Whether a user name is a viewer on the sheet: one who sees everything and can change nothing. */
++    @Transactional(readOnly = true)
++    public boolean isViewer(String sheetId, String name) {
++        return roleOf(sheetId, name) == Role.VIEWER;
++    }
++
+     /** The actions the permission matrix covers, each with the roles that may take it under the standing rule. */
+     public static final Map<String, List<Role>> PERMISSIONS = permissions();
+ 
+@@ -88,7 +94,7 @@ public class SettingsService {
+             return out;
+         }
+         for (String part : value.split(",", -1)) {
+-            Role r = Role.parse(part.trim()).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
++            Role r = Role.parse(part.trim()).filter(x -> x != Role.VIEWER).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                     "A permission is a comma separated list of roles: clerk, steward"));
+             if (!out.contains(r)) {
+                 out.add(r);
+diff --git a/src/main/java/net/officefloor/hq/app/settings/ViewerCounts.java b/src/main/java/net/officefloor/hq/app/settings/ViewerCounts.java
+new file mode 100644
+index 000000000..4c496e008
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/settings/ViewerCounts.java
+@@ -0,0 +1,15 @@
++package net.officefloor.hq.app.settings;
++
++import java.lang.annotation.ElementType;
++import java.lang.annotation.Retention;
++import java.lang.annotation.RetentionPolicy;
++import java.lang.annotation.Target;
++
++/**
++ * Marks a bulk or generate endpoint a viewer's press goes through: it does nothing and reports
++ * every selected item refused, rather than being refused with an error by {@link ViewerGuard}.
++ */
++@Target(ElementType.METHOD)
++@Retention(RetentionPolicy.RUNTIME)
++public @interface ViewerCounts {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java b/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java
+new file mode 100644
+index 000000000..f17785527
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java
+@@ -0,0 +1,53 @@
++package net.officefloor.hq.app.settings;
++
++import jakarta.servlet.http.HttpServletRequest;
++import jakarta.servlet.http.HttpServletResponse;
++import java.util.Map;
++import org.springframework.http.HttpMethod;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Component;
++import org.springframework.web.method.HandlerMethod;
++import org.springframework.web.server.ResponseStatusException;
++import org.springframework.web.servlet.HandlerInterceptor;
++import org.springframework.web.servlet.HandlerMapping;
++
++/**
++ * Refuses (403) every change a viewer asks of a sheet: any request on a sheet that is not a GET.
++ * A handler marked {@link ViewerCounts} is let through, and does nothing for a viewer itself.
++ */
++@Component
++public class ViewerGuard implements HandlerInterceptor {
++
++    private final SettingsService settings;
++
++    public ViewerGuard(SettingsService settings) {
++        this.settings = settings;
++    }
++
++    @Override
++    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
++        if (HttpMethod.GET.matches(request.getMethod()) || HttpMethod.HEAD.matches(request.getMethod())
++                || HttpMethod.OPTIONS.matches(request.getMethod())) {
++            return true;
++        }
++        if (!(handler instanceof HandlerMethod method) || method.hasMethodAnnotation(ViewerCounts.class)) {
++            return true;
++        }
++        @SuppressWarnings("unchecked")
++        Map<String, String> vars = (Map<String, String>) request
++                .getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
++        if (vars == null) {
++            return true;
++        }
++        String sheetId = vars.containsKey("sheetId") ? vars.get("sheetId") : vars.get("id");
++        if (sheetId == null) {
++            return true;
++        }
++        String user = request.getHeader("X-User");
++        String name = user == null || user.isBlank() ? "?" : user.trim();
++        if (settings.isViewer(sheetId, name)) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A viewer can change nothing");
++        }
++        return true;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/settings/ViewerGuardConfig.java b/src/main/java/net/officefloor/hq/app/settings/ViewerGuardConfig.java
+new file mode 100644
+index 000000000..91f432277
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/settings/ViewerGuardConfig.java
+@@ -0,0 +1,21 @@
++package net.officefloor.hq.app.settings;
++
++import org.springframework.context.annotation.Configuration;
++import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
++import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
++
++/** Puts the {@link ViewerGuard} in front of the sheet API. */
++@Configuration
++public class ViewerGuardConfig implements WebMvcConfigurer {
++
++    private final ViewerGuard guard;
++
++    public ViewerGuardConfig(ViewerGuard guard) {
++        this.guard = guard;
++    }
++
++    @Override
++    public void addInterceptors(InterceptorRegistry registry) {
++        registry.addInterceptor(guard).addPathPatterns("/api/sheets/**");
++    }
++}
+diff --git a/src/main/resources/db/migration/V38__role_viewer.sql b/src/main/resources/db/migration/V38__role_viewer.sql
+new file mode 100644
+index 000000000..ab20d7a31
+--- /dev/null
++++ b/src/main/resources/db/migration/V38__role_viewer.sql
+@@ -0,0 +1,7 @@
++-- A user name can be a viewer: one who sees everything and can change nothing. The role column is
++-- replaced so its check allows it.
++ALTER TABLE sheet_role ADD COLUMN role_new VARCHAR(20) NOT NULL DEFAULT 'clerk'
++    CHECK (role_new IN ('clerk', 'steward', 'viewer'));
++UPDATE sheet_role SET role_new = role;
++ALTER TABLE sheet_role DROP COLUMN role;
++ALTER TABLE sheet_role ALTER COLUMN role_new RENAME TO role;
