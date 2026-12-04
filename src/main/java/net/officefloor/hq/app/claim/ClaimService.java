@@ -2,6 +2,7 @@ package net.officefloor.hq.app.claim;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
@@ -42,7 +43,7 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         Claim added = claims.saveAndFlush(new Claim(sheetId, personId, amount, date == null ? today : date, note));
-        record("CLAIM_ADDED", user, person, added);
+        record("CLAIM_ADDED", user, person, added, added.getNumber());
         return added;
     }
 
@@ -56,7 +57,7 @@ public class ClaimService {
         Claim edited = claims.saveAndFlush(claim);
         Person person = people.findByIdAndSheetId(edited.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-        record("CLAIM_EDITED", user, person, edited);
+        record("CLAIM_EDITED", user, person, edited, edited.getNumber());
         return edited;
     }
 
@@ -64,12 +65,18 @@ public class ClaimService {
     @Transactional
     public Claim moveTo(String sheetId, String user, long id, ClaimStatus next) {
         sheets.load(sheetId, user);
-        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         ClaimStatus was = claim.getStatus();
+        Long hadNumber = claim.getNumber();
         if (!claim.moveTo(next)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A " + was + " claim cannot become " + next);
+        }
+        if (next == ClaimStatus.OPEN) {
+            claim.number(sheets.nextClaimNumber(sheetId, user));
+        } else if (next == ClaimStatus.VOID) {
+            claim.clearNumber();
         }
         Claim moved = claims.saveAndFlush(claim);
         Person person = people.findByIdAndSheetId(moved.getPersonId(), sheetId)
@@ -80,13 +87,21 @@ public class ClaimService {
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalStateException("A claim never returns to DRAFT");
         };
-        record(event, user, person, moved);
+        // A voided claim's line carries the number it had.
+        record(event, user, person, moved, next == ClaimStatus.VOID ? hadNumber : moved.getNumber());
         return moved;
     }
 
-    /** Audit a claim change: the person's name, the amount as shown (two decimals) and the date (yyyy-mm-dd). */
-    private void record(String event, String user, Person person, Claim claim) {
-        audit.change(event, claim.getSheetId(), user, "person=" + person.getName(),
-                "amount=" + claim.getAmount().toPlainString(), "date=" + claim.getDate());
+    /**
+     * Audit a claim change: the person's name, the amount as shown (two decimals) and the date
+     * (yyyy-mm-dd), then number=&lt;number&gt; when the claim has one.
+     */
+    private void record(String event, String user, Person person, Claim claim, Long number) {
+        List<String> fields = new ArrayList<>(List.of("person=" + person.getName(),
+                "amount=" + claim.getAmount().toPlainString(), "date=" + claim.getDate()));
+        if (number != null) {
+            fields.add("number=" + number);
+        }
+        audit.change(event, claim.getSheetId(), user, fields.toArray(String[]::new));
     }
 }

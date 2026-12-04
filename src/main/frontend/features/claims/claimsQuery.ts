@@ -7,8 +7,8 @@ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
 /** A status change a claim's buttons ask for. */
 export type ClaimAction = 'open' | 'settle' | 'void';
 
-/** A claim as the store holds it. `amount` always has two decimals; `date` is yyyy-MM-dd. */
-export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus };
+/** A claim as the store holds it; `number` is the sheet's number for it, null while DRAFT or once VOID. `amount` always has two decimals; `date` is yyyy-MM-dd. */
+export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: number | null };
 /** A claim as the form submits it; a null date takes the sheet's today. */
 export type ClaimInput = { amount: string; date: string | null; note: string };
 

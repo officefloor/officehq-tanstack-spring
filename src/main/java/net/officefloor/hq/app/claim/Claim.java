@@ -40,6 +40,10 @@ public class Claim {
     @Column(name = "status", nullable = false, length = 10)
     private ClaimStatus status = ClaimStatus.DRAFT;
 
+    /** The sheet's number for this claim, given when it is opened; none while DRAFT or once VOID. */
+    @Column(name = "claim_number")
+    private Long number;
+
     protected Claim() {
     }
 
@@ -63,6 +67,20 @@ public class Claim {
         }
         status = next;
         return true;
+    }
+
+    /** Give the claim its number on the sheet. */
+    public void number(long number) {
+        this.number = number;
+    }
+
+    /** Clear the claim's number (the number is not given to anyone else). */
+    public void clearNumber() {
+        this.number = null;
+    }
+
+    public Long getNumber() {
+        return number;
     }
 
     public ClaimStatus getStatus() {

@@ -39,6 +39,18 @@ public class SheetService {
         return sheets.saveAndFlush(sheet);
     }
 
+    /**
+     * The sheet's next claim number: 1 for the first, then 2, and so on. Taken under the sheet row's
+     * lock, so two claims opened at the same moment get different numbers, and a number taken by a
+     * change that is rolled back is handed out again (no gaps).
+     */
+    @Transactional
+    public long nextClaimNumber(String id, String user) {
+        load(id, user);
+        sheets.advanceClaimNumber(id);
+        return sheets.lastClaimNumber(id);
+    }
+
     private Sheet create(String id, String user) {
         try {
             // The only read of the real clock: a new sheet's today starts as the real date.
