@@ -329,6 +329,54 @@ public class ClaimService {
     }
 
     /**
+     * Split an amount (more than 0.00, less than the claim's amount) off an OPEN claim: the claim
+     * keeps the rest and loses any figure a statement bound it to; a new OPEN claim with the
+     * split-off amount, the same date and note, the next number, opened by the user and with a due-by
+     * fixed now from the terms in force on the date, is listed as its person's newest claim and names
+     * the original's number as split-from. Refused (403) for a role that may not open a claim; (409)
+     * for a claim not OPEN, deferred, or in a closed period; (422) for an amount out of range.
+     */
+    @Transactional
+    public Claim split(String sheetId, String user, long id, BigDecimal amount) {
+        LocalDate today = sheets.today(sheetId, user);
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        settings.requireAllowed(sheetId, user, "open", "Your role may not open a claim");
+        if (claim.getStatus() != ClaimStatus.OPEN) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Only an OPEN claim can be split; this one is " + claim.getStatus());
+        }
+        if (claim.isDeferredOn(today)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The claim is deferred until " + claim.getDeferredUntil() + " and cannot be split");
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        if (amount == null || amount.signum() <= 0 || amount.compareTo(claim.getAmount()) >= 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                    "The amount split off must be more than 0.00 and less than the claim's amount");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        claim.splitOff(amount);
+        Claim kept = claims.saveAndFlush(claim);
+        LocalDate on = kept.getDate();
+        LocalDate dueBy = on.plusDays(sheets.load(sheetId, user).termsFor(person.gradeOn(on), on));
+        Claim part = new Claim(sheetId, person.getId(), amount, on, dueBy, kept.getNote(), null);
+        part.listAt(claims.nextListOrder());
+        part.moveTo(ClaimStatus.OPEN);
+        number(sheetId, user, part);
+        part.openedBy(user);
+        part.splitFrom(kept.getNumber());
+        Claim added = claims.saveAndFlush(part);
+        logStatus(sheetId, user, person, added);
+        record("CLAIM_SPLIT", user, person, kept, kept.getNumber(), "into=" + added.getNumber());
+        record("CLAIM_OPENED", user, person, added, added.getNumber());
+        rollup.audit(sheetId, user, before);
+        return added;
+    }
+
+    /**
      * A steward approves a PENDING claim: it becomes SETTLED, its due frozen at the figure it shows now.
      * A clerk is refused (403), as is the user who opened the claim (403); a claim not PENDING (409).
      */

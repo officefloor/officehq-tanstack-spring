@@ -35,14 +35,14 @@ public class ClaimController {
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note,
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
             String statedDue, String corrects, LocalDate dueBy, List<LogLine> log, LocalDate deferredUntil,
-            int proofs) {
+            int proofs, String splitFrom) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(), c.getOpenedBy(),
                     c.isStated(), c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
                     c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList(), c.getDeferredUntil(),
-                    c.getProofs());
+                    c.getProofs(), c.getSplitFrom());
         }
     }
 
@@ -250,6 +250,20 @@ public class ClaimController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid DeferRequest request) {
         return view(service.defer(sheetId, userOf(user), id, request.until()));
+    }
+
+    /** A split as the claim's row submits it: the amount to split off (two decimals at most). */
+    public record SplitRequest(@NotNull @Digits(integer = 13, fraction = 2) BigDecimal amount) {
+    }
+
+    /** Split an amount off an OPEN claim into a new OPEN claim; the new claim is returned. */
+    @PostMapping("/claims/{id}/split")
+    public ClaimView split(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid SplitRequest request) {
+        return view(service.split(sheetId, userOf(user), id, request.amount()));
     }
 
     /** Void a DRAFT, OPEN or PENDING claim. */

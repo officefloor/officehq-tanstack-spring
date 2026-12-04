@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
 import { gradeOn, usePeople } from '../people/peopleQuery';
 import { claimDue, rateFor, useRates } from '../rates/ratesQuery';
-import { SIGNED_AMOUNT, addClaim, addProof, claimAction, claimsKey, deferClaim, isDeferred, reassignClaim, updateClaim, useClaims } from './claimsQuery';
+import { AMOUNT, SIGNED_AMOUNT, addClaim, addProof, claimAction, claimsKey, deferClaim, isDeferred, reassignClaim, splitClaim, toCents, updateClaim, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
@@ -73,6 +73,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
             <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
             <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
+            <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
             <ClaimStatusActions
               sheetId={sheetId}
               user={user}
@@ -136,6 +137,7 @@ function ClaimStatusActions({
   const people = usePeople(sheetId, user, true);
   const [reassignTo, setReassignTo] = useState('');
   const [deferTo, setDeferTo] = useState('');
+  const [splitAmount, setSplitAmount] = useState('');
   const today = useSheetToday(sheetId, user);
 
   const move = useSingleMutation({
@@ -208,6 +210,26 @@ function ClaimStatusActions({
           : claim.status !== 'OPEN'
             ? `A ${claim.status} claim cannot be deferred; only an OPEN one can.`
             : 'This claim cannot be deferred (its date is inside a closed period).',
+      ),
+  });
+
+  const split = useSingleMutation({
+    mutationFn: (amount: string) => splitClaim(sheetId, claim.id, amount, user),
+    onSuccess: () => {
+      setSplitAmount('');
+      return queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'Your role may not open a claim, so it may not split one.'
+          : e instanceof HttpError && e.status === 422
+            ? "The amount split off must be more than 0.00 and less than the claim's amount."
+            : claim.status !== 'OPEN'
+              ? `A ${claim.status} claim cannot be split; only an OPEN one can.`
+              : isDeferred(claim, today)
+                ? 'A deferred claim cannot be split.'
+                : 'This claim cannot be split (its date is inside a closed period).',
       ),
   });
 
@@ -315,6 +337,34 @@ function ClaimStatusActions({
         }}
       >
         Defer
+      </button>{' '}
+      <input
+        data-testid="claim-split-amount"
+        aria-label="Split amount"
+        placeholder="Split amount"
+        inputMode="decimal"
+        value={splitAmount}
+        onChange={(e) => {
+          setSplitAmount(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-split"
+        disabled={split.isPending}
+        onClick={() => {
+          setError('');
+          onAct();
+          const a = splitAmount.trim();
+          if (!AMOUNT.test(a) || toCents(a) <= 0 || toCents(a) >= toCents(claim.amount)) {
+            setError("The amount split off must be more than 0.00 and less than the claim's amount.");
+            return;
+          }
+          split.mutate(a);
+        }}
+      >
+        Split
       </button>{' '}
       {(error || refused) && (
         <span data-testid="claim-error" role="alert">

@@ -45,6 +45,8 @@ export type Claim = {
   deferredUntil: string | null;
   /** How many proofs the claim has (raised by one at a time). */
   proofs: number;
+  /** The number of the claim this one was split off; null unless it was split off another. */
+  splitFrom: string | null;
   /** Each status the claim has had, oldest first: who moved it there, the sheet's today then (yyyy-MM-dd) and its due then (two decimals, or n/a). */
   log: ClaimLogLine[];
 };
@@ -90,6 +92,13 @@ export function updateClaim(sheetId: string, id: number, input: ClaimInput, user
  *  a closed period, (422) for a date not after today. */
 export function deferClaim(sheetId: string, id: number, until: string, user: string) {
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/defer`, { until }, user);
+}
+
+/** Split an amount (more than 0.00, less than the claim's amount) off an OPEN claim into a new OPEN
+ *  claim, returned; refused (403) for a role that may not open a claim, (409) for a claim not OPEN,
+ *  deferred or in a closed period, (422) for an amount out of range. */
+export function splitClaim(sheetId: string, id: number, amount: string, user: string) {
+  return postJson<Claim>(`${base(sheetId)}/claims/${id}/split`, { amount }, user);
 }
 
 /** Raise a claim's proofs count by one; the server refuses (409) a SETTLED or VOID claim, or one in a closed period. */
