@@ -315,6 +315,46 @@ public class PersonService {
     }
 
     /**
+     * A steward merges grade {@code from} into grade {@code into}: GRADE_MERGED is recorded, then
+     * every person (in list order) whose grade in force on the sheet's today is {@code from} is
+     * given {@code into} from the sheet's today exactly as the person form would (PERSON_EDITED
+     * and the rollup lines that move), then the rollup lines the merge as a whole moved. Refused: anyone not a steward (403), a grade not one of the
+     * sheet's (400), the same grade twice (409), a retired grade to merge into (409). Returns how
+     * many people were changed.
+     */
+    @Transactional
+    public int mergeGrade(String sheetId, String user, String fromGrade, String intoGrade) {
+        access.refuseUnlessSteward(sheetId, user, "merge grades");
+        String from = fromGrade == null ? "" : fromGrade.strip();
+        String into = intoGrade == null ? "" : intoGrade.strip();
+        if (!GradeService.GRADES.contains(from) || !GradeService.GRADES.contains(into)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "no such grade");
+        }
+        if (from.equals(into)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a grade cannot be merged into itself");
+        }
+        grades.requireChoosable(sheetId, into);
+        sheets.load(sheetId);
+        // the sheet stays locked until this transaction ends, so two merges take turns
+        sheets.lock(sheetId);
+        LocalDate today = sheets.today(sheetId);
+        audit.recordOnCommit("GRADE_MERGED sheet=" + sheetId + " by=" + user + " from=" + from + " into=" + into);
+        // the merge as a whole also records the figures it moved, after each person's own lines
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        int changed = 0;
+        for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+            if (!from.equals(person.gradeOn(today))) {
+                continue;
+            }
+            update(sheetId, user, person.getId(), person.getVersion(), person.getName(), into, "",
+                    person.getTerms(), person.getContact());
+            changed++;
+        }
+        rollup.recordChanges(sheetId, user, before);
+        return changed;
+    }
+
+    /**
      * Retires the selected people from {@code date} (blank: the sheet's today), each in list order
      * (by position) exactly as the row's retire would: each records its PERSON_RETIRED and the
      * rollup lines that move. All or nothing: a date that is not yyyy-mm-dd is refused (400) before

@@ -23,3 +23,18 @@ export function useRetireGrade(sheetId: string) {
     },
   });
 }
+
+export type GradeMergeResult = { from: string; into: string; changed: number };
+
+/** A steward merges a grade into another: everyone whose grade in force today is the merged grade
+ *  is given the other from the sheet's today. Not a steward (403) or the same grade twice (409) is
+ *  refused. Every figure under the sheet may move, so it is all fetched afresh. */
+export function useMergeGrade(sheetId: string) {
+  return useMutation({
+    mutationFn: (req: { from: string; into: string }) =>
+      postJson<GradeMergeResult>(`${gradesPath(sheetId)}/merge`, req),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
