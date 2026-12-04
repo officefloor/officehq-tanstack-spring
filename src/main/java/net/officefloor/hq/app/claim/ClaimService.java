@@ -431,7 +431,8 @@ public class ClaimService {
         BigDecimal old = claim.getSettledDue();
         BigDecimal due = dueNow(sheetId, person, claim);
         if (!claim.isCorrection()) {
-            due = sheets.withLateCharge(sheetId, user, due, true, claim.getDate(), claim.getDueBy());
+            due = sheets.floored(sheetId,
+                    sheets.withLateCharge(sheetId, user, due, true, claim.getDate(), claim.getDueBy()), claim.getDate());
         }
         claim.fixDue(due);
         Claim moved = claims.saveAndFlush(claim);
@@ -655,8 +656,9 @@ public class ClaimService {
     }
 
     /**
-     * The due a claim shows: its {@link #figure} with the late charge it has as of the sheet's today
-     * on top (an open — OPEN or PENDING — overdue claim's); null for n/a.
+     * The due a claim shows: the greater of the floor in force on its date and its {@link #figure} with
+     * the late charge it has as of the sheet's today on top (an open — OPEN or PENDING — overdue
+     * claim's); a settled claim's frozen due; a correction's figure as it is; null for n/a.
      */
     public BigDecimal shown(String sheetId, String user, Person person, Claim claim) {
         return shown(sheetId, user, person, claim, claim.getStatus());
@@ -667,9 +669,14 @@ public class ClaimService {
         if (claim.isCorrection()) {
             return figure(sheetId, person, claim); // a correction has no late charge
         }
+        BigDecimal figure = figure(sheetId, person, claim, status);
+        if (claim.getSettledDue() != null) {
+            return figure; // a settled figure stays frozen
+        }
         boolean open = status.isOpen() && !claim.isDeferredOn(sheets.today(sheetId, user));
-        return sheets.withLateCharge(sheetId, user, figure(sheetId, person, claim, status), open,
-                claim.getDate(), claim.getDueBy());
+        // The late charge is worked out on the figure alone; the floor in force on the claim's date is applied last.
+        return sheets.floored(sheetId, sheets.withLateCharge(sheetId, user, figure, open,
+                claim.getDate(), claim.getDueBy()), claim.getDate());
     }
 
     /**
@@ -692,7 +699,7 @@ public class ClaimService {
 
     /**
      * A claim's due now: amount x its person's grade rate in force on the claim's date / 100, rounded
-     * by the sheet's policy date (see {@link #roundDate}), and (unless a correction) at least the sheet's floor; null with no rate in force then.
+     * by the sheet's policy date (see {@link #roundDate}) — the rate figure, before any late charge or floor; null with no rate in force then.
      */
     private BigDecimal dueNow(String sheetId, Person person, Claim claim) {
         RoundingMode rounding = sheets.rounding(sheetId, roundDate(sheetId, claim));
@@ -700,7 +707,7 @@ public class ClaimService {
                         person.gradeOn(claim.getDate()), claim.getDate())
                 .map(r -> claim.getAmount().multiply(r.getPct()).movePointLeft(2).setScale(2, rounding))
                 .orElse(null);
-        return claim.isCorrection() ? due : sheets.floored(sheetId, due, claim.getDate()); // a correction has no floor
+        return due;
     }
 
     /**

@@ -226,12 +226,11 @@ public class RollupService {
     }
 
     /**
-     * The figure under a claim's late charge: its settled due, else its stated figure (unless PENDING), else its due now (rounded by the sheet's policy date) raised to
-     * the floor in force on its date, unless a correction (null: n/a).
+     * The figure under a claim's late charge: its settled due, else its stated figure (unless PENDING), else its due now (rounded by the sheet's policy date), unfloored;
+     * the floor is applied after the late charge (null: n/a).
      */
     private static BigDecimal figure(Sheet sheet, List<Claim> sheetClaims, List<Rate> sheetRates, Person person,
             Claim claim) {
-        BigDecimal floor = sheet == null ? Sheet.DEFAULT_FLOOR : sheet.floorOn(claim.getDate());
         if (claim.getSettledDue() != null) {
             return claim.getSettledDue();
         }
@@ -242,7 +241,6 @@ public class RollupService {
                 : sheet.roundingFor(roundDate(sheetClaims, claim));
         return Rate.inForce(sheetRates, person.gradeOn(claim.getDate()), claim.getDate())
                 .map(r -> claim.getAmount().multiply(r.getPct()).movePointLeft(2).setScale(2, rounding))
-                .map(d -> claim.isCorrection() || d.compareTo(floor) >= 0 ? d : floor)
                 .orElse(null);
     }
 
@@ -261,9 +259,15 @@ public class RollupService {
 
     /** A claim's figure with its late charge on top (none for a sheet not yet stored). */
     private static BigDecimal charged(Sheet sheet, BigDecimal figure, Claim claim) {
-        return sheet == null || claim.isCorrection() ? figure
-                : sheet.withLateCharge(figure, claim.getStatus().isOpen() && !claim.isDeferredOn(sheet.getToday()),
-                        claim.getDate(), claim.getDueBy());
+        if (claim.isCorrection() || claim.getSettledDue() != null) {
+            return figure; // a correction has no floor and no charge; a settled figure stays frozen
+        }
+        if (sheet == null) {
+            return figure == null || figure.compareTo(Sheet.DEFAULT_FLOOR) >= 0 ? figure : Sheet.DEFAULT_FLOOR;
+        }
+        // The late charge is worked out on the figure alone; the floor is applied last.
+        return sheet.floored(sheet.withLateCharge(figure, claim.getStatus().isOpen() && !claim.isDeferredOn(sheet.getToday()),
+                claim.getDate(), claim.getDueBy()), claim.getDate());
     }
 
     private static long cents(BigDecimal amount) {

@@ -43,8 +43,8 @@ export function closedPersonDueTotal(period: Period, person: Person): string {
   return period.closedPersonTotals?.[String(person.id)] ?? '0.00';
 }
 
-/** A period's due-total: the sum of the people's due-totals for it (a live figure raised to the
- *  sheet's floor, an overdue claim's late charge on top); 0.00 with nothing that counts. A closed
+/** A period's due-total: the sum of the people's due-totals for it (an overdue claim's late charge on
+ *  its figure, then the floor in force on its date applied last); 0.00 with nothing that counts. A closed
  *  period keeps the total fixed when closed (the sum of the people's fixed figures). */
 export function periodDueTotal(period: Period, people: Person[], claims: Claim[], rates: Rate[], floor: string, late: Late): string {
   if (period.closed && period.closedTotal !== null) return period.closedTotal;

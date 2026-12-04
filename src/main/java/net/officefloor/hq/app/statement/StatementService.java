@@ -87,7 +87,7 @@ public class StatementService {
                 c.unbind();
                 continue;
             }
-            // The statement binds the figure under the late charge; its due-total is what each claim shows.
+            // The statement binds the rate figure (under the late charge and floor); its due-total is what each claim shows.
             BigDecimal figure = claimService.figure(sheetId, person, c);
             BigDecimal shown = claimService.shown(sheetId, user, person, c);
             counting++;
