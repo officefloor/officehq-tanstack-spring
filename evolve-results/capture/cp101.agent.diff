@@ -1,0 +1,221 @@
+diff --git a/src/main/frontend/features/audit/auditQuery.ts b/src/main/frontend/features/audit/auditQuery.ts
+new file mode 100644
+index 000000000..94b04a5bc
+--- /dev/null
++++ b/src/main/frontend/features/audit/auditQuery.ts
+@@ -0,0 +1,10 @@
++import { getJson } from '../../api/http';
++
++const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
++
++/** The sheet's audit lines as the audit file holds them, newest first; with a name, only the lines
++ *  about that person (name= or person=, case and surrounding spaces ignored). */
++export function fetchAuditLines(sheetId: string, name: string, user: string) {
++  const q = name.trim() === '' ? '' : `?name=${encodeURIComponent(name)}`;
++  return getJson<string[]>(`${base(sheetId)}/audit${q}`, user);
++}
+diff --git a/src/main/frontend/features/audit/auditView.slot.tsx b/src/main/frontend/features/audit/auditView.slot.tsx
+new file mode 100644
+index 000000000..01ba60ba1
+--- /dev/null
++++ b/src/main/frontend/features/audit/auditView.slot.tsx
+@@ -0,0 +1,71 @@
++import { useState } from 'react';
++import type { FormEvent } from 'react';
++import { useSingleMutation } from '../../query/useSingleMutation';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { useCurrentUser, useSheetId } from '../session/session';
++import { useSheet } from '../sheet/sheetQuery';
++import { fetchAuditLines } from './auditQuery';
++
++// The audit viewer: a filter entry, a show button and the list of the sheet's audit lines, read
++// from the audit file each time the button is pressed (newest first). A blank filter lists every
++// line; a name lists only the lines about that person.
++function AuditView() {
++  const [user] = useCurrentUser();
++  const [sheetId] = useSheetId();
++  const sheet = useSheet(sheetId, user);
++  const [filter, setFilter] = useState('');
++  const [shown, setShown] = useState<{ sheetId: string; lines: string[] } | null>(null);
++  const [error, setError] = useState('');
++
++  const show = useSingleMutation({
++    mutationFn: (name: string) => fetchAuditLines(sheetId, name, user),
++    onSuccess: (lines) => setShown({ sheetId, lines }),
++    onError: () => setError('The audit could not be read.'),
++  });
++
++  if (!user || !sheet.data) return null;
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setError('');
++    setShown(null);
++    show.mutate(filter);
++  };
++  const lines = shown && shown.sheetId === sheetId ? shown.lines : [];
++
++  return (
++    <section data-testid="audit-view">
++      <h2>Audit</h2>
++      <form onSubmit={submit}>
++        <label>
++          Person{' '}
++          <input
++            data-testid="audit-filter"
++            value={filter}
++            onChange={(e) => {
++              setFilter(e.target.value);
++              setError('');
++            }}
++          />
++        </label>{' '}
++        <button type="submit" data-testid="audit-show" disabled={show.isPending}>
++          Show
++        </button>
++        {error && (
++          <span data-testid="audit-error" role="alert">
++            {error}
++          </span>
++        )}
++      </form>
++      <ol>
++        {lines.map((line, i) => (
++          <li key={i} data-testid="audit-line">
++            <code>{line}</code>
++          </li>
++        ))}
++      </ol>
++    </section>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 95, Component: AuditView });
+diff --git a/src/main/java/net/officefloor/hq/app/Audit.java b/src/main/java/net/officefloor/hq/app/Audit.java
+index 392c70547..2bb279d38 100644
+--- a/src/main/java/net/officefloor/hq/app/Audit.java
++++ b/src/main/java/net/officefloor/hq/app/Audit.java
+@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
+ import java.nio.file.Files;
+ import java.nio.file.Path;
+ import java.nio.file.StandardOpenOption;
++import java.util.ArrayList;
++import java.util.List;
+ import java.util.Set;
+ import net.officefloor.hq.app.delegation.DelegationService;
+ import org.springframework.beans.factory.ObjectProvider;
+@@ -84,6 +86,29 @@ public class Audit {
+         }
+     }
+ 
++    /**
++     * The lines of one sheet exactly as the file holds them, in the order they were written: those
++     * whose sheet=&lt;id&gt; field (the second) names the sheet. No file yet means no lines.
++     */
++    public synchronized List<String> linesOf(String sheetId) {
++        if (!Files.exists(file)) {
++            return List.of();
++        }
++        String sheetField = "sheet=" + sheetId;
++        List<String> out = new ArrayList<>();
++        try {
++            for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
++                String[] parts = line.split(" ", 3);
++                if (parts.length >= 2 && parts[1].equals(sheetField)) {
++                    out.add(line);
++                }
++            }
++        } catch (IOException e) {
++            throw new UncheckedIOException(e);
++        }
++        return out;
++    }
++
+     /** Remove the audit file. */
+     public synchronized void clear() {
+         try {
+diff --git a/src/main/java/net/officefloor/hq/app/audit/AuditViewController.java b/src/main/java/net/officefloor/hq/app/audit/AuditViewController.java
+new file mode 100644
+index 000000000..c8d93f434
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/audit/AuditViewController.java
+@@ -0,0 +1,79 @@
++package net.officefloor.hq.app.audit;
++
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Pattern;
++import jakarta.validation.constraints.Size;
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.List;
++import java.util.Locale;
++import net.officefloor.hq.app.Audit;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++
++/**
++ * The audit viewer: a sheet's audit lines read back from the audit file (not a second record),
++ * newest first, optionally only those about one person.
++ */
++@RestController
++@RequestMapping("/api/sheets/{sheetId}")
++@Validated
++public class AuditViewController {
++
++    private final Audit audit;
++
++    public AuditViewController(Audit audit) {
++        this.audit = audit;
++    }
++
++    /**
++     * The sheet's audit lines, newest first. With a name, only the lines carrying name=&lt;name&gt; or
++     * person=&lt;name&gt;, compared as names are (case and surrounding spaces ignored).
++     */
++    @GetMapping("/audit")
++    public List<String> lines(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @RequestParam(name = "name", defaultValue = "") String name) {
++        String wanted = name.trim().toLowerCase(Locale.ROOT);
++        List<String> out = new ArrayList<>();
++        for (String line : audit.linesOf(sheetId)) {
++            if (wanted.isEmpty() || isAbout(line, wanted)) {
++                out.add(line);
++            }
++        }
++        Collections.reverse(out);
++        return out;
++    }
++
++    /** Whether a name= or person= field of the line holds the name. A field's value runs on over
++     *  following words that are not fields themselves (key=value), so a name with spaces matches. */
++    private static boolean isAbout(String line, String wanted) {
++        String[] words = line.split(" ");
++        for (int i = 2; i < words.length; i++) {
++            String w = words[i];
++            String value;
++            if (w.startsWith("name=")) {
++                value = w.substring(5);
++            } else if (w.startsWith("person=")) {
++                value = w.substring(7);
++            } else {
++                continue;
++            }
++            if (value.trim().toLowerCase(Locale.ROOT).equals(wanted)) {
++                return true;
++            }
++            StringBuilder longer = new StringBuilder(value);
++            for (int j = i + 1; j < words.length && !words[j].contains("="); j++) {
++                longer.append(' ').append(words[j]);
++                if (longer.toString().trim().toLowerCase(Locale.ROOT).equals(wanted)) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++}

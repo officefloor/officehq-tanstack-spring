@@ -1,0 +1,64 @@
+{
+  "checkpoint": 101,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp101_audit-viewer",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Add an audit viewer to the screen: a filter entry, a show button and a list of lines. With the\nfilter blank it lists every audit line of this sheet exactly as the file holds it, newest first.\nWith a name in the filter it lists only the lines about that person: those carrying name=<the\nname> or person=<the name>, compared as names are compared (case and surrounding spaces ignored).\nThe viewer reads what the file holds; it is not a second record.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nAdd an audit viewer to the screen: a filter entry, a show button and a list of lines. With the\nfilter blank it lists every audit line of this sheet exactly as the file holds it, newest first.\nWith a name in the filter it lists only the lines about that person: those carrying name=<the\nname> or person=<the name>, compared as names are compared (case and surrounding spaces ignored).\nThe viewer reads what the file holds; it is not a second record.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "1d29e3a43cd8b9b4469e1abad7df3c4e4566ef3d",
+  "reset_sha": "",
+  "preagent_sha": "7283f75201c0857eb6373d69c68bdfadecf1eebf",
+  "prev_sha": "7283f75201c0857eb6373d69c68bdfadecf1eebf",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.496538,
+    "input_tokens": 32,
+    "output_tokens": 6341,
+    "cache_read_tokens": 499830,
+    "cache_creation_tokens": 33703,
+    "num_turns": 16,
+    "duration_ms": 355712,
+    "duration_api_ms": 64670,
+    "model": "claude-opus-5-5",
+    "session_id": "dfe8ea68-57c7-4e0d-a84c-c710f1b9d014",
+    "stop_reason": "success",
+    "result_text": "I added the audit viewer, and all 4 tests in the spec pass with `bin/e2e`. The first build attempt failed because the Java runtime itself crashed (a segfault in the JVM, unrelated to this change; a crash log from an earlier run was already in the repo). I deleted the crash log and core dump from my run and re-ran it, and everything passed.\n\n**Server**\n- `Audit.java` has a new method, `linesOf(sheetId)`, that reads the audit file and returns this sheet's lines exactly as written. A line belongs to the sheet when its second field is `sheet=<id>`.\n- A new endpoint in `audit/AuditViewController.java` returns those lines newest first. It reads the file each time and doesn't store a copy.\n- With a `name` filter, it keeps only lines with a `name=` or `person=` field matching that name, ignoring case and surrounding spaces. Names containing spaces also match.\n\n**Front end**\n- A new panel in `features/audit/auditView.slot.tsx` has the filter box (`audit-filter`), the show button (`audit-show`) and one `audit-line` per line.\n- Each press of Show clears the old list and reads the file again.\n- If the file can't be read, it shows an `audit-error` message.\n\nThe pre-existing files `hs_err_pid3851802.log` and `replay_pid3851802.log` are still in the repo root; I left them alone because they predate my work.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.496538,
+        "num_turns": 16,
+        "duration_ms": 355712,
+        "duration_api_ms": 64670,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp101.agent.jsonl",
+  "agent_diff_file": "cp101.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
