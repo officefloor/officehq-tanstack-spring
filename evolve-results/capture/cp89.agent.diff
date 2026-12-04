@@ -1,0 +1,384 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index b35d67c6c..a49630e81 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
+ import type { Person } from '../people/peopleQuery';
+ import { gradeOn, usePeople } from '../people/peopleQuery';
+ import { claimDue, rateFor, useRates } from '../rates/ratesQuery';
+-import { AMOUNT, SIGNED_AMOUNT, addClaim, addProof, claimAction, claimsKey, deferClaim, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, splitClaim, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
++import { AMOUNT, SIGNED_AMOUNT, addClaim, addProof, claimAction, claimsKey, deferClaim, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, splitClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
+ import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
+ import { HttpError } from '../../api/http';
+ import { periodOf, usePeriods } from '../periods/periodsQuery';
+@@ -176,6 +176,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
+             <span data-testid="claim-date">{c.date}</span>{' '}
+             <span data-testid="claim-note">{c.note}</span>{' '}
+             <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
++            <span data-testid="claim-tags">{tagsShown(c)}</span>{' '}
+             <span data-testid="claim-due">{rates.data && floor && late ? claimDue(c, rateFor(rates.data, gradeOn(person, c.date), c.date), floor, late) : ''}</span>{' '}
+             <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
+             <span data-testid="claim-overdue">{today && late ? (isOverdue(c, today, late) ? 'yes' : 'no') : ''}</span>{' '}
+@@ -618,6 +619,7 @@ function ClaimForm({
+   const [note, setNote] = useState(editing?.note ?? '');
+   const [corrects, setCorrects] = useState(editing?.corrects ?? '');
+   const [ref, setRef] = useState(editing?.ref ?? '');
++  const [tags, setTags] = useState(editing ? tagsShown(editing) : '');
+   const [error, setError] = useState('');
+ 
+   const save = useSingleMutation({
+@@ -633,6 +635,7 @@ function ClaimForm({
+         setNote('');
+         setCorrects('');
+         setRef('');
++        setTags('');
+       }
+     },
+     onError: async (e) => {
+@@ -682,7 +685,12 @@ function ClaimForm({
+       setError('A reference has at most 200 characters.');
+       return;
+     }
+-    save.mutate({ amount: a, date: date.trim() || null, note, corrects: k === '' ? null : k, ref: rf === '' ? null : rf });
++    const tg = tags.trim();
++    if (tg.length > 1000) {
++      setError('Tags have at most 1000 characters.');
++      return;
++    }
++    save.mutate({ amount: a, date: date.trim() || null, note, corrects: k === '' ? null : k, ref: rf === '' ? null : rf, tags: tg === '' ? null : tg });
+   };
+ 
+   const edited = <T,>(set: (v: T) => void) => (v: T) => {
+@@ -729,6 +737,13 @@ function ClaimForm({
+         value={ref}
+         onChange={(e) => edited(setRef)(e.target.value)}
+       />{' '}
++      <input
++        data-testid="claim-form-tags"
++        aria-label="Tags"
++        placeholder="Tags (comma separated)"
++        value={tags}
++        onChange={(e) => edited(setTags)(e.target.value)}
++      />{' '}
+       <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
+         {editing ? 'Save claim' : 'Add claim'}
+       </button>
+diff --git a/src/main/frontend/features/claims/claimsQuery.ts b/src/main/frontend/features/claims/claimsQuery.ts
+index 32ec2be2b..450f942c8 100644
+--- a/src/main/frontend/features/claims/claimsQuery.ts
++++ b/src/main/frontend/features/claims/claimsQuery.ts
+@@ -53,6 +53,8 @@ export type Claim = {
+   lateEntry?: boolean;
+   /** The claim's external reference, trimmed ('' when it has none); unique on the sheet without regard to case. */
+   ref?: string;
++  /** The claim's tags as stored: lower-cased, without repeats, sorted and comma separated ('' when it has none). */
++  tags?: string;
+   /** Each status the claim has had, oldest first: who moved it there, the sheet's today then (yyyy-MM-dd) and its due then (two decimals, or n/a). */
+   log: ClaimLogLine[];
+ };
+@@ -60,7 +62,17 @@ export type Claim = {
+ export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: string };
+ /** A claim as the form submits it; a null date takes the sheet's today. A negative amount is a
+  *  correction and must name (`corrects`) the number of a SETTLED claim of the same person. */
+-export type ClaimInput = { amount: string; date: string | null; note: string; corrects: string | null; ref: string | null };
++export type ClaimInput = { amount: string; date: string | null; note: string; corrects: string | null; ref: string | null; tags: string | null };
++
++/** A claim's tags as the screen shows them: sorted, comma and space separated ('' for none). */
++export function tagsShown(claim: Claim): string {
++  return tagList(claim).join(', ');
++}
++
++/** A claim's tags, sorted (empty for none). */
++export function tagList(claim: Claim): string[] {
++  return (claim.tags ?? '').split(',').filter((t) => t !== '');
++}
+ 
+ /** Whether a claim is a correction: its due has no floor and no late charge. */
+ export function isCorrection(claim: Claim): boolean {
+diff --git a/src/main/frontend/features/rates/due.slot.tsx b/src/main/frontend/features/rates/due.slot.tsx
+index 467f551ac..0f837d66b 100644
+--- a/src/main/frontend/features/rates/due.slot.tsx
++++ b/src/main/frontend/features/rates/due.slot.tsx
+@@ -6,7 +6,7 @@ import { usePeople } from '../people/peopleQuery';
+ import { useCurrentUser, useSheetId } from '../session/session';
+ import { useSheet, useSheetToday } from '../sheet/sheetQuery';
+ import { useFloor, useLate } from '../settings/settingsQuery';
+-import { agedDue, dueTotal, excess, splitDue, trimmedSum } from './dueTotal';
++import { agedDue, dueTotal, excess, splitDue, tagDue, trimmedSum } from './dueTotal';
+ import { NA, useRates } from './ratesQuery';
+ import type { Rate } from './ratesQuery';
+ import type { Claim } from '../claims/claimsQuery';
+@@ -149,6 +149,35 @@ function DueTotal() {
+   );
+ }
+ 
++// The sheet's due per tag: for every tag used on its claims, the due of the counting claims carrying it.
++function TagTotals() {
++  const [user] = useCurrentUser();
++  const [sheetId] = useSheetId();
++  const sheet = useSheet(sheetId, user);
++  const people = usePeople(sheetId, user, sheet.isSuccess);
++  const claims = useClaims(sheetId, user, sheet.isSuccess);
++  const rates = useRates(sheetId, user, sheet.isSuccess);
++  const floor = useFloor(sheetId, user, sheet.isSuccess);
++  const late = useLate(sheetId, user, sheet.isSuccess);
++
++  if (!user || !sheet.data) return null;
++  const today = sheet.data?.today ?? '';
++  const rows = people.data && claims.data && rates.data && today && floor && late
++    ? tagDue(people.data, claims.data, rates.data, today, floor, late) : [];
++
++  return (
++    <section data-testid="rollup-tags">
++      Due by tag:{' '}
++      {rows.map((r, i) => (
++        <span key={r.tag}>
++          {i > 0 ? ', ' : ''}
++          {r.tag}: <strong data-testid={`tag-${r.tag}-due-total`}>{r.total}</strong>
++        </span>
++      ))}
++    </section>
++  );
++}
++
+ export const contributions = [
+   PersonColumnHeads.fill({ order: 15, Component: () => <th>Due</th> }),
+   PersonColumnCells.fill({ order: 15, Component: DueCell }),
+@@ -163,4 +192,5 @@ export const contributions = [
+   PersonColumnCells.fill({ order: 15.65, Component: SplitCells }),
+   HomeMain.fill({ order: 21, Component: DueTotal }),
+   HomeMain.fill({ order: 21.1, Component: SplitTotals }),
++  HomeMain.fill({ order: 21.2, Component: TagTotals }),
+ ];
+diff --git a/src/main/frontend/features/rates/dueTotal.ts b/src/main/frontend/features/rates/dueTotal.ts
+index e99b77a5e..cfab1756e 100644
+--- a/src/main/frontend/features/rates/dueTotal.ts
++++ b/src/main/frontend/features/rates/dueTotal.ts
+@@ -1,4 +1,4 @@
+-import { countsLive, holdsOf, formatCents, isBound, isOpen, toCents } from '../claims/claimsQuery';
++import { countsLive, holdsOf, formatCents, isBound, isOpen, tagList, toCents } from '../claims/claimsQuery';
+ import type { Claim } from '../claims/claimsQuery';
+ import type { Late } from '../claims/overdue';
+ import { gradeOn } from '../people/peopleQuery';
+@@ -101,3 +101,23 @@ export function agedDue(person: Person, claims: Claim[], rates: Rate[], today: s
+ function ageInDays(from: string, to: string): number {
+   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+ }
++
++/** The sheet's due per tag, for every tag used on any of its claims (sorted): the figures (as a
++ *  due-total takes them, before the cap, skipping n/a) of the counting claims carrying the tag; a
++ *  claim with several tags counts in each. 0.00 for a tag no counting claim carries. */
++export function tagDue(people: Person[], claims: Claim[], rates: Rate[], today: string, floor: string, late: Late):
++  { tag: string; total: string }[] {
++  const cents = new Map<string, number>();
++  for (const c of claims) for (const t of tagList(c)) cents.set(t, 0);
++  const held = holdsOf(people);
++  const byId = new Map(people.map((p) => [p.id, p]));
++  for (const c of claims) {
++    const tags = tagList(c);
++    const person = byId.get(c.personId);
++    if (tags.length === 0 || !person || !countsLive(c, held, today)) continue;
++    const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
++    if (d === NA) continue;
++    for (const t of tags) cents.set(t, (cents.get(t) ?? 0) + toCents(d));
++  }
++  return [...cents.keys()].sort().map((tag) => ({ tag, total: formatCents(cents.get(tag) ?? 0) }));
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 45057c9fe..2d2147fae 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -112,9 +112,37 @@ public class Claim {
+     @Column(name = "ref_key", length = 200)
+     private String refKey;
+ 
++    /** The claim's tags: trimmed, lower-cased, without repeats, sorted and comma separated; null when it has none. */
++    @Column(name = "tags", length = 1000)
++    private String tags;
++
+     protected Claim() {
+     }
+ 
++    /** Tags as given (comma separated) in their stored form: each trimmed and lower-cased, blanks and
++     *  repeats dropped, sorted and joined by commas; null when there are none. */
++    public static String tagsOf(String tags) {
++        if (tags == null) {
++            return null;
++        }
++        String joined = java.util.Arrays.stream(tags.split(","))
++                .map(t -> t.trim().toLowerCase(java.util.Locale.ROOT))
++                .filter(t -> !t.isEmpty())
++                .distinct()
++                .sorted()
++                .collect(java.util.stream.Collectors.joining(","));
++        return joined.isEmpty() ? null : joined;
++    }
++
++    /** Set the claim's tags (comma separated; blank: none). */
++    public void tag(String tags) {
++        this.tags = tagsOf(tags);
++    }
++
++    public String getTags() {
++        return tags;
++    }
++
+     /** The reference as given: trimmed, and null when blank. */
+     public static String refOf(String ref) {
+         return ref == null || ref.isBlank() ? null : ref.trim();
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index c634120d1..29a223ac9 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -39,7 +39,7 @@ public class ClaimController {
+             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
+             String statedDue, String corrects, LocalDate dueBy, List<LogLine> log, LocalDate deferredUntil,
+             int proofs, String splitFrom, String lockedBy, boolean lateEntry,
+-            LocalDate remindedOn, String ref) {
++            LocalDate remindedOn, String ref, String tags) {
+         static ClaimView of(Claim c, List<ClaimLogEntry> log) {
+             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
+                     c.getStatus(), c.getNumber(),
+@@ -47,7 +47,8 @@ public class ClaimController {
+                     c.isStated(), c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
+                     c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList(), c.getDeferredUntil(),
+                     c.getProofs(), c.getSplitFrom(), c.getLockedBy(), c.isLateEntry(),
+-                    c.getRemindedOn(), c.getRef() == null ? "" : c.getRef());
++                    c.getRemindedOn(), c.getRef() == null ? "" : c.getRef(),
++                    c.getTags() == null ? "" : c.getTags());
+         }
+     }
+ 
+@@ -66,7 +67,8 @@ public class ClaimController {
+             LocalDate date,
+             @Size(max = 1000) String note,
+             @Size(max = 220) @Pattern(regexp = "[^\\s]+") String corrects,
+-            @Size(max = 200) String ref) {
++            @Size(max = 200) String ref,
++            @Size(max = 1000) String tags) {
+     }
+ 
+     /** A quick-add as the bar submits it: a person's name (required) and an amount. */
+@@ -106,7 +108,7 @@ public class ClaimController {
+             @RequestHeader(name = "X-User", defaultValue = "") String user,
+             @RequestBody @Valid ClaimRequest request) {
+         return view(service.add(sheetId, userOf(user), personId, request.amount(), request.date(), request.note(),
+-                request.corrects(), request.ref()));
++                request.corrects(), request.ref(), request.tags()));
+     }
+ 
+     /** Quick-add a DRAFT claim for a person by name, adding the person (grade A) when new. */
+@@ -142,7 +144,7 @@ public class ClaimController {
+             @RequestHeader(name = "X-User", defaultValue = "") String user,
+             @RequestBody @Valid ClaimRequest request) {
+         return view(service.update(sheetId, userOf(user), id, request.amount(), request.date(), request.note(),
+-                request.corrects(), request.ref()));
++                request.corrects(), request.ref(), request.tags()));
+     }
+ 
+     /** An in-row change of a claim's amount. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 36c6f1166..d77fb0b22 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -84,7 +84,7 @@ public class ClaimService {
+      */
+     @Transactional
+     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
+-            String corrects, String ref) {
++            String corrects, String ref, String tags) {
+         // a missing date takes the sheet's entry date while one is set, else the sheet's today
+         LocalDate today = sheets.entryDate(sheetId, user);
+         Person person = people.findByIdAndSheetId(personId, sheetId)
+@@ -100,6 +100,7 @@ public class ClaimService {
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Claim claim = new Claim(sheetId, personId, amount, on, dueBy, note, corrects);
+         claim.reference(ref);
++        claim.tag(tags);
+         claim.listAt(claims.nextListOrder());
+         boolean late = periods.softClosedOn(sheetId, dueBy);
+         if (late) {
+@@ -107,11 +108,14 @@ public class ClaimService {
+         }
+         Claim added = claims.saveAndFlush(claim);
+         logStatus(sheetId, user, person, added);
++        List<String> extra = new ArrayList<>();
+         if (added.getRef() != null) {
+-            record("CLAIM_ADDED", user, person, added, added.getNumber(), "ref=" + added.getRef());
+-        } else {
+-            record("CLAIM_ADDED", user, person, added, added.getNumber());
++            extra.add("ref=" + added.getRef());
++        }
++        if (added.getTags() != null) {
++            extra.add("tags=" + added.getTags());
+         }
++        record("CLAIM_ADDED", user, person, added, added.getNumber(), extra.toArray(String[]::new));
+         if (late) {
+             record("LATE_ENTRY", user, person, added, added.getNumber());
+         }
+@@ -129,7 +133,7 @@ public class ClaimService {
+         sheets.load(sheetId, user);
+         Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(name))
+                 .orElseGet(() -> personService.add(sheetId, user, name, "A", null));
+-        return add(sheetId, user, person.getId(), amount, null, "", null, null);
++        return add(sheetId, user, person.getId(), amount, null, "", null, null, null);
+     }
+ 
+     /** The claim form's amount: up to two decimals, negative only for a correction. */
+@@ -186,7 +190,7 @@ public class ClaimService {
+             Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(parts[0]))
+                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                             "Line " + lineNo + ": no one on the sheet goes by " + parts[0].trim()));
+-            add(sheetId, user, person.getId(), new BigDecimal(amountText).setScale(2), date, note, null, ref);
++            add(sheetId, user, person.getId(), new BigDecimal(amountText).setScale(2), date, note, null, ref, null);
+         }
+         return n;
+     }
+@@ -197,7 +201,7 @@ public class ClaimService {
+      */
+     @Transactional
+     public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note,
+-            String corrects, String ref) {
++            String corrects, String ref, String tags) {
+         LocalDate today = sheets.today(sheetId, user);
+         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+@@ -216,6 +220,7 @@ public class ClaimService {
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         claim.change(amount, date == null ? today : date, note, corrects);
+         claim.reference(ref);
++        claim.tag(tags);
+         claim.lockFor(null);
+         Claim edited = claims.saveAndFlush(claim);
+         Person person = people.findByIdAndSheetId(edited.getPersonId(), sheetId)
+@@ -234,7 +239,7 @@ public class ClaimService {
+         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+         return update(sheetId, user, id, amount, claim.getDate(), claim.getNote(), claim.getCorrects(),
+-                claim.getRef());
++                claim.getRef(), claim.getTags());
+     }
+ 
+     /**
+@@ -538,6 +543,7 @@ public class ClaimService {
+         number(sheetId, user, part);
+         part.openedBy(user);
+         part.splitFrom(kept.getNumber());
++        part.tag(kept.getTags());
+         // the part is a late entry when its own due-by falls in a soft-closed period
+         if (periods.softClosedOn(sheetId, dueBy)) {
+             part.markLateEntry();
+diff --git a/src/main/resources/db/migration/V53__claim_tags.sql b/src/main/resources/db/migration/V53__claim_tags.sql
+new file mode 100644
+index 000000000..efa40f2c3
+--- /dev/null
++++ b/src/main/resources/db/migration/V53__claim_tags.sql
+@@ -0,0 +1,8 @@
++-- A claim may carry tags: trimmed, lower-cased, without repeats, sorted and comma separated (null: none).
++ALTER TABLE claim ADD COLUMN tags VARCHAR(1000);
++
++-- The claim's journal trigger reads the table's columns when it is created: create it again so it
++-- knows the new column.
++DROP TRIGGER journal_claim;
++CREATE TRIGGER journal_claim AFTER INSERT, UPDATE, DELETE ON claim FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.ChangeJournalTrigger';
