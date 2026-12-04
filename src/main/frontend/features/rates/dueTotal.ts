@@ -1,4 +1,4 @@
-import { countsLive, holdsOf, formatCents, isBound, toCents } from '../claims/claimsQuery';
+import { countsLive, holdsOf, formatCents, isBound, isOpen, toCents } from '../claims/claimsQuery';
 import type { Claim } from '../claims/claimsQuery';
 import type { Late } from '../claims/overdue';
 import { gradeOn } from '../people/peopleQuery';
@@ -60,4 +60,26 @@ export function trimmedSum(figures: number[]): number {
   const sum = figures.reduce((a, b) => a + b, 0);
   if (figures.length < 3) return sum;
   return sum - Math.max(...figures) - Math.min(...figures);
+}
+
+/** A person's open-claim due split by age: the figures (as their due-total takes them, skipping
+ *  n/a) of their counting OPEN and PENDING claims, by the days from the claim's date to the
+ *  sheet's today — 0 to 30, 31 to 60, and 61 or more; a claim dated after today counts as 0 to 30. */
+export function agedDue(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late):
+  { d0to30: string; d31to60: string; d61: string } {
+  const held = holdsOf([person]);
+  const buckets = [0, 0, 0];
+  for (const c of claims) {
+    if (c.personId !== person.id || !isOpen(c) || !countsLive(c, held, today)) continue;
+    const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
+    if (d === NA) continue;
+    const age = ageInDays(c.date, today);
+    buckets[age <= 30 ? 0 : age <= 60 ? 1 : 2] += toCents(d);
+  }
+  return { d0to30: formatCents(buckets[0]), d31to60: formatCents(buckets[1]), d61: formatCents(buckets[2]) };
+}
+
+/** Whole days from one date (yyyy-MM-dd) to another; negative when the first is later. */
+function ageInDays(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }

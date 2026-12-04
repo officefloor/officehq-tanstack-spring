@@ -6,7 +6,7 @@ import { usePeople } from '../people/peopleQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet, useSheetToday } from '../sheet/sheetQuery';
 import { useFloor, useLate } from '../settings/settingsQuery';
-import { dueTotal, excess, trimmedSum } from './dueTotal';
+import { agedDue, dueTotal, excess, trimmedSum } from './dueTotal';
 import { NA, useRates } from './ratesQuery';
 import type { Rate } from './ratesQuery';
 import type { Claim } from '../claims/claimsQuery';
@@ -37,6 +37,25 @@ function ExcessCell({ person, sheetId, user }: { person: Person; sheetId: string
     <td data-testid="person-excess">
       {claims.data && rates.data && today && floor && late ? excess(person, claims.data, rates.data, today, floor, late) : ''}
     </td>
+  );
+}
+
+// The "Aged" columns of the people table: the due of each person's counting open claims, split
+// by the claim's age on the sheet's today (0-30, 31-60, 61+ days).
+function AgedCells({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
+  const claims = useClaims(sheetId, user);
+  const rates = useRates(sheetId, user);
+  const today = useSheetToday(sheetId, user);
+  const floor = useFloor(sheetId, user);
+  const late = useLate(sheetId, user);
+  const a = claims.data && rates.data && today && floor && late
+    ? agedDue(person, claims.data, rates.data, today, floor, late) : null;
+  return (
+    <>
+      <td data-testid="person-aged-0-30">{a?.d0to30 ?? ''}</td>
+      <td data-testid="person-aged-31-60">{a?.d31to60 ?? ''}</td>
+      <td data-testid="person-aged-61">{a?.d61 ?? ''}</td>
+    </>
   );
 }
 
@@ -81,5 +100,10 @@ export const contributions = [
   PersonColumnCells.fill({ order: 15, Component: DueCell }),
   PersonColumnHeads.fill({ order: 15.5, Component: () => <th>Excess</th> }),
   PersonColumnCells.fill({ order: 15.5, Component: ExcessCell }),
+  PersonColumnHeads.fill({
+    order: 15.6,
+    Component: () => (<><th>0-30 days</th><th>31-60 days</th><th>61+ days</th></>),
+  }),
+  PersonColumnCells.fill({ order: 15.6, Component: AgedCells }),
   HomeMain.fill({ order: 21, Component: DueTotal }),
 ];
