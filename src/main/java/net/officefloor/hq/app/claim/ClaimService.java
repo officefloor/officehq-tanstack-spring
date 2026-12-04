@@ -664,6 +664,7 @@ public class ClaimService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         claim.moveTo(ClaimStatus.OPEN);
+        claim.settledInBatch(null); // OPEN again: no longer settled by the batch that sent it PENDING
         Claim moved = claims.saveAndFlush(claim);
         logStatus(sheetId, user, person, moved);
         record("CLAIM_REJECTED", user, person, moved, moved.getNumber(), "reason=" + reason);
@@ -868,7 +869,15 @@ public class ClaimService {
      * cannot be settled is refused and left as it is, writing nothing.
      */
     public BulkResult bulkSettle(String sheetId, String user, List<Long> ids) {
-        return bulkMove(sheetId, user, ids, ClaimStatus.SETTLED);
+        // The first claim the press settles starts the batch (in that claim's own change); the rest join it.
+        Integer[] batch = {null};
+        return bulk(sheetId, user, ids, id -> {
+            Claim moved = moveTo(sheetId, user, id, ClaimStatus.SETTLED);
+            int number = batch[0] != null ? batch[0] : sheets.nextSettleBatch(sheetId);
+            moved.settledInBatch(number);
+            claims.saveAndFlush(moved);
+            batch[0] = number;
+        });
     }
 
     /**

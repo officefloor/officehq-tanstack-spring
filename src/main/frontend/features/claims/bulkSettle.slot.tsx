@@ -50,6 +50,7 @@ function BulkSettle() {
       >
         Settle selected ({selected.size})
       </button>{' '}
+      Last batch: <span data-testid="bulk-settle-batch">{sheet.data.lastBatch ?? ''}</span>{' '}
       {result && (
         <>
           Settled <span data-testid="bulk-settled">{result.settled}</span>, refused{' '}

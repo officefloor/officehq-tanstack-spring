@@ -47,6 +47,8 @@ export type Claim = {
   proofs: number;
   /** The last sheet-today a reminder was written for it (yyyy-MM-dd); null when never reminded. */
   remindedOn?: string | null;
+  /** The number of the bulk settle batch that settled it (or sent it PENDING); null when none did. */
+  batch?: number | null;
   /** The number of the claim this one was split off; null unless it was split off another. */
   splitFrom: string | null;
   /** Whether the claim was added while its period was soft-closed. */

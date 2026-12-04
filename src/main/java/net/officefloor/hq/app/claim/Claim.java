@@ -107,6 +107,10 @@ public class Claim {
     @Column(name = "split_from", length = 220)
     private String splitFrom;
 
+    /** The number of the bulk settle batch that settled it (or sent it PENDING); null when none did. */
+    @Column(name = "settle_batch")
+    private Integer settleBatch;
+
     /** Whether the claim was added while its period was soft-closed. */
     @Column(name = "late_entry", nullable = false)
     private boolean lateEntry;
@@ -205,6 +209,15 @@ public class Claim {
     /** Record the number of the claim this one was split off. */
     public void splitFrom(String number) {
         this.splitFrom = number;
+    }
+
+    /** Record the bulk settle batch that settled it; null when it was not settled by one. */
+    public void settledInBatch(Integer batch) {
+        this.settleBatch = batch;
+    }
+
+    public Integer getSettleBatch() {
+        return settleBatch;
     }
 
     public String getSplitFrom() {

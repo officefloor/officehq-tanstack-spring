@@ -39,7 +39,8 @@ public class ClaimController {
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
             String statedDue, String corrects, LocalDate dueBy, List<LogLine> log, LocalDate deferredUntil,
             int proofs, String splitFrom, String lockedBy, boolean lateEntry,
-            LocalDate remindedOn, String ref, String tags, String voidReason, List<CommentLine> comments) {
+            LocalDate remindedOn, String ref, String tags, String voidReason, List<CommentLine> comments,
+            Integer batch) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
@@ -49,7 +50,7 @@ public class ClaimController {
                     c.getProofs(), c.getSplitFrom(), c.getLockedBy(), c.isLateEntry(),
                     c.getRemindedOn(), c.getRef() == null ? "" : c.getRef(),
                     c.getTags() == null ? "" : c.getTags(), c.getVoidReason(),
-                    comments.stream().map(CommentLine::of).toList());
+                    comments.stream().map(CommentLine::of).toList(), c.getSettleBatch());
         }
     }
 

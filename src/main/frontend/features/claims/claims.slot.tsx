@@ -16,6 +16,7 @@ import { dueBy, isOverdue } from './overdue';
 import { useSheet, useSheetToday } from '../sheet/sheetQuery';
 import { selectClaim, useSelectedClaims } from './claimSelection';
 import { useVoidReasons } from '../voidReasons/voidReasonsQuery';
+import { useDelegations } from '../delegation/delegationQuery';
 
 // The "Claims" column of the people table: a person's claims, newest first, and the form that
 // adds one (or saves the claim being edited — URL search param `editClaim`). The edit button asks the
@@ -32,7 +33,11 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
   const [editingId, setEditingId] = useSearchParam('editClaim', asNumber);
   const roles = useRoles(sheetId, user);
   const sheet = useSheet(sheetId, user);
-  const isViewer = (roles.data ?? []).some((r) => r.user === user && r.role === 'viewer');
+  const delegations = useDelegations(sheetId, user);
+  // A viewer acting for a steward (a delegation covering the sheet's today) acts as a steward, as the server rules.
+  const isViewer =
+    (roles.data ?? []).some((r) => r.user === user && r.role === 'viewer') &&
+    !(delegations.data ?? []).some((d) => d.user === user && d.from <= today && today <= d.to);
   const selected = useSelectedClaims();
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
   const editing = mine.find((c) => c.id === editingId);
@@ -189,6 +194,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
             <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
             <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
+            <span data-testid="claim-batch">{c.batch ?? ''}</span>{' '}
             <span data-testid="claim-reminded">{c.remindedOn ?? ''}</span>{' '}
             <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
             <ClaimStatusActions

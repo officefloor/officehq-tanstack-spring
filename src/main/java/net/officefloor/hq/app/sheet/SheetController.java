@@ -28,9 +28,11 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class SheetController {
 
-    public record SheetView(String id, LocalDate today, boolean archived) {
+    /** {@code lastBatch}: the number of the sheet's last settle batch, null while there has been none. */
+    public record SheetView(String id, LocalDate today, boolean archived, Integer lastBatch) {
         static SheetView of(Sheet sheet) {
-            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived());
+            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived(),
+                    sheet.getLastSettleBatch() == 0 ? null : sheet.getLastSettleBatch());
         }
     }
 

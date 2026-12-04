@@ -94,6 +94,14 @@ public class Sheet {
     @Column(name = "archived", nullable = false)
     private boolean archived;
 
+    /** The number of the sheet's last settle batch; 0 while there has been none. */
+    @Column(name = "last_settle_batch", nullable = false)
+    private int lastSettleBatch;
+
+    public int getLastSettleBatch() {
+        return lastSettleBatch;
+    }
+
     protected Sheet() {
     }
 

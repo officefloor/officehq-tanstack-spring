@@ -3,8 +3,9 @@ import { getJson, postJson, putJson } from '../../api/http';
 
 /** A sheet as the store holds it. `today` (yyyy-MM-dd) is the sheet's own today: every date
  *  decision and default date on the sheet uses it, never the real clock. */
-/** `archived`: every change to the sheet is refused, everything stays visible. */
-export type Sheet = { id: string; today: string; archived: boolean };
+/** `archived`: every change to the sheet is refused, everything stays visible. `lastBatch`: the
+ *  number of the sheet's last settle batch (a bulk settle that settled at least one claim), null while none. */
+export type Sheet = { id: string; today: string; archived: boolean; lastBatch?: number | null };
 
 export const sheetKey = (id: string) => ['sheet', id] as const;
 

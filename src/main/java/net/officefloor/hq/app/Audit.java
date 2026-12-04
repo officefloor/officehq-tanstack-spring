@@ -26,8 +26,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class Audit {
 
-    /** The lines that only report figures: they never say whom a delegated steward acted for. */
-    private static final Set<String> FIGURES_ONLY = Set.of("ROLLUP", "TOTALS", "ALERT", "SNAPSHOT");
+    /** The lines that only report figures: they never say whom a delegated steward acted for. A SNAPSHOT
+     *  line is written by the user's own change of today, so it does say (under the delegation then). */
+    private static final Set<String> FIGURES_ONLY = Set.of("ROLLUP", "TOTALS", "ALERT");
 
     private final Path file;
     private final ObjectProvider<DelegationService> delegations;

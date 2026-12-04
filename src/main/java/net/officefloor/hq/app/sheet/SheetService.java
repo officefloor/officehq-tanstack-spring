@@ -160,6 +160,13 @@ public class SheetService {
         return saved;
     }
 
+    /** Start a new settle batch on the sheet: its number (1, 2, ...), the sheet's row locked until the transaction ends. */
+    @Transactional
+    public int nextSettleBatch(String id) {
+        sheets.advanceSettleBatch(id);
+        return sheets.lastSettleBatch(id);
+    }
+
     /** Lock the sheet's row until the transaction ends. */
     @Transactional
     public void lock(String id) {
