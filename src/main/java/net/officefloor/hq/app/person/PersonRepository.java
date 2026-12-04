@@ -15,6 +15,12 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
     /** Whether a person other than this one on the sheet already goes by this name. */
     boolean existsBySheetIdAndNameKeyAndIdNot(String sheetId, String nameKey, Long id);
 
+    /** Whether a person on the sheet already has this contact (in its stored form). */
+    boolean existsBySheetIdAndContact(String sheetId, String contact);
+
+    /** Whether a person other than this one on the sheet already has this contact. */
+    boolean existsBySheetIdAndContactAndIdNot(String sheetId, String contact, Long id);
+
     Optional<Person> findByIdAndSheetId(Long id, String sheetId);
 
     /** The person on the sheet who goes by this name (in its compared form). */

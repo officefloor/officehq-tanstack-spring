@@ -60,6 +60,10 @@ public class Person {
     @Column(name = "terms")
     private Integer terms;
 
+    /** The person's contact, trimmed and lower-cased; null when they have none. */
+    @Column(name = "contact")
+    private String contact;
+
     /** Bumped on every save; an edit made against an older version is refused. */
     @Version
     @Column(name = "version", nullable = false)
@@ -133,6 +137,23 @@ public class Person {
     /** Set the person's own terms (null: none). */
     public void setTerms(Integer terms) {
         this.terms = terms;
+    }
+
+    public String getContact() {
+        return contact;
+    }
+
+    /** Set the person's contact, in its stored form (see {@link #contactOf(String)}). */
+    public void setContact(String contact) {
+        this.contact = contactOf(contact);
+    }
+
+    /** A contact as stored: without surrounding spaces, lower-cased; blank (or null) is none (null). */
+    public static String contactOf(String contact) {
+        if (contact == null || contact.isBlank()) {
+            return null;
+        }
+        return contact.trim().toLowerCase(Locale.ROOT);
     }
 
     public LocalDate getRetiredFrom() {

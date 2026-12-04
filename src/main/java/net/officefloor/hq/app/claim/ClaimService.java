@@ -139,7 +139,7 @@ public class ClaimService {
     public Claim quickAdd(String sheetId, String user, String name, BigDecimal amount) {
         sheets.load(sheetId, user);
         Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(name))
-                .orElseGet(() -> personService.add(sheetId, user, name, "A", null));
+                .orElseGet(() -> personService.add(sheetId, user, name, "A", null, null));
         return add(sheetId, user, person.getId(), amount, null, "", null, null, null);
     }
 

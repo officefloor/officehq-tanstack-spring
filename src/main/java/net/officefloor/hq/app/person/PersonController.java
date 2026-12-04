@@ -29,13 +29,14 @@ public class PersonController {
     /** A person as the screen shows it: grade is the one in force on the sheet's today, grades all
      *  the dated ones; retiredFrom is null when the person is not retired. */
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
-            boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds, Integer terms) {
+            boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds, Integer terms,
+            String contact) {
         /** The person as shown on the sheet's today: with the grade in force then. */
         static PersonView of(Person p, LocalDate today) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today),
                     p.getGrades().stream().map(g -> new GradeView(g.getFrom(), g.getGrade())).toList(), p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
-                    p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), p.getTerms());
+                    p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), p.getTerms(), p.getContact());
         }
     }
 
@@ -44,11 +45,12 @@ public class PersonController {
     }
 
     /** A person as the form submits it: a name (required), a grade, A, B or C, and their own terms
-     *  (whole days, 0 or more; null for none). */
+     *  (whole days, 0 or more; null for none) and a contact (blank or null for none). */
     public record PersonRequest(
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
-            @Min(0) @Max(36500) Integer terms) {
+            @Min(0) @Max(36500) Integer terms,
+            @Size(max = 200) String contact) {
     }
 
     /** An edit of a person: its new values, the date its grade applies from (blank for the sheet's
@@ -58,7 +60,8 @@ public class PersonController {
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             LocalDate gradeFrom,
             @NotNull Long version,
-            @Min(0) @Max(36500) Integer terms) {
+            @Min(0) @Max(36500) Integer terms,
+            @Size(max = 200) String contact) {
     }
 
     /** One of a person's holds, inclusive: from its from-date (null: the beginning of time) to its
@@ -106,7 +109,8 @@ public class PersonController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid PersonRequest request) {
-        return view(sheetId, user, service.add(sheetId, userOf(user), request.name(), request.grade(), request.terms()));
+        return view(sheetId, user, service.add(sheetId, userOf(user), request.name(), request.grade(), request.terms(),
+                request.contact()));
     }
 
     @PutMapping("/{id}")
@@ -116,7 +120,7 @@ public class PersonController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid PersonEditRequest request) {
         return view(sheetId, user, service.update(sheetId, userOf(user), id, request.version(), request.name(),
-                request.grade(), request.gradeFrom(), request.terms()));
+                request.grade(), request.gradeFrom(), request.terms(), request.contact()));
     }
 
     /** Give the selected people a grade from a date, in list order, each exactly as the person form would. */

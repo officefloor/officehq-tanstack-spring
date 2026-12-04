@@ -44,19 +44,27 @@ public class PersonService {
     }
 
     @Transactional
-    public Person add(String sheetId, String user, String name, String grade, Integer terms) {
+    public Person add(String sheetId, String user, String name, String grade, Integer terms, String contact) {
         sheets.load(sheetId, user);
         if (people.existsBySheetIdAndNameKey(sheetId, Person.keyOf(name))) {
             throw nameInUse();
         }
+        String contactKey = Person.contactOf(contact);
+        if (contactKey != null && people.existsBySheetIdAndContact(sheetId, contactKey)) {
+            throw contactInUse();
+        }
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = new Person(sheetId, name, grade);
         person.setTerms(terms);
+        person.setContact(contactKey);
         Person added = save(person);
         List<String> fields = new ArrayList<>(List.of("name=" + added.getName(),
                 "grade=" + added.gradeOn(sheets.today(sheetId, user))));
         if (added.getTerms() != null) {
             fields.add("terms=" + added.getTerms());
+        }
+        if (added.getContact() != null) {
+            fields.add("contact=" + added.getContact());
         }
         audit.change("PERSON_ADDED", sheetId, user, fields.toArray(String[]::new));
         rollup.audit(sheetId, user, before);
@@ -70,7 +78,7 @@ public class PersonService {
      */
     @Transactional
     public Person update(String sheetId, String user, long id, long version, String name, String grade,
-            LocalDate gradeFrom, Integer terms) {
+            LocalDate gradeFrom, Integer terms, String contact) {
         LocalDate today = sheets.today(sheetId, user);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
@@ -80,8 +88,14 @@ public class PersonService {
         if (people.existsBySheetIdAndNameKeyAndIdNot(sheetId, Person.keyOf(name), id)) {
             throw nameInUse();
         }
+        String contactKey = Person.contactOf(contact);
+        if (contactKey != null && people.existsBySheetIdAndContactAndIdNot(sheetId, contactKey, id)) {
+            throw contactInUse();
+        }
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         person.setName(name);
+        boolean contactChanged = !Objects.equals(contactKey, person.getContact());
+        person.setContact(contactKey);
         boolean termsChanged = !Objects.equals(terms, person.getTerms());
         person.setTerms(terms);
         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
@@ -91,6 +105,9 @@ public class PersonService {
         List<String> fields = new ArrayList<>(List.of("name=" + edited.getName(), "grade=" + edited.gradeOn(today)));
         if (termsChanged) {
             fields.add("terms=" + (edited.getTerms() == null ? "" : edited.getTerms()));
+        }
+        if (contactChanged) {
+            fields.add("contact=" + (edited.getContact() == null ? "" : edited.getContact()));
         }
         audit.change("PERSON_EDITED", sheetId, user, fields.toArray(String[]::new));
         rollup.audit(sheetId, user, before);
@@ -118,7 +135,7 @@ public class PersonService {
             return 0;
         }
         for (Person p : chosen) {
-            update(sheetId, user, p.getId(), p.getVersion(), p.getName(), grade, from, p.getTerms());
+            update(sheetId, user, p.getId(), p.getVersion(), p.getName(), grade, from, p.getTerms(), p.getContact());
         }
         return chosen.size();
     }
@@ -180,6 +197,11 @@ public class PersonService {
     private static ResponseStatusException editedMeanwhile() {
         return new ResponseStatusException(HttpStatus.PRECONDITION_FAILED,
                 "The person was changed by someone else since the editor loaded it");
+    }
+
+    /** Another person on the sheet already has the contact. */
+    private static ResponseStatusException contactInUse() {
+        return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "That contact is already in use on the sheet");
     }
 
     private static ResponseStatusException nameInUse() {

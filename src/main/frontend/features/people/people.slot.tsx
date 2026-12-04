@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSingleMutation } from '../../query/useSingleMutation';
@@ -57,6 +57,7 @@ function People() {
             <th>Name</th>
             <th>Grade</th>
             <th>Terms</th>
+            <th>Contact</th>
             <PersonColumnHeads.Slot />
             <th />
           </tr>
@@ -67,6 +68,7 @@ function People() {
               <td data-testid="person-name">{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
               <td data-testid="person-terms">{p.terms ?? ''}</td>
+              <td data-testid="person-contact">{p.contact ?? ''}</td>
               <PersonColumnCells.Slot person={p} sheetId={sheetId} user={user} />
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p.id)}>
@@ -105,9 +107,20 @@ function PersonForm({
   const [gradeFrom, setGradeFrom] = useState('');
   // The person's own terms in days; blank for none.
   const [terms, setTerms] = useState(editing?.terms == null ? '' : String(editing.terms));
+  // The person's contact; blank for none.
+  const [contact, setContact] = useState(editing?.contact ?? '');
   const [error, setError] = useState(initialError);
   // The version of the person this editor loaded: the save is refused if someone saved it since.
   const [version, setVersion] = useState(editing?.version ?? 0);
+  // Whether this form is still on screen: a save that answers after another person's editor
+  // replaced it must not close that editor.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   // Someone else saved the person meanwhile: re-read the sheet's people and show the current
   // values (and remember their version), so saving again from here works.
@@ -119,6 +132,7 @@ function PersonForm({
       setName(current.name);
       setGrade(current.grade);
       setTerms(current.terms == null ? '' : String(current.terms));
+      setContact(current.contact ?? '');
       setVersion(current.version);
     }
   };
@@ -128,6 +142,7 @@ function PersonForm({
       editing ? updatePerson(sheetId, editing.id, version, input, user) : addPerson(sheetId, input, user),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+      if (!mounted.current) return;
       if (editing) {
         onDone();
       } else {
@@ -135,6 +150,7 @@ function PersonForm({
         setGrade('A');
         setGradeFrom('');
         setTerms('');
+        setContact('');
       }
     },
     onError: async (e) => {
@@ -146,7 +162,9 @@ function PersonForm({
       setError(
         e instanceof HttpError && e.status === 409
           ? 'That name is already in use on the sheet.'
-          : 'The person could not be saved.',
+          : e instanceof HttpError && e.status === 422
+            ? 'That contact is already in use on the sheet.'
+            : 'The person could not be saved.',
       );
     },
   });
@@ -164,7 +182,7 @@ function PersonForm({
       else setError(message);
       return;
     }
-    save.mutate({ name, grade, gradeFrom: gradeFrom.trim(), terms });
+    save.mutate({ name, grade, gradeFrom: gradeFrom.trim(), terms, contact });
   };
 
   return (
@@ -217,6 +235,17 @@ function PersonForm({
           value={terms}
           onChange={(e) => {
             setTerms(e.target.value);
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        Contact{' '}
+        <input
+          data-testid="person-form-contact"
+          value={contact}
+          onChange={(e) => {
+            setContact(e.target.value);
             setError('');
           }}
         />
