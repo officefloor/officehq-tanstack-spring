@@ -1,0 +1,64 @@
+{
+  "checkpoint": 25,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp25_due-by-and-overdue",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has terms: a number of days (settings, SETTING_CHANGED key=terms value=<days>), 14\nunless changed. A claim's due-by is its date plus the terms in force. A claim is overdue when it\nis OPEN and its due-by is before the sheet's today. Show due-by and overdue yes/no on each claim,\nand per person and for the sheet an overdue count and overdue-total (the due of the overdue\nclaims that count).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has terms: a number of days (settings, SETTING_CHANGED key=terms value=<days>), 14\nunless changed. A claim's due-by is its date plus the terms in force. A claim is overdue when it\nis OPEN and its due-by is before the sheet's today. Show due-by and overdue yes/no on each claim,\nand per person and for the sheet an overdue count and overdue-total (the due of the overdue\nclaims that count).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "e9921fa59ef9f036ec32ed91c27d8e6f0afed227",
+  "reset_sha": "",
+  "preagent_sha": "9f5595e255fdc501c1c7eb7332dc594f6ef9c786",
+  "prev_sha": "9f5595e255fdc501c1c7eb7332dc594f6ef9c786",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.1364134000000001,
+    "input_tokens": 40,
+    "output_tokens": 11766,
+    "cache_read_tokens": 1093787,
+    "cache_creation_tokens": 85272,
+    "num_turns": 22,
+    "duration_ms": 257465,
+    "duration_api_ms": 104706,
+    "model": "claude-opus-5-5",
+    "session_id": "454632b0-628b-4885-b451-45162ca6709c",
+    "stop_reason": "success",
+    "result_text": "Claims now show a due-by date and an overdue yes/no, and each person and the whole sheet show an overdue count and overdue-total. All 4 tests in `bin/e2e` pass.\n\n**How it works**\n- **Terms:** stored on the sheet as a new `terms` column (14 by default) via `V20__sheet_terms.sql`. They're set in the Settings form, which now has a \"Terms (days)\" field that shows the value in use. Saving writes `SETTING_CHANGED ... key=terms value=<days>` to the audit file. Changing the terms writes no ROLLUP or TOTALS lines, because they don't change the claimed or due figures.\n- **Due-by:** the claim's date plus the terms in force.\n- **Overdue:** a claim is overdue when it is OPEN and its due-by is before the sheet's today.\n- **Per person and sheet totals:** these count overdue claims using the same counting rules as the existing totals. So OPEN claims of a person on hold are left out, while claims of retired people still count.\n- **Overdue-total:** adds up each overdue claim's due as the claim shows it. A claim whose due shows \"n/a\" still counts as overdue but adds nothing to the total.\n\n**One judgement call:** a held person's OPEN claim past its due-by still shows \"yes\" on its own row, since it meets the definition. It just doesn't count toward that person's or the sheet's figures.\n\n**Where the changes are**\n- **Server:** the `Sheet` entity, `SheetService.setTerms`, and `SettingsService`/`SettingsController`, where the settings now include `terms` (a whole number from 0 to 36500, left unchanged if blank).\n- **Front end:**\n  - `features/settings/*`: the terms field and the value in use.\n  - `features/claims/overdue.ts`: the due-by and overdue logic.\n  - `claims.slot.tsx`: the due-by and overdue values on each claim.\n  - New `features/claims/overdue.slot.tsx`: the person and sheet overdue figures.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.1364134000000001,
+        "num_turns": 22,
+        "duration_ms": 257465,
+        "duration_api_ms": 104706,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp25.agent.jsonl",
+  "agent_diff_file": "cp25.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
