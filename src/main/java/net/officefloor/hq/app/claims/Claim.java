@@ -148,6 +148,10 @@ public class Claim {
     @Column(name = "tags")
     private String tags;
 
+    /** The claim's shares: &lt;person id&gt;:&lt;share&gt; in the order added, comma separated; null when none. */
+    @Column(name = "shares")
+    private String shares;
+
     /** The reason the claim was voided with, from the sheet's list; null when none was given. */
     @Column(name = "void_reason")
     private String voidReason;
@@ -603,5 +607,26 @@ public class Claim {
     public void unlock() {
         this.lockedBy = null;
         this.lockedOn = null;
+    }
+
+    /** One share of a claim: the person holding it and their percent (two decimals). */
+    public record Share(long personId, BigDecimal share) {
+    }
+
+    /** The claim's shares, in the order added; empty when none. */
+    public java.util.List<Share> getShares() {
+        if (shares == null || shares.isEmpty()) {
+            return java.util.List.of();
+        }
+        return java.util.Arrays.stream(shares.split(",")).map(s -> {
+            String[] parts = s.split(":");
+            return new Share(Long.parseLong(parts[0]), new BigDecimal(parts[1]));
+        }).toList();
+    }
+
+    /** Adds a share to the claim. */
+    public void addShare(long personId, BigDecimal share) {
+        String entry = personId + ":" + share.setScale(2).toPlainString();
+        shares = shares == null || shares.isEmpty() ? entry : shares + "," + entry;
     }
 }

@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { getJson, postJson, putJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 import { asString, useSearchParam } from '../../url/useSearchParam';
+import { myRoleQuery } from '../access/useAccess';
 import { claimsQuery } from '../claims/useClaims';
 import { notesQuery } from '../notes/useNotes';
 import { peopleQuery } from '../people/usePeople';
@@ -31,12 +32,13 @@ export function useLoadSheet() {
     onSuccess: async (sheet) => {
       await queryClient.invalidateQueries({ queryKey: ['sheet', sheet.id] });
       await queryClient.invalidateQueries({ queryKey: ['sheet'], refetchType: 'none' });
-      // its people, claims and notes are read before it becomes the active sheet, so the screen never
+      // its people, claims, notes and the user's role (which decides whose rows show) are read before it becomes the active sheet, so the screen never
       // shows the sheet's id beside rows still to come
       await Promise.all([
         queryClient.fetchQuery(peopleQuery(sheet.id)),
         queryClient.fetchQuery(claimsQuery(sheet.id)),
         queryClient.fetchQuery(notesQuery(sheet.id)),
+        queryClient.fetchQuery(myRoleQuery(sheet.id)),
       ]);
       setActive(sheet.id);
     },

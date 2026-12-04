@@ -66,11 +66,35 @@ public class Rollup {
         for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
             byPerson.computeIfAbsent(claim.getPersonId(), id -> new ArrayList<>()).add(claim);
         }
+        List<Person> listed = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
+        // the parts people hold of others' claims that count: each holder's due, and settled (corrections left out)
+        Map<Long, List<BigDecimal>> heldDue = new LinkedHashMap<>();
+        Map<Long, BigDecimal> heldSettled = new LinkedHashMap<>();
+        if (today != null) {
+            for (Person owner : listed) {
+                for (Claim claim : byPerson.getOrDefault(owner.getId(), List.<Claim>of())) {
+                    if (claim.getShares().isEmpty() || !claim.counts() || !claim.countsLive(owner, today)) {
+                        continue;
+                    }
+                    BigDecimal shown = dues.shown(sheetId, owner, claim, today);
+                    if (shown == null) {
+                        continue;
+                    }
+                    for (Claim.Share share : claim.getShares()) {
+                        BigDecimal part = Dues.part(shown, share.share());
+                        heldDue.computeIfAbsent(share.personId(), id -> new ArrayList<>()).add(part);
+                        if (claim.getStatus() == ClaimStatus.SETTLED && !claim.correctsAnother()) {
+                            heldSettled.merge(share.personId(), part, BigDecimal::add);
+                        }
+                    }
+                }
+            }
+        }
         Map<Long, Figures> figures = new LinkedHashMap<>();
         BigDecimal claimedTotal = BigDecimal.ZERO.setScale(2);
         List<BigDecimal> dueFigures = new ArrayList<>();
         List<BigDecimal> overdueFigures = new ArrayList<>();
-        for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+        for (Person person : listed) {
             // a hold leaves a claim in every total; only a reached retirement takes unbound OPEN claims out
             List<Claim> all = byPerson.getOrDefault(person.getId(), List.<Claim>of());
             List<Claim> theirs = all.stream().filter(claim -> claim.countsLive(person, today)).toList();
@@ -84,7 +108,8 @@ public class Rollup {
                     claimed = claimed.add(claim.getAmount());
                 }
             }
-            BigDecimal due = today == null ? null : dues.total(sheetId, person, theirs, today);
+            BigDecimal due = today == null ? null : dues.total(sheetId, person, theirs,
+                    heldDue.getOrDefault(person.getId(), List.of()), today);
             // overdue: OPEN or PENDING with its due-by (plus its grade's grace) before today; the dues shown (n/a adds nothing)
             BigDecimal overdue = BigDecimal.ZERO.setScale(2);
             BigDecimal settled = BigDecimal.ZERO.setScale(2);
@@ -95,7 +120,7 @@ public class Rollup {
                     if (claim.getStatus() == ClaimStatus.SETTLED && !claim.correctsAnother()) {
                         BigDecimal shown = dues.shown(sheetId, person, claim, today);
                         if (shown != null) {
-                            settled = settled.add(shown);
+                            settled = settled.add(Dues.ownPart(claim, shown));
                         }
                     }
                     if (dues.isOverdue(sheetId, person, claim, today)) {
@@ -107,6 +132,7 @@ public class Rollup {
                     }
                 }
             }
+            settled = settled.add(heldSettled.getOrDefault(person.getId(), BigDecimal.ZERO));
             overdueFigures.add(overdue);
             claimedTotal = claimedTotal.add(claimed);
             if (due != null) {

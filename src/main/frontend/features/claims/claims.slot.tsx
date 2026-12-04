@@ -11,7 +11,7 @@ import { useRoles, useSettings } from '../access/useAccess';
 import { useVoidReasons } from '../voidreasons/useVoidReasons';
 import { useClaimFromTemplate, useTemplates } from '../templates/useTemplates';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
-import { claimed, dueBy, heldIdsOf, isOverdue, isReviewLate, useClaimAction, useAddProof, useClaims, PROOF_KINDS, type ProofKind, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useWaiveClaim, useHoldClaim, useCommentClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, useSettlePart, type Claim, type ClaimAction } from './useClaims';
+import { claimed, dueBy, heldIdsOf, isOverdue, isReviewLate, useClaimAction, useAddProof, useClaims, PROOF_KINDS, type ProofKind, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useWaiveClaim, useHoldClaim, useCommentClaim, useShareClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useSaveClaim, useSplitClaim, useSettlePart, type Claim, type ClaimAction } from './useClaims';
 import { Fig } from '../locale/Fig';
 import { ClaimTimeline } from '../auditview/ClaimTimeline';
 import { useColumnShown } from '../columns/useColumns';
@@ -114,6 +114,28 @@ function ClaimRow({
   const comment = useCommentClaim(sheetId, c.id);
   const commentOnce = useSubmitOnce(comment);
   const [commentText, setCommentText] = useState('');
+  const share = useShareClaim(sheetId, c.id);
+  const shareOnce = useSubmitOnce(share);
+  const [shareWith, setShareWith] = useState('');
+  const [sharePct, setSharePct] = useState('');
+  const everyone = usePeople(sheetId).data ?? [];
+  const resetForShare = () => {
+    setEditRefused(false);
+    change.reset();
+    reassign.reset();
+    defer.reset();
+    remind.reset();
+    waive.reset();
+    hold.reset();
+    comment.reset();
+    proof.reset();
+    split.reset();
+    settlePart.reset();
+    redate.reset();
+    inline.reset();
+    addLine.reset();
+    share.reset();
+  };
   const addLine = useAddClaimLine(sheetId, c.id);
   const addLineOnce = useSubmitOnce(addLine);
   const [lineLabel, setLineLabel] = useState('');
@@ -151,6 +173,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     addLine.reset();
+    share.reset();
     changeOnce({
       action,
       reason: action === 'reject' ? reason : action === 'void' ? voidReason : undefined,
@@ -230,6 +253,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
           proofOnce(proofKind || undefined, { onSuccess: () => setProofKind('') });
         }}
       >
@@ -253,6 +277,7 @@ function ClaimRow({
             redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
             setEditRefused(false);
             onCancel();
           }}
@@ -277,6 +302,7 @@ function ClaimRow({
             redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
             setEditRefused(false);
             lock.reset();
             // what the screen already knows is refused at once, taking no lock
@@ -332,6 +358,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
         }}
       />{' '}
       <button
@@ -353,6 +380,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
           inlineOnce(inlineAmount, { onSuccess: () => setInlineAmount('') });
         }}
       >
@@ -419,6 +447,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
         }}
       />{' '}
       <button type="button" data-testid="claim-reject" disabled={change.isPending} onClick={() => run('reject')}>
@@ -443,6 +472,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
         }}
       />{' '}
       <button
@@ -464,6 +494,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
           deferOnce(deferUntil, { onSuccess: () => setDeferUntil('') });
         }}
       >
@@ -488,6 +519,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
           remindOnce(undefined);
         }}
       >
@@ -512,6 +544,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
           waiveOnce(undefined);
         }}
       >
@@ -536,6 +569,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
           holdOnce(undefined);
         }}
       >
@@ -560,6 +594,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
         }}
       >
         <option value="">move to…</option>
@@ -588,6 +623,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
           if (moveTo === '') return;
           reassignOnce(Number(moveTo));
         }}
@@ -614,6 +650,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
         }}
       />{' '}
       <button
@@ -635,6 +672,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
           splitOnce(splitAmount, { onSuccess: () => setSplitAmount('') });
         }}
       >
@@ -660,6 +698,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
         }}
       />{' '}
       <button
@@ -681,6 +720,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
           settlePartOnce(settlePartAmount, { onSuccess: () => setSettlePartAmount('') });
         }}
       >
@@ -706,6 +746,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
         }}
       />{' '}
       <button
@@ -727,6 +768,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
           redateOnce(newDate, { onSuccess: () => setNewDate('') });
         }}
       >
@@ -900,6 +942,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
         }}
       />{' '}
       <input
@@ -922,6 +965,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
         }}
       />{' '}
       <input
@@ -944,6 +988,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
         }}
       />{' '}
       <button
@@ -975,6 +1020,65 @@ function ClaimRow({
       >
         Add line
       </button>
+      shared with{' '}
+      <span data-testid="claim-shares">
+        {(c.shares ?? [])
+          .map((h) => `${everyone.find((p) => p.id === h.personId)?.name ?? ''} ${h.share}`)
+          .join(', ')}
+      </span>{' '}
+      <select
+        data-testid="claim-share-select"
+        aria-label="Share with"
+        value={shareWith}
+        onChange={(e) => {
+          setShareWith(e.target.value);
+          resetForShare();
+        }}
+      >
+        <option value="">share with…</option>
+        {everyone.map((p) => (
+          <option key={p.id} value={String(p.id)}>
+            {p.name}
+          </option>
+        ))}
+      </select>{' '}
+      <input
+        data-testid="claim-share-pct"
+        placeholder="share %"
+        value={sharePct}
+        onChange={(e) => {
+          setSharePct(e.target.value);
+          resetForShare();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-share-add"
+        disabled={share.isPending}
+        onClick={() => {
+          resetForShare();
+          shareOnce(
+            { personId: shareWith === '' ? null : Number(shareWith), share: sharePct },
+            {
+              onSuccess: () => {
+                setShareWith('');
+                setSharePct('');
+              },
+            },
+          );
+        }}
+      >
+        Share
+      </button>
+      {share.isError && (
+        <p role="alert" data-testid="claim-error">
+          {share.error instanceof HttpError && share.error.status === 409
+            ? "Only a claim that is not settled, void or deleted can be shared, not with its own person or someone already holding a share, and its shares cannot total more than 100.00."
+            : share.error instanceof HttpError && share.error.status === 400
+              ? 'Choose a person and enter a share with up to two decimals, more than 0.00.'
+              : 'The share was refused: a viewer, an archived sheet or the as-of view cannot change anything.'}
+        </p>
+      )}
       <ol data-testid="claim-comments">
         {c.comments.map((line, i) => (
           <li key={i} data-testid="claim-comments-line">{line}</li>
@@ -1000,6 +1104,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
         }}
       />{' '}
       <button
@@ -1020,6 +1125,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           addLine.reset();
+          share.reset();
           commentOnce(commentText, { onSuccess: () => setCommentText('') });
         }}
       >

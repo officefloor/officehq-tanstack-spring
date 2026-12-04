@@ -221,10 +221,19 @@ public class Dues {
      * that has since ended). At most the sheet's cap when one is set (n/a is not capped).
      */
     public BigDecimal total(String sheetId, Person person, List<Claim> theirs, LocalDate today) {
+        return total(sheetId, person, theirs, List.of(), today);
+    }
+
+    /**
+     * The person's {@link #total}, their own claims counting only the part no holder has (see
+     * {@link #ownPart}), plus {@code held}: the parts they hold of other people's claims (a held
+     * part makes the total a figure, not n/a).
+     */
+    public BigDecimal total(String sheetId, Person person, List<Claim> theirs, List<BigDecimal> held, LocalDate today) {
         List<Claim> counting = theirs.stream().filter(Claim::counts).toList();
         String gradeToday = person.gradeOn(today);
         boolean rateToday = rates.inForce(sheetId, gradeToday, today).isPresent();
-        if (!rateToday && counting.stream().noneMatch(claim -> keepsFigure(claim)
+        if (!rateToday && held.isEmpty() && counting.stream().noneMatch(claim -> keepsFigure(claim)
                 || (!gradeToday.equals(person.gradeOn(claim.getDate())) && live(sheetId, person, claim) != null)
                 || (!claim.getDate().isAfter(today) && live(sheetId, person, claim) != null))) {
             return null;
@@ -233,12 +242,29 @@ public class Dues {
         for (Claim claim : counting) {
             BigDecimal figure = shown(sheetId, person, claim, today);
             if (figure != null) {
-                sum = sum.add(figure);
+                sum = sum.add(ownPart(claim, figure));
             }
+        }
+        for (BigDecimal part : held) {
+            sum = sum.add(part);
         }
         // the cap in force on the sheet's today
         BigDecimal cap = settings.capOn(sheetId, today);
         return cap != null && sum.compareTo(cap) > 0 ? cap.setScale(2) : sum;
+    }
+
+    /** A holder's part of a claim's due: the due times their share divided by 100, rounded half to even. */
+    public static BigDecimal part(BigDecimal due, BigDecimal share) {
+        return due.multiply(share).divide(BigDecimal.valueOf(100)).setScale(2, RoundingMode.HALF_EVEN);
+    }
+
+    /** The part of a claim's due its own person keeps: the due less every holder's {@link #part}. */
+    public static BigDecimal ownPart(Claim claim, BigDecimal due) {
+        BigDecimal own = due;
+        for (Claim.Share share : claim.getShares()) {
+            own = own.subtract(part(due, share.share()));
+        }
+        return own;
     }
 
     // ---- figures as they stood at the end of a past day ----

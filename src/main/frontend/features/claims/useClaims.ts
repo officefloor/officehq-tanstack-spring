@@ -61,7 +61,9 @@ export type Claim = { id: number; personId: number; amount: string; date: string
   /** The claim's comments, oldest first: "<user> on <date>: <text>" (the sheet's today when written). */
   comments: string[];
   /** The claim's lines, in the order added: "<label> <qty> x <unit>"; with lines, the amount is their sum. */
-  lines: string[] };
+  lines: string[];
+  /** The people holding a share of the claim, in the order added, each with its percent (two decimals). */
+  shares: { personId: number; share: string }[] };
 export type ClaimAction = 'open' | 'settle' | 'void' | 'approve' | 'review' | 'reject' | 'resettle' | 'delete' | 'restore';
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
 
@@ -205,6 +207,37 @@ export function useCommentClaim(sheetId: string, claimId: number) {
       await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
     },
   });
+}
+
+/** Share a claim with another person on the sheet, with a percent (two decimals, more than 0.00).
+ *  A bad share or no person (400); the claim's own person, one already holding a share, shares
+ *  totalling more than 100.00, or a SETTLED, VOID or DELETED claim (409). */
+export function useShareClaim(sheetId: string, claimId: number) {
+  return useMutation({
+    mutationFn: (input: { personId: number | null; share: string }) =>
+      postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/shares`, input),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
+
+/** A holder's part of a claim's due in hundredths: the due times their share divided by 100, rounded half to even. */
+export function sharePart(due: bigint, share: string): bigint {
+  const pct = BigInt(share.replace('.', ''));
+  const n = due * pct;
+  const d = 10000n;
+  const neg = n < 0n;
+  const a = neg ? -n : n;
+  let q = a / d;
+  const r = a % d;
+  if (r * 2n > d || (r * 2n === d && q % 2n === 1n)) q += 1n;
+  return neg ? -q : q;
+}
+
+/** The part of a claim's due (hundredths) its own person keeps: the due less every holder's part. */
+export function ownPart(c: Claim, due: bigint): bigint {
+  return (c.shares ?? []).reduce((own, s) => own - sharePart(due, s.share), due);
 }
 
 /** Add a line (label, quantity, unit amount) to a DRAFT claim: its amount becomes the sum of its lines.

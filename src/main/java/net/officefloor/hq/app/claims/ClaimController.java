@@ -163,6 +163,14 @@ public class ClaimController {
         return claims.view(claims.waive(sheetId, user, claimId));
     }
 
+    /** Share a claim with another person; refused (400 bad share, 409 not shareable). */
+    @PostMapping("/claims/{claimId}/shares")
+    public ClaimView share(@PathVariable String sheetId, @PathVariable long claimId,
+            @RequestBody ShareRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return claims.view(claims.share(sheetId, user, claimId, request));
+    }
+
     /** Comment on a claim; a blank comment is refused (400). */
     @PostMapping("/claims/{claimId}/comments")
     public ClaimView comment(@PathVariable String sheetId, @PathVariable long claimId,

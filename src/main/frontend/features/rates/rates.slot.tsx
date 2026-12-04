@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
-import { correctsAnother, countsLive, heldIdsOf, isOpen, useClaims } from '../claims/useClaims';
+import { correctsAnother, countsLive, heldIdsOf, isOpen, ownPart, sharePart, useClaims, type Claim } from '../claims/useClaims';
+import type { Person } from '../people/usePeople';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { useColumnShown } from '../columns/useColumns';
 import { SheetView } from '../../slots/defs/sheetView';
@@ -292,6 +293,36 @@ function RatePreview({ sheetId }: { sheetId: string }) {
   );
 }
 
+/** A share part a person holds of another person's claim (in hundredths), with the claim it is of. */
+type HeldPart = { claim: Claim; part: bigint };
+
+/**
+ * The parts each person holds of other people's claims that count live for their own person (n/a
+ * claims hold nothing): for each holder, the claim's due shown times their share divided by 100,
+ * rounded half to even.
+ */
+function useHeldParts(sheetId: string): (personId: number) => HeldPart[] {
+  const people = usePeople(sheetId).data ?? [];
+  const claims = useClaims(sheetId).data ?? [];
+  const dueOfClaim = useClaimDue(sheetId);
+  const byHolder = new Map<number, HeldPart[]>();
+  const owners = new Map<number, Person>(people.map((p) => [p.id, p]));
+  for (const c of claims) {
+    if (!c.shares || c.shares.length === 0) continue;
+    const owner = owners.get(c.personId);
+    if (!owner) continue;
+    if (!countsLive(c, heldIdsOf([owner]))) continue;
+    const due = dueOfClaim(c, gradeOn(owner, c.date));
+    if (due === null) continue;
+    for (const s of c.shares) {
+      const list = byHolder.get(s.personId) ?? [];
+      list.push({ claim: c, part: sharePart(due, s.share) });
+      byHolder.set(s.personId, list);
+    }
+  }
+  return (personId) => byHolder.get(personId) ?? [];
+}
+
 /**
  * A person's due-total in hundredths: the sum of the already-rounded figures of their claims that
  * count (each as its claim row shows it; n/a ones add nothing), 0.00 with none. Null (n/a) when
@@ -305,9 +336,11 @@ function useUncappedDueTotals(sheetId: string): (personId: number) => bigint | n
   const rateOf = useRateOf(sheetId);
   const dueOfClaim = useClaimDue(sheetId);
   const today = useSheetToday(sheetId);
+  const heldOf = useHeldParts(sheetId);
   return (personId) => {
     const person = people.find((p) => p.id === personId);
     const grade = person?.grade ?? '';
+    const held = heldOf(personId);
     // a hold leaves a claim in every total; only a reached retirement takes unbound OPEN claims out
     const heldIds = heldIdsOf(person ? [person] : []);
     const mine = claims.filter((c) => c.personId === personId && countsLive(c, heldIds));
@@ -317,8 +350,12 @@ function useUncappedDueTotals(sheetId: string): (personId: number) => bigint | n
         (gradeOn(person, c.date) !== grade && dueOfClaim(c, gradeOn(person, c.date)) !== null) ||
         (c.date <= today && dueOfClaim(c, gradeOn(person, c.date)) !== null),
     );
-    if (rateOf(grade) === null && !keptFigure) return null;
-    return mine.reduce((sum, c) => sum + (dueOfClaim(c, gradeOn(person, c.date)) ?? 0n), 0n);
+    if (rateOf(grade) === null && !keptFigure && held.length === 0) return null;
+    const own = mine.reduce((sum, c) => {
+      const due = dueOfClaim(c, gradeOn(person, c.date));
+      return sum + (due === null ? 0n : ownPart(c, due));
+    }, 0n);
+    return held.reduce((sum, h) => sum + h.part, own);
   };
 }
 
@@ -405,6 +442,7 @@ export function useSplitTotals(
   const people = usePeople(sheetId).data ?? [];
   const claims = useClaims(sheetId).data ?? [];
   const dueOfClaim = useClaimDue(sheetId);
+  const heldOf = useHeldParts(sheetId);
   return (personId) => {
     const person = people.find((p) => p.id === personId);
     const heldIds = heldIdsOf(person ? [person] : []);
@@ -414,11 +452,19 @@ export function useSplitTotals(
     let scoreSettled = 0n;
     for (const c of claims) {
       if (c.personId !== personId || !countsLive(c, heldIds)) continue;
-      const due = dueOfClaim(c, gradeOn(person, c.date)) ?? 0n;
+      const shown = dueOfClaim(c, gradeOn(person, c.date));
+      const due = shown === null ? 0n : ownPart(c, shown);
       if (c.status === 'SETTLED') {
         settled += due;
         if (!correctsAnother(c)) scoreSettled += due;
       } else if (isOpen(c)) open += due;
+    }
+    // the parts they hold of other people's claims count the same way
+    for (const { claim: c, part } of heldOf(personId)) {
+      if (c.status === 'SETTLED') {
+        settled += part;
+        if (!correctsAnother(c)) scoreSettled += part;
+      } else if (isOpen(c)) open += part;
     }
     return { settled, open, scoreSettled };
   };

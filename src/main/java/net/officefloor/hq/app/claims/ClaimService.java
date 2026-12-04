@@ -498,6 +498,55 @@ public class ClaimService implements TodayListener {
     }
 
     /**
+     * Shares a claim with another person on the sheet: they hold the percent given (two decimals, more
+     * than 0.00) of its due, and the claim's own person keeps the rest. Written as CLAIM_SHARED ending
+     * with=&lt;person&gt; share=&lt;share&gt;. A bad share or no such person: 400; the claim's own person, a
+     * person already holding a share, or shares totalling more than 100.00: 409; a SETTLED, VOID or
+     * DELETED claim: 409.
+     */
+    @Transactional
+    public Claim share(String sheetId, String user, long claimId, ShareRequest request) {
+        String text = request.share() == null ? "" : request.share().strip();
+        if (!text.matches("\\d+(\\.\\d{1,2})?")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a share is a percent with up to two decimals");
+        }
+        BigDecimal share = new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
+        if (share.signum() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a share must be more than 0.00");
+        }
+        if (request.personId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "choose a person");
+        }
+        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        Person holder = people.findByIdAndSheetId(request.personId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "no such person"));
+        ClaimStatus status = claim.getStatus();
+        if (status == ClaimStatus.SETTLED || status == ClaimStatus.VOID || status == ClaimStatus.DELETED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a settled, void or deleted claim cannot be shared");
+        }
+        if (holder.getId().equals(claim.getPersonId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim's own person cannot hold a share");
+        }
+        List<Claim.Share> held = claim.getShares();
+        if (held.stream().anyMatch(s -> s.personId() == holder.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the person already holds a share");
+        }
+        BigDecimal total = held.stream().map(Claim.Share::share).reduce(share, BigDecimal::add);
+        if (total.compareTo(BigDecimal.valueOf(100)) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "shares cannot total more than 100.00");
+        }
+        Person person = personOf(sheetId, claim);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        claim.addShare(holder.getId(), share);
+        Claim shared = claims.saveAndFlush(claim);
+        record("CLAIM_SHARED", user, person, shared, shared.getNumber(),
+                " with=" + holder.getName() + " share=" + share.toPlainString());
+        rollup.recordChanges(sheetId, user, before);
+        return shared;
+    }
+
+    /**
      * Comments on a claim, in any status: kept with the user and the sheet's today, and written as
      * COMMENT_ADDED ending text=&lt;text&gt;. A blank comment: 400.
      */
