@@ -61,6 +61,7 @@ function People() {
             <th>Grade</th>
             <th>Terms</th>
             <th>Contact</th>
+            <th>From sheet</th>
             <PersonColumnHeads.Slot />
             <th />
           </tr>
@@ -72,6 +73,7 @@ function People() {
               <td data-testid="person-grade">{p.grade}</td>
               <td data-testid="person-terms">{p.terms ?? ''}</td>
               <td data-testid="person-contact">{p.contact ?? ''}</td>
+              <td data-testid="person-origin">{p.origin ?? ''}</td>
               <PersonColumnCells.Slot person={p} sheetId={sheetId} user={user} />
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p.id)}>

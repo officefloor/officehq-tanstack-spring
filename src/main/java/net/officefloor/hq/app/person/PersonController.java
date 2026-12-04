@@ -29,17 +29,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class PersonController {
 
     /** A person as the screen shows it: grade is the one in force on the sheet's today, grades all
-     *  the dated ones; retiredFrom is null when the person is not retired. */
+     *  the dated ones; retiredFrom is null when the person is not retired; origin is the sheet the
+     *  person was transferred here from (null when they were not). */
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
             boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds, Integer terms,
-            String contact, List<String> aliases, boolean clashing) {
+            String contact, List<String> aliases, boolean clashing, String origin) {
         /** The person as shown on the sheet's today: with the grade in force then. */
         static PersonView of(Person p, LocalDate today, boolean clashing) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today),
                     p.getGrades().stream().map(g -> new GradeView(g.getFrom(), g.getGrade())).toList(), p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), p.getTerms(), p.getContact(),
-                    p.getAliases(), clashing);
+                    p.getAliases(), clashing, p.getOriginSheetId());
         }
     }
 

@@ -28,6 +28,8 @@ export type Person = {
   aliases: string[];
   /** Whether the person's name or an alias is used on another sheet of the sheet's tree. */
   clashing: boolean;
+  /** The sheet the person was transferred here from; null when they were not transferred here. */
+  origin: string | null;
 };
 /** A hold on a person over dates, inclusive; a null end is open. */
 export type Hold = { from: string | null; to: string | null };

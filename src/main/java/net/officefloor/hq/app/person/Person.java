@@ -70,6 +70,10 @@ public class Person {
     @Column(name = "contact")
     private String contact;
 
+    /** The sheet the person was transferred here from; null when they were not transferred here. */
+    @Column(name = "origin_sheet_id")
+    private String originSheetId;
+
     /** The person's place in the sheet's list: the list runs from the smallest. */
     @Column(name = "list_position", nullable = false)
     private long listPosition;
@@ -103,6 +107,7 @@ public class Person {
         aliases.forEach(a -> p.aliases.add(new Alias(a.getAlias())));
         p.terms = terms;
         p.contact = contact;
+        p.originSheetId = this.sheetId;
         return p;
     }
 
@@ -129,6 +134,11 @@ public class Person {
 
     public long getVersion() {
         return version;
+    }
+
+    /** The sheet the person was transferred here from; null when they were not transferred here. */
+    public String getOriginSheetId() {
+        return originSheetId;
     }
 
     public String getSheetId() {

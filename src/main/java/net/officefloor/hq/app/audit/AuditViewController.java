@@ -8,6 +8,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.person.Person;
+import net.officefloor.hq.app.person.PersonRepository;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,14 +27,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuditViewController {
 
     private final Audit audit;
+    private final PersonRepository people;
 
-    public AuditViewController(Audit audit) {
+    public AuditViewController(Audit audit, PersonRepository people) {
         this.audit = audit;
+        this.people = people;
     }
 
     /**
      * The sheet's audit lines, newest first. With a name, only the lines carrying name=&lt;name&gt; or
-     * person=&lt;name&gt;, compared as names are (case and surrounding spaces ignored).
+     * person=&lt;name&gt;, compared as names are (case and surrounding spaces ignored); when the name
+     * is that of a person transferred here, followed by the lines about them from the sheet they came
+     * from (up to their transfer here), newest first, each as that sheet's file holds it.
      */
     @GetMapping("/audit")
     public List<String> lines(
@@ -45,6 +51,32 @@ public class AuditViewController {
                 out.add(line);
             }
         }
+        Collections.reverse(out);
+        if (!wanted.isEmpty()) {
+            people.findBySheetIdAndNameKey(sheetId, Person.keyOf(name))
+                    .map(Person::getOriginSheetId)
+                    .ifPresent(origin -> out.addAll(linesFromOrigin(origin, sheetId, wanted)));
+        }
+        return out;
+    }
+
+    /** The origin sheet's lines about the person, newest first, from their transfer to this sheet back. */
+    private List<String> linesFromOrigin(String origin, String sheetId, String wanted) {
+        List<String> about = new ArrayList<>();
+        for (String line : audit.linesOf(origin)) {
+            if (isAbout(line, wanted)) {
+                about.add(line);
+            }
+        }
+        int end = about.size();
+        for (int i = about.size() - 1; i >= 0; i--) {
+            String line = about.get(i);
+            if (line.startsWith("PERSON_TRANSFERRED ") && List.of(line.split(" ")).contains("to=" + sheetId)) {
+                end = i + 1;
+                break;
+            }
+        }
+        List<String> out = new ArrayList<>(about.subList(0, end));
         Collections.reverse(out);
         return out;
     }
