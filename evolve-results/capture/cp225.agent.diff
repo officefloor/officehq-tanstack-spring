@@ -1,0 +1,220 @@
+diff --git a/src/main/frontend/features/grades/grades.slot.tsx b/src/main/frontend/features/grades/grades.slot.tsx
+index 5c472c758..5d213b623 100644
+--- a/src/main/frontend/features/grades/grades.slot.tsx
++++ b/src/main/frontend/features/grades/grades.slot.tsx
+@@ -1,7 +1,7 @@
+ import { useState, type FormEvent } from 'react';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { SheetView } from '../../slots/defs/sheetView';
+-import { useGrades, useRetireGrade } from './useGrades';
++import { useGrades, useMergeGrade, useRetireGrade } from './useGrades';
+ 
+ /** The sheet's grades, each shown as retired or not, and the select and button that retire one.
+  *  A retired grade cannot be chosen for a new person or in an edit; people on it keep it. */
+@@ -62,8 +62,60 @@ function Grades({ sheetId }: { sheetId: string }) {
+           </p>
+         )}
+       </form>
++      <GradeMerge sheetId={sheetId} />
+     </section>
+   );
+ }
+ 
++/** The two selects and the button with which a steward merges a grade into another; shows the
++ *  last merge done (cleared while the next runs), or the error, which the next press or a change
++ *  of either select clears. */
++function GradeMerge({ sheetId }: { sheetId: string }) {
++  const merge = useMergeGrade(sheetId);
++  const mergeOnce = useSubmitOnce(merge);
++  const [from, setFrom] = useState('A');
++  const [into, setInto] = useState('B');
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    mergeOnce({ from, into });
++  };
++
++  const select = (testId: string, value: string, set: (g: string) => void) => (
++    <select
++      data-testid={testId}
++      value={value}
++      onChange={(e) => {
++        set(e.target.value);
++        merge.reset();
++      }}
++    >
++      {['A', 'B', 'C'].map((g) => (
++        <option key={g} value={g}>
++          {g}
++        </option>
++      ))}
++    </select>
++  );
++
++  return (
++    <form data-testid="grade-merge-form" onSubmit={submit}>
++      <label>Merge grade {select('grade-merge-from', from, setFrom)}</label>{' '}
++      <label>into {select('grade-merge-into', into, setInto)}</label>{' '}
++      <button type="submit" data-testid="grade-merge" disabled={merge.isPending}>
++        Merge grade
++      </button>{' '}
++      Last merge:{' '}
++      <strong data-testid="grade-merged">
++        {merge.isSuccess ? `${merge.data.from} into ${merge.data.into} (${merge.data.changed} changed)` : ''}
++      </strong>
++      {merge.isError && (
++        <p role="alert" data-testid="grade-error">
++          Only a steward may merge grades, and a grade cannot be merged into itself or into a retired grade.
++        </p>
++      )}
++    </form>
++  );
++}
++
+ export const contribution = SheetView.fill({ order: 6.55, Component: Grades });
+diff --git a/src/main/frontend/features/grades/useGrades.ts b/src/main/frontend/features/grades/useGrades.ts
+index a5fe64e0c..2c3567393 100644
+--- a/src/main/frontend/features/grades/useGrades.ts
++++ b/src/main/frontend/features/grades/useGrades.ts
+@@ -23,3 +23,18 @@ export function useRetireGrade(sheetId: string) {
+     },
+   });
+ }
++
++export type GradeMergeResult = { from: string; into: string; changed: number };
++
++/** A steward merges a grade into another: everyone whose grade in force today is the merged grade
++ *  is given the other from the sheet's today. Not a steward (403) or the same grade twice (409) is
++ *  refused. Every figure under the sheet may move, so it is all fetched afresh. */
++export function useMergeGrade(sheetId: string) {
++  return useMutation({
++    mutationFn: (req: { from: string; into: string }) =>
++      postJson<GradeMergeResult>(`${gradesPath(sheetId)}/merge`, req),
++    onSettled: async () => {
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
++    },
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/grades/GradeController.java b/src/main/java/net/officefloor/hq/app/grades/GradeController.java
+index d162c8d4e..5d3b529b3 100644
+--- a/src/main/java/net/officefloor/hq/app/grades/GradeController.java
++++ b/src/main/java/net/officefloor/hq/app/grades/GradeController.java
+@@ -2,6 +2,7 @@ package net.officefloor.hq.app.grades;
+ 
+ import jakarta.servlet.http.HttpSession;
+ import java.util.List;
++import net.officefloor.hq.app.people.PersonService;
+ import net.officefloor.hq.app.session.CurrentUser;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+@@ -10,16 +11,18 @@ import org.springframework.web.bind.annotation.RequestBody;
+ import org.springframework.web.bind.annotation.RequestMapping;
+ import org.springframework.web.bind.annotation.RestController;
+ 
+-/** List the sheet's grades and retire one. Signed-in only. */
++/** List the sheet's grades, retire one and merge one into another. Signed-in only. */
+ @RestController
+ @RequestMapping("/api/sheets/{sheetId}/grades")
+ public class GradeController {
+ 
+     private final GradeService grades;
+     private final CurrentUser currentUser;
++    private final PersonService people;
+ 
+-    public GradeController(GradeService grades, CurrentUser currentUser) {
++    public GradeController(GradeService grades, CurrentUser currentUser, PersonService people) {
+         this.grades = grades;
++        this.people = people;
+         this.currentUser = currentUser;
+     }
+ 
+@@ -37,4 +40,16 @@ public class GradeController {
+         grades.retire(sheetId, user, request.grade());
+         return grades.views(sheetId);
+     }
++
++    /**
++     * A steward merges a grade into another: everyone whose grade in force today is the merged
++     * grade is given the other from the sheet's today. Not a steward 403, the same grade twice 409.
++     */
++    @PostMapping("/merge")
++    public GradeMergeResult merge(@PathVariable String sheetId, @RequestBody GradeMergeRequest request,
++            HttpSession session) {
++        String user = currentUser.require(session);
++        int changed = people.mergeGrade(sheetId, user, request.from(), request.into());
++        return new GradeMergeResult(request.from().strip(), request.into().strip(), changed);
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/grades/GradeMergeRequest.java b/src/main/java/net/officefloor/hq/app/grades/GradeMergeRequest.java
+new file mode 100644
+index 000000000..c6be6fafa
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/grades/GradeMergeRequest.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.grades;
++
++/** Merge grade {@code from} into grade {@code into}. */
++public record GradeMergeRequest(String from, String into) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/grades/GradeMergeResult.java b/src/main/java/net/officefloor/hq/app/grades/GradeMergeResult.java
+new file mode 100644
+index 000000000..ef36954dc
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/grades/GradeMergeResult.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.grades;
++
++/** A grade merge done: the grade merged, the grade it went into, and how many people were changed. */
++public record GradeMergeResult(String from, String into, int changed) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/people/PersonService.java b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+index ade2165b2..36e26fd90 100644
+--- a/src/main/java/net/officefloor/hq/app/people/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/people/PersonService.java
+@@ -314,6 +314,46 @@ public class PersonService {
+         return changed;
+     }
+ 
++    /**
++     * A steward merges grade {@code from} into grade {@code into}: GRADE_MERGED is recorded, then
++     * every person (in list order) whose grade in force on the sheet's today is {@code from} is
++     * given {@code into} from the sheet's today exactly as the person form would (PERSON_EDITED
++     * and the rollup lines that move), then the rollup lines the merge as a whole moved. Refused: anyone not a steward (403), a grade not one of the
++     * sheet's (400), the same grade twice (409), a retired grade to merge into (409). Returns how
++     * many people were changed.
++     */
++    @Transactional
++    public int mergeGrade(String sheetId, String user, String fromGrade, String intoGrade) {
++        access.refuseUnlessSteward(sheetId, user, "merge grades");
++        String from = fromGrade == null ? "" : fromGrade.strip();
++        String into = intoGrade == null ? "" : intoGrade.strip();
++        if (!GradeService.GRADES.contains(from) || !GradeService.GRADES.contains(into)) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "no such grade");
++        }
++        if (from.equals(into)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "a grade cannot be merged into itself");
++        }
++        grades.requireChoosable(sheetId, into);
++        sheets.load(sheetId);
++        // the sheet stays locked until this transaction ends, so two merges take turns
++        sheets.lock(sheetId);
++        LocalDate today = sheets.today(sheetId);
++        audit.recordOnCommit("GRADE_MERGED sheet=" + sheetId + " by=" + user + " from=" + from + " into=" + into);
++        // the merge as a whole also records the figures it moved, after each person's own lines
++        Rollup.Snapshot before = rollup.snapshot(sheetId);
++        int changed = 0;
++        for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
++            if (!from.equals(person.gradeOn(today))) {
++                continue;
++            }
++            update(sheetId, user, person.getId(), person.getVersion(), person.getName(), into, "",
++                    person.getTerms(), person.getContact());
++            changed++;
++        }
++        rollup.recordChanges(sheetId, user, before);
++        return changed;
++    }
++
+     /**
+      * Retires the selected people from {@code date} (blank: the sheet's today), each in list order
+      * (by position) exactly as the row's retire would: each records its PERSON_RETIRED and the
