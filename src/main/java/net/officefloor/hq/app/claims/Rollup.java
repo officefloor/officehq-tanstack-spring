@@ -25,8 +25,12 @@ import org.springframework.stereotype.Component;
 @Component
 public class Rollup {
 
-    /** A person's figures as shown: claimed, due-total (n/a when null) and overdue-total. */
-    public record Figures(String name, String claimed, String dueTotal, String overdueTotal) {
+    /**
+     * A person's figures as shown: claimed, due-total (n/a when null) and overdue-total, and their
+     * score: their settled-total divided by 100, minus 5 for each overdue claim of theirs that
+     * counts, rounded half to even to a whole number.
+     */
+    public record Figures(String name, String claimed, String dueTotal, String overdueTotal, String score) {
         boolean sameAs(Figures other) {
             return other != null && claimed.equals(other.claimed) && dueTotal.equals(other.dueTotal)
                     && overdueTotal.equals(other.overdueTotal);
@@ -83,9 +87,18 @@ public class Rollup {
             BigDecimal due = today == null ? null : dues.total(sheetId, person, theirs, today);
             // overdue: OPEN or PENDING with its due-by (plus its grade's grace) before today; the dues shown (n/a adds nothing)
             BigDecimal overdue = BigDecimal.ZERO.setScale(2);
+            BigDecimal settled = BigDecimal.ZERO.setScale(2);
+            int overdueCount = 0;
             if (today != null) {
                 for (Claim claim : theirs) {
+                    if (claim.getStatus() == ClaimStatus.SETTLED) {
+                        BigDecimal shown = dues.shown(sheetId, person, claim, today);
+                        if (shown != null) {
+                            settled = settled.add(shown);
+                        }
+                    }
                     if (dues.isOverdue(sheetId, person, claim, today)) {
+                        overdueCount++;
                         BigDecimal shown = dues.shown(sheetId, person, claim, today);
                         if (shown != null) {
                             overdue = overdue.add(shown);
@@ -98,10 +111,17 @@ public class Rollup {
             if (due != null) {
                 dueFigures.add(due);
             }
-            figures.put(person.getId(), new Figures(person.getName(), money(claimed), money(due), money(overdue)));
+            figures.put(person.getId(), new Figures(person.getName(), money(claimed), money(due), money(overdue),
+                    score(settled, overdueCount)));
         }
         return new Snapshot(figures, money(claimedTotal), money(trimmedSum(dueFigures)),
                 money(trimmedSum(overdueFigures)));
+    }
+
+    /** The score: the settled-total / 100, minus 5 per overdue claim, rounded half to even. */
+    private static String score(BigDecimal settled, int overdueCount) {
+        return settled.movePointLeft(2).subtract(BigDecimal.valueOf(5L * overdueCount))
+                .setScale(0, java.math.RoundingMode.HALF_EVEN).toPlainString();
     }
 
     /**
@@ -131,6 +151,19 @@ public class Rollup {
                 .ifPresent(person -> person.addSnapshot(left, figures.dueTotal())));
         before.people().values().forEach(figures -> audit.recordOnCommit("SNAPSHOT sheet=" + sheetId
                 + " by=" + user + " name=" + figures.name() + " due-total=" + figures.dueTotal()));
+    }
+
+    /**
+     * Records (on commit) one SCORE line per person, in list order, with their score as it stood
+     * in {@code before} — written when the sheet's today changes while the score log is on, before
+     * the SNAPSHOT lines.
+     */
+    public void recordScores(String sheetId, String user, Snapshot before) {
+        if (!settings.scoreLog(sheetId)) {
+            return;
+        }
+        before.people().values().forEach(figures -> audit.recordOnCommit("SCORE sheet=" + sheetId
+                + " by=" + user + " name=" + figures.name() + " score=" + figures.score()));
     }
 
     /** Records (on commit) the figures that moved since {@code before}. */

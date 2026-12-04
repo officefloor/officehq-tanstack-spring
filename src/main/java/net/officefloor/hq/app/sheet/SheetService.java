@@ -147,6 +147,7 @@ public class SheetService {
         Rollup.Snapshot before = rollup.snapshot(id);
         // each person's due-total on the day being left, before anything the change sets off
         LocalDate left = sheet.getToday();
+        rollup.recordScores(id, user, before);
         rollup.recordSnapshot(id, user, left, before);
         sheet.setToday(date);
         Sheet saved = sheets.saveAndFlush(sheet);

@@ -48,6 +48,10 @@ public class SheetSettings {
      *  set, each person shows a band: HIGH at or above the high one, MID at or above the mid one, else LOW. */
     public static final String SCORE_HIGH = "score-high";
 
+    /** The sheet's score log switch: on or blank (off); not dated. While on, changing the sheet's
+     *  today writes one SCORE line per person, with their score on the day being left. */
+    public static final String SCORE_LOG = "score-log";
+
     /** The sheet's proof kinds: a comma separated list of proof kinds (receipt, photo) (blank:
      *  none); not dated. While set, a claim above the proof threshold needs a proof of each. */
     public static final String PROOF_KINDS = "proof-kinds";
@@ -194,6 +198,12 @@ public class SheetSettings {
     /** The sheet's high score threshold; null when blank (none). */
     public Integer scoreHigh(String sheetId) {
         return wholeUndated(sheetId, SCORE_HIGH);
+    }
+
+    /** Whether the sheet's score log is on. */
+    public boolean scoreLog(String sheetId) {
+        String value = undatedValue(sheetId, SCORE_LOG);
+        return value != null && value.strip().equals("on");
     }
 
     private Integer wholeUndated(String sheetId, String key) {

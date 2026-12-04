@@ -356,6 +356,13 @@ public class AccessService {
                         + score[0] + " value=" + (value == null ? "" : value));
             }
         }
+        if (r.scoreLog() != null) {
+            // not dated: while on, a change of the sheet's today writes each person's score (blank: off)
+            String value = r.scoreLog().strip().isEmpty() ? null : "on";
+            settings.recordUndated(sheetId, SheetSettings.SCORE_LOG, value);
+            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
+                    + SheetSettings.SCORE_LOG + " value=" + (value == null ? "" : value));
+        }
         if (r.alertThreshold() != null) {
             // not dated: a person whose due-total crosses above it is alerted (blank: off)
             String text = r.alertThreshold().strip();
@@ -544,6 +551,7 @@ public class AccessService {
                                 && !r.getKey().equals(SheetSettings.REVIEW_SLA)
                                 && !r.getKey().equals(SheetSettings.SCORE_MID)
                                 && !r.getKey().equals(SheetSettings.SCORE_HIGH)
+                                && !r.getKey().equals(SheetSettings.SCORE_LOG)
                                 && !r.getKey().equals(SheetSettings.FISCAL_START_MONTH)
                                 && !r.getKey().equals(SheetSettings.DEFAULT_GRADE))
                         .map(r -> new SettingsView.Recorded(r.getKey(), r.getFrom().toString(), r.getValue()))
@@ -566,7 +574,8 @@ public class AccessService {
                 money(settings.gradeClerkLimitOn(sheetId, "A", today)),
                 money(settings.gradeClerkLimitOn(sheetId, "B", today)),
                 money(settings.gradeClerkLimitOn(sheetId, "C", today)),
-                settings.scoreMid(sheetId), settings.scoreHigh(sheetId));
+                settings.scoreMid(sheetId), settings.scoreHigh(sheetId),
+                settings.scoreLog(sheetId) ? "on" : null);
     }
 
     private static String money(BigDecimal value) {

@@ -61,6 +61,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
    *  set, each person shows a band (HIGH, MID or LOW); null when blank. */
   scoreMid: number | null;
   scoreHigh: number | null;
+  /** The score log switch (not dated, key score-log): while 'on', changing the sheet's today writes
+   *  each person's score on the day being left (SCORE lines); null when blank (off). */
+  scoreLog: string | null;
   /** The proof kinds (a comma separated list of receipt and photo, not dated, key proof-kinds):
    *  while set, a claim above the proof threshold needs a proof of each kind before it can be
    *  settled or approved; null when blank (none). */
@@ -106,7 +109,7 @@ export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: strin
   termsA?: string; termsB?: string; termsC?: string; cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string;
   clerkLimitFrom?: string; floorFrom?: string; termsFrom?: string; latePctFrom?: string;
   termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string; proofThresholdFrom?: string; noteThresholdFrom?: string; reviewThresholdFrom?: string;
-  graceDays?: string; entryDate?: string; fiscalStartMonth?: string; alertThreshold?: string; escalateAfter?: string; reviewSla?: string; scoreMid?: string; scoreHigh?: string; proofKinds?: string; defaultGrade?: string; pot?: string; parent?: string;
+  graceDays?: string; entryDate?: string; fiscalStartMonth?: string; alertThreshold?: string; escalateAfter?: string; reviewSla?: string; scoreMid?: string; scoreHigh?: string; scoreLog?: string; proofKinds?: string; defaultGrade?: string; pot?: string; parent?: string;
   graceA?: string; graceB?: string; graceC?: string; graceAFrom?: string; graceBFrom?: string; graceCFrom?: string;
   proofThresholdA?: string; proofThresholdB?: string; proofThresholdC?: string;
   proofThresholdAFrom?: string; proofThresholdBFrom?: string; proofThresholdCFrom?: string;

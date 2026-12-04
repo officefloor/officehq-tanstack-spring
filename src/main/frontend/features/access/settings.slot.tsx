@@ -17,7 +17,7 @@ const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'te
 /** The permission matrix's field for the action: permOpen, permSettle, ... (not dated). */
 const permKey = (action: PermAction) => `perm${action[0].toUpperCase()}${action.slice(1)}` as Key;
 const EMPTY = Object.fromEntries(
-  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', 'fiscalStartMonth', 'alertThreshold', 'escalateAfter', 'reviewSla', 'scoreMid', 'scoreHigh', 'proofKinds', 'defaultGrade', 'pot', 'parent', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
+  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', 'fiscalStartMonth', 'alertThreshold', 'escalateAfter', 'reviewSla', 'scoreMid', 'scoreHigh', 'scoreLog', 'proofKinds', 'defaultGrade', 'pot', 'parent', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
 ) as Record<Key, string>;
 
 /**
@@ -245,6 +245,10 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
           Score high {field('scoreHigh', 'setting-score-high', 'whole number (blank: none)')}
         </label>{' '}
         now <span data-testid="setting-score-high-current"><Fig v={current?.scoreHigh} /></span>{' '}
+        <label>
+          Score log {field('scoreLog', 'setting-score-log', 'on (blank: off)')}
+        </label>{' '}
+        now <span data-testid="setting-score-log-current">{current?.scoreLog ?? ''}</span>{' '}
         <label>
           Proof kinds {field('proofKinds', 'setting-proof-kinds', 'receipt, photo (blank: none)')}
         </label>{' '}

@@ -23,6 +23,8 @@ import jakarta.validation.constraints.Size;
  * The escalation gap is a whole number of days, 0 or more (blank: off; not dated).
  * The review SLA is a whole number of days, 0 or more (blank: none; not dated).
  * The score thresholds (score-mid, score-high) are each a whole number, may be negative (blank: none; not dated).
+ * The score log switch (score-log) is on or blank (off; not dated): while on, changing the sheet's
+ * today writes each person's score on the day being left (SCORE lines); anything else is refused.
  * The alert threshold is 0.00 or more with up to two decimals (blank: off; not dated).
  * The fiscal year start month is a whole month 1 to 12 (not dated; 1 unless set); anything else is refused.
  * The rounding mode is half-up or half-even (blank: none, the policy date rounds), dated like the
@@ -102,5 +104,6 @@ public record SettingsRequest(
         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String clerkLimitBFrom,
         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String clerkLimitCFrom,
         @Pattern(regexp = "\\s*(-?\\d{1,6}\\s*)?") String scoreMid,
-        @Pattern(regexp = "\\s*(-?\\d{1,6}\\s*)?") String scoreHigh) {
+        @Pattern(regexp = "\\s*(-?\\d{1,6}\\s*)?") String scoreHigh,
+        @Pattern(regexp = "\\s*(on\\s*)?") String scoreLog) {
 }
