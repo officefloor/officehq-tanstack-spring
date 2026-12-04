@@ -1,0 +1,64 @@
+{
+  "checkpoint": 131,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp131_plans",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A person can have plans: an amount, a start date, every N days (a whole number, at least 1) and an\nend date, from a form on the row (PLAN_ADDED name=<name> amount=<amount> start=<date>\nevery=<n> end=<date>; an end before the start or a bad amount or interval is refused with an error\non the row). A generate button on the screen makes, for every plan on the sheet in the order they\nwere added, a DRAFT claim with the plan's amount for every plan date (the start, then every N days)\nup to the end and the sheet's today that has none yet, dated that day with an empty note, by the\nclaim form's rules (a date the form refuses is skipped and tried again next time). Show how many\nwere made, and on each plan how many claims it has made so far.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA person can have plans: an amount, a start date, every N days (a whole number, at least 1) and an\nend date, from a form on the row (PLAN_ADDED name=<name> amount=<amount> start=<date>\nevery=<n> end=<date>; an end before the start or a bad amount or interval is refused with an error\non the row). A generate button on the screen makes, for every plan on the sheet in the order they\nwere added, a DRAFT claim with the plan's amount for every plan date (the start, then every N days)\nup to the end and the sheet's today that has none yet, dated that day with an empty note, by the\nclaim form's rules (a date the form refuses is skipped and tried again next time). Show how many\nwere made, and on each plan how many claims it has made so far.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "256e17861303b5eadefc687a5f5b7dbed910a168",
+  "reset_sha": "",
+  "preagent_sha": "defae9b2c1fe478038529de264536bc75d1b1456",
+  "prev_sha": "defae9b2c1fe478038529de264536bc75d1b1456",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.4585797999999999,
+    "input_tokens": 54,
+    "output_tokens": 19352,
+    "cache_read_tokens": 1646219,
+    "cache_creation_tokens": 92760,
+    "num_turns": 31,
+    "duration_ms": 400249,
+    "duration_api_ms": 172925,
+    "model": "claude-opus-5-5",
+    "session_id": "cef08ebf-1158-452a-98c2-535059ccabac",
+    "stop_reason": "success",
+    "result_text": "People can now have plans, and a generate button makes their draft claims. `bin/e2e` passes all 4 tests in `e2e/specs/acceptance.spec.ts`.\n\n**What was added**\n- **Stored data** (`V72__plan.sql`): a `plan` table, plus a `plan_claim` table that records each plan date a claim has been made for. Recording dates, rather than how far a plan has got, is what lets a date the claim form refused be tried again next time.\n- **Server** (new `plan` package):\n  - Adding a plan is refused with a 422 if the amount is negative or has more than two decimals, if \"every\" is less than 1, or if the end is before the start. A blank start means the sheet's today. Each added plan writes `PLAN_ADDED name=\u2026 amount=\u2026 start=\u2026 every=\u2026 end=\u2026` to the audit file.\n  - Generate goes through the plans in the order they were added. For each plan date from the start, every N days, up to the end and the sheet's today, it skips dates that already have a claim. Otherwise it adds the claim through the normal claim-form path (`ClaimService.add`, empty note, so a DRAFT) in its own transaction. A refused date is skipped without undoing the others.\n  - Viewers and archived sheets are refused by the existing guard.\n- **Front end** (`features/plans/`): a Plans column on each person's row lists their plans with a `plan-generated` count and has the add form, with errors shown in `plan-error`. A panel holds the `plan-generate` button and the `plan-generated-count` result, which is cleared while the button runs.\n\n**Choices you may want to revisit**\n- **As-of view:** plans are not recorded in the change journal, so viewing the sheet as of an earlier date shows plans and their counts as they are now, like claim templates.\n- **Merging or transferring people:** if a person's record is removed this way, their plans are deleted with it rather than moved to the other person.\n- **Cloning:** copying a sheet does not copy its plans.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.4585797999999999,
+        "num_turns": 31,
+        "duration_ms": 400249,
+        "duration_api_ms": 172925,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp131.agent.jsonl",
+  "agent_diff_file": "cp131.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

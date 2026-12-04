@@ -1,0 +1,695 @@
+diff --git a/src/main/frontend/features/plans/plans.slot.tsx b/src/main/frontend/features/plans/plans.slot.tsx
+new file mode 100644
+index 000000000..57356eb1f
+--- /dev/null
++++ b/src/main/frontend/features/plans/plans.slot.tsx
+@@ -0,0 +1,194 @@
++import { useEffect, useState } from 'react';
++import type { FormEvent } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { HttpError } from '../../api/http';
++import { useSingleMutation } from '../../query/useSingleMutation';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
++import { AMOUNT } from '../claims/claimsQuery';
++import type { Person } from '../people/peopleQuery';
++import { useRowError } from '../people/rowError';
++import { useCurrentUser, useSheetId } from '../session/session';
++import { sheetKey, useSheet } from '../sheet/sheetQuery';
++import { addPlan, generatePlans, plansKey, usePlans } from './plansQuery';
++
++const DATE = /^\d{4}-\d{2}-\d{2}$/;
++const WHOLE = /^\d+$/;
++
++// The "Plans" column of the people table: the person's plans (each with how many claims it has
++// made so far), and a form that adds one: an amount, a start date (blank: the sheet's today),
++// every N days and an end date.
++function PlanCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
++  const queryClient = useQueryClient();
++  const plans = usePlans(sheetId, user);
++  const [amount, setAmount] = useState('');
++  const [start, setStart] = useState('');
++  const [every, setEvery] = useState('');
++  const [end, setEnd] = useState('');
++  const [error, setError] = useRowError(person.id);
++
++  const add = useSingleMutation({
++    mutationFn: (input: { amount: string; start: string | null; every: number; end: string }) =>
++      addPlan(sheetId, person.id, input, user),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
++      setAmount('');
++      setStart('');
++      setEvery('');
++      setEnd('');
++    },
++    onError: (e) =>
++      setError(
++        e instanceof HttpError && (e.status === 400 || e.status === 422)
++          ? 'A plan needs an amount of up to two decimals, every N days (at least 1) and an end not before its start.'
++          : 'The plan could not be added.',
++      ),
++  });
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setError('');
++    const a = amount.trim();
++    const s = start.trim();
++    const n = every.trim();
++    const t = end.trim();
++    if (!AMOUNT.test(a)) {
++      setError('An amount has up to two decimals (and is not negative).');
++      return;
++    }
++    if ((s !== '' && !DATE.test(s)) || !DATE.test(t)) {
++      setError('A plan date is yyyy-mm-dd.');
++      return;
++    }
++    if (!WHOLE.test(n) || Number(n) < 1) {
++      setError('A plan repeats every whole number of days, at least 1.');
++      return;
++    }
++    if (s !== '' && t < s) {
++      setError('A plan cannot end before it starts.');
++      return;
++    }
++    add.mutate({ amount: a, start: s === '' ? null : s, every: Number(n), end: t });
++  };
++
++  const edited = (set: (v: string) => void) => (v: string) => {
++    set(v);
++    setError('');
++  };
++
++  return (
++    <td>
++      <ul>
++        {(plans.data ?? [])
++          .filter((p) => p.personId === person.id)
++          .map((p) => (
++            <li key={p.id} data-testid={`plan-row-${p.id}`}>
++              <span data-testid="plan-amount-shown">{p.amount}</span> from{' '}
++              <span data-testid="plan-start">{p.start}</span> every <span data-testid="plan-every">{p.every}</span>{' '}
++              days to <span data-testid="plan-end">{p.end}</span>; made{' '}
++              <span data-testid="plan-generated">{p.generated}</span>
++            </li>
++          ))}
++      </ul>
++      <form onSubmit={submit}>
++        <input
++          data-testid="plan-form-amount"
++          aria-label="Plan amount"
++          placeholder="Amount"
++          inputMode="decimal"
++          value={amount}
++          onChange={(e) => edited(setAmount)(e.target.value)}
++        />{' '}
++        <input
++          data-testid="plan-form-start"
++          aria-label="Plan start"
++          placeholder="start yyyy-mm-dd"
++          value={start}
++          onChange={(e) => edited(setStart)(e.target.value)}
++        />{' '}
++        <input
++          data-testid="plan-form-every"
++          aria-label="Plan every N days"
++          placeholder="every N days"
++          inputMode="numeric"
++          value={every}
++          onChange={(e) => edited(setEvery)(e.target.value)}
++        />{' '}
++        <input
++          data-testid="plan-form-end"
++          aria-label="Plan end"
++          placeholder="end yyyy-mm-dd"
++          value={end}
++          onChange={(e) => edited(setEnd)(e.target.value)}
++        />{' '}
++        <button type="submit" data-testid="plan-form-submit" disabled={add.isPending}>
++          Add plan
++        </button>
++        {error && (
++          <span data-testid="plan-error" role="alert">
++            {error}
++          </span>
++        )}
++      </form>
++    </td>
++  );
++}
++
++// The generate button: makes, for every plan on the sheet, the DRAFT claims due by the sheet's
++// today that it has not made yet. Shows how many were made; the count is cleared while it runs.
++function GeneratePlans() {
++  const [user] = useCurrentUser();
++  const [sheetId] = useSheetId();
++  const sheet = useSheet(sheetId, user);
++  const queryClient = useQueryClient();
++  const [made, setMade] = useState<number | null>(null);
++  const [error, setError] = useState('');
++  useEffect(() => {
++    setMade(null);
++    setError('');
++  }, [sheetId]);
++
++  const run = useSingleMutation({
++    mutationFn: () => generatePlans(sheetId, user),
++    onSuccess: async (r) => {
++      setMade(r.made);
++      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
++    },
++    onError: () => setError("The plans' claims could not be generated."),
++  });
++
++  if (!user || !sheet.data) return null;
++
++  return (
++    <section data-testid="plans-panel">
++      <button
++        type="button"
++        data-testid="plan-generate"
++        disabled={run.isPending}
++        onClick={() => {
++          setMade(null);
++          setError('');
++          run.mutate();
++        }}
++      >
++        Generate plan claims
++      </button>{' '}
++      {made !== null && (
++        <>
++          Made <span data-testid="plan-generated-count">{made}</span>
++        </>
++      )}
++      {error && (
++        <span data-testid="plan-generate-error" role="alert">
++          {error}
++        </span>
++      )}
++    </section>
++  );
++}
++
++export const contributions = [
++  PersonColumnHeads.fill({ order: 47, Component: () => <th>Plans</th> }),
++  PersonColumnCells.fill({ order: 47, Component: PlanCell }),
++  HomeMain.fill({ order: 14.5, Component: GeneratePlans }),
++];
+diff --git a/src/main/frontend/features/plans/plansQuery.ts b/src/main/frontend/features/plans/plansQuery.ts
+new file mode 100644
+index 000000000..26e26e764
+--- /dev/null
++++ b/src/main/frontend/features/plans/plansQuery.ts
+@@ -0,0 +1,45 @@
++import { useQuery } from '@tanstack/react-query';
++import { getJson, postJson } from '../../api/http';
++import { sheetKey } from '../sheet/sheetQuery';
++
++/** A person's plan: a claim of the amount (two decimals) on the start date, then every N days, up
++ *  to the end date; generated is how many claims it has made so far. */
++export type Plan = {
++  id: number;
++  personId: number;
++  amount: string;
++  start: string;
++  every: number;
++  end: string;
++  generated: number;
++};
++
++// Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.
++export const plansKey = (sheetId: string) => [...sheetKey(sheetId), 'plans'] as const;
++
++const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
++
++/** The sheet's plans, in the order they were added. */
++export function usePlans(sheetId: string, user: string, enabled = true) {
++  return useQuery({
++    queryKey: plansKey(sheetId),
++    queryFn: () => getJson<Plan[]>(`${base(sheetId)}/plans`, user),
++    enabled: enabled && sheetId !== '' && user !== '',
++  });
++}
++
++/** Add a plan for a person (a blank start is the sheet's today); the server refuses (422) a bad
++ *  amount or interval, or an end before the start. */
++export function addPlan(
++  sheetId: string,
++  personId: number,
++  input: { amount: string; start: string | null; every: number; end: string },
++  user: string,
++) {
++  return postJson<Plan>(`${base(sheetId)}/people/${personId}/plans`, input, user);
++}
++
++/** Make the plans' DRAFT claims due by the sheet's today: how many were made. */
++export function generatePlans(sheetId: string, user: string) {
++  return postJson<{ made: number }>(`${base(sheetId)}/plans/generate`, {}, user);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/plan/Plan.java b/src/main/java/net/officefloor/hq/app/plan/Plan.java
+new file mode 100644
+index 000000000..a7b31201d
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/plan/Plan.java
+@@ -0,0 +1,90 @@
++package net.officefloor.hq.app.plan;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.math.BigDecimal;
++import java.time.LocalDate;
++import java.util.ArrayList;
++import java.util.List;
++
++/** A person's plan: a claim of the amount on the start date, then every N days, up to the end date. */
++@Entity
++@Table(name = "plan")
++public class Plan {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "person_id", nullable = false)
++    private Long personId;
++
++    @Column(name = "amount", nullable = false, precision = 15, scale = 2)
++    private BigDecimal amount;
++
++    @Column(name = "start_date", nullable = false)
++    private LocalDate start;
++
++    @Column(name = "every_days", nullable = false)
++    private int every;
++
++    @Column(name = "end_date", nullable = false)
++    private LocalDate end;
++
++    protected Plan() {
++    }
++
++    public Plan(String sheetId, Long personId, BigDecimal amount, LocalDate start, int every, LocalDate end) {
++        this.sheetId = sheetId;
++        this.personId = personId;
++        this.amount = amount;
++        this.start = start;
++        this.every = every;
++        this.end = end;
++    }
++
++    /** The plan's dates on or before {@code upTo}: the start, then every N days, up to the end. */
++    public List<LocalDate> datesUpTo(LocalDate upTo) {
++        LocalDate last = end.isBefore(upTo) ? end : upTo;
++        List<LocalDate> dates = new ArrayList<>();
++        for (LocalDate d = start; !d.isAfter(last); d = d.plusDays(every)) {
++            dates.add(d);
++        }
++        return dates;
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public String getSheetId() {
++        return sheetId;
++    }
++
++    public Long getPersonId() {
++        return personId;
++    }
++
++    public BigDecimal getAmount() {
++        return amount;
++    }
++
++    public LocalDate getStart() {
++        return start;
++    }
++
++    public int getEvery() {
++        return every;
++    }
++
++    public LocalDate getEnd() {
++        return end;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanClaim.java b/src/main/java/net/officefloor/hq/app/plan/PlanClaim.java
+new file mode 100644
+index 000000000..3cb4d192a
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanClaim.java
+@@ -0,0 +1,49 @@
++package net.officefloor.hq.app.plan;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.time.LocalDate;
++
++/** A claim a plan made: the plan date it is for, and the claim. */
++@Entity
++@Table(name = "plan_claim")
++public class PlanClaim {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "plan_id", nullable = false)
++    private Long planId;
++
++    @Column(name = "claim_date", nullable = false)
++    private LocalDate date;
++
++    @Column(name = "claim_id", nullable = false)
++    private Long claimId;
++
++    protected PlanClaim() {
++    }
++
++    public PlanClaim(Long planId, LocalDate date, Long claimId) {
++        this.planId = planId;
++        this.date = date;
++        this.claimId = claimId;
++    }
++
++    public Long getPlanId() {
++        return planId;
++    }
++
++    public LocalDate getDate() {
++        return date;
++    }
++
++    public Long getClaimId() {
++        return claimId;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanClaimRepository.java b/src/main/java/net/officefloor/hq/app/plan/PlanClaimRepository.java
+new file mode 100644
+index 000000000..1b4da82ce
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanClaimRepository.java
+@@ -0,0 +1,16 @@
++package net.officefloor.hq.app.plan;
++
++import java.time.LocalDate;
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Query;
++
++public interface PlanClaimRepository extends JpaRepository<PlanClaim, Long> {
++
++    boolean existsByPlanIdAndDate(Long planId, LocalDate date);
++
++    /** How many claims each of the sheet's plans has made: rows of plan id and count. */
++    @Query("SELECT pc.planId, COUNT(pc) FROM PlanClaim pc WHERE pc.planId IN "
++            + "(SELECT p.id FROM Plan p WHERE p.sheetId = :sheetId) GROUP BY pc.planId")
++    List<Object[]> countsBySheet(String sheetId);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanController.java b/src/main/java/net/officefloor/hq/app/plan/PlanController.java
+new file mode 100644
+index 000000000..6785c0156
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanController.java
+@@ -0,0 +1,80 @@
++package net.officefloor.hq.app.plan;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Pattern;
++import jakarta.validation.constraints.Size;
++import java.math.BigDecimal;
++import java.time.LocalDate;
++import java.util.List;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestHeader;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++/** The plans on a sheet. The signed-in name travels in the X-User header. */
++@RestController
++@RequestMapping("/api/sheets/{sheetId}")
++@Validated
++public class PlanController {
++
++    /** A plan as the screen shows it; the amount always carries two decimals; generated is how many claims it has made. */
++    public record PlanView(long id, long personId, String amount, LocalDate start, int every, LocalDate end,
++            long generated) {
++        static PlanView of(PlanService.PlanWithCount p) {
++            Plan plan = p.plan();
++            return new PlanView(plan.getId(), plan.getPersonId(), plan.getAmount().toPlainString(), plan.getStart(),
++                    plan.getEvery(), plan.getEnd(), p.generated());
++        }
++    }
++
++    /** A plan as the person's row submits it (a missing start is the sheet's today). */
++    public record PlanRequest(@NotNull BigDecimal amount, LocalDate start, @NotNull Integer every,
++            @NotNull LocalDate end) {
++    }
++
++    /** How a generate went: how many claims it made. */
++    public record GenerateView(int made) {
++    }
++
++    private final PlanService service;
++
++    public PlanController(PlanService service) {
++        this.service = service;
++    }
++
++    @GetMapping("/plans")
++    public List<PlanView> list(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @RequestHeader(name = "X-User", defaultValue = "") String user) {
++        return service.list(sheetId, userOf(user)).stream().map(PlanView::of).toList();
++    }
++
++    @PostMapping("/people/{personId}/plans")
++    public PlanView add(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @PathVariable long personId,
++            @RequestHeader(name = "X-User", defaultValue = "") String user,
++            @RequestBody @Valid PlanRequest request) {
++        Plan plan = service.add(sheetId, userOf(user), personId, request.amount(), request.start(), request.every(),
++                request.end());
++        return PlanView.of(new PlanService.PlanWithCount(plan, 0));
++    }
++
++    /** Make the plans' DRAFT claims due by the sheet's today. */
++    @PostMapping("/plans/generate")
++    public GenerateView generate(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @RequestHeader(name = "X-User", defaultValue = "") String user) {
++        return new GenerateView(service.generate(sheetId, userOf(user)));
++    }
++
++    private static String userOf(String user) {
++        return user.isBlank() ? "?" : user.trim();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanRepository.java b/src/main/java/net/officefloor/hq/app/plan/PlanRepository.java
+new file mode 100644
+index 000000000..ff018459f
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanRepository.java
+@@ -0,0 +1,10 @@
++package net.officefloor.hq.app.plan;
++
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface PlanRepository extends JpaRepository<Plan, Long> {
++
++    /** The sheet's plans in the order they were added. */
++    List<Plan> findBySheetIdOrderByIdAsc(String sheetId);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanService.java b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+new file mode 100644
+index 000000000..e6d9603eb
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+@@ -0,0 +1,133 @@
++package net.officefloor.hq.app.plan;
++
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import java.time.LocalDate;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.claim.ClaimService;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.sheet.SheetRepository;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.transaction.support.TransactionTemplate;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * A sheet's plans, and generating their claims: for every plan in the order they were added, a
++ * DRAFT claim of the plan's amount for each plan date (the start, then every N days) up to the end
++ * and the sheet's today that has none yet, dated that day with an empty note. Each claim is held to
++ * every rule of the claim form in a change of its own: a date the form refuses is skipped, and
++ * tried again next time.
++ */
++@Service
++public class PlanService {
++
++    /** A plan with how many claims it has made so far. */
++    public record PlanWithCount(Plan plan, long generated) {
++    }
++
++    private final PlanRepository plans;
++    private final PlanClaimRepository planClaims;
++    private final PersonRepository people;
++    private final SheetService sheets;
++    private final SheetRepository sheetRows;
++    private final ClaimService claims;
++    private final TransactionTemplate transactions;
++    private final Audit audit;
++
++    public PlanService(PlanRepository plans, PlanClaimRepository planClaims, PersonRepository people,
++            SheetService sheets, SheetRepository sheetRows, ClaimService claims, TransactionTemplate transactions,
++            Audit audit) {
++        this.plans = plans;
++        this.planClaims = planClaims;
++        this.people = people;
++        this.sheets = sheets;
++        this.sheetRows = sheetRows;
++        this.claims = claims;
++        this.transactions = transactions;
++        this.audit = audit;
++    }
++
++    /** The sheet's plans in the order they were added, each with how many claims it has made. */
++    @Transactional
++    public List<PlanWithCount> list(String sheetId, String user) {
++        sheets.load(sheetId, user);
++        Map<Long, Long> counts = new HashMap<>();
++        for (Object[] row : planClaims.countsBySheet(sheetId)) {
++            counts.put((Long) row[0], (Long) row[1]);
++        }
++        return plans.findBySheetIdOrderByIdAsc(sheetId).stream()
++                .map(p -> new PlanWithCount(p, counts.getOrDefault(p.getId(), 0L)))
++                .toList();
++    }
++
++    /**
++     * Add a plan for a person; a missing start takes the sheet's today. Refused (422) for an amount
++     * that is negative or has more than two decimals, an interval that is not at least 1, or an end
++     * before the start.
++     */
++    @Transactional
++    public Plan add(String sheetId, String user, long personId, BigDecimal amount, LocalDate start, Integer every,
++            LocalDate end) {
++        if (amount == null || amount.signum() < 0 || amount.stripTrailingZeros().scale() > 2) {
++            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
++                    "A plan's amount has up to two decimals and is not negative.");
++        }
++        if (every == null || every < 1) {
++            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
++                    "A plan repeats every whole number of days, at least 1.");
++        }
++        if (end == null) {
++            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "A plan needs an end date.");
++        }
++        LocalDate from = start == null ? sheets.today(sheetId, user) : start;
++        if (end.isBefore(from)) {
++            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "A plan cannot end before it starts.");
++        }
++        sheets.load(sheetId, user);
++        sheetRows.lockById(sheetId);
++        Person person = people.findByIdAndSheetId(personId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++        BigDecimal money = amount.setScale(2, RoundingMode.UNNECESSARY);
++        Plan saved = plans.saveAndFlush(new Plan(sheetId, person.getId(), money, from, every, end));
++        audit.change("PLAN_ADDED", sheetId, user, "name=" + person.getName(),
++                "amount=" + saved.getAmount().toPlainString(), "start=" + saved.getStart(),
++                "every=" + saved.getEvery(), "end=" + saved.getEnd());
++        return saved;
++    }
++
++    /** Generate the plans' claims: how many were made. */
++    public int generate(String sheetId, String user) {
++        List<Plan> all = transactions.execute(t -> {
++            sheets.load(sheetId, user);
++            return plans.findBySheetIdOrderByIdAsc(sheetId);
++        });
++        LocalDate today = transactions.execute(t -> sheets.today(sheetId, user));
++        int made = 0;
++        for (Plan plan : all) {
++            for (LocalDate date : plan.datesUpTo(today)) {
++                if (Boolean.TRUE.equals(transactions.execute(t -> planClaims.existsByPlanIdAndDate(plan.getId(), date)))) {
++                    continue;
++                }
++                try {
++                    transactions.executeWithoutResult(t -> {
++                        Claim claim = claims.add(sheetId, user, plan.getPersonId(), plan.getAmount(), date, "",
++                                null, null, null);
++                        planClaims.saveAndFlush(new PlanClaim(plan.getId(), date, claim.getId()));
++                    });
++                    made++;
++                } catch (ResponseStatusException refused) {
++                    // the claim form refuses this date now: skipped, tried again next time
++                }
++            }
++        }
++        return made;
++    }
++}
+diff --git a/src/main/resources/db/migration/V72__plan.sql b/src/main/resources/db/migration/V72__plan.sql
+new file mode 100644
+index 000000000..53d8b6abf
+--- /dev/null
++++ b/src/main/resources/db/migration/V72__plan.sql
+@@ -0,0 +1,24 @@
++-- A person's plans: an amount, a start date, every N days (at least 1) and an end date (not before
++-- the start). Generating makes a DRAFT claim for each plan date up to the end and the sheet's today
++-- that has none yet; plan_claim records the dates a plan has made a claim for (one per date), so a
++-- date the claim form refused is tried again next time. Plans are not journalled: the as-of view
++-- shows them as they are now.
++CREATE TABLE plan (
++    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id    VARCHAR(100)   NOT NULL REFERENCES sheet (id),
++    person_id   BIGINT         NOT NULL REFERENCES person (id) ON DELETE CASCADE,
++    amount      DECIMAL(15, 2) NOT NULL,
++    start_date  DATE           NOT NULL,
++    every_days  INT            NOT NULL,
++    end_date    DATE           NOT NULL,
++    CONSTRAINT plan_every_positive CHECK (every_days >= 1),
++    CONSTRAINT plan_end_after_start CHECK (end_date >= start_date)
++);
++
++CREATE TABLE plan_claim (
++    id         BIGINT AUTO_INCREMENT PRIMARY KEY,
++    plan_id    BIGINT NOT NULL REFERENCES plan (id) ON DELETE CASCADE,
++    claim_date DATE   NOT NULL,
++    claim_id   BIGINT NOT NULL,
++    CONSTRAINT plan_claim_unique UNIQUE (plan_id, claim_date)
++);
