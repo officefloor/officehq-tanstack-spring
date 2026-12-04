@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.delegation.DelegationService;
 import net.officefloor.hq.app.sheet.DatedSetting;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -23,11 +24,13 @@ public class SettingsService {
     private final SheetRoleRepository roles;
     private final SheetService sheets;
     private final Audit audit;
+    private final DelegationService delegations;
 
-    public SettingsService(SheetRoleRepository roles, SheetService sheets, Audit audit) {
+    public SettingsService(SheetRoleRepository roles, SheetService sheets, Audit audit, DelegationService delegations) {
         this.roles = roles;
         this.sheets = sheets;
         this.audit = audit;
+        this.delegations = delegations;
     }
 
     /** The roles set on the sheet, by user name. */
@@ -52,10 +55,17 @@ public class SettingsService {
         return saved;
     }
 
-    /** The role a user name holds on the sheet: clerk unless set otherwise. */
+    /**
+     * The role a user name acts in on the sheet: clerk unless set otherwise, and steward while a
+     * delegation of the steward role to them covers the sheet's today.
+     */
     @Transactional
     public Role roleOf(String sheetId, String name) {
-        return roles.findBySheetIdAndUserName(sheetId, name).map(SheetRole::getRole).orElse(Role.CLERK);
+        Role held = roles.findBySheetIdAndUserName(sheetId, name).map(SheetRole::getRole).orElse(Role.CLERK);
+        if (held != Role.STEWARD && delegations.actingFor(sheetId, name).isPresent()) {
+            return Role.STEWARD;
+        }
+        return held;
     }
 
     /** Whether a user name is a viewer on the sheet: one who sees everything and can change nothing. */

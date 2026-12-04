@@ -6,6 +6,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Set;
+import net.officefloor.hq.app.delegation.DelegationService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -23,10 +26,16 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class Audit {
 
-    private final Path file;
+    /** The lines that only report figures: they never say whom a delegated steward acted for. */
+    private static final Set<String> FIGURES_ONLY = Set.of("ROLLUP", "TOTALS", "ALERT");
 
-    public Audit(@Value("${app.audit.file:.run/audit.log}") String path) {
+    private final Path file;
+    private final ObjectProvider<DelegationService> delegations;
+
+    public Audit(@Value("${app.audit.file:.run/audit.log}") String path,
+            ObjectProvider<DelegationService> delegations) {
         this.file = Path.of(path);
+        this.delegations = delegations;
     }
 
     /** Append one audit record. Tests assert the exact line(s) in the file. */
@@ -45,13 +54,21 @@ public class Audit {
 
     /**
      * Record a change to a sheet: the event, then sheet=&lt;id&gt; and by=&lt;user&gt;, then the given
-     * fields, separated by single spaces. Inside a transaction the record is written only once it
+     * fields, separated by single spaces. A change made by a user acting as a steward under a
+     * delegation covering the sheet's today ends with for=&lt;the steward who delegated&gt; (not the
+     * lines that only report figures). Inside a transaction the record is written only once it
      * commits, so a change that is refused or rolled back writes nothing.
      */
     public void change(String event, String sheetId, String user, String... fields) {
         StringBuilder entry = new StringBuilder(event).append(" sheet=").append(sheetId).append(" by=").append(user);
         for (String field : fields) {
             entry.append(' ').append(field);
+        }
+        if (!FIGURES_ONLY.contains(event)) {
+            DelegationService d = delegations.getIfAvailable();
+            if (d != null) {
+                d.actingFor(sheetId, user).ifPresent(steward -> entry.append(" for=").append(steward));
+            }
         }
         String line = entry.toString();
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
