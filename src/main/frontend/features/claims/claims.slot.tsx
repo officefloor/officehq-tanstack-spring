@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
 import { gradeOn } from '../people/peopleQuery';
 import { claimDue, rateFor, useRates } from '../rates/ratesQuery';
-import { AMOUNT, addClaim, claimAction, claimsKey, updateClaim, useClaims } from './claimsQuery';
+import { SIGNED_AMOUNT, addClaim, claimAction, claimsKey, updateClaim, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
@@ -61,6 +61,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-period">{periodOf(periods.data, c.date)?.name ?? ''}</span>{' '}
             <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
+            <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
             <ClaimStatusActions
               sheetId={sheetId}
               user={user}
@@ -170,6 +171,7 @@ function ClaimForm({
   const [amount, setAmount] = useState(editing?.amount ?? '');
   const [date, setDate] = useState(editing?.date ?? '');
   const [note, setNote] = useState(editing?.note ?? '');
+  const [corrects, setCorrects] = useState(editing?.corrects != null ? String(editing.corrects) : '');
   const [error, setError] = useState('');
 
   const save = useSingleMutation({
@@ -183,6 +185,7 @@ function ClaimForm({
         setAmount('');
         setDate('');
         setNote('');
+        setCorrects('');
       }
     },
     onError: async (e) => {
@@ -195,7 +198,11 @@ function ClaimForm({
           return;
         }
       }
-      setError('The claim could not be saved.');
+      setError(
+        e instanceof HttpError && e.status === 422
+          ? 'A correction must name a settled claim of this person, and only a negative amount is a correction.'
+          : 'The claim could not be saved.',
+      );
     },
   });
 
@@ -204,11 +211,20 @@ function ClaimForm({
     setError('');
     onFormChanged();
     const a = amount.trim();
-    if (!AMOUNT.test(a)) {
-      setError('An amount is 0.00 or more, with up to two decimals.');
+    if (!SIGNED_AMOUNT.test(a)) {
+      setError('An amount has up to two decimals (negative only for a correction).');
       return;
     }
-    save.mutate({ amount: a, date: date.trim() || null, note });
+    const k = corrects.trim();
+    if (k !== '' && !/^[1-9]\d{0,15}$/.test(k)) {
+      setError('Corrects is the number of a settled claim.');
+      return;
+    }
+    if (a.startsWith('-') && k === '') {
+      setError('A negative amount is a correction: name the number of the settled claim it corrects.');
+      return;
+    }
+    save.mutate({ amount: a, date: date.trim() || null, note, corrects: k === '' ? null : Number(k) });
   };
 
   const edited = <T,>(set: (v: T) => void) => (v: T) => {
@@ -240,6 +256,14 @@ function ClaimForm({
         placeholder="Note"
         value={note}
         onChange={(e) => edited(setNote)(e.target.value)}
+      />{' '}
+      <input
+        data-testid="claim-form-corrects"
+        aria-label="Corrects claim number"
+        placeholder="Corrects no."
+        inputMode="numeric"
+        value={corrects}
+        onChange={(e) => edited(setCorrects)(e.target.value)}
       />{' '}
       <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
         {editing ? 'Save claim' : 'Add claim'}

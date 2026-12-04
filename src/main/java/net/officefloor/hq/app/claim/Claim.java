@@ -12,7 +12,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 
-/** A claim made by a person on a sheet: an amount (two decimals, 0.00 or more), a date, a note and a status. */
+/** A claim made by a person on a sheet: an amount (two decimals; below 0.00 only for a correction), a date, a note and a status. */
 @Entity
 @Table(name = "claim")
 public class Claim {
@@ -60,20 +60,35 @@ public class Claim {
     @Column(name = "stated_due", precision = 15, scale = 2)
     private BigDecimal statedDue;
 
+    /** The number of the SETTLED claim (same person) this one corrects; null unless it is a correction. */
+    @Column(name = "corrects")
+    private Long corrects;
+
     protected Claim() {
     }
 
-    public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
+    public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, Long corrects) {
         this.sheetId = sheetId;
         this.personId = personId;
-        change(amount, date, note);
+        change(amount, date, note, corrects);
     }
 
-    /** Set the claim's amount, date and note. */
-    public void change(BigDecimal amount, LocalDate date, String note) {
+    /** Set the claim's amount, date, note and the number it corrects (null: not a correction). */
+    public void change(BigDecimal amount, LocalDate date, String note, Long corrects) {
         this.amount = amount.setScale(2, RoundingMode.UNNECESSARY);
         this.date = date;
         this.note = note == null ? "" : note;
+        this.corrects = corrects;
+    }
+
+    /** The number of the claim this one corrects; null unless it is a correction. */
+    public Long getCorrects() {
+        return corrects;
+    }
+
+    /** Whether this claim is a correction (a negative amount naming the claim it corrects): its due has no floor and no late charge. */
+    public boolean isCorrection() {
+        return corrects != null;
     }
 
     /** Move the claim to a new status; false (and no change) when that move is not allowed. */

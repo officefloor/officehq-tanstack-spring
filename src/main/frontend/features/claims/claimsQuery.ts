@@ -20,9 +20,17 @@ export type Claim = {
   openedBy: string | null;
   stated: boolean;
   statedDue: string | null;
+  /** The number of the SETTLED claim (same person) this one corrects; null unless it is a correction. */
+  corrects: number | null;
 };
-/** A claim as the form submits it; a null date takes the sheet's today. */
-export type ClaimInput = { amount: string; date: string | null; note: string };
+/** A claim as the form submits it; a null date takes the sheet's today. A negative amount is a
+ *  correction and must name (`corrects`) the number of a SETTLED claim of the same person. */
+export type ClaimInput = { amount: string; date: string | null; note: string; corrects: number | null };
+
+/** Whether a claim is a correction: its due has no floor and no late charge. */
+export function isCorrection(claim: Claim): boolean {
+  return claim.corrects !== null && claim.corrects !== undefined;
+}
 
 // Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.
 export const claimsKey = (sheetId: string) => [...sheetKey(sheetId), 'claims'] as const;
@@ -74,15 +82,21 @@ export function countsLive(claim: Claim, held: Set<number>): boolean {
 /** An amount as a claim takes it: 0.00 or more, with up to two decimals. */
 export const AMOUNT = /^\d+(\.\d{1,2})?$/;
 
-/** A two-decimal amount in whole cents, so sums are exact. */
+/** An amount as the claim form takes it: up to two decimals, negative for a correction. */
+export const SIGNED_AMOUNT = /^-?\d+(\.\d{1,2})?$/;
+
+/** A two-decimal amount (possibly negative) in whole cents, so sums are exact. */
 export function toCents(amount: string): number {
-  const [whole, frac = ''] = amount.split('.');
-  return Number(whole) * 100 + Number(frac.padEnd(2, '0'));
+  const negative = amount.startsWith('-');
+  const [whole, frac = ''] = (negative ? amount.slice(1) : amount).split('.');
+  const cents = Number(whole) * 100 + Number(frac.padEnd(2, '0'));
+  return negative ? -cents : cents;
 }
 
-/** Whole cents as an amount with two decimals. */
+/** Whole cents (possibly negative) as an amount with two decimals. */
 export function formatCents(cents: number): string {
-  return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
+  const abs = Math.abs(cents);
+  return `${cents < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
 }
 
 /** The sum of the counting (OPEN and SETTLED) claims' amounts, with two decimals, leaving out the

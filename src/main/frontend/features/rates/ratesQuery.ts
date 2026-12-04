@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson, putJson } from '../../api/http';
 import { sheetKey } from '../sheet/sheetQuery';
-import { toCents, formatCents } from '../claims/claimsQuery';
+import { isCorrection, toCents, formatCents } from '../claims/claimsQuery';
 import type { Claim } from '../claims/claimsQuery';
 import { lateCents } from '../claims/overdue';
 import type { Late } from '../claims/overdue';
@@ -56,10 +56,12 @@ export function rateFor(rates: Rate[] | undefined, grade: string, date: string):
  * percent).
  */
 export function dueCents(amount: string, pct: string): number {
-  const n = BigInt(toCents(amount)) * BigInt(toCents(pct));
+  const signed = BigInt(toCents(amount)) * BigInt(toCents(pct));
+  const n = signed < 0n ? -signed : signed;
   const q = n / 10000n;
   const r = n % 10000n;
-  return Number(r > 5000n || (r === 5000n && q % 2n === 1n) ? q + 1n : q);
+  const rounded = Number(r > 5000n || (r === 5000n && q % 2n === 1n) ? q + 1n : q);
+  return signed < 0n ? -rounded : rounded;
 }
 
 /** An amount's due at a grade's rate, with two decimals, or n/a when the grade has no rate. */
@@ -69,20 +71,22 @@ export function due(amount: string, pct: string | undefined): string {
 
 /** A claim's figure: the figure fixed when it was settled, else the figure its person's latest
  *  statement bound it to, else live at its person's grade rate in force on the claim's date,
- *  raised to the sheet's floor (two decimals). */
+ *  raised to the sheet's floor unless it is a correction (two decimals). */
 export function claimFigure(claim: Claim, pct: string | undefined, floor: string): string {
   if (claim.settledDue !== null) return claim.settledDue;
   if (claim.stated) return claim.statedDue ?? NA;
   if (pct === undefined) return NA;
-  return formatCents(Math.max(dueCents(claim.amount, pct), toCents(floor)));
+  const cents = dueCents(claim.amount, pct);
+  return formatCents(isCorrection(claim) ? cents : Math.max(cents, toCents(floor)));
 }
 
 /** A claim's due: its figure with the late charge of an OPEN, overdue claim on top (two decimals);
- *  n/a when its figure is. A settled claim's figure already holds the charge frozen in. */
+ *  n/a when its figure is. A settled claim's figure already holds the charge frozen in; a correction
+ *  has no late charge. */
 export function claimDue(claim: Claim, pct: string | undefined, floor: string, late: Late): string {
   const figure = claimFigure(claim, pct, floor);
   if (figure === NA) return NA;
   const cents = toCents(figure);
-  return formatCents(cents + lateCents(claim, cents, late));
+  return formatCents(isCorrection(claim) ? cents : cents + lateCents(claim, cents, late));
 }
 

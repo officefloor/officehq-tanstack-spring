@@ -58,14 +58,17 @@ public class ClaimService {
 
     /** Add a claim for a person; a missing date takes the sheet's today. */
     @Transactional
-    public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note) {
+    public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
+            Long corrects) {
         LocalDate today = sheets.today(sheetId, user);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         requireNotRetired(person, date == null ? today : date);
         periods.requireOpen(sheetId, date == null ? today : date);
+        requireValidCorrection(sheetId, personId, amount, corrects);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
-        Claim added = claims.saveAndFlush(new Claim(sheetId, personId, amount, date == null ? today : date, note));
+        Claim added = claims.saveAndFlush(
+                new Claim(sheetId, personId, amount, date == null ? today : date, note, corrects));
         record("CLAIM_ADDED", user, person, added, added.getNumber());
         rollup.audit(sheetId, user, before);
         return added;
@@ -81,7 +84,7 @@ public class ClaimService {
         sheets.load(sheetId, user);
         Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(name))
                 .orElseGet(() -> personService.add(sheetId, user, name, "A"));
-        return add(sheetId, user, person.getId(), amount, null, "");
+        return add(sheetId, user, person.getId(), amount, null, "", null);
     }
 
     /**
@@ -89,7 +92,8 @@ public class ClaimService {
      * past DRAFT is refused (409): to change an open claim, void it and add a new one.
      */
     @Transactional
-    public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note) {
+    public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note,
+            Long corrects) {
         LocalDate today = sheets.today(sheetId, user);
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
@@ -102,8 +106,9 @@ public class ClaimService {
         requireNotRetired(people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person")),
                 date == null ? today : date);
+        requireValidCorrection(sheetId, claim.getPersonId(), amount, corrects);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
-        claim.change(amount, date == null ? today : date, note);
+        claim.change(amount, date == null ? today : date, note, corrects);
         Claim edited = claims.saveAndFlush(claim);
         Person person = people.findByIdAndSheetId(edited.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
@@ -179,6 +184,30 @@ public class ClaimService {
                         + limit.toPlainString());
     }
 
+    /**
+     * Refuse (422) a negative amount that does not name, by number, a SETTLED claim of the same
+     * person it corrects, and a correction number on an amount that is not negative.
+     */
+    private void requireValidCorrection(String sheetId, long personId, BigDecimal amount, Long corrects) {
+        if (amount.signum() >= 0) {
+            if (corrects != null) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                        "Only a negative amount (a correction) names a claim it corrects");
+            }
+            return;
+        }
+        if (corrects == null) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                    "A negative amount is a correction: name the settled claim it corrects");
+        }
+        boolean settled = claims.lockBySheetIdAndPersonId(sheetId, personId).stream()
+                .anyMatch(c -> corrects.equals(c.getNumber()) && c.getStatus() == ClaimStatus.SETTLED);
+        if (!settled) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                    "Claim " + corrects + " is not a settled claim of this person");
+        }
+    }
+
     /** Refuse (409) a claim dated after its person's retirement date. */
     private static void requireNotRetired(Person person, LocalDate date) {
         if (person.refusesClaimOn(date)) {
@@ -198,6 +227,9 @@ public class ClaimService {
 
     /** The due a claim shows while in {@code status} (a claim being settled shows what it had while OPEN). */
     private BigDecimal shown(String sheetId, String user, Person person, Claim claim, ClaimStatus status) {
+        if (claim.isCorrection()) {
+            return figure(sheetId, person, claim); // a correction has no late charge
+        }
         return sheets.withLateCharge(sheetId, user, figure(sheetId, person, claim), status == ClaimStatus.OPEN,
                 claim.getDate());
     }
@@ -218,13 +250,14 @@ public class ClaimService {
 
     /**
      * A claim's due now: amount x its person's grade rate in force on the claim's date / 100, rounded
-     * half to even, and at least the sheet's floor; null with no rate in force then.
+     * half to even, and (unless a correction) at least the sheet's floor; null with no rate in force then.
      */
     private BigDecimal dueNow(String sheetId, Person person, Claim claim) {
-        return sheets.floored(sheetId, Rate.inForce(rates.findBySheetIdAndGrade(sheetId, person.gradeOn(claim.getDate())),
+        BigDecimal due = Rate.inForce(rates.findBySheetIdAndGrade(sheetId, person.gradeOn(claim.getDate())),
                         person.gradeOn(claim.getDate()), claim.getDate())
                 .map(r -> claim.getAmount().multiply(r.getPct()).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
-                .orElse(null));
+                .orElse(null);
+        return claim.isCorrection() ? due : sheets.floored(sheetId, due); // a correction has no floor
     }
 
     /**

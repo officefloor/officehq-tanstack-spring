@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -31,21 +32,24 @@ public class ClaimController {
      *  latest statement bound it, and statedDue the figure it was bound to (null when n/a). */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note,
             ClaimStatus status, Long number, String settledDue, String openedBy, boolean stated,
-            String statedDue) {
+            String statedDue, Long corrects) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(), c.getOpenedBy(),
-                    c.isStated(), c.getStatedDue() == null ? null : c.getStatedDue().toPlainString());
+                    c.isStated(), c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
+                    c.getCorrects());
         }
     }
 
-    /** A claim as the form submits it: an amount (0.00 or more, up to two decimals), a date
-     *  (blank for the sheet's today) and a note (may be empty). */
+    /** A claim as the form submits it: an amount (up to two decimals; negative only for a
+     *  correction), a date (blank for the sheet's today), a note (may be empty) and, for a
+     *  correction, the number of the SETTLED claim of the same person it corrects. */
     public record ClaimRequest(
-            @NotNull @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal amount,
+            @NotNull @Digits(integer = 13, fraction = 2) BigDecimal amount,
             LocalDate date,
-            @Size(max = 1000) String note) {
+            @Size(max = 1000) String note,
+            @Positive Long corrects) {
     }
 
     /** A quick-add as the bar submits it: a person's name (required) and an amount. */
@@ -74,7 +78,8 @@ public class ClaimController {
             @PathVariable long personId,
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid ClaimRequest request) {
-        return ClaimView.of(service.add(sheetId, userOf(user), personId, request.amount(), request.date(), request.note()));
+        return ClaimView.of(service.add(sheetId, userOf(user), personId, request.amount(), request.date(), request.note(),
+                request.corrects()));
     }
 
     /** Quick-add a DRAFT claim for a person by name, adding the person (grade A) when new. */
@@ -92,7 +97,8 @@ public class ClaimController {
             @PathVariable long id,
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid ClaimRequest request) {
-        return ClaimView.of(service.update(sheetId, userOf(user), id, request.amount(), request.date(), request.note()));
+        return ClaimView.of(service.update(sheetId, userOf(user), id, request.amount(), request.date(), request.note(),
+                request.corrects()));
     }
 
     /** Open a DRAFT claim. */

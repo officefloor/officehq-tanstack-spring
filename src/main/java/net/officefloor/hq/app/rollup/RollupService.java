@@ -146,7 +146,7 @@ public class RollupService {
 
     /**
      * The figure under a claim's late charge: its settled due, else its stated figure, else its due now raised to
-     * the floor (null: n/a).
+     * the floor, unless a correction (null: n/a).
      */
     private static BigDecimal figure(List<Rate> sheetRates, Person person, Claim claim, BigDecimal floor) {
         if (claim.getSettledDue() != null) {
@@ -157,13 +157,13 @@ public class RollupService {
         }
         return Rate.inForce(sheetRates, person.gradeOn(claim.getDate()), claim.getDate())
                 .map(r -> claim.getAmount().multiply(r.getPct()).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
-                .map(d -> d.compareTo(floor) >= 0 ? d : floor)
+                .map(d -> claim.isCorrection() || d.compareTo(floor) >= 0 ? d : floor)
                 .orElse(null);
     }
 
     /** A claim's figure with its late charge on top (none for a sheet not yet stored). */
     private static BigDecimal charged(Sheet sheet, BigDecimal figure, Claim claim) {
-        return sheet == null ? figure
+        return sheet == null || claim.isCorrection() ? figure
                 : sheet.withLateCharge(figure, claim.getStatus() == ClaimStatus.OPEN, claim.getDate());
     }
 
