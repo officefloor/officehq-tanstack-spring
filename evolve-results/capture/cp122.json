@@ -1,0 +1,64 @@
+{
+  "checkpoint": 122,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp122_pool-membership-dated",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A pool membership may carry a from-date and a to-date (optional; a to-date before the from-date\nis refused; POOL_MEMBER_ADDED gains from=<date> and to=<date> at the end when given). A member whose\ndates do not include the sheet's today is left out entirely: not in the total share, not in the\nbalance, no cut.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA pool membership may carry a from-date and a to-date (optional; a to-date before the from-date\nis refused; POOL_MEMBER_ADDED gains from=<date> and to=<date> at the end when given). A member whose\ndates do not include the sheet's today is left out entirely: not in the total share, not in the\nbalance, no cut.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "777be3ea3f671f48dcc6cf3b6ae49b084901ff4d",
+  "reset_sha": "",
+  "preagent_sha": "e1c45bfd1f4fee3db6d8e14c6e2dcc5322190df5",
+  "prev_sha": "e1c45bfd1f4fee3db6d8e14c6e2dcc5322190df5",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7910822,
+    "input_tokens": 40,
+    "output_tokens": 9398,
+    "cache_read_tokens": 872931,
+    "cache_creation_tokens": 53547,
+    "num_turns": 21,
+    "duration_ms": 726447,
+    "duration_api_ms": 92251,
+    "model": "claude-opus-5-5",
+    "session_id": "1aaa1762-8ada-40ab-85e1-0c5c12c55f15",
+    "stop_reason": "success",
+    "result_text": "Pool memberships can now have an optional from-date and to-date, and members outside their dates are left out of the pool. I ran `bin/e2e` three times. The last two runs passed all 4 tests. The first run passed 3: \"scenario 1\" timed out early on while saving the `terms-C` setting. That's in the settings form, which I didn't change, and the same test passed on the next two runs, so it looks flaky. I didn't investigate it further.\n\n**What changed:**\n- **Stored data:** a new migration, `V70__pool_member_dates.sql`, adds the two date columns and makes the database refuse a to-date before the from-date. It also recreates the history trigger for pool members, as earlier migrations did after adding columns.\n- **Server (`PoolService` and `PoolController`):** adding a member accepts the two dates. A to-date before the from-date is refused, as is a date that can't be read. `POOL_MEMBER_ADDED` gets `from=<date>` and `to=<date>` at the end of the line, each only when given.\n- **The rule:** both dates count as included. A member whose dates don't include the sheet's today doesn't count toward the pool's total share or balance, and gets no cut (the cut column is blank). They still appear in the pool's list.\n- **Screen (`pools.slot.tsx`):** each pool's add-member form has From and To date fields (`pool-member-from`, `pool-member-to`). The form also refuses a to-date before the from-date and shows the error in `pool-error`. Each member line shows its dates, plus \"(not current)\" when today is outside them.\n\nDates work the same way for a pool that is a member of another pool. When that pool's membership isn't current, it gets no cut, so none of its own members get one either.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7910822,
+        "num_turns": 21,
+        "duration_ms": 726447,
+        "duration_api_ms": 92251,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp122.agent.jsonl",
+  "agent_diff_file": "cp122.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
