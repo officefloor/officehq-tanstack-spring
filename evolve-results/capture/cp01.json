@@ -1,0 +1,64 @@
+{
+  "checkpoint": 1,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp01_signin-and-sheet",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Anyone using the app first signs in by typing a name; there is no password. The signed-in\nname shows on the screen. A sheet is chosen by typing its id and loading it; the active sheet id\nshows on the screen, and everything else in the app is kept per sheet. A sheet that has never been\nloaded before starts empty. Everything happens on the one screen at /.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nAnyone using the app first signs in by typing a name; there is no password. The signed-in\nname shows on the screen. A sheet is chosen by typing its id and loading it; the active sheet id\nshows on the screen, and everything else in the app is kept per sheet. A sheet that has never been\nloaded before starts empty. Everything happens on the one screen at /.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "93ba5a0cbf195d2e6edbed869c74e7a982e738e7",
+  "reset_sha": "",
+  "preagent_sha": "f9fa5bf030f0a300848444993baa74fd673125ee",
+  "prev_sha": "f9fa5bf030f0a300848444993baa74fd673125ee",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.4948648,
+    "input_tokens": 24,
+    "output_tokens": 7980,
+    "cache_read_tokens": 364124,
+    "cache_creation_tokens": 32793,
+    "num_turns": 13,
+    "duration_ms": 139330,
+    "duration_api_ms": 70872,
+    "model": "claude-opus-5-5",
+    "session_id": "dadc9c7a-300c-4ee8-9794-a6b6ee1a5677",
+    "stop_reason": "success",
+    "result_text": "I've added sign-in and per-sheet loading, and the acceptance test passes under `bin/e2e`. The TypeScript type check is also clean.\n\n**How it works now:**\n- **Sign-in:** you type a name and press sign in; a blank name shows an error instead. The name then shows in the header (`current-user`), along with a sign-out button.\n- **Loading a sheet:** you type an id and press load (`sheet-id-input`, `sheet-load`). The first time an id is loaded, the server creates an empty sheet for it. Loading any id, including the active one again, clears what the browser had cached and reads the sheet fresh from the store, which is how one user sees what another changed. The active id (`sheet-current-id`) only appears once the server has returned the sheet. An id with characters other than letters, digits, dots, dashes or underscores, or a failed load, shows `sheet-error`.\n\n**What was added:**\n- **Database:** a `sheet` table (`V1__sheet.sql`) holding the id, who first loaded it, and when.\n- **Server:** a sheet record, its repository, a service, and an endpoint, `GET /api/sheets/{id}`. If two users load the same new id at the same moment, both get the same sheet.\n- **Front end:** a new header region on the screen, holding the sign-in form and the sheet picker. The signed-in name and the active sheet id are kept in the page URL (`?user=\u2026&sheet=\u2026`), following the app's convention of keeping lasting state in the URL. `api/http.ts` can now send the signed-in name with each request in an `X-User` header, so later features can record `by=<user>` in the audit file.\n\nThe signed-in name is checked only in the browser, and the server accepts whatever name is sent with a request. That matches the request (no password), but the name can't be relied on as proof of who someone is. Nothing is written to the audit file for sign-in or loading a sheet, since the test expects no audit records.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.4948648,
+        "num_turns": 13,
+        "duration_ms": 139330,
+        "duration_api_ms": 70872,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp01.agent.jsonl",
+  "agent_diff_file": "cp01.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
