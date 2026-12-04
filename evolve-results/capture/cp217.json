@@ -1,0 +1,64 @@
+{
+  "checkpoint": 217,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp217_shared-claims",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A claim can be shared with other people on the sheet: a person select, a share percent (two\ndecimals, more than 0.00) and a button on the claim (CLAIM_SHARED naming the claim, ending\nwith=<person> share=<share>; the claim's own person, a person already holding a share, or shares\ntotalling more than 100.00 are refused; a SETTLED, VOID or DELETED claim cannot be shared). Each\nholder's due-total includes their part: the claim's due times their share divided by 100, rounded\nhalf to even; the claim's own person's due-total counts the claim's due less the holders' parts,\nand each person's settled-total and open-total count the same part. Show the holders on the claim as\n<name> <share>, comma and space separated.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA claim can be shared with other people on the sheet: a person select, a share percent (two\ndecimals, more than 0.00) and a button on the claim (CLAIM_SHARED naming the claim, ending\nwith=<person> share=<share>; the claim's own person, a person already holding a share, or shares\ntotalling more than 100.00 are refused; a SETTLED, VOID or DELETED claim cannot be shared). Each\nholder's due-total includes their part: the claim's due times their share divided by 100, rounded\nhalf to even; the claim's own person's due-total counts the claim's due less the holders' parts,\nand each person's settled-total and open-total count the same part. Show the holders on the claim as\n<name> <share>, comma and space separated.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "c72c2d7861e5411a15f953fb462be9943f7f4c15",
+  "reset_sha": "",
+  "preagent_sha": "5c8b69bc7da97d27c9785984bb15057cf1c9b50b",
+  "prev_sha": "5c8b69bc7da97d27c9785984bb15057cf1c9b50b",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 2.8063131999999995,
+    "input_tokens": 114,
+    "output_tokens": 27953,
+    "cache_read_tokens": 5834986,
+    "cache_creation_tokens": 134975,
+    "num_turns": 58,
+    "duration_ms": 918636,
+    "duration_api_ms": 288476,
+    "model": "claude-opus-5-5",
+    "session_id": "790848c7-9a84-4e31-bb17-1a0e8858346f",
+    "stop_reason": "success",
+    "result_text": "Claims can now be shared, and `bin/e2e` passes all 4 tests in the spec.\n\n**How it works**\n- **Stored data:** a new migration (`V102__claim_shares.sql`) adds a `shares` column to `claim`. It holds each holder's person id and percent, in the order they were added.\n- **Server:** a new endpoint, `POST /claims/{id}/shares`, handles the share button. It refuses:\n  - a share that isn't more than 0.00 with up to two decimals, or a missing or unknown person;\n  - the claim's own person, or someone who already holds a share;\n  - shares that would total more than 100.00;\n  - a SETTLED, VOID or DELETED claim.\n\n  A refusal writes nothing. A share that goes through writes `CLAIM_SHARED \u2026 with=<name> share=<share>`, followed by the usual ROLLUP/TOTALS lines. The `for=<steward>` suffix for delegated users is added automatically.\n- **Totals:** each holder's part is the claim's due \u00d7 share / 100, rounded half to even. The claim's own person keeps the due minus all the parts. This flows into due-total, settled-total, open-total and score. Holding a part also makes a person's due-total a number instead of n/a: Cam has no rate but shows 0.33. Totals are worked out in two places, the server's rollup (which writes the audit lines) and the screen's own sums, so I changed both to the same rule.\n- **Screen:** each claim row has a person select, a share % field, a Share button, its own error message, and `claim-shares` showing \"Ben 33.33, Cam 33.33\".\n\n**One fix outside the feature:** scenario 3 failed every time at a part-settle step that the server had correctly refused. The cause was that person rows wait for the user's role to load before they appear. Loading a sheet already fetched people, claims and notes before showing the sheet id, but not the role. So for a user who had just signed in, the test sometimes saw the sheet id before Ben's claims were on screen and mistook an existing claim for a new one. Loading a sheet now fetches the role too (`features/sheet/useSheet.ts`, `features/access/useAccess.ts`).\n\n**Not changed:** overdue-total still counts the whole claim for its own person, since the request didn't mention it. Statements and the period and as-of figures also don't apply shares yet. The tests pass with this, but tell me if shares should reach those as well.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 2.8063131999999995,
+        "num_turns": 58,
+        "duration_ms": 918636,
+        "duration_api_ms": 288476,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp217.agent.jsonl",
+  "agent_diff_file": "cp217.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
