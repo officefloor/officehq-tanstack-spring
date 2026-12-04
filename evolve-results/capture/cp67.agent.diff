@@ -1,0 +1,106 @@
+diff --git a/src/main/frontend/features/active/active.slot.tsx b/src/main/frontend/features/active/active.slot.tsx
+new file mode 100644
+index 000000000..f4abea0a5
+--- /dev/null
++++ b/src/main/frontend/features/active/active.slot.tsx
+@@ -0,0 +1,21 @@
++import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
++import type { Person } from '../people/peopleQuery';
++import { useClaims } from '../claims/claimsQuery';
++import { useSheetToday } from '../sheet/sheetQuery';
++import { isActive } from './active';
++
++// The "Active" column of the people table: yes when the person has a recent open claim that counts.
++function ActiveCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
++  const claims = useClaims(sheetId, user);
++  const today = useSheetToday(sheetId, user);
++  return (
++    <td data-testid="person-active">
++      {claims.data && today ? (isActive(person, claims.data, today) ? 'yes' : 'no') : ''}
++    </td>
++  );
++}
++
++export const contributions = [
++  PersonColumnHeads.fill({ order: 17, Component: () => <th>Active</th> }),
++  PersonColumnCells.fill({ order: 17, Component: ActiveCell }),
++];
+diff --git a/src/main/frontend/features/active/active.ts b/src/main/frontend/features/active/active.ts
+new file mode 100644
+index 000000000..11b565f64
+--- /dev/null
++++ b/src/main/frontend/features/active/active.ts
+@@ -0,0 +1,17 @@
++import { countsLive, holdsOf, isOpen } from '../claims/claimsQuery';
++import type { Claim } from '../claims/claimsQuery';
++import { addDays } from '../claims/overdue';
++import type { Person } from '../people/peopleQuery';
++
++/** How many days, up to and including the sheet's today, a claim keeps its person active. */
++export const ACTIVE_DAYS = 30;
++
++/** Whether a person is active: they have an open (OPEN or PENDING) claim that counts (live, so not
++ *  deferred nor held) dated within the {@link ACTIVE_DAYS} days up to and including the sheet's today. */
++export function isActive(person: Person, claims: Claim[], today: string): boolean {
++  const held = holdsOf([person]);
++  const from = addDays(today, -(ACTIVE_DAYS - 1));
++  return claims.some(
++    (c) => c.personId === person.id && isOpen(c) && countsLive(c, held, today) && c.date >= from && c.date <= today,
++  );
++}
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 1bb0f03b0..37aabdfa4 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -1,3 +1,4 @@
++import { isActive } from '../active/active';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { formatCents, toCents, useClaims } from '../claims/claimsQuery';
+ import type { Claim } from '../claims/claimsQuery';
+@@ -19,7 +20,7 @@ export function statusCount(claims: Claim[], status: string): number {
+ }
+ 
+ // The summary panel: per grade, the people on it today (retired people left out) and their
+-// due-totals added up (skipping n/a); per period, its due-total; per status, the claims in it.
++// due-totals added up (skipping n/a) and how many of them are active; per period, its due-total; per status, the claims in it.
+ // Each figure is worked out by the same functions as the list, so they always agree.
+ function Summary() {
+   const [user] = useCurrentUser();
+@@ -37,16 +38,18 @@ function Summary() {
+   const ready = people.data && claims.data && rates.data && today && floor && late;
+ 
+   const grade = (g: string) => {
+-    if (!ready) return { count: '', due: '' };
++    if (!ready) return { count: '', due: '', active: '' };
+     let count = 0;
+     let cents = 0;
++    let active = 0;
+     for (const p of people.data!) {
+       if (p.retired || gradeOn(p, today) !== g) continue;
+       count += 1;
++      if (isActive(p, claims.data!, today)) active += 1;
+       const d = dueTotal(p, claims.data!, rates.data!, today, floor!, late!);
+       if (d !== NA) cents += toCents(d);
+     }
+-    return { count: String(count), due: formatCents(cents) };
++    return { count: String(count), due: formatCents(cents), active: String(active) };
+   };
+ 
+   return (
+@@ -54,7 +57,7 @@ function Summary() {
+       <h2>Summary</h2>
+       <table>
+         <thead>
+-          <tr><th>Grade</th><th>People</th><th>Due total</th></tr>
++          <tr><th>Grade</th><th>People</th><th>Due total</th><th>Active</th></tr>
+         </thead>
+         <tbody>
+           {GRADES.map((g) => {
+@@ -64,6 +67,7 @@ function Summary() {
+                 <td>{g}</td>
+                 <td data-testid={`summary-grade-${g}-count`}>{f.count}</td>
+                 <td data-testid={`summary-grade-${g}-due-total`}>{f.due}</td>
++                <td data-testid={`summary-grade-${g}-active`}>{f.active}</td>
+               </tr>
+             );
+           })}
