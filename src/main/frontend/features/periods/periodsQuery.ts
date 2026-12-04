@@ -40,6 +40,12 @@ export function closePeriod(sheetId: string, id: number, user: string) {
   return postJson<Period>(`${base(sheetId)}/${id}/close`, {}, user);
 }
 
+/** Reopen a closed period, making its due-total live again; the server refuses (403) anyone but a
+ *  steward, and (409) a period that is not closed. */
+export function reopenPeriod(sheetId: string, id: number, user: string) {
+  return postJson<Period>(`${base(sheetId)}/${id}/reopen`, {}, user);
+}
+
 /** The period whose dates contain a date (yyyy-MM-dd), or undefined when none does. */
 export function periodOf(periods: Period[] | undefined, date: string): Period | undefined {
   return (periods ?? []).find((p) => p.from <= date && date <= p.to);

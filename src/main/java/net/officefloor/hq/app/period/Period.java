@@ -90,6 +90,16 @@ public class Period {
         return true;
     }
 
+    /** Reopen the period, making its due-total live again; false when it is not closed. */
+    public boolean reopen() {
+        if (!closed) {
+            return false;
+        }
+        closed = false;
+        closedTotal = null;
+        return true;
+    }
+
     /** Whether a date falls inside this period (inclusive). */
     public boolean contains(LocalDate date) {
         return !date.isBefore(from) && !date.isAfter(to);

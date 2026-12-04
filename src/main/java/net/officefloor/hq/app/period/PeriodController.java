@@ -67,6 +67,14 @@ public class PeriodController {
         return PeriodView.of(service.close(sheetId, userOf(user), id));
     }
 
+    @PostMapping("/{id}/reopen")
+    public PeriodView reopen(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return PeriodView.of(service.reopen(sheetId, userOf(user), id));
+    }
+
     private static String userOf(String user) {
         return user.isBlank() ? "?" : user.trim();
     }

@@ -13,7 +13,7 @@ import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
 import { useFloor, useLate } from '../settings/settingsQuery';
 import type { Late } from '../claims/overdue';
-import { addPeriod, closePeriod, periodsKey, usePeriods } from './periodsQuery';
+import { addPeriod, closePeriod, reopenPeriod, periodsKey, usePeriods } from './periodsQuery';
 import type { Period } from './periodsQuery';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -99,6 +99,14 @@ function PeriodActions({ sheetId, user, period }: { sheetId: string; user: strin
     onError: () => setError('The period could not be closed: it is already closed.'),
   });
 
+  const reopen = useSingleMutation({
+    mutationFn: () => reopenPeriod(sheetId, period.id, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+    onError: () => setError('The period could not be reopened: only a steward can reopen a closed period.'),
+  });
+
   return (
     <>
       {!period.closed && (
@@ -114,6 +122,17 @@ function PeriodActions({ sheetId, user, period }: { sheetId: string; user: strin
           Close
         </button>
       )}
+      <button
+        type="button"
+        data-testid="period-reopen"
+        disabled={reopen.isPending}
+        onClick={() => {
+          setError('');
+          reopen.mutate();
+        }}
+      >
+        Reopen
+      </button>
       {error && (
         <span data-testid="period-error" role="alert">
           {error}
