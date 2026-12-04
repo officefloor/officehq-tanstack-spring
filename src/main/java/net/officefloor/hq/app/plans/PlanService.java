@@ -10,7 +10,9 @@ import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.claims.Claim;
+import net.officefloor.hq.app.claims.ClaimRepository;
 import net.officefloor.hq.app.claims.ClaimRequest;
+import net.officefloor.hq.app.claims.ClaimStatus;
 import net.officefloor.hq.app.claims.ClaimService;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
@@ -46,10 +48,12 @@ public class PlanService {
     private final TransactionTemplate eachClaim;
     private final AccessService access;
     private final SheetParents parents;
+    private final ClaimRepository claimStore;
 
     public PlanService(PlanRepository plans, PlanClaimRepository planClaims, PersonRepository people,
             ClaimService claims, SheetService sheets, Audit audit, PlatformTransactionManager transactionManager,
-            AccessService access, SheetParents parents) {
+            AccessService access, SheetParents parents, ClaimRepository claimStore) {
+        this.claimStore = claimStore;
         this.access = access;
         this.parents = parents;
         this.plans = plans;
@@ -156,7 +160,10 @@ public class PlanService {
 
     /**
      * Changes the plan's amount from the sheet's today; the claims generated from then on are of the
-     * new amount, those already generated keep theirs. A bad amount is refused (400 by validation).
+     * new amount. The claims it already generated that are still DRAFT are each edited to the new
+     * amount as the claim form would (CLAIM_EDITED, in the order they were generated); claims in any
+     * other status keep theirs. Should the claim form refuse any of those edits, the whole change is
+     * refused and nothing is written. A bad amount is refused (400 by validation).
      */
     @Transactional
     public PlanView changeAmount(String sheetId, String user, long planId, PlanAmountRequest request) {
@@ -171,6 +178,13 @@ public class PlanService {
         plans.saveAndFlush(plan);
         audit.recordOnCommit("PLAN_CHANGED sheet=" + sheetId + " by=" + user + " name=" + person.getName()
                 + " start=" + plan.getStart() + " amount=" + amount.toPlainString());
+        String claimSheet = plan.getTargetSheetId() == null ? sheetId : plan.getTargetSheetId();
+        planClaims.findBySheetId(sheetId).stream()
+                .filter(c -> c.getPlanId().equals(planId))
+                .sorted(java.util.Comparator.comparing(PlanClaim::getId))
+                .forEach(pc -> claimStore.findByIdAndSheetId(pc.getClaimId(), claimSheet)
+                        .filter(c -> c.getStatus() == ClaimStatus.DRAFT)
+                        .ifPresent(c -> claims.updateAmount(claimSheet, user, c.getId(), amount.toPlainString())));
         long made = planClaims.findBySheetId(sheetId).stream().filter(c -> c.getPlanId().equals(planId)).count();
         return view(plan, made, today);
     }

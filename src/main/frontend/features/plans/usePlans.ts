@@ -65,12 +65,13 @@ export function usePausePlan(sheetId: string, planId: number) {
 }
 
 /** Change a plan's amount from the sheet's today; a bad amount is refused (400). The claims
- *  generated from then on are of the new amount, so only the plans are re-read. */
+ *  generated from then on are of the new amount, and those it generated that are still DRAFT are
+ *  edited to it, so the whole sheet is re-read. */
 export function useChangePlanAmount(sheetId: string, planId: number) {
   return useMutation({
     mutationFn: (amount: string) => postJson<Plan>(`${sheetPath(sheetId)}/plans/${planId}/amount`, { amount }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
     },
   });
 }
