@@ -1,0 +1,176 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 2d8c987c4..363d166b3 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -7,6 +7,7 @@ import type { Person } from '../people/peopleQuery';
+ import { claimDue, rateFor, useRates } from '../rates/ratesQuery';
+ import { AMOUNT, addClaim, claimAction, claimsKey, updateClaim, useClaims } from './claimsQuery';
+ import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
++import { HttpError } from '../../api/http';
+ 
+ // The "Claims" column of the people table: a person's claims, newest first, and the form that
+ // adds one (or saves the claim being edited — URL search param `editClaim`).
+@@ -35,6 +36,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
+             <span data-testid="claim-date">{c.date}</span>{' '}
+             <span data-testid="claim-note">{c.note}</span>{' '}
+             <span data-testid="claim-due">{rates.data ? claimDue(c, rateFor(rates.data, person.grade, c.date)) : ''}</span>{' '}
++            <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
+             <ClaimStatusActions sheetId={sheetId} user={user} claim={c} />{' '}
+             {c.id === editing?.id ? (
+               <button type="button" data-testid="claim-cancel" onClick={() => setEditingId(undefined)}>
+@@ -59,7 +61,8 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
+ ];
+ 
+ // A claim's status and the buttons that change it. Every button is always offered; the server
+-// refuses a change the claim's status does not allow, and the refusal shows on the claim.
++// refuses a change the claim's status does not allow (or the opener settling it), and the refusal
++// shows on the claim.
+ function ClaimStatusActions({ sheetId, user, claim }: { sheetId: string; user: string; claim: Claim }) {
+   const queryClient = useQueryClient();
+   const [error, setError] = useState('');
+@@ -67,7 +70,12 @@ function ClaimStatusActions({ sheetId, user, claim }: { sheetId: string; user: s
+   const move = useMutation({
+     mutationFn: (action: ClaimAction) => claimAction(sheetId, claim.id, action, user),
+     onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+-    onError: () => setError(`A ${claim.status} claim cannot change that way.`),
++    onError: (e) =>
++      setError(
++        e instanceof HttpError && e.status === 403
++          ? 'The user who opened a claim cannot settle it.'
++          : `A ${claim.status} claim cannot change that way.`,
++      ),
+   });
+ 
+   return (
+diff --git a/src/main/frontend/features/claims/claimsQuery.ts b/src/main/frontend/features/claims/claimsQuery.ts
+index a757dbaf2..8e48cf805 100644
+--- a/src/main/frontend/features/claims/claimsQuery.ts
++++ b/src/main/frontend/features/claims/claimsQuery.ts
+@@ -7,7 +7,7 @@ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+ /** A status change a claim's buttons ask for. */
+ export type ClaimAction = 'open' | 'settle' | 'void';
+ 
+-/** A claim as the store holds it; `number` is the sheet's number for it, null while DRAFT or once VOID. `amount` always has two decimals; `date` is yyyy-MM-dd. `settledDue` is the due fixed when it was settled (two decimals), null when none was fixed. */
++/** A claim as the store holds it; `number` is the sheet's number for it, null while DRAFT or once VOID. `amount` always has two decimals; `date` is yyyy-MM-dd. `settledDue` is the due fixed when it was settled (two decimals), null when none was fixed. `openedBy` is who opened it, null until opened. */
+ export type Claim = {
+   id: number;
+   personId: number;
+@@ -17,6 +17,7 @@ export type Claim = {
+   status: ClaimStatus;
+   number: number | null;
+   settledDue: string | null;
++  openedBy: string | null;
+ };
+ /** A claim as the form submits it; a null date takes the sheet's today. */
+ export type ClaimInput = { amount: string; date: string | null; note: string };
+@@ -43,7 +44,7 @@ export function updateClaim(sheetId: string, id: number, input: ClaimInput, user
+   return putJson<Claim>(`${base(sheetId)}/claims/${id}`, input, user);
+ }
+ 
+-/** Move a claim to a new status; the server refuses (409) a change its status does not allow. */
++/** Move a claim to a new status; the server refuses (409) a change its status does not allow, and (403) the opener settling it. */
+ export function claimAction(sheetId: string, id: number, action: ClaimAction, user: string) {
+   return postJson<Claim>(`${base(sheetId)}/claims/${id}/${action}`, {}, user);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 5d9f24ca2..925484900 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -48,6 +48,10 @@ public class Claim {
+     @Column(name = "settled_due", precision = 15, scale = 2)
+     private BigDecimal settledDue;
+ 
++    /** Who opened the claim; null until it is opened. */
++    @Column(name = "opened_by", length = 100)
++    private String openedBy;
++
+     protected Claim() {
+     }
+ 
+@@ -78,6 +82,15 @@ public class Claim {
+         this.number = number;
+     }
+ 
++    /** Record who opened the claim. */
++    public void openedBy(String user) {
++        this.openedBy = user;
++    }
++
++    public String getOpenedBy() {
++        return openedBy;
++    }
++
+     /** Clear the claim's number (the number is not given to anyone else). */
+     public void clearNumber() {
+         this.number = null;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index bb92f72bc..93b642987 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -29,11 +29,11 @@ public class ClaimController {
+     /** A claim as the screen shows it; the amount always carries two decimals; settledDue is the
+      *  due fixed at settling (two decimals), null when none was fixed. */
+     public record ClaimView(long id, long personId, String amount, LocalDate date, String note,
+-            ClaimStatus status, Long number, String settledDue) {
++            ClaimStatus status, Long number, String settledDue, String openedBy) {
+         static ClaimView of(Claim c) {
+             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
+                     c.getStatus(), c.getNumber(),
+-                    c.getSettledDue() == null ? null : c.getSettledDue().toPlainString());
++                    c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(), c.getOpenedBy());
+         }
+     }
+ 
+@@ -86,7 +86,7 @@ public class ClaimController {
+         return ClaimView.of(service.moveTo(sheetId, userOf(user), id, ClaimStatus.OPEN));
+     }
+ 
+-    /** Settle an OPEN claim. */
++    /** Settle an OPEN claim; the user who opened it may not (403). */
+     @PostMapping("/claims/{id}/settle")
+     public ClaimView settle(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 963e65f98..e7182ed0d 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -67,7 +67,10 @@ public class ClaimService {
+         return edited;
+     }
+ 
+-    /** Move a claim to a new status; a move its current status does not allow is refused (409). */
++    /**
++     * Move a claim to a new status; a move its current status does not allow is refused (409), and
++     * the user who opened a claim may not settle it (403).
++     */
+     @Transactional
+     public Claim moveTo(String sheetId, String user, long id, ClaimStatus next) {
+         sheets.load(sheetId, user);
+@@ -75,6 +78,10 @@ public class ClaimService {
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+         ClaimStatus was = claim.getStatus();
+         Long hadNumber = claim.getNumber();
++        if (next == ClaimStatus.SETTLED && was == ClaimStatus.OPEN && user.equals(claim.getOpenedBy())) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
++                    "The user who opened a claim cannot settle it");
++        }
+         if (!claim.moveTo(next)) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT,
+                     "A " + was + " claim cannot become " + next);
+@@ -83,6 +90,7 @@ public class ClaimService {
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+         if (next == ClaimStatus.OPEN) {
+             claim.number(sheets.nextClaimNumber(sheetId, user));
++            claim.openedBy(user);
+         } else if (next == ClaimStatus.VOID) {
+             claim.clearNumber();
+         } else if (next == ClaimStatus.SETTLED) {
+diff --git a/src/main/resources/db/migration/V11__claim_opened_by.sql b/src/main/resources/db/migration/V11__claim_opened_by.sql
+new file mode 100644
+index 000000000..ad25cc4c5
+--- /dev/null
++++ b/src/main/resources/db/migration/V11__claim_opened_by.sql
+@@ -0,0 +1,3 @@
++-- Who opened a claim (the signed-in name); null while DRAFT, or for a claim voided before it was opened.
++-- The user who opened a claim may not settle it.
++ALTER TABLE claim ADD COLUMN opened_by VARCHAR(100);
