@@ -100,3 +100,9 @@ export function bulkGrade(sheetId: string, ids: number[], grade: string, from: s
 export function mergePerson(sheetId: string, id: number, intoId: number, user: string) {
   return postJson<Person>(`${base(sheetId)}/${id}/merge`, { intoId }, user);
 }
+
+/** A steward transfers the person to another sheet by its id; refused for anyone else, a retired
+ *  person, this sheet's own id, or a name, alias or contact already on the other sheet. */
+export function transferPerson(sheetId: string, id: number, toSheet: string, user: string) {
+  return postJson<void>(`${base(sheetId)}/${id}/transfer`, { toSheet }, user);
+}

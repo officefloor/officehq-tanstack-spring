@@ -284,6 +284,44 @@ public class Claim {
         change(amount, date, note, corrects);
     }
 
+    /**
+     * A copy of the claim for a person on another sheet: its amount, date, note, status, due-by,
+     * frozen (settled) figure, deferral, proofs, tags and the rest are kept; it has no number yet
+     * (the other sheet gives it one), no figure a statement bound, no reference, no settle batch and
+     * no one holding its editor. {@code corrects} and {@code splitFrom} are the numbers it names, as
+     * renumbered on the other sheet.
+     */
+    public Claim transferredTo(String sheetId, Long personId, long order) {
+        Claim c = new Claim();
+        c.sheetId = sheetId;
+        c.personId = personId;
+        c.amount = amount;
+        c.date = date;
+        c.note = note;
+        c.status = status;
+        c.settledDue = settledDue;
+        c.openedBy = openedBy;
+        c.lastEditedBy = lastEditedBy;
+        c.corrects = corrects;
+        c.listOrder = order;
+        c.dueBy = dueBy;
+        c.dueTerms = dueTerms;
+        c.deferredUntil = deferredUntil;
+        c.remindedOn = remindedOn;
+        c.proofs = proofs;
+        c.splitFrom = splitFrom;
+        c.lateEntry = lateEntry;
+        c.tags = tags;
+        c.voidReason = voidReason;
+        return c;
+    }
+
+    /** Name the claims this one corrects and was split off by their numbers on its (new) sheet. */
+    public void renameLinks(String corrects, String splitFrom) {
+        this.corrects = corrects;
+        this.splitFrom = splitFrom;
+    }
+
     /** Give the claim its place in the list (newest first). */
     public void listAt(long order) {
         this.listOrder = order;

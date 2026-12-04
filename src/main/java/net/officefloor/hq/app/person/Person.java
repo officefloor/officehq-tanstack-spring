@@ -84,6 +84,30 @@ public class Person {
         this.grades.add(new DatedGrade(null, grade));
     }
 
+    /**
+     * A copy of the person for another sheet: every grade (with its from-date), their terms, contact
+     * and aliases; not their holds.
+     */
+    Person copyTo(String sheetId) {
+        Person p = new Person();
+        p.sheetId = sheetId;
+        p.name = name;
+        p.nameKey = nameKey;
+        grades.forEach(g -> p.grades.add(new DatedGrade(g.getFrom(), g.getGrade())));
+        aliases.forEach(a -> p.aliases.add(new Alias(a.getAlias())));
+        p.terms = terms;
+        p.contact = contact;
+        return p;
+    }
+
+    /** The compared forms of the names the person goes by: their name, then their aliases. */
+    List<String> nameKeys() {
+        List<String> keys = new ArrayList<>();
+        keys.add(nameKey);
+        aliases.forEach(a -> keys.add(a.getAliasKey()));
+        return keys;
+    }
+
     public Long getId() {
         return id;
     }

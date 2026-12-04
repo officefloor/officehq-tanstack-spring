@@ -10,7 +10,9 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.settings.ViewerCounts;
+import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -98,12 +100,18 @@ public class PersonController {
     public record MergeRequest(@NotNull Long intoId) {
     }
 
+    /** A transfer: the id of the sheet the person goes to. */
+    public record TransferRequest(@Size(max = 200) String toSheet) {
+    }
+
     private final PersonService service;
     private final MergeService merges;
+    private final TransferService transfers;
 
-    public PersonController(PersonService service, MergeService merges) {
+    public PersonController(PersonService service, MergeService merges, TransferService transfers) {
         this.service = service;
         this.merges = merges;
+        this.transfers = transfers;
     }
 
     @GetMapping
@@ -172,6 +180,19 @@ public class PersonController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid MergeRequest request) {
         return view(sheetId, user, merges.merge(sheetId, userOf(user), id, request.intoId()));
+    }
+
+    /** A steward transfers the person to another sheet; refused for anyone else (403), a blank or
+     *  malformed sheet id (422), this sheet's own id, a retired person, or a name, alias or contact
+     *  already on the other sheet (409). */
+    @PostMapping("/{id}/transfer")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void transfer(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid TransferRequest request) {
+        transfers.transfer(sheetId, userOf(user), id, request.toSheet());
     }
 
     /** Put a hold on the person; refused (400) when it ends before it starts. */

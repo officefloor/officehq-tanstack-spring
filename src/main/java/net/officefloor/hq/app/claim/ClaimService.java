@@ -803,7 +803,7 @@ public class ClaimService {
      * the sheet's today), within the period its due-by falls in (&lt;period&gt;-&lt;n&gt;), or X-&lt;n&gt;
      * when it is in no period; otherwise the next sheet-wide number. Taken under the sheet row's lock.
      */
-    private void number(String sheetId, String user, Claim claim) {
+    public void number(String sheetId, String user, Claim claim) {
         Sheet sheet = sheets.load(sheetId, user);
         LocalDate from = sheet.getPeriodNumberingFrom();
         if (from == null || sheet.getToday().isBefore(from)) {
