@@ -9,6 +9,7 @@ import { peopleKey, retirePerson } from '../people/peopleQuery';
 import type { Person } from '../people/peopleQuery';
 import { useRowError } from '../people/rowError';
 import { useShowRetired } from './showRetired';
+import { poolsKey } from '../pools/poolsQuery';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -23,6 +24,8 @@ function RetireCell({ person, sheetId, user }: { person: Person; sheetId: string
     mutationFn: (date: string) => retirePerson(sheetId, person.id, date, user),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+      // A retired member's share no longer counts toward a pool's total.
+      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
       setFrom('');
     },
     onError: () => setError('The person could not be retired.'),

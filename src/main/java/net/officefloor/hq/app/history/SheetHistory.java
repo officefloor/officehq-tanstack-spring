@@ -50,13 +50,16 @@ public class SheetHistory {
     private static final Table ROLE = new Table("SHEET_ROLE", List.of("SHEET_ID", "USER_NAME"));
     private static final Table DELEGATION = new Table("DELEGATION", List.of("ID"));
     private static final Table RETIRED_NUMBER = new Table("CLAIM_NUMBER_RETIRED", List.of("ID"));
+    private static final Table POOL = new Table("POOL", List.of("ID"));
+    private static final Table POOL_MEMBER = new Table("POOL_MEMBER", List.of("ID"));
 
     private static final List<Table> TABLES = List.of(SHEET, PERSON, CLAIM, PERIOD, RATE, SETTING, GRADE, HOLD,
-            ALIAS, PERIOD_TOTAL, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER);
+            ALIAS, PERIOD_TOTAL, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER,
+            POOL, POOL_MEMBER);
 
     /** The tables nothing else refers to: replaced outright by their rows as of the date. */
     private static final List<Table> LEAVES = List.of(RATE, SETTING, GRADE, HOLD, ALIAS, PERIOD_TOTAL, STATEMENT, CLAIM_LOG,
-            CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER);
+            CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER);
 
     private final JdbcTemplate jdbc;
 
@@ -83,7 +86,7 @@ public class SheetHistory {
         jdbc.update("DELETE FROM person_hold WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
         jdbc.update("DELETE FROM person_alias WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
         jdbc.update("DELETE FROM person_grade WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
-        for (Table t : List.of(SETTING, RATE, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER)) {
+        for (Table t : List.of(SETTING, RATE, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER)) {
             jdbc.update("DELETE FROM " + t.name() + " WHERE sheet_id = ?", sheetId);
         }
 
@@ -95,9 +98,10 @@ public class SheetHistory {
         deleteMissing("claim", sheetId, claims);
         deleteMissing("person", sheetId, people);
         deleteMissing("period", sheetId, periods);
+        deleteMissing("pool", sheetId, ids(rows.get(POOL.name()), columns.get(POOL.name())));
 
         // Rows others refer to are put back in place.
-        for (Table t : List.of(SHEET, PERSON, CLAIM, PERIOD)) {
+        for (Table t : List.of(SHEET, PERSON, CLAIM, PERIOD, POOL)) {
             for (Object[] row : rows.get(t.name())) {
                 merge(t, columns.get(t.name()), row);
             }
