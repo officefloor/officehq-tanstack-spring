@@ -12,6 +12,14 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     /** The sheet's claims, newest first. */
     List<Claim> findBySheetIdOrderByIdDesc(String sheetId);
 
+    /** The sheet's claims as listed: newest (highest list order) first. */
+    @Query("select c from Claim c where c.sheetId = :sheetId order by c.listOrder desc nulls last, c.id desc")
+    List<Claim> listBySheetId(String sheetId);
+
+    /** The next place in the claims' list order. */
+    @Query(value = "select next value for claim_list_seq", nativeQuery = true)
+    long nextListOrder();
+
     /** A person's claims on the sheet, locked until the transaction ends. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from Claim c where c.sheetId = :sheetId and c.personId = :personId order by c.id")

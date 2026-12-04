@@ -5,9 +5,9 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
 import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
-import { gradeOn } from '../people/peopleQuery';
+import { gradeOn, usePeople } from '../people/peopleQuery';
 import { claimDue, rateFor, useRates } from '../rates/ratesQuery';
-import { SIGNED_AMOUNT, addClaim, claimAction, claimsKey, updateClaim, useClaims } from './claimsQuery';
+import { SIGNED_AMOUNT, addClaim, claimAction, claimsKey, reassignClaim, updateClaim, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
@@ -122,6 +122,8 @@ function ClaimStatusActions({
   const queryClient = useQueryClient();
   const [error, setError] = useState('');
   const [reason, setReason] = useState('');
+  const people = usePeople(sheetId, user, true);
+  const [reassignTo, setReassignTo] = useState('');
 
   const move = useSingleMutation({
     mutationFn: (action: ClaimAction) => claimAction(sheetId, claim.id, action, user, reason.trim()),
@@ -140,6 +142,20 @@ function ClaimStatusActions({
           : e instanceof HttpError && e.status === 400
             ? 'A rejection needs a reason.'
             : `A ${claim.status} claim cannot change that way.`,
+      ),
+  });
+
+  const reassign = useSingleMutation({
+    mutationFn: (personId: number) => reassignClaim(sheetId, claim.id, personId, user),
+    onSuccess: () => {
+      setReassignTo('');
+      return queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'Only a steward can reassign a claim.'
+          : `This ${claim.status} claim cannot be moved to that person.`,
       ),
   });
 
@@ -175,6 +191,40 @@ function ClaimStatusActions({
           {label}
         </button>
       ))}
+      <select
+        data-testid="claim-reassign-to"
+        aria-label="Reassign to"
+        value={reassignTo}
+        onChange={(e) => {
+          setReassignTo(e.target.value);
+          setError('');
+        }}
+      >
+        <option value="">Move to…</option>
+        {(people.data ?? [])
+          .filter((p) => p.id !== claim.personId)
+          .map((p) => (
+            <option key={p.id} value={String(p.id)}>
+              {p.name}
+            </option>
+          ))}
+      </select>{' '}
+      <button
+        type="button"
+        data-testid="claim-reassign"
+        disabled={reassign.isPending}
+        onClick={() => {
+          setError('');
+          onAct();
+          if (reassignTo === '') {
+            setError('Choose the person to move the claim to.');
+            return;
+          }
+          reassign.mutate(Number(reassignTo));
+        }}
+      >
+        Reassign
+      </button>{' '}
       {(error || refused) && (
         <span data-testid="claim-error" role="alert">
           {error || refused}

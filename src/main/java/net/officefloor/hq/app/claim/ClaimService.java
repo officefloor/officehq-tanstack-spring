@@ -64,7 +64,7 @@ public class ClaimService {
     @Transactional
     public List<Claim> list(String sheetId, String user) {
         sheets.load(sheetId, user);
-        return claims.findBySheetIdOrderByIdDesc(sheetId);
+        return claims.listBySheetId(sheetId);
     }
 
     /** Add a claim for a person; a missing date takes the sheet's today. */
@@ -78,8 +78,9 @@ public class ClaimService {
         periods.requireOpen(sheetId, date == null ? today : date);
         requireValidCorrection(sheetId, personId, amount, corrects);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
-        Claim added = claims.saveAndFlush(
-                new Claim(sheetId, personId, amount, date == null ? today : date, note, corrects));
+        Claim claim = new Claim(sheetId, personId, amount, date == null ? today : date, note, corrects);
+        claim.listAt(claims.nextListOrder());
+        Claim added = claims.saveAndFlush(claim);
         record("CLAIM_ADDED", user, person, added, added.getNumber());
         rollup.audit(sheetId, user, before);
         return added;
@@ -228,6 +229,41 @@ public class ClaimService {
         return moved;
     }
 
+    /**
+     * A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. It keeps its number
+     * and date, loses any figure a statement bound it to, and is listed as the new person's newest claim.
+     * A clerk is refused (403); a SETTLED or VOID claim, the claim's own person, a claim in a closed
+     * period, or a date after the new person's retirement (409).
+     */
+    @Transactional
+    public Claim reassign(String sheetId, String user, long id, long toPersonId) {
+        sheets.load(sheetId, user);
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can reassign a claim");
+        }
+        ClaimStatus status = claim.getStatus();
+        if (status != ClaimStatus.DRAFT && !status.isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A " + status + " claim cannot be reassigned");
+        }
+        Person from = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        Person to = people.findByIdAndSheetId(toPersonId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        if (from.getId().equals(to.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim is already " + to.getName() + "'s");
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        requireNotRetired(to, claim.getDate());
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        claim.reassignTo(to.getId(), claims.nextListOrder());
+        Claim moved = claims.saveAndFlush(claim);
+        record("CLAIM_REASSIGNED", user, to, moved, moved.getNumber(), "from=" + from.getName(), "to=" + to.getName());
+        rollup.audit(sheetId, user, before);
+        return moved;
+    }
+
     /** The PENDING claim a steward decides on, locked; refused for a clerk (403) or a claim not PENDING (409). */
     private Claim pending(String sheetId, String user, long id, String verb) {
         sheets.load(sheetId, user);
@@ -286,10 +322,10 @@ public class ClaimService {
         for (int i = 0; i < listed.size(); i++) {
             personOrder.put(listed.get(i).getId(), i);
         }
-        List<Claim> ordered = claims.findBySheetIdOrderByIdDesc(sheetId).stream()
+        // listBySheetId is newest first; the stable sort keeps that order within a person.
+        List<Claim> ordered = claims.listBySheetId(sheetId).stream()
                 .filter(c -> selected.contains(c.getId()))
-                .sorted(Comparator.comparing((Claim c) -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE))
-                        .thenComparing(Claim::getId, Comparator.reverseOrder()))
+                .sorted(Comparator.comparing((Claim c) -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE)))
                 .toList();
         int opened = 0;
         for (Claim c : ordered) {

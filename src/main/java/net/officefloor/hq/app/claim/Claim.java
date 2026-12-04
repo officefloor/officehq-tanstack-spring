@@ -72,6 +72,10 @@ public class Claim {
     @Column(name = "corrects")
     private String corrects;
 
+    /** The claim's place in the list, newest (highest) first; taken anew when it moves to another person. */
+    @Column(name = "list_order")
+    private Long listOrder;
+
     protected Claim() {
     }
 
@@ -79,6 +83,25 @@ public class Claim {
         this.sheetId = sheetId;
         this.personId = personId;
         change(amount, date, note, corrects);
+    }
+
+    /** Give the claim its place in the list (newest first). */
+    public void listAt(long order) {
+        this.listOrder = order;
+    }
+
+    /**
+     * Move the claim to another person: it keeps its number and date, loses any figure a statement
+     * bound it to, and is listed at {@code order} (as the new person's newest claim).
+     */
+    public void reassignTo(Long personId, long order) {
+        this.personId = personId;
+        unbind();
+        this.listOrder = order;
+    }
+
+    public Long getListOrder() {
+        return listOrder;
     }
 
     /** Set the claim's amount, date, note and the number it corrects (null: not a correction). */

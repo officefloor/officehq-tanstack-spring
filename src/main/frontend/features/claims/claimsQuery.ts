@@ -75,6 +75,11 @@ export function claimAction(sheetId: string, id: number, action: ClaimAction, us
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/${action}`, action === 'reject' ? { reason } : {}, user);
 }
 
+/** A steward moves a DRAFT, OPEN or PENDING claim to another person; refused (403) for a clerk, (409) for a SETTLED or VOID claim. */
+export function reassignClaim(sheetId: string, id: number, personId: number, user: string) {
+  return postJson<Claim>(`${base(sheetId)}/claims/${id}/reassign`, { personId }, user);
+}
+
 /** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED do. */
 export function counts(claim: Claim): boolean {
   return isOpen(claim) || claim.status === 'SETTLED';
