@@ -28,12 +28,13 @@ public class RateController {
     /**
      * A rate as the screen shows it; the percent always carries two decimals, and {@code from}
      * (yyyy-MM-dd) is null for a rate that applies from the beginning of time, {@code to} null for one
-     * with no end.
+     * with no end. {@code level} is 0 for the sheet's own rate, 1 for its parent's, 2 for the parent's
+     * parent's, and so on.
      */
-    public record RateView(String grade, String from, String pct, String to) {
+    public record RateView(String grade, String from, String pct, String to, int level) {
         static RateView of(Rate r) {
             return new RateView(r.getGrade(), r.getFrom() == null ? null : r.getFrom().toString(),
-                    r.getPct().toPlainString(), r.getTo() == null ? null : r.getTo().toString());
+                    r.getPct().toPlainString(), r.getTo() == null ? null : r.getTo().toString(), r.getLevel());
         }
     }
 

@@ -6,6 +6,7 @@ import { AppHeader } from '../../slots/defs/appHeader';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useClaims } from '../claims/claimsQuery';
 import { usePeople } from '../people/peopleQuery';
+import { useSettings } from '../settings/settingsQuery';
 import { postArchive, putToday, sheetKey, useSheet } from './sheetQuery';
 
 // Sheet picker: type a sheet id and load it. Loading an id again re-reads it from the store.
@@ -20,6 +21,8 @@ function SheetPicker() {
   const people = usePeople(sheetId, user, sheet.isSuccess);
   const claims = useClaims(sheetId, user, sheet.isSuccess);
   const rowsLoaded = !people.isPending && !claims.isPending;
+  // The sheet whose rates this one falls back to (nothing when none).
+  const settings = useSettings(sheetId, user, sheet.isSuccess);
   const [todayInput, setTodayInput] = useState('');
   const [todayError, setTodayError] = useState('');
   const saveToday = useSingleMutation({
@@ -117,6 +120,7 @@ function SheetPicker() {
           Set today
         </button>{' '}
         Archived: <strong data-testid="sheet-archived">{sheet.data.archived ? 'yes' : 'no'}</strong>{' '}
+        Parent: <strong data-testid="sheet-parent">{settings.data?.parent ?? ''}</strong>{' '}
         <button
           type="button"
           data-testid="sheet-archive"

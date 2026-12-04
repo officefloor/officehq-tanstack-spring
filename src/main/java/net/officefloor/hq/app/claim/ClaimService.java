@@ -20,7 +20,7 @@ import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.person.PersonService;
 import net.officefloor.hq.app.rate.Rate;
-import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.rate.RateChain;
 import net.officefloor.hq.app.settings.Role;
 import net.officefloor.hq.app.settings.SettingsService;
 import net.officefloor.hq.app.sheet.Sheet;
@@ -40,7 +40,7 @@ public class ClaimService {
     private final ClaimRepository claims;
     private final HolidayService holidays;
     private final PersonRepository people;
-    private final RateRepository rates;
+    private final RateChain rates;
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
@@ -54,7 +54,7 @@ public class ClaimService {
     private final VoidReasonService voidReasons;
     private final ClaimCommentRepository comments;
 
-    public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
+    public ClaimService(ClaimRepository claims, PersonRepository people, RateChain rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, PersonService personService,
             SettingsService settings, TransactionTemplate transactions, ClaimLogRepository log,
             WatchService watches, RetiredNumberRepository retiredNumbers, HolidayService holidays,
@@ -1056,7 +1056,7 @@ public class ClaimService {
      */
     private BigDecimal dueNow(String sheetId, Person person, Claim claim) {
         RoundingMode rounding = sheets.rounding(sheetId, roundDate(sheetId, claim));
-        BigDecimal due = Rate.inForce(rates.findBySheetIdAndGrade(sheetId, person.gradeOn(claim.getDate())),
+        BigDecimal due = Rate.inForce(rates.of(sheetId),
                         person.gradeOn(claim.getDate()), claim.getDate())
                 .map(r -> claim.getAmount().multiply(r.getPct()).movePointLeft(2).setScale(2, rounding))
                 .orElse(null);

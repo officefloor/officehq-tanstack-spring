@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import net.officefloor.hq.app.rate.RateChain;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -61,6 +62,9 @@ public class SheetHistory {
     private static final List<Table> LEAVES = List.of(RATE, SETTING, GRADE, HOLD, ALIAS, PERIOD_TOTAL, STATEMENT, CLAIM_LOG,
             CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER);
 
+    /** The setting key of the parent sheet, kept as it is now in every as-of view. */
+    private static final String PARENT_KEY = net.officefloor.hq.app.sheet.Sheet.PARENT;
+
     private final JdbcTemplate jdbc;
 
     public SheetHistory(JdbcTemplate jdbc) {
@@ -86,7 +90,9 @@ public class SheetHistory {
         jdbc.update("DELETE FROM person_hold WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
         jdbc.update("DELETE FROM person_alias WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
         jdbc.update("DELETE FROM person_grade WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
-        for (Table t : List.of(SETTING, RATE, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER)) {
+        // The parent sheet is not dated: the sheet keeps the parent it names now, whatever the date.
+        jdbc.update("DELETE FROM sheet_setting WHERE sheet_id = ? AND setting_key <> ?", sheetId, PARENT_KEY);
+        for (Table t : List.of(RATE, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER)) {
             jdbc.update("DELETE FROM " + t.name() + " WHERE sheet_id = ?", sheetId);
         }
 
@@ -108,11 +114,40 @@ public class SheetHistory {
         }
         for (Table t : LEAVES) {
             for (Object[] row : rows.get(t.name())) {
+                if (t == SETTING && PARENT_KEY.equals(row[columns.get(t.name()).indexOf("SETTING_KEY")])) {
+                    continue;
+                }
                 insert(t, columns.get(t.name()), row);
             }
         }
         jdbc.update("UPDATE sheet SET today = ? WHERE id = ?", date, sheetId);
+        restoreAncestorRates(sheetId, date, columns);
         return new AsOf(date, people, claims);
+    }
+
+    /**
+     * Put back, as they stood at the end of {@code date}, the rates of the ancestors the sheet falls
+     * back to (its parent, the parent's parent, ... up to {@link RateChain#LEVELS} up), so the rates
+     * read as of the date are those of the date on every level.
+     */
+    private void restoreAncestorRates(String sheetId, LocalDate date, Map<String, List<String>> columns) {
+        Set<String> seen = new HashSet<>(Set.of(sheetId));
+        String at = sheetId;
+        for (int level = 1; level <= RateChain.LEVELS; level++) {
+            List<String> parents = jdbc.queryForList(
+                    "SELECT setting_value FROM sheet_setting WHERE sheet_id = ? AND setting_key = ? AND from_date IS NULL",
+                    String.class, at, PARENT_KEY);
+            String parent = parents.isEmpty() ? null : parents.get(0);
+            if (parent == null || parent.isBlank() || !seen.add(parent)) {
+                return;
+            }
+            List<Object[]> rates = replay(parent, date, columns).get(RATE.name());
+            jdbc.update("DELETE FROM rate WHERE sheet_id = ?", parent);
+            for (Object[] row : rates) {
+                insert(RATE, columns.get(RATE.name()), row);
+            }
+            at = parent;
+        }
     }
 
     /** Each table's rows for the sheet after the journal's changes made on or before the date, in order. */

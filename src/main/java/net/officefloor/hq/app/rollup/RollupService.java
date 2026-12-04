@@ -16,7 +16,7 @@ import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
-import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.rate.RateChain;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import org.springframework.stereotype.Service;
@@ -46,17 +46,17 @@ public class RollupService {
 
     private final PersonRepository people;
     private final ClaimRepository claims;
-    private final RateRepository rates;
+    private final RateChain rateChain;
     private final SheetRepository sheets;
     private final Audit audit;
     private final ClaimLogRepository log;
 
-    public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
+    public RollupService(PersonRepository people, ClaimRepository claims, RateChain rateChain,
             SheetRepository sheets, Audit audit, ClaimLogRepository log) {
         this.log = log;
         this.people = people;
         this.claims = claims;
-        this.rates = rates;
+        this.rateChain = rateChain;
         this.sheets = sheets;
         this.audit = audit;
     }
@@ -65,7 +65,7 @@ public class RollupService {
     public Snapshot snapshot(String sheetId) {
         Sheet sheet = sheets.findById(sheetId).orElse(null);
         LocalDate today = sheet == null ? null : sheet.getToday();
-        List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromAscIdAsc(sheetId);
+        List<Rate> sheetRates = rateChain.of(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         Map<Long, Figures> figures = new LinkedHashMap<>();
         long claimedTotal = 0;
@@ -133,7 +133,7 @@ public class RollupService {
      */
     public String dueTotal(String sheetId, LocalDate from, LocalDate to) {
         Sheet sheet = sheets.findById(sheetId).orElse(null);
-        List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromAscIdAsc(sheetId);
+        List<Rate> sheetRates = rateChain.of(sheetId);
         Map<Long, Person> byId = new LinkedHashMap<>();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             byId.put(p.getId(), p);
@@ -162,7 +162,7 @@ public class RollupService {
      */
     public Map<Long, String> dueTotals(String sheetId, LocalDate from, LocalDate to) {
         Sheet sheet = sheets.findById(sheetId).orElse(null);
-        List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromAscIdAsc(sheetId);
+        List<Rate> sheetRates = rateChain.of(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         LocalDate today = sheet == null ? null : sheet.getToday();
         Map<Long, ClaimStatus> asOf = statusesAsOf(sheetId, to);

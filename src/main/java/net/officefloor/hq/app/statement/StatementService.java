@@ -17,7 +17,7 @@ import net.officefloor.hq.app.history.SheetHistory;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
-import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.rate.RateChain;
 import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.settings.Role;
 import net.officefloor.hq.app.settings.SettingsService;
@@ -42,14 +42,14 @@ public class StatementService {
     private final ClaimRepository claims;
     private final ClaimService claimService;
     private final PersonRepository people;
-    private final RateRepository rates;
+    private final RateChain rates;
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
     private final SettingsService settings;
 
     public StatementService(StatementRepository statements, ClaimRepository claims, ClaimService claimService,
-            PersonRepository people, RateRepository rates, SheetService sheets, Audit audit, RollupService rollup,
+            PersonRepository people, RateChain rates, SheetService sheets, Audit audit, RollupService rollup,
             SettingsService settings) {
         this.rollup = rollup;
         this.settings = settings;
@@ -150,7 +150,7 @@ public class StatementService {
             }
             bound.put(c.getId(), figure);
         }
-        boolean rateToday = Rate.inForce(rates.findBySheetIdAndGrade(sheetId, person.gradeOn(today)),
+        boolean rateToday = Rate.inForce(rates.of(sheetId),
                 person.gradeOn(today), today).isPresent();
         cents = sheets.load(sheetId, user).capped(cents);
         String dueTotal = !rateToday && !kept ? NA : BigDecimal.valueOf(cents, 2).toPlainString();

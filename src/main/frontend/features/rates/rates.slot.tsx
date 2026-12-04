@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { GRADES } from '../people/peopleQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { NA, PCT, rateFor, ratesKey, setRate, useRates } from './ratesQuery';
+import { NA, PCT, isOwn, rateFor, ratesKey, setRate, useRates } from './ratesQuery';
 import { previewRate } from './ratePreview';
 import { useClaims } from '../claims/claimsQuery';
 import { usePeople } from '../people/peopleQuery';
@@ -42,7 +42,7 @@ function Rates() {
         <tbody>
           {GRADES.map((g) => {
             const pct = rateFor(rates.data, g, sheet.data.today);
-            const mine = (rates.data ?? []).filter((r) => r.grade === g);
+            const mine = (rates.data ?? []).filter((r) => r.grade === g && isOwn(r));
             return (
               <tr key={g}>
                 <td>{g}</td>

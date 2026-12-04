@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -41,7 +42,23 @@ public class Rate {
     @Column(name = "pct", nullable = false, precision = 7, scale = 2)
     private BigDecimal pct;
 
+    /** How many sheets up this rate comes from: 0 for the sheet's own, 1 its parent's, and so on. Not stored. */
+    @Transient
+    private int level;
+
     protected Rate() {
+    }
+
+    /** A copy of this rate as an ancestor's, {@code level} sheets up; not stored. */
+    public Rate inherited(int level) {
+        Rate copy = new Rate(sheetId, grade, from, to, pct);
+        copy.level = level;
+        return copy;
+    }
+
+    /** How many sheets up this rate comes from: 0 for the sheet's own. */
+    public int getLevel() {
+        return level;
     }
 
     public Rate(String sheetId, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
@@ -99,11 +116,23 @@ public class Rate {
     /**
      * The rate in force for a grade on a date: of the grade's rates started by then, the one with the
      * latest from-date (a rate with no from-date comes first), unless that rate has ended before the
-     * date. Empty when none applies.
+     * date. When none of the sheet's own applies, the parent's (level 1) are taken the same way, then
+     * the parent's parent, and so on. Empty when none applies.
      */
     public static Optional<Rate> inForce(Collection<Rate> rates, String grade, LocalDate date) {
+        int deepest = rates.stream().mapToInt(Rate::getLevel).max().orElse(0);
+        for (int level = 0; level <= deepest; level++) {
+            Optional<Rate> found = inForceAt(rates, level, grade, date);
+            if (found.isPresent()) {
+                return found;
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Rate> inForceAt(Collection<Rate> rates, int level, String grade, LocalDate date) {
         return rates.stream()
-                .filter(r -> r.getGrade().equals(grade) && r.startedBy(date))
+                .filter(r -> r.getLevel() == level && r.getGrade().equals(grade) && r.startedBy(date))
                 .max(Comparator.comparing(Rate::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())))
                 .filter(r -> !r.endedBefore(date));
     }

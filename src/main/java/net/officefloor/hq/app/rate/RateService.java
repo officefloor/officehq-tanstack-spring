@@ -20,19 +20,24 @@ public class RateService {
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
+    private final RateChain chain;
 
-    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup) {
+    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, RateChain chain) {
+        this.chain = chain;
         this.rollup = rollup;
         this.rates = rates;
         this.sheets = sheets;
         this.audit = audit;
     }
 
-    /** The sheet's rates, by grade then from-date; a grade with no rate is absent. */
+    /**
+     * The sheet's own rates, by grade then from-date, then those of its ancestors it falls back to
+     * (each tagged with its level); a grade with no rate is absent.
+     */
     @Transactional
     public List<Rate> list(String sheetId, String user) {
         sheets.load(sheetId, user);
-        return rates.findBySheetIdOrderByGradeAscFromAscIdAsc(sheetId);
+        return chain.of(sheetId);
     }
 
     /**

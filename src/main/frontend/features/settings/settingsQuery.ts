@@ -20,8 +20,8 @@ export type RoleRow = { user: string; role: string };
  *  (two decimals) above which a claim's due needs a note to be opened, null when blank (none); the entry date
  *  (yyyy-MM-dd) a new claim with no date takes in place of the sheet's today, null when blank (off). Each is the value in force on
  *  the sheet's today; `dated` is every value recorded for a dated setting, by key, each from its
- *  from-date, ordered by from-date. `gradeGrace` is, by grade, the grace days in force (null: none). `gradeProofThreshold` is, by grade, the grade's own proof threshold in force (two decimals; null: none — the sheet's applies). `permissions` is, by action, the roles that may take it ('' for the standing rule). `pot` (two decimals) is shared out among each balanced pool's members, null when blank (none); not dated. */
-export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>>; graceDays?: number | null; noteThreshold?: string | null; entryDate?: string | null; gradeGrace?: Partial<Record<string, number | null>>; gradeProofThreshold?: Partial<Record<string, string | null>>; pot?: string | null };
+ *  from-date, ordered by from-date. `gradeGrace` is, by grade, the grace days in force (null: none). `gradeProofThreshold` is, by grade, the grade's own proof threshold in force (two decimals; null: none — the sheet's applies). `permissions` is, by action, the roles that may take it ('' for the standing rule). `pot` (two decimals) is shared out among each balanced pool's members, null when blank (none); not dated. `parent` is the id of the sheet whose rates this one falls back to, null when none; not dated. */
+export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>>; graceDays?: number | null; noteThreshold?: string | null; entryDate?: string | null; gradeGrace?: Partial<Record<string, number | null>>; gradeProofThreshold?: Partial<Record<string, string | null>>; pot?: string | null; parent?: string | null };
 
 /** The actions the permission matrix covers: each takes a comma separated list of roles that may do
  *  it; a blank entry keeps the standing rule (open, settle, void and close by clerk and steward;
@@ -85,7 +85,7 @@ export function useSettings(sheetId: string, user: string, enabled = true) {
 /** The settings the form changed: an absent key is left as it is; a blank clerk limit means no
  *  limit; a blank policy date means the sheet's today. `from` gives, by key, the date a dated
  *  setting saved is recorded from (absent: the sheet's today). */
-export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; graceDays?: string; noteThreshold?: string; entryDate?: string; gradeGrace?: Partial<Record<Grade, string>>; gradeProofThreshold?: Partial<Record<Grade, string>>; permissions?: Partial<Record<PermAction, string>>; pot?: string; from?: Partial<Record<DatedKey, string>> };
+export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; graceDays?: string; noteThreshold?: string; entryDate?: string; gradeGrace?: Partial<Record<Grade, string>>; gradeProofThreshold?: Partial<Record<Grade, string>>; permissions?: Partial<Record<PermAction, string>>; pot?: string; parent?: string; from?: Partial<Record<DatedKey, string>> };
 
 /** Save the settings the form changed. */
 export function saveSettings(sheetId: string, change: SettingsChange, user: string) {
@@ -118,6 +118,8 @@ export function saveSettings(sheetId: string, change: SettingsChange, user: stri
       gradeProofThreshold: Object.fromEntries(Object.entries(change.gradeProofThreshold ?? {}).map(([g, t]) => [g, t ? t : null])),
       pot: change.pot ? change.pot : null,
       changePot: change.pot !== undefined,
+      parent: change.parent ? change.parent : null,
+      changeParent: change.parent !== undefined,
       from: change.from ?? {},
       permissions: change.permissions ?? {},
     },
@@ -168,6 +170,9 @@ export const PROOF_THRESHOLD = LIMIT;
 
 /** A note threshold as the form takes it: 0.00 or more, with up to two decimals, or blank for none. */
 export const NOTE_THRESHOLD = LIMIT;
+
+/** A parent sheet id as the form takes it: a sheet id, or blank for none. */
+export const PARENT = /^[A-Za-z0-9._-]{1,100}$/;
 
 /** A pot as the form takes it: 0.00 or more, with up to two decimals, or blank for none. */
 export const POT = LIMIT;

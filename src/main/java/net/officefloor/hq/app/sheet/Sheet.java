@@ -85,6 +85,14 @@ public class Sheet {
         return amountOn(POT, null, null);
     }
 
+    /** The parent key: not dated; blank (none) is no parent. */
+    public static final String PARENT = "parent";
+
+    /** The id of the sheet whose rates this one falls back to; null when none. */
+    public String getParent() {
+        return inForce(PARENT, null).map(DatedSetting::getValue).filter(v -> !v.isBlank()).orElse(null);
+    }
+
     /** The key of a grade's own terms. */
     public static String gradeTermsKey(String grade) {
         return TERMS + "-" + grade;

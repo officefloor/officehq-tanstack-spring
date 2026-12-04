@@ -5,7 +5,7 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { CAP, DATED_KEYS, FLOOR, GRACE_DAYS, GRADES, LATE_PCT, LIMIT, NOTE_THRESHOLD, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, POT, PROOF_THRESHOLD, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+import { CAP, DATED_KEYS, FLOOR, GRACE_DAYS, GRADES, LATE_PCT, LIMIT, NOTE_THRESHOLD, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, PARENT, POT, PROOF_THRESHOLD, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
 import { poolsKey } from '../pools/poolsQuery';
 import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuery';
 
@@ -26,7 +26,9 @@ import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuer
 // void, reassign, close and reopen, the roles that may do it (blank: the standing rule); it is not
 // dated. The entry date (blank: off) is the date a new claim with no date given takes in place of the
 // sheet's today; it is not dated. The pot (blank: none) is shared out among the members of each
-// balanced pool as their cuts; it is not dated.
+// balanced pool as their cuts; it is not dated. The parent (blank: none) is the sheet whose rates
+// this one falls back to when a grade has no rate of its own on a date (then its parent's, up to
+// three sheets up); it is not dated.
 // The settings that carry a figure (all but the policy date and the period numbering date) are
 // dated: each is saved from a from-date (blank: the sheet's today), and the panel shows the value
 // in force on the sheet's today.
@@ -115,6 +117,10 @@ function SettingsPanel() {
         Pot: <span data-testid="setting-pot-current">{settings.data?.pot ?? ''}</span>
         {settings.data && (settings.data.pot ?? null) === null && ' (none)'}
       </p>
+      <p>
+        Parent sheet: <span data-testid="setting-parent-current">{settings.data?.parent ?? ''}</span>
+        {settings.data && (settings.data.parent ?? null) === null && ' (none)'}
+      </p>
       <h3>Permissions</h3>
       <ul>
         {PERM_ACTIONS.map((a) => (
@@ -141,9 +147,9 @@ function SettingsPanel() {
 
 // The settings form: the clerk limit, the floor, the terms, the late percent, the policy date and the period numbering from-date (blank: off). Only a field touched since the last save is
 // saved — one left alone keeps its value; a touched, blank clerk limit means no limit; a touched, blank policy date means the sheet's today.
-type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; noteThreshold: boolean; entryDate: boolean; pot: boolean };
+type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; noteThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean };
 
-const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, noteThreshold: false, entryDate: false, pot: false };
+const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, noteThreshold: false, entryDate: false, pot: false, parent: false };
 
 function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
@@ -164,6 +170,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [noteThreshold, setNoteThreshold] = useState('');
   const [entryDate, setEntryDate] = useState('');
   const [pot, setPot] = useState('');
+  const [parent, setParent] = useState('');
   const [touched, setTouched] = useState<Touched>(UNTOUCHED);
   // A permission entry touched since the last save is saved, blank meaning the standing rule.
   const [perms, setPerms] = useState<Partial<Record<PermAction, string>>>({});
@@ -172,7 +179,11 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
 
   const save = useSingleMutation({
     mutationFn: (v: SettingsChange) => saveSettings(sheetId, v, user),
-    onSuccess: async () => {
+    onSuccess: async (_saved, v) => {
+      if (v.parent !== undefined) {
+        // the parent decides the rates the sheet falls back to: every figure is re-read
+        await queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'sheet' || q.queryKey.length > 2 });
+      }
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
       // the pot decides each balanced pool's cuts
       await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
@@ -191,6 +202,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setNoteThreshold('');
       setEntryDate('');
       setPot('');
+      setParent('');
       setFrom({});
       setPerms({});
       setTouched(UNTOUCHED);
@@ -326,6 +338,14 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
         return;
       }
       change.pot = po;
+    }
+    const pa = parent.trim();
+    if (touched.parent) {
+      if (pa !== '' && !PARENT.test(pa)) {
+        setError('A parent is a sheet id, or blank for none.');
+        return;
+      }
+      change.parent = pa;
     }
     for (const a of PERM_ACTIONS) {
       const v = perms[a];
@@ -613,6 +633,20 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => {
             setPot(e.target.value);
             touch('pot');
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        Parent sheet{' '}
+        <input
+          data-testid="setting-parent"
+          placeholder="none"
+          value={parent}
+          onFocus={() => touch('parent')}
+          onChange={(e) => {
+            setParent(e.target.value);
+            touch('parent');
             setError('');
           }}
         />

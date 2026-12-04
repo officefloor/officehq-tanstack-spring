@@ -11,6 +11,7 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.delegation.DelegationService;
 import net.officefloor.hq.app.sheet.DatedSetting;
 import net.officefloor.hq.app.sheet.Sheet;
+import net.officefloor.hq.app.sheet.SheetRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -25,8 +26,11 @@ public class SettingsService {
     private final SheetService sheets;
     private final Audit audit;
     private final DelegationService delegations;
+    private final SheetRepository sheetStore;
 
-    public SettingsService(SheetRoleRepository roles, SheetService sheets, Audit audit, DelegationService delegations) {
+    public SettingsService(SheetRoleRepository roles, SheetService sheets, Audit audit, DelegationService delegations,
+            SheetRepository sheetStore) {
+        this.sheetStore = sheetStore;
         this.roles = roles;
         this.sheets = sheets;
         this.audit = audit;
@@ -173,7 +177,8 @@ public class SettingsService {
      * threshold when {@code setNoteThreshold} (null: none), then the entry date when {@code setEntryDate}
      * (null: off), then each grade's grace days given in {@code gradeGrace} (A, B, C; null: none), then each
      * grade's proof threshold given in {@code gradeProofThreshold} (A, B, C; null: none), then the pot
-     * when {@code setPot} (null: none; not dated). Each
+     * when {@code setPot} (null: none; not dated), then the parent sheet when {@code setParent} (null: none;
+     * not dated — a parent refused is refused before anything is saved). Each
      * dated setting (all but the policy date and the period numbering date) is recorded from its
      * from-date in {@code from}, by key, or from the sheet's today when none is given.
      */
@@ -184,8 +189,12 @@ public class SettingsService {
             boolean setProofThreshold, BigDecimal proofThreshold, Map<String, LocalDate> from,
             boolean setGraceDays, Integer graceDays, boolean setNoteThreshold, BigDecimal noteThreshold,
             boolean setEntryDate, LocalDate entryDate, Map<String, Integer> gradeGrace,
-            Map<String, BigDecimal> gradeProofThreshold, boolean setPot, BigDecimal pot) {
+            Map<String, BigDecimal> gradeProofThreshold, boolean setPot, BigDecimal pot, boolean setParent,
+            String parent) {
         Sheet saved = sheets.load(sheetId, user);
+        if (setParent) {
+            checkParent(sheetId, parent);
+        }
         Map<String, LocalDate> froms = from == null ? Map.of() : from;
         if (setLimit) {
             saved = record(sheetId, user, Sheet.CLERK_LIMIT, froms.get(Sheet.CLERK_LIMIT), amount(limit), false);
@@ -256,7 +265,47 @@ public class SettingsService {
         if (setPot) {
             saved = setPot(sheetId, user, pot);
         }
+        if (setParent) {
+            saved = setParent(sheetId, user, parent);
+        }
         return saved;
+    }
+
+    /**
+     * Refuse (400) a parent sheet (null or blank: none) that is the sheet itself, that has never been
+     * loaded, or that has the sheet as an ancestor.
+     */
+    private void checkParent(String sheetId, String parent) {
+        if (parent == null || parent.isBlank()) {
+            return;
+        }
+        if (parent.equals(sheetId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A sheet cannot be its own parent.");
+        }
+        if (!sheetStore.existsById(parent)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The parent sheet does not exist: " + parent);
+        }
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        String at = parent;
+        while (at != null && seen.add(at)) {
+            if (at.equals(sheetId)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "The parent sheet has this sheet as an ancestor: " + parent);
+            }
+            at = sheetStore.findById(at).map(Sheet::getParent).orElse(null);
+        }
+    }
+
+    /**
+     * Change the sheet's parent (null or blank: none), checked as {@link #checkParent} says. Not dated;
+     * ROLLUP/TOTALS lines follow for the figures it moves.
+     */
+    @Transactional
+    public Sheet setParent(String sheetId, String user, String parent) {
+        checkParent(sheetId, parent);
+        String value = parent == null || parent.isBlank() ? null : parent.trim();
+        return sheets.record(sheetId, user, Sheet.PARENT, null, value, true, () -> audit.change(
+                "SETTING_CHANGED", sheetId, user, "key=" + Sheet.PARENT, "value=" + (value == null ? "" : value)));
     }
 
     /** Change the sheet's pot (null: none). Not dated; no figure in the audit moves. */

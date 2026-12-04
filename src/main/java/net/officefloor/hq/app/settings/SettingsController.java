@@ -59,12 +59,12 @@ public class SettingsController {
      *  yyyy-MM-dd, null when blank (off: a new claim's date defaults to the sheet's today). gradeGrace is,
      *  by grade (A, B, C), the grace days in force for that grade, null for none. gradeProofThreshold is,
      *  by grade (A, B, C), the grade's own proof threshold in force (two decimals), null for none. pot carries
-     *  two decimals, null for none; not dated. */
+     *  two decimals, null for none; not dated. parent is the id of the parent sheet, null for none; not dated. */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedView>> dated, String proofThreshold, Map<String, String> permissions,
             Integer graceDays, String noteThreshold, String entryDate, Map<String, Integer> gradeGrace,
-            Map<String, String> gradeProofThreshold, String pot) {
+            Map<String, String> gradeProofThreshold, String pot, String parent) {
     }
 
     /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
@@ -96,6 +96,7 @@ public class SettingsController {
      * by grade (A, B, C), the grade's own proof threshold (0.00 or more, up to two decimals), null for none —
      * a grade not given is left as it is; dated (keys proof-threshold-A, proof-threshold-B, proof-threshold-C).
      * pot (0.00 or more, up to two decimals), or null for none — changed only when changePot is true; not dated.
+     * parent (a sheet id), or null for none — changed only when changeParent is true; not dated.
      */
     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
             boolean keepClerkLimit,
@@ -116,7 +117,8 @@ public class SettingsController {
             LocalDate entryDate, boolean changeEntryDate,
             Map<String, @Min(0) @Max(36500) Integer> gradeGrace,
             Map<String, @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal> gradeProofThreshold,
-            @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal pot, boolean changePot) {
+            @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal pot, boolean changePot,
+            @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]*") String parent, boolean changeParent) {
     }
 
     private final SettingsService service;
@@ -195,7 +197,8 @@ public class SettingsController {
                 request.changePeriodNumberingFrom(), request.periodNumberingFrom(), request.changeCap(), request.cap(),
                 request.changeProofThreshold(), request.proofThreshold(), from, request.changeGraceDays(),
                 request.graceDays(), request.changeNoteThreshold(), request.noteThreshold(), request.changeEntryDate(),
-                request.entryDate(), gradeGrace, gradeProofThreshold, request.changePot(), request.pot());
+                request.entryDate(), gradeGrace, gradeProofThreshold, request.changePot(), request.pot(),
+                request.changeParent(), request.parent());
         if (!permissions.isEmpty()) {
             saved = service.savePermissions(sheetId, u, permissions);
         }
@@ -231,7 +234,7 @@ public class SettingsController {
                 proofThreshold == null ? null : proofThreshold.toPlainString(), permissions(s), s.getGraceDays(),
                 noteThreshold == null ? null : noteThreshold.toPlainString(),
                 entryDate == null ? null : entryDate.toString(), gradeGrace, gradeProofThreshold,
-                pot == null ? null : pot.toPlainString());
+                pot == null ? null : pot.toPlainString(), s.getParent());
     }
 
     private static Map<String, String> permissions(Sheet s) {
