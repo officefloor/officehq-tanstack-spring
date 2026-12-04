@@ -27,15 +27,16 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * A sheet's pools and their members. A pool's total share counts each member's share, a retired
- * member's (one with a retirement date set, whatever the date) as 0.00; it is balanced when the total
+ * member's (one with a retirement date set, whatever the date) as given; it is balanced when the total
  * is exactly 100.00. With a pot set on the sheet, each member of a balanced pool shows a cut: the pot
- * times their share divided by 100, rounded half to even to two decimals (a retired member's 0.00);
+ * times their share divided by 100, rounded half to even to two decimals;
  * what is left over (the pot less the cuts added up) goes to the member with the largest share, the
  * earliest added on a tie, so the cuts total exactly the pot. An unbalanced pool, or no pot, has no cuts.
- * A person with a hold in force on the sheet's today (one whose dates include today) has a cut of 0.00
- * and their share is spread over the members with a cut: each member's cut is the pot times their share
+ * A retired person, or a person with a hold in force on the sheet's today (one whose dates include
+ * today), has a cut of 0.00 and their share is spread over the members with a cut: each member's cut is the pot times their share
  * divided by the shares of the members with a cut added up (each shows 0.00 when none is left with one).
- * A hold leaves the pool's total share and balance as they are.
+ * A hold or a retirement leaves the pool's total share and balance as they are. A pool whose every
+ * member is retired shows no cuts.
  * A member may be another pool, with a share like a person's: a pool is a member of at most one pool,
  * never (through any chain) of itself, and a chain of pools is at most three deep. A pool that is a
  * member of another has no pot of its own: its pot is its cut in the pool above. The sheet's pot is
@@ -156,10 +157,13 @@ public class PoolService {
             }
         }
         List<MemberSummary> list = byPool.get(poolId);
-        BigDecimal total = list.stream().filter(m -> m.current() && !m.retired()).map(m -> new BigDecimal(m.share()))
+        BigDecimal total = list.stream().filter(MemberSummary::current).map(m -> new BigDecimal(m.share()))
                 .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.UNNECESSARY);
         boolean balanced = total.compareTo(HUNDRED) == 0;
-        List<MemberSummary> shown = balanced && pot != null ? withCuts(list, pot) : list;
+        // a pool whose every (current) member is a retired person shows no cuts
+        boolean allRetired = list.stream().anyMatch(MemberSummary::current)
+                && list.stream().filter(MemberSummary::current).allMatch(MemberSummary::retired);
+        List<MemberSummary> shown = balanced && pot != null && !allRetired ? withCuts(list, pot) : list;
         PoolSummary summary = new PoolSummary(poolId, poolById.get(poolId).getName(), shown, total.toPlainString(),
                 balanced);
         done.put(poolId, summary);
