@@ -47,7 +47,8 @@ public class PersonService {
     public Person add(String sheetId, String user, String name, String grade, Integer terms, String contact) {
         sheets.load(sheetId, user);
         if (people.existsBySheetIdAndNameKey(sheetId, Person.keyOf(name))
-                || people.existsAlias(sheetId, Person.keyOf(name))) {
+                || people.existsAlias(sheetId, Person.keyOf(name))
+                || treeKeys(sheetId).contains(Person.keyOf(name))) {
             throw nameInUse();
         }
         String contactKey = Person.contactOf(contact);
@@ -88,6 +89,13 @@ public class PersonService {
         }
         if (people.existsBySheetIdAndNameKeyAndIdNot(sheetId, Person.keyOf(name), id)
                 || people.existsAlias(sheetId, Person.keyOf(name))) {
+            throw nameInUse();
+        }
+        // a person clashing with another sheet of the tree is refused every edit until the edit
+        // renames them to a name that does not clash, and none of their aliases clashes
+        Set<String> tree = treeKeys(sheetId);
+        if (tree.contains(Person.keyOf(name))
+                || person.getAliasKeys().stream().anyMatch(tree::contains)) {
             throw nameInUse();
         }
         String contactKey = Person.contactOf(contact);
@@ -197,13 +205,43 @@ public class PersonService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "An alias cannot be blank");
         }
         String key = Person.keyOf(alias);
-        if (people.existsBySheetIdAndNameKey(sheetId, key) || people.existsAlias(sheetId, key)) {
+        if (people.existsBySheetIdAndNameKey(sheetId, key) || people.existsAlias(sheetId, key)
+                || treeKeys(sheetId).contains(key)) {
             throw nameInUse();
         }
         person.addAlias(alias);
         Person saved = save(person);
         audit.change("PERSON_ALIAS_ADDED", sheetId, user, "name=" + saved.getName(), "alias=" + alias.trim());
         return saved;
+    }
+
+    /**
+     * The compared forms of every name and alias used on the other sheets of the sheet's tree (its
+     * ancestors and the descendants of its topmost ancestor, among the sheets that exist).
+     */
+    @Transactional(readOnly = true)
+    public Set<String> treeKeys(String sheetId) {
+        Set<String> keys = new java.util.HashSet<>();
+        for (String other : sheets.treeOthers(sheetId)) {
+            people.findBySheetIdOrderByIdAsc(other).forEach(p -> keys.addAll(p.nameKeys()));
+        }
+        return keys;
+    }
+
+    /** The ids of the sheet's people whose name or an alias is used on another sheet of its tree. */
+    @Transactional(readOnly = true)
+    public Set<Long> clashing(String sheetId, List<Person> onSheet) {
+        Set<String> tree = treeKeys(sheetId);
+        Set<Long> ids = new java.util.HashSet<>();
+        if (tree.isEmpty()) {
+            return ids;
+        }
+        for (Person p : onSheet) {
+            if (p.nameKeys().stream().anyMatch(tree::contains)) {
+                ids.add(p.getId());
+            }
+        }
+        return ids;
     }
 
     /** Save, refusing a name another person took meanwhile (the store's unique constraint). */

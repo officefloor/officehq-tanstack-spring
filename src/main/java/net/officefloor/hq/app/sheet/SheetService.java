@@ -65,6 +65,27 @@ public class SheetService {
     }
 
     /**
+     * The other sheets of the sheet's tree, among the sheets that exist: its ancestors, and the
+     * descendants of its topmost ancestor (so its own descendants too). The sheet itself is never one.
+     */
+    @Transactional(readOnly = true)
+    public Set<String> treeOthers(String id) {
+        Set<String> ancestors = new LinkedHashSet<>();
+        ancestors.add(id);
+        String root = id;
+        String at = sheets.findById(id).map(Sheet::getParent).orElse(null);
+        while (at != null && !at.isBlank() && sheets.existsById(at) && ancestors.add(at)) {
+            root = at;
+            at = sheets.findById(at).map(Sheet::getParent).orElse(null);
+        }
+        Set<String> tree = new LinkedHashSet<>(ancestors);
+        tree.add(root);
+        tree.addAll(descendants(root));
+        tree.remove(id);
+        return tree;
+    }
+
+    /**
      * The sheet's today. Every date decision and every default date on a sheet must come from
      * here, never from the real clock.
      */

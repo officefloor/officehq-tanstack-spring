@@ -25,12 +25,15 @@ function People() {
   const [showRetired] = useShowRetired();
   // An error from an edit that was refused and closed, shown on the form that replaces the editor.
   const [carriedError, setCarriedError] = useState('');
+  // Bumped each time an editor is opened, so pressing Edit (again) loads the person's current values.
+  const [opened, setOpened] = useState(0);
 
   if (!user || !sheet.data) return null;
 
   const editing = people.data?.find((p) => p.id === editingId);
   const openEditor = (id: number) => {
     setCarriedError('');
+    setOpened((n) => n + 1);
     setEditingId(id);
   };
 
@@ -38,7 +41,7 @@ function People() {
     <section data-testid="people">
       <h2>People</h2>
       <PersonForm
-        key={editing ? `edit-${editing.id}` : 'add'}
+        key={editing ? `edit-${editing.id}-${opened}` : 'add'}
         sheetId={sheetId}
         user={user}
         editing={editing}

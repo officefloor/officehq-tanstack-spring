@@ -108,6 +108,11 @@ public class Person {
         return keys;
     }
 
+    /** The compared forms of the person's aliases. */
+    public List<String> getAliasKeys() {
+        return aliases.stream().map(Alias::getAliasKey).toList();
+    }
+
     public Long getId() {
         return id;
     }

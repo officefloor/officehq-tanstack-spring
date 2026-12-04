@@ -32,14 +32,14 @@ public class PersonController {
      *  the dated ones; retiredFrom is null when the person is not retired. */
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
             boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds, Integer terms,
-            String contact, List<String> aliases) {
+            String contact, List<String> aliases, boolean clashing) {
         /** The person as shown on the sheet's today: with the grade in force then. */
-        static PersonView of(Person p, LocalDate today) {
+        static PersonView of(Person p, LocalDate today, boolean clashing) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today),
                     p.getGrades().stream().map(g -> new GradeView(g.getFrom(), g.getGrade())).toList(), p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), p.getTerms(), p.getContact(),
-                    p.getAliases());
+                    p.getAliases(), clashing);
         }
     }
 
@@ -120,7 +120,8 @@ public class PersonController {
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
         List<Person> people = service.list(sheetId, userOf(user));
         LocalDate today = service.today(sheetId, userOf(user));
-        return people.stream().map(p -> PersonView.of(p, today)).toList();
+        java.util.Set<Long> clashing = service.clashing(sheetId, people);
+        return people.stream().map(p -> PersonView.of(p, today, clashing.contains(p.getId()))).toList();
     }
 
     @PostMapping
@@ -206,7 +207,8 @@ public class PersonController {
     }
 
     private PersonView view(String sheetId, String user, Person person) {
-        return PersonView.of(person, service.today(sheetId, userOf(user)));
+        return PersonView.of(person, service.today(sheetId, userOf(user)),
+                service.clashing(sheetId, List.of(person)).contains(person.getId()));
     }
 
     private static String userOf(String user) {

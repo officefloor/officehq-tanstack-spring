@@ -5,6 +5,8 @@ import { useMemo } from 'react';
 import { useClaims } from '../claims/claimsQuery';
 import { numberKey } from '../claims/overdue';
 import { usePeople } from '../people/peopleQuery';
+import type { Person } from '../people/peopleQuery';
+import type { Claim } from '../claims/claimsQuery';
 import type { DatedValue, Late } from '../claims/overdue';
 
 /** A role a user name holds on the sheet; any name without one is a clerk. */
@@ -145,13 +147,20 @@ export function useLate(sheetId: string, user: string, enabled = true): Late | u
   const today = useSheetToday(sheetId, user);
   const claims = useClaims(sheetId, user, enabled).data;
   const people = usePeople(sheetId, user, enabled).data;
-  const persons = useMemo(() => new Map((people ?? []).map((p) => [p.id, p])), [people]);
-  const dates = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const c of claims ?? []) if (c.number !== null) m.set(numberKey(c.personId, c.number), c.date);
-    return m;
-  }, [claims]);
+  return useMemo(() => lateOf(settings, today, claims, people), [settings, today, claims, people]);
+}
+
+/** What a claim's late charge depends on, worked out from the sheet's loaded data (see useLate). */
+export function lateOf(
+  settings: Settings | undefined,
+  today: string,
+  claims: Claim[] | undefined,
+  people: Person[] | undefined,
+): Late | undefined {
   if (!settings || !today || !claims || !people) return undefined;
+  const persons = new Map(people.map((p) => [p.id, p]));
+  const dates = new Map<string, string>();
+  for (const c of claims) if (c.number !== null) dates.set(numberKey(c.personId, c.number), c.date);
   const graces = Object.fromEntries(GRADES.map((g) => [g, settings.dated?.[`grace-${g}`] ?? []]));
   return { today, terms: settings.terms, latePct: settings.latePct, policyDate: settings.policyDate ?? today, dates, cap: settings.cap, floors: settings.dated?.floor, latePcts: settings.dated?.['late-pct'], graces, persons };
 }

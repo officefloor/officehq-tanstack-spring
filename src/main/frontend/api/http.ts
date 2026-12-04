@@ -35,6 +35,11 @@ export function getJson<T>(path: string, user?: string): Promise<T> {
   return send<T>(path, { headers: userHeader(user) });
 }
 
+/** A read of the store as it holds the sheet now, whatever as-of date this screen shows. */
+export function getJsonCurrent<T>(path: string, user?: string): Promise<T> {
+  return send<T>(path, { headers: user ? { 'X-User': user } : {} });
+}
+
 export function postJson<T>(path: string, body: unknown, user?: string): Promise<T> {
   return send<T>(path, {
     method: 'POST',

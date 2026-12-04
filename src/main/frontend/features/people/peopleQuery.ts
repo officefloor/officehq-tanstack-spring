@@ -26,6 +26,8 @@ export type Person = {
   contact: string | null;
   /** The other names the person goes by, sorted as names are compared. */
   aliases: string[];
+  /** Whether the person's name or an alias is used on another sheet of the sheet's tree. */
+  clashing: boolean;
 };
 /** A hold on a person over dates, inclusive; a null end is open. */
 export type Hold = { from: string | null; to: string | null };
