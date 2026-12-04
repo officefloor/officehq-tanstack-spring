@@ -115,6 +115,10 @@ public class Claim {
     @Column(name = "escalated", nullable = false)
     private boolean escalated;
 
+    /** Whether a steward set the due-by directly: it then stays as set, whatever holidays are added later. */
+    @Column(name = "due_by_set", nullable = false)
+    private boolean dueBySet;
+
     /** The sheet's today a steward waived the claim's late charge on; null when not waived. */
     @Column(name = "waived_on")
     private LocalDate waivedOn;
@@ -301,6 +305,16 @@ public class Claim {
 
     public void setDueBy(LocalDate dueBy) {
         this.dueBy = dueBy;
+    }
+
+    public boolean isDueBySet() {
+        return dueBySet;
+    }
+
+    /** A steward sets the due-by directly: it stays as set from now on. */
+    public void fixDueBy(LocalDate dueBy) {
+        this.dueBy = dueBy;
+        this.dueBySet = true;
     }
 
     public Integer getTerms() {

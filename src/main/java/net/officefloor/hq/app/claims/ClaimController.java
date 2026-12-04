@@ -231,6 +231,14 @@ public class ClaimController {
         return claims.view(claims.redate(sheetId, user, claimId, request.date()));
     }
 
+    /** A steward sets a DRAFT, OPEN or PENDING claim's due-by directly; refused otherwise (400/403/409). */
+    @PostMapping("/claims/{claimId}/due-by")
+    public ClaimView setDueBy(@PathVariable String sheetId, @PathVariable long claimId,
+            @RequestBody DueByRequest request, HttpSession session) {
+        String user = currentUser.require(session);
+        return claims.view(claims.setDueBy(sheetId, user, claimId, request.date()));
+    }
+
     /** A steward assigns a REVIEW claim's review to a user; refused otherwise (400/403/409). */
     @PostMapping("/claims/{claimId}/assign-review")
     public ClaimView assignReview(@PathVariable String sheetId, @PathVariable long claimId,

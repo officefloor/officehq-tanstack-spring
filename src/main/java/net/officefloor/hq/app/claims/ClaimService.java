@@ -896,6 +896,40 @@ public class ClaimService implements TodayListener {
     }
 
     /**
+     * A steward sets a DRAFT, OPEN or PENDING claim's due-by directly: it stays as set (a holiday
+     * added later does not move it), and overdue, the late charge, grace and its period follow it.
+     * Written as CLAIM_DUE_BY_SET ending old=&lt;old due-by&gt; new=&lt;new&gt;. Not a date: 400; not
+     * a steward: 403; any other status, or its old or new due-by inside a closed period: 409.
+     */
+    @Transactional
+    public Claim setDueBy(String sheetId, String user, long claimId, String dateText) {
+        String text = dateText == null ? "" : dateText.strip();
+        LocalDate dueBy;
+        try {
+            dueBy = LocalDate.parse(text);
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date: " + text);
+        }
+        access.refuseUnlessSteward(sheetId, user, "set a claim's due-by");
+        Claim claim = claims.lockByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (claim.getStatus() != ClaimStatus.DRAFT && !claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus()
+                    + " claim's due-by cannot be set; only a DRAFT, OPEN or PENDING one's can");
+        }
+        refuseIfClosed(sheetId, claim.getDueBy());
+        refuseIfClosed(sheetId, dueBy);
+        Person person = personOf(sheetId, claim);
+        LocalDate old = claim.getDueBy();
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        claim.fixDueBy(dueBy);
+        Claim set = claims.saveAndFlush(claim);
+        record("CLAIM_DUE_BY_SET", user, person, set, set.getNumber(), " old=" + old + " new=" + dueBy);
+        rollup.recordChanges(sheetId, user, before);
+        return set;
+    }
+
+    /**
      * A steward, or the approver of its person, approves a PENDING claim: it becomes SETTLED, its due (live figure and late
      * charge) frozen now. Not PENDING: 409; not a steward, or the user who opened or last edited it: 403.
      */

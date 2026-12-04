@@ -86,7 +86,7 @@ public class HolidayService {
                 .map(Holiday::getDay).collect(Collectors.toSet());
         for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
             if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID
-                    || claim.getDueBy() == null || claim.getDueBy().isBefore(holiday)) {
+                    || claim.getDueBy() == null || claim.getDueBy().isBefore(holiday) || claim.isDueBySet()) {
                 continue;
             }
             int terms = claim.getTerms() != null ? claim.getTerms() : termsBetween(without(off, holiday), claim);

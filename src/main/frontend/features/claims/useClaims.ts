@@ -302,6 +302,17 @@ export function useRedateClaim(sheetId: string, claimId: number) {
   });
 }
 
+/** A steward sets a DRAFT, OPEN or PENDING claim's due-by directly (it then stays as set); anyone
+ *  else (403), another status or a closed period old or new (409) or not a date (400) is refused. */
+export function useSetDueBy(sheetId: string, claimId: number) {
+  return useMutation({
+    mutationFn: (date: string) => postJson<Claim>(`${sheetPath(sheetId)}/claims/${claimId}/due-by`, { date }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
+
 /** The kinds a proof can be: chosen when it is added (receipt when none is chosen). */
 export const PROOF_KINDS = ['receipt', 'photo'] as const;
 export type ProofKind = (typeof PROOF_KINDS)[number];

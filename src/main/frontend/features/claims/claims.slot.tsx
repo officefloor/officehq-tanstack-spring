@@ -11,7 +11,7 @@ import { useRoles, useSettings } from '../access/useAccess';
 import { useVoidReasons } from '../voidreasons/useVoidReasons';
 import { useClaimFromTemplate, useTemplates } from '../templates/useTemplates';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
-import { claimed, dueBy, heldIdsOf, isOverdue, isPendingLate, isReviewLate, useClaimAction, useAddProof, useClaims, PROOF_KINDS, type ProofKind, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useWaiveClaim, useHoldClaim, useCommentClaim, useShareClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useAssignReview, useSaveClaim, useSplitClaim, useSettlePart, type Claim, type ClaimAction } from './useClaims';
+import { claimed, dueBy, heldIdsOf, isOverdue, isPendingLate, isReviewLate, useClaimAction, useAddProof, useClaims, PROOF_KINDS, type ProofKind, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useWaiveClaim, useHoldClaim, useCommentClaim, useShareClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useSetDueBy, useAssignReview, useSaveClaim, useSplitClaim, useSettlePart, type Claim, type ClaimAction } from './useClaims';
 import { Fig } from '../locale/Fig';
 import { ClaimTimeline } from '../auditview/ClaimTimeline';
 import { useColumnShown } from '../columns/useColumns';
@@ -133,6 +133,7 @@ function ClaimRow({
     split.reset();
     settlePart.reset();
     redate.reset();
+    setDue.reset();
     assign.reset();
     inline.reset();
     addLine.reset();
@@ -155,6 +156,9 @@ function ClaimRow({
   const redate = useRedateClaim(sheetId, c.id);
   const redateOnce = useSubmitOnce(redate);
   const [newDate, setNewDate] = useState('');
+  const setDue = useSetDueBy(sheetId, c.id);
+  const setDueOnce = useSubmitOnce(setDue);
+  const [newDueBy, setNewDueBy] = useState('');
   const assign = useAssignReview(sheetId, c.id);
   const assignOnce = useSubmitOnce(assign);
   const [reviewUser, setReviewUser] = useState('');
@@ -176,6 +180,7 @@ function ClaimRow({
     split.reset();
     settlePart.reset();
     redate.reset();
+    setDue.reset();
     assign.reset();
     inline.reset();
     addLine.reset();
@@ -259,6 +264,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
@@ -284,6 +290,7 @@ function ClaimRow({
             split.reset();
             settlePart.reset();
             redate.reset();
+            setDue.reset();
             assign.reset();
           inline.reset();
           addLine.reset();
@@ -310,6 +317,7 @@ function ClaimRow({
             split.reset();
             settlePart.reset();
             redate.reset();
+            setDue.reset();
             assign.reset();
           inline.reset();
           addLine.reset();
@@ -367,6 +375,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
@@ -390,6 +399,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
@@ -458,6 +468,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
@@ -484,6 +495,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
@@ -507,6 +519,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
@@ -533,6 +546,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
@@ -559,6 +573,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
@@ -585,6 +600,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
@@ -611,6 +627,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
@@ -641,6 +658,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
@@ -669,6 +687,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
@@ -692,6 +711,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
@@ -719,6 +739,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
@@ -742,6 +763,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
@@ -769,6 +791,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
@@ -792,6 +815,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
@@ -800,6 +824,58 @@ function ClaimRow({
         }}
       >
         Re-date
+      </button>{' '}
+      <input
+        data-testid="claim-due-by-new"
+        placeholder="new due-by yyyy-mm-dd"
+        value={newDueBy}
+        onChange={(e) => {
+          setNewDueBy(e.target.value);
+          setEditRefused(false);
+          change.reset();
+          reassign.reset();
+          defer.reset();
+          remind.reset();
+          waive.reset();
+          hold.reset();
+          comment.reset();
+          proof.reset();
+          split.reset();
+          settlePart.reset();
+          redate.reset();
+          setDue.reset();
+          assign.reset();
+          inline.reset();
+          addLine.reset();
+          share.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-set-due-by"
+        disabled={setDue.isPending}
+        onClick={() => {
+          setEditRefused(false);
+          change.reset();
+          reassign.reset();
+          defer.reset();
+          remind.reset();
+          waive.reset();
+          hold.reset();
+          comment.reset();
+          proof.reset();
+          split.reset();
+          settlePart.reset();
+          redate.reset();
+          setDue.reset();
+          assign.reset();
+          inline.reset();
+          addLine.reset();
+          share.reset();
+          setDueOnce(newDueBy, { onSuccess: () => setNewDueBy('') });
+        }}
+      >
+        Set due-by
       </button>{' '}
       <input
         data-testid="claim-review-user"
@@ -850,6 +926,13 @@ function ClaimRow({
             : redate.error instanceof HttpError && redate.error.status === 422
               ? "The new date is after the person's retirement date."
               : 'Only an open or pending claim whose due-by is outside any closed period can be re-dated, to a date (yyyy-mm-dd).'}
+        </p>
+      )}
+      {setDue.isError && (
+        <p role="alert" data-testid="claim-error">
+          {setDue.error instanceof HttpError && setDue.error.status === 403
+            ? "Only a steward can set a claim's due-by."
+            : "Only a draft, open or pending claim's due-by can be set, to a date (yyyy-mm-dd) outside any closed period, while its due-by is outside one too."}
         </p>
       )}
       {split.isError && (
@@ -996,6 +1079,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
@@ -1020,6 +1104,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
@@ -1044,6 +1129,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
@@ -1067,6 +1153,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLineOnce({ label: lineLabel, qty: lineQty, unit: lineUnit }, {
@@ -1162,6 +1249,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
@@ -1184,6 +1272,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
           redate.reset();
+          setDue.reset();
           assign.reset();
           inline.reset();
           addLine.reset();
