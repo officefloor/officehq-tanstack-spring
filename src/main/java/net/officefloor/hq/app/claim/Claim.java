@@ -96,7 +96,20 @@ public class Claim {
     @Column(name = "split_from", length = 220)
     private String splitFrom;
 
+    /** Whether the claim was added while its period was soft-closed. */
+    @Column(name = "late_entry", nullable = false)
+    private boolean lateEntry;
+
     protected Claim() {
+    }
+
+    /** Mark the claim as added while its period was soft-closed. */
+    public void markLateEntry() {
+        this.lateEntry = true;
+    }
+
+    public boolean isLateEntry() {
+        return lateEntry;
     }
 
     /**

@@ -47,6 +47,8 @@ export type Claim = {
   proofs: number;
   /** The number of the claim this one was split off; null unless it was split off another. */
   splitFrom: string | null;
+  /** Whether the claim was added while its period was soft-closed. */
+  lateEntry?: boolean;
   /** Each status the claim has had, oldest first: who moved it there, the sheet's today then (yyyy-MM-dd) and its due then (two decimals, or n/a). */
   log: ClaimLogLine[];
 };

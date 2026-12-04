@@ -28,13 +28,13 @@ public class PeriodController {
 
     /** A period as the screen shows it; dates are yyyy-MM-dd, both inclusive. */
     public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal,
-            Map<Long, String> closedPersonTotals) {
+            Map<Long, String> closedPersonTotals, boolean soft) {
         static PeriodView of(Period p) {
             Map<Long, String> personTotals = new LinkedHashMap<>();
             p.getClosedPersonTotals().forEach((person, total) -> personTotals.put(person, total.toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFrom().toString(), p.getTo().toString(),
                     p.isClosed(), p.getClosedTotal() == null ? null : p.getClosedTotal().toPlainString(),
-                    personTotals);
+                    personTotals, p.isSoft());
         }
     }
 
@@ -87,6 +87,14 @@ public class PeriodController {
             @PathVariable long id,
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
         return PeriodView.of(service.close(sheetId, userOf(user), id));
+    }
+
+    @PostMapping("/{id}/soft-close")
+    public PeriodView softClose(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return PeriodView.of(service.softClose(sheetId, userOf(user), id));
     }
 
     @PostMapping("/{id}/reopen")

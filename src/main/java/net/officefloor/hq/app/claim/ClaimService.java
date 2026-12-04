@@ -95,9 +95,16 @@ public class ClaimService {
         LocalDate dueBy = dueBy(sheetId, user, person, on);
         Claim claim = new Claim(sheetId, personId, amount, on, dueBy, note, corrects);
         claim.listAt(claims.nextListOrder());
+        boolean late = periods.softClosedOn(sheetId, on);
+        if (late) {
+            claim.markLateEntry();
+        }
         Claim added = claims.saveAndFlush(claim);
         logStatus(sheetId, user, person, added);
         record("CLAIM_ADDED", user, person, added, added.getNumber());
+        if (late) {
+            record("LATE_ENTRY", user, person, added, added.getNumber());
+        }
         rollup.audit(sheetId, user, before);
         return added;
     }

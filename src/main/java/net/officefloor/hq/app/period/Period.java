@@ -40,6 +40,10 @@ public class Period {
     @Column(name = "closed", nullable = false)
     private boolean closed;
 
+    /** Whether a closed period is only soft-closed: its figures are fixed, but its claims may change. */
+    @Column(name = "soft", nullable = false)
+    private boolean soft;
+
     /** The due-total fixed when the period was closed; null while open. */
     @Column(name = "closed_total")
     private BigDecimal closedTotal;
@@ -90,6 +94,15 @@ public class Period {
         return closed;
     }
 
+    public boolean isSoft() {
+        return closed && soft;
+    }
+
+    /** Whether the period is closed outright (not soft-closed): no claim dated in it may change. */
+    public boolean isHardClosed() {
+        return closed && !soft;
+    }
+
     public BigDecimal getClosedTotal() {
         return closedTotal;
     }
@@ -98,12 +111,16 @@ public class Period {
         return closedPersonTotals;
     }
 
-    /** Close the period, fixing its due-total and each person's; false when it is already closed. */
-    public boolean close(BigDecimal total, Map<Long, BigDecimal> personTotals) {
-        if (closed) {
+    /**
+     * Close the period (soft-close when {@code softly}), fixing its due-total and each person's afresh;
+     * false when it is already closed outright, or already soft-closed and asked to soft-close again.
+     */
+    public boolean close(BigDecimal total, Map<Long, BigDecimal> personTotals, boolean softly) {
+        if (closed && (!soft || softly)) {
             return false;
         }
         closed = true;
+        soft = softly;
         closedTotal = total;
         closedPersonTotals.clear();
         closedPersonTotals.putAll(personTotals);
@@ -116,6 +133,7 @@ public class Period {
             return false;
         }
         closed = false;
+        soft = false;
         closedTotal = null;
         closedPersonTotals.clear();
         return true;

@@ -14,8 +14,8 @@ public interface PeriodRepository extends JpaRepository<Period, Long> {
 
     Optional<Period> findByIdAndSheetId(Long id, String sheetId);
 
-    /** Whether a closed period on the sheet contains the date. */
-    @Query("SELECT COUNT(p) > 0 FROM Period p WHERE p.sheetId = :sheetId AND p.closed = TRUE"
+    /** Whether a period closed outright (not soft-closed) on the sheet contains the date. */
+    @Query("SELECT COUNT(p) > 0 FROM Period p WHERE p.sheetId = :sheetId AND p.closed = TRUE AND p.soft = FALSE"
             + " AND p.from <= :date AND p.to >= :date")
     boolean closedOn(@Param("sheetId") String sheetId, @Param("date") LocalDate date);
 

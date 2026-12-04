@@ -15,6 +15,8 @@ export type Period = {
   /** Each person's due-total for the period, fixed when it was closed (by person id); empty while
    *  open. A person added since has none (0.00). */
   closedPersonTotals: Record<string, string>;
+  /** A soft-closed period is closed (its figures fixed), yet claims dated in it may still change. */
+  soft: boolean;
 };
 export type PeriodInput = { name: string; from: string; to: string };
 
@@ -50,6 +52,12 @@ export function generatePeriods(sheetId: string, input: { from: string | null; t
  *  not allow, and (409) one already closed. */
 export function closePeriod(sheetId: string, id: number, user: string) {
   return postJson<Period>(`${base(sheetId)}/${id}/close`, {}, user);
+}
+
+/** Soft-close an open period, fixing its figures while its claims may still change; the server
+ *  refuses (403) a role the permission matrix does not allow to close, and (409) one already closed. */
+export function softClosePeriod(sheetId: string, id: number, user: string) {
+  return postJson<Period>(`${base(sheetId)}/${id}/soft-close`, {}, user);
 }
 
 /** Reopen a closed period, making its due-total live again; the server refuses (403) a role the

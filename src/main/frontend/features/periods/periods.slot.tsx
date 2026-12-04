@@ -10,7 +10,7 @@ import { useRates } from '../rates/ratesQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
 import { useFloor, useLate } from '../settings/settingsQuery';
-import { addPeriod, closePeriod, generatePeriods, reopenPeriod, periodsKey, usePeriods } from './periodsQuery';
+import { addPeriod, closePeriod, softClosePeriod, generatePeriods, reopenPeriod, periodsKey, usePeriods } from './periodsQuery';
 import type { Period } from './periodsQuery';
 import { periodDueTotal } from './periodDueTotal';
 
@@ -57,7 +57,7 @@ function Periods() {
               <td data-testid="period-due-total">
                 {ready || p.closed ? periodDueTotal(p, people.data ?? [], claims.data ?? [], rates.data ?? [], floor ?? '0.00', late ?? { today: '', terms: 0, latePct: '0.00' }) : ''}
               </td>
-              <td data-testid="period-closed">{p.closed ? 'yes' : 'no'}</td>
+              <td data-testid="period-closed">{p.closed ? (p.soft ? 'soft' : 'yes') : 'no'}</td>
               <td>
                 <PeriodActions sheetId={sheetId} user={user} period={p} />
               </td>
@@ -86,6 +86,19 @@ function PeriodActions({ sheetId, user, period }: { sheetId: string; user: strin
       ),
   });
 
+  const softClose = useSingleMutation({
+    mutationFn: () => softClosePeriod(sheetId, period.id, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'The period could not be soft-closed: your role may not close a period.'
+          : 'The period could not be soft-closed: it is already closed.',
+      ),
+  });
+
   const reopen = useSingleMutation({
     mutationFn: () => reopenPeriod(sheetId, period.id, user),
     onSuccess: async () => {
@@ -101,7 +114,7 @@ function PeriodActions({ sheetId, user, period }: { sheetId: string; user: strin
 
   return (
     <>
-      {!period.closed && (
+      {(!period.closed || period.soft) && (
         <button
           type="button"
           data-testid="period-close"
@@ -114,6 +127,17 @@ function PeriodActions({ sheetId, user, period }: { sheetId: string; user: strin
           Close
         </button>
       )}
+      <button
+        type="button"
+        data-testid="period-soft-close"
+        disabled={softClose.isPending}
+        onClick={() => {
+          setError('');
+          softClose.mutate();
+        }}
+      >
+        Soft-close
+      </button>
       <button
         type="button"
         data-testid="period-reopen"

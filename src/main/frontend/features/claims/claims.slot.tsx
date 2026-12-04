@@ -49,7 +49,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
   const cannotEdit = (c: Claim) =>
     c.status !== 'DRAFT'
       ? `A ${c.status} claim cannot be edited; void it and add a new one.`
-      : periodOf(periods.data, c.date)?.closed
+      : periodOf(periods.data, c.date)?.closed && !periodOf(periods.data, c.date)?.soft
         ? 'A claim in a closed period cannot be edited.'
         : null;
   const lock = useSingleMutation({
@@ -138,6 +138,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
             <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
             <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
+            <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
             <ClaimStatusActions
               sheetId={sheetId}
               user={user}
