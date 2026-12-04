@@ -20,8 +20,9 @@ export function isOverdue(claim: Claim, today: string): boolean {
 /** What a claim's live figures depend on besides its rate and the floor: the sheet's today, its
  *  terms (days), its late percent (two decimals), its policy date (yyyy-MM-dd; the sheet's today when
  *  blank) and, by person and number, the date of each numbered claim (a correction rounds by the
- *  date of the claim it corrects). */
-export type Late = { today: string; terms: number; latePct: string; policyDate: string; dates: Map<string, string> };
+ *  date of the claim it corrects). It also carries the sheet's cap (two decimals; null or absent for
+ *  none), which holds each person's due-total. */
+export type Late = { today: string; terms: number; latePct: string; policyDate: string; dates: Map<string, string>; cap?: string | null };
 
 /** The key a numbered claim's date is kept under in {@link Late.dates}. */
 export function numberKey(personId: number, num: string): string {

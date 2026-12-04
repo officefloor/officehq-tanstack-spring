@@ -13,8 +13,9 @@ export type RoleRow = { user: string; role: string };
  *  decimals) a claim's live due is raised to; the terms (days) a claim is due by after its date; the
  *  late percent (two decimals) an overdue claim is charged per full 30 days; the policy date
  *  (yyyy-MM-dd) a claim dated before rounds half up (else half to even), null when blank (the
- *  sheet's today); the period numbering from-date (yyyy-MM-dd), null when blank (off). */
-export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number> };
+ *  sheet's today); the period numbering from-date (yyyy-MM-dd), null when blank (off); the cap (two
+ *  decimals) a person's due-total is held to, null when blank (none). */
+export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null };
 
 /** The grades terms can be set for. */
 export const GRADES = ['A', 'B', 'C'] as const;
@@ -50,7 +51,7 @@ export function useSettings(sheetId: string, user: string, enabled = true) {
 
 /** The settings the form changed: an absent key is left as it is; a blank clerk limit means no
  *  limit; a blank policy date means the sheet's today. */
-export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string };
+export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string };
 
 /** Save the settings the form changed. */
 export function saveSettings(sheetId: string, change: SettingsChange, user: string) {
@@ -67,6 +68,8 @@ export function saveSettings(sheetId: string, change: SettingsChange, user: stri
       changePolicyDate: change.policyDate !== undefined,
       periodNumberingFrom: change.periodNumberingFrom ? change.periodNumberingFrom : null,
       changePeriodNumberingFrom: change.periodNumberingFrom !== undefined,
+      cap: change.cap ? change.cap : null,
+      changeCap: change.cap !== undefined,
     },
     user,
   );
@@ -94,7 +97,7 @@ export function useLate(sheetId: string, user: string, enabled = true): Late | u
     return m;
   }, [claims]);
   if (!settings || !today || !claims) return undefined;
-  return { today, terms: settings.terms, latePct: settings.latePct, policyDate: settings.policyDate ?? today, dates };
+  return { today, terms: settings.terms, latePct: settings.latePct, policyDate: settings.policyDate ?? today, dates, cap: settings.cap };
 }
 
 /** A policy date as the form takes it: yyyy-MM-dd, or blank for the sheet's today. */
@@ -102,6 +105,9 @@ export const POLICY_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A clerk limit as the form takes it: 0.00 or more, with up to two decimals. */
 export const LIMIT = /^\d{1,13}(\.\d{1,2})?$/;
+
+/** A cap as the form takes it: 0.00 or more, with up to two decimals, or blank for none. */
+export const CAP = LIMIT;
 
 /** A floor as the form takes it: 0.00 or more, with up to two decimals. */
 export const FLOOR = LIMIT;

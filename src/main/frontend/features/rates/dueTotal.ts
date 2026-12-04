@@ -12,8 +12,29 @@ import type { Rate } from './ratesQuery';
  * claim's date), skipping n/a; 0.00 with nothing that counts. When the grade has no rate on the
  * sheet's today it is n/a, unless a settled or stated claim, one priced at another grade, or one dated by today (priced at a rate since ended) keeps a figure: then it is the sum of
  * the figures there are. A live figure is raised to the sheet's floor; an OPEN, overdue claim's late charge is added on top. Their open (OPEN or PENDING) claims dated within one of their holds count for nothing, unless a statement binds them.
+ * It is at most the sheet's cap (when there is one); n/a is not capped.
  */
 export function dueTotal(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): string {
+  return capped(sumOfFigures(person, claims, rates, today, floor, late), late.cap).total;
+}
+
+/** A person's excess: by how much the sum of their figures is above the sheet's cap; 0.00 when it
+ *  is not (or there is no cap, or their due-total is n/a). */
+export function excess(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): string {
+  return capped(sumOfFigures(person, claims, rates, today, floor, late), late.cap).excess;
+}
+
+/** A sum of figures held to the cap (null/absent: none): the capped total, and the excess above
+ *  it. n/a is not capped. */
+function capped(sum: string, cap: string | null | undefined): { total: string; excess: string } {
+  if (sum === NA || !cap) return { total: sum, excess: '0.00' };
+  const s = toCents(sum);
+  const c = toCents(cap);
+  return s > c ? { total: formatCents(c), excess: formatCents(s - c) } : { total: sum, excess: '0.00' };
+}
+
+/** The sum of a person's figures, before the cap (see {@link dueTotal}). */
+function sumOfFigures(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): string {
   const held = holdsOf([person]);
   let cents = 0;
   let keptSettled = false;

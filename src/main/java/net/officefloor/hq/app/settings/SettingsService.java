@@ -11,7 +11,7 @@ import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** A sheet's settings: the role each user name holds, the clerk limit, the floor, the terms, the late percent and the policy date. */
+/** A sheet's settings: the role each user name holds, the clerk limit, the floor, the terms, the late percent, the policy date and the cap. */
 @Service
 public class SettingsService {
 
@@ -80,12 +80,13 @@ public class SettingsService {
      * limit), then the floor when it is given, then the terms when they are given, then each grade's
      * own terms given (A, B, C), then the late
      * percent when it is given, then the policy date when {@code setPolicyDate} (null: blank, the
-     * sheet's today), then the period numbering from-date when {@code setPeriodNumberingFrom} (null: off).
+     * sheet's today), then the period numbering from-date when {@code setPeriodNumberingFrom} (null: off), then the cap when
+     * {@code setCap} (null: none).
      */
     @Transactional
     public Sheet save(String sheetId, String user, boolean setLimit, BigDecimal limit, BigDecimal floor,
             Integer terms, Map<String, Integer> gradeTerms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate,
-            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom) {
+            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, boolean setCap, BigDecimal cap) {
         Sheet saved = sheets.load(sheetId, user);
         if (setLimit) {
             saved = setClerkLimit(sheetId, user, limit);
@@ -113,6 +114,9 @@ public class SettingsService {
         if (setPeriodNumberingFrom) {
             saved = setPeriodNumberingFrom(sheetId, user, periodNumberingFrom);
         }
+        if (setCap) {
+            saved = setCap(sheetId, user, cap);
+        }
         return saved;
     }
 
@@ -128,6 +132,14 @@ public class SettingsService {
         BigDecimal value = floor.setScale(2, RoundingMode.UNNECESSARY);
         return sheets.setFloor(sheetId, user, value, () -> audit.change("SETTING_CHANGED", sheetId, user,
                 "key=floor", "value=" + value.toPlainString()));
+    }
+
+    /** Change the sheet's cap (null: none); ROLLUP/TOTALS lines follow for the due-totals it moves. */
+    @Transactional
+    public Sheet setCap(String sheetId, String user, BigDecimal cap) {
+        BigDecimal value = cap == null ? null : cap.setScale(2, RoundingMode.UNNECESSARY);
+        return sheets.setCap(sheetId, user, value, () -> audit.change("SETTING_CHANGED", sheetId, user,
+                "key=cap", "value=" + (value == null ? "" : value.toPlainString())));
     }
 
     /** The sheet's terms (days). */

@@ -45,6 +45,10 @@ public class Sheet {
     @Column(name = "clerk_limit", precision = 15, scale = 2)
     private BigDecimal clerkLimit;
 
+    /** The sheet's cap: a person's due-total is at most this (two decimals); null for none. */
+    @Column(name = "cap", precision = 15, scale = 2)
+    private BigDecimal cap;
+
     /** The sheet's floor: a claim's live due is at least this (two decimals). */
     @Column(name = "floor", nullable = false, precision = 15, scale = 2)
     private BigDecimal floor = DEFAULT_FLOOR;
@@ -114,6 +118,19 @@ public class Sheet {
 
     public void setClerkLimit(BigDecimal clerkLimit) {
         this.clerkLimit = clerkLimit;
+    }
+
+    public BigDecimal getCap() {
+        return cap;
+    }
+
+    public void setCap(BigDecimal cap) {
+        this.cap = cap;
+    }
+
+    /** A person's due-total in cents held to the cap (unchanged with no cap). */
+    public long capped(long cents) {
+        return cap == null ? cents : Math.min(cents, cap.movePointRight(2).longValueExact());
     }
 
     public BigDecimal getFloor() {

@@ -6,7 +6,7 @@ import { usePeople } from '../people/peopleQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet, useSheetToday } from '../sheet/sheetQuery';
 import { useFloor, useLate } from '../settings/settingsQuery';
-import { dueTotal } from './dueTotal';
+import { dueTotal, excess } from './dueTotal';
 import { NA, useRates } from './ratesQuery';
 import type { Rate } from './ratesQuery';
 import type { Claim } from '../claims/claimsQuery';
@@ -22,6 +22,20 @@ function DueCell({ person, sheetId, user }: { person: Person; sheetId: string; u
   return (
     <td data-testid="person-due-total">
       {claims.data && rates.data && today && floor && late ? dueTotal(person, claims.data, rates.data, today, floor, late) : ''}
+    </td>
+  );
+}
+
+// The "Excess" column of the people table: by how much each person's figures are above the cap.
+function ExcessCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
+  const claims = useClaims(sheetId, user);
+  const rates = useRates(sheetId, user);
+  const today = useSheetToday(sheetId, user);
+  const floor = useFloor(sheetId, user);
+  const late = useLate(sheetId, user);
+  return (
+    <td data-testid="person-excess">
+      {claims.data && rates.data && today && floor && late ? excess(person, claims.data, rates.data, today, floor, late) : ''}
     </td>
   );
 }
@@ -65,5 +79,7 @@ function DueTotal() {
 export const contributions = [
   PersonColumnHeads.fill({ order: 15, Component: () => <th>Due</th> }),
   PersonColumnCells.fill({ order: 15, Component: DueCell }),
+  PersonColumnHeads.fill({ order: 15.5, Component: () => <th>Excess</th> }),
+  PersonColumnCells.fill({ order: 15.5, Component: ExcessCell }),
   HomeMain.fill({ order: 21, Component: DueTotal }),
 ];

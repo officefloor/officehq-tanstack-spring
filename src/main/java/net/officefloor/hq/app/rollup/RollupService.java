@@ -87,6 +87,9 @@ public class RollupService {
                 }
             }
             boolean rateToday = today != null && Rate.inForce(sheetRates, p.gradeOn(today), today).isPresent();
+            if (sheet != null) {
+                due = sheet.capped(due);
+            }
             String personDue = !rateToday && !kept ? NA : format(due);
             claimedTotal += claimed;
             if (!NA.equals(personDue)) {

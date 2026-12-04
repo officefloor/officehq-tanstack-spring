@@ -112,6 +112,18 @@ public class SheetService {
         return load(id, user).withLateCharge(figure, open, claimDate, dueBy);
     }
 
+    /** Change the sheet's cap (null: none), auditing how the sheet's figures moved after {@code then} runs. */
+    @Transactional
+    public Sheet setCap(String id, String user, BigDecimal cap, Runnable then) {
+        Sheet sheet = load(id, user);
+        RollupService.Snapshot before = rollup.snapshot(id);
+        sheet.setCap(cap);
+        Sheet saved = sheets.saveAndFlush(sheet);
+        then.run();
+        rollup.audit(id, user, before);
+        return saved;
+    }
+
     /** Change the sheet's floor, auditing how the sheet's figures moved after {@code then} runs. */
     @Transactional
     public Sheet setFloor(String id, String user, BigDecimal floor, Runnable then) {

@@ -5,7 +5,7 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { FLOOR, GRADES, LATE_PCT, LIMIT, POLICY_DATE, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+import { CAP, FLOOR, GRADES, LATE_PCT, LIMIT, POLICY_DATE, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
 import type { Grade, SettingsChange } from './settingsQuery';
 
 // The sheet's settings: the clerk limit (the largest due a clerk may settle), the floor (a claim's
@@ -15,7 +15,8 @@ import type { Grade, SettingsChange } from './settingsQuery';
 // user name holds — clerk (the default for any name) or steward (settles anything). The policy date
 // decides how a claim's live figures round: half up when dated before it, half to even on or after
 // it (blank: the sheet's today). From the period numbering date (blank: off), a claim opened is
-// numbered within its period (<period>-<n>), or X-<n> when in no period.
+// numbered within its period (<period>-<n>), or X-<n> when in no period. The cap (blank: none)
+// is the most a person's due-total can be; what their figures add up to above it is their excess.
 function SettingsPanel() {
   const [user] = useCurrentUser();
   const [sheetId] = useSheetId();
@@ -59,6 +60,10 @@ function SettingsPanel() {
         <span data-testid="setting-period-numbering-from-current">{settings.data?.periodNumberingFrom ?? ''}</span>
         {settings.data && settings.data.periodNumberingFrom === null && ' (off)'}
       </p>
+      <p>
+        Cap in force: <span data-testid="setting-cap-current">{settings.data?.cap ?? ''}</span>
+        {settings.data && settings.data.cap === null && ' (none)'}
+      </p>
       {settings.isError && <p role="alert">The settings could not be loaded.</p>}
       <h3>Roles</h3>
       <RoleForm sheetId={sheetId} user={user} />
@@ -76,9 +81,9 @@ function SettingsPanel() {
 
 // The settings form: the clerk limit, the floor, the terms, the late percent, the policy date and the period numbering from-date (blank: off). Only a field touched since the last save is
 // saved — one left alone keeps its value; a touched, blank clerk limit means no limit; a touched, blank policy date means the sheet's today.
-type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean };
+type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean };
 
-const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false };
+const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false };
 
 function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
@@ -89,6 +94,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [latePct, setLatePct] = useState('');
   const [policyDate, setPolicyDate] = useState('');
   const [periodNumberingFrom, setPeriodNumberingFrom] = useState('');
+  const [cap, setCap] = useState('');
   const [touched, setTouched] = useState<Touched>(UNTOUCHED);
   const [error, setError] = useState('');
 
@@ -103,6 +109,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setLatePct('');
       setPolicyDate('');
       setPeriodNumberingFrom('');
+      setCap('');
       setTouched(UNTOUCHED);
     },
     onError: () => setError('The settings could not be saved.'),
@@ -168,6 +175,14 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
         return;
       }
       change.periodNumberingFrom = pn;
+    }
+    const cp = cap.trim();
+    if (touched.cap) {
+      if (cp !== '' && !CAP.test(cp)) {
+        setError('A cap is an amount, 0.00 or more, with up to two decimals, or blank for none.');
+        return;
+      }
+      change.cap = cp;
     }
     save.mutate(change);
   };
@@ -276,6 +291,21 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => {
             setPeriodNumberingFrom(e.target.value);
             touch('periodNumberingFrom');
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        Cap{' '}
+        <input
+          data-testid="setting-cap"
+          inputMode="decimal"
+          placeholder="none"
+          value={cap}
+          onFocus={() => touch('cap')}
+          onChange={(e) => {
+            setCap(e.target.value);
+            touch('cap');
             setError('');
           }}
         />

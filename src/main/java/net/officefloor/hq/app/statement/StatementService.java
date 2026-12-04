@@ -104,6 +104,7 @@ public class StatementService {
         }
         boolean rateToday = Rate.inForce(rates.findBySheetIdAndGrade(sheetId, person.gradeOn(today)),
                 person.gradeOn(today), today).isPresent();
+        cents = sheets.load(sheetId, user).capped(cents);
         String dueTotal = !rateToday && !kept ? NA : BigDecimal.valueOf(cents, 2).toPlainString();
         claims.saveAllAndFlush(theirs);
         Statement taken = statements.saveAndFlush(new Statement(sheetId, personId, dueTotal, today, counting, user));

@@ -47,9 +47,9 @@ public class SettingsController {
      *  decimals; terms is the days after a claim's date it is due by; latePct carries two decimals;
      *  policyDate is yyyy-MM-dd, null when blank (the sheet's today); periodNumberingFrom is
      *  yyyy-MM-dd, null when blank (off); gradeTerms is, by grade (A, B, C), the terms in force for
-     *  that grade: its own, else the sheet's. */
+     *  that grade: its own, else the sheet's; cap carries two decimals, null for none. */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
-            String periodNumberingFrom, Map<String, Integer> gradeTerms) {
+            String periodNumberingFrom, Map<String, Integer> gradeTerms, String cap) {
     }
 
     /**
@@ -60,7 +60,8 @@ public class SettingsController {
      * (yyyy-MM-dd), or null for blank — changed only when changePolicyDate is true; and a period
      * numbering from-date (yyyy-MM-dd), or null for blank (off) — changed only when
      * changePeriodNumberingFrom is true; and gradeTerms, the terms (whole days, 0 or more) to set
-     * for a grade (A, B or C), by grade — a grade not given is left as it is.
+     * for a grade (A, B or C), by grade — a grade not given is left as it is; and a cap (0.00 or
+     * more, up to two decimals), or null for none — changed only when changeCap is true.
      */
     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
             boolean keepClerkLimit,
@@ -69,7 +70,8 @@ public class SettingsController {
             Map<String, @Min(0) @Max(36500) Integer> gradeTerms,
             @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal latePct,
             LocalDate policyDate, boolean changePolicyDate,
-            LocalDate periodNumberingFrom, boolean changePeriodNumberingFrom) {
+            LocalDate periodNumberingFrom, boolean changePeriodNumberingFrom,
+            @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal cap, boolean changeCap) {
     }
 
     private final SettingsService service;
@@ -119,7 +121,7 @@ public class SettingsController {
         }
         Sheet saved = service.save(sheetId, u, !request.keepClerkLimit(), request.clerkLimit(), request.floor(),
                 request.terms(), gradeTerms, request.latePct(), request.changePolicyDate(), request.policyDate(),
-                request.changePeriodNumberingFrom(), request.periodNumberingFrom());
+                request.changePeriodNumberingFrom(), request.periodNumberingFrom(), request.changeCap(), request.cap());
         return view(saved);
     }
 
@@ -131,9 +133,11 @@ public class SettingsController {
         BigDecimal limit = s.getClerkLimit();
         LocalDate policyDate = s.getPolicyDate();
         LocalDate periodNumberingFrom = s.getPeriodNumberingFrom();
+        BigDecimal cap = s.getCap();
         return new SettingsView(limit == null ? null : limit.toPlainString(), s.getFloor().toPlainString(),
                 s.getTerms(), s.getLatePct().toPlainString(), policyDate == null ? null : policyDate.toString(),
-                periodNumberingFrom == null ? null : periodNumberingFrom.toString(), gradeTerms);
+                periodNumberingFrom == null ? null : periodNumberingFrom.toString(), gradeTerms,
+                cap == null ? null : cap.toPlainString());
     }
 
     private static String userOf(String user) {
