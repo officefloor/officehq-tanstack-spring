@@ -1,0 +1,64 @@
+{
+  "checkpoint": 66,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp66_redate-claim",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can re-date an OPEN or PENDING claim (a date entry and a button on the claim;\nCLAIM_REDATED naming the claim with its new date and ending old=<old date> new=<new date>). A\ndate after the person's retirement, a claim in a closed period or a new date inside one, or anyone\nbut a steward, is refused with an error on the claim. The due-by stays as it was fixed; a figure\nbound by a statement stays bound; the claim's period follows the new date, and when per-period\nnumbering is on and the period changes, the claim receives the next number of its new period's\nsequence and its old number is never used again.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can re-date an OPEN or PENDING claim (a date entry and a button on the claim;\nCLAIM_REDATED naming the claim with its new date and ending old=<old date> new=<new date>). A\ndate after the person's retirement, a claim in a closed period or a new date inside one, or anyone\nbut a steward, is refused with an error on the claim. The due-by stays as it was fixed; a figure\nbound by a statement stays bound; the claim's period follows the new date, and when per-period\nnumbering is on and the period changes, the claim receives the next number of its new period's\nsequence and its old number is never used again.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "df2933ff8a64f1249e95d7ff149ea8dfadf79a4c",
+  "reset_sha": "",
+  "preagent_sha": "85c2e579b60743223f49dec82bae8c05968868e9",
+  "prev_sha": "85c2e579b60743223f49dec82bae8c05968868e9",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.1682174,
+    "input_tokens": 6,
+    "output_tokens": 966,
+    "cache_read_tokens": 196800,
+    "cache_creation_tokens": 1529,
+    "num_turns": 2,
+    "duration_ms": 10267,
+    "duration_api_ms": 102166,
+    "model": "claude-opus-5-5",
+    "session_id": "c700b508-2b0c-4bb9-b0a3-f8ffcfd591e3",
+    "stop_reason": "success",
+    "result_text": "A steward can now re-date an OPEN or PENDING claim. All 4 acceptance tests pass with `bin/e2e`.\n\n**How it behaves**\n- Each claim row has a date input (`claim-date-new`) and a Re-date button (`claim-redate`).\n- These are refused, with the message shown in `claim-error` and nothing saved or audited:\n  - anyone who isn't a steward;\n  - a claim that isn't OPEN or PENDING;\n  - a claim in a closed period, or a new date inside one;\n  - a new date after the person's retirement.\n- Only the date changes. The due-by stays as it was fixed, a figure bound by a statement stays bound, and the claim's period follows the new date.\n- When per-period numbering is on and the period changes, the claim gets the next number in its new period. Its old number is never given out again. In the test, claim P1-1 moved to P2-1, and the next claim opened in P1 became P1-3, not P1-1.\n- A successful re-date writes `CLAIM_REDATED \u2026 number=<new number> old=<old date> new=<new date>`, followed by rollup/totals lines only if the totals change.\n\n**Changes**\n- **Database:** a new migration, `V44__claim_number_retired.sql`, adds a table that keeps the numbers claims gave up. Before, the next number was simply the highest one still held by a claim. That would hand out a given-up number again if it had been the highest. Now the next number comes after both the numbers in use and the given-up ones.\n- **Server:** a new `RetiredNumber` entity and repository; `ClaimService.redate` and the numbering change in `ClaimService`; a `Claim.redate` method that changes only the date; and `POST /api/sheets/{sheetId}/claims/{id}/redate` in `ClaimController`.\n- **Front end:** `redateClaim` in `claimsQuery.ts`, and the input, button and error messages in `claims.slot.tsx`.\n\nTwo things the request didn't settle, so I chose:\n- **Older claims:** a claim opened before per-period numbering started, with an ordinary sheet-wide number, gets a per-period number if it's re-dated into a different period once numbering is on. Its old sheet-wide number isn't recorded as given up.\n- **\"Numbering is on\":** this uses the same rule as opening a claim, so the numbering's start date must be on or before the sheet's today.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.1682174,
+        "num_turns": 2,
+        "duration_ms": 10267,
+        "duration_api_ms": 102166,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp66.agent.jsonl",
+  "agent_diff_file": "cp66.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
