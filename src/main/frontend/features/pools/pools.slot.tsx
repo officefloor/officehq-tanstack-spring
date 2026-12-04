@@ -75,7 +75,8 @@ function PoolRow({ pool, people, sheetId, user }: { pool: Pool; people: Person[]
         {pool.members.map((m) => (
           <li key={m.personId} data-testid={`pool-member-${pool.name}-${m.personId}`}>
             <span data-testid="pool-member-name">{m.name}</span>{' '}
-            <span data-testid="pool-share">{m.share}</span>%{m.retired ? ' (retired)' : ''}
+            <span data-testid="pool-share">{m.share}</span>%{m.retired ? ' (retired)' : ''}, cut{' '}
+            <span data-testid="pool-cut">{m.cut ?? ''}</span>
           </li>
         ))}
       </ul>

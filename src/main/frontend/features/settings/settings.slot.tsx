@@ -5,7 +5,8 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { CAP, DATED_KEYS, FLOOR, GRACE_DAYS, GRADES, LATE_PCT, LIMIT, NOTE_THRESHOLD, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, PROOF_THRESHOLD, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+import { CAP, DATED_KEYS, FLOOR, GRACE_DAYS, GRADES, LATE_PCT, LIMIT, NOTE_THRESHOLD, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, POT, PROOF_THRESHOLD, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+import { poolsKey } from '../pools/poolsQuery';
 import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuery';
 
 // The sheet's settings: the clerk limit (the largest due a clerk may settle), the floor (a claim's
@@ -24,7 +25,8 @@ import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuer
 // on its date (blank: none) cannot be opened while its note is empty. The permission matrix gives, for each of open, settle,
 // void, reassign, close and reopen, the roles that may do it (blank: the standing rule); it is not
 // dated. The entry date (blank: off) is the date a new claim with no date given takes in place of the
-// sheet's today; it is not dated.
+// sheet's today; it is not dated. The pot (blank: none) is shared out among the members of each
+// balanced pool as their cuts; it is not dated.
 // The settings that carry a figure (all but the policy date and the period numbering date) are
 // dated: each is saved from a from-date (blank: the sheet's today), and the panel shows the value
 // in force on the sheet's today.
@@ -109,6 +111,10 @@ function SettingsPanel() {
         <span data-testid="setting-entry-date-current">{settings.data?.entryDate ?? ''}</span>
         {settings.data && (settings.data.entryDate ?? null) === null && " (off: the sheet's today)"}
       </p>
+      <p>
+        Pot: <span data-testid="setting-pot-current">{settings.data?.pot ?? ''}</span>
+        {settings.data && (settings.data.pot ?? null) === null && ' (none)'}
+      </p>
       <h3>Permissions</h3>
       <ul>
         {PERM_ACTIONS.map((a) => (
@@ -135,9 +141,9 @@ function SettingsPanel() {
 
 // The settings form: the clerk limit, the floor, the terms, the late percent, the policy date and the period numbering from-date (blank: off). Only a field touched since the last save is
 // saved — one left alone keeps its value; a touched, blank clerk limit means no limit; a touched, blank policy date means the sheet's today.
-type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; noteThreshold: boolean; entryDate: boolean };
+type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; noteThreshold: boolean; entryDate: boolean; pot: boolean };
 
-const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, noteThreshold: false, entryDate: false };
+const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, noteThreshold: false, entryDate: false, pot: false };
 
 function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
@@ -157,6 +163,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [graceDays, setGraceDays] = useState('');
   const [noteThreshold, setNoteThreshold] = useState('');
   const [entryDate, setEntryDate] = useState('');
+  const [pot, setPot] = useState('');
   const [touched, setTouched] = useState<Touched>(UNTOUCHED);
   // A permission entry touched since the last save is saved, blank meaning the standing rule.
   const [perms, setPerms] = useState<Partial<Record<PermAction, string>>>({});
@@ -167,6 +174,8 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
     mutationFn: (v: SettingsChange) => saveSettings(sheetId, v, user),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
+      // the pot decides each balanced pool's cuts
+      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
       setLimit('');
       setFloor('');
       setTerms('');
@@ -181,6 +190,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setGraceDays('');
       setNoteThreshold('');
       setEntryDate('');
+      setPot('');
       setFrom({});
       setPerms({});
       setTouched(UNTOUCHED);
@@ -308,6 +318,14 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
         return;
       }
       change.entryDate = ed;
+    }
+    const po = pot.trim();
+    if (touched.pot) {
+      if (po !== '' && !POT.test(po)) {
+        setError('A pot is an amount, 0.00 or more, with up to two decimals, or blank for none.');
+        return;
+      }
+      change.pot = po;
     }
     for (const a of PERM_ACTIONS) {
       const v = perms[a];
@@ -580,6 +598,21 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => {
             setEntryDate(e.target.value);
             touch('entryDate');
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        Pot{' '}
+        <input
+          data-testid="setting-pot"
+          inputMode="decimal"
+          placeholder="none"
+          value={pot}
+          onFocus={() => touch('pot')}
+          onChange={(e) => {
+            setPot(e.target.value);
+            touch('pot');
             setError('');
           }}
         />

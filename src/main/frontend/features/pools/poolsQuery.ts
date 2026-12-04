@@ -3,8 +3,9 @@ import { getJson, postJson } from '../../api/http';
 import { sheetKey } from '../sheet/sheetQuery';
 
 /** A member of a pool: a person with their share percent (two decimals). A retired member's share
- *  counts as 0.00 toward the pool's total. */
-export type PoolMember = { personId: number; name: string; share: string; retired: boolean };
+ *  counts as 0.00 toward the pool's total. `cut` is their cut of the sheet's pot (two decimals), null
+ *  when the pool is unbalanced or there is no pot. */
+export type PoolMember = { personId: number; name: string; share: string; retired: boolean; cut: string | null };
 
 /** A pool on the sheet, with its members (in the order added), total share and whether it is
  *  balanced (the total is exactly 100.00). */

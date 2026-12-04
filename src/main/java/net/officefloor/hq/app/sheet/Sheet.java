@@ -77,6 +77,14 @@ public class Sheet {
         return inForce(ENTRY_DATE, null).map(DatedSetting::getValue).map(LocalDate::parse).orElse(null);
     }
 
+    /** The pot key: not dated; blank (none) is no pot. */
+    public static final String POT = "pot";
+
+    /** The sheet's pot (two decimals), shared out among each balanced pool's members; null when none. */
+    public BigDecimal getPot() {
+        return amountOn(POT, null, null);
+    }
+
     /** The key of a grade's own terms. */
     public static String gradeTermsKey(String grade) {
         return TERMS + "-" + grade;

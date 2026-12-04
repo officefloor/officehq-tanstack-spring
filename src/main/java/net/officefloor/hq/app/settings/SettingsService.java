@@ -172,7 +172,8 @@ public class SettingsService {
      * {@code setProofThreshold} (null: none), then the grace days when {@code setGraceDays}, then the note
      * threshold when {@code setNoteThreshold} (null: none), then the entry date when {@code setEntryDate}
      * (null: off), then each grade's grace days given in {@code gradeGrace} (A, B, C; null: none), then each
-     * grade's proof threshold given in {@code gradeProofThreshold} (A, B, C; null: none). Each
+     * grade's proof threshold given in {@code gradeProofThreshold} (A, B, C; null: none), then the pot
+     * when {@code setPot} (null: none; not dated). Each
      * dated setting (all but the policy date and the period numbering date) is recorded from its
      * from-date in {@code from}, by key, or from the sheet's today when none is given.
      */
@@ -183,7 +184,7 @@ public class SettingsService {
             boolean setProofThreshold, BigDecimal proofThreshold, Map<String, LocalDate> from,
             boolean setGraceDays, Integer graceDays, boolean setNoteThreshold, BigDecimal noteThreshold,
             boolean setEntryDate, LocalDate entryDate, Map<String, Integer> gradeGrace,
-            Map<String, BigDecimal> gradeProofThreshold) {
+            Map<String, BigDecimal> gradeProofThreshold, boolean setPot, BigDecimal pot) {
         Sheet saved = sheets.load(sheetId, user);
         Map<String, LocalDate> froms = from == null ? Map.of() : from;
         if (setLimit) {
@@ -252,7 +253,18 @@ public class SettingsService {
                 }
             }
         }
+        if (setPot) {
+            saved = setPot(sheetId, user, pot);
+        }
         return saved;
+    }
+
+    /** Change the sheet's pot (null: none). Not dated; no figure in the audit moves. */
+    @Transactional
+    public Sheet setPot(String sheetId, String user, BigDecimal pot) {
+        String value = amount(pot);
+        return sheets.record(sheetId, user, Sheet.POT, null, value, false, () -> audit.change(
+                "SETTING_CHANGED", sheetId, user, "key=" + Sheet.POT, "value=" + (value == null ? "" : value)));
     }
 
     /** The keys of the dated settings. */
