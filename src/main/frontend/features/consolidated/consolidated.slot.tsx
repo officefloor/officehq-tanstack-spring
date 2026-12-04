@@ -5,7 +5,8 @@ import { getCurrentJson, getJson } from '../../api/http';
 import { SheetView } from '../../slots/defs/sheetView';
 import { useOverdue } from '../overdue/overdue.slot';
 import { usePeople, type Person } from '../people/usePeople';
-import { useDueTotals } from '../rates/rates.slot';
+import { useDueTotals, useSplitTotals } from '../rates/rates.slot';
+import { useCutTotals } from '../pools/cutTotals.slot';
 import { STATUSES, useStatusCounts } from '../summary/summary.slot';
 import { hundredths, money, trimmedSum } from '../rates/useRates';
 import { Fig } from '../locale/Fig';
@@ -19,6 +20,12 @@ type Figures = {
   due: bigint[];
   /** every person's overdue-total */
   overdue: bigint[];
+  /** every person's settled-total */
+  settled: bigint[];
+  /** every person's open-total */
+  open: bigint[];
+  /** every person's cut total */
+  cut: bigint[];
   /** per grade, the due-totals of the people on it (retired people left out) added up */
   grades: Record<string, bigint>;
   /** per status, how many of the sheet's claims have it */
@@ -53,7 +60,15 @@ function useAsOfTotals(sheetId: string, asOf: string) {
   return useQuery({
     queryKey: ['sheet', sheetId, 'totals', 'as-of', asOf],
     queryFn: () =>
-      getJson<{ dueTotal: string; overdueTotal: string; dueFigures: string[]; overdueFigures: string[] }>(
+      getJson<{
+        dueTotal: string;
+        overdueTotal: string;
+        dueFigures: string[];
+        overdueFigures: string[];
+        settledFigures: string[];
+        openFigures: string[];
+        cutFigures: string[];
+      }>(
         `/api/sheets/${encodeURIComponent(sheetId)}/totals`,
       ),
     enabled: asOf !== '',
@@ -83,8 +98,17 @@ function SheetFigures({ sheetId, report }: { sheetId: string; report: (id: strin
   const liveOverdue = listed.map((p) => overdueOf(p.id).total);
   const due = asOf !== '' ? (dated ? dated.dueFigures.map(hundredths) : undefined) : liveDue;
   const overdue = asOf !== '' ? (dated ? dated.overdueFigures.map(hundredths) : undefined) : liveOverdue;
+  const splitOf = useSplitTotals(sheetId);
+  const cutOf = useCutTotals(sheetId);
+  const liveSplit = listed.map((p) => splitOf(p.id));
+  const settled = asOf !== '' ? dated?.settledFigures.map(hundredths) : liveSplit.map((t) => t.settled);
+  const open = asOf !== '' ? dated?.openFigures.map(hundredths) : liveSplit.map((t) => t.open);
+  const cut = asOf !== '' ? dated?.cutFigures.map(hundredths) : listed.map((p) => cutOf(p.id));
   const dueKey = due?.join(',');
   const overdueKey = overdue?.join(',');
+  const settledKey = settled?.join(',');
+  const openKey = open?.join(',');
+  const cutKey = cut?.join(',');
   const peopleKey = people.data
     ? JSON.stringify(people.data.map((p) => [p.name, ...(p.aliases ?? [])].map(nameKey)))
     : undefined;
@@ -100,17 +124,25 @@ function SheetFigures({ sheetId, report }: { sheetId: string; report: (id: strin
     const statusCounts = statusKey.split(',');
     report(
       sheetId,
-      peopleKey === undefined || dueKey === undefined || overdueKey === undefined
+      peopleKey === undefined ||
+        dueKey === undefined ||
+        overdueKey === undefined ||
+        settledKey === undefined ||
+        openKey === undefined ||
+        cutKey === undefined
         ? null
         : {
             people: JSON.parse(peopleKey) as string[][],
             due: dueKey === '' ? [] : dueKey.split(',').map(BigInt),
             overdue: overdueKey === '' ? [] : overdueKey.split(',').map(BigInt),
+            settled: settledKey === '' ? [] : settledKey.split(',').map(BigInt),
+            open: openKey === '' ? [] : openKey.split(',').map(BigInt),
+            cut: cutKey === '' ? [] : cutKey.split(',').map(BigInt),
             grades: Object.fromEntries(gradeDues.map(([g, due]) => [g, BigInt(due)])),
             statuses: Object.fromEntries(STATUSES.map((s, i) => [s, Number(statusCounts[i])])),
           },
     );
-  }, [report, sheetId, peopleKey, dueKey, overdueKey, gradeKey, statusKey]);
+  }, [report, sheetId, peopleKey, dueKey, overdueKey, settledKey, openKey, cutKey, gradeKey, statusKey]);
   return null;
 }
 
@@ -134,7 +166,8 @@ function distinctPeople(people: string[][]): number {
 
 /**
  * The consolidated figures over the sheet and all its descendants: the number of people, each
- * counted once across the tree (see {@link distinctPeople}); the due-total and overdue-total,
+ * counted once across the tree (see {@link distinctPeople}); the due-total, overdue-total,
+ * settled-total, open-total and cut total,
  * every person's figure over the tree (each as their sheet shows it) added up once, leaving out the
  * single highest and the single lowest when three or more people have one — while an as-of
  * date is shown, every sheet as it stood at the end of that day; per grade, the due-totals of the
@@ -164,7 +197,10 @@ function Consolidated({ sheetId }: { sheetId: string }) {
         Consolidated ({sheets.length} sheet{sheets.length === 1 ? '' : 's'}): people{' '}
         <strong data-testid="consolidated-people-count">{ready ? distinctPeople(all.flatMap((f) => (f ? f.people : []))).toString() : ''}</strong>, due
         total <strong data-testid="consolidated-due-total"><Fig v={ready ? money(trimmedSum(flat((f) => f.due))) : ''} /></strong>, overdue
-        total <strong data-testid="consolidated-overdue-total"><Fig v={ready ? money(trimmedSum(flat((f) => f.overdue))) : ''} /></strong>
+        total <strong data-testid="consolidated-overdue-total"><Fig v={ready ? money(trimmedSum(flat((f) => f.overdue))) : ''} /></strong>, settled
+        total <strong data-testid="consolidated-settled-total"><Fig v={ready ? money(trimmedSum(flat((f) => f.settled))) : ''} /></strong>, open
+        total <strong data-testid="consolidated-open-total"><Fig v={ready ? money(trimmedSum(flat((f) => f.open))) : ''} /></strong>, cut
+        total <strong data-testid="consolidated-cut-total"><Fig v={ready ? money(trimmedSum(flat((f) => f.cut))) : ''} /></strong>
       </p>
       <table>
         <thead>

@@ -562,15 +562,16 @@ function PersonSplitTotals({ sheetId, personId }: { sheetId: string; personId: n
   );
 }
 
-/** The sheet's settled-total and open-total: everyone's added up (not trimmed). */
+/** The sheet's settled-total and open-total: everyone's added up, leaving out the single highest
+ *  and lowest when three or more people have a figure. */
 function SheetSplitTotals({ sheetId }: { sheetId: string }) {
   const people = usePeople(sheetId).data ?? [];
   const splitOf = useSplitTotals(sheetId);
   const all = people.map((p) => splitOf(p.id));
   return (
     <p>
-      Settled total: <strong data-testid="rollup-settled-total"><Fig v={money(all.reduce((s, t) => s + t.settled, 0n))} /></strong>,
-      open total: <strong data-testid="rollup-open-total"><Fig v={money(all.reduce((s, t) => s + t.open, 0n))} /></strong>
+      Settled total: <strong data-testid="rollup-settled-total"><Fig v={money(trimmedSum(all.map((t) => t.settled)))} /></strong>,
+      open total: <strong data-testid="rollup-open-total"><Fig v={money(trimmedSum(all.map((t) => t.open)))} /></strong>
     </p>
   );
 }

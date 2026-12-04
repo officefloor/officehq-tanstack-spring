@@ -1,7 +1,7 @@
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
 import { usePeople } from '../people/usePeople';
-import { hundredths, money } from '../rates/useRates';
+import { hundredths, money, trimmedSum } from '../rates/useRates';
 import { usePools } from './usePools';
 import { Fig } from '../locale/Fig';
 
@@ -31,13 +31,14 @@ function PersonCutTotal({ sheetId, personId }: { sheetId: string; personId: numb
   return <td data-testid="person-cut-total"><Fig v={money(cutOf(personId))} /></td>;
 }
 
-/** The sheet's cut total: everyone's cut total added up. */
+/** The sheet's cut total: everyone's cut total added up, leaving out the single highest and lowest
+ *  when three or more people have one. */
 function SheetCutTotal({ sheetId }: { sheetId: string }) {
   const people = usePeople(sheetId).data ?? [];
   const cutOf = useCutTotals(sheetId);
   return (
     <p>
-      Cut total: <strong data-testid="rollup-cut-total"><Fig v={money(people.reduce((s, p) => s + cutOf(p.id), 0n))} /></strong>
+      Cut total: <strong data-testid="rollup-cut-total"><Fig v={money(trimmedSum(people.map((p) => cutOf(p.id))))} /></strong>
     </p>
   );
 }

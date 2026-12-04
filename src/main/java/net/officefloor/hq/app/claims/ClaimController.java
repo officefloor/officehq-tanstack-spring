@@ -3,6 +3,7 @@ package net.officefloor.hq.app.claims;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import java.util.List;
+import net.officefloor.hq.app.pools.PoolService;
 import net.officefloor.hq.app.session.CurrentUser;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,9 +23,11 @@ public class ClaimController {
     private final CurrentUser currentUser;
     private final SettleAsOf settleAsOf;
     private final GradeDueTotals gradeDues;
+    private final PoolService pools;
 
     public ClaimController(ClaimService claims, BulkClaimService bulk, CurrentUser currentUser,
-            SettleAsOf settleAsOf, GradeDueTotals gradeDues) {
+            SettleAsOf settleAsOf, GradeDueTotals gradeDues, PoolService pools) {
+        this.pools = pools;
         this.gradeDues = gradeDues;
         this.settleAsOf = settleAsOf;
         this.claims = claims;
@@ -42,7 +45,7 @@ public class ClaimController {
     @GetMapping("/totals")
     public SheetTotals totals(@PathVariable String sheetId, HttpSession session) {
         currentUser.require(session);
-        return claims.totals(sheetId);
+        return claims.totals(sheetId, pools.cutTotals(sheetId));
     }
 
     /** Whether the sheet exists and, if so, per grade with anyone on it, its summary due-total; a sheet never loaded is not made. */

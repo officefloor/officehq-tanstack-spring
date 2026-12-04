@@ -30,7 +30,8 @@ public class Rollup {
      * score: their settled-total (leaving out corrections) divided by 100, minus 5 for each overdue claim of theirs that
      * counts, rounded half to even to a whole number.
      */
-    public record Figures(String name, String claimed, String dueTotal, String overdueTotal, String score) {
+    public record Figures(String name, String claimed, String dueTotal, String overdueTotal, String score,
+            String settledTotal, String openTotal) {
         boolean sameAs(Figures other) {
             return other != null && claimed.equals(other.claimed) && dueTotal.equals(other.dueTotal)
                     && overdueTotal.equals(other.overdueTotal);
@@ -70,6 +71,9 @@ public class Rollup {
         // the parts people hold of others' claims that count: each holder's due, and settled (corrections left out)
         Map<Long, List<BigDecimal>> heldDue = new LinkedHashMap<>();
         Map<Long, BigDecimal> heldSettled = new LinkedHashMap<>();
+        // and for the settled-total and open-total: settled (corrections in) and OPEN or PENDING
+        Map<Long, BigDecimal> heldSplitSettled = new LinkedHashMap<>();
+        Map<Long, BigDecimal> heldOpen = new LinkedHashMap<>();
         if (today != null) {
             for (Person owner : listed) {
                 for (Claim claim : byPerson.getOrDefault(owner.getId(), List.<Claim>of())) {
@@ -85,6 +89,11 @@ public class Rollup {
                         heldDue.computeIfAbsent(share.personId(), id -> new ArrayList<>()).add(part);
                         if (claim.getStatus() == ClaimStatus.SETTLED && !claim.correctsAnother()) {
                             heldSettled.merge(share.personId(), part, BigDecimal::add);
+                        }
+                        if (claim.getStatus() == ClaimStatus.SETTLED) {
+                            heldSplitSettled.merge(share.personId(), part, BigDecimal::add);
+                        } else if (isOpen(claim)) {
+                            heldOpen.merge(share.personId(), part, BigDecimal::add);
                         }
                     }
                 }
@@ -113,9 +122,20 @@ public class Rollup {
             // overdue: OPEN or PENDING with its due-by (plus its grade's grace) before today; the dues shown (n/a adds nothing)
             BigDecimal overdue = BigDecimal.ZERO.setScale(2);
             BigDecimal settled = BigDecimal.ZERO.setScale(2);
+            BigDecimal splitSettled = BigDecimal.ZERO.setScale(2);
+            BigDecimal open = BigDecimal.ZERO.setScale(2);
             int overdueCount = 0;
             if (today != null) {
                 for (Claim claim : theirs) {
+                    if (claim.getStatus() == ClaimStatus.SETTLED || isOpen(claim)) {
+                        BigDecimal shown = dues.shown(sheetId, person, claim, today);
+                        BigDecimal own = shown == null ? BigDecimal.ZERO : dues.ownPart(sheetId, claim, shown);
+                        if (claim.getStatus() == ClaimStatus.SETTLED) {
+                            splitSettled = splitSettled.add(own);
+                        } else {
+                            open = open.add(own);
+                        }
+                    }
                     // the score's settled figures leave out corrections (claims that correct another)
                     if (claim.getStatus() == ClaimStatus.SETTLED && !claim.correctsAnother()) {
                         BigDecimal shown = dues.shown(sheetId, person, claim, today);
@@ -133,13 +153,15 @@ public class Rollup {
                 }
             }
             settled = settled.add(heldSettled.getOrDefault(person.getId(), BigDecimal.ZERO));
+            splitSettled = splitSettled.add(heldSplitSettled.getOrDefault(person.getId(), BigDecimal.ZERO));
+            open = open.add(heldOpen.getOrDefault(person.getId(), BigDecimal.ZERO));
             overdueFigures.add(overdue);
             claimedTotal = claimedTotal.add(claimed);
             if (due != null) {
                 dueFigures.add(due);
             }
             figures.put(person.getId(), new Figures(person.getName(), money(claimed), money(due), money(overdue),
-                    score(settled, overdueCount)));
+                    score(settled, overdueCount), money(splitSettled), money(open)));
         }
         return new Snapshot(figures, money(claimedTotal), money(trimmedSum(dueFigures)),
                 money(trimmedSum(overdueFigures)));
@@ -169,6 +191,11 @@ public class Rollup {
             }
         }
         return held;
+    }
+
+    /** Whether a claim is OPEN or PENDING. */
+    private static boolean isOpen(Claim claim) {
+        return claim.getStatus() == ClaimStatus.OPEN || claim.getStatus() == ClaimStatus.PENDING;
     }
 
     /** The score: the settled-total / 100, minus 5 per overdue claim, rounded half to even. */
