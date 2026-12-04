@@ -2,7 +2,6 @@ package net.officefloor.hq.app.sheet;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.Instant;
 import java.time.LocalDate;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
@@ -19,8 +18,10 @@ public class SheetService {
     private final SheetRepository sheets;
     private final RollupService rollup;
     private final Audit audit;
+    private final SheetCreator creator;
 
-    public SheetService(SheetRepository sheets, RollupService rollup, Audit audit) {
+    public SheetService(SheetRepository sheets, RollupService rollup, Audit audit, SheetCreator creator) {
+        this.creator = creator;
         this.sheets = sheets;
         this.rollup = rollup;
         this.audit = audit;
@@ -167,11 +168,11 @@ public class SheetService {
 
     private Sheet create(String id, String user) {
         try {
-            // The only read of the real clock: a new sheet's today starts as the real date.
-            return sheets.saveAndFlush(new Sheet(id, user, Instant.now(), LocalDate.now()));
+            creator.create(id, user);
         } catch (DataIntegrityViolationException raced) {
             // Another user loaded the same new id at the same moment: theirs is the sheet.
-            return sheets.findById(id).orElseThrow(() -> raced);
         }
+        return sheets.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The sheet could not be created"));
     }
 }

@@ -214,6 +214,25 @@ public class ClaimController {
         return new BulkOpenView(r.done(), r.refused());
     }
 
+    /** A bulk reassignment: the claims to move and the person they move to. */
+    public record BulkReassignRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @NotNull Long personId) {
+    }
+
+    /** How a bulk reassignment went: how many claims moved and how many were refused. */
+    public record BulkReassignView(int reassigned, int refused) {
+    }
+
+    /** Move the selected claims to another person together, in list order; a claim that cannot be moved is left as it is. */
+    @ViewerCounts
+    @PostMapping("/claims/bulk-reassign")
+    public BulkReassignView bulkReassign(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid BulkReassignRequest request) {
+        ClaimService.BulkResult r = service.bulkReassign(sheetId, userOf(user), request.ids(), request.personId());
+        return new BulkReassignView(r.done(), r.refused());
+    }
+
     /** How a bulk settle went: how many claims settled (or went PENDING) and how many were refused. */
     public record BulkSettleView(int settled, int refused) {
     }

@@ -247,6 +247,12 @@ export function bulkSettle(sheetId: string, ids: number[], user: string) {
   return postJson<{ settled: number; refused: number }>(`${base(sheetId)}/claims/bulk-settle`, { ids }, user);
 }
 
+/** Move the given claims to another person together, in list order, each as a single reassign would;
+ *  those that cannot be moved are left as they are. */
+export function bulkReassign(sheetId: string, ids: number[], personId: number, user: string) {
+  return postJson<{ reassigned: number; refused: number }>(`${base(sheetId)}/claims/bulk-reassign`, { ids, personId }, user);
+}
+
 /** Paste lines of name,amount,date,note: a DRAFT claim per line, all or none; how many were added. */
 export function pasteClaims(sheetId: string, text: string, user: string) {
   return postJson<{ added: number }>(`${base(sheetId)}/claims/paste`, { text }, user);

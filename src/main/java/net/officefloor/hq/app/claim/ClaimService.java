@@ -675,6 +675,14 @@ public class ClaimService {
      */
     @Transactional
     public Claim reassign(String sheetId, String user, long id, long toPersonId) {
+        return reassign(sheetId, user, id, toPersonId, false);
+    }
+
+    /**
+     * Reassign one claim; {@code bulk} is a press of "move selected", where a claim that is already the
+     * new person's is moved again (listed as their newest claim) rather than refused.
+     */
+    private Claim reassign(String sheetId, String user, long id, long toPersonId, boolean bulk) {
         sheets.load(sheetId, user);
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
@@ -687,7 +695,7 @@ public class ClaimService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         Person to = people.findByIdAndSheetId(toPersonId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-        if (from.getId().equals(to.getId())) {
+        if (!bulk && from.getId().equals(to.getId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim is already " + to.getName() + "'s");
         }
         periods.requireOpen(sheetId, claim.getDueBy());
@@ -859,8 +867,22 @@ public class ClaimService {
         return bulkMove(sheetId, user, ids, ClaimStatus.SETTLED);
     }
 
+    /**
+     * Move the selected claims to another person together, in list order, each in its own change by
+     * exactly the rules of reassigning one claim (with its CLAIM_REASSIGNED and rollup lines); one that
+     * cannot be moved is refused and left as it is, writing nothing.
+     */
+    public BulkResult bulkReassign(String sheetId, String user, List<Long> ids, long toPersonId) {
+        return bulk(sheetId, user, ids, id -> reassign(sheetId, user, id, toPersonId, true));
+    }
+
     /** Move the selected claims, in list order, each in its own change; a refused one is left as it is. */
     private BulkResult bulkMove(String sheetId, String user, List<Long> ids, ClaimStatus next) {
+        return bulk(sheetId, user, ids, id -> moveTo(sheetId, user, id, next));
+    }
+
+    /** Take an action on each selected claim, in list order, each in its own change; a refused one is left as it is. */
+    private BulkResult bulk(String sheetId, String user, List<Long> ids, java.util.function.LongConsumer action) {
         transactions.executeWithoutResult(t -> sheets.load(sheetId, user));
         Set<Long> selected = new LinkedHashSet<>(ids);
         if (settings.isViewer(sheetId, user) || sheets.isArchived(sheetId)) {
@@ -880,7 +902,7 @@ public class ClaimService {
         int done = 0;
         for (Claim c : ordered) {
             try {
-                transactions.executeWithoutResult(t -> moveTo(sheetId, user, c.getId(), next));
+                transactions.executeWithoutResult(t -> action.accept(c.getId()));
                 done++;
             } catch (ResponseStatusException refused) {
                 // left as it is
