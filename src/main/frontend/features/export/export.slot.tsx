@@ -8,6 +8,10 @@ import { useClaims } from '../claims/useClaims';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { usePools } from '../pools/usePools';
 
+// Every export is built from the figures this screen shows: while a preview date is set
+// (features/preview), the reads behind them carry it, so an export taken then uses the preview
+// figures (dues, late charges, the grade and rate in force) — never the sheet's real today.
+
 /** A CSV value: one holding a comma, a quote or a line break is wrapped in double quotes, with any
  *  quote inside doubled. */
 function csvValue(value: string): string {
