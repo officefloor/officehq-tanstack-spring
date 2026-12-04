@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.holiday.HolidayService;
 import net.officefloor.hq.app.period.Period;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.rollup.RollupService;
@@ -36,6 +37,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class ClaimService {
 
     private final ClaimRepository claims;
+    private final HolidayService holidays;
     private final PersonRepository people;
     private final RateRepository rates;
     private final SheetService sheets;
@@ -52,7 +54,8 @@ public class ClaimService {
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, PersonService personService,
             SettingsService settings, TransactionTemplate transactions, ClaimLogRepository log,
-            WatchService watches, RetiredNumberRepository retiredNumbers) {
+            WatchService watches, RetiredNumberRepository retiredNumbers, HolidayService holidays) {
+        this.holidays = holidays;
         this.retiredNumbers = retiredNumbers;
         this.watches = watches;
         this.log = log;
@@ -916,6 +919,8 @@ public class ClaimService {
      *  their grade in force on the date, else the sheet's terms then. */
     private LocalDate dueBy(String sheetId, String user, Person person, LocalDate on) {
         Integer own = person.getTerms();
-        return on.plusDays(own != null ? own : sheets.load(sheetId, user).termsFor(person.gradeOn(on), on));
+        LocalDate due = on.plusDays(own != null ? own : sheets.load(sheetId, user).termsFor(person.gradeOn(on), on));
+        // moved past the holidays on the sheet now; a holiday added later leaves it as it is
+        return holidays.pastHolidays(sheetId, due);
     }
 }
