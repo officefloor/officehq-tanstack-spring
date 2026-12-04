@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.settings.Role;
 import net.officefloor.hq.app.settings.SettingsService;
@@ -40,8 +41,11 @@ public class SheetController {
     private final SheetService service;
     private final PeriodService periods;
     private final SettingsService settings;
+    private final ClaimService claims;
 
-    public SheetController(SheetService service, PeriodService periods, SettingsService settings) {
+    public SheetController(SheetService service, PeriodService periods, SettingsService settings,
+            ClaimService claims) {
+        this.claims = claims;
         this.service = service;
         this.periods = periods;
         this.settings = settings;
@@ -61,8 +65,14 @@ public class SheetController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String id,
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid TodayRequest request) {
-        return SheetView.of(service.setToday(id, userOf(user), request.today(),
-                () -> periods.autoClose(id, userOf(user))));
+        boolean changes = !request.today().equals(service.today(id, userOf(user)));
+        return SheetView.of(service.setToday(id, userOf(user), request.today(), () -> {
+            periods.autoClose(id, userOf(user));
+            // A new today ends every open claim editor: the locks they held are released.
+            if (changes) {
+                claims.releaseLocks(id);
+            }
+        }));
     }
 
     /** Archive the sheet: a steward only (403 for anyone else). */

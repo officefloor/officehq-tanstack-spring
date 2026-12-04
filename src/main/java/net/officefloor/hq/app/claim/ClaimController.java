@@ -12,7 +12,9 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.settings.ViewerCounts;
+import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The claims on a sheet. The signed-in name travels in the X-User header. */
@@ -31,18 +34,18 @@ public class ClaimController {
     /** A claim as the screen shows it; the amount always carries two decimals; settledDue is the
      *  due fixed at settling (two decimals), null when none was fixed; stated is whether the person's
      *  latest statement bound it, and statedDue the figure it was bound to (null when n/a); log is
-     *  each status it has had, oldest first. */
+     *  each status it has had, oldest first; lockedBy is who has its editor open (null: no one). */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note,
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
             String statedDue, String corrects, LocalDate dueBy, List<LogLine> log, LocalDate deferredUntil,
-            int proofs, String splitFrom) {
+            int proofs, String splitFrom, String lockedBy) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(), c.getOpenedBy(),
                     c.isStated(), c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
                     c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList(), c.getDeferredUntil(),
-                    c.getProofs(), c.getSplitFrom());
+                    c.getProofs(), c.getSplitFrom(), c.getLockedBy());
         }
     }
 
@@ -137,6 +140,25 @@ public class ClaimController {
             @RequestBody @Valid ClaimRequest request) {
         return view(service.update(sheetId, userOf(user), id, request.amount(), request.date(), request.note(),
                 request.corrects()));
+    }
+
+    /** Open a claim's editor, locking the claim for every other user (409 for a claim that cannot be edited, 423 for one another user is editing). */
+    @PostMapping("/claims/{id}/lock")
+    public ClaimView lock(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return view(service.lockForEdit(sheetId, userOf(user), id));
+    }
+
+    /** Close a claim's editor without saving: the user's lock on it is released. */
+    @DeleteMapping("/claims/{id}/lock")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void unlock(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        service.unlock(sheetId, userOf(user), id);
     }
 
     /** Open a DRAFT claim. */

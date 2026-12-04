@@ -39,3 +39,7 @@ export function putJson<T>(path: string, body: unknown, user?: string): Promise<
     body: JSON.stringify(body),
   });
 }
+
+export function deleteJson<T>(path: string, user?: string): Promise<T> {
+  return send<T>(path, { method: 'DELETE', headers: userHeader(user) });
+}

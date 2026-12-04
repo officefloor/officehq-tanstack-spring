@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSingleMutation } from '../../query/useSingleMutation';
@@ -7,18 +7,20 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
 import { gradeOn, usePeople } from '../people/peopleQuery';
 import { claimDue, rateFor, useRates } from '../rates/ratesQuery';
-import { AMOUNT, SIGNED_AMOUNT, addClaim, addProof, claimAction, claimsKey, deferClaim, isDeferred, reassignClaim, redateClaim, splitClaim, toCents, updateClaim, useClaims } from './claimsQuery';
+import { AMOUNT, SIGNED_AMOUNT, addClaim, addProof, claimAction, claimsKey, deferClaim, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, splitClaim, toCents, updateClaim, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
-import { useFloor, useLate } from '../settings/settingsQuery';
+import { useFloor, useLate, useRoles } from '../settings/settingsQuery';
 import { dueBy, isOverdue } from './overdue';
-import { useSheetToday } from '../sheet/sheetQuery';
+import { useSheet, useSheetToday } from '../sheet/sheetQuery';
 import { selectClaim, useSelectedClaims } from './claimSelection';
 
 // The "Claims" column of the people table: a person's claims, newest first, and the form that
-// adds one (or saves the claim being edited — URL search param `editClaim`). Only a DRAFT claim can
-// be edited: the server refuses the save of any other, and that refusal shows on the claim.
+// adds one (or saves the claim being edited — URL search param `editClaim`). The edit button asks the
+// server for the claim's lock first: a viewer, a claim past DRAFT or in a closed period, and a claim
+// another user is editing are refused there, and the refusal shows on the claim. Cancel releases the
+// lock; a save releases it on the server.
 function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
   const claims = useClaims(sheetId, user);
   const rates = useRates(sheetId, user);
@@ -27,14 +29,76 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
   const today = useSheetToday(sheetId, user);
   const late = useLate(sheetId, user);
   const [editingId, setEditingId] = useSearchParam('editClaim', asNumber);
+  const roles = useRoles(sheetId, user);
+  const sheet = useSheet(sheetId, user);
+  const isViewer = (roles.data ?? []).some((r) => r.user === user && r.role === 'viewer');
   const selected = useSelectedClaims();
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
   const editing = mine.find((c) => c.id === editingId);
-  // The claim whose edit the server refused (it is no longer a DRAFT), shown on that claim's row.
+  // The claim whose edit the server refused (at the edit button, or its save), shown on that claim's row.
   const [refused, setRefused] = useState<{ id: number; message: string } | null>(null);
+  // Bumped by each press of an edit button: that press is the next action on its row, so it clears
+  // the row's own error from an earlier action.
+  const [editPresses, setEditPresses] = useState(0);
   const editClaim = (id: number | undefined) => {
     setRefused(null);
     setEditingId(id);
+  };
+  const queryClient = useQueryClient();
+  const LOCKED = 'Another user is editing this claim; try again once they save or cancel.';
+  const cannotEdit = (c: Claim) =>
+    c.status !== 'DRAFT'
+      ? `A ${c.status} claim cannot be edited; void it and add a new one.`
+      : periodOf(periods.data, c.date)?.closed
+        ? 'A claim in a closed period cannot be edited.'
+        : null;
+  const lock = useSingleMutation({
+    mutationFn: (id: number) => lockClaim(sheetId, id, user),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+    onError: async (e, id) => {
+      // The editor opened on the press closes again: the server refused the lock.
+      setEditingId(undefined);
+      const status = e instanceof HttpError ? e.status : 0;
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+      const now = queryClient.getQueryData<Claim[]>(claimsKey(sheetId))?.find((c) => c.id === id);
+      setRefused({
+        id,
+        message:
+          status === 403
+            ? 'Your role may not edit a claim.'
+            : status === 423
+              ? LOCKED
+              : (now && cannotEdit(now)) ??
+                'This claim cannot be edited (its date is inside a closed period, or the sheet cannot change).',
+      });
+    },
+  });
+  // The edit button: a claim the screen already knows cannot be edited (past DRAFT, in a closed
+  // period, or being edited by another user) is refused at once; otherwise the server is asked for
+  // its lock. A refusal at once still re-reads the claims, so the next press sees the store's state.
+  const pressEdit = (c: Claim) => {
+    setRefused(null);
+    setEditPresses((n) => n + 1);
+    const known = isViewer
+      ? 'Your role may not edit a claim.'
+      : sheet.data?.archived
+        ? 'An archived sheet cannot change.'
+        : (cannotEdit(c) ?? (c.lockedBy !== null && c.lockedBy !== user ? LOCKED : null));
+    if (known) {
+      setRefused({ id: c.id, message: known });
+      void queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+      return;
+    }
+    // The editor opens on the press; the server's lock is checked as it opens (and again by the
+    // save), and a refusal closes it.
+    setEditingId(c.id);
+    lock.mutate(c.id);
+  };
+  const cancel = (id: number) => {
+    editClaim(undefined);
+    void unlockClaim(sheetId, id, user)
+      .catch(() => undefined)
+      .then(() => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }));
   };
 
   return (
@@ -80,13 +144,19 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
               claim={c}
               refused={refused?.id === c.id ? refused.message : ''}
               onAct={() => setRefused(null)}
+              editPresses={editPresses}
             />{' '}
             {c.id === editing?.id ? (
-              <button type="button" data-testid="claim-cancel" onClick={() => editClaim(undefined)}>
+              <button type="button" data-testid="claim-cancel" onClick={() => cancel(c.id)}>
                 Cancel
               </button>
             ) : (
-              <button type="button" data-testid="claim-edit" onClick={() => editClaim(c.id)}>
+              <button
+                type="button"
+                data-testid="claim-edit"
+                disabled={lock.isPending}
+                onClick={() => pressEdit(c)}
+              >
                 Edit
               </button>
             )}
@@ -124,12 +194,14 @@ function ClaimStatusActions({
   claim,
   refused,
   onAct,
+  editPresses,
 }: {
   sheetId: string;
   user: string;
   claim: Claim;
   refused: string;
   onAct: () => void;
+  editPresses: number;
 }) {
   const queryClient = useQueryClient();
   const [error, setError] = useState('');
@@ -140,6 +212,7 @@ function ClaimStatusActions({
   const [splitAmount, setSplitAmount] = useState('');
   const [redateTo, setRedateTo] = useState('');
   const today = useSheetToday(sheetId, user);
+  useEffect(() => setError(''), [editPresses]);
 
   const move = useSingleMutation({
     mutationFn: (action: ClaimAction) => claimAction(sheetId, claim.id, action, user, reason.trim()),
@@ -462,6 +535,10 @@ function ClaimForm({
       }
     },
     onError: async (e) => {
+      if (editing && e instanceof HttpError && e.status === 423) {
+        onRefused(editing.id, 'Another user is editing this claim; try again once they save or cancel.');
+        return;
+      }
       if (editing && e instanceof HttpError && e.status === 409) {
         // Re-read the claims: a claim past DRAFT cannot be edited, and that refusal shows on the claim.
         await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });

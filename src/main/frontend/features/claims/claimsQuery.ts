@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { getJson, postJson, putJson } from '../../api/http';
+import { deleteJson, getJson, postJson, putJson } from '../../api/http';
 import { sheetKey } from '../sheet/sheetQuery';
 
 /** Where a claim is in its life: DRAFT -> OPEN -> SETTLED; a DRAFT, OPEN or PENDING claim can become VOID.
@@ -86,6 +86,18 @@ export function quickAdd(sheetId: string, input: { name: string; amount: string 
 
 export function updateClaim(sheetId: string, id: number, input: ClaimInput, user: string) {
   return putJson<Claim>(`${base(sheetId)}/claims/${id}`, input, user);
+}
+
+/** Open a claim's editor: the claim is locked for every other user until the editor is saved or
+ *  cancelled, or the sheet's today changes. Refused (403) for a viewer, (409) for a claim that cannot
+ *  be edited (past DRAFT, or in a closed period), (423) for one another user is editing. */
+export function lockClaim(sheetId: string, id: number, user: string) {
+  return postJson<Claim>(`${base(sheetId)}/claims/${id}/lock`, {}, user);
+}
+
+/** Close a claim's editor without saving: the user's lock on it is released. */
+export function unlockClaim(sheetId: string, id: number, user: string) {
+  return deleteJson<void>(`${base(sheetId)}/claims/${id}/lock`, user);
 }
 
 /** Defer an OPEN claim until a date after the sheet's today; refused (409) for a claim not OPEN or in

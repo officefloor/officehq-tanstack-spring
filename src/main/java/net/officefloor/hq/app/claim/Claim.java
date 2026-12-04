@@ -77,6 +77,10 @@ public class Claim {
     private Long listOrder;
 
     /** The date the claim is due by: fixed when it was created (its date plus its grade's terms then). */
+    /** Who has this claim's editor open (it is locked for everyone else); null when no one does. */
+    @Column(name = "locked_by", length = 100)
+    private String lockedBy;
+
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
 
@@ -114,6 +118,21 @@ public class Claim {
     }
 
     /** Raise the claim's proofs count by one. */
+    /** Who has this claim's editor open; null when no one does. */
+    public String getLockedBy() {
+        return lockedBy;
+    }
+
+    /** Lock the claim for everyone but this user (null: release it). */
+    public void lockFor(String user) {
+        this.lockedBy = user;
+    }
+
+    /** Whether another user than this one holds the claim's editor open. */
+    public boolean isLockedAgainst(String user) {
+        return lockedBy != null && !lockedBy.equals(user);
+    }
+
     public void addProof() {
         this.proofs++;
     }
