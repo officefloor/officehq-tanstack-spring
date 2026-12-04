@@ -1,0 +1,64 @@
+{
+  "checkpoint": 206,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp206_restricted-role",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A fourth role, restricted, can be assigned. A restricted user sees on the people list only the\npeople of the crews they lead or belong to (by a person with the user's name) and that person\nthemselves: no other row is on the screen. Every other figure (the totals row, the header, the\nsummary, the periods, the pools) is still over everyone on the sheet.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA fourth role, restricted, can be assigned. A restricted user sees on the people list only the\npeople of the crews they lead or belong to (by a person with the user's name) and that person\nthemselves: no other row is on the screen. Every other figure (the totals row, the header, the\nsummary, the periods, the pools) is still over everyone on the sheet.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "683c3d5ab14e9a5579094b4b9c40f3910e779f41",
+  "reset_sha": "",
+  "preagent_sha": "fa641703177b19752e345cc861fde4df290ea757",
+  "prev_sha": "fa641703177b19752e345cc861fde4df290ea757",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7326598,
+    "input_tokens": 42,
+    "output_tokens": 7371,
+    "cache_read_tokens": 835879,
+    "cache_creation_tokens": 52237,
+    "num_turns": 20,
+    "duration_ms": 295478,
+    "duration_api_ms": 76099,
+    "model": "claude-opus-5-5",
+    "session_id": "85a37aca-e013-4ad4-99e5-2c6a3951a95c",
+    "stop_reason": "success",
+    "result_text": "The new \"restricted\" role is in, and `bin/e2e` passes all 4 tests in the spec.\n\n**What a restricted user sees:** the people list shows only the person with their name and everyone in the crews that person leads or belongs to. If no person on the sheet has their name, the list is empty. The totals row, header, summary, periods and pools still count everyone on the sheet. Giving someone a role that doesn't exist, like `x`, is still refused.\n\n**Changes:**\n- **Stored data:** a new migration, `V99__role_restricted.sql`, lets the database accept `restricted` as a role.\n- **Server:** `Role.java` has the new `RESTRICTED` value. In `AccessService.java`, a restricted user may by default open, settle, void and close claims, the same as a clerk. Setting a role writes `ROLE_SET \u2026 role=restricted` to the audit file.\n- **Front end:** `people.slot.tsx` now looks up the user's role and the sheet's crews, and draws rows only for the people they may see. The role form's hint text now mentions restricted.\n\n**Decisions for you:**\n- **Hiding is on the screen only.** The server still sends the whole people list, because about 40 other parts of the screen use it to work out figures over everyone. A restricted user who reads the raw API response can still see every person. If that needs to be closed, the server would have to send the people list and the sheet-wide figures separately.\n- **Restricted users get the clerk's permissions.** The request only said what a restricted user sees, not what they can do, and the tests don't check it. They can take the same actions as a clerk and are held to the same clerk limit.\n- **Aliases count as the user's name.** I used the app's existing check for \"this person is the signed-in user\", which also matches a person's alias.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7326598,
+        "num_turns": 20,
+        "duration_ms": 295478,
+        "duration_api_ms": 76099,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp206.agent.jsonl",
+  "agent_diff_file": "cp206.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

@@ -1,0 +1,160 @@
+diff --git a/src/main/frontend/features/access/roles.slot.tsx b/src/main/frontend/features/access/roles.slot.tsx
+index 5105eda67..de4797ee0 100644
+--- a/src/main/frontend/features/access/roles.slot.tsx
++++ b/src/main/frontend/features/access/roles.slot.tsx
+@@ -3,7 +3,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { SheetView } from '../../slots/defs/sheetView';
+ import { useRoles, useSetRole } from './useAccess';
+ 
+-/** The roles set on the sheet, and the form that gives a user name a role (clerk, steward or viewer). */
++/** The roles set on the sheet, and the form that gives a user name a role (clerk, steward, viewer or restricted). */
+ function Roles({ sheetId }: { sheetId: string }) {
+   const roles = useRoles(sheetId).data ?? [];
+   const save = useSetRole(sheetId);
+@@ -37,13 +37,13 @@ function Roles({ sheetId }: { sheetId: string }) {
+       <p>Anyone not listed is a clerk.</p>
+       <form data-testid="role-form" onSubmit={submit}>
+         {field('role-form-user', 'User', user, setUser)}{' '}
+-        {field('role-form-role', 'Role', role, setRole, 'clerk, steward or viewer')}{' '}
++        {field('role-form-role', 'Role', role, setRole, 'clerk, steward, viewer or restricted')}{' '}
+         <button type="submit" data-testid="role-form-submit" disabled={save.isPending}>
+           Set role
+         </button>
+         {save.isError && (
+           <p role="alert" data-testid="role-form-error">
+-            Enter a user name and a role: clerk, steward or viewer.
++            Enter a user name and a role: clerk, steward, viewer or restricted.
+           </p>
+         )}
+       </form>
+diff --git a/src/main/frontend/features/access/useAccess.ts b/src/main/frontend/features/access/useAccess.ts
+index 0717270e1..9aa8b89d0 100644
+--- a/src/main/frontend/features/access/useAccess.ts
++++ b/src/main/frontend/features/access/useAccess.ts
+@@ -176,7 +176,7 @@ export function useDelegate(sheetId: string) {
+   });
+ }
+ 
+-/** The role the signed-in user acts in on the sheet (clerk, steward or viewer; a delegation
++/** The role the signed-in user acts in on the sheet (clerk, steward, viewer or restricted; a delegation
+  *  covering the sheet's today makes a steward), as of the screen's as-of date when one is set,
+  *  under ['sheet', id, 'my-role']. */
+ export function useMyRole(sheetId: string) {
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 0b0aea4c2..a7166007e 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -3,7 +3,9 @@ import { HttpError } from '../../api/http';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+ import { SheetView } from '../../slots/defs/sheetView';
++import { useMyRole } from '../access/useAccess';
+ import { ColumnChooser } from '../columns/ColumnChooser';
++import { useCrews } from '../crews/useCrews';
+ import { useColumnShown } from '../columns/useColumns';
+ import { useShowRetired } from '../retire/useShowRetired';
+ import { QuickAddBar } from './QuickAddBar';
+@@ -12,12 +14,14 @@ import { freshPerson, GRADES, isStale, usePeople, useSavePerson, type Grade, typ
+ 
+ /**
+  * The people on the sheet: a form to add one or edit one, and the list in list order (by position). Retired
+- * people have no row unless "show retired" is on.
++ * people have no row unless "show retired" is on. A restricted user sees only themselves (the person with
++ * their name) and the people of the crews they lead or belong to; every other figure is still over everyone.
+  */
+ function People({ sheetId }: { sheetId: string }) {
+   const people = usePeople(sheetId);
+   const [showRetired, setShowRetired] = useShowRetired();
+-  const listed = (people.data ?? []).filter((p) => showRetired || !p.retired);
++  const visible = useVisiblePeople(sheetId, people.data);
++  const listed = (people.data ?? []).filter((p) => (showRetired || !p.retired) && visible(p));
+   const [sort, setSort] = usePeopleSort();
+   const shown = useSortedPeople(sheetId, listed);
+   const save = useSavePerson(sheetId);
+@@ -283,4 +287,24 @@ function People({ sheetId }: { sheetId: string }) {
+   );
+ }
+ 
++/**
++ * Which people the signed-in user may see a row for: everyone, unless they act as a restricted user;
++ * then only the person with their name and the leads and members of the crews that person leads or
++ * belongs to (nobody when no person has their name). Nobody while the role is still loading.
++ */
++function useVisiblePeople(sheetId: string, people: Person[] | undefined): (p: Person) => boolean {
++  const role = useMyRole(sheetId);
++  const crews = useCrews(sheetId);
++  if (role.data === undefined) return () => false;
++  if (role.data.role !== 'restricted') return () => true;
++  const me = (people ?? []).find((p) => p.me);
++  if (me === undefined) return () => false;
++  const ids = new Set<number>([me.id]);
++  for (const c of crews.data ?? []) {
++    const people = [...(c.lead ? [c.lead] : []), ...c.members];
++    if (people.some((m) => m.id === me.id)) people.forEach((m) => ids.add(m.id));
++  }
++  return (p) => ids.has(p.id);
++}
++
+ export const contribution = SheetView.fill({ order: 10, Component: People });
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 76e844a57..2c21435e3 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -137,7 +137,7 @@ public class AccessService {
+         return saved;
+     }
+ 
+-    /** Give the user a role; a role other than clerk, steward or viewer is refused (400). */
++    /** Give the user a role; a role other than clerk, steward, viewer or restricted is refused (400). */
+     @Transactional
+     public SheetRole setRole(String sheetId, String by, String user, String roleLabel) {
+         Role role = Role.of(roleLabel);
+@@ -433,7 +433,7 @@ public class AccessService {
+         String value = settings.undatedValue(sheetId, SheetSettings.PERM + action);
+         if (value == null || value.isBlank()) {
+             return action.equals("reassign") || action.equals("reopen") ? EnumSet.of(Role.STEWARD)
+-                    : EnumSet.of(Role.CLERK, Role.STEWARD);
++                    : EnumSet.of(Role.CLERK, Role.STEWARD, Role.RESTRICTED);
+         }
+         Set<Role> allowed = EnumSet.noneOf(Role.class);
+         for (String part : value.split(",")) {
+diff --git a/src/main/java/net/officefloor/hq/app/access/MyRoleView.java b/src/main/java/net/officefloor/hq/app/access/MyRoleView.java
+index 540fb78e1..5a6fb0793 100644
+--- a/src/main/java/net/officefloor/hq/app/access/MyRoleView.java
++++ b/src/main/java/net/officefloor/hq/app/access/MyRoleView.java
+@@ -1,5 +1,5 @@
+ package net.officefloor.hq.app.access;
+ 
+-/** The role the signed-in user acts in on a sheet: clerk, steward or viewer. */
++/** The role the signed-in user acts in on a sheet: clerk, steward, viewer or restricted. */
+ public record MyRoleView(String role) {
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/access/Role.java b/src/main/java/net/officefloor/hq/app/access/Role.java
+index 9104f9ae8..91595c6c0 100644
+--- a/src/main/java/net/officefloor/hq/app/access/Role.java
++++ b/src/main/java/net/officefloor/hq/app/access/Role.java
+@@ -1,11 +1,12 @@
+ package net.officefloor.hq.app.access;
+ 
+ /**
+- * A user's role on a sheet: a clerk (the default for any name), a steward, or a viewer (sees
+- * everything, changes nothing).
++ * A user's role on a sheet: a clerk (the default for any name), a steward, a viewer (sees
++ * everything, changes nothing), or a restricted user (acts as a clerk, but the people list shows
++ * only the people of the crews they lead or belong to, and themselves).
+  */
+ public enum Role {
+-    CLERK, STEWARD, VIEWER;
++    CLERK, STEWARD, VIEWER, RESTRICTED;
+ 
+     /** The role as the screen and audit show it: lower case. */
+     public String label() {
+diff --git a/src/main/resources/db/migration/V99__role_restricted.sql b/src/main/resources/db/migration/V99__role_restricted.sql
+new file mode 100644
+index 000000000..b289c48e8
+--- /dev/null
++++ b/src/main/resources/db/migration/V99__role_restricted.sql
+@@ -0,0 +1,3 @@
++-- A fourth role, restricted, may be given: it sees on the people list only its own crews and itself.
++ALTER TABLE sheet_role DROP CONSTRAINT sheet_role_known;
++ALTER TABLE sheet_role ADD CONSTRAINT sheet_role_known CHECK (role IN ('clerk', 'steward', 'viewer', 'restricted'));
