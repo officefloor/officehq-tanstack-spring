@@ -23,10 +23,16 @@ function People() {
   const people = usePeople(sheetId, user, sheet.isSuccess);
   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
   const [showRetired] = useShowRetired();
+  // An error from an edit that was refused and closed, shown on the form that replaces the editor.
+  const [carriedError, setCarriedError] = useState('');
 
   if (!user || !sheet.data) return null;
 
   const editing = people.data?.find((p) => p.id === editingId);
+  const openEditor = (id: number) => {
+    setCarriedError('');
+    setEditingId(id);
+  };
 
   return (
     <section data-testid="people">
@@ -36,7 +42,12 @@ function People() {
         sheetId={sheetId}
         user={user}
         editing={editing}
+        initialError={carriedError}
         onDone={() => setEditingId(undefined)}
+        onRefusedEdit={(message) => {
+          setCarriedError(message);
+          setEditingId(undefined);
+        }}
       />
       <QuickAddBar sheetId={sheetId} user={user} />
       {people.isError && <p role="alert">The people could not be loaded.</p>}
@@ -45,6 +56,7 @@ function People() {
           <tr>
             <th>Name</th>
             <th>Grade</th>
+            <th>Terms</th>
             <PersonColumnHeads.Slot />
             <th />
           </tr>
@@ -54,9 +66,10 @@ function People() {
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name">{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
+              <td data-testid="person-terms">{p.terms ?? ''}</td>
               <PersonColumnCells.Slot person={p} sheetId={sheetId} user={user} />
               <td>
-                <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => setEditingId(p.id)}>
+                <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p.id)}>
                   Edit
                 </button>
               </td>
@@ -72,19 +85,27 @@ function PersonForm({
   sheetId,
   user,
   editing,
+  initialError,
   onDone,
+  onRefusedEdit,
 }: {
   sheetId: string;
   user: string;
   editing?: Person;
+  /** An error carried over from an editor that was closed because its save was refused. */
+  initialError: string;
   onDone: () => void;
+  /** An edit refused for a value the form gave: the editor closes, showing the error on the form. */
+  onRefusedEdit: (message: string) => void;
 }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState(editing?.name ?? '');
   const [grade, setGrade] = useState(editing?.grade ?? 'A');
   // The date the grade applies from; blank takes the sheet's today.
   const [gradeFrom, setGradeFrom] = useState('');
-  const [error, setError] = useState('');
+  // The person's own terms in days; blank for none.
+  const [terms, setTerms] = useState(editing?.terms == null ? '' : String(editing.terms));
+  const [error, setError] = useState(initialError);
   // The version of the person this editor loaded: the save is refused if someone saved it since.
   const [version, setVersion] = useState(editing?.version ?? 0);
 
@@ -97,6 +118,7 @@ function PersonForm({
     if (current) {
       setName(current.name);
       setGrade(current.grade);
+      setTerms(current.terms == null ? '' : String(current.terms));
       setVersion(current.version);
     }
   };
@@ -112,6 +134,7 @@ function PersonForm({
         setName('');
         setGrade('A');
         setGradeFrom('');
+        setTerms('');
       }
     },
     onError: async (e) => {
@@ -135,7 +158,13 @@ function PersonForm({
       setError('A person needs a name.');
       return;
     }
-    save.mutate({ name, grade, gradeFrom: gradeFrom.trim() });
+    if (terms.trim() !== '' && !/^\d{1,5}$/.test(terms.trim())) {
+      const message = 'Terms must be a whole number of days, or blank for none.';
+      if (editing) onRefusedEdit(message);
+      else setError(message);
+      return;
+    }
+    save.mutate({ name, grade, gradeFrom: gradeFrom.trim(), terms });
   };
 
   return (
@@ -176,6 +205,18 @@ function PersonForm({
           value={gradeFrom}
           onChange={(e) => {
             setGradeFrom(e.target.value);
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        Terms (days){' '}
+        <input
+          data-testid="person-form-terms"
+          inputMode="numeric"
+          value={terms}
+          onChange={(e) => {
+            setTerms(e.target.value);
             setError('');
           }}
         />

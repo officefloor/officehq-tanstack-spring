@@ -56,6 +56,10 @@ public class Person {
     @OrderColumn(name = "position")
     private List<Hold> holds = new ArrayList<>();
 
+    /** The person's own terms (days); null when they have none. */
+    @Column(name = "terms")
+    private Integer terms;
+
     /** Bumped on every save; an edit made against an older version is refused. */
     @Version
     @Column(name = "version", nullable = false)
@@ -120,6 +124,15 @@ public class Person {
             }
         }
         grades.add(new DatedGrade(from, grade));
+    }
+
+    public Integer getTerms() {
+        return terms;
+    }
+
+    /** Set the person's own terms (null: none). */
+    public void setTerms(Integer terms) {
+        this.terms = terms;
     }
 
     public LocalDate getRetiredFrom() {

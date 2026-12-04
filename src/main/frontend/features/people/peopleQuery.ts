@@ -20,11 +20,16 @@ export type Person = {
   held: boolean;
   /** The person's holds, inclusive: from (null: the beginning of time) to (null: open-ended), yyyy-MM-dd. */
   holds: Hold[];
+  /** The person's own terms (days after a claim's date it is due by); null when they have none. */
+  terms: number | null;
 };
 /** A hold on a person over dates, inclusive; a null end is open. */
 export type Hold = { from: string | null; to: string | null };
 /** The form's values; `gradeFrom` (yyyy-MM-dd, '' for the sheet's today) is the date the grade applies from. */
-export type PersonInput = { name: string; grade: string; gradeFrom: string };
+export type PersonInput = { name: string; grade: string; gradeFrom: string; terms: string };
+
+/** The form's terms as sent: '' (none) is null, else the whole number of days. */
+const termsOf = (terms: string) => (terms.trim() === '' ? null : Number(terms.trim()));
 
 /** The person's grade in force on a date (yyyy-MM-dd): of the grades started by then, the latest. */
 export function gradeOn(person: Pick<Person, 'grade' | 'grades'>, date: string): string {
@@ -51,14 +56,14 @@ export function usePeople(sheetId: string, user: string, enabled: boolean) {
 }
 
 export function addPerson(sheetId: string, input: PersonInput, user: string) {
-  return postJson<Person>(base(sheetId), { name: input.name, grade: input.grade }, user);
+  return postJson<Person>(base(sheetId), { name: input.name, grade: input.grade, terms: termsOf(input.terms) }, user);
 }
 
 /** Save an edit made to `version` of the person; refused (412) when someone saved it since. */
 export function updatePerson(sheetId: string, id: number, version: number, input: PersonInput, user: string) {
   return putJson<Person>(
     `${base(sheetId)}/${id}`,
-    { name: input.name, grade: input.grade, gradeFrom: input.gradeFrom === '' ? null : input.gradeFrom, version },
+    { name: input.name, grade: input.grade, gradeFrom: input.gradeFrom === '' ? null : input.gradeFrom, version, terms: termsOf(input.terms) },
     user,
   );
 }

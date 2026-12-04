@@ -88,8 +88,9 @@ public class ClaimService {
         requireValidCorrection(sheetId, personId, amount, corrects);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         LocalDate on = date == null ? today : date;
-        // The due-by is fixed now: the claim's date plus the terms of its person's grade in force then.
-        LocalDate dueBy = on.plusDays(sheets.load(sheetId, user).termsFor(person.gradeOn(on), on));
+        // The due-by is fixed now: the claim's date plus the person's own terms, else those of their
+        // grade in force then, else the sheet's.
+        LocalDate dueBy = dueBy(sheetId, user, person, on);
         Claim claim = new Claim(sheetId, personId, amount, on, dueBy, note, corrects);
         claim.listAt(claims.nextListOrder());
         Claim added = claims.saveAndFlush(claim);
@@ -108,7 +109,7 @@ public class ClaimService {
     public Claim quickAdd(String sheetId, String user, String name, BigDecimal amount) {
         sheets.load(sheetId, user);
         Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(name))
-                .orElseGet(() -> personService.add(sheetId, user, name, "A"));
+                .orElseGet(() -> personService.add(sheetId, user, name, "A", null));
         return add(sheetId, user, person.getId(), amount, null, "", null);
     }
 
@@ -366,7 +367,7 @@ public class ClaimService {
         claim.splitOff(amount);
         Claim kept = claims.saveAndFlush(claim);
         LocalDate on = kept.getDate();
-        LocalDate dueBy = on.plusDays(sheets.load(sheetId, user).termsFor(person.gradeOn(on), on));
+        LocalDate dueBy = dueBy(sheetId, user, person, on);
         Claim part = new Claim(sheetId, person.getId(), amount, on, dueBy, kept.getNote(), null);
         part.listAt(claims.nextListOrder());
         part.moveTo(ClaimStatus.OPEN);
@@ -726,5 +727,12 @@ public class ClaimService {
         }
         fields.addAll(List.of(more));
         audit.change(event, claim.getSheetId(), user, fields.toArray(String[]::new));
+    }
+
+    /** A claim's due-by, fixed at creation: its date plus the person's own terms, else the terms of
+     *  their grade in force on the date, else the sheet's terms then. */
+    private LocalDate dueBy(String sheetId, String user, Person person, LocalDate on) {
+        Integer own = person.getTerms();
+        return on.plusDays(own != null ? own : sheets.load(sheetId, user).termsFor(person.gradeOn(on), on));
     }
 }

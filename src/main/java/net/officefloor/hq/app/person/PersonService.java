@@ -1,7 +1,9 @@
 package net.officefloor.hq.app.person;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -36,15 +38,21 @@ public class PersonService {
     }
 
     @Transactional
-    public Person add(String sheetId, String user, String name, String grade) {
+    public Person add(String sheetId, String user, String name, String grade, Integer terms) {
         sheets.load(sheetId, user);
         if (people.existsBySheetIdAndNameKey(sheetId, Person.keyOf(name))) {
             throw nameInUse();
         }
         RollupService.Snapshot before = rollup.snapshot(sheetId);
-        Person added = save(new Person(sheetId, name, grade));
-        audit.change("PERSON_ADDED", sheetId, user, "name=" + added.getName(),
-                "grade=" + added.gradeOn(sheets.today(sheetId, user)));
+        Person person = new Person(sheetId, name, grade);
+        person.setTerms(terms);
+        Person added = save(person);
+        List<String> fields = new ArrayList<>(List.of("name=" + added.getName(),
+                "grade=" + added.gradeOn(sheets.today(sheetId, user))));
+        if (added.getTerms() != null) {
+            fields.add("terms=" + added.getTerms());
+        }
+        audit.change("PERSON_ADDED", sheetId, user, fields.toArray(String[]::new));
         rollup.audit(sheetId, user, before);
         return added;
     }
@@ -56,7 +64,7 @@ public class PersonService {
      */
     @Transactional
     public Person update(String sheetId, String user, long id, long version, String name, String grade,
-            LocalDate gradeFrom) {
+            LocalDate gradeFrom, Integer terms) {
         LocalDate today = sheets.today(sheetId, user);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
@@ -68,11 +76,17 @@ public class PersonService {
         }
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         person.setName(name);
+        boolean termsChanged = !Objects.equals(terms, person.getTerms());
+        person.setTerms(terms);
         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
             person.setGradeFrom(gradeFrom == null ? today : gradeFrom, grade);
         }
         Person edited = save(person);
-        audit.change("PERSON_EDITED", sheetId, user, "name=" + edited.getName(), "grade=" + edited.gradeOn(today));
+        List<String> fields = new ArrayList<>(List.of("name=" + edited.getName(), "grade=" + edited.gradeOn(today)));
+        if (termsChanged) {
+            fields.add("terms=" + (edited.getTerms() == null ? "" : edited.getTerms()));
+        }
+        audit.change("PERSON_EDITED", sheetId, user, fields.toArray(String[]::new));
         rollup.audit(sheetId, user, before);
         return edited;
     }
