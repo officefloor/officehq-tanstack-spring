@@ -39,7 +39,7 @@ function sumOfFigures(person: Person, claims: Claim[], rates: Rate[], today: str
   let cents = 0;
   let keptSettled = false;
   for (const c of claims) {
-    if (c.personId !== person.id || !countsLive(c, held)) continue;
+    if (c.personId !== person.id || !countsLive(c, held, today)) continue;
     const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
     if (d === NA) continue;
     cents += toCents(d);

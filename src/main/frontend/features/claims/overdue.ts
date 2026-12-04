@@ -1,4 +1,4 @@
-import { isOpen } from './claimsQuery';
+import { isDeferred, isOpen } from './claimsQuery';
 import type { Claim } from './claimsQuery';
 
 /** A yyyy-MM-dd date moved on by a number of days (calendar arithmetic in UTC, so no DST drift). */
@@ -12,9 +12,9 @@ export function dueBy(claim: Claim): string {
   return claim.dueBy;
 }
 
-/** Whether a claim is overdue: it is open (OPEN or PENDING) and its due-by is before the sheet's today. */
+/** Whether a claim is overdue: it is open (OPEN or PENDING), not deferred, and its due-by is before the sheet's today. */
 export function isOverdue(claim: Claim, today: string): boolean {
-  return isOpen(claim) && dueBy(claim) < today;
+  return isOpen(claim) && !isDeferred(claim, today) && dueBy(claim) < today;
 }
 
 /** What a claim's live figures depend on besides its rate and the floor: the sheet's today, its

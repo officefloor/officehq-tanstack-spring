@@ -16,7 +16,7 @@ function ClaimedTotal() {
 
   return (
     <section data-testid="rollup">
-      Claimed total: <strong data-testid="rollup-claimed-total">{claims.data && people.data ? claimed(claims.data, holdsOf(people.data)) : ''}</strong>
+      Claimed total: <strong data-testid="rollup-claimed-total">{claims.data && people.data ? claimed(claims.data, holdsOf(people.data), sheet.data.today) : ''}</strong>
       {claims.isError && <p role="alert">The claims could not be loaded.</p>}
     </section>
   );

@@ -33,13 +33,13 @@ public class ClaimController {
      *  each status it has had, oldest first. */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note,
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
-            String statedDue, String corrects, LocalDate dueBy, List<LogLine> log) {
+            String statedDue, String corrects, LocalDate dueBy, List<LogLine> log, LocalDate deferredUntil) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(), c.getOpenedBy(),
                     c.isStated(), c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
-                    c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList());
+                    c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList(), c.getDeferredUntil());
         }
     }
 
@@ -222,6 +222,20 @@ public class ClaimController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid ReassignRequest request) {
         return view(service.reassign(sheetId, userOf(user), id, request.personId()));
+    }
+
+    /** A deferral as the claim's row submits it: the date the claim is deferred until. */
+    public record DeferRequest(@NotNull LocalDate until) {
+    }
+
+    /** Defer an OPEN claim until a date after the sheet's today. */
+    @PostMapping("/claims/{id}/defer")
+    public ClaimView defer(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid DeferRequest request) {
+        return view(service.defer(sheetId, userOf(user), id, request.until()));
     }
 
     /** Void a DRAFT, OPEN or PENDING claim. */

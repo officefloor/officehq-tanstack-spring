@@ -13,6 +13,12 @@ export function isOpen(claim: Claim): boolean {
   return claim.status === 'OPEN' || claim.status === 'PENDING';
 }
 
+/** Whether a claim is deferred as of the sheet's today: OPEN, with a deferred-until date today has
+ *  not reached. A deferred claim counts in no total, is not overdue and cannot be settled. */
+export function isDeferred(claim: Claim, today: string): boolean {
+  return claim.status === 'OPEN' && !!claim.deferredUntil && today !== '' && today < claim.deferredUntil;
+}
+
 /** Whether a claim is held to its person's latest statement's figure: stated, and not PENDING (which shows its live figure). */
 export function isBound(claim: Claim): boolean {
   return claim.stated && claim.status !== 'PENDING';
@@ -35,6 +41,8 @@ export type Claim = {
   statedDue: string | null;
   /** The number of the SETTLED claim (same person) this one corrects; null unless it is a correction. */
   corrects: string | null;
+  /** The date it is deferred until (yyyy-MM-dd); null when it was never deferred. See {@link isDeferred}. */
+  deferredUntil: string | null;
   /** Each status the claim has had, oldest first: who moved it there, the sheet's today then (yyyy-MM-dd) and its due then (two decimals, or n/a). */
   log: ClaimLogLine[];
 };
@@ -76,6 +84,12 @@ export function updateClaim(sheetId: string, id: number, input: ClaimInput, user
   return putJson<Claim>(`${base(sheetId)}/claims/${id}`, input, user);
 }
 
+/** Defer an OPEN claim until a date after the sheet's today; refused (409) for a claim not OPEN or in
+ *  a closed period, (422) for a date not after today. */
+export function deferClaim(sheetId: string, id: number, until: string, user: string) {
+  return postJson<Claim>(`${base(sheetId)}/claims/${id}/defer`, { until }, user);
+}
+
 /** Move a claim to a new status; the server refuses (409) a change its status does not allow, and (403) the opener settling or approving it, or a clerk approving or rejecting (or re-settling, which a steward does to a SETTLED claim). A reject carries its reason. */
 export function claimAction(sheetId: string, id: number, action: ClaimAction, user: string, reason?: string) {
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/${action}`, action === 'reject' ? { reason } : {}, user);
@@ -101,10 +115,11 @@ export function holdsOf(people: { id: number; holds?: HoldSpan[] }[]): Holds {
   return new Map(people.map((p) => [p.id, p.holds ?? []]));
 }
 
-/** Whether a claim counts toward the live totals: it counts, and is not an open (OPEN or PENDING)
- *  claim dated within a hold of its person, unless a statement binds it. */
-export function countsLive(claim: Claim, holds: Holds): boolean {
-  if (!counts(claim)) return false;
+/** Whether a claim counts toward the live totals: it counts, is not deferred as of the sheet's
+ *  today, and is not an open (OPEN or PENDING) claim dated within a hold of its person, unless a
+ *  statement binds it. */
+export function countsLive(claim: Claim, holds: Holds, today: string): boolean {
+  if (!counts(claim) || isDeferred(claim, today)) return false;
   if (!isOpen(claim) || isBound(claim)) return true;
   return !(holds.get(claim.personId) ?? []).some(
     (h) => (h.from === null || claim.date >= h.from) && (h.to === null || claim.date <= h.to),
@@ -132,9 +147,9 @@ export function formatCents(cents: number): string {
 }
 
 /** The sum of the counting (OPEN, PENDING and SETTLED) claims' amounts, with two decimals, leaving out the
- *  open claims dated within a hold of their person. */
-export function claimed(claims: Claim[], held: Holds = new Map()): string {
-  return formatCents(claims.filter((c) => countsLive(c, held)).reduce((sum, c) => sum + toCents(c.amount), 0));
+ *  open claims dated within a hold of their person and the claims deferred as of the sheet's today. */
+export function claimed(claims: Claim[], held: Holds, today: string): string {
+  return formatCents(claims.filter((c) => countsLive(c, held, today)).reduce((sum, c) => sum + toCents(c.amount), 0));
 }
 
 /** Open the given claims together, in list order; those that cannot be opened are left as they are. */

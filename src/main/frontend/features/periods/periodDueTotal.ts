@@ -13,7 +13,7 @@ function personLiveCents(period: Period, person: Person, claims: Claim[], rates:
   const held = holdsOf([person]);
   let cents = 0;
   for (const c of claims) {
-    if (c.personId !== person.id || !countsLive(c, held) || c.date < period.from || c.date > period.to) continue;
+    if (c.personId !== person.id || !countsLive(c, held, late.today) || c.date < period.from || c.date > period.to) continue;
     const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
     if (d !== NA) cents += toCents(d);
   }

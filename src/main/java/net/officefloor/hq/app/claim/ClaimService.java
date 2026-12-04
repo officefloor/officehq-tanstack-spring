@@ -215,6 +215,10 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A " + was + " claim cannot become " + next);
         }
+        if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheetId, user))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The claim is deferred until " + claim.getDeferredUntil() + " and cannot be settled before then");
+        }
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         BigDecimal settling = null;
@@ -250,6 +254,35 @@ public class ClaimService {
         }
         rollup.audit(sheetId, user, before);
         return moved;
+    }
+
+    /**
+     * Defer an OPEN claim until a date after the sheet's today: until the sheet's today reaches it the
+     * claim counts in no total, is not overdue, cannot be settled and a statement leaves it unbound.
+     * Refused (409) for a claim that is not OPEN, a date not after today, or a claim in a closed period.
+     */
+    @Transactional
+    public Claim defer(String sheetId, String user, long id, LocalDate until) {
+        LocalDate today = sheets.today(sheetId, user);
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (claim.getStatus() != ClaimStatus.OPEN) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Only an OPEN claim can be deferred; this one is " + claim.getStatus());
+        }
+        if (until == null || !until.isAfter(today)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                    "A claim is deferred to a date after the sheet's today");
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        claim.deferUntil(until);
+        Claim deferred = claims.saveAndFlush(claim);
+        record("CLAIM_DEFERRED", user, person, deferred, deferred.getNumber(), "until=" + until);
+        rollup.audit(sheetId, user, before);
+        return deferred;
     }
 
     /**
@@ -532,7 +565,8 @@ public class ClaimService {
         if (claim.isCorrection()) {
             return figure(sheetId, person, claim); // a correction has no late charge
         }
-        return sheets.withLateCharge(sheetId, user, figure(sheetId, person, claim, status), status.isOpen(),
+        boolean open = status.isOpen() && !claim.isDeferredOn(sheets.today(sheetId, user));
+        return sheets.withLateCharge(sheetId, user, figure(sheetId, person, claim, status), open,
                 claim.getDate(), claim.getDueBy());
     }
 

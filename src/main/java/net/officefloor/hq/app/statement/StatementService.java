@@ -83,7 +83,7 @@ public class StatementService {
         int counting = 0;
         boolean kept = false;
         for (Claim c : theirs) {
-            if (!person.counts(c)) {
+            if (!person.counts(c, today)) {
                 c.unbind();
                 continue;
             }

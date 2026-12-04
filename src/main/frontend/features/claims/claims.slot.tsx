@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
 import { gradeOn, usePeople } from '../people/peopleQuery';
 import { claimDue, rateFor, useRates } from '../rates/ratesQuery';
-import { SIGNED_AMOUNT, addClaim, claimAction, claimsKey, reassignClaim, updateClaim, useClaims } from './claimsQuery';
+import { SIGNED_AMOUNT, addClaim, claimAction, claimsKey, deferClaim, isDeferred, reassignClaim, updateClaim, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
@@ -66,6 +66,8 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-due">{rates.data && floor && late ? claimDue(c, rateFor(rates.data, gradeOn(person, c.date), c.date), floor, late) : ''}</span>{' '}
             <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
             <span data-testid="claim-overdue">{today ? (isOverdue(c, today) ? 'yes' : 'no') : ''}</span>{' '}
+            <span data-testid="claim-deferred">{today ? (isDeferred(c, today) ? 'yes' : 'no') : ''}</span>{' '}
+            <span data-testid="claim-deferred-until">{today && isDeferred(c, today) ? c.deferredUntil : ''}</span>{' '}
             <span data-testid="claim-period">{periodOf(periods.data, c.date)?.name ?? ''}</span>{' '}
             <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
@@ -131,6 +133,8 @@ function ClaimStatusActions({
   const [reason, setReason] = useState('');
   const people = usePeople(sheetId, user, true);
   const [reassignTo, setReassignTo] = useState('');
+  const [deferTo, setDeferTo] = useState('');
+  const today = useSheetToday(sheetId, user);
 
   const move = useSingleMutation({
     mutationFn: (action: ClaimAction) => claimAction(sheetId, claim.id, action, user, reason.trim()),
@@ -150,6 +154,8 @@ function ClaimStatusActions({
                 : 'Only a steward can reject a claim.'
           : e instanceof HttpError && e.status === 400
             ? 'A rejection needs a reason.'
+            : action === 'settle' && isDeferred(claim, today)
+              ? `A claim deferred until ${claim.deferredUntil} cannot be settled before then.`
             : action === 'resettle' && claim.status === 'SETTLED'
               ? 'A claim in a closed period cannot be re-settled.'
               : `A ${claim.status} claim cannot change that way.`,
@@ -167,6 +173,22 @@ function ClaimStatusActions({
         e instanceof HttpError && e.status === 403
           ? 'Only a steward can reassign a claim.'
           : `This ${claim.status} claim cannot be moved to that person.`,
+      ),
+  });
+
+  const defer = useSingleMutation({
+    mutationFn: (until: string) => deferClaim(sheetId, claim.id, until, user),
+    onSuccess: () => {
+      setDeferTo('');
+      return queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 422
+          ? "A claim is deferred to a date after the sheet's today."
+          : claim.status !== 'OPEN'
+            ? `A ${claim.status} claim cannot be deferred; only an OPEN one can.`
+            : 'This claim cannot be deferred (its date is inside a closed period).',
       ),
   });
 
@@ -235,6 +257,33 @@ function ClaimStatusActions({
         }}
       >
         Reassign
+      </button>{' '}
+      <input
+        type="date"
+        data-testid="claim-defer-date"
+        aria-label="Defer until"
+        value={deferTo}
+        onChange={(e) => {
+          setDeferTo(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-defer"
+        disabled={defer.isPending}
+        onClick={() => {
+          setError('');
+          onAct();
+          const until = deferTo.trim();
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(until)) {
+            setError('Choose the date to defer the claim until.');
+            return;
+          }
+          defer.mutate(until);
+        }}
+      >
+        Defer
       </button>{' '}
       {(error || refused) && (
         <span data-testid="claim-error" role="alert">

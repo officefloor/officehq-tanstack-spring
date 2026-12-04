@@ -161,6 +161,12 @@ public class Person {
         return holds.stream().noneMatch(h -> h.covers(claim.getDate()));
     }
 
+    /** Whether a claim of this person counts toward the live totals as of the sheet's today: as
+     *  {@link #counts(Claim)}, and not deferred then. */
+    public boolean counts(Claim claim, LocalDate today) {
+        return counts(claim) && !claim.isDeferredOn(today);
+    }
+
     /** Whether a claim dated so is refused: the person is retired from an earlier date. */
     public boolean refusesClaimOn(LocalDate date) {
         return retiredFrom != null && date.isAfter(retiredFrom);

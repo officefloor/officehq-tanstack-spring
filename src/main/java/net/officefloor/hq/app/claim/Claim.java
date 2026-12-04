@@ -80,7 +80,29 @@ public class Claim {
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
 
+    /** The date the claim is deferred until; null when it was never deferred. */
+    @Column(name = "deferred_until")
+    private LocalDate deferredUntil;
+
     protected Claim() {
+    }
+
+    /** Defer the claim until a date. */
+    public void deferUntil(LocalDate until) {
+        this.deferredUntil = until;
+    }
+
+    public LocalDate getDeferredUntil() {
+        return deferredUntil;
+    }
+
+    /**
+     * Whether the claim is deferred as of the sheet's today: OPEN, with a deferred-until date the
+     * sheet's today has not reached. A deferred claim counts in no total, is not overdue and cannot
+     * be settled.
+     */
+    public boolean isDeferredOn(LocalDate today) {
+        return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
     }
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, LocalDate dueBy, String note,
