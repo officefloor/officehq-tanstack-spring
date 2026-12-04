@@ -207,7 +207,7 @@ public class PersonService {
     @Transactional
     public Person update(String sheetId, String user, long personId, Long version, String name,
             String grade, String gradeFrom, Integer terms, String contact, List<String> tags) {
-        return update(sheetId, user, personId, version, name, grade, gradeFrom, terms, null, contact, tags);
+        return update(sheetId, user, personId, version, name, grade, gradeFrom, terms, null, contact, tags, false);
     }
 
     /**
@@ -218,6 +218,17 @@ public class PersonService {
     @Transactional
     public Person update(String sheetId, String user, long personId, Long version, String name,
             String grade, String gradeFrom, Integer terms, String termsFrom, String contact, List<String> tags) {
+        return update(sheetId, user, personId, version, name, grade, gradeFrom, terms, termsFrom, contact, tags, true);
+    }
+
+    /**
+     * The edit itself. {@code asShown}: the terms were entered against those the row shows (in force
+     * on the sheet's today), so undated terms count as changed when they differ from those; otherwise
+     * (a save keeping the person's stored terms) only when they differ from those stored.
+     */
+    private Person update(String sheetId, String user, long personId, Long version, String name,
+            String grade, String gradeFrom, Integer terms, String termsFrom, String contact, List<String> tags,
+            boolean asShown) {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         if (version == null) {
@@ -257,7 +268,8 @@ public class PersonService {
             termsChanged = true;
             person.recordTerms(terms, termsFromDate);
         } else {
-            termsChanged = !Objects.equals(terms, person.getTerms());
+            termsChanged = !Objects.equals(terms, person.getTerms())
+                    || (asShown && !Objects.equals(terms, person.termsOn(today)));
             person.setTerms(terms);
         }
         // the contact is recorded only when it differs from the one stored
