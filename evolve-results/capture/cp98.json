@@ -1,0 +1,64 @@
+{
+  "checkpoint": 98,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp98_settle-batches",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A bulk settle that settles at least one claim (a claim that goes to PENDING counts) is a batch,\nnumbered 1, 2, ... on the sheet in the order the batches happen. Each claim settled by it shows its\nbatch number; a claim settled one at a time shows nothing. The screen shows the number of the last\nbatch beside the bulk settle button, or nothing when there has been none.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA bulk settle that settles at least one claim (a claim that goes to PENDING counts) is a batch,\nnumbered 1, 2, ... on the sheet in the order the batches happen. Each claim settled by it shows its\nbatch number; a claim settled one at a time shows nothing. The screen shows the number of the last\nbatch beside the bulk settle button, or nothing when there has been none.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "7a96e8df847e41e3f408f98115fddb085785c1ca",
+  "reset_sha": "",
+  "preagent_sha": "16c12705956c09e877b1056e6a045cae2489d6e5",
+  "prev_sha": "16c12705956c09e877b1056e6a045cae2489d6e5",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.5897460000000003,
+    "input_tokens": 90,
+    "output_tokens": 15234,
+    "cache_read_tokens": 2984610,
+    "cache_creation_tokens": 85973,
+    "num_turns": 45,
+    "duration_ms": 1189037,
+    "duration_api_ms": 165940,
+    "model": "claude-opus-5-5",
+    "session_id": "79850a47-3e6e-48dc-8abb-cc11061959bc",
+    "stop_reason": "success",
+    "result_text": "Settle batches are in, and all 4 tests in `bin/e2e` pass. To get scenario 2 to pass I also had to fix two existing problems that have nothing to do with batches. They're described below.\n\n**The batch feature**\n- **Stored data:** migration `V58__settle_batch.sql` adds a batch counter to each sheet (starting at 0, meaning no batches yet) and a batch number column to claims (empty unless a batch settled the claim). I used V58 because a Java migration already has V57.\n- **Server:**\n  - A bulk settle gets a new batch number only when its first claim actually settles or goes to PENDING. A press that settles nothing uses no number. Every later claim settled by the same press gets that same number.\n  - Settling a claim on its own never sets a number.\n  - The claim and sheet data the server sends now include the batch number. The audit lines are unchanged, as the test expects.\n- **Screen:** each claim row shows its batch number (`claim-batch`), and the last batch number appears beside the bulk settle button (`bulk-settle-batch`). Both are blank when there's nothing to show.\n\n**Two choices the request didn't cover:**\n- When a steward rejects a PENDING claim it goes back to OPEN and loses its batch number. If it is later settled on its own, it shows nothing.\n- When a PENDING claim is approved, or a batch-settled claim is later voided, it keeps its batch number.\n\n**The two existing problems:**\n1. **A viewer acting for a steward couldn't edit claims.** The server treats a viewer with a current delegation from a steward as a steward. But the claim screen in `claims.slot.tsx` checked only the plain role and showed \"Your role may not edit a claim\". The screen now also checks delegations, the same way the server does.\n2. **Missing `for=` in audit lines.** The test expects a SNAPSHOT line written by a delegated user to end with `for=vic`. `Audit.java` deliberately left SNAPSHOT out, because it treated SNAPSHOT as a figures-only line like ROLLUP and TOTALS. I took SNAPSHOT out of that group, so delegated SNAPSHOT lines now carry `for=`. This changes existing audit output, so you may want to check it's what you intended.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.5897460000000003,
+        "num_turns": 45,
+        "duration_ms": 1189037,
+        "duration_api_ms": 165940,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp98.agent.jsonl",
+  "agent_diff_file": "cp98.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
