@@ -1,0 +1,148 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 1d2410271..6dc7dfb90 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -337,6 +337,21 @@ public class Claim {
+         this.listOrder = order;
+     }
+ 
++    /**
++     * Move the claim to another person as a merge does: it keeps its date and any figure a statement
++     * bound it to, and is listed at {@code order} (as the new person's newest claim).
++     */
++    public void mergeInto(Long personId, long order) {
++        this.personId = personId;
++        this.listOrder = order;
++    }
++
++    /** Bind the claim as another is bound (a copy keeping the figure a statement bound the original to). */
++    public void bindAs(Claim other) {
++        this.stated = other.stated;
++        this.statedDue = other.statedDue;
++    }
++
+     public Long getListOrder() {
+         return listOrder;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/person/MergeService.java b/src/main/java/net/officefloor/hq/app/person/MergeService.java
+index c33b9452b..fb9235dcc 100644
+--- a/src/main/java/net/officefloor/hq/app/person/MergeService.java
++++ b/src/main/java/net/officefloor/hq/app/person/MergeService.java
+@@ -25,11 +25,12 @@ import org.springframework.web.server.ResponseStatusException;
+ 
+ /**
+  * Merging one person into another on a sheet. The merged person's claims move to the other (their
+- * numbers and dates kept, listed after the other's claims in the order they were added, each losing
+- * any figure a statement bound it to); their name and aliases become the other's aliases; their
++ * numbers, dates and any figure a statement bound them to kept, listed after the other's claims in
++ * the order they were added); their statements go to the other (counted with the other's, whose last
++ * statement stays theirs, or, having none, becomes the merged person's last); their name and aliases become the other's aliases; their
+  * patrons are added to the other's (not the other themselves, no repeats), anyone naming them as
+  * patron names the other instead (no repeats, no one their own patron), and their pool memberships
+- * move to the other (shares added where the other is already a member). Their statements, holds,
++ * move to the other (shares added where the other is already a member). Their holds,
+  * watchers and contact are dropped, and the merged person leaves the sheet.
+  */
+ @Service
+@@ -116,7 +117,7 @@ public class MergeService {
+                 .sorted(Comparator.comparing(Claim::getId))
+                 .toList();
+         for (Claim c : theirClaims) {
+-            c.reassignTo(into.getId(), claims.nextListOrder());
++            c.mergeInto(into.getId(), claims.nextListOrder());
+             claims.save(c);
+         }
+         claims.flush();
+@@ -142,9 +143,8 @@ public class MergeService {
+             }
+         }
+ 
+-        // Statements and watchers are dropped.
+-        statements.deleteAll(statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId()));
+-        statements.flush();
++        // Statements go to the other (theirs stay last); watchers are dropped.
++        statements.carry(statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId()), sheetId, into.getId());
+         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
+         watches.flush();
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/person/TransferService.java b/src/main/java/net/officefloor/hq/app/person/TransferService.java
+index 857c6d216..e4039805a 100644
+--- a/src/main/java/net/officefloor/hq/app/person/TransferService.java
++++ b/src/main/java/net/officefloor/hq/app/person/TransferService.java
+@@ -38,9 +38,10 @@ import org.springframework.web.server.ResponseStatusException;
+  * from-date), their terms, contact and aliases, and their claims with their status, dates, notes,
+  * tags, frozen figures, logs and comments. Each claim that had a number takes the next number of
+  * the other sheet, in the order the claims were opened (by the sheet's today when each was opened,
+- * then by the order they were added); a figure a statement bound is lost, no statement goes with
+- * them, and references are not carried. The person leaves this sheet entirely: their patron links
+- * (either way), pool memberships, statements, holds and watches are dropped. When a person on the
++ * then by the order they were added); a figure a statement bound is kept, their statements go with
++ * them (counted with those of a person they are merged into, whose last statement stays theirs), and
++ * references are not carried. The person leaves this sheet entirely: their patron links (either
++ * way), pool memberships, holds and watches are dropped. When a person on the
+  * other sheet goes by one of their names or aliases, they are merged into that person instead, as a
+  * merge does: their claims are listed after the other's, their name and aliases become the other's
+  * aliases, and their grades, terms and contact are dropped.
+@@ -159,7 +160,9 @@ public class TransferService {
+         Map<Long, Claim> copies = new HashMap<>();
+         Map<Long, List<ClaimLogEntry>> logsOf = new HashMap<>();
+         for (Claim c : theirs) {
+-            Claim copy = claims.save(c.transferredTo(target, arrived.getId(), claims.nextListOrder()));
++            Claim moved = c.transferredTo(target, arrived.getId(), claims.nextListOrder());
++            moved.bindAs(c);
++            Claim copy = claims.save(moved);
+             copies.put(c.getId(), copy);
+             logsOf.put(c.getId(), logs.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId()));
+         }
+@@ -216,8 +219,7 @@ public class TransferService {
+         patronages.flush();
+         members.deleteAll(members.findByPersonIdOrderByIdAsc(from.getId()));
+         members.flush();
+-        statements.deleteAll(statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId()));
+-        statements.flush();
++        statements.carry(statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId()), target, arrived.getId());
+         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
+         watches.flush();
+         String name = from.getName();
+diff --git a/src/main/java/net/officefloor/hq/app/statement/Statement.java b/src/main/java/net/officefloor/hq/app/statement/Statement.java
+index fa347f190..8c04ed1fa 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/Statement.java
++++ b/src/main/java/net/officefloor/hq/app/statement/Statement.java
+@@ -47,6 +47,11 @@ public class Statement {
+         this.takenBy = takenBy;
+     }
+ 
++    /** A copy of the statement, as taken for a person on a sheet (it moved with a merge or a transfer). */
++    public Statement copyFor(String sheetId, Long personId) {
++        return new Statement(sheetId, personId, dueTotal, takenOn, claims, takenBy);
++    }
++
+     public Long getId() {
+         return id;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java b/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
+index 7fb7bebd2..ff1842f85 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
+@@ -13,4 +13,21 @@ public interface StatementRepository extends JpaRepository<Statement, Long> {
+ 
+     /** The person's statements on the sheet, oldest first. */
+     List<Statement> findBySheetIdAndPersonIdOrderByIdAsc(String sheetId, Long personId);
++
++    /**
++     * Carry a person's statements to the person who receives them (by a merge or a transfer): the
++     * receiver's statements become the carried ones followed by their own, so their count is their
++     * own plus the other's and their last statement stays theirs (or, having none, is the other's).
++     */
++    default void carry(List<Statement> carried, String sheetId, Long intoId) {
++        List<Statement> own = findBySheetIdAndPersonIdOrderByIdAsc(sheetId, intoId);
++        List<Statement> copies = new java.util.ArrayList<>();
++        carried.forEach(s -> copies.add(s.copyFor(sheetId, intoId)));
++        own.forEach(s -> copies.add(s.copyFor(sheetId, intoId)));
++        deleteAll(carried);
++        deleteAll(own);
++        flush();
++        copies.forEach(this::save);
++        flush();
++    }
+ }

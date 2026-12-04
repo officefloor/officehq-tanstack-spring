@@ -1,0 +1,74 @@
+{
+  "checkpoint": 136,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp136_bindings-follow",
+  "phase": "mid",
+  "type": "mutative",
+  "mutates": [
+    107,
+    108,
+    111,
+    128
+  ],
+  "replaced_tests": [
+    "cp107_merge-people.spec.ts::merge people",
+    "cp108_patron-shares.spec.ts::patron shares scenario 1",
+    "cp111_transfer-person.spec.ts::transfer person",
+    "cp128_transfer-merges.spec.ts::transfer merges"
+  ],
+  "request": {
+    "spec": "Claims that move with a merge or a transfer now keep the figure a statement bound them to, and\nthe receiving person's statement count becomes their own plus the other's; the receiving person's\nlast statement stays theirs (or, having none, becomes the other's).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nClaims that move with a merge or a transfer now keep the figure a statement bound them to, and\nthe receiving person's statement count becomes their own plus the other's; the receiving person's\nlast statement stays theirs (or, having none, becomes the other's).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "c355b32f95242f40baaa81a8ae39b37f9c686ff7",
+  "reset_sha": "",
+  "preagent_sha": "12e5884661e026d1303268c2fd092cb23887ea5e",
+  "prev_sha": "12e5884661e026d1303268c2fd092cb23887ea5e",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6271664000000001,
+    "input_tokens": 26,
+    "output_tokens": 7140,
+    "cache_read_tokens": 479552,
+    "cache_creation_tokens": 48544,
+    "num_turns": 17,
+    "duration_ms": 294535,
+    "duration_api_ms": 70842,
+    "model": "claude-opus-5-5",
+    "session_id": "93d1d88a-99a4-41ce-9115-b2cbed728345",
+    "stop_reason": "success",
+    "result_text": "Merges and transfers now carry statement bindings and statements across to the receiving person. `bin/e2e` passes all four tests in the spec. The change is server-only: no front-end changes and no database migration were needed.\n\n**Claims keep their bound figure**\n- **Merge** (`MergeService`): the moved claims now go through a new `Claim.mergeInto(...)`. It changes the person and list position but keeps any figure a statement bound the claim to. The old `reassignTo` still drops the binding, and the separate move-claim-to-another-person action (`ClaimService:772`) still uses it, as before.\n- **Transfer** (`TransferService`): each copied claim also takes the original's binding through a new `Claim.bindAs(...)`. Sheet cloning uses the same copy method but doesn't call this, so clones still start with no bindings.\n\n**Statements move to the receiving person**\n- Both services used to delete the departing person's statements. They now call a new `StatementRepository.carry(...)` instead.\n- A person's \"last statement\" is simply their statement with the highest id. To keep the receiver's own last statement on top, `carry` deletes both people's statements and inserts them again: the other person's first, then the receiver's own.\n- The count therefore becomes their own plus the other's. The last statement stays the receiver's, or becomes the other's if the receiver had none.\n- On a transfer to a sheet with no matching person, the statements go with the person to the new sheet.\n\n**Side effects of re-inserting statements**\n- The receiver's statements get new ids. Nothing I found refers to statement ids (the front end uses per-person summaries), but as-of history will record them as new rows on the date of the merge.\n- If a steward cancels the receiver's last statement after a merge, the next one shown can be one that came from the merged person.\n\nI also updated the class comments on `MergeService` and `TransferService` to describe the new behaviour.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6271664000000001,
+        "num_turns": 17,
+        "duration_ms": 294535,
+        "duration_api_ms": 70842,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp136.agent.jsonl",
+  "agent_diff_file": "cp136.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
