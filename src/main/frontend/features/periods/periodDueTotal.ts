@@ -7,13 +7,24 @@ import { claimDue, NA, rateFor } from '../rates/ratesQuery';
 import type { Rate } from '../rates/ratesQuery';
 import type { Period } from './periodsQuery';
 
-/** A person's live due-total for a period, in cents: the due of their counting claims dated in it,
- *  as each claim shows it, skipping n/a and their open claims dated within one of their holds. */
+/** A claim's status at the end of a day (yyyy-MM-dd), as its status log records it: the status of
+ *  its last log line made on or before that day; undefined when it was added after it. */
+export function statusAsOf(claim: Claim, day: string): Claim['status'] | undefined {
+  let status: Claim['status'] | undefined;
+  for (const line of claim.log ?? []) if (line.on <= day) status = line.status;
+  return status;
+}
+
+/** A person's live due-total for a period, in cents: the due (as each claim shows it now) of their
+ *  claims dated in it that counted by the status they had at the end of its last day, skipping n/a,
+ *  their deferred claims and their open claims dated within one of their holds. */
 function personLiveCents(period: Period, person: Person, claims: Claim[], rates: Rate[], floor: string, late: Late): number {
   const held = holdsOf([person]);
   let cents = 0;
   for (const c of claims) {
-    if (c.personId !== person.id || !countsLive(c, held, late.today) || c.date < period.from || c.date > period.to) continue;
+    if (c.personId !== person.id || c.date < period.from || c.date > period.to) continue;
+    const status = statusAsOf(c, period.to);
+    if (status === undefined || !countsLive({ ...c, status }, held, late.today)) continue;
     const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
     if (d !== NA) cents += toCents(d);
   }

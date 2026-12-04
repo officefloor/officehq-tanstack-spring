@@ -9,6 +9,8 @@ import java.util.Map;
 import java.util.Objects;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimLogEntry;
+import net.officefloor.hq.app.claim.ClaimLogRepository;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
@@ -46,9 +48,11 @@ public class RollupService {
     private final RateRepository rates;
     private final SheetRepository sheets;
     private final Audit audit;
+    private final ClaimLogRepository log;
 
     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
-            SheetRepository sheets, Audit audit) {
+            SheetRepository sheets, Audit audit, ClaimLogRepository log) {
+        this.log = log;
         this.people = people;
         this.claims = claims;
         this.rates = rates;
@@ -120,9 +124,11 @@ public class RollupService {
         LocalDate today = sheet == null ? null : sheet.getToday();
         long due = 0;
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+        Map<Long, ClaimStatus> asOf = statusesAsOf(sheetId, to);
         for (Claim c : sheetClaims) {
             Person p = byId.get(c.getPersonId());
-            if (p == null || !p.counts(c, today) || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
+            if (p == null || c.getDate().isBefore(from) || c.getDate().isAfter(to)
+                    || !p.countsAs(c, asOf.get(c.getId()), today)) {
                 continue;
             }
             BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c), c);
@@ -142,12 +148,13 @@ public class RollupService {
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromAscIdAsc(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         LocalDate today = sheet == null ? null : sheet.getToday();
+        Map<Long, ClaimStatus> asOf = statusesAsOf(sheetId, to);
         Map<Long, String> totals = new LinkedHashMap<>();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             long due = 0;
             for (Claim c : sheetClaims) {
-                if (!c.getPersonId().equals(p.getId()) || !p.counts(c, today) || c.getDate().isBefore(from)
-                        || c.getDate().isAfter(to)) {
+                if (!c.getPersonId().equals(p.getId()) || c.getDate().isBefore(from) || c.getDate().isAfter(to)
+                        || !p.countsAs(c, asOf.get(c.getId()), today)) {
                     continue;
                 }
                 BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c), c);
@@ -158,6 +165,20 @@ public class RollupService {
             totals.put(p.getId(), format(due));
         }
         return totals;
+    }
+
+    /**
+     * Each claim's status at the end of a day, as its status log records it (by claim id): the
+     * status of its last line made on or before the day; a claim added after the day has none.
+     */
+    private Map<Long, ClaimStatus> statusesAsOf(String sheetId, LocalDate day) {
+        Map<Long, ClaimStatus> asOf = new java.util.HashMap<>();
+        for (ClaimLogEntry e : log.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (!e.getChangedOn().isAfter(day)) {
+                asOf.put(e.getClaimId(), e.getStatus());
+            }
+        }
+        return asOf;
     }
 
     /** Audit how the sheet's figures moved since {@code before}; nothing when none moved. */
