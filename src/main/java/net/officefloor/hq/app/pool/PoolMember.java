@@ -58,4 +58,14 @@ public class PoolMember {
     public BigDecimal getShare() {
         return share;
     }
+
+    /** Make another person the member (a merge moved the membership). */
+    public void moveTo(Long personId) {
+        this.personId = personId;
+    }
+
+    /** Add a share to the member's (a merge brought another's share in). */
+    public void addShare(BigDecimal more) {
+        this.share = this.share.add(more);
+    }
 }

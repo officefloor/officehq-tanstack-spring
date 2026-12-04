@@ -10,4 +10,10 @@ public interface PatronageRepository extends JpaRepository<Patronage, Long> {
 
     /** Whether the person already has this patron. */
     boolean existsByPersonIdAndPatronId(Long personId, Long patronId);
+
+    /** The patrons the person names, in the order named. */
+    List<Patronage> findByPersonIdOrderByIdAsc(Long personId);
+
+    /** The links naming the person as patron, in the order named. */
+    List<Patronage> findByPatronIdOrderByIdAsc(Long patronId);
 }

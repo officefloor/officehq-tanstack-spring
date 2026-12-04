@@ -94,10 +94,16 @@ public class PersonController {
     public record BulkGradeView(int graded) {
     }
 
-    private final PersonService service;
+    /** A merge: the id of the person the merged one is merged into. */
+    public record MergeRequest(@NotNull Long intoId) {
+    }
 
-    public PersonController(PersonService service) {
+    private final PersonService service;
+    private final MergeService merges;
+
+    public PersonController(PersonService service, MergeService merges) {
         this.service = service;
+        this.merges = merges;
     }
 
     @GetMapping
@@ -155,6 +161,17 @@ public class PersonController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid AliasRequest request) {
         return view(sheetId, user, service.addAlias(sheetId, userOf(user), id, request.alias()));
+    }
+
+    /** A steward merges the person into another; refused for anyone else (403), the same person or
+     *  either of them retired (409). Returns the person merged into. */
+    @PostMapping("/{id}/merge")
+    public PersonView merge(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid MergeRequest request) {
+        return view(sheetId, user, merges.merge(sheetId, userOf(user), id, request.intoId()));
     }
 
     /** Put a hold on the person; refused (400) when it ends before it starts. */

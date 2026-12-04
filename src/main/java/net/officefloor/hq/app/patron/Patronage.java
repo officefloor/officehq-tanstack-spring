@@ -49,4 +49,14 @@ public class Patronage {
     public Long getPatronId() {
         return patronId;
     }
+
+    /** Name another person as the one who names this patron (a merge moved the person). */
+    public void movePerson(Long personId) {
+        this.personId = personId;
+    }
+
+    /** Name another person as the patron (a merge moved the patron). */
+    public void movePatron(Long patronId) {
+        this.patronId = patronId;
+    }
 }

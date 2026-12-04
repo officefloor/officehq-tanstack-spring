@@ -95,3 +95,8 @@ export function retirePerson(sheetId: string, id: number, from: string, user: st
 export function bulkGrade(sheetId: string, ids: number[], grade: string, from: string, user: string) {
   return postJson<{ graded: number }>(`${base(sheetId)}/bulk-grade`, { ids, grade, from: from === '' ? null : from }, user);
 }
+
+/** A steward merges the person into another; refused for anyone else, the same person, or either retired. */
+export function mergePerson(sheetId: string, id: number, intoId: number, user: string) {
+  return postJson<Person>(`${base(sheetId)}/${id}/merge`, { intoId }, user);
+}

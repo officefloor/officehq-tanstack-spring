@@ -10,4 +10,7 @@ public interface StatementRepository extends JpaRepository<Statement, Long> {
 
     /** The person's last statement on the sheet, if any. */
     java.util.Optional<Statement> findFirstBySheetIdAndPersonIdOrderByIdDesc(String sheetId, Long personId);
+
+    /** The person's statements on the sheet, oldest first. */
+    List<Statement> findBySheetIdAndPersonIdOrderByIdAsc(String sheetId, Long personId);
 }
