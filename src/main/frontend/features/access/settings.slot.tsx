@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetView } from '../../slots/defs/sheetView';
 import { GRADES } from '../people/usePeople';
-import { PERM_ACTIONS, useSaveSettings, useSettings, type PermAction, type SettingsInput } from './useAccess';
+import { PERM_ACTIONS, policyVersion, useSaveSettings, useSettings, type PermAction, type SettingsInput } from './useAccess';
 import { Fig } from '../locale/Fig';
 
 type Key = keyof SettingsInput;
@@ -77,6 +77,9 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
   return (
     <section data-testid="settings">
       <h2>Settings</h2>
+      <p>
+        Policy version <span data-testid="policy-version">{policyVersion(current)}</span>
+      </p>
       <form data-testid="settings-form" onSubmit={submit}>
         <label>
           Clerk limit {field('clerkLimit', 'setting-clerk-limit', '0.00 (blank: no limit)')}

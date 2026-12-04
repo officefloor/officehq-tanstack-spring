@@ -12,8 +12,12 @@ import org.springframework.stereotype.Component;
  * the terms, the sheet's and each grade's, the cap) is recorded from a from-date. The value in
  * force on a date is the one with the latest from-date on or before it; before every from-date the
  * sheet's starting value (floor 1.00, late percent 0.00, terms 14 days), or none for a key without
- * one. A claim's floor, late percent and terms are those in force on its date; the clerk limit and
- * the cap those in force on the sheet's today.
+ * one. A claim's floor, late percent, terms and clerk limit are those in force on its date; a
+ * person's cap the one in force on the date of their latest claim that counts.
+ *
+ * The policy settings (the rounding mode, the floor, the cap, the terms, the late percent and the
+ * clerk limit, the sheet's own) are versioned together: every change to one of them is a new policy
+ * version, numbered from 1 in the order made, from the from-date it was recorded from.
  */
 @Component
 public class SheetSettings {
@@ -125,6 +129,25 @@ public class SheetSettings {
         // kept with the sheet's today, so the settings as they stood on an earlier date can be worked out
         changes.saveAndFlush(new SettingChange(sheetId, key, from, value,
                 sheets.findById(sheetId).map(Sheet::getToday).orElse(null)));
+    }
+
+    /** The keys of the policy settings: a change to any of them is a new policy version. */
+    public static final java.util.Set<String> POLICY_KEYS = java.util.Set.of(ROUNDING, FLOOR, CAP, TERMS, LATE_PCT, CLERK_LIMIT);
+
+    /** The from-date of each policy version, in the order made (version n is the n-th). */
+    public List<LocalDate> policyVersions(String sheetId) {
+        return changes.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .filter(c -> POLICY_KEYS.contains(c.getKey()))
+                .map(SettingChange::getFrom)
+                .toList();
+    }
+
+    /** The policy version in force on the date: how many versions are from a date on or before it. */
+    public static int policyVersionOn(List<LocalDate> versions, LocalDate date) {
+        if (date == null) {
+            return 0;
+        }
+        return (int) versions.stream().filter(from -> from == null || !from.isAfter(date)).count();
     }
 
     /**

@@ -257,8 +257,15 @@ public class Dues {
         for (BigDecimal part : held) {
             sum = sum.add(part);
         }
-        // the cap in force on the sheet's today, less the person's cut total
-        return capped(sum, settings.capOn(sheetId, today), sheetId, person);
+        // the cap in force on the date of their latest claim that counts (none: the sheet's today),
+        // less the person's cut total
+        return capped(sum, settings.capOn(sheetId, capDate(counting, today)), sheetId, person);
+    }
+
+    /** The date whose cap holds a person's total: that of their latest claim that counts; {@code otherwise} with none. */
+    private static LocalDate capDate(List<Claim> counting, LocalDate otherwise) {
+        return counting.stream().map(Claim::getDate).filter(java.util.Objects::nonNull)
+                .max(java.util.Comparator.naturalOrder()).orElse(otherwise);
     }
 
     /**
@@ -454,6 +461,6 @@ public class Dues {
                 sum = sum.add(shown);
             }
         }
-        return capped(sum, SheetSettings.capOn(past.settings(), day), sheetId, person);
+        return capped(sum, SheetSettings.capOn(past.settings(), capDate(counting, day)), sheetId, person);
     }
 }

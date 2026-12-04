@@ -6,7 +6,7 @@ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { useColumnShown } from '../columns/useColumns';
 import { SheetView } from '../../slots/defs/sheetView';
 import { gradeOn, usePeople, type Grade } from '../people/usePeople';
-import { useSettings } from '../access/useAccess';
+import { settingOn, useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
 import { hundredths, keepsFigure, keepsSettledDue, roundsHalfUp, useClaimDue, money, trimmedSum, useRateOf, useRates, useSetRate, useWithdrawRate } from './useRates';
 import { Fig } from '../locale/Fig';
@@ -436,21 +436,38 @@ function useUncappedDueTotals(sheetId: string): (personId: number) => bigint | n
   };
 }
 
-/** The sheet's cap in hundredths: a person's due-total is at most it; null when none is set. */
-function useCap(sheetId: string): bigint | null {
-  const cap = useSettings(sheetId).data?.cap ?? null;
-  // the server gives it with two decimals
-  return cap === null ? null : BigInt(cap.replace('.', ''));
+/**
+ * A person's cap in hundredths: the one in force on the date of their latest claim that counts
+ * (with none, on the sheet's today); null when none is in force then.
+ */
+function useCapOf(sheetId: string): (personId: number) => bigint | null {
+  const settings = useSettings(sheetId).data;
+  const people = usePeople(sheetId).data ?? [];
+  const claims = useClaims(sheetId).data ?? [];
+  const today = useSheetToday(sheetId);
+  return (personId) => {
+    const person = people.find((p) => p.id === personId);
+    const heldIds = heldIdsOf(person ? [person] : []);
+    let latest: string | null = null;
+    for (const c of claims) {
+      if (c.personId === personId && countsLive(c, heldIds) && (latest === null || c.date > latest)) latest = c.date;
+    }
+    const date = latest ?? today;
+    const cap = date ? settingOn(settings, 'cap', date, null) : null;
+    // recorded with two decimals; blank is none
+    return cap === null || cap.trim() === '' ? null : hundredths(cap);
+  };
 }
 
 /**
- * The most a person's due-total may be, in hundredths: the sheet's cap less their cut total (not
- * below 0.00); null when no cap is set.
+ * The most a person's due-total may be, in hundredths: their cap (see {@link useCapOf}) less their
+ * cut total (not below 0.00); null when no cap is in force for them.
  */
 function useRoom(sheetId: string): (personId: number) => bigint | null {
-  const cap = useCap(sheetId);
+  const capOf = useCapOf(sheetId);
   const cutOf = useCutTotals(sheetId);
   return (personId) => {
+    const cap = capOf(personId);
     if (cap === null) return null;
     const room = cap - cutOf(personId);
     return room > 0n ? room : 0n;

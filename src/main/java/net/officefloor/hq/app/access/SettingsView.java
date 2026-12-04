@@ -36,6 +36,9 @@ import java.util.Map;
  * {@code scoreLog} is the score log switch (not dated): "on", null when blank (off).
  * {@code maxOpen} is the maximum of open claims per person (whole number, not dated), null when blank (none).
  * {@code proofKinds} is the proof kinds (a comma separated list, not dated), null when blank (none).
+ * {@code policyVersions} is the from-date (yyyy-MM-dd) of each policy version, in the order made:
+ * the current policy version is how many there are, and a claim's the number of them from a date on
+ * or before its date.
  */
 public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
         String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap,
@@ -45,7 +48,8 @@ public record SettingsView(String clerkLimit, String floor, int terms, String la
         int fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
         Integer escalateAfter, Integer reviewSla, String proofKinds,
         String defaultGrade, String clerkLimitA, String clerkLimitB, String clerkLimitC,
-        Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen, Integer pendingSla) {
+        Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen, Integer pendingSla,
+        List<String> policyVersions) {
 
     /** One recorded value of a dated setting: its key, from-date (yyyy-MM-dd) and value (null: blank). */
     public record Recorded(String key, String from, String value) {

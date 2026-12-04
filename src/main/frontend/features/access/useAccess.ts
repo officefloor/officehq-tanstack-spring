@@ -29,7 +29,7 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
    *  that date uses it in place of the sheet's proof threshold; null when blank (none). */
   proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null;
   /** Each grade's own clerk limit in force on the sheet's today (two decimals, dated like the floor,
-   *  key clerk-limit-<grade>): a claim whose person's grade on the sheet's today has one set uses it
+   *  key clerk-limit-<grade>): a claim whose person's grade on the sheet's today has one set on the claim's date uses it
    *  in place of the sheet's clerk limit; null when blank (none). */
   clerkLimitA: string | null; clerkLimitB: string | null; clerkLimitC: string | null;
   /** The grace days (whole days, not dated): an open period closes once its to-date plus them is
@@ -81,6 +81,10 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
    *  key rounding): a claim whose date has one in force rounds its live figures by it; null when none. */
   rounding: string | null;
   recorded: RecordedSetting[];
+  /** The from-date (yyyy-mm-dd) of each policy version, in the order made: every change to the
+   *  rounding mode, the floor, the cap, the terms, the late percent or the clerk limit (the sheet's
+   *  own) is a new version, numbered from 1. */
+  policyVersions: string[];
   /** The permission matrix as entered, by action: the roles (comma separated) that may take it;
    *  '' when blank (the standing rule: open, settle, void and close by clerk and steward; reassign
    *  and reopen by steward). Not dated. */
@@ -101,6 +105,14 @@ export function settingOn(settings: Settings | undefined, key: string, date: str
     if (r.key === key && r.from <= date && (found === undefined || r.from > found.from)) found = r;
   }
   return found === undefined ? start : found.value;
+}
+/** The current policy version: how many versions have been made. */
+export function policyVersion(settings: Settings | undefined): number {
+  return settings?.policyVersions?.length ?? 0;
+}
+/** The policy version in force on the date: how many versions are from a date on or before it. */
+export function policyVersionOn(settings: Settings | undefined, date: string): number {
+  return (settings?.policyVersions ?? []).filter((from) => !from || from <= date).length;
 }
 /** The grace days of the grade in force on the date (key grace-<grade>); 0 when it has none then. */
 export function graceOn(settings: Settings | undefined, grade: string, date: string): number {

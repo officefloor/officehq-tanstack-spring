@@ -7,7 +7,7 @@ import { periodOf, usePeriods } from '../periods/usePeriods';
 import { money, useClaimDue, useOverdueFrom } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
 import { useSession } from '../session/useSession';
-import { useRoles, useSettings } from '../access/useAccess';
+import { policyVersionOn, useRoles, useSettings } from '../access/useAccess';
 import { useVoidReasons } from '../voidreasons/useVoidReasons';
 import { useClaimFromTemplate, useTemplates } from '../templates/useTemplates';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
@@ -89,8 +89,9 @@ function ClaimRow({
   const period = periodOf(usePeriods(sheetId).data ?? [], c.dueBy);
   // due by the date fixed when it was created; overdue when OPEN and that is before the sheet's today
   const today = useSheetToday(sheetId);
-  const reviewSla = useSettings(sheetId).data?.reviewSla;
-  const pendingSla = useSettings(sheetId).data?.pendingSla;
+  const settings = useSettings(sheetId).data;
+  const reviewSla = settings?.reviewSla;
+  const pendingSla = settings?.pendingSla;
   // the grace days of the person's grade on the claim's date put off when it is overdue
   const owner = (usePeople(sheetId).data ?? []).find((p) => p.id === c.personId);
   const overdueFrom = useOverdueFrom(sheetId)(c, gradeOn(owner, c.date));
@@ -210,6 +211,7 @@ function ClaimRow({
       <span data-testid="claim-period">{period?.name ?? ''}</span>{' '}
       <span data-testid="claim-note">{c.note}</span>{' '}
       <span data-testid="claim-due"><Fig v={due} /></span>{' '}
+      policy <span data-testid="claim-policy">{policyVersionOn(settings, c.date)}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
       due by <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
       overdue <span data-testid="claim-overdue">{isOverdue(c, today, overdueFrom) ? 'yes' : 'no'}</span>{' '}

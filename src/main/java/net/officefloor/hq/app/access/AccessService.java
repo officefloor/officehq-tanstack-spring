@@ -598,7 +598,8 @@ public class AccessService {
                 money(settings.gradeClerkLimitOn(sheetId, "C", today)),
                 settings.scoreMid(sheetId), settings.scoreHigh(sheetId),
                 settings.scoreLog(sheetId) ? "on" : null, settings.maxOpen(sheetId),
-                settings.pendingSla(sheetId));
+                settings.pendingSla(sheetId),
+                settings.policyVersions(sheetId).stream().map(LocalDate::toString).toList());
     }
 
     private static String money(BigDecimal value) {
@@ -633,24 +634,25 @@ public class AccessService {
     }
 
     /**
-     * The clerk limit in force for a claim of a person of the grade (null: none): the grade's own
-     * limit on the sheet's today when one is set, else the sheet's; null for no limit.
+     * The clerk limit in force for a claim, dated {@code date}, of a person of the grade (null:
+     * none): the grade's own limit on the claim's date when one is set, else the sheet's; null for
+     * no limit.
      */
     @Transactional(readOnly = true)
-    public BigDecimal clerkLimitFor(String sheetId, String grade) {
-        return settings.clerkLimitFor(sheetId, grade, sheets.today(sheetId));
+    public BigDecimal clerkLimitFor(String sheetId, String grade, LocalDate date) {
+        return settings.clerkLimitFor(sheetId, grade, date);
     }
 
     /**
-     * Whether the user is a clerk settling a claim, of a person of the grade, whose due is above
-     * the clerk limit in force for it. A steward settles anything; a due of n/a (null) is within
-     * any limit.
+     * Whether the user is a clerk settling a claim, dated {@code date}, of a person of the grade,
+     * whose due is above the clerk limit in force on the claim's date. A steward settles anything;
+     * a due of n/a (null) is within any limit.
      */
-    public boolean isOverLimit(String sheetId, String user, String grade, BigDecimal due) {
+    public boolean isOverLimit(String sheetId, String user, String grade, LocalDate date, BigDecimal due) {
         if (due == null || roleOf(sheetId, user) == Role.STEWARD) {
             return false;
         }
-        BigDecimal limit = clerkLimitFor(sheetId, grade);
+        BigDecimal limit = clerkLimitFor(sheetId, grade, date);
         return limit != null && due.compareTo(limit) > 0;
     }
 
