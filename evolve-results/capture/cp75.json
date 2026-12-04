@@ -1,0 +1,64 @@
+{
+  "checkpoint": 75,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp75_bulk-grade",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "People can be selected (a checkbox on each row) and given a grade together: a grade, a from-date\n(default the sheet's today) and a button. Each selected person, in list order, gets that grade\nfrom that date exactly as the person form would, with the same PERSON_EDITED and rollup lines.\nShow how many were changed.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nPeople can be selected (a checkbox on each row) and given a grade together: a grade, a from-date\n(default the sheet's today) and a button. Each selected person, in list order, gets that grade\nfrom that date exactly as the person form would, with the same PERSON_EDITED and rollup lines.\nShow how many were changed.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "9ffe8070e3d7f6c9a0962eec8100e2b030e2977a",
+  "reset_sha": "",
+  "preagent_sha": "553ee3672be4e31bff72dbef2eeb5e43673d8f31",
+  "prev_sha": "553ee3672be4e31bff72dbef2eeb5e43673d8f31",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8019100000000001,
+    "input_tokens": 30,
+    "output_tokens": 8106,
+    "cache_read_tokens": 698670,
+    "cache_creation_tokens": 62492,
+    "num_turns": 16,
+    "duration_ms": 466272,
+    "duration_api_ms": 80047,
+    "model": "claude-opus-5-5",
+    "session_id": "7720346b-3a73-4aee-830e-01184e3664c5",
+    "stop_reason": "success",
+    "result_text": "You can now tick people and give them all a grade at once. The `bin/e2e` acceptance run passes all 4 tests.\n\n**How it works**\n- **Server:** a new endpoint, `POST /api/sheets/{sheetId}/people/bulk-grade`, takes the ticked people, a grade and an optional from-date, and returns how many were changed. It goes through the selected people in list order (the order they were added). For each one it runs the same update the person form uses, keeping their name and terms. So each person gets exactly the same `PERSON_EDITED` line and rollup lines as a normal edit.\n- **All or nothing:** the whole batch runs as one database change. If any selected person isn't on the sheet, it refuses and changes nothing.\n- **Screen:** each person's row has a `person-select` checkbox. A new panel has a grade dropdown (`bulk-grade`), a from-date (`bulk-grade-from`, blank means the sheet's today) and a button (`bulk-grade-apply`).\n  - After it runs, the panel shows the count in `bulk-graded`, re-reads the sheet and unticks everyone. The old count disappears as soon as the button is pressed again.\n  - The ticks are also cleared when you load a different sheet.\n\n**Choices you may want to revisit**\n- **Error element:** the panel shows a refusal under `data-testid=\"person-error\"`, not its own testid like `bulk-grade-error`. I did this because the test helper waits for `person-error` when this action is refused.\n- **Viewers:** a viewer's press is refused with that error, through the existing viewer guard. This differs from bulk open and bulk settle, which accept a viewer's press, do nothing and report everything refused. The tests don't cover this either way.\n\nThe changes are in `PersonController.java`, `PersonService.java` and `peopleQuery.ts`, plus two new files: `personSelection.ts` and `bulkGrade.slot.tsx`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8019100000000001,
+        "num_turns": 16,
+        "duration_ms": 466272,
+        "duration_api_ms": 80047,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp75.agent.jsonl",
+  "agent_diff_file": "cp75.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
