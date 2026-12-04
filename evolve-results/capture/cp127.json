@@ -1,0 +1,64 @@
+{
+  "checkpoint": 127,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp127_my-figures",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The header shows the signed-in user's own figures when a person on the sheet has the user's name\n(by name or alias, as names are compared): that person's due-total and overdue-total; nothing when\nthere is no such person.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe header shows the signed-in user's own figures when a person on the sheet has the user's name\n(by name or alias, as names are compared): that person's due-total and overdue-total; nothing when\nthere is no such person.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "17540d5b9e98a8b622c76c3520b7cceeeeae4549",
+  "reset_sha": "",
+  "preagent_sha": "3b1ec5e57d3016468e9891f82b9f12231b668377",
+  "prev_sha": "3b1ec5e57d3016468e9891f82b9f12231b668377",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5165936,
+    "input_tokens": 30,
+    "output_tokens": 3512,
+    "cache_read_tokens": 496328,
+    "cache_creation_tokens": 43371,
+    "num_turns": 15,
+    "duration_ms": 249336,
+    "duration_api_ms": 43105,
+    "model": "claude-opus-5-5",
+    "session_id": "7c94b2fb-9821-4293-8bb1-870a93805350",
+    "stop_reason": "success",
+    "result_text": "The header now shows your own due-total and overdue-total when someone on the sheet has your name, and all 4 acceptance tests pass in `bin/e2e`.\n\n**What it does**\n- The header looks for a person whose name or one of whose aliases matches the signed-in user's name. Matching ignores case and surrounding spaces, the same way the server compares names.\n- If it finds one, it shows that person's figures in `my-due-total` and `my-overdue-total`. These use the same calculations as the person's Due and Overdue total columns in the table, so the cap, holds and late charges apply the same way.\n- If no one matches, both fields are empty.\n\n**What changed**\n- `src/main/frontend/features/header/counters.slot.tsx`: new code that finds the matching person and works out the two figures, which are added to the header counters.\n- `src/main/frontend/features/claims/overdue.slot.tsx`: `overdueOf` is now exported so the header can reuse it. Nothing else in that file changed.\n\nNothing changed on the server, in the database or in the audit file. The figures are worked out in the browser from data it already loads.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5165936,
+        "num_turns": 15,
+        "duration_ms": 249336,
+        "duration_api_ms": 43105,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp127.agent.jsonl",
+  "agent_diff_file": "cp127.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
