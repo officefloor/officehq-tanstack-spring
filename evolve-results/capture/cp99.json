@@ -1,0 +1,64 @@
+{
+  "checkpoint": 99,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp99_person-contact",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A person may have a contact: a text on the person form, stored with surrounding spaces removed and\nlower-cased, shown on the row. A contact already on the sheet (another person's) is refused with an\nerror on the form, and nothing is saved; a blank contact is none. PERSON_ADDED gains\ncontact=<contact> at the end when the form gave one; PERSON_EDITED gains contact=<contact> at the\nend when the contact the form gave differs from the one stored (the empty value when it was\ncleared).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA person may have a contact: a text on the person form, stored with surrounding spaces removed and\nlower-cased, shown on the row. A contact already on the sheet (another person's) is refused with an\nerror on the form, and nothing is saved; a blank contact is none. PERSON_ADDED gains\ncontact=<contact> at the end when the form gave one; PERSON_EDITED gains contact=<contact> at the\nend when the contact the form gave differs from the one stored (the empty value when it was\ncleared).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "019797764af1f1b8f481e1bc9c213959fcf55510",
+  "reset_sha": "",
+  "preagent_sha": "51387ec0b7e7fb7a2145e91f8598637ad5d761fc",
+  "prev_sha": "51387ec0b7e7fb7a2145e91f8598637ad5d761fc",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.6516166000000005,
+    "input_tokens": 84,
+    "output_tokens": 22870,
+    "cache_read_tokens": 2593763,
+    "cache_creation_tokens": 84391,
+    "num_turns": 43,
+    "duration_ms": 1384612,
+    "duration_api_ms": 226203,
+    "model": "claude-opus-5-5",
+    "session_id": "0b9f157a-ec42-4966-a48b-34d932227a24",
+    "stop_reason": "success",
+    "result_text": "People now have a contact, and all 4 tests in `bin/e2e` pass.\n\n**What the change does**\n- **Stored data:** a new migration `V59__person_contact.sql` adds a `contact` column to `person`, plus a constraint so no two people on the same sheet can share one.\n- **Server:** the contact is stored with surrounding spaces removed and lower-cased; a blank contact is stored as none. Adding or editing a person with a contact another person on the sheet already has is refused, and nothing is saved or audited. `PERSON_ADDED` ends with `contact=<contact>` when one was given. `PERSON_EDITED` ends with `contact=<contact>` when it changed, or `contact=` when it was cleared. The quick-add and bulk-grade paths keep working: quick-add gives no contact, and bulk-grade keeps the contact the person already has.\n- **Front end:** the person form has a contact field (`person-form-contact`) and each row shows it (`person-contact`). A duplicate shows \"That contact is already in use on the sheet.\" in `person-form-error`.\n\n**Two fixes outside the request, which the tests needed**\n1. **Viewing a sheet as of a date broke.** That view rebuilds the sheet from a change log, and each table's logging trigger only knows the columns it had when it was created. Earlier migrations recreate the trigger whenever they add a column, so `V59` does the same for `person`. Two older migrations (V56 and V58) had added columns to `claim` and `sheet` without doing this, which broke the as-of view for any sheet with claims. That bug was already there before my change; a new migration, `V60__journal_triggers_refresh.sql`, recreates those two triggers.\n2. **A late save could close the wrong editor.** If someone clicked Edit on another person before the previous save finished, that save's \"close the editor\" step shut the new editor and left the form blank. The editor now ignores a save that finishes after it has been replaced, in `features/people/people.slot.tsx`.\n\nFor debugging I briefly added a spec file to `e2e/specs/` and deleted it before the final run. No protected files were changed.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.6516166000000005,
+        "num_turns": 43,
+        "duration_ms": 1384612,
+        "duration_api_ms": 226203,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp99.agent.jsonl",
+  "agent_diff_file": "cp99.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
