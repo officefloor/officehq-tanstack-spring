@@ -1,0 +1,291 @@
+diff --git a/src/main/frontend/features/plans/plans.slot.tsx b/src/main/frontend/features/plans/plans.slot.tsx
+index a3f923bdd..a2157339b 100644
+--- a/src/main/frontend/features/plans/plans.slot.tsx
++++ b/src/main/frontend/features/plans/plans.slot.tsx
+@@ -3,7 +3,7 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+ import { SheetView } from '../../slots/defs/sheetView';
+ import { usePersonRowAction } from '../people/usePersonRowAction';
+-import { useAddPlan, useGeneratePlans, usePausePlan, usePlans, type Plan } from './usePlans';
++import { useAddPlan, useChangePlanAmount, useGeneratePlans, usePausePlan, usePlans, type Plan } from './usePlans';
+ import { Fig } from '../locale/Fig';
+ 
+ /**
+@@ -36,6 +36,51 @@ function PlanPauseControls({ sheetId, plan }: { sheetId: string; plan: Plan }) {
+   );
+ }
+ 
++/**
++ * A plan's amount entry and save button, and its changes, oldest first, each as <date> amount=<amount>.
++ * A refused save (a bad amount) shows the plan's error, which the next change to the entry or the
++ * next action on the person's row clears.
++ */
++function PlanAmountControls({ sheetId, plan }: { sheetId: string; plan: Plan }) {
++  const change = useChangePlanAmount(sheetId, plan.id);
++  const changeOnce = useSubmitOnce(change);
++  const touchRow = usePersonRowAction(sheetId, plan.personId, change.reset);
++  const [amount, setAmount] = useState('');
++  const save = () => {
++    touchRow();
++    changeOnce(amount, { onSuccess: () => setAmount('') });
++  };
++  return (
++    <>
++      {' '}
++      <input
++        data-testid="plan-amount"
++        placeholder="new amount"
++        value={amount}
++        onChange={(e) => {
++          setAmount(e.target.value);
++          change.reset();
++        }}
++      />{' '}
++      <button type="button" data-testid="plan-amount-save" disabled={change.isPending} onClick={save}>
++        Save amount
++      </button>
++      {change.isError && (
++        <p role="alert" data-testid="plan-error">
++          Enter an amount with up to two decimals, 0.00 or more.
++        </p>
++      )}
++      <ul data-testid="plan-changes">
++        {plan.changes.map((c, i) => (
++          <li key={i} data-testid="plan-change-line">
++            {c.date} amount={c.amount}
++          </li>
++        ))}
++      </ul>
++    </>
++  );
++}
++
+ function PlansHead() {
+   return <th>Plans</th>;
+ }
+@@ -95,6 +140,7 @@ function PersonPlans({ sheetId, personId }: { sheetId: string; personId: number
+             <span data-testid="plan-generated">{p.generated}</span>; next{' '}
+             <span data-testid="plan-next-dates">{p.nextDates}</span>
+             <PlanPauseControls sheetId={sheetId} plan={p} />
++            <PlanAmountControls sheetId={sheetId} plan={p} />
+           </li>
+         ))}
+       </ul>
+diff --git a/src/main/frontend/features/plans/usePlans.ts b/src/main/frontend/features/plans/usePlans.ts
+index 709a1311e..4d4272133 100644
+--- a/src/main/frontend/features/plans/usePlans.ts
++++ b/src/main/frontend/features/plans/usePlans.ts
+@@ -17,6 +17,8 @@ export type Plan = {
+   nextDates: string;
+   /** Whether the plan is paused now. */
+   paused: boolean;
++  /** The changes of the plan's amount, oldest first: the date (yyyy-MM-dd) and the new amount. */
++  changes: { date: string; amount: string }[];
+ };
+ export type PlanInput = { amount: string; start: string; every: string; day: string; end: string };
+ 
+@@ -60,3 +62,14 @@ export function usePausePlan(sheetId: string, planId: number) {
+     },
+   });
+ }
++
++/** Change a plan's amount from the sheet's today; a bad amount is refused (400). The claims
++ *  generated from then on are of the new amount, so only the plans are re-read. */
++export function useChangePlanAmount(sheetId: string, planId: number) {
++  return useMutation({
++    mutationFn: (amount: string) => postJson<Plan>(`${sheetPath(sheetId)}/plans/${planId}/amount`, { amount }),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
++    },
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/plans/Plan.java b/src/main/java/net/officefloor/hq/app/plans/Plan.java
+index 05052e039..e75f552b0 100644
+--- a/src/main/java/net/officefloor/hq/app/plans/Plan.java
++++ b/src/main/java/net/officefloor/hq/app/plans/Plan.java
+@@ -56,6 +56,12 @@ public class Plan {
+     @OrderBy("pausedOn")
+     private List<PlanPause> pauses = new ArrayList<>();
+ 
++    /** The changes of the plan's amount, oldest first. */
++    @ElementCollection(fetch = FetchType.EAGER)
++    @CollectionTable(name = "plan_change", joinColumns = @JoinColumn(name = "plan_id"))
++    @OrderBy("changedOn")
++    private List<PlanChange> changes = new ArrayList<>();
++
+     protected Plan() {
+     }
+ 
+@@ -146,6 +152,17 @@ public class Plan {
+         pauses.get(pauses.size() - 1).resume(on);
+     }
+ 
++    /** Changes the plan's amount from {@code on}: claims generated from now on are of the new amount. */
++    public void changeAmount(LocalDate on, BigDecimal amount) {
++        this.amount = amount;
++        changes.add(new PlanChange(on, amount));
++    }
++
++    /** The changes of the plan's amount, oldest first. */
++    public List<PlanChange> getChanges() {
++        return List.copyOf(changes);
++    }
++
+     public Long getId() {
+         return id;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/plans/PlanAmountRequest.java b/src/main/java/net/officefloor/hq/app/plans/PlanAmountRequest.java
+new file mode 100644
+index 000000000..56002eee6
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/plans/PlanAmountRequest.java
+@@ -0,0 +1,9 @@
++package net.officefloor.hq.app.plans;
++
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Pattern;
++
++/** A plan's new amount, as the plan form takes one: a number with up to two decimals, 0.00 or more. */
++public record PlanAmountRequest(
++        @NotNull @Pattern(regexp = "\\s*(\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*") String amount) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/plans/PlanChange.java b/src/main/java/net/officefloor/hq/app/plans/PlanChange.java
+new file mode 100644
+index 000000000..7ef517863
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/plans/PlanChange.java
+@@ -0,0 +1,33 @@
++package net.officefloor.hq.app.plans;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Embeddable;
++import java.math.BigDecimal;
++import java.time.LocalDate;
++
++/** A change of a plan's amount: the sheet's today it was changed on and the new amount. */
++@Embeddable
++public class PlanChange {
++
++    @Column(name = "changed_on", nullable = false)
++    private LocalDate changedOn;
++
++    @Column(name = "amount", nullable = false, precision = 15, scale = 2)
++    private BigDecimal amount;
++
++    protected PlanChange() {
++    }
++
++    PlanChange(LocalDate changedOn, BigDecimal amount) {
++        this.changedOn = changedOn;
++        this.amount = amount;
++    }
++
++    public LocalDate getChangedOn() {
++        return changedOn;
++    }
++
++    public BigDecimal getAmount() {
++        return amount;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/plans/PlanChangeView.java b/src/main/java/net/officefloor/hq/app/plans/PlanChangeView.java
+new file mode 100644
+index 000000000..417f97731
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/plans/PlanChangeView.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.plans;
++
++/** A change of a plan's amount as the screen sees it: yyyy-MM-dd date and two-decimal amount. */
++public record PlanChangeView(String date, String amount) {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/plans/PlanController.java b/src/main/java/net/officefloor/hq/app/plans/PlanController.java
+index 12fda88dd..fc61d6123 100644
+--- a/src/main/java/net/officefloor/hq/app/plans/PlanController.java
++++ b/src/main/java/net/officefloor/hq/app/plans/PlanController.java
+@@ -52,6 +52,14 @@ public class PlanController {
+         return plans.setPaused(sheetId, user, planId, false);
+     }
+ 
++    /** Change the plan's amount from the sheet's today; a bad amount is 400. */
++    @PostMapping("/plans/{planId}/amount")
++    public PlanView changeAmount(@PathVariable String sheetId, @PathVariable long planId,
++            @Valid @RequestBody PlanAmountRequest request, HttpSession session) {
++        String user = currentUser.require(session);
++        return plans.changeAmount(sheetId, user, planId, request);
++    }
++
+     /** Make the DRAFT claims every plan is due by the sheet's today; how many were made. */
+     @PostMapping("/plans/generate")
+     public GenerateResult generate(@PathVariable String sheetId, HttpSession session) {
+diff --git a/src/main/java/net/officefloor/hq/app/plans/PlanService.java b/src/main/java/net/officefloor/hq/app/plans/PlanService.java
+index c1381241e..95e10cdd3 100644
+--- a/src/main/java/net/officefloor/hq/app/plans/PlanService.java
++++ b/src/main/java/net/officefloor/hq/app/plans/PlanService.java
+@@ -79,7 +79,9 @@ public class PlanService {
+     static PlanView view(Plan p, long generated, LocalDate today) {
+         String next = p.nextDates(today, NEXT_DATES).stream().map(LocalDate::toString).collect(Collectors.joining(", "));
+         return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+-                p.getStart().toString(), p.getEvery(), p.getDay(), p.getEnd().toString(), generated, next, p.isPaused());
++                p.getStart().toString(), p.getEvery(), p.getDay(), p.getEnd().toString(), generated, next, p.isPaused(),
++                p.getChanges().stream().map(c -> new PlanChangeView(c.getChangedOn().toString(),
++                        c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString())).toList());
+     }
+ 
+     /** Adds a plan to the person; an end before the start, or a date that is not one, is 400. */
+@@ -140,6 +142,27 @@ public class PlanService {
+         return view(plan, made, today);
+     }
+ 
++    /**
++     * Changes the plan's amount from the sheet's today; the claims generated from then on are of the
++     * new amount, those already generated keep theirs. A bad amount is refused (400 by validation).
++     */
++    @Transactional
++    public PlanView changeAmount(String sheetId, String user, long planId, PlanAmountRequest request) {
++        BigDecimal amount = new BigDecimal(request.amount().strip()).setScale(2, RoundingMode.UNNECESSARY);
++        sheets.lock(sheetId);
++        Plan plan = plans.findById(planId).filter(p -> p.getSheetId().equals(sheetId))
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such plan"));
++        Person person = people.findByIdAndSheetId(plan.getPersonId(), sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        LocalDate today = sheets.today(sheetId);
++        plan.changeAmount(today, amount);
++        plans.saveAndFlush(plan);
++        audit.recordOnCommit("PLAN_CHANGED sheet=" + sheetId + " by=" + user + " name=" + person.getName()
++                + " start=" + plan.getStart() + " amount=" + amount.toPlainString());
++        long made = planClaims.findBySheetId(sheetId).stream().filter(c -> c.getPlanId().equals(planId)).count();
++        return view(plan, made, today);
++    }
++
+     /**
+      * Makes the claims every plan on the sheet is due by the sheet's today; how many were made. Each
+      * claim is added on its own, so one the claim form refuses leaves the others made.
+diff --git a/src/main/java/net/officefloor/hq/app/plans/PlanView.java b/src/main/java/net/officefloor/hq/app/plans/PlanView.java
+index 3647da5fe..2901a5726 100644
+--- a/src/main/java/net/officefloor/hq/app/plans/PlanView.java
++++ b/src/main/java/net/officefloor/hq/app/plans/PlanView.java
+@@ -4,7 +4,7 @@ package net.officefloor.hq.app.plans;
+  * A plan as the screen sees it: two-decimal amount, yyyy-MM-dd dates, every N days or (monthly) the
+  * day of the month, the other null, how many claims it made, and its next (up to five) plan dates
+  * after the sheet's today (dates inside a pause left out), comma and space separated, and whether
+- * it is paused now.
++ * it is paused now, and the changes of its amount, oldest first.
+  */
+-public record PlanView(long id, long personId, String amount, String start, Integer every, Integer day, String end, long generated, String nextDates, boolean paused) {
++public record PlanView(long id, long personId, String amount, String start, Integer every, Integer day, String end, long generated, String nextDates, boolean paused, java.util.List<PlanChangeView> changes) {
+ }
+diff --git a/src/main/resources/db/migration/V98__plan_change.sql b/src/main/resources/db/migration/V98__plan_change.sql
+new file mode 100644
+index 000000000..f9a44799d
+--- /dev/null
++++ b/src/main/resources/db/migration/V98__plan_change.sql
+@@ -0,0 +1,8 @@
++-- A plan's amount changes, oldest first: each the sheet's today it was changed on and the new
++-- amount. The plan's own amount is the latest; claims already generated keep the amount they had.
++CREATE TABLE plan_change (
++    plan_id    BIGINT         NOT NULL REFERENCES plan (id),
++    changed_on DATE           NOT NULL,
++    amount     NUMERIC(15, 2) NOT NULL
++);
++CREATE INDEX plan_change_plan ON plan_change (plan_id);
