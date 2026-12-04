@@ -19,6 +19,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.claims.Rollup;
+import net.officefloor.hq.app.grades.GradeService;
 import net.officefloor.hq.app.sheet.SheetParents;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -49,10 +50,12 @@ public class PersonService {
     private final SheetParents tree;
     private final SheetTagRepository sheetTags;
     private final AccessService access;
+    private final GradeService grades;
 
     public PersonService(PersonRepository people, SheetService sheets, Audit audit, Rollup rollup,
             PersonPatronRepository patrons, PersonWatchRepository watches, PersonAliasRepository aliases,
-            SheetParents tree, SheetTagRepository sheetTags, AccessService access) {
+            SheetParents tree, SheetTagRepository sheetTags, AccessService access, GradeService grades) {
+        this.grades = grades;
         this.access = access;
         this.sheetTags = sheetTags;
         this.tree = tree;
@@ -105,6 +108,8 @@ public class PersonService {
         sheets.load(sheetId);
         requireFree(sheetId, name, null);
         requireContactFree(sheetId, contact, null);
+        // a retired grade cannot be chosen for a new person
+        grades.requireChoosable(sheetId, grade);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         Person person = new Person(sheetId, name, grade, sheets.today(sheetId));
         if (termsFromDate == null) {
@@ -235,10 +240,15 @@ public class PersonService {
         LocalDate fromDate = from.isEmpty() ? today : parseDate(from);
         String tFrom = termsFrom == null ? "" : termsFrom.strip();
         LocalDate termsFromDate = tFrom.isEmpty() ? null : parseDate(tFrom);
+        // a save leaving the grade as the row showed it, with no from-date, records no grade
+        boolean gradeChosen = !(from.isEmpty() && grade.equals(person.gradeOn(today)));
+        if (gradeChosen) {
+            // a retired grade cannot be chosen in an edit; people already on it keep it
+            grades.requireChoosable(sheetId, grade);
+        }
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         person.setName(name);
-        // a save leaving the grade as the row showed it, with no from-date, records no grade
-        if (!(from.isEmpty() && grade.equals(person.gradeOn(today)))) {
+        if (gradeChosen) {
             person.recordGrade(grade, fromDate, today);
         }
         // dated terms are always recorded; undated ones only when they differ from those stored

@@ -10,11 +10,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import net.officefloor.hq.app.grades.GradeService;
 import net.officefloor.hq.app.sheet.SheetSettings;
 
 /**
  * Import people: each non-blank line is name,grade,terms,contact (terms and contact may be absent
- * or blank; a blank grade is the sheet's default grade, A unless set). A line whose name matches a person on the sheet (by name or alias, as names are
+ * or blank; a blank grade is the sheet's default grade, A unless set or when it is retired; a retired grade
+ * given is refused as the form refuses it). A line whose name matches a person on the sheet (by name or alias, as names are
  * compared) updates that person as the person form's edit would: their grade recorded from the
  * sheet's today, their terms and contact set only when the line gives them, their name kept. Every
  * other line adds a person as the person form would. Every line is checked first with the form's
@@ -29,8 +31,11 @@ public class ImportPeopleService {
     private final PersonService people;
     private final Validator validator;
     private final SheetSettings settings;
+    private final GradeService grades;
 
-    public ImportPeopleService(PersonService people, Validator validator, SheetSettings settings) {
+    public ImportPeopleService(PersonService people, Validator validator, SheetSettings settings,
+            GradeService grades) {
+        this.grades = grades;
         this.people = people;
         this.validator = validator;
         this.settings = settings;
@@ -39,7 +44,8 @@ public class ImportPeopleService {
     /** Adds or updates a person per line, in order; returns how many were added and updated. */
     @Transactional
     public ImportPeopleResult importPeople(String sheetId, String user, String text) {
-        List<PersonRequest> lines = parse(text == null ? "" : text, settings.defaultGrade(sheetId));
+        List<PersonRequest> lines = parse(text == null ? "" : text,
+                grades.defaultGrade(sheetId, settings.defaultGrade(sheetId)));
         if (lines.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "nothing to import");
         }

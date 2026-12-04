@@ -34,7 +34,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * A steward clones the sheet to another id, one never used. The clone gets this sheet's today,
- * settings (its parent among them), roles, rates, holidays, void reasons, templates, tags, people
+ * settings (its parent among them), roles, rates, holidays, void reasons, retired grades, templates, tags, people
  * (with their grades, terms, contacts, aliases, holds, retirements and patrons), pools, periods
  * (all open) and claims (with their status, frozen figures, dates, notes and logs). Each claim that
  * had a number takes the clone's next one, by the clone's own numbering, person by person in list
@@ -109,6 +109,7 @@ public class SheetCloneService {
         copy("rate_change", sheetId, row -> row.put("SHEET_ID", to));
         copy("holiday", sheetId, row -> row.put("SHEET_ID", to));
         copy("void_reason", sheetId, row -> row.put("SHEET_ID", to));
+        copy("grade_retired", sheetId, row -> row.put("SHEET_ID", to));
         copy("sheet_note", sheetId, row -> row.put("SHEET_ID", to));
         copy("claim_template", sheetId, row -> row.put("SHEET_ID", to));
         copy("sheet_tag", sheetId, row -> row.put("SHEET_ID", to));
