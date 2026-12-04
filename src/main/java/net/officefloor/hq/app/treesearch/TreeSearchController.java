@@ -28,4 +28,11 @@ public class TreeSearchController {
         currentUser.require(session);
         return search.search(sheetId, name);
     }
+
+    /** The people of the sheet's whole tree, for the tree export. */
+    @GetMapping("/tree")
+    public List<TreeSearchService.TreePerson> tree(@PathVariable String sheetId, HttpSession session) {
+        currentUser.require(session);
+        return search.tree(sheetId);
+    }
 }

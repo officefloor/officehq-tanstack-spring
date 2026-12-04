@@ -1,3 +1,4 @@
+import { getCurrentJson } from '../../api/http';
 import { SheetView } from '../../slots/defs/sheetView';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { usePeople } from '../people/usePeople';
@@ -162,6 +163,33 @@ function ExportPeriods({ sheetId }: { sheetId: string }) {
 }
 
 /**
+ * Downloads the people of the sheet's whole tree as a CSV file: a header line, then one line per
+ * person — this sheet's people first in list order, then the other sheets' of the tree by sheet id —
+ * with their sheet, name, grade in force on that sheet's today and due-total (n/a when none), as
+ * the server works them out from the store now. Quoting and line ends as the people export.
+ */
+function ExportTree({ sheetId }: { sheetId: string }) {
+  const download = async () => {
+    const rows = await getCurrentJson<{ sheet: string; name: string; grade: string; dueTotal: string }[]>(
+      `/api/sheets/${encodeURIComponent(sheetId)}/tree-search/tree`,
+    );
+    const lines = [
+      'sheet,name,grade,due-total',
+      ...rows.map((r) => [r.sheet, r.name, r.grade, r.dueTotal].map(csvValue).join(',')),
+    ];
+    downloadCsv(lines, `tree-${sheetId}.csv`);
+  };
+
+  return (
+    <p>
+      <button type="button" data-testid="export-tree" onClick={() => void download()}>
+        Export tree people (CSV)
+      </button>
+    </p>
+  );
+}
+
+/**
  * Downloads the person's statement as a CSV file: a header line, then one line per claim of theirs
  * bound by their last statement, oldest first, with the number, date, amount, the bound figure as
  * the claim's row shows it (n/a when none) and status. Quoting and line ends as the people export.
@@ -202,4 +230,5 @@ export const contributions = [
   SheetView.fill({ order: 11.1, Component: ExportClaims }),
   SheetView.fill({ order: 11.2, Component: ExportPools }),
   SheetView.fill({ order: 11.3, Component: ExportPeriods }),
+  SheetView.fill({ order: 11.4, Component: ExportTree }),
 ];

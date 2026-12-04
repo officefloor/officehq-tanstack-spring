@@ -73,6 +73,46 @@ public class TreeSearchService {
         return out;
     }
 
+    /** One person of the tree as the tree export shows them. */
+    public record TreePerson(String sheet, String name, String grade, String dueTotal) {
+    }
+
+    /**
+     * The people of the sheet's whole tree (its topmost ancestor and every sheet below it): this
+     * sheet's people first in list order, then the other sheets' (sheets by id, each in list
+     * order), each with the grade in force on that sheet's today and their due-total (n/a when none).
+     */
+    @Transactional(readOnly = true)
+    public List<TreePerson> tree(String sheetId) {
+        String root = sheetId;
+        Set<String> up = new HashSet<>(List.of(sheetId));
+        for (String next = parents.parentOf(root); next != null && up.add(next); next = parents.parentOf(next)) {
+            root = next;
+        }
+        Set<String> all = new HashSet<>(parents.descendants(root));
+        all.add(root);
+        all.remove(sheetId);
+        List<String> others = new ArrayList<>(all);
+        others.sort(null);
+        List<String> sheets = new ArrayList<>();
+        sheets.add(sheetId);
+        sheets.addAll(others);
+        List<TreePerson> out = new ArrayList<>();
+        for (String sheet : sheets) {
+            Map<Long, Rollup.Figures> figures = rollup.snapshot(sheet).people();
+            java.time.LocalDate today = sheetService.today(sheet);
+            Set<Long> listed = new HashSet<>();
+            for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheet)) {
+                if (listed.add(person.getId())) {
+                    Rollup.Figures f = figures.get(person.getId());
+                    out.add(new TreePerson(sheet, person.getName(), String.valueOf(person.gradeOn(today)),
+                            f == null ? "n/a" : f.dueTotal()));
+                }
+            }
+        }
+        return out;
+    }
+
     private static boolean contains(String value, String needle) {
         return value != null && value.toLowerCase(Locale.ROOT).contains(needle);
     }
