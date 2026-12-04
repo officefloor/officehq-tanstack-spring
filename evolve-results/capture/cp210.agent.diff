@@ -1,0 +1,216 @@
+diff --git a/src/main/frontend/features/access/settings.slot.tsx b/src/main/frontend/features/access/settings.slot.tsx
+index 46532002b..1c4e5c48b 100644
+--- a/src/main/frontend/features/access/settings.slot.tsx
++++ b/src/main/frontend/features/access/settings.slot.tsx
+@@ -17,7 +17,7 @@ const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'te
+ /** The permission matrix's field for the action: permOpen, permSettle, ... (not dated). */
+ const permKey = (action: PermAction) => `perm${action[0].toUpperCase()}${action.slice(1)}` as Key;
+ const EMPTY = Object.fromEntries(
+-  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', 'fiscalStartMonth', 'alertThreshold', 'escalateAfter', 'reviewSla', 'proofKinds', 'defaultGrade', 'pot', 'parent', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
++  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', 'fiscalStartMonth', 'alertThreshold', 'escalateAfter', 'reviewSla', 'scoreMid', 'scoreHigh', 'proofKinds', 'defaultGrade', 'pot', 'parent', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
+ ) as Record<Key, string>;
+ 
+ /**
+@@ -237,6 +237,14 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
+           Review SLA (days) {field('reviewSla', 'setting-review-sla', 'whole days (blank: none)')}
+         </label>{' '}
+         now <span data-testid="setting-review-sla-current"><Fig v={current?.reviewSla} /></span>{' '}
++        <label>
++          Score mid {field('scoreMid', 'setting-score-mid', 'whole number (blank: none)')}
++        </label>{' '}
++        now <span data-testid="setting-score-mid-current"><Fig v={current?.scoreMid} /></span>{' '}
++        <label>
++          Score high {field('scoreHigh', 'setting-score-high', 'whole number (blank: none)')}
++        </label>{' '}
++        now <span data-testid="setting-score-high-current"><Fig v={current?.scoreHigh} /></span>{' '}
+         <label>
+           Proof kinds {field('proofKinds', 'setting-proof-kinds', 'receipt, photo (blank: none)')}
+         </label>{' '}
+diff --git a/src/main/frontend/features/access/useAccess.ts b/src/main/frontend/features/access/useAccess.ts
+index 9aa8b89d0..bef71b533 100644
+--- a/src/main/frontend/features/access/useAccess.ts
++++ b/src/main/frontend/features/access/useAccess.ts
+@@ -57,6 +57,10 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
+   /** The review SLA (whole days, not dated): a REVIEW claim whose review day (the sheet's today when
+    *  it went to REVIEW) plus it is before the sheet's today is review-late; null when blank (none). */
+   reviewSla: number | null;
++  /** The score thresholds (whole numbers, not dated, keys score-mid and score-high): while both are
++   *  set, each person shows a band (HIGH, MID or LOW); null when blank. */
++  scoreMid: number | null;
++  scoreHigh: number | null;
+   /** The proof kinds (a comma separated list of receipt and photo, not dated, key proof-kinds):
+    *  while set, a claim above the proof threshold needs a proof of each kind before it can be
+    *  settled or approved; null when blank (none). */
+@@ -102,7 +106,7 @@ export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: strin
+   termsA?: string; termsB?: string; termsC?: string; cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string;
+   clerkLimitFrom?: string; floorFrom?: string; termsFrom?: string; latePctFrom?: string;
+   termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string; proofThresholdFrom?: string; noteThresholdFrom?: string; reviewThresholdFrom?: string;
+-  graceDays?: string; entryDate?: string; fiscalStartMonth?: string; alertThreshold?: string; escalateAfter?: string; reviewSla?: string; proofKinds?: string; defaultGrade?: string; pot?: string; parent?: string;
++  graceDays?: string; entryDate?: string; fiscalStartMonth?: string; alertThreshold?: string; escalateAfter?: string; reviewSla?: string; scoreMid?: string; scoreHigh?: string; proofKinds?: string; defaultGrade?: string; pot?: string; parent?: string;
+   graceA?: string; graceB?: string; graceC?: string; graceAFrom?: string; graceBFrom?: string; graceCFrom?: string;
+   proofThresholdA?: string; proofThresholdB?: string; proofThresholdC?: string;
+   proofThresholdAFrom?: string; proofThresholdBFrom?: string; proofThresholdCFrom?: string;
+diff --git a/src/main/frontend/features/score/score.slot.tsx b/src/main/frontend/features/score/score.slot.tsx
+index 73571a849..9a4531e43 100644
+--- a/src/main/frontend/features/score/score.slot.tsx
++++ b/src/main/frontend/features/score/score.slot.tsx
+@@ -1,5 +1,6 @@
+ import { useSplitTotals } from '../rates/rates.slot';
+ import { useOverdue } from '../overdue/overdue.slot';
++import { useSettings } from '../access/useAccess';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+ 
+ /** Divides n by d (d > 0), rounding half to even. */
+@@ -40,7 +41,28 @@ function PersonScore({ sheetId, personId }: { sheetId: string; personId: number
+   return <td data-testid="person-score">{score.toString()}</td>;
+ }
+ 
++/** The band of a score: HIGH at or above the high threshold, MID at or above the mid one, else
++ *  LOW; '' while either threshold is blank. */
++export function bandOf(score: bigint, mid: number | null | undefined, high: number | null | undefined): string {
++  if (mid == null || high == null) return '';
++  if (score >= BigInt(high)) return 'HIGH';
++  if (score >= BigInt(mid)) return 'MID';
++  return 'LOW';
++}
++
++function BandHead() {
++  return <th>Band</th>;
++}
++
++function PersonBand({ sheetId, personId }: { sheetId: string; personId: number }) {
++  const score = useScore(sheetId)(personId);
++  const settings = useSettings(sheetId).data;
++  return <td data-testid="person-band">{bandOf(score, settings?.scoreMid, settings?.scoreHigh)}</td>;
++}
++
+ export const contributions = [
+   PersonHead.fill({ order: 16.5, Component: ScoreHead }),
+   PersonRow.fill({ order: 16.5, Component: PersonScore }),
++  PersonHead.fill({ order: 16.6, Component: BandHead }),
++  PersonRow.fill({ order: 16.6, Component: PersonBand }),
+ ];
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 2c21435e3..bfca74c00 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -345,6 +345,17 @@ public class AccessService {
+             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
+                     + SheetSettings.REVIEW_SLA + " value=" + (value == null ? "" : value));
+         }
++        for (String[] score : new String[][] {
++                { SheetSettings.SCORE_MID, r.scoreMid() }, { SheetSettings.SCORE_HIGH, r.scoreHigh() } }) {
++            if (score[1] != null) {
++                // not dated: the score thresholds that band each person (blank: none)
++                String text = score[1].strip();
++                String value = text.isEmpty() ? null : Integer.valueOf(text).toString();
++                settings.recordUndated(sheetId, score[0], value);
++                audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
++                        + score[0] + " value=" + (value == null ? "" : value));
++            }
++        }
+         if (r.alertThreshold() != null) {
+             // not dated: a person whose due-total crosses above it is alerted (blank: off)
+             String text = r.alertThreshold().strip();
+@@ -531,6 +542,8 @@ public class AccessService {
+                                 && !r.getKey().equals(SheetSettings.ALERT_THRESHOLD)
+                                 && !r.getKey().equals(SheetSettings.ESCALATE_AFTER)
+                                 && !r.getKey().equals(SheetSettings.REVIEW_SLA)
++                                && !r.getKey().equals(SheetSettings.SCORE_MID)
++                                && !r.getKey().equals(SheetSettings.SCORE_HIGH)
+                                 && !r.getKey().equals(SheetSettings.FISCAL_START_MONTH)
+                                 && !r.getKey().equals(SheetSettings.DEFAULT_GRADE))
+                         .map(r -> new SettingsView.Recorded(r.getKey(), r.getFrom().toString(), r.getValue()))
+@@ -552,7 +565,8 @@ public class AccessService {
+                 settings.defaultGradeSet(sheetId),
+                 money(settings.gradeClerkLimitOn(sheetId, "A", today)),
+                 money(settings.gradeClerkLimitOn(sheetId, "B", today)),
+-                money(settings.gradeClerkLimitOn(sheetId, "C", today)));
++                money(settings.gradeClerkLimitOn(sheetId, "C", today)),
++                settings.scoreMid(sheetId), settings.scoreHigh(sheetId));
+     }
+ 
+     private static String money(BigDecimal value) {
+diff --git a/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java b/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java
+index 48b1fffa9..183947e03 100644
+--- a/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java
++++ b/src/main/java/net/officefloor/hq/app/access/SettingsRequest.java
+@@ -22,6 +22,7 @@ import jakarta.validation.constraints.Size;
+  * nor one that has this sheet as an ancestor.
+  * The escalation gap is a whole number of days, 0 or more (blank: off; not dated).
+  * The review SLA is a whole number of days, 0 or more (blank: none; not dated).
++ * The score thresholds (score-mid, score-high) are each a whole number, may be negative (blank: none; not dated).
+  * The alert threshold is 0.00 or more with up to two decimals (blank: off; not dated).
+  * The fiscal year start month is a whole month 1 to 12 (not dated; 1 unless set); anything else is refused.
+  * The rounding mode is half-up or half-even (blank: none, the policy date rounds), dated like the
+@@ -99,5 +100,7 @@ public record SettingsRequest(
+         @Pattern(regexp = "\\s*((\\d{1,13}(\\.\\d{0,2})?|\\.\\d{1,2})\\s*)?") String clerkLimitC,
+         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String clerkLimitAFrom,
+         @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String clerkLimitBFrom,
+-        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String clerkLimitCFrom) {
++        @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2}\\s*)?") String clerkLimitCFrom,
++        @Pattern(regexp = "\\s*(-?\\d{1,6}\\s*)?") String scoreMid,
++        @Pattern(regexp = "\\s*(-?\\d{1,6}\\s*)?") String scoreHigh) {
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/access/SettingsView.java b/src/main/java/net/officefloor/hq/app/access/SettingsView.java
+index 5bff75297..f9fe1b5bd 100644
+--- a/src/main/java/net/officefloor/hq/app/access/SettingsView.java
++++ b/src/main/java/net/officefloor/hq/app/access/SettingsView.java
+@@ -31,6 +31,7 @@ import java.util.Map;
+  * {@code defaultGrade} is the default grade (A, B or C, not dated), null when blank (A).
+  * {@code clerkLimitA}, {@code clerkLimitB}, {@code clerkLimitC} are each grade's own clerk limit in
+  * force on the sheet's today (two decimals), null when none (the sheet's applies).
++ * {@code scoreMid}, {@code scoreHigh} are the score thresholds (whole numbers, not dated), null when blank.
+  * {@code proofKinds} is the proof kinds (a comma separated list, not dated), null when blank (none).
+  */
+ public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
+@@ -40,7 +41,8 @@ public record SettingsView(String clerkLimit, String floor, int terms, String la
+         String proofThresholdA, String proofThresholdB, String proofThresholdC, String pot, String parent,
+         int fiscalStartMonth, String alertThreshold, String rounding, String reviewThreshold,
+         Integer escalateAfter, Integer reviewSla, String proofKinds,
+-        String defaultGrade, String clerkLimitA, String clerkLimitB, String clerkLimitC) {
++        String defaultGrade, String clerkLimitA, String clerkLimitB, String clerkLimitC,
++        Integer scoreMid, Integer scoreHigh) {
+ 
+     /** One recorded value of a dated setting: its key, from-date (yyyy-MM-dd) and value (null: blank). */
+     public record Recorded(String key, String from, String value) {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java b/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java
+index ef6712f75..6b603aabb 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetSettings.java
+@@ -41,6 +41,13 @@ public class SheetSettings {
+      *  review day plus it is before the sheet's today is review-late. */
+     public static final String REVIEW_SLA = "review-sla";
+ 
++    /** The sheet's mid score threshold: a whole number (blank: none); not dated. */
++    public static final String SCORE_MID = "score-mid";
++
++    /** The sheet's high score threshold: a whole number (blank: none); not dated. While both are
++     *  set, each person shows a band: HIGH at or above the high one, MID at or above the mid one, else LOW. */
++    public static final String SCORE_HIGH = "score-high";
++
+     /** The sheet's proof kinds: a comma separated list of proof kinds (receipt, photo) (blank:
+      *  none); not dated. While set, a claim above the proof threshold needs a proof of each. */
+     public static final String PROOF_KINDS = "proof-kinds";
+@@ -179,6 +186,21 @@ public class SheetSettings {
+         return value == null || value.isBlank() ? null : Integer.valueOf(value.strip());
+     }
+ 
++    /** The sheet's mid score threshold; null when blank (none). */
++    public Integer scoreMid(String sheetId) {
++        return wholeUndated(sheetId, SCORE_MID);
++    }
++
++    /** The sheet's high score threshold; null when blank (none). */
++    public Integer scoreHigh(String sheetId) {
++        return wholeUndated(sheetId, SCORE_HIGH);
++    }
++
++    private Integer wholeUndated(String sheetId, String key) {
++        String value = undatedValue(sheetId, key);
++        return value == null || value.isBlank() ? null : Integer.valueOf(value.strip());
++    }
++
+     /** The sheet's proof kinds (kept on the sheet), as listed; empty when blank (none). */
+     public List<String> proofKinds(String sheetId) {
+         String value = sheets.findById(sheetId).map(Sheet::getProofKinds).orElse(null);
