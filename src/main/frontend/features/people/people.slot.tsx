@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { HttpError } from '../../api/http';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser, useSheetId } from '../session/session';
@@ -86,7 +87,12 @@ function PersonForm({
         setGrade('A');
       }
     },
-    onError: () => setError('The person could not be saved.'),
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 409
+          ? 'That name is already in use on the sheet.'
+          : 'The person could not be saved.',
+      ),
   });
 
   const submit = (e: FormEvent) => {
