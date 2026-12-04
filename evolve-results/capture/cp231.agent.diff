@@ -1,0 +1,57 @@
+diff --git a/src/main/frontend/features/export/export.slot.tsx b/src/main/frontend/features/export/export.slot.tsx
+index e934bef06..a53c9db93 100644
+--- a/src/main/frontend/features/export/export.slot.tsx
++++ b/src/main/frontend/features/export/export.slot.tsx
+@@ -7,6 +7,7 @@ import { gradeOn } from '../people/usePeople';
+ import { useClaims } from '../claims/useClaims';
+ import { periodOf, usePeriods } from '../periods/usePeriods';
+ import { usePools } from '../pools/usePools';
++import { usePersonPeriodCarried, usePersonPeriodDueTotal } from '../periods/periods.slot';
+ 
+ // Every export is built from the figures this screen shows: while a preview date is set
+ // (features/preview), the reads behind them carry it, so an export taken then uses the preview
+@@ -128,6 +129,38 @@ function ExportPools({ sheetId }: { sheetId: string }) {
+   );
+ }
+ 
++/**
++ * Downloads the period figures as a CSV file: a header line, then one line per person and period,
++ * people in list order and periods in the order added, with the due-total and carried figure as
++ * the person's row shows them. Quoting and line ends as the people export.
++ */
++function ExportPeriods({ sheetId }: { sheetId: string }) {
++  const people = usePeople(sheetId).data ?? [];
++  const periods = usePeriods(sheetId).data ?? [];
++  const due = usePersonPeriodDueTotal(sheetId);
++  const carried = usePersonPeriodCarried(sheetId);
++
++  const download = () => {
++    const lines = ['person,period,figure,carried'];
++    // periods in the order added: by their id, as the server assigns them
++    const added = [...periods].sort((a, b) => a.id - b.id);
++    for (const p of people) {
++      for (const q of added) {
++        lines.push([p.name, q.name, money(due(q, p.id)), money(carried(q, p.id))].map(csvValue).join(','));
++      }
++    }
++    downloadCsv(lines, `periods-${sheetId}.csv`);
++  };
++
++  return (
++    <p>
++      <button type="button" data-testid="export-periods" onClick={download}>
++        Export period figures (CSV)
++      </button>
++    </p>
++  );
++}
++
+ /**
+  * Downloads the person's statement as a CSV file: a header line, then one line per claim of theirs
+  * bound by their last statement, oldest first, with the number, date, amount, the bound figure as
+@@ -168,4 +201,5 @@ export const contributions = [
+   SheetView.fill({ order: 11, Component: ExportPeople }),
+   SheetView.fill({ order: 11.1, Component: ExportClaims }),
+   SheetView.fill({ order: 11.2, Component: ExportPools }),
++  SheetView.fill({ order: 11.3, Component: ExportPeriods }),
+ ];
