@@ -4,13 +4,22 @@ import { useAsOf } from '../../api/asOf';
 import { getCurrentJson, getJson } from '../../api/http';
 import { SheetView } from '../../slots/defs/sheetView';
 import { useSheetOverdue } from '../overdue/overdue.slot';
-import type { Person } from '../people/usePeople';
-import { useSheetDueTotal } from '../rates/rates.slot';
+import { GRADES, usePeople, type Person } from '../people/usePeople';
+import { useDueTotals, useSheetDueTotal } from '../rates/rates.slot';
+import { STATUSES, useStatusCounts } from '../summary/summary.slot';
 import { hundredths, money } from '../rates/useRates';
 import { Fig } from '../locale/Fig';
 
 /** A sheet's own figures, as its header shows them; null until its people have been read. */
-type Figures = { people: number; due: bigint; overdue: bigint } | null;
+type Figures = {
+  people: number;
+  due: bigint;
+  overdue: bigint;
+  /** per grade, the due-totals of the people on it (retired people left out) added up */
+  grades: Record<string, bigint>;
+  /** per status, how many of the sheet's claims have it */
+  statuses: Record<string, number>;
+} | null;
 
 /** The sheet's descendants (children, their children, ...), under ['sheet', id, 'descendants']. */
 function useDescendants(sheetId: string) {
@@ -62,20 +71,40 @@ function SheetFigures({ sheetId, report }: { sheetId: string; report: (id: strin
   const due = asOf !== '' ? (dated ? hundredths(dated.dueTotal) : undefined) : liveDue;
   const overdue = asOf !== '' ? (dated ? hundredths(dated.overdueTotal) : undefined) : liveOverdue;
   const count = people.data?.length;
+  // per grade and per status, as the sheet's summary works them out
+  const listed = usePeople(sheetId).data ?? [];
+  const dueOfPerson = useDueTotals(sheetId);
+  const countOf = useStatusCounts(sheetId);
+  const active = listed.filter((p) => !p.retired);
+  const gradeKey = GRADES.map((g) =>
+    active.filter((p) => p.grade === g).reduce((sum, p) => sum + (dueOfPerson(p.id) ?? 0n), 0n).toString(),
+  ).join(',');
+  const statusKey = STATUSES.map((s) => countOf(s)).join(',');
   useEffect(() => {
+    const gradeDues = gradeKey.split(',');
+    const statusCounts = statusKey.split(',');
     report(
       sheetId,
-      count === undefined || due === undefined || overdue === undefined ? null : { people: count, due, overdue },
+      count === undefined || due === undefined || overdue === undefined
+        ? null
+        : {
+            people: count,
+            due,
+            overdue,
+            grades: Object.fromEntries(GRADES.map((g, i) => [g, BigInt(gradeDues[i])])),
+            statuses: Object.fromEntries(STATUSES.map((s, i) => [s, Number(statusCounts[i])])),
+          },
     );
-  }, [report, sheetId, count, due, overdue]);
+  }, [report, sheetId, count, due, overdue, gradeKey, statusKey]);
   return null;
 }
 
 /**
  * The consolidated figures over the sheet and all its descendants: the number of people, and the
  * due-total and overdue-total of each sheet as that sheet shows them, added up — while an as-of
- * date is shown, every sheet as it stood at the end of that day. A sheet with no children shows
- * its own figures.
+ * date is shown, every sheet as it stood at the end of that day; per grade, the due-totals of the
+ * people on it (retired people left out) added up over the tree; and per status, how many claims
+ * over the tree have it. A sheet with no children shows its own figures.
  */
 function Consolidated({ sheetId }: { sheetId: string }) {
   const descendants = useDescendants(sheetId).data ?? [];
@@ -99,6 +128,42 @@ function Consolidated({ sheetId }: { sheetId: string }) {
         total <strong data-testid="consolidated-due-total"><Fig v={ready ? money(sum((f) => f.due)) : ''} /></strong>, overdue
         total <strong data-testid="consolidated-overdue-total"><Fig v={ready ? money(sum((f) => f.overdue)) : ''} /></strong>
       </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Grade</th>
+            <th>Due total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {GRADES.map((g) => (
+            <tr key={g}>
+              <td>{g}</td>
+              <td data-testid={`consolidated-grade-${g}-due-total`}>
+                <Fig v={ready ? money(sum((f) => f.grades[g] ?? 0n)) : ''} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table>
+        <thead>
+          <tr>
+            <th>Status</th>
+            <th>Claims</th>
+          </tr>
+        </thead>
+        <tbody>
+          {STATUSES.map((s) => (
+            <tr key={s}>
+              <td>{s}</td>
+              <td data-testid={`consolidated-status-${s}-count`}>
+                {ready ? sum((f) => BigInt(f.statuses[s] ?? 0)).toString() : ''}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }
