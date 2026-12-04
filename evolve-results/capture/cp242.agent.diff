@@ -1,0 +1,135 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index ca91d43c2..c5a989e85 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -1308,6 +1308,9 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
+   const person = (usePeople(sheetId).data ?? []).find((p) => p.id === personId);
+   const dueOfClaim = useClaimDue(sheetId);
+   const [editId, setEditId] = useState<number | null>(null);
++  // whether the error shown is that of an edit the server refused as one the claim cannot take
++  // (409): that editor is closed, the form back to adding, its error still shown until the form changes
++  const [refusedEdit, setRefusedEdit] = useState(false);
+   // moves on with each change or submit of the form, clearing a claim's refused-edit error
+   const [formStamp, setFormStamp] = useState(0);
+   const [amount, setAmount] = useState('');
+@@ -1362,12 +1365,29 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
+     setFormStamp((n) => n + 1);
+     // an amount that is not a number with up to two decimals, 0.00 or more, or a date that is
+     // not a date, is refused (400): the form keeps its values and shows its error
+-    submitOnce({ id: editId, input: { amount, date, note, corrects, ref, tags } }, { onSuccess: resetForm });
++    setRefusedEdit(false);
++    const id = editId;
++    submitOnce(
++      { id, input: { amount, date, note, corrects, ref, tags } },
++      {
++        onSuccess: resetForm,
++        onError: (error) => {
++          // an edit the claim cannot take (409) closes the editor, releasing its lock; any other
++          // refused save leaves it open
++          if (id === null || !(error instanceof HttpError && error.status === 409)) return;
++          if (editIdRef.current !== id) return;
++          unlock.mutate(id);
++          resetForm();
++          setRefusedEdit(true);
++        },
++      },
++    );
+   };
+ 
+   const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {
+     set(e.target.value);
+     save.reset();
++    setRefusedEdit(false);
+     fromTemplate.reset();
+     setFormStamp((n) => n + 1);
+   };
+@@ -1439,7 +1459,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
+                 : "The template's claim was refused: its date's due-by (the date plus its terms) must be outside any closed period."}
+           </p>
+         )}
+-        {save.isError && save.error instanceof HttpError && save.error.status === 409 && editId !== null && (
++        {save.isError && save.error instanceof HttpError && save.error.status === 409 && (editId !== null || refusedEdit) && (
+           <p role="alert" data-testid="claim-form-error">
+             Only a draft claim whose due-by is outside any closed period can be edited: to change an open claim, void it and
+             add a new one.
+@@ -1458,7 +1478,7 @@ function PersonClaims({ sheetId, personId }: { sheetId: string; personId: number
+         {save.isError &&
+           !(save.error instanceof HttpError && save.error.status === 422) &&
+           !(save.error instanceof HttpError && save.error.status === 423 && editId !== null) &&
+-          !(save.error instanceof HttpError && save.error.status === 409 && editId !== null) && (
++          !(save.error instanceof HttpError && save.error.status === 409 && (editId !== null || refusedEdit)) && (
+           <p role="alert" data-testid="claim-form-error">
+             Enter an amount with up to two decimals (a negative one only as a correction naming, by number, a settled claim of this person), and a date as yyyy-mm-dd whose due-by (the date plus its terms) is outside any closed
+             period.
+diff --git a/src/main/frontend/features/timeline/timeline.slot.tsx b/src/main/frontend/features/timeline/timeline.slot.tsx
+new file mode 100644
+index 000000000..ed558eacd
+--- /dev/null
++++ b/src/main/frontend/features/timeline/timeline.slot.tsx
+@@ -0,0 +1,66 @@
++import { PersonHead, PersonRow } from '../../slots/defs/personRow';
++import { useClaims } from '../claims/useClaims';
++import { usePeople } from '../people/usePeople';
++
++function TimelineHead() {
++  return <th>Timeline</th>;
++}
++
++/** The kinds of dated thing on a timeline, in the order they are listed within one date. */
++const KIND_ORDER = { grade: 0, claim: 1, hold: 2, retired: 3, unretired: 4 } as const;
++type Entry = { date: string; kind: keyof typeof KIND_ORDER; seq: number; text: string };
++
++const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
++
++/**
++ * The person's timeline: one line per dated thing about them, by date, and within a date their
++ * grade changes, then claims (by their line's text), then holds, then retirements, then
++ * unretirements: "<date> grade <grade>", "<date> claim <amount> <status>", "<date> hold [to <date>]",
++ * "<date> retired", "<date> unretired". The grade from the beginning of time has no date and no line.
++ */
++function PersonTimeline({ sheetId, personId }: { sheetId: string; personId: number }) {
++  const person = (usePeople(sheetId).data ?? []).find((p) => p.id === personId);
++  const claims = (useClaims(sheetId).data ?? []).filter((c) => c.personId === personId);
++  const entries: Entry[] = [];
++  if (person) {
++    person.grades.forEach((g, i) => {
++      if (g.from) entries.push({ date: g.from, kind: 'grade', seq: i, text: `grade ${g.grade}` });
++    });
++    person.holds.forEach((h, i) =>
++      entries.push({ date: h.from, kind: 'hold', seq: i, text: h.to ? `hold to ${h.to}` : 'hold' }),
++    );
++    person.pastRetirements.forEach((r, i) => {
++      entries.push({ date: r.from, kind: 'retired', seq: i, text: 'retired' });
++      entries.push({ date: r.to, kind: 'unretired', seq: i, text: 'unretired' });
++    });
++    if (person.retiredFrom) {
++      entries.push({ date: person.retiredFrom, kind: 'retired', seq: person.pastRetirements.length, text: 'retired' });
++    }
++    for (const c of claims) {
++      entries.push({ date: c.date, kind: 'claim', seq: c.id, text: `claim ${c.amount} ${c.status}` });
++    }
++  }
++  entries.sort(
++    (a, b) =>
++      byText(a.date, b.date) ||
++      KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
++      (a.kind === 'claim' ? byText(a.text, b.text) : 0) ||
++      a.seq - b.seq,
++  );
++  return (
++    <td>
++      <ul>
++        {entries.map((e, i) => (
++          <li key={i} data-testid="person-timeline-line">
++            {`${e.date} ${e.text}`}
++          </li>
++        ))}
++      </ul>
++    </td>
++  );
++}
++
++export const contributions = [
++  PersonHead.fill({ order: 15.3, Component: TimelineHead }),
++  PersonRow.fill({ order: 15.3, Component: PersonTimeline }),
++];
