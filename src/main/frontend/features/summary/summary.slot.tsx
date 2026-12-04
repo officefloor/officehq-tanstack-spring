@@ -1,3 +1,4 @@
+import { isActive } from '../active/active';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { formatCents, toCents, useClaims } from '../claims/claimsQuery';
 import type { Claim } from '../claims/claimsQuery';
@@ -19,7 +20,7 @@ export function statusCount(claims: Claim[], status: string): number {
 }
 
 // The summary panel: per grade, the people on it today (retired people left out) and their
-// due-totals added up (skipping n/a); per period, its due-total; per status, the claims in it.
+// due-totals added up (skipping n/a) and how many of them are active; per period, its due-total; per status, the claims in it.
 // Each figure is worked out by the same functions as the list, so they always agree.
 function Summary() {
   const [user] = useCurrentUser();
@@ -37,16 +38,18 @@ function Summary() {
   const ready = people.data && claims.data && rates.data && today && floor && late;
 
   const grade = (g: string) => {
-    if (!ready) return { count: '', due: '' };
+    if (!ready) return { count: '', due: '', active: '' };
     let count = 0;
     let cents = 0;
+    let active = 0;
     for (const p of people.data!) {
       if (p.retired || gradeOn(p, today) !== g) continue;
       count += 1;
+      if (isActive(p, claims.data!, today)) active += 1;
       const d = dueTotal(p, claims.data!, rates.data!, today, floor!, late!);
       if (d !== NA) cents += toCents(d);
     }
-    return { count: String(count), due: formatCents(cents) };
+    return { count: String(count), due: formatCents(cents), active: String(active) };
   };
 
   return (
@@ -54,7 +57,7 @@ function Summary() {
       <h2>Summary</h2>
       <table>
         <thead>
-          <tr><th>Grade</th><th>People</th><th>Due total</th></tr>
+          <tr><th>Grade</th><th>People</th><th>Due total</th><th>Active</th></tr>
         </thead>
         <tbody>
           {GRADES.map((g) => {
@@ -64,6 +67,7 @@ function Summary() {
                 <td>{g}</td>
                 <td data-testid={`summary-grade-${g}-count`}>{f.count}</td>
                 <td data-testid={`summary-grade-${g}-due-total`}>{f.due}</td>
+                <td data-testid={`summary-grade-${g}-active`}>{f.active}</td>
               </tr>
             );
           })}
