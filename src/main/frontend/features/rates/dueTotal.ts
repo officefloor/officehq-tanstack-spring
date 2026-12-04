@@ -121,3 +121,23 @@ export function tagDue(people: Person[], claims: Claim[], rates: Rate[], today: 
   }
   return [...cents.keys()].sort().map((tag) => ({ tag, total: formatCents(cents.get(tag) ?? 0) }));
 }
+
+/** The sheet's due per calendar month (yyyy-mm), for every month any of its claims is dated in
+ *  (sorted): the figures (as a due-total takes them, before the cap, skipping n/a) of the counting
+ *  claims dated in that month. 0.00 for a month no counting claim is dated in. */
+export function monthDue(people: Person[], claims: Claim[], rates: Rate[], today: string, floor: string, late: Late):
+  { month: string; total: string }[] {
+  const cents = new Map<string, number>();
+  for (const c of claims) if (c.date) cents.set(c.date.slice(0, 7), 0);
+  const held = holdsOf(people);
+  const byId = new Map(people.map((p) => [p.id, p]));
+  for (const c of claims) {
+    const person = byId.get(c.personId);
+    if (!c.date || !person || !countsLive(c, held, today)) continue;
+    const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
+    if (d === NA) continue;
+    const m = c.date.slice(0, 7);
+    cents.set(m, (cents.get(m) ?? 0) + toCents(d));
+  }
+  return [...cents.keys()].sort().map((month) => ({ month, total: formatCents(cents.get(month) ?? 0) }));
+}

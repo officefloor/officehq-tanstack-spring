@@ -6,7 +6,7 @@ import { usePeople } from '../people/peopleQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet, useSheetToday } from '../sheet/sheetQuery';
 import { useFloor, useLate } from '../settings/settingsQuery';
-import { agedDue, dueTotal, excess, splitDue, tagDue, trimmedSum } from './dueTotal';
+import { agedDue, dueTotal, excess, monthDue, splitDue, tagDue, trimmedSum } from './dueTotal';
 import { NA, useRates } from './ratesQuery';
 import type { Rate } from './ratesQuery';
 import type { Claim } from '../claims/claimsQuery';
@@ -178,6 +178,36 @@ function TagTotals() {
   );
 }
 
+// The sheet's due per calendar month: for every month (yyyy-mm) any claim is dated in, the due of
+// the counting claims dated in it.
+function MonthTotals() {
+  const [user] = useCurrentUser();
+  const [sheetId] = useSheetId();
+  const sheet = useSheet(sheetId, user);
+  const people = usePeople(sheetId, user, sheet.isSuccess);
+  const claims = useClaims(sheetId, user, sheet.isSuccess);
+  const rates = useRates(sheetId, user, sheet.isSuccess);
+  const floor = useFloor(sheetId, user, sheet.isSuccess);
+  const late = useLate(sheetId, user, sheet.isSuccess);
+
+  if (!user || !sheet.data) return null;
+  const today = sheet.data?.today ?? '';
+  const rows = people.data && claims.data && rates.data && today && floor && late
+    ? monthDue(people.data, claims.data, rates.data, today, floor, late) : [];
+
+  return (
+    <section data-testid="rollup-months">
+      Due by month:{' '}
+      {rows.map((r, i) => (
+        <span key={r.month}>
+          {i > 0 ? ', ' : ''}
+          {r.month}: <strong data-testid={`month-${r.month}-due-total`}>{r.total}</strong>
+        </span>
+      ))}
+    </section>
+  );
+}
+
 export const contributions = [
   PersonColumnHeads.fill({ order: 15, Component: () => <th>Due</th> }),
   PersonColumnCells.fill({ order: 15, Component: DueCell }),
@@ -193,4 +223,5 @@ export const contributions = [
   HomeMain.fill({ order: 21, Component: DueTotal }),
   HomeMain.fill({ order: 21.1, Component: SplitTotals }),
   HomeMain.fill({ order: 21.2, Component: TagTotals }),
+  HomeMain.fill({ order: 21.3, Component: MonthTotals }),
 ];
