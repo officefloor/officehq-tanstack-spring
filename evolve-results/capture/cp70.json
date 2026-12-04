@@ -1,0 +1,64 @@
+{
+  "checkpoint": 70,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp70_soft-close",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A period can be soft-closed (a button beside close): its due-total and every person's figure for\nit are fixed at that moment, but claims dated inside it can still be added, edited, opened, settled\nand voided; a claim added while its period is soft-closed shows late-entry yes and writes\nLATE_ENTRY, naming the claim, after its CLAIM_ADDED line. Show closed as soft for a soft-closed\nperiod. A soft-closed period can be closed (fixing the figures afresh) or reopened by a steward;\nclosing writes PERIOD_SOFT_CLOSED period=<name> total=<due-total> for a soft close.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA period can be soft-closed (a button beside close): its due-total and every person's figure for\nit are fixed at that moment, but claims dated inside it can still be added, edited, opened, settled\nand voided; a claim added while its period is soft-closed shows late-entry yes and writes\nLATE_ENTRY, naming the claim, after its CLAIM_ADDED line. Show closed as soft for a soft-closed\nperiod. A soft-closed period can be closed (fixing the figures afresh) or reopened by a steward;\nclosing writes PERIOD_SOFT_CLOSED period=<name> total=<due-total> for a soft close.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "89a84d94739736c1bde929957db4b0bac01d6e9c",
+  "reset_sha": "",
+  "preagent_sha": "f43b099839bfcb5d066f0065b30d2a167b632016",
+  "prev_sha": "f43b099839bfcb5d066f0065b30d2a167b632016",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.9907058,
+    "input_tokens": 38,
+    "output_tokens": 11102,
+    "cache_read_tokens": 1001209,
+    "cache_creation_tokens": 71034,
+    "num_turns": 21,
+    "duration_ms": 309955,
+    "duration_api_ms": 102945,
+    "model": "claude-opus-5-5",
+    "session_id": "0bc74ccb-f698-474b-aa16-69fa69c18985",
+    "stop_reason": "success",
+    "result_text": "Soft close is in, and `bin/e2e` passes all 4 tests in the spec.\n\n**How it works**\n- **New button:** each period row has a Soft-close button beside Close. It needs the same permission as closing.\n- **What soft close does:** it fixes the period's due-total and every person's figure for it, just like a close. The difference is that claims dated inside the period can still be added, edited, opened, settled and voided. Only a full close blocks them now.\n- **Display:** the period's closed column shows `soft`, and the audit file gets `PERIOD_SOFT_CLOSED period=<name> total=<due-total>`.\n- **Refusals:** soft-closing a period that is already soft-closed or closed is refused and shows the period's error.\n- **From soft-closed, a period can be:**\n  - **Closed:** this fixes the figures afresh and writes the usual `PERIOD_CLOSED` line. It uses the existing close permission.\n  - **Reopened:** this uses the existing reopen rule, so only a steward can do it.\n- **Late entries:** a claim added while its period is soft-closed is marked as a late entry and shows `yes` in its new late-entry cell; every other claim shows `no`. Its `LATE_ENTRY` audit line, naming the claim, follows its `CLAIM_ADDED` line. This also covers quick-add and paste, which go through the same add step. The mark stays after the period is reopened.\n\n**Stored data:** one migration, `V46__period_soft_close.sql`, adds a soft-close flag to `period` and a late-entry flag to `claim`. A soft-closed period is still recorded as closed, so the existing code that keeps closed-period figures fixed covers it unchanged.\n\n**Decision for you:** with grace days set, auto-close now also fully closes soft-closed periods once their grace has passed, instead of leaving them soft. The request didn't cover this and no test checks it. It's a one-line filter in `PeriodService.autoClose` if you'd rather auto-close skip soft-closed periods.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.9907058,
+        "num_turns": 21,
+        "duration_ms": 309955,
+        "duration_api_ms": 102945,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp70.agent.jsonl",
+  "agent_diff_file": "cp70.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
