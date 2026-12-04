@@ -1,0 +1,33 @@
+import { useQuery } from '@tanstack/react-query';
+import { getJson, postJson } from '../../api/http';
+import { sheetKey } from '../sheet/sheetQuery';
+
+/** A period as the store holds it: a name unique on the sheet, and a from and to date
+ *  (yyyy-MM-dd), both inclusive. A sheet's periods never overlap. */
+export type Period = { id: number; name: string; from: string; to: string };
+export type PeriodInput = { name: string; from: string; to: string };
+
+// Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.
+export const periodsKey = (sheetId: string) => [...sheetKey(sheetId), 'periods'] as const;
+
+const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/periods`;
+
+/** The sheet's periods, by from-date. */
+export function usePeriods(sheetId: string, user: string, enabled = true) {
+  return useQuery({
+    queryKey: periodsKey(sheetId),
+    queryFn: () => getJson<Period[]>(base(sheetId), user),
+    enabled: enabled && sheetId !== '' && user !== '',
+  });
+}
+
+/** Add a period; the server refuses (400) a to-date before the from-date, and (409) a name already
+ *  used on the sheet or dates overlapping another period. */
+export function addPeriod(sheetId: string, input: PeriodInput, user: string) {
+  return postJson<Period>(base(sheetId), input, user);
+}
+
+/** The period whose dates contain a date (yyyy-MM-dd), or undefined when none does. */
+export function periodOf(periods: Period[] | undefined, date: string): Period | undefined {
+  return (periods ?? []).find((p) => p.from <= date && date <= p.to);
+}

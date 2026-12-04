@@ -1,6 +1,9 @@
 package net.officefloor.hq.app.sheet;
 
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
@@ -13,4 +16,9 @@ public interface SheetRepository extends JpaRepository<Sheet, String> {
 
     @Query(value = "SELECT last_claim_number FROM sheet WHERE id = :id", nativeQuery = true)
     long lastClaimNumber(String id);
+
+    /** The sheet, its row locked until the transaction ends: serialises changes that check the whole sheet. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Sheet s WHERE s.id = :id")
+    Optional<Sheet> lockById(String id);
 }
