@@ -1,0 +1,394 @@
+diff --git a/src/main/frontend/features/merge/merge.slot.tsx b/src/main/frontend/features/merge/merge.slot.tsx
+new file mode 100644
+index 000000000..278a25632
+--- /dev/null
++++ b/src/main/frontend/features/merge/merge.slot.tsx
+@@ -0,0 +1,81 @@
++import { useState } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { HttpError } from '../../api/http';
++import { useSingleMutation } from '../../query/useSingleMutation';
++import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
++import { sheetKey } from '../sheet/sheetQuery';
++import { mergePerson, usePeople } from '../people/peopleQuery';
++import type { Person } from '../people/peopleQuery';
++import { useRowError } from '../people/rowError';
++
++// The "Merge" column of the people table: a pick of another person and the button that merges this
++// one into them (a steward only). The merged person's claims, names, patrons and pool memberships
++// move to the other and their row leaves the list, so every figure on the sheet is read again.
++function MergeCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
++  const queryClient = useQueryClient();
++  const people = usePeople(sheetId, user, true);
++  const [into, setInto] = useState('');
++  const [error, setError] = useRowError(person.id);
++
++  const merge = useSingleMutation({
++    mutationFn: (intoId: number) => mergePerson(sheetId, person.id, intoId, user),
++    onSuccess: async () => {
++      setInto('');
++      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
++    },
++    onError: (e) =>
++      setError(
++        e instanceof HttpError && e.status === 403
++          ? 'Only a steward can merge people.'
++          : e instanceof HttpError && e.status === 409
++            ? 'These people cannot be merged (the same person, or one of them retired).'
++            : 'The person could not be merged.',
++      ),
++  });
++
++  return (
++    <td>
++      <select
++        data-testid="person-merge-into"
++        aria-label="Merge into"
++        value={into}
++        onChange={(e) => {
++          setInto(e.target.value);
++          setError('');
++        }}
++      >
++        <option value="">Choose…</option>
++        {(people.data ?? []).map((p) => (
++          <option key={p.id} value={String(p.id)}>
++            {p.name}
++          </option>
++        ))}
++      </select>{' '}
++      <button
++        type="button"
++        data-testid="person-merge"
++        disabled={merge.isPending}
++        onClick={() => {
++          setError('');
++          if (into === '') {
++            setError('Choose a person to merge into.');
++            return;
++          }
++          merge.mutate(Number(into));
++        }}
++      >
++        Merge
++      </button>
++      {error && (
++        <span data-testid="person-error" role="alert">
++          {error}
++        </span>
++      )}
++    </td>
++  );
++}
++
++export const contributions = [
++  PersonColumnHeads.fill({ order: 60, Component: () => <th>Merge</th> }),
++  PersonColumnCells.fill({ order: 60, Component: MergeCell }),
++];
+diff --git a/src/main/frontend/features/people/peopleQuery.ts b/src/main/frontend/features/people/peopleQuery.ts
+index 415ec713a..6820cfbe3 100644
+--- a/src/main/frontend/features/people/peopleQuery.ts
++++ b/src/main/frontend/features/people/peopleQuery.ts
+@@ -95,3 +95,8 @@ export function retirePerson(sheetId: string, id: number, from: string, user: st
+ export function bulkGrade(sheetId: string, ids: number[], grade: string, from: string, user: string) {
+   return postJson<{ graded: number }>(`${base(sheetId)}/bulk-grade`, { ids, grade, from: from === '' ? null : from }, user);
+ }
++
++/** A steward merges the person into another; refused for anyone else, the same person, or either retired. */
++export function mergePerson(sheetId: string, id: number, intoId: number, user: string) {
++  return postJson<Person>(`${base(sheetId)}/${id}/merge`, { intoId }, user);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/patron/Patronage.java b/src/main/java/net/officefloor/hq/app/patron/Patronage.java
+index 797ff75a9..40234601b 100644
+--- a/src/main/java/net/officefloor/hq/app/patron/Patronage.java
++++ b/src/main/java/net/officefloor/hq/app/patron/Patronage.java
+@@ -49,4 +49,14 @@ public class Patronage {
+     public Long getPatronId() {
+         return patronId;
+     }
++
++    /** Name another person as the one who names this patron (a merge moved the person). */
++    public void movePerson(Long personId) {
++        this.personId = personId;
++    }
++
++    /** Name another person as the patron (a merge moved the patron). */
++    public void movePatron(Long patronId) {
++        this.patronId = patronId;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/patron/PatronageRepository.java b/src/main/java/net/officefloor/hq/app/patron/PatronageRepository.java
+index 471bfdd85..8b886132e 100644
+--- a/src/main/java/net/officefloor/hq/app/patron/PatronageRepository.java
++++ b/src/main/java/net/officefloor/hq/app/patron/PatronageRepository.java
+@@ -10,4 +10,10 @@ public interface PatronageRepository extends JpaRepository<Patronage, Long> {
+ 
+     /** Whether the person already has this patron. */
+     boolean existsByPersonIdAndPatronId(Long personId, Long patronId);
++
++    /** The patrons the person names, in the order named. */
++    List<Patronage> findByPersonIdOrderByIdAsc(Long personId);
++
++    /** The links naming the person as patron, in the order named. */
++    List<Patronage> findByPatronIdOrderByIdAsc(Long patronId);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/MergeService.java b/src/main/java/net/officefloor/hq/app/person/MergeService.java
+new file mode 100644
+index 000000000..c33b9452b
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/MergeService.java
+@@ -0,0 +1,169 @@
++package net.officefloor.hq.app.person;
++
++import java.math.BigDecimal;
++import java.util.Comparator;
++import java.util.List;
++import java.util.Optional;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.claim.ClaimRepository;
++import net.officefloor.hq.app.patron.Patronage;
++import net.officefloor.hq.app.patron.PatronageRepository;
++import net.officefloor.hq.app.pool.PoolMember;
++import net.officefloor.hq.app.pool.PoolMemberRepository;
++import net.officefloor.hq.app.rollup.RollupService;
++import net.officefloor.hq.app.settings.Role;
++import net.officefloor.hq.app.settings.SettingsService;
++import net.officefloor.hq.app.sheet.SheetRepository;
++import net.officefloor.hq.app.sheet.SheetService;
++import net.officefloor.hq.app.statement.StatementRepository;
++import net.officefloor.hq.app.watch.WatchRepository;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Merging one person into another on a sheet. The merged person's claims move to the other (their
++ * numbers and dates kept, listed after the other's claims in the order they were added, each losing
++ * any figure a statement bound it to); their name and aliases become the other's aliases; their
++ * patrons are added to the other's (not the other themselves, no repeats), anyone naming them as
++ * patron names the other instead (no repeats, no one their own patron), and their pool memberships
++ * move to the other (shares added where the other is already a member). Their statements, holds,
++ * watchers and contact are dropped, and the merged person leaves the sheet.
++ */
++@Service
++public class MergeService {
++
++    private static final BigDecimal HUNDRED = new BigDecimal("100.00");
++
++    private final PersonRepository people;
++    private final ClaimRepository claims;
++    private final PatronageRepository patronages;
++    private final PoolMemberRepository members;
++    private final StatementRepository statements;
++    private final WatchRepository watches;
++    private final SheetService sheets;
++    private final SheetRepository sheetRows;
++    private final SettingsService settings;
++    private final RollupService rollup;
++    private final Audit audit;
++
++    public MergeService(PersonRepository people, ClaimRepository claims, PatronageRepository patronages,
++            PoolMemberRepository members, StatementRepository statements, WatchRepository watches,
++            SheetService sheets, SheetRepository sheetRows, SettingsService settings, RollupService rollup,
++            Audit audit) {
++        this.people = people;
++        this.claims = claims;
++        this.patronages = patronages;
++        this.members = members;
++        this.statements = statements;
++        this.watches = watches;
++        this.sheets = sheets;
++        this.sheetRows = sheetRows;
++        this.settings = settings;
++        this.rollup = rollup;
++        this.audit = audit;
++    }
++
++    /**
++     * A steward merges the person into another on the sheet, auditing PERSON_MERGED and how the
++     * figures moved; returns the person merged into. Refused (403) for anyone but a steward; (409)
++     * for the same person, either of them retired, or pool shares that would add up past 100.00;
++     * (404) when either is not on the sheet.
++     */
++    @Transactional
++    public Person merge(String sheetId, String user, long fromId, long intoId) {
++        sheets.load(sheetId, user);
++        sheetRows.lockById(sheetId);
++        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can merge people");
++        }
++        Person from = find(sheetId, fromId);
++        Person into = find(sheetId, intoId);
++        if (from.getId().equals(into.getId())) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "A person cannot be merged into themselves");
++        }
++        if (from.isRetired() || into.isRetired()) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "A retired person cannot be merged");
++        }
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++
++        // Pool memberships: checked first, so a refusal changes nothing.
++        List<PoolMember> memberships = members.findByPersonIdOrderByIdAsc(from.getId());
++        for (PoolMember m : memberships) {
++            Optional<PoolMember> theirs = members.findByPoolIdAndPersonId(m.getPoolId(), into.getId());
++            if (theirs.isPresent() && theirs.get().getShare().add(m.getShare()).compareTo(HUNDRED) > 0) {
++                throw new ResponseStatusException(HttpStatus.CONFLICT,
++                        "The merged shares would come to more than 100.00");
++            }
++        }
++        for (PoolMember m : memberships) {
++            Optional<PoolMember> theirs = members.findByPoolIdAndPersonId(m.getPoolId(), into.getId());
++            if (theirs.isPresent()) {
++                theirs.get().addShare(m.getShare());
++                members.delete(m);
++                members.flush();
++                members.saveAndFlush(theirs.get());
++            } else {
++                m.moveTo(into.getId());
++                members.saveAndFlush(m);
++            }
++        }
++
++        // Claims: moved, numbers and dates kept, listed after the other's in the order they were added.
++        List<Claim> theirClaims = claims.lockBySheetIdAndPersonId(sheetId, from.getId()).stream()
++                .sorted(Comparator.comparing(Claim::getId))
++                .toList();
++        for (Claim c : theirClaims) {
++            c.reassignTo(into.getId(), claims.nextListOrder());
++            claims.save(c);
++        }
++        claims.flush();
++
++        // Anyone naming the merged person as patron names the other instead (no repeats, not themselves).
++        for (Patronage link : patronages.findByPatronIdOrderByIdAsc(from.getId())) {
++            if (link.getPersonId().equals(into.getId())
++                    || patronages.existsByPersonIdAndPatronId(link.getPersonId(), into.getId())) {
++                patronages.delete(link);
++            } else {
++                link.movePatron(into.getId());
++                patronages.save(link);
++            }
++            patronages.flush();
++        }
++        // The merged person's patrons are added to the other's (not themselves, no repeats).
++        for (Patronage link : patronages.findByPersonIdOrderByIdAsc(from.getId())) {
++            Long patron = link.getPatronId();
++            patronages.delete(link);
++            patronages.flush();
++            if (!patron.equals(into.getId()) && !patronages.existsByPersonIdAndPatronId(into.getId(), patron)) {
++                patronages.saveAndFlush(new Patronage(sheetId, into.getId(), patron));
++            }
++        }
++
++        // Statements and watchers are dropped.
++        statements.deleteAll(statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId()));
++        statements.flush();
++        watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
++        watches.flush();
++
++        // The merged name and aliases become the other's aliases; the merged person leaves the sheet.
++        String fromName = from.getName();
++        List<String> fromAliases = from.getAliases();
++        people.delete(from);
++        people.flush();
++        into.addAlias(fromName);
++        fromAliases.forEach(into::addAlias);
++        Person merged = people.saveAndFlush(into);
++
++        audit.change("PERSON_MERGED", sheetId, user, "from=" + fromName, "into=" + merged.getName());
++        rollup.audit(sheetId, user, before);
++        return merged;
++    }
++
++    private Person find(String sheetId, long id) {
++        return people.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index a9fadccc7..cfc19ac8c 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -94,10 +94,16 @@ public class PersonController {
+     public record BulkGradeView(int graded) {
+     }
+ 
++    /** A merge: the id of the person the merged one is merged into. */
++    public record MergeRequest(@NotNull Long intoId) {
++    }
++
+     private final PersonService service;
++    private final MergeService merges;
+ 
+-    public PersonController(PersonService service) {
++    public PersonController(PersonService service, MergeService merges) {
+         this.service = service;
++        this.merges = merges;
+     }
+ 
+     @GetMapping
+@@ -157,6 +163,17 @@ public class PersonController {
+         return view(sheetId, user, service.addAlias(sheetId, userOf(user), id, request.alias()));
+     }
+ 
++    /** A steward merges the person into another; refused for anyone else (403), the same person or
++     *  either of them retired (409). Returns the person merged into. */
++    @PostMapping("/{id}/merge")
++    public PersonView merge(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @PathVariable long id,
++            @RequestHeader(name = "X-User", defaultValue = "") String user,
++            @RequestBody @Valid MergeRequest request) {
++        return view(sheetId, user, merges.merge(sheetId, userOf(user), id, request.intoId()));
++    }
++
+     /** Put a hold on the person; refused (400) when it ends before it starts. */
+     @PostMapping("/{id}/hold")
+     public PersonView hold(
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolMember.java b/src/main/java/net/officefloor/hq/app/pool/PoolMember.java
+index 7cee237e0..4bdf57383 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolMember.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolMember.java
+@@ -58,4 +58,14 @@ public class PoolMember {
+     public BigDecimal getShare() {
+         return share;
+     }
++
++    /** Make another person the member (a merge moved the membership). */
++    public void moveTo(Long personId) {
++        this.personId = personId;
++    }
++
++    /** Add a share to the member's (a merge brought another's share in). */
++    public void addShare(BigDecimal more) {
++        this.share = this.share.add(more);
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolMemberRepository.java b/src/main/java/net/officefloor/hq/app/pool/PoolMemberRepository.java
+index 72b57a75e..e8f8881fa 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolMemberRepository.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolMemberRepository.java
+@@ -10,4 +10,9 @@ public interface PoolMemberRepository extends JpaRepository<PoolMember, Long> {
+     List<PoolMember> findByPoolIdInOrderByIdAsc(Collection<Long> poolIds);
+ 
+     boolean existsByPoolIdAndPersonId(Long poolId, Long personId);
++
++    /** The person's memberships, in the order added. */
++    List<PoolMember> findByPersonIdOrderByIdAsc(Long personId);
++
++    java.util.Optional<PoolMember> findByPoolIdAndPersonId(Long poolId, Long personId);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java b/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
+index 3039c2849..7fb7bebd2 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
+@@ -10,4 +10,7 @@ public interface StatementRepository extends JpaRepository<Statement, Long> {
+ 
+     /** The person's last statement on the sheet, if any. */
+     java.util.Optional<Statement> findFirstBySheetIdAndPersonIdOrderByIdDesc(String sheetId, Long personId);
++
++    /** The person's statements on the sheet, oldest first. */
++    List<Statement> findBySheetIdAndPersonIdOrderByIdAsc(String sheetId, Long personId);
+ }
