@@ -171,7 +171,8 @@ public class SettingsService {
      * {@code setPeriodNumberingFrom} (null: off), then the cap when {@code setCap} (null: none), then the proof threshold when
      * {@code setProofThreshold} (null: none), then the grace days when {@code setGraceDays}, then the note
      * threshold when {@code setNoteThreshold} (null: none), then the entry date when {@code setEntryDate}
-     * (null: off), then each grade's grace days given in {@code gradeGrace} (A, B, C; null: none). Each
+     * (null: off), then each grade's grace days given in {@code gradeGrace} (A, B, C; null: none), then each
+     * grade's proof threshold given in {@code gradeProofThreshold} (A, B, C; null: none). Each
      * dated setting (all but the policy date and the period numbering date) is recorded from its
      * from-date in {@code from}, by key, or from the sheet's today when none is given.
      */
@@ -181,7 +182,8 @@ public class SettingsService {
             boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, boolean setCap, BigDecimal cap,
             boolean setProofThreshold, BigDecimal proofThreshold, Map<String, LocalDate> from,
             boolean setGraceDays, Integer graceDays, boolean setNoteThreshold, BigDecimal noteThreshold,
-            boolean setEntryDate, LocalDate entryDate, Map<String, Integer> gradeGrace) {
+            boolean setEntryDate, LocalDate entryDate, Map<String, Integer> gradeGrace,
+            Map<String, BigDecimal> gradeProofThreshold) {
         Sheet saved = sheets.load(sheetId, user);
         Map<String, LocalDate> froms = from == null ? Map.of() : from;
         if (setLimit) {
@@ -241,13 +243,23 @@ public class SettingsService {
                 }
             }
         }
+        if (gradeProofThreshold != null) {
+            for (String grade : GRADES) {
+                if (gradeProofThreshold.containsKey(grade)) {
+                    // no figure moves: the threshold only decides whether a claim may be settled without a proof
+                    String key = Sheet.gradeProofThresholdKey(grade);
+                    saved = record(sheetId, user, key, froms.get(key), amount(gradeProofThreshold.get(grade)), false);
+                }
+            }
+        }
         return saved;
     }
 
     /** The keys of the dated settings. */
     public static final List<String> DATED_KEYS = List.of(Sheet.CLERK_LIMIT, Sheet.FLOOR, Sheet.TERMS,
             Sheet.gradeTermsKey("A"), Sheet.gradeTermsKey("B"), Sheet.gradeTermsKey("C"), Sheet.LATE_PCT, Sheet.CAP,
-            Sheet.PROOF_THRESHOLD, Sheet.NOTE_THRESHOLD, Sheet.graceKey("A"), Sheet.graceKey("B"), Sheet.graceKey("C"));
+            Sheet.PROOF_THRESHOLD, Sheet.NOTE_THRESHOLD, Sheet.graceKey("A"), Sheet.graceKey("B"), Sheet.graceKey("C"),
+            Sheet.gradeProofThresholdKey("A"), Sheet.gradeProofThresholdKey("B"), Sheet.gradeProofThresholdKey("C"));
 
     /** An amount as it is recorded: two decimals; null (none) stays null. */
     private static String amount(BigDecimal value) {

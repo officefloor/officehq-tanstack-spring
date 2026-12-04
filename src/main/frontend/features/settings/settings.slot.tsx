@@ -19,7 +19,8 @@ import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuer
 // numbered within its period (<period>-<n>), or X-<n> when in no period. The cap (blank: none)
 // is the most a person's due-total can be; what their figures add up to above it is their excess.
 // A claim whose due is above the proof threshold in force on its date (blank: none) cannot be
-// settled or approved while it has no proof. A claim whose due is above the note threshold in force
+// settled or approved while it has no proof; a grade's own proof threshold (blank: none), in force on
+// the claim's date for its person's grade then, takes the sheet's place when one is set. A claim whose due is above the note threshold in force
 // on its date (blank: none) cannot be opened while its note is empty. The permission matrix gives, for each of open, settle,
 // void, reassign, close and reopen, the roles that may do it (blank: the standing rule); it is not
 // dated. The entry date (blank: off) is the date a new claim with no date given takes in place of the
@@ -79,6 +80,13 @@ function SettingsPanel() {
         <span data-testid="setting-proof-threshold-current">{settings.data?.proofThreshold ?? ''}</span>
         {settings.data && (settings.data.proofThreshold ?? null) === null && ' (none)'}
       </p>
+      {GRADES.map((g) => (
+        <p key={`proof-threshold-${g}`}>
+          Proof threshold in force for grade {g}:{' '}
+          <span data-testid={`setting-proof-threshold-${g}-current`}>{settings.data?.gradeProofThreshold?.[g] ?? ''}</span>
+          {settings.data && (settings.data.gradeProofThreshold?.[g] ?? null) === null && " (none: the sheet's)"}
+        </p>
+      ))}
       <p>
         Note threshold in force:{' '}
         <span data-testid="setting-note-threshold-current">{settings.data?.noteThreshold ?? ''}</span>
@@ -139,6 +147,8 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [gradeTerms, setGradeTerms] = useState<Partial<Record<Grade, string>>>({});
   // A grade's grace days touched since the last save are saved, blank meaning none.
   const [gradeGrace, setGradeGrace] = useState<Partial<Record<Grade, string>>>({});
+  // A grade's proof threshold touched since the last save is saved, blank meaning none (the sheet's applies).
+  const [gradeProof, setGradeProof] = useState<Partial<Record<Grade, string>>>({});
   const [latePct, setLatePct] = useState('');
   const [policyDate, setPolicyDate] = useState('');
   const [periodNumberingFrom, setPeriodNumberingFrom] = useState('');
@@ -162,6 +172,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setTerms('');
       setGradeTerms({});
       setGradeGrace({});
+      setGradeProof({});
       setLatePct('');
       setPolicyDate('');
       setPeriodNumberingFrom('');
@@ -264,6 +275,16 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       }
       change.proofThreshold = pt;
     }
+    for (const g of GRADES) {
+      const v = gradeProof[g];
+      if (v === undefined) continue;
+      const gp = v.trim();
+      if (gp !== '' && !PROOF_THRESHOLD.test(gp)) {
+        setError(`A proof threshold for grade ${g} is an amount, 0.00 or more, with up to two decimals, or blank for none.`);
+        return;
+      }
+      change.gradeProofThreshold = { ...change.gradeProofThreshold, [g]: gp };
+    }
     const gd = graceDays.trim();
     if (touched.graceDays) {
       if (gd !== '' && !GRACE_DAYS.test(gd)) {
@@ -307,6 +328,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
     if (change.latePct !== undefined) saved.add('late-pct');
     if (change.cap !== undefined) saved.add('cap');
     if (change.proofThreshold !== undefined) saved.add('proof-threshold');
+    for (const g of GRADES) if (change.gradeProofThreshold?.[g] !== undefined) saved.add(`proof-threshold-${g}`);
     if (change.noteThreshold !== undefined) saved.add('note-threshold');
     for (const key of DATED_KEYS) {
       const fd = (from[key] ?? '').trim();
@@ -499,6 +521,24 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
         />{' '}
         {fromInput('proof-threshold')}
       </label>{' '}
+      {GRADES.map((g) => (
+        <label key={`proof-threshold-${g}`}>
+          Proof threshold for grade {g}{' '}
+          <input
+            data-testid={`setting-proof-threshold-${g}`}
+            inputMode="decimal"
+            placeholder="unchanged"
+            value={gradeProof[g] ?? ''}
+            onFocus={() => setGradeProof((cur) => (cur[g] === undefined ? { ...cur, [g]: '' } : cur))}
+            onChange={(e) => {
+              const v = e.target.value;
+              setGradeProof((cur) => ({ ...cur, [g]: v }));
+              setError('');
+            }}
+          />{' '}
+          {fromInput(`proof-threshold-${g}`)}{' '}
+        </label>
+      ))}
       <label>
         Note threshold{' '}
         <input

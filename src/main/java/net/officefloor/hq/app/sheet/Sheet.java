@@ -187,6 +187,25 @@ public class Sheet {
         return amountOn(PROOF_THRESHOLD, date, null);
     }
 
+    /** The key of a grade's own proof threshold. */
+    public static String gradeProofThresholdKey(String grade) {
+        return PROOF_THRESHOLD + "-" + grade;
+    }
+
+    /** A grade's own proof threshold in force on a date; null when none (blank, or nothing recorded). */
+    public BigDecimal gradeProofThresholdOn(String grade, LocalDate date) {
+        return grade == null ? null : amountOn(gradeProofThresholdKey(grade), date, null);
+    }
+
+    /**
+     * The proof threshold for a claim of a grade (its person's grade on the claim's date) dated
+     * {@code date}: the grade's own in force then when one is set, else the sheet's; null for none.
+     */
+    public BigDecimal proofThresholdFor(String grade, LocalDate date) {
+        BigDecimal own = gradeProofThresholdOn(grade, date);
+        return own != null ? own : proofThresholdOn(date);
+    }
+
     /** The note threshold in force on the sheet's today; null for none. */
     public BigDecimal getNoteThreshold() {
         return noteThresholdOn(today);
