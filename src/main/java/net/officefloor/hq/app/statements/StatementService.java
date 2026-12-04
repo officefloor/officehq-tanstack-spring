@@ -98,7 +98,8 @@ public class StatementService {
         List<Claim> theirs = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId);
         // unbound OPEN claims of a person whose retirement is reached count in no live total, and a statement binds none of them
         BigDecimal total = dues.total(sheetId, person,
-                theirs.stream().filter(claim -> claim.countsLive(person, today)).toList(), today);
+                theirs.stream().filter(claim -> claim.countsLive(person, today)).toList(),
+                rollup.heldBy(sheetId, personId, today), today);
         int bound = 0;
         for (Claim claim : theirs) {
             if (claim.countsLive(person, today)) {

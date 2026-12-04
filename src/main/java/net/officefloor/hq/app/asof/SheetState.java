@@ -150,6 +150,11 @@ public class SheetState {
         jdbc.update("UPDATE sheet SET today = ? WHERE id = ?", today, sheetId);
     }
 
+    /** Puts {@code today} in place of the sheet's today, on the caller's transaction. */
+    public void previewToday(String sheetId, LocalDate today) {
+        jdbc.update("UPDATE sheet SET today = ? WHERE id = ?", today, sheetId);
+    }
+
     /**
      * Rows the saved state holds may since have moved to another sheet (a transfer keeps their
      * ids): those rows, and every row that depends on them, are taken out of the way first, so the

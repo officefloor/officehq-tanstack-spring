@@ -145,6 +145,36 @@ public class Rollup {
                 money(trimmedSum(overdueFigures)));
     }
 
+    /**
+     * The parts {@code holderId} holds of other people's claims that count live on {@code today}:
+     * each the claim's shown due times their share (as the rollup counts them in their due-total).
+     */
+    public List<BigDecimal> heldBy(String sheetId, long holderId, LocalDate today) {
+        Map<Long, Person> owners = new LinkedHashMap<>();
+        people.findBySheetIdOrderByPositionAscIdAsc(sheetId).forEach(p -> owners.put(p.getId(), p));
+        List<BigDecimal> held = new ArrayList<>();
+        for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+            Person owner = owners.get(claim.getPersonId());
+            if (owner == null || claim.getShares().isEmpty() || !claim.counts() || !claim.countsLive(owner, today)) {
+                continue;
+            }
+            BigDecimal shown = null;
+            for (Claim.Share share : claim.getShares()) {
+                if (share.personId() != holderId) {
+                    continue;
+                }
+                if (shown == null) {
+                    shown = dues.shown(sheetId, owner, claim, today);
+                    if (shown == null) {
+                        break;
+                    }
+                }
+                held.add(Dues.part(shown, share.share()));
+            }
+        }
+        return held;
+    }
+
     /** The score: the settled-total / 100, minus 5 per overdue claim, rounded half to even. */
     private static String score(BigDecimal settled, int overdueCount) {
         return settled.movePointLeft(2).subtract(BigDecimal.valueOf(5L * overdueCount))

@@ -33,11 +33,22 @@ import org.springframework.web.util.ContentCachingResponseWrapper;
  * Every change taken without it has the sheet's state recorded right after it, before its answer
  * is sent: changes to one sheet are taken one at a time here, so each recorded state is exactly
  * the sheet after that change, with the today it was made on.
+ *
+ * A read may also carry a preview date ({@value #PREVIEW_HEADER}): it is answered with that date
+ * standing in for the sheet's today, and nothing a change of today does happens.
  */
 @Component
 public class AsOfFilter extends OncePerRequestFilter {
 
     public static final String HEADER = "X-As-Of";
+
+    /**
+     * A screen previewing a date sends it in this header (yyyy-MM-dd) on its reads: the read is
+     * answered over the sheet's current records (or as of its as-of date) with the date standing in
+     * for the sheet's today, inside a transaction that is rolled back, so nothing it does is kept or
+     * audited. A change ignores it: every change uses the sheet's real today.
+     */
+    public static final String PREVIEW_HEADER = "X-Preview";
 
     private static final Pattern SHEET_PATH = Pattern.compile("^/api/sheets/([^/]+)(/.*)?$");
     private static final Set<String> CHANGES = Set.of("POST", "PUT", "PATCH", "DELETE");
@@ -96,18 +107,26 @@ public class AsOfFilter extends OncePerRequestFilter {
             takeChange(sheetId, request, response, chain);
             return;
         }
-        if (!viewingAsOf) {
+        String previewHeader = request.getHeader(PREVIEW_HEADER);
+        boolean previewing = previewHeader != null && !previewHeader.isBlank();
+        if (!viewingAsOf && !previewing) {
             chain.doFilter(request, response);
             return;
         }
-        LocalDate day;
+        LocalDate day = null;
+        LocalDate preview = null;
         try {
-            day = LocalDate.parse(header.trim());
+            if (viewingAsOf) {
+                day = LocalDate.parse(header.trim());
+            }
+            if (previewing) {
+                preview = LocalDate.parse(previewHeader.trim());
+            }
         } catch (DateTimeParseException e) {
-            response.sendError(HttpStatus.BAD_REQUEST.value(), "not a date: " + header);
+            response.sendError(HttpStatus.BAD_REQUEST.value(), "not a date: " + (viewingAsOf ? header : previewHeader));
             return;
         }
-        readAsOf(sheetId, day, request, response, chain);
+        readAsOf(sheetId, day, preview, request, response, chain);
     }
 
     private void takeChange(String sheetId, HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -127,13 +146,22 @@ public class AsOfFilter extends OncePerRequestFilter {
         }
     }
 
-    private void readAsOf(String sheetId, LocalDate day, HttpServletRequest request, HttpServletResponse response,
-            FilterChain chain) throws ServletException, IOException {
+    /**
+     * Answers a read on a transaction that is rolled back: the sheet as of {@code day} (none: as it
+     * is now), with {@code preview} (if any) standing in for its today.
+     */
+    private void readAsOf(String sheetId, LocalDate day, LocalDate preview, HttpServletRequest request,
+            HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
         ContentCachingResponseWrapper held = new ContentCachingResponseWrapper(response);
         try {
             transactions.executeWithoutResult(tx -> {
                 tx.setRollbackOnly();
-                asOf.putBack(sheetId, day);
+                if (day != null) {
+                    asOf.putBack(sheetId, day);
+                }
+                if (preview != null) {
+                    asOf.preview(sheetId, preview);
+                }
                 entityManager.clear();
                 try {
                     chain.doFilter(request, held);

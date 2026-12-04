@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { SheetView } from '../../slots/defs/sheetView';
 import { useSettings } from '../access/useAccess';
-import { useArchiveSheet, useCloneSheet, useSetToday, useSheetArchived, useSheetToday } from './useSheet';
+import { useArchiveSheet, useCloneSheet, useSetToday, useSheetArchived, useSheetRealToday } from './useSheet';
 
 /**
  * The sheet's today, shown and changeable — every date on the sheet is reckoned from it — and
@@ -11,7 +11,7 @@ import { useArchiveSheet, useCloneSheet, useSetToday, useSheetArchived, useSheet
  * sheet's error, which each clears when it is taken.
  */
 function SheetToday({ sheetId }: { sheetId: string }) {
-  const today = useSheetToday(sheetId);
+  const today = useSheetRealToday(sheetId);
   const [date, setDate] = useState('');
   const save = useSetToday(sheetId);
   const submitOnce = useSubmitOnce(save);

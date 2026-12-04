@@ -62,6 +62,16 @@ public class AsOfService {
         state.restore(sheetId, then, day);
     }
 
+    /**
+     * Puts {@code day} in place of the sheet's today, on the caller's transaction — which must be
+     * rolled back — and nothing else: none of what a change of today does happens. A sheet never
+     * loaded is left as it is.
+     */
+    @Transactional
+    public void preview(String sheetId, LocalDate day) {
+        state.previewToday(sheetId, day);
+    }
+
     /** Whether any state of the sheet was recorded while its today was on or before {@code day}. */
     @Transactional(readOnly = true)
     public boolean hasStateOn(String sheetId, LocalDate day) {

@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { getJson, postJson, putJson } from '../../api/http';
+import { getJson, getRealJson, postJson, putJson } from '../../api/http';
 import { queryClient } from '../../query/queryClient';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 import { myRoleQuery } from '../access/useAccess';
@@ -61,6 +61,19 @@ export function useSheetInfo(sheetId: string) {
  */
 export function useSheetToday(sheetId: string): string {
   return useSheetInfo(sheetId).data?.today ?? '';
+}
+
+/**
+ * The sheet's real today, whatever preview date the screen shows, under ['sheet', id, 'today'];
+ * '' until it has been read.
+ */
+export function useSheetRealToday(sheetId: string): string {
+  return (
+    useQuery({
+      queryKey: ['sheet', sheetId, 'today'],
+      queryFn: () => getRealJson<Sheet>(sheetPath(sheetId)),
+    }).data?.today ?? ''
+  );
 }
 
 /**
