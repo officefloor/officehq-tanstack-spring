@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { getJson, putJson } from '../../api/http';
+import { getJson, postJson, putJson } from '../../api/http';
 import { sheetKey } from '../sheet/sheetQuery';
 import { isBound, isCorrection, toCents, formatCents } from '../claims/claimsQuery';
 import type { Claim } from '../claims/claimsQuery';
@@ -33,6 +33,12 @@ export function useRates(sheetId: string, user: string, enabled = true) {
  *  null: no end); replaces the grade's rate with the same from-date. */
 export function setRate(sheetId: string, grade: string, pct: string, from: string | null, to: string | null, user: string) {
   return putJson<Rate>(`${base(sheetId)}/${encodeURIComponent(grade)}`, { pct, from: from || null, to: to || null }, user);
+}
+
+/** Import pasted lines of grade,rate,from,to; the server checks every line first and sets none
+ *  when one is refused. Answers how many were set. */
+export function importRates(sheetId: string, text: string, user: string) {
+  return postJson<{ set: number }>(`${base(sheetId)}/import`, { text }, user);
 }
 
 /** A percent as a rate takes it: 0.00 or more, with up to two decimals. */

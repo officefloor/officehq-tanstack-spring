@@ -1,12 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { GRADES } from '../people/peopleQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
-import { useSheet } from '../sheet/sheetQuery';
-import { NA, PCT, isOwn, rateFor, ratesKey, setRate, useRates } from './ratesQuery';
+import { sheetKey, useSheet } from '../sheet/sheetQuery';
+import { NA, PCT, importRates, isOwn, rateFor, ratesKey, setRate, useRates } from './ratesQuery';
 import { previewRate } from './ratePreview';
 import { useClaims } from '../claims/claimsQuery';
 import { usePeople } from '../people/peopleQuery';
@@ -30,6 +30,7 @@ function Rates() {
       <h2>Rates</h2>
       <RateForm sheetId={sheetId} user={user} />
       <RatePreview sheetId={sheetId} user={user} />
+      <ImportRates sheetId={sheetId} user={user} />
       {rates.isError && <p role="alert">The rates could not be loaded.</p>}
       <table>
         <thead>
@@ -176,6 +177,70 @@ function RateForm({ sheetId, user }: { sheetId: string; user: string }) {
       </button>
       {error && (
         <span data-testid="rate-form-error" role="alert">
+          {error}
+        </span>
+      )}
+    </form>
+  );
+}
+
+// The rate import box: lines of grade,rate,from,to (the last two may be absent or blank). The
+// server checks every line by the rate form's rules first; one refused line sets nothing. Otherwise
+// each is set in order as the form sets it. Shows how many were set; cleared while an import runs.
+function ImportRates({ sheetId, user }: { sheetId: string; user: string }) {
+  const queryClient = useQueryClient();
+  const [text, setText] = useState('');
+  const [count, setCount] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    setCount(null);
+    setError('');
+  }, [sheetId]);
+
+  const run = useSingleMutation({
+    mutationFn: (t: string) => importRates(sheetId, t, user),
+    onSuccess: async (r) => {
+      setText('');
+      setCount(r.set);
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
+    },
+    onError: () => setError('The rates could not be imported: nothing was set.'),
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setCount(null);
+    setError('');
+    if (!text.trim()) {
+      setError('Paste at least one line of grade,rate,from,to.');
+      return;
+    }
+    run.mutate(text);
+  };
+
+  return (
+    <form onSubmit={submit} data-testid="import-rates-form">
+      <textarea
+        data-testid="import-rates"
+        aria-label="Import rates (grade,rate,from,to)"
+        placeholder="grade,rate,from,to"
+        rows={3}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button type="submit" data-testid="import-rates-submit" disabled={run.isPending}>
+        Import rates
+      </button>{' '}
+      {count !== null && (
+        <>
+          Set <span data-testid="import-rates-set">{count}</span>
+        </>
+      )}
+      {error && (
+        <span data-testid="import-rates-error" role="alert">
           {error}
         </span>
       )}

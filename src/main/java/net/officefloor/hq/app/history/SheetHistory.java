@@ -84,6 +84,15 @@ public class SheetHistory {
             columns.put(t.name(), jdbc.execute((ConnectionCallback<List<String>>) c -> JournalRows.columns(c, t.name())));
         }
         Map<String, List<Object[]>> rows = replay(sheetId, date, columns);
+        if (rows.get(SHEET.name()).isEmpty()) {
+            // Every change to the sheet's own row came later (it was made before its today was moved
+            // back): it stood then as it was first stored, before any of those changes.
+            List<Object[]> first = jdbc.query(
+                    "SELECT new_row FROM change_journal WHERE sheet_id = ? AND table_name = ? AND old_row IS NULL"
+                            + " ORDER BY id FETCH FIRST 1 ROWS ONLY",
+                    (rs, i) -> JournalRows.read(rs.getBytes(1)), sheetId, SHEET.name());
+            rows.get(SHEET.name()).addAll(first);
+        }
 
         // Rows nothing else refers to are replaced outright.
         jdbc.update("DELETE FROM period_person_total WHERE period_id IN (SELECT id FROM period WHERE sheet_id = ?)", sheetId);

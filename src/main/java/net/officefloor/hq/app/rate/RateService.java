@@ -3,7 +3,9 @@ package net.officefloor.hq.app.rate;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.regex.Pattern;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -73,5 +75,79 @@ public class RateService {
         audit.change("RATE_SET", sheetId, user, fields.toArray(String[]::new));
         rollup.audit(sheetId, user, before);
         return saved;
+    }
+
+    private static final Pattern GRADE = Pattern.compile("[ABC]");
+    private static final Pattern PCT = Pattern.compile("\\d{1,5}(\\.\\d{1,2})?");
+    private static final Pattern DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
+
+    private record Line(String grade, BigDecimal pct, LocalDate from, LocalDate to) {
+    }
+
+    /**
+     * Import pasted lines of grade,rate,from,to (from and to may be absent or blank; blank lines are
+     * skipped). Every line is checked by the rate form's rules first: one bad line refuses the whole
+     * import and nothing is set. Otherwise each is set in order, as the form sets it. Returns how many
+     * were set.
+     */
+    @Transactional
+    public int importRates(String sheetId, String user, String text) {
+        List<Line> lines = new ArrayList<>();
+        int n = 0;
+        for (String raw : text.split("\\r?\\n", -1)) {
+            n++;
+            if (raw.isBlank()) {
+                continue;
+            }
+            lines.add(parse(raw, n));
+        }
+        if (lines.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Paste at least one line of grade,rate,from,to.");
+        }
+        sheets.load(sheetId, user);
+        for (Line l : lines) {
+            set(sheetId, user, l.grade(), l.from(), l.to(), l.pct());
+        }
+        return lines.size();
+    }
+
+    private static Line parse(String raw, int n) {
+        String[] f = raw.split(",", -1);
+        if (f.length < 2 || f.length > 4) {
+            throw bad(n, "a line is grade,rate,from,to");
+        }
+        String grade = f[0].trim();
+        if (!GRADE.matcher(grade).matches()) {
+            throw bad(n, "the grade is A, B or C");
+        }
+        String pct = f[1].trim();
+        if (!PCT.matcher(pct).matches()) {
+            throw bad(n, "a rate is a percent, 0.00 or more, with up to two decimals");
+        }
+        LocalDate from = date(f.length > 2 ? f[2] : "", n, "from-date");
+        LocalDate to = date(f.length > 3 ? f[3] : "", n, "to-date");
+        if (from != null && to != null && to.isBefore(from)) {
+            throw bad(n, "a rate's to-date is on or after its from-date");
+        }
+        return new Line(grade, new BigDecimal(pct).setScale(2), from, to);
+    }
+
+    private static LocalDate date(String s, int n, String what) {
+        String t = s.trim();
+        if (t.isEmpty()) {
+            return null;
+        }
+        if (DATE.matcher(t).matches()) {
+            try {
+                return LocalDate.parse(t);
+            } catch (DateTimeParseException e) {
+                // falls through to the refusal
+            }
+        }
+        throw bad(n, "a " + what + " is a date (yyyy-mm-dd), or blank");
+    }
+
+    private static ResponseStatusException bad(int n, String why) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "Line " + n + ": " + why + ".");
     }
 }

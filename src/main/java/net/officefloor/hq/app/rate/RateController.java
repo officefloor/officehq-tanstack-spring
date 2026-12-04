@@ -13,6 +13,7 @@ import java.util.List;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -66,6 +67,22 @@ public class RateController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid RateRequest request) {
         return RateView.of(service.set(sheetId, userOf(user), grade, request.from(), request.to(), request.pct()));
+    }
+
+    /** Pasted rate lines: grade,rate,from,to (the last two may be absent or blank), one per line. */
+    public record ImportRequest(@NotNull @Size(max = 100_000) String text) {
+    }
+
+    /** How many rates an import set. */
+    public record ImportResult(int set) {
+    }
+
+    @PostMapping("/import")
+    public ImportResult importRates(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid ImportRequest request) {
+        return new ImportResult(service.importRates(sheetId, userOf(user), request.text()));
     }
 
     private static String userOf(String user) {
