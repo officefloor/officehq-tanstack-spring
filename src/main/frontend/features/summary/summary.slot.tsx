@@ -26,7 +26,8 @@ export function voidReasonCount(claims: Claim[], reason: string): number {
 }
 
 // The summary panel: per grade, the people on it today (retired people left out) and their
-// due-totals added up (skipping n/a) and how many of them are active; per period, its due-total; per status, the claims in it.
+// due-totals added up (skipping n/a) and how many of them are active; per period, its due-total and its
+// change from the period before it by start date (blank for the earliest); per status, the claims in it.
 // Each figure is worked out by the same functions as the list, so they always agree.
 function Summary() {
   const [user] = useCurrentUser();
@@ -59,6 +60,21 @@ function Summary() {
     return { count: String(count), due: formatCents(cents), active: String(active) };
   };
 
+  // Each period's due-total ('' while not yet known), and its change from the period before it by
+  // from-date (ties kept in id order): this total minus that one's; '' for the earliest or when either is unknown.
+  const periodList = periods.data ?? [];
+  const periodTotal = new Map<number, string>();
+  for (const p of periodList) {
+    periodTotal.set(p.id, ready || p.closed ? periodDueTotal(p, people.data ?? [], claims.data ?? [], rates.data ?? [], floor ?? '0.00', late ?? { today: '', terms: 0, latePct: '0.00' }) : '');
+  }
+  const periodChange = new Map<number, string>();
+  const byStart = [...periodList].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.id - b.id));
+  byStart.forEach((p, i) => {
+    const prev = i > 0 ? periodTotal.get(byStart[i - 1].id) ?? '' : '';
+    const cur = periodTotal.get(p.id) ?? '';
+    periodChange.set(p.id, prev && cur ? formatCents(toCents(cur) - toCents(prev)) : '');
+  });
+
   return (
     <section data-testid="summary">
       <h2>Summary</h2>
@@ -82,15 +98,14 @@ function Summary() {
       </table>
       <table>
         <thead>
-          <tr><th>Period</th><th>Due total</th></tr>
+          <tr><th>Period</th><th>Due total</th><th>Change</th></tr>
         </thead>
         <tbody>
-          {(periods.data ?? []).map((p) => (
+          {periodList.map((p) => (
             <tr key={p.id} data-testid={`summary-period-${p.name}`}>
               <td>{p.name}</td>
-              <td data-testid={`summary-period-${p.name}-due-total`}>
-                {ready || p.closed ? periodDueTotal(p, people.data ?? [], claims.data ?? [], rates.data ?? [], floor ?? '0.00', late ?? { today: '', terms: 0, latePct: '0.00' }) : ''}
-              </td>
+              <td data-testid={`summary-period-${p.name}-due-total`}>{periodTotal.get(p.id)}</td>
+              <td data-testid={`summary-period-${p.name}-change`}>{periodChange.get(p.id)}</td>
             </tr>
           ))}
         </tbody>

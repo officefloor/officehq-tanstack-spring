@@ -180,13 +180,8 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const save = useSingleMutation({
     mutationFn: (v: SettingsChange) => saveSettings(sheetId, v, user),
     onSuccess: async (_saved, v) => {
-      if (v.parent !== undefined) {
-        // the parent decides the rates the sheet falls back to: every figure is re-read
-        await queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'sheet' || q.queryKey.length > 2 });
-      }
-      await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
-      // the pot decides each balanced pool's cuts
-      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
+      // the form is cleared at once, before the figures are re-read, so nothing typed once the new
+      // values show is wiped out by a late clear
       setLimit('');
       setFloor('');
       setTerms('');
@@ -206,6 +201,13 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setFrom({});
       setPerms({});
       setTouched(UNTOUCHED);
+      if (v.parent !== undefined) {
+        // the parent decides the rates the sheet falls back to: every figure is re-read
+        await queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'sheet' || q.queryKey.length > 2 });
+      }
+      await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
+      // the pot decides each balanced pool's cuts
+      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
     },
     onError: () => setError('The settings could not be saved.'),
   });
