@@ -211,6 +211,17 @@ public class ClaimService {
     }
 
     /**
+     * Change only a DRAFT claim's amount, in its row: the claim keeps its stored date, note and
+     * correction, and the change follows exactly the rules (and the audit) of {@link #update}.
+     */
+    @Transactional
+    public Claim updateAmount(String sheetId, String user, long id, BigDecimal amount) {
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        return update(sheetId, user, id, amount, claim.getDate(), claim.getNote(), claim.getCorrects());
+    }
+
+    /**
      * Open a claim's editor: the claim is locked for every other user until the editor is saved or
      * cancelled, or the sheet's today changes. Refused, taking no lock, for a claim that cannot be
      * edited: one past DRAFT or in a closed period (409), or one another user is editing (423). A

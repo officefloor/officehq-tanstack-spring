@@ -92,6 +92,13 @@ export function updateClaim(sheetId: string, id: number, input: ClaimInput, user
   return putJson<Claim>(`${base(sheetId)}/claims/${id}`, input, user);
 }
 
+/** Change only a DRAFT claim's amount (in its row), by the claim form's rules: refused (403) for a
+ *  viewer, (409) for a claim past DRAFT or in a closed period, (423) for one another user is editing,
+ *  (422) for a negative amount on a claim that is not a correction. */
+export function updateClaimAmount(sheetId: string, id: number, amount: string, user: string) {
+  return putJson<Claim>(`${base(sheetId)}/claims/${id}/amount`, { amount }, user);
+}
+
 /** Open a claim's editor: the claim is locked for every other user until the editor is saved or
  *  cancelled, or the sheet's today changes. Refused (403) for a viewer, (409) for a claim that cannot
  *  be edited (past DRAFT, or in a closed period), (423) for one another user is editing. */

@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
 import { gradeOn, usePeople } from '../people/peopleQuery';
 import { claimDue, rateFor, useRates } from '../rates/ratesQuery';
-import { AMOUNT, SIGNED_AMOUNT, addClaim, addProof, claimAction, claimsKey, deferClaim, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, splitClaim, toCents, updateClaim, useClaims } from './claimsQuery';
+import { AMOUNT, SIGNED_AMOUNT, addClaim, addProof, claimAction, claimsKey, deferClaim, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, splitClaim, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
@@ -94,6 +94,54 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
     setEditingId(c.id);
     lock.mutate(c.id);
   };
+  // The in-row amount: a DRAFT claim's amount changed beside its edit button, by the claim form's
+  // rules (its date, note and correction stay as stored); a refusal shows on the claim.
+  const [inlineAmounts, setInlineAmounts] = useState<Record<number, string>>({});
+  const inline = useSingleMutation({
+    mutationFn: ({ id, amount }: { id: number; amount: string }) => updateClaimAmount(sheetId, id, amount, user),
+    onSuccess: async (_claim, { id }) => {
+      setInlineAmounts((m) => ({ ...m, [id]: '' }));
+      if (editingId === id) setEditingId(undefined);
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+    onError: async (e, { id }) => {
+      const status = e instanceof HttpError ? e.status : 0;
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+      const now = queryClient.getQueryData<Claim[]>(claimsKey(sheetId))?.find((c) => c.id === id);
+      setRefused({
+        id,
+        message:
+          status === 403
+            ? 'Your role may not edit a claim.'
+            : status === 423
+              ? LOCKED
+              : status === 422
+                ? 'An amount has up to two decimals (negative only for a correction).'
+                : (now && cannotEdit(now)) ??
+                  'This claim cannot be edited (its date is inside a closed period, or the sheet cannot change).',
+      });
+    },
+  });
+  const pressInlineSave = (c: Claim) => {
+    setRefused(null);
+    setEditPresses((n) => n + 1);
+    const a = (inlineAmounts[c.id] ?? '').trim();
+    const known = isViewer
+      ? 'Your role may not edit a claim.'
+      : sheet.data?.archived
+        ? 'An archived sheet cannot change.'
+        : !SIGNED_AMOUNT.test(a)
+          ? 'An amount has up to two decimals (negative only for a correction).'
+          : a.startsWith('-') && (c.corrects ?? null) === null
+            ? 'A negative amount is a correction: only a correction may have one.'
+            : (cannotEdit(c) ?? (c.lockedBy !== null && c.lockedBy !== user ? LOCKED : null));
+    if (known) {
+      setRefused({ id: c.id, message: known });
+      void queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+      return;
+    }
+    inline.mutate({ id: c.id, amount: a });
+  };
   const cancel = (id: number) => {
     editClaim(undefined);
     void unlockClaim(sheetId, id, user)
@@ -148,6 +196,26 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
               onAct={() => setRefused(null)}
               editPresses={editPresses}
             />{' '}
+            <input
+              data-testid="claim-inline-amount"
+              aria-label="Amount"
+              placeholder="Amount"
+              inputMode="decimal"
+              value={inlineAmounts[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setInlineAmounts((m) => ({ ...m, [c.id]: v }));
+                if (refused?.id === c.id) setRefused(null);
+              }}
+            />{' '}
+            <button
+              type="button"
+              data-testid="claim-inline-save"
+              disabled={inline.isPending}
+              onClick={() => pressInlineSave(c)}
+            >
+              Save amount
+            </button>{' '}
             {c.id === editing?.id ? (
               <button type="button" data-testid="claim-cancel" onClick={() => cancel(c.id)}>
                 Cancel

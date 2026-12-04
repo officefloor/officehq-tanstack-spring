@@ -144,6 +144,20 @@ public class ClaimController {
                 request.corrects()));
     }
 
+    /** An in-row change of a claim's amount. */
+    public record AmountRequest(@NotNull @Digits(integer = 13, fraction = 2) BigDecimal amount) {
+    }
+
+    /** Change a DRAFT claim's amount in its row, by the claim form's rules. */
+    @PutMapping("/claims/{id}/amount")
+    public ClaimView updateAmount(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid AmountRequest request) {
+        return view(service.updateAmount(sheetId, userOf(user), id, request.amount()));
+    }
+
     /** Open a claim's editor, locking the claim for every other user (409 for a claim that cannot be edited, 423 for one another user is editing). */
     @PostMapping("/claims/{id}/lock")
     public ClaimView lock(
