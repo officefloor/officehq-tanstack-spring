@@ -170,7 +170,8 @@ public class SettingsService {
      * {@code setPolicyDate} (null: blank, the sheet's today), then the period numbering from-date when
      * {@code setPeriodNumberingFrom} (null: off), then the cap when {@code setCap} (null: none), then the proof threshold when
      * {@code setProofThreshold} (null: none), then the grace days when {@code setGraceDays}, then the note
-     * threshold when {@code setNoteThreshold} (null: none). Each
+     * threshold when {@code setNoteThreshold} (null: none), then the entry date when {@code setEntryDate}
+     * (null: off). Each
      * dated setting (all but the policy date and the period numbering date) is recorded from its
      * from-date in {@code from}, by key, or from the sheet's today when none is given.
      */
@@ -179,7 +180,8 @@ public class SettingsService {
             Integer terms, Map<String, Integer> gradeTerms, BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate,
             boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, boolean setCap, BigDecimal cap,
             boolean setProofThreshold, BigDecimal proofThreshold, Map<String, LocalDate> from,
-            boolean setGraceDays, Integer graceDays, boolean setNoteThreshold, BigDecimal noteThreshold) {
+            boolean setGraceDays, Integer graceDays, boolean setNoteThreshold, BigDecimal noteThreshold,
+            boolean setEntryDate, LocalDate entryDate) {
         Sheet saved = sheets.load(sheetId, user);
         Map<String, LocalDate> froms = from == null ? Map.of() : from;
         if (setLimit) {
@@ -226,6 +228,9 @@ public class SettingsService {
             saved = record(sheetId, user, Sheet.NOTE_THRESHOLD, froms.get(Sheet.NOTE_THRESHOLD),
                     amount(noteThreshold), false);
         }
+        if (setEntryDate) {
+            saved = setEntryDate(sheetId, user, entryDate);
+        }
         return saved;
     }
 
@@ -262,6 +267,17 @@ public class SettingsService {
         String value = graceDays == null ? null : String.valueOf(graceDays);
         return sheets.record(sheetId, user, Sheet.GRACE_DAYS, null, value, false, () -> audit.change(
                 "SETTING_CHANGED", sheetId, user, "key=" + Sheet.GRACE_DAYS, "value=" + (value == null ? "" : value)));
+    }
+
+    /**
+     * Change the sheet's entry date (null: off): while set, a new claim with no date given takes it in
+     * place of the sheet's today. Not dated; no figure moves.
+     */
+    @Transactional
+    public Sheet setEntryDate(String sheetId, String user, LocalDate entryDate) {
+        String value = entryDate == null ? null : entryDate.toString();
+        return sheets.record(sheetId, user, Sheet.ENTRY_DATE, null, value, false, () -> audit.change(
+                "SETTING_CHANGED", sheetId, user, "key=" + Sheet.ENTRY_DATE, "value=" + (value == null ? "" : value)));
     }
 
     /** The grades terms can be set for. */

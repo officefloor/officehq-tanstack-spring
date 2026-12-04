@@ -55,11 +55,12 @@ public class SettingsController {
      *  from-date (null: the beginning of time), ordered by from-date. proofThreshold carries two decimals,
      *  null for none. permissions is, by action (open, settle, void, reassign, close, reopen), the
      *  roles that may take it as a comma separated list; blank for the standing rule. graceDays is the
-     *  sheet's grace days, null when off. noteThreshold carries two decimals, null for none. */
+     *  sheet's grace days, null when off. noteThreshold carries two decimals, null for none. entryDate is
+     *  yyyy-MM-dd, null when blank (off: a new claim's date defaults to the sheet's today). */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedView>> dated, String proofThreshold, Map<String, String> permissions,
-            Integer graceDays, String noteThreshold) {
+            Integer graceDays, String noteThreshold, String entryDate) {
     }
 
     /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
@@ -85,6 +86,7 @@ public class SettingsController {
      * left as it is. Permissions are not dated. graceDays (whole days, 0 or more), or null for off —
      * changed only when changeGraceDays is true; not dated. noteThreshold (0.00 or more, up to two
      * decimals), or null for none — changed only when changeNoteThreshold is true; dated (key note-threshold).
+     * entryDate (yyyy-MM-dd), or null for blank (off) — changed only when changeEntryDate is true; not dated.
      */
     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
             boolean keepClerkLimit,
@@ -101,7 +103,8 @@ public class SettingsController {
             Map<String, @Size(max = 40) String> permissions,
             @Min(0) @Max(36500) Integer graceDays, boolean changeGraceDays,
             @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal noteThreshold,
-            boolean changeNoteThreshold) {
+            boolean changeNoteThreshold,
+            LocalDate entryDate, boolean changeEntryDate) {
     }
 
     private final SettingsService service;
@@ -166,7 +169,8 @@ public class SettingsController {
                 request.terms(), gradeTerms, request.latePct(), request.changePolicyDate(), request.policyDate(),
                 request.changePeriodNumberingFrom(), request.periodNumberingFrom(), request.changeCap(), request.cap(),
                 request.changeProofThreshold(), request.proofThreshold(), from, request.changeGraceDays(),
-                request.graceDays(), request.changeNoteThreshold(), request.noteThreshold());
+                request.graceDays(), request.changeNoteThreshold(), request.noteThreshold(), request.changeEntryDate(),
+                request.entryDate());
         if (!permissions.isEmpty()) {
             saved = service.savePermissions(sheetId, u, permissions);
         }
@@ -184,12 +188,14 @@ public class SettingsController {
         BigDecimal cap = s.getCap();
         BigDecimal proofThreshold = s.getProofThreshold();
         BigDecimal noteThreshold = s.getNoteThreshold();
+        LocalDate entryDate = s.getEntryDate();
         return new SettingsView(limit == null ? null : limit.toPlainString(), s.getFloor().toPlainString(),
                 s.getTerms(), s.getLatePct().toPlainString(), policyDate == null ? null : policyDate.toString(),
                 periodNumberingFrom == null ? null : periodNumberingFrom.toString(), gradeTerms,
                 cap == null ? null : cap.toPlainString(), dated(s),
                 proofThreshold == null ? null : proofThreshold.toPlainString(), permissions(s), s.getGraceDays(),
-                noteThreshold == null ? null : noteThreshold.toPlainString());
+                noteThreshold == null ? null : noteThreshold.toPlainString(),
+                entryDate == null ? null : entryDate.toString());
     }
 
     private static Map<String, String> permissions(Sheet s) {

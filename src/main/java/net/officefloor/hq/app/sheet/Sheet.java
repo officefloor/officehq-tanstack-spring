@@ -69,6 +69,14 @@ public class Sheet {
         return inForce(GRACE_DAYS, null).map(DatedSetting::getValue).map(Integer::valueOf).orElse(null);
     }
 
+    /** The entry date key: not dated; blank (none) is off. */
+    public static final String ENTRY_DATE = "entry-date";
+
+    /** The sheet's entry date: while set, the date a new claim takes in place of the sheet's today; null when off. */
+    public LocalDate getEntryDate() {
+        return inForce(ENTRY_DATE, null).map(DatedSetting::getValue).map(LocalDate::parse).orElse(null);
+    }
+
     /** The key of a grade's own terms. */
     public static String gradeTermsKey(String grade) {
         return TERMS + "-" + grade;

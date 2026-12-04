@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Set;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
+import net.officefloor.hq.app.settings.SettingsService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -24,8 +25,11 @@ public class PersonService {
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
+    private final SettingsService settings;
 
-    public PersonService(PersonRepository people, SheetService sheets, Audit audit, RollupService rollup) {
+    public PersonService(PersonRepository people, SheetService sheets, Audit audit, RollupService rollup,
+            SettingsService settings) {
+        this.settings = settings;
         this.rollup = rollup;
         this.people = people;
         this.sheets = sheets;
@@ -108,6 +112,10 @@ public class PersonService {
                 .toList();
         if (chosen.size() != selected.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person");
+        }
+        if (settings.isViewer(sheetId, user) || sheets.isArchived(sheetId)) {
+            // a viewer's press, or any on an archived sheet, goes through with nothing done: no one is graded
+            return 0;
         }
         for (Person p : chosen) {
             update(sheetId, user, p.getId(), p.getVersion(), p.getName(), grade, from, p.getTerms());

@@ -76,13 +76,14 @@ public class ClaimService {
     }
 
     /**
-     * Add a claim for a person; a missing date takes the sheet's today. Its due-by is fixed here, from
+     * Add a claim for a person; a missing date takes the sheet's entry date, else its today. Its due-by is fixed here, from
      * the terms of its person's grade in force on its date, and does not follow later changes.
      */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
             String corrects) {
-        LocalDate today = sheets.today(sheetId, user);
+        // a missing date takes the sheet's entry date while one is set, else the sheet's today
+        LocalDate today = sheets.entryDate(sheetId, user);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         requireNotRetired(person, date == null ? today : date);

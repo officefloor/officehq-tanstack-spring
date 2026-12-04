@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
+import net.officefloor.hq.app.settings.ViewerCounts;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -119,6 +120,7 @@ public class PersonController {
     }
 
     /** Give the selected people a grade from a date, in list order, each exactly as the person form would. */
+    @ViewerCounts
     @PostMapping("/bulk-grade")
     public BulkGradeView bulkGrade(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,

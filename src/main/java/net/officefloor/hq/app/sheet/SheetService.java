@@ -41,6 +41,14 @@ public class SheetService {
         return load(id, user).getToday();
     }
 
+    /** The date a new claim takes when none is given: the sheet's entry date while set, else its today. */
+    @Transactional
+    public LocalDate entryDate(String id, String user) {
+        Sheet sheet = load(id, user);
+        LocalDate entry = sheet.getEntryDate();
+        return entry == null ? sheet.getToday() : entry;
+    }
+
     /**
      * Change the sheet's today; {@code then} runs once the new today is set, before how the sheet's
      * figures moved is audited. When the today actually changes, one SNAPSHOT line per person (in

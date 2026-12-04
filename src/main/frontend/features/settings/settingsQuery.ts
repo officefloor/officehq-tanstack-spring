@@ -16,10 +16,11 @@ export type RoleRow = { user: string; role: string };
  *  sheet's today); the period numbering from-date (yyyy-MM-dd), null when blank (off); the cap (two
  *  decimals) a person's due-total is held to, null when blank (none); the proof threshold (two
  *  decimals) above which a claim's due needs a proof to be settled or approved, null when blank (none); the note threshold
- *  (two decimals) above which a claim's due needs a note to be opened, null when blank (none). Each is the value in force on
+ *  (two decimals) above which a claim's due needs a note to be opened, null when blank (none); the entry date
+ *  (yyyy-MM-dd) a new claim with no date takes in place of the sheet's today, null when blank (off). Each is the value in force on
  *  the sheet's today; `dated` is every value recorded for a dated setting, by key, each from its
  *  from-date, ordered by from-date. `permissions` is, by action, the roles that may take it ('' for the standing rule). */
-export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>>; graceDays?: number | null; noteThreshold?: string | null };
+export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>>; graceDays?: number | null; noteThreshold?: string | null; entryDate?: string | null };
 
 /** The actions the permission matrix covers: each takes a comma separated list of roles that may do
  *  it; a blank entry keeps the standing rule (open, settle, void and close by clerk and steward;
@@ -83,7 +84,7 @@ export function useSettings(sheetId: string, user: string, enabled = true) {
 /** The settings the form changed: an absent key is left as it is; a blank clerk limit means no
  *  limit; a blank policy date means the sheet's today. `from` gives, by key, the date a dated
  *  setting saved is recorded from (absent: the sheet's today). */
-export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; graceDays?: string; noteThreshold?: string; permissions?: Partial<Record<PermAction, string>>; from?: Partial<Record<DatedKey, string>> };
+export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; graceDays?: string; noteThreshold?: string; entryDate?: string; permissions?: Partial<Record<PermAction, string>>; from?: Partial<Record<DatedKey, string>> };
 
 /** Save the settings the form changed. */
 export function saveSettings(sheetId: string, change: SettingsChange, user: string) {
@@ -108,6 +109,8 @@ export function saveSettings(sheetId: string, change: SettingsChange, user: stri
       changeGraceDays: change.graceDays !== undefined,
       noteThreshold: change.noteThreshold ? change.noteThreshold : null,
       changeNoteThreshold: change.noteThreshold !== undefined,
+      entryDate: change.entryDate ? change.entryDate : null,
+      changeEntryDate: change.entryDate !== undefined,
       from: change.from ?? {},
       permissions: change.permissions ?? {},
     },

@@ -22,7 +22,8 @@ import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuer
 // settled or approved while it has no proof. A claim whose due is above the note threshold in force
 // on its date (blank: none) cannot be opened while its note is empty. The permission matrix gives, for each of open, settle,
 // void, reassign, close and reopen, the roles that may do it (blank: the standing rule); it is not
-// dated.
+// dated. The entry date (blank: off) is the date a new claim with no date given takes in place of the
+// sheet's today; it is not dated.
 // The settings that carry a figure (all but the policy date and the period numbering date) are
 // dated: each is saved from a from-date (blank: the sheet's today), and the panel shows the value
 // in force on the sheet's today.
@@ -88,6 +89,11 @@ function SettingsPanel() {
         <span data-testid="setting-grace-days-current">{settings.data?.graceDays ?? ''}</span>
         {settings.data && (settings.data.graceDays ?? null) === null && ' (off)'}
       </p>
+      <p>
+        Entry date:{' '}
+        <span data-testid="setting-entry-date-current">{settings.data?.entryDate ?? ''}</span>
+        {settings.data && (settings.data.entryDate ?? null) === null && " (off: the sheet's today)"}
+      </p>
       <h3>Permissions</h3>
       <ul>
         {PERM_ACTIONS.map((a) => (
@@ -114,9 +120,9 @@ function SettingsPanel() {
 
 // The settings form: the clerk limit, the floor, the terms, the late percent, the policy date and the period numbering from-date (blank: off). Only a field touched since the last save is
 // saved — one left alone keeps its value; a touched, blank clerk limit means no limit; a touched, blank policy date means the sheet's today.
-type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; noteThreshold: boolean };
+type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; noteThreshold: boolean; entryDate: boolean };
 
-const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, noteThreshold: false };
+const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, noteThreshold: false, entryDate: false };
 
 function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
@@ -131,6 +137,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [proofThreshold, setProofThreshold] = useState('');
   const [graceDays, setGraceDays] = useState('');
   const [noteThreshold, setNoteThreshold] = useState('');
+  const [entryDate, setEntryDate] = useState('');
   const [touched, setTouched] = useState<Touched>(UNTOUCHED);
   // A permission entry touched since the last save is saved, blank meaning the standing rule.
   const [perms, setPerms] = useState<Partial<Record<PermAction, string>>>({});
@@ -152,6 +159,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setProofThreshold('');
       setGraceDays('');
       setNoteThreshold('');
+      setEntryDate('');
       setFrom({});
       setPerms({});
       setTouched(UNTOUCHED);
@@ -251,6 +259,14 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
         return;
       }
       change.noteThreshold = nt;
+    }
+    const ed = entryDate.trim();
+    if (touched.entryDate) {
+      if (ed !== '' && !(POLICY_DATE.test(ed) && !Number.isNaN(Date.parse(ed)))) {
+        setError("An entry date is a date (yyyy-mm-dd), or blank for off (the sheet's today).");
+        return;
+      }
+      change.entryDate = ed;
     }
     for (const a of PERM_ACTIONS) {
       const v = perms[a];
@@ -471,6 +487,20 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => {
             setGraceDays(e.target.value);
             touch('graceDays');
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        Entry date{' '}
+        <input
+          data-testid="setting-entry-date"
+          placeholder="off"
+          value={entryDate}
+          onFocus={() => touch('entryDate')}
+          onChange={(e) => {
+            setEntryDate(e.target.value);
+            touch('entryDate');
             setError('');
           }}
         />
