@@ -38,6 +38,20 @@ public class PlanController {
         return plans.addedView(sheetId, plans.add(sheetId, user, personId, request));
     }
 
+    /** Pause the plan from the sheet's today; one already paused is refused (409). */
+    @PostMapping("/plans/{planId}/pause")
+    public PlanView pause(@PathVariable String sheetId, @PathVariable long planId, HttpSession session) {
+        String user = currentUser.require(session);
+        return plans.setPaused(sheetId, user, planId, true);
+    }
+
+    /** Resume the paused plan from the sheet's today; one not paused is refused (409). */
+    @PostMapping("/plans/{planId}/resume")
+    public PlanView resume(@PathVariable String sheetId, @PathVariable long planId, HttpSession session) {
+        String user = currentUser.require(session);
+        return plans.setPaused(sheetId, user, planId, false);
+    }
+
     /** Make the DRAFT claims every plan is due by the sheet's today; how many were made. */
     @PostMapping("/plans/generate")
     public GenerateResult generate(@PathVariable String sheetId, HttpSession session) {

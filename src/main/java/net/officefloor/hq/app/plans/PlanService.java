@@ -79,7 +79,7 @@ public class PlanService {
     static PlanView view(Plan p, long generated, LocalDate today) {
         String next = p.nextDates(today, NEXT_DATES).stream().map(LocalDate::toString).collect(Collectors.joining(", "));
         return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                p.getStart().toString(), p.getEvery(), p.getDay(), p.getEnd().toString(), generated, next);
+                p.getStart().toString(), p.getEvery(), p.getDay(), p.getEnd().toString(), generated, next, p.isPaused());
     }
 
     /** Adds a plan to the person; an end before the start, or a date that is not one, is 400. */
@@ -110,6 +110,34 @@ public class PlanService {
                 + " amount=" + amount.toPlainString() + " start=" + start
                 + (day != null ? " day=" + day : " every=" + every) + " end=" + end);
         return saved;
+    }
+
+    /**
+     * Pauses ({@code paused} true) or resumes the plan from the sheet's today; pausing a paused plan
+     * or resuming a running one is refused (409). Plan dates from the pause up to the resume are skipped.
+     */
+    @Transactional
+    public PlanView setPaused(String sheetId, String user, long planId, boolean paused) {
+        sheets.lock(sheetId);
+        Plan plan = plans.findById(planId).filter(p -> p.getSheetId().equals(sheetId))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such plan"));
+        if (plan.isPaused() == paused) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    paused ? "the plan is already paused" : "the plan is not paused");
+        }
+        Person person = people.findByIdAndSheetId(plan.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        LocalDate today = sheets.today(sheetId);
+        if (paused) {
+            plan.pause(today);
+        } else {
+            plan.resume(today);
+        }
+        plans.saveAndFlush(plan);
+        audit.recordOnCommit((paused ? "PLAN_PAUSED" : "PLAN_RESUMED") + " sheet=" + sheetId + " by=" + user
+                + " name=" + person.getName() + " start=" + plan.getStart());
+        long made = planClaims.findBySheetId(sheetId).stream().filter(c -> c.getPlanId().equals(planId)).count();
+        return view(plan, made, today);
     }
 
     /**

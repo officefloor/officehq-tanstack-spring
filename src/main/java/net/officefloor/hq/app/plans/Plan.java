@@ -1,6 +1,11 @@
 package net.officefloor.hq.app.plans;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -45,6 +50,12 @@ public class Plan {
     @Column(name = "end_on", nullable = false)
     private LocalDate end;
 
+    /** The plan's pauses, oldest first; the last is open while the plan is paused. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "plan_pause", joinColumns = @JoinColumn(name = "plan_id"))
+    @OrderBy("pausedOn")
+    private List<PlanPause> pauses = new ArrayList<>();
+
     protected Plan() {
     }
 
@@ -73,14 +84,16 @@ public class Plan {
                 if (d.isAfter(end) || d.isAfter(upTo)) {
                     break;
                 }
-                if (!d.isBefore(start)) {
+                if (!d.isBefore(start) && !skipped(d)) {
                     dates.add(d);
                 }
             }
             return dates;
         }
         for (LocalDate d = start; !d.isAfter(end) && !d.isAfter(upTo); d = d.plusDays(every)) {
-            dates.add(d);
+            if (!skipped(d)) {
+                dates.add(d);
+            }
         }
         return dates;
     }
@@ -94,7 +107,7 @@ public class Plan {
                 if (d.isAfter(end)) {
                     break;
                 }
-                if (!d.isBefore(start) && d.isAfter(after)) {
+                if (!d.isBefore(start) && d.isAfter(after) && !skipped(d)) {
                     dates.add(d);
                 }
             }
@@ -106,11 +119,31 @@ public class Plan {
             d = start.plusDays(steps * every);
         }
         for (; !d.isAfter(end) && dates.size() < limit; d = d.plusDays(every)) {
-            if (d.isAfter(after)) {
+            if (d.isAfter(after) && !skipped(d)) {
                 dates.add(d);
             }
         }
         return dates;
+    }
+
+    /** Whether a plan date falls in one of the plan's pauses: skipped, not postponed. */
+    private boolean skipped(LocalDate date) {
+        return pauses.stream().anyMatch(p -> p.skips(date));
+    }
+
+    /** Whether the plan is paused now (paused and not yet resumed). */
+    public boolean isPaused() {
+        return !pauses.isEmpty() && pauses.get(pauses.size() - 1).isOpen();
+    }
+
+    /** Pauses the plan from {@code on}; the caller has checked it is running. */
+    public void pause(LocalDate on) {
+        pauses.add(new PlanPause(on));
+    }
+
+    /** Resumes the plan from {@code on}; the caller has checked it is paused. */
+    public void resume(LocalDate on) {
+        pauses.get(pauses.size() - 1).resume(on);
     }
 
     public Long getId() {

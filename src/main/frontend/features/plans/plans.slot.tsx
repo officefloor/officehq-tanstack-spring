@@ -3,8 +3,38 @@ import { useSubmitOnce } from '../../query/useSubmitOnce';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 import { SheetView } from '../../slots/defs/sheetView';
 import { usePersonRowAction } from '../people/usePersonRowAction';
-import { useAddPlan, useGeneratePlans, usePlans } from './usePlans';
+import { useAddPlan, useGeneratePlans, usePausePlan, usePlans, type Plan } from './usePlans';
 import { Fig } from '../locale/Fig';
+
+/**
+ * A plan's paused yes/no and its pause and resume buttons. A refused press (pausing a paused plan,
+ * resuming a running one) shows the plan's error, which the next action on the person's row clears.
+ */
+function PlanPauseControls({ sheetId, plan }: { sheetId: string; plan: Plan }) {
+  const pause = usePausePlan(sheetId, plan.id);
+  const pauseOnce = useSubmitOnce(pause);
+  const touchRow = usePersonRowAction(sheetId, plan.personId, pause.reset);
+  const press = (on: boolean) => () => {
+    touchRow();
+    pauseOnce(on);
+  };
+  return (
+    <>
+      ; paused <span data-testid="plan-paused">{plan.paused ? 'yes' : 'no'}</span>{' '}
+      <button type="button" data-testid="plan-pause" disabled={pause.isPending} onClick={press(true)}>
+        Pause
+      </button>{' '}
+      <button type="button" data-testid="plan-resume" disabled={pause.isPending} onClick={press(false)}>
+        Resume
+      </button>
+      {pause.isError && (
+        <p role="alert" data-testid="plan-error">
+          A paused plan cannot be paused again, and only a paused plan can be resumed.
+        </p>
+      )}
+    </>
+  );
+}
 
 function PlansHead() {
   return <th>Plans</th>;
@@ -64,6 +94,7 @@ function PersonPlans({ sheetId, personId }: { sheetId: string; personId: number 
             to <span data-testid="plan-end">{p.end}</span>; made{' '}
             <span data-testid="plan-generated">{p.generated}</span>; next{' '}
             <span data-testid="plan-next-dates">{p.nextDates}</span>
+            <PlanPauseControls sheetId={sheetId} plan={p} />
           </li>
         ))}
       </ul>
