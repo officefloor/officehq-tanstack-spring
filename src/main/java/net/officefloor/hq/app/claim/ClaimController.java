@@ -39,8 +39,8 @@ public class ClaimController {
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
             String statedDue, String corrects, LocalDate dueBy, List<LogLine> log, LocalDate deferredUntil,
             int proofs, String splitFrom, String lockedBy, boolean lateEntry,
-            LocalDate remindedOn, String ref, String tags, String voidReason) {
-        static ClaimView of(Claim c, List<ClaimLogEntry> log) {
+            LocalDate remindedOn, String ref, String tags, String voidReason, List<CommentLine> comments) {
+        static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(), c.getOpenedBy(),
@@ -48,7 +48,8 @@ public class ClaimController {
                     c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList(), c.getDeferredUntil(),
                     c.getProofs(), c.getSplitFrom(), c.getLockedBy(), c.isLateEntry(),
                     c.getRemindedOn(), c.getRef() == null ? "" : c.getRef(),
-                    c.getTags() == null ? "" : c.getTags(), c.getVoidReason());
+                    c.getTags() == null ? "" : c.getTags(), c.getVoidReason(),
+                    comments.stream().map(CommentLine::of).toList());
         }
     }
 
@@ -57,6 +58,17 @@ public class ClaimController {
         static LogLine of(ClaimLogEntry e) {
             return new LogLine(e.getStatus(), e.getChangedBy(), e.getChangedOn(), e.getDue());
         }
+    }
+
+    /** A comment on a claim: who wrote it, the sheet's today then, and its text. */
+    public record CommentLine(String by, LocalDate on, String text) {
+        static CommentLine of(ClaimComment c) {
+            return new CommentLine(c.getWrittenBy(), c.getWrittenOn(), c.getText());
+        }
+    }
+
+    /** A comment as the claim's row submits it (an empty one is refused). */
+    public record CommentRequest(@Size(max = 1000) String text) {
     }
 
     /** A claim as the form submits it: an amount (up to two decimals; negative only for a
@@ -98,7 +110,9 @@ public class ClaimController {
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
         List<Claim> claims = service.list(sheetId, userOf(user));
         Map<Long, List<ClaimLogEntry>> logs = service.logs(sheetId);
-        return claims.stream().map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()))).toList();
+        Map<Long, List<ClaimComment>> comments = service.comments(sheetId);
+        return claims.stream().map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()),
+                comments.getOrDefault(c.getId(), List.of()))).toList();
     }
 
     @PostMapping("/people/{personId}/claims")
@@ -279,6 +293,16 @@ public class ClaimController {
         return view(service.addProof(sheetId, userOf(user), id));
     }
 
+    /** Comment a claim; an empty comment is refused (422). */
+    @PostMapping("/claims/{id}/comments")
+    public ClaimView comment(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid CommentRequest request) {
+        return view(service.comment(sheetId, userOf(user), id, request.text()));
+    }
+
     /** Remind an OPEN or PENDING claim, once per sheet-today. */
     @PostMapping("/claims/{id}/remind")
     public ClaimView remind(
@@ -352,6 +376,6 @@ public class ClaimController {
 
     /** A claim as the screen shows it, with its status log. */
     private ClaimView view(Claim claim) {
-        return ClaimView.of(claim, service.logOf(claim));
+        return ClaimView.of(claim, service.logOf(claim), service.commentsOf(claim));
     }
 }

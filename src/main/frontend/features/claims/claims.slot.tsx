@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
 import { gradeOn, usePeople } from '../people/peopleQuery';
 import { claimDue, rateFor, useRates } from '../rates/ratesQuery';
-import { AMOUNT, SIGNED_AMOUNT, addClaim, addProof, claimAction, claimsKey, deferClaim, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, splitClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
+import { AMOUNT, SIGNED_AMOUNT, addClaim, addProof, claimAction, commentClaim, claimsKey, deferClaim, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, splitClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
@@ -240,6 +240,13 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
                 </li>
               ))}
             </ol>
+            <ol data-testid="claim-comments">
+              {(c.comments ?? []).map((m, i) => (
+                <li key={i} data-testid="claim-comments-line">
+                  {`${m.by} on ${m.on}: ${m.text}`}
+                </li>
+              ))}
+            </ol>
           </li>
         ))}
       </ul>
@@ -287,6 +294,7 @@ function ClaimStatusActions({
   const [deferTo, setDeferTo] = useState('');
   const [splitAmount, setSplitAmount] = useState('');
   const [redateTo, setRedateTo] = useState('');
+  const [commentText, setCommentText] = useState('');
   const today = useSheetToday(sheetId, user);
   useEffect(() => setError(''), [editPresses]);
 
@@ -355,6 +363,22 @@ function ClaimStatusActions({
         claim.status === 'SETTLED' || claim.status === 'VOID'
           ? `A ${claim.status} claim cannot gain a proof.`
           : 'This claim cannot gain a proof (its date is inside a closed period).',
+      ),
+  });
+
+  const comment = useSingleMutation({
+    mutationFn: (text: string) => commentClaim(sheetId, claim.id, text, user),
+    onSuccess: () => {
+      setCommentText('');
+      return queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'Your role may not comment a claim.'
+          : e instanceof HttpError && e.status === 422
+            ? 'A comment cannot be empty.'
+            : 'This claim cannot be commented now.',
       ),
   });
 
@@ -618,6 +642,33 @@ function ClaimStatusActions({
         }}
       >
         Re-date
+      </button>{' '}
+      <input
+        type="text"
+        data-testid="claim-comment-text"
+        aria-label="Comment"
+        value={commentText}
+        onChange={(e) => {
+          setCommentText(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-comment-add"
+        disabled={comment.isPending}
+        onClick={() => {
+          setError('');
+          onAct();
+          const text = commentText.trim();
+          if (text === '') {
+            setError('A comment cannot be empty.');
+            return;
+          }
+          comment.mutate(text);
+        }}
+      >
+        Comment
       </button>{' '}
       {(error || refused) && (
         <span data-testid="claim-error" role="alert">

@@ -4,6 +4,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useSingleMutation } from '../../query/useSingleMutation';
 import { AppHeader } from '../../slots/defs/appHeader';
 import { useCurrentUser, useSheetId } from '../session/session';
+import { useClaims } from '../claims/claimsQuery';
+import { usePeople } from '../people/peopleQuery';
 import { postArchive, putToday, sheetKey, useSheet } from './sheetQuery';
 
 // Sheet picker: type a sheet id and load it. Loading an id again re-reads it from the store.
@@ -14,6 +16,10 @@ function SheetPicker() {
   const [input, setInput] = useState('');
   const [formError, setFormError] = useState('');
   const sheet = useSheet(sheetId, user);
+  // The sheet counts as loaded once its people and claims are on screen too, not only its record.
+  const people = usePeople(sheetId, user, sheet.isSuccess);
+  const claims = useClaims(sheetId, user, sheet.isSuccess);
+  const rowsLoaded = !people.isPending && !claims.isPending;
   const [todayInput, setTodayInput] = useState('');
   const [todayError, setTodayError] = useState('');
   const saveToday = useSingleMutation({
@@ -86,7 +92,7 @@ function SheetPicker() {
       <button type="submit" data-testid="sheet-load">
         Load
       </button>{' '}
-      {sheet.data && (
+      {sheet.data && rowsLoaded && (
         <span>
           Active sheet: <strong data-testid="sheet-current-id">{sheet.data.id}</strong>
         </span>

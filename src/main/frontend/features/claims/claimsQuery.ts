@@ -59,7 +59,11 @@ export type Claim = {
   voidReason?: string | null;
   /** Each status the claim has had, oldest first: who moved it there, the sheet's today then (yyyy-MM-dd) and its due then (two decimals, or n/a). */
   log: ClaimLogLine[];
+  /** Its comments, oldest first: who wrote each, the sheet's today then (yyyy-MM-dd) and the text. */
+  comments?: ClaimComment[];
 };
+/** One comment on a claim. */
+export type ClaimComment = { by: string; on: string; text: string };
 /** One line of a claim's status log. */
 export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: string };
 /** A claim as the form submits it; a null date takes the sheet's today. A negative amount is a
@@ -150,6 +154,11 @@ export function splitClaim(sheetId: string, id: number, amount: string, user: st
 /** Remind an OPEN or PENDING claim; the server refuses (409) any other status, or a second reminder on the same sheet-today. */
 export function remindClaim(sheetId: string, id: number, user: string) {
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/remind`, {}, user);
+}
+
+/** Comment a claim; the server refuses (422) an empty comment, (403) a viewer, (409) an archived sheet or the as-of view. */
+export function commentClaim(sheetId: string, id: number, text: string, user: string) {
+  return postJson<Claim>(`${base(sheetId)}/claims/${id}/comments`, { text }, user);
 }
 
 /** Raise a claim's proofs count by one; the server refuses (409) a SETTLED or VOID claim, or one in a closed period. */

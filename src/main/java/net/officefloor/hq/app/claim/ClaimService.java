@@ -52,12 +52,14 @@ public class ClaimService {
     private final WatchService watches;
     private final RetiredNumberRepository retiredNumbers;
     private final VoidReasonService voidReasons;
+    private final ClaimCommentRepository comments;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, PersonService personService,
             SettingsService settings, TransactionTemplate transactions, ClaimLogRepository log,
             WatchService watches, RetiredNumberRepository retiredNumbers, HolidayService holidays,
-            VoidReasonService voidReasons) {
+            VoidReasonService voidReasons, ClaimCommentRepository comments) {
+        this.comments = comments;
         this.voidReasons = voidReasons;
         this.holidays = holidays;
         this.retiredNumbers = retiredNumbers;
@@ -710,6 +712,42 @@ public class ClaimService {
         }
         periods.requireOpen(sheetId, claim.getDueBy());
         return claim;
+    }
+
+    /**
+     * Comment a claim, in any status: the comment keeps the user and the sheet's today, and
+     * COMMENT_ADDED is written. Refused (422) for an empty comment.
+     */
+    @Transactional
+    public Claim comment(String sheetId, String user, long id, String text) {
+        String trimmed = text == null ? "" : text.trim();
+        if (trimmed.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "A comment cannot be empty");
+        }
+        LocalDate today = sheets.today(sheetId, user);
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        comments.save(new ClaimComment(sheetId, claim.getId(), trimmed, user, today));
+        record("COMMENT_ADDED", user, person, claim, claim.getNumber(), "text=" + trimmed);
+        return claim;
+    }
+
+    /** The sheet's claim comments, by claim id, each oldest first. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<ClaimComment>> comments(String sheetId) {
+        Map<Long, List<ClaimComment>> byClaim = new HashMap<>();
+        for (ClaimComment c : comments.findBySheetIdOrderByIdAsc(sheetId)) {
+            byClaim.computeIfAbsent(c.getClaimId(), k -> new ArrayList<>()).add(c);
+        }
+        return byClaim;
+    }
+
+    /** One claim's comments, oldest first. */
+    @Transactional(readOnly = true)
+    public List<ClaimComment> commentsOf(Claim claim) {
+        return comments.findBySheetIdAndClaimIdOrderByIdAsc(claim.getSheetId(), claim.getId());
     }
 
     /** The sheet's claim status logs, by claim id, each oldest first. */

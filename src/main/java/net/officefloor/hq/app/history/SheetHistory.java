@@ -43,6 +43,7 @@ public class SheetHistory {
 
     private static final Table STATEMENT = new Table("STATEMENT", List.of("ID"));
     private static final Table CLAIM_LOG = new Table("CLAIM_LOG", List.of("ID"));
+    private static final Table CLAIM_COMMENT = new Table("CLAIM_COMMENT", List.of("ID"));
     private static final Table PATRON = new Table("PERSON_PATRON", List.of("ID"));
     private static final Table WATCH = new Table("PERSON_WATCH", List.of("ID"));
     private static final Table ROLE = new Table("SHEET_ROLE", List.of("SHEET_ID", "USER_NAME"));
@@ -50,11 +51,11 @@ public class SheetHistory {
     private static final Table RETIRED_NUMBER = new Table("CLAIM_NUMBER_RETIRED", List.of("ID"));
 
     private static final List<Table> TABLES = List.of(SHEET, PERSON, CLAIM, PERIOD, RATE, SETTING, GRADE, HOLD,
-            PERIOD_TOTAL, STATEMENT, CLAIM_LOG, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER);
+            PERIOD_TOTAL, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER);
 
     /** The tables nothing else refers to: replaced outright by their rows as of the date. */
     private static final List<Table> LEAVES = List.of(RATE, SETTING, GRADE, HOLD, PERIOD_TOTAL, STATEMENT, CLAIM_LOG,
-            PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER);
+            CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER);
 
     private final JdbcTemplate jdbc;
 
@@ -80,7 +81,7 @@ public class SheetHistory {
         jdbc.update("DELETE FROM period_person_total WHERE period_id IN (SELECT id FROM period WHERE sheet_id = ?)", sheetId);
         jdbc.update("DELETE FROM person_hold WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
         jdbc.update("DELETE FROM person_grade WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
-        for (Table t : List.of(SETTING, RATE, STATEMENT, CLAIM_LOG, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER)) {
+        for (Table t : List.of(SETTING, RATE, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER)) {
             jdbc.update("DELETE FROM " + t.name() + " WHERE sheet_id = ?", sheetId);
         }
 
