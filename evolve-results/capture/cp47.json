@@ -1,0 +1,64 @@
+{
+  "checkpoint": 47,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp47_person-period-figures",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Each person's row shows, for every period on the sheet, the person's due-total for that period:\nthe due of their claims that count whose date falls in the period. Closing a period fixes these\nfigures too, at that moment, for every person on the sheet; a person added later shows 0.00 for\na closed period. Reopening makes them live again. The period's own due-total is always the sum of\nthe people's figures for it.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nEach person's row shows, for every period on the sheet, the person's due-total for that period:\nthe due of their claims that count whose date falls in the period. Closing a period fixes these\nfigures too, at that moment, for every person on the sheet; a person added later shows 0.00 for\na closed period. Reopening makes them live again. The period's own due-total is always the sum of\nthe people's figures for it.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "0f33649e2f9b9096542a246a72de8b1c2c9b915e",
+  "reset_sha": "",
+  "preagent_sha": "a36af214253e3c0775a414a7f9b7b446de0811f5",
+  "prev_sha": "a36af214253e3c0775a414a7f9b7b446de0811f5",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8019872,
+    "input_tokens": 40,
+    "output_tokens": 9721,
+    "cache_read_tokens": 811716,
+    "cache_creation_tokens": 55633,
+    "num_turns": 19,
+    "duration_ms": 267470,
+    "duration_api_ms": 102806,
+    "model": "claude-opus-5-5",
+    "session_id": "ad1a7ac7-5855-41f6-8eb8-000f59a440a6",
+    "stop_reason": "success",
+    "result_text": "Each person's row now shows their due-total for every period on the sheet, and `bin/e2e` passes all 4 tests in the spec.\n\n- **Open period:** a person's figure is live: the due of their claims that count whose date falls in the period. It skips the same things the existing period total skips: claims with no due (\"n/a\") and open claims dated inside one of the person's holds. The period's own total is the sum of the people's figures.\n- **Closing:** the server fixes every person's figure at that moment and stores it. The period total it fixes is the sum of those figures. A person added after the close shows 0.00 for that period. The `PERIOD_CLOSED` audit line is unchanged.\n- **Reopening:** the stored per-person figures are deleted, so the figures go back to being live.\n\nWhat changed:\n- **Database:** a new migration, `V34__period_person_total.sql`, adds a `period_person_total` table holding each person's fixed figure for a closed period.\n- **Server:**\n  - `Period.java` keeps the per-person figures alongside the period, and closing and reopening set and clear them.\n  - `RollupService.dueTotals` works out each person's figure for a date range.\n  - `PeriodService.close` stores those figures and sums them for the period total.\n  - The period data sent to the screen now includes the fixed per-person figures.\n- **Front end:**\n  - A new `features/periods/personPeriods.slot.tsx` adds one column per period to the people table, each cell marked `person-period-<name>-due-total`.\n  - `periodDueTotal.ts` now works the period total out person by person, sharing the calculation with the new column.\n\nThe per-person figures aren't limited by the sheet's cap, just as the period total wasn't before; the request didn't mention the cap.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8019872,
+        "num_turns": 19,
+        "duration_ms": 267470,
+        "duration_api_ms": 102806,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp47.agent.jsonl",
+  "agent_diff_file": "cp47.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
