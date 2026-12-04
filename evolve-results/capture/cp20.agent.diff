@@ -1,0 +1,246 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 4d2d9b826..8baced2ee 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -12,7 +12,8 @@ import { HttpError } from '../../api/http';
+ import { periodOf, usePeriods } from '../periods/periodsQuery';
+ 
+ // The "Claims" column of the people table: a person's claims, newest first, and the form that
+-// adds one (or saves the claim being edited — URL search param `editClaim`).
++// adds one (or saves the claim being edited — URL search param `editClaim`). Only a DRAFT claim can
++// be edited: the server refuses the save of any other, and that refusal shows on the claim.
+ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
+   const claims = useClaims(sheetId, user);
+   const rates = useRates(sheetId, user);
+@@ -20,6 +21,12 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
+   const [editingId, setEditingId] = useSearchParam('editClaim', asNumber);
+   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
+   const editing = mine.find((c) => c.id === editingId);
++  // The claim whose edit the server refused (it is no longer a DRAFT), shown on that claim's row.
++  const [refused, setRefused] = useState<{ id: number; message: string } | null>(null);
++  const editClaim = (id: number | undefined) => {
++    setRefused(null);
++    setEditingId(id);
++  };
+ 
+   return (
+     <td>
+@@ -29,7 +36,9 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
+         user={user}
+         person={person}
+         editing={editing}
+-        onDone={() => setEditingId(undefined)}
++        onDone={() => editClaim(undefined)}
++        onFormChanged={() => setRefused(null)}
++        onRefused={(id, message) => setRefused({ id, message })}
+       />
+       <ul>
+         {mine.map((c) => (
+@@ -42,13 +51,19 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
+             <span data-testid="claim-period">{periodOf(periods.data, c.date)?.name ?? ''}</span>{' '}
+             <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
+             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
+-            <ClaimStatusActions sheetId={sheetId} user={user} claim={c} />{' '}
++            <ClaimStatusActions
++              sheetId={sheetId}
++              user={user}
++              claim={c}
++              refused={refused?.id === c.id ? refused.message : ''}
++              onAct={() => setRefused(null)}
++            />{' '}
+             {c.id === editing?.id ? (
+-              <button type="button" data-testid="claim-cancel" onClick={() => setEditingId(undefined)}>
++              <button type="button" data-testid="claim-cancel" onClick={() => editClaim(undefined)}>
+                 Cancel
+               </button>
+             ) : (
+-              <button type="button" data-testid="claim-edit" onClick={() => setEditingId(c.id)}>
++              <button type="button" data-testid="claim-edit" onClick={() => editClaim(c.id)}>
+                 Edit
+               </button>
+             )}
+@@ -67,8 +82,20 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
+ 
+ // A claim's status and the buttons that change it. Every button is always offered; the server
+ // refuses a change the claim's status does not allow (or the opener settling it), and the refusal
+-// shows on the claim.
+-function ClaimStatusActions({ sheetId, user, claim }: { sheetId: string; user: string; claim: Claim }) {
++// shows on the claim — as does a refused edit of the claim (`refused`), cleared by the next action.
++function ClaimStatusActions({
++  sheetId,
++  user,
++  claim,
++  refused,
++  onAct,
++}: {
++  sheetId: string;
++  user: string;
++  claim: Claim;
++  refused: string;
++  onAct: () => void;
++}) {
+   const queryClient = useQueryClient();
+   const [error, setError] = useState('');
+ 
+@@ -94,15 +121,16 @@ function ClaimStatusActions({ sheetId, user, claim }: { sheetId: string; user: s
+           disabled={move.isPending}
+           onClick={() => {
+             setError('');
++            onAct();
+             move.mutate(action);
+           }}
+         >
+           {label}
+         </button>
+       ))}
+-      {error && (
++      {(error || refused) && (
+         <span data-testid="claim-error" role="alert">
+-          {error}
++          {error || refused}
+         </span>
+       )}
+     </>
+@@ -115,12 +143,16 @@ function ClaimForm({
+   person,
+   editing,
+   onDone,
++  onFormChanged,
++  onRefused,
+ }: {
+   sheetId: string;
+   user: string;
+   person: Person;
+   editing?: Claim;
+   onDone: () => void;
++  onFormChanged: () => void;
++  onRefused: (claimId: number, message: string) => void;
+ }) {
+   const queryClient = useQueryClient();
+   const [amount, setAmount] = useState(editing?.amount ?? '');
+@@ -141,12 +173,24 @@ function ClaimForm({
+         setNote('');
+       }
+     },
+-    onError: () => setError('The claim could not be saved.'),
++    onError: async (e) => {
++      if (editing && e instanceof HttpError && e.status === 409) {
++        // Re-read the claims: a claim past DRAFT cannot be edited, and that refusal shows on the claim.
++        await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
++        const now = queryClient.getQueryData<Claim[]>(claimsKey(sheetId))?.find((c) => c.id === editing.id);
++        if (now && now.status !== 'DRAFT') {
++          onRefused(editing.id, `A ${now.status} claim cannot be edited; void it and add a new one.`);
++          return;
++        }
++      }
++      setError('The claim could not be saved.');
++    },
+   });
+ 
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+     setError('');
++    onFormChanged();
+     const a = amount.trim();
+     if (!AMOUNT.test(a)) {
+       setError('An amount is 0.00 or more, with up to two decimals.');
+@@ -158,6 +202,7 @@ function ClaimForm({
+   const edited = <T,>(set: (v: T) => void) => (v: T) => {
+     set(v);
+     setError('');
++    onFormChanged();
+   };
+ 
+   return (
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index f4022514a..0c190ca28 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -40,7 +40,7 @@ public class Claim {
+     @Column(name = "status", nullable = false, length = 10)
+     private ClaimStatus status = ClaimStatus.DRAFT;
+ 
+-    /** The sheet's number for this claim, given when it is opened; none while DRAFT or once VOID. */
++    /** The sheet's number for this claim, given when it is opened; none while DRAFT; a VOID claim keeps the number it had. */
+     @Column(name = "claim_number")
+     private Long number;
+ 
+@@ -99,11 +99,6 @@ public class Claim {
+         return openedBy;
+     }
+ 
+-    /** Clear the claim's number (the number is not given to anyone else). */
+-    public void clearNumber() {
+-        this.number = null;
+-    }
+-
+     /** Fix the claim's due as it is at settling (null when there is no rate to settle at). */
+     public void fixDue(BigDecimal due) {
+         this.settledDue = due;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+index 01b51d0c4..60c00599e 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+@@ -19,7 +19,7 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
+ 
+     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
+ 
+-    /** The claim, locked until the transaction ends, so two status changes to it run one after the other. */
++    /** The claim, locked until the transaction ends, so two changes to it (a status move, an edit) run one after the other. */
+     @Lock(LockModeType.PESSIMISTIC_WRITE)
+     @Query("select c from Claim c where c.id = :id and c.sheetId = :sheetId")
+     Optional<Claim> lockByIdAndSheetId(Long id, String sheetId);
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index e1b7b6364..7073d070e 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -78,12 +78,19 @@ public class ClaimService {
+         return add(sheetId, user, person.getId(), amount, null, "");
+     }
+ 
+-    /** Change a claim's amount, date and note; a missing date takes the sheet's today. */
++    /**
++     * Change a DRAFT claim's amount, date and note; a missing date takes the sheet's today. A claim
++     * past DRAFT is refused (409): to change an open claim, void it and add a new one.
++     */
+     @Transactional
+     public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note) {
+         LocalDate today = sheets.today(sheetId, user);
+-        Claim claim = claims.findByIdAndSheetId(id, sheetId)
++        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
++        if (claim.getStatus() != ClaimStatus.DRAFT) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "Only a DRAFT claim can be edited; this one is " + claim.getStatus());
++        }
+         periods.requireOpen(sheetId, claim.getDate());
+         periods.requireOpen(sheetId, date == null ? today : date);
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+@@ -108,7 +115,6 @@ public class ClaimService {
+         periods.requireOpen(sheetId, claim.getDate());
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         ClaimStatus was = claim.getStatus();
+-        Long hadNumber = claim.getNumber();
+         if (next == ClaimStatus.SETTLED && was == ClaimStatus.OPEN && user.equals(claim.getOpenedBy())) {
+             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                     "The user who opened a claim cannot settle it");
+@@ -122,8 +128,6 @@ public class ClaimService {
+         if (next == ClaimStatus.OPEN) {
+             claim.number(sheets.nextClaimNumber(sheetId, user));
+             claim.openedBy(user);
+-        } else if (next == ClaimStatus.VOID) {
+-            claim.clearNumber();
+         } else if (next == ClaimStatus.SETTLED) {
+             claim.fixDue(figure(sheetId, person, claim));
+         }
+@@ -134,8 +138,8 @@ public class ClaimService {
+             case VOID -> "CLAIM_VOIDED";
+             case DRAFT -> throw new IllegalStateException("A claim never returns to DRAFT");
+         };
+-        // A voided claim's line carries the number it had; a settled claim's line ends with the due it keeps.
+-        Long number = next == ClaimStatus.VOID ? hadNumber : moved.getNumber();
++        // A voided claim keeps its number (never given to another); a settled claim's line ends with the due it keeps.
++        Long number = moved.getNumber();
+         if (next == ClaimStatus.SETTLED) {
+             BigDecimal due = moved.getSettledDue();
+             record(event, user, person, moved, number, "due=" + (due == null ? "n/a" : due.toPlainString()));
