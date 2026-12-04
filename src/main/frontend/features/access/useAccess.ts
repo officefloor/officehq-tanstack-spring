@@ -57,6 +57,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   /** The review SLA (whole days, not dated): a REVIEW claim whose review day (the sheet's today when
    *  it went to REVIEW) plus it is before the sheet's today is review-late; null when blank (none). */
   reviewSla: number | null;
+  /** The pending SLA (whole days, not dated): a PENDING claim whose pending day (the sheet's today when
+   *  it last went to PENDING) plus it is before the sheet's today is pending-late; null when blank (none). */
+  pendingSla: number | null;
   /** The maximum of open claims per person (whole number, not dated, key max-open): opening a claim
    *  is refused when its person already has that many OPEN or PENDING claims; null when blank (none). */
   maxOpen: number | null;
@@ -112,7 +115,7 @@ export type SettingsInput = { clerkLimit?: string; floor?: string; terms?: strin
   termsA?: string; termsB?: string; termsC?: string; cap?: string; proofThreshold?: string; noteThreshold?: string; reviewThreshold?: string;
   clerkLimitFrom?: string; floorFrom?: string; termsFrom?: string; latePctFrom?: string;
   termsAFrom?: string; termsBFrom?: string; termsCFrom?: string; capFrom?: string; proofThresholdFrom?: string; noteThresholdFrom?: string; reviewThresholdFrom?: string;
-  graceDays?: string; entryDate?: string; fiscalStartMonth?: string; alertThreshold?: string; escalateAfter?: string; reviewSla?: string; maxOpen?: string; scoreMid?: string; scoreHigh?: string; scoreLog?: string; proofKinds?: string; defaultGrade?: string; pot?: string; parent?: string;
+  graceDays?: string; entryDate?: string; fiscalStartMonth?: string; alertThreshold?: string; escalateAfter?: string; reviewSla?: string; pendingSla?: string; maxOpen?: string; scoreMid?: string; scoreHigh?: string; scoreLog?: string; proofKinds?: string; defaultGrade?: string; pot?: string; parent?: string;
   graceA?: string; graceB?: string; graceC?: string; graceAFrom?: string; graceBFrom?: string; graceCFrom?: string;
   proofThresholdA?: string; proofThresholdB?: string; proofThresholdC?: string;
   proofThresholdAFrom?: string; proofThresholdBFrom?: string; proofThresholdCFrom?: string;

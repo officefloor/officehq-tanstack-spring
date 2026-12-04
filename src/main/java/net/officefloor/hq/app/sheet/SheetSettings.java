@@ -41,6 +41,10 @@ public class SheetSettings {
      *  review day plus it is before the sheet's today is review-late. */
     public static final String REVIEW_SLA = "review-sla";
 
+    /** The sheet's pending SLA: a whole number of days (blank: none); not dated. A PENDING claim whose
+     *  pending day plus it is before the sheet's today is pending-late. */
+    public static final String PENDING_SLA = "pending-sla";
+
     /** The sheet's maximum of open claims per person: a whole number (blank: none); not dated.
      *  Opening a claim is refused when its person already has that many OPEN or PENDING claims. */
     public static final String MAX_OPEN = "max-open";
@@ -192,6 +196,11 @@ public class SheetSettings {
     public Integer reviewSla(String sheetId) {
         String value = undatedValue(sheetId, REVIEW_SLA);
         return value == null || value.isBlank() ? null : Integer.valueOf(value.strip());
+    }
+
+    /** The sheet's pending SLA in days; null when blank (none). */
+    public Integer pendingSla(String sheetId) {
+        return wholeUndated(sheetId, PENDING_SLA);
     }
 
     /** The sheet's maximum of open claims per person; null when blank (none). */

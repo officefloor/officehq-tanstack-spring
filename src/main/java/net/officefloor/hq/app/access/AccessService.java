@@ -345,6 +345,14 @@ public class AccessService {
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
                     + SheetSettings.REVIEW_SLA + " value=" + (value == null ? "" : value));
         }
+        if (r.pendingSla() != null) {
+            // not dated: a PENDING claim whose pending day plus this many days is before the today is pending-late (blank: none)
+            String text = r.pendingSla().strip();
+            String value = text.isEmpty() ? null : Integer.valueOf(text).toString();
+            settings.recordUndated(sheetId, SheetSettings.PENDING_SLA, value);
+            audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
+                    + SheetSettings.PENDING_SLA + " value=" + (value == null ? "" : value));
+        }
         if (r.maxOpen() != null) {
             // not dated: opening a claim is refused when its person already has this many OPEN or PENDING claims (blank: none)
             String text = r.maxOpen().strip();
@@ -560,6 +568,7 @@ public class AccessService {
                                 && !r.getKey().equals(SheetSettings.ALERT_THRESHOLD)
                                 && !r.getKey().equals(SheetSettings.ESCALATE_AFTER)
                                 && !r.getKey().equals(SheetSettings.REVIEW_SLA)
+                                && !r.getKey().equals(SheetSettings.PENDING_SLA)
                                 && !r.getKey().equals(SheetSettings.MAX_OPEN)
                                 && !r.getKey().equals(SheetSettings.SCORE_MID)
                                 && !r.getKey().equals(SheetSettings.SCORE_HIGH)
@@ -587,7 +596,8 @@ public class AccessService {
                 money(settings.gradeClerkLimitOn(sheetId, "B", today)),
                 money(settings.gradeClerkLimitOn(sheetId, "C", today)),
                 settings.scoreMid(sheetId), settings.scoreHigh(sheetId),
-                settings.scoreLog(sheetId) ? "on" : null, settings.maxOpen(sheetId));
+                settings.scoreLog(sheetId) ? "on" : null, settings.maxOpen(sheetId),
+                settings.pendingSla(sheetId));
     }
 
     private static String money(BigDecimal value) {

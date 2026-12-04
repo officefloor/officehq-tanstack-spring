@@ -11,7 +11,7 @@ import { useRoles, useSettings } from '../access/useAccess';
 import { useVoidReasons } from '../voidreasons/useVoidReasons';
 import { useClaimFromTemplate, useTemplates } from '../templates/useTemplates';
 import { selectClaim, useClaimSelection } from './useClaimSelection';
-import { claimed, dueBy, heldIdsOf, isOverdue, isReviewLate, useClaimAction, useAddProof, useClaims, PROOF_KINDS, type ProofKind, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useWaiveClaim, useHoldClaim, useCommentClaim, useShareClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useAssignReview, useSaveClaim, useSplitClaim, useSettlePart, type Claim, type ClaimAction } from './useClaims';
+import { claimed, dueBy, heldIdsOf, isOverdue, isPendingLate, isReviewLate, useClaimAction, useAddProof, useClaims, PROOF_KINDS, type ProofKind, useInlineAmount, useLockClaim, useUnlockClaim, useDeferClaim, useRemindClaim, useWaiveClaim, useHoldClaim, useCommentClaim, useShareClaim, useAddClaimLine, useReassignClaim, useRedateClaim, useAssignReview, useSaveClaim, useSplitClaim, useSettlePart, type Claim, type ClaimAction } from './useClaims';
 import { Fig } from '../locale/Fig';
 import { ClaimTimeline } from '../auditview/ClaimTimeline';
 import { useColumnShown } from '../columns/useColumns';
@@ -90,6 +90,7 @@ function ClaimRow({
   // due by the date fixed when it was created; overdue when OPEN and that is before the sheet's today
   const today = useSheetToday(sheetId);
   const reviewSla = useSettings(sheetId).data?.reviewSla;
+  const pendingSla = useSettings(sheetId).data?.pendingSla;
   // the grace days of the person's grade on the claim's date put off when it is overdue
   const owner = (usePeople(sheetId).data ?? []).find((p) => p.id === c.personId);
   const overdueFrom = useOverdueFrom(sheetId)(c, gradeOn(owner, c.date));
@@ -208,6 +209,7 @@ function ClaimRow({
       due by <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
       overdue <span data-testid="claim-overdue">{isOverdue(c, today, overdueFrom) ? 'yes' : 'no'}</span>{' '}
       review late <span data-testid="claim-review-late">{isReviewLate(c, today, reviewSla) ? 'yes' : 'no'}</span>{' '}
+      pending late <span data-testid="claim-pending-late">{isPendingLate(c, today, pendingSla) ? 'yes' : 'no'}</span>{' '}
       batch <span data-testid="claim-batch">{c.settleBatch ?? ''}</span>{' '}
       ref <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
       tags <span data-testid="claim-tags">{(c.tags ?? []).join(', ')}</span>{' '}

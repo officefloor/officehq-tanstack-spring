@@ -454,6 +454,21 @@ export function isReviewLate(claim: Claim, today: string, reviewSla: number | nu
   return day !== null && plusDays(day, reviewSla) < today;
 }
 
+/** The claim's pending day: the sheet's today when it last went to PENDING; null when it never did. */
+export function pendingDay(claim: Claim): string | null {
+  let day: string | null = null;
+  for (const s of claim.statuses ?? []) if (s.status === 'PENDING') day = s.on;
+  return day;
+}
+
+/** Whether the claim is pending-late: PENDING, with a pending SLA set, and its pending day plus the SLA
+ *  days before the sheet's today. */
+export function isPendingLate(claim: Claim, today: string, pendingSla: number | null | undefined): boolean {
+  if (claim.status !== 'PENDING' || pendingSla == null || today === '') return false;
+  const day = pendingDay(claim);
+  return day !== null && plusDays(day, pendingSla) < today;
+}
+
 export function isOverdue(claim: Claim, today: string, overdueFrom: string = dueBy(claim)): boolean {
   return isOpen(claim) && !claim.deferred && today !== '' && overdueFrom < today;
 }

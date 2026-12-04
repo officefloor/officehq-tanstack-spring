@@ -17,7 +17,7 @@ const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'latePct', 'termsA', 'te
 /** The permission matrix's field for the action: permOpen, permSettle, ... (not dated). */
 const permKey = (action: PermAction) => `perm${action[0].toUpperCase()}${action.slice(1)}` as Key;
 const EMPTY = Object.fromEntries(
-  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', 'fiscalStartMonth', 'alertThreshold', 'escalateAfter', 'reviewSla', 'maxOpen', 'scoreMid', 'scoreHigh', 'scoreLog', 'proofKinds', 'defaultGrade', 'pot', 'parent', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
+  [...DATED, ...DATED.map(fromKey), 'policyDate', 'periodNumberingFrom', 'graceDays', 'entryDate', 'fiscalStartMonth', 'alertThreshold', 'escalateAfter', 'reviewSla', 'pendingSla', 'maxOpen', 'scoreMid', 'scoreHigh', 'scoreLog', 'proofKinds', 'defaultGrade', 'pot', 'parent', ...PERM_ACTIONS.map(permKey)].map((k) => [k, '']),
 ) as Record<Key, string>;
 
 /**
@@ -237,6 +237,10 @@ function SheetSettings({ sheetId }: { sheetId: string }) {
           Review SLA (days) {field('reviewSla', 'setting-review-sla', 'whole days (blank: none)')}
         </label>{' '}
         now <span data-testid="setting-review-sla-current"><Fig v={current?.reviewSla} /></span>{' '}
+        <label>
+          Pending SLA (days) {field('pendingSla', 'setting-pending-sla', 'whole days (blank: none)')}
+        </label>{' '}
+        now <span data-testid="setting-pending-sla-current"><Fig v={current?.pendingSla} /></span>{' '}
         <label>
           Max open claims per person {field('maxOpen', 'setting-max-open', 'whole number (blank: none)')}
         </label>{' '}

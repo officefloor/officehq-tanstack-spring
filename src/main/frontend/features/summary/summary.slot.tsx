@@ -1,6 +1,6 @@
 import { SheetView } from '../../slots/defs/sheetView';
 import { useIsActive } from '../active/active.slot';
-import { isReviewLate, useClaims } from '../claims/useClaims';
+import { isPendingLate, isReviewLate, useClaims } from '../claims/useClaims';
 import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
 import { usePeriodDueTotal } from '../periods/periods.slot';
@@ -41,6 +41,7 @@ function Summary({ sheetId }: { sheetId: string }) {
   const voidReasons = useVoidReasons(sheetId).data ?? [];
   const today = useSheetToday(sheetId);
   const reviewSla = useSettings(sheetId).data?.reviewSla;
+  const pendingSla = useSettings(sheetId).data?.pendingSla;
   return (
     <section data-testid="summary">
       <h2>Summary</h2>
@@ -110,6 +111,10 @@ function Summary({ sheetId }: { sheetId: string }) {
           <tr>
             <td>REVIEW late</td>
             <td data-testid="summary-review-late-count">{claims.filter((c) => isReviewLate(c, today, reviewSla)).length}</td>
+          </tr>
+          <tr>
+            <td>PENDING late</td>
+            <td data-testid="summary-pending-late-count">{claims.filter((c) => isPendingLate(c, today, pendingSla)).length}</td>
           </tr>
         </tbody>
       </table>
