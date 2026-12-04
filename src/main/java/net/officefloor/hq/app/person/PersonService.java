@@ -246,6 +246,18 @@ public class PersonService {
     }
 
     /**
+     * Give the person a grade from the sheet's today, keeping everything else, exactly as saving the
+     * person form with that grade (and no from-date) would: auditing PERSON_EDITED and how the figures
+     * moved. Refused (412) when the person was saved since the given version.
+     */
+    @Transactional
+    public Person grade(String sheetId, String user, long id, long version, String grade) {
+        Person p = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        return update(sheetId, user, id, version, p.getName(), grade, null, p.getTerms(), p.getContact(), p.getTags());
+    }
+
+    /**
      * Give the selected people a grade from a date (null: the sheet's today), in list order, each exactly as saving the person form with that grade and date would:
      * auditing PERSON_EDITED and how the figures moved. Refused (404), changing nothing, when one of
      * them is not on the sheet. Returns how many were changed.

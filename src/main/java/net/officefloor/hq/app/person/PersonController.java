@@ -77,6 +77,13 @@ public class PersonController {
             @Size(max = 1000) String tags) {
     }
 
+    /** A grade from the person's row: the grade (A, B or C), from the sheet's today, and the
+     *  version of the person the row shows. */
+    public record InlineGradeRequest(
+            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @NotNull Long version) {
+    }
+
     /** One of a person's holds, inclusive: from its from-date (null: the beginning of time) to its
      *  to-date (null: open-ended). */
     public record HoldView(LocalDate from, LocalDate to) {
@@ -179,6 +186,16 @@ public class PersonController {
             @RequestBody @Valid PersonEditRequest request) {
         return view(sheetId, user, service.update(sheetId, userOf(user), id, request.version(), request.name(),
                 request.grade(), request.gradeFrom(), request.terms(), request.contact(), request.tags()));
+    }
+
+    /** Give the person a grade from the sheet's today from their row, exactly as the person form would. */
+    @PostMapping("/{id}/grade")
+    public PersonView grade(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid InlineGradeRequest request) {
+        return view(sheetId, user, service.grade(sheetId, userOf(user), id, request.version(), request.grade()));
     }
 
     /** Give the selected people a grade from a date, in list order, each exactly as the person form would. */

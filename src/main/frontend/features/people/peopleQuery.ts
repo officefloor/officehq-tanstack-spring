@@ -96,6 +96,12 @@ export function updatePerson(sheetId: string, id: number, version: number, input
   );
 }
 
+/** Give the person a grade from the sheet's today from their row, as the person form would; refused
+ *  (412) when someone saved the person since `version`. */
+export function gradePerson(sheetId: string, id: number, version: number, grade: string, user: string) {
+  return postJson<Person>(`${base(sheetId)}/${id}/grade`, { grade, version }, user);
+}
+
 /** Put a hold on the person from a date ('' for the sheet's today) to a date ('' for open-ended);
  *  refused (400) when it ends before it starts. */
 export function holdPerson(sheetId: string, id: number, from: string, to: string, user: string) {
