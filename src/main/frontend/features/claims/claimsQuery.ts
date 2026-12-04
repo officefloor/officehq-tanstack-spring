@@ -51,6 +51,8 @@ export type Claim = {
   splitFrom: string | null;
   /** Whether the claim was added while its period was soft-closed. */
   lateEntry?: boolean;
+  /** The claim's external reference, trimmed ('' when it has none); unique on the sheet without regard to case. */
+  ref?: string;
   /** Each status the claim has had, oldest first: who moved it there, the sheet's today then (yyyy-MM-dd) and its due then (two decimals, or n/a). */
   log: ClaimLogLine[];
 };
@@ -58,7 +60,7 @@ export type Claim = {
 export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: string };
 /** A claim as the form submits it; a null date takes the sheet's today. A negative amount is a
  *  correction and must name (`corrects`) the number of a SETTLED claim of the same person. */
-export type ClaimInput = { amount: string; date: string | null; note: string; corrects: string | null };
+export type ClaimInput = { amount: string; date: string | null; note: string; corrects: string | null; ref: string | null };
 
 /** Whether a claim is a correction: its due has no floor and no late charge. */
 export function isCorrection(claim: Claim): boolean {

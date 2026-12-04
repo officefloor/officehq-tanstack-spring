@@ -48,4 +48,8 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     /** The claims on the sheet this user holds locked. */
     @Query("select c from Claim c where c.sheetId = :sheetId and c.lockedBy = :user")
     List<Claim> findBySheetIdAndLockedBy(String sheetId, String user);
+
+    /** Whether a claim on the sheet other than {@code exceptId} carries this reference key. */
+    @Query("select count(c) > 0 from Claim c where c.sheetId = :sheetId and c.refKey = :refKey and (:exceptId is null or c.id <> :exceptId)")
+    boolean refTaken(String sheetId, String refKey, Long exceptId);
 }

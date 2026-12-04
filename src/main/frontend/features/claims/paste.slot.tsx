@@ -53,7 +53,7 @@ function PasteClaims() {
       <textarea
         data-testid="paste-claims"
         aria-label="Paste claims (name,amount,date,note)"
-        placeholder="name,amount,date,note"
+        placeholder="name,amount,date,note #reference"
         rows={4}
         value={text}
         onChange={(e) => {

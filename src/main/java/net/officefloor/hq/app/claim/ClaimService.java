@@ -84,7 +84,7 @@ public class ClaimService {
      */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
-            String corrects) {
+            String corrects, String ref) {
         // a missing date takes the sheet's entry date while one is set, else the sheet's today
         LocalDate today = sheets.entryDate(sheetId, user);
         Person person = people.findByIdAndSheetId(personId, sheetId)
@@ -96,8 +96,10 @@ public class ClaimService {
         LocalDate dueBy = dueBy(sheetId, user, person, on);
         periods.requireOpen(sheetId, dueBy);
         requireValidCorrection(sheetId, personId, amount, corrects);
+        requireFreeRef(sheetId, ref, null);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = new Claim(sheetId, personId, amount, on, dueBy, note, corrects);
+        claim.reference(ref);
         claim.listAt(claims.nextListOrder());
         boolean late = periods.softClosedOn(sheetId, dueBy);
         if (late) {
@@ -105,7 +107,11 @@ public class ClaimService {
         }
         Claim added = claims.saveAndFlush(claim);
         logStatus(sheetId, user, person, added);
-        record("CLAIM_ADDED", user, person, added, added.getNumber());
+        if (added.getRef() != null) {
+            record("CLAIM_ADDED", user, person, added, added.getNumber(), "ref=" + added.getRef());
+        } else {
+            record("CLAIM_ADDED", user, person, added, added.getNumber());
+        }
         if (late) {
             record("LATE_ENTRY", user, person, added, added.getNumber());
         }
@@ -123,7 +129,7 @@ public class ClaimService {
         sheets.load(sheetId, user);
         Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(name))
                 .orElseGet(() -> personService.add(sheetId, user, name, "A", null));
-        return add(sheetId, user, person.getId(), amount, null, "", null);
+        return add(sheetId, user, person.getId(), amount, null, "", null, null);
     }
 
     /** The claim form's amount: up to two decimals, negative only for a correction. */
@@ -166,6 +172,13 @@ public class ClaimService {
                 }
             }
             String note = parts.length > 3 ? parts[3].trim() : "";
+            // the note may end with " #<reference>": that part is the claim's reference
+            String ref = null;
+            int hash = note.lastIndexOf(" #");
+            if (hash >= 0) {
+                ref = note.substring(hash + 2);
+                note = note.substring(0, hash).trim();
+            }
             if (note.length() > 1000) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Line " + n + ": the note is too long");
             }
@@ -173,7 +186,7 @@ public class ClaimService {
             Person person = people.findBySheetIdAndNameKey(sheetId, Person.keyOf(parts[0]))
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
                             "Line " + lineNo + ": no one on the sheet goes by " + parts[0].trim()));
-            add(sheetId, user, person.getId(), new BigDecimal(amountText).setScale(2), date, note, null);
+            add(sheetId, user, person.getId(), new BigDecimal(amountText).setScale(2), date, note, null, ref);
         }
         return n;
     }
@@ -184,7 +197,7 @@ public class ClaimService {
      */
     @Transactional
     public Claim update(String sheetId, String user, long id, BigDecimal amount, LocalDate date, String note,
-            String corrects) {
+            String corrects, String ref) {
         LocalDate today = sheets.today(sheetId, user);
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
@@ -199,8 +212,10 @@ public class ClaimService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person")),
                 date == null ? today : date);
         requireValidCorrection(sheetId, claim.getPersonId(), amount, corrects);
+        requireFreeRef(sheetId, ref, claim.getId());
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         claim.change(amount, date == null ? today : date, note, corrects);
+        claim.reference(ref);
         claim.lockFor(null);
         Claim edited = claims.saveAndFlush(claim);
         Person person = people.findByIdAndSheetId(edited.getPersonId(), sheetId)
@@ -218,7 +233,8 @@ public class ClaimService {
     public Claim updateAmount(String sheetId, String user, long id, BigDecimal amount) {
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
-        return update(sheetId, user, id, amount, claim.getDate(), claim.getNote(), claim.getCorrects());
+        return update(sheetId, user, id, amount, claim.getDate(), claim.getNote(), claim.getCorrects(),
+                claim.getRef());
     }
 
     /**
@@ -918,6 +934,18 @@ public class ClaimService {
      * Audit a claim change: the person's name, the amount as shown (two decimals) and the date
      * (yyyy-mm-dd), then number=&lt;number&gt; when the claim has one.
      */
+    /** Refuse (409) a reference another claim on the sheet already carries, compared without regard to case. */
+    private void requireFreeRef(String sheetId, String ref, Long exceptId) {
+        String key = Claim.refKeyOf(ref);
+        if (key != null && claims.refTaken(sheetId, key, exceptId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The reference " + Claim.refOf(ref) + " is already used on this sheet");
+        }
+        if (key != null && key.length() > 200) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "The reference is too long");
+        }
+    }
+
     private void record(String event, String user, Person person, Claim claim, String number, String... more) {
         List<String> fields = new ArrayList<>(List.of("person=" + person.getName(),
                 "amount=" + claim.getAmount().toPlainString(), "date=" + claim.getDate()));

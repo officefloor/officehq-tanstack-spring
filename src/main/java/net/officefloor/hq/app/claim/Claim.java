@@ -104,7 +104,36 @@ public class Claim {
     @Column(name = "late_entry", nullable = false)
     private boolean lateEntry;
 
+    /** The claim's external reference, trimmed; null when it has none. */
+    @Column(name = "ref", length = 200)
+    private String ref;
+
+    /** The reference as compared on the sheet (lower case); null when it has none. */
+    @Column(name = "ref_key", length = 200)
+    private String refKey;
+
     protected Claim() {
+    }
+
+    /** The reference as given: trimmed, and null when blank. */
+    public static String refOf(String ref) {
+        return ref == null || ref.isBlank() ? null : ref.trim();
+    }
+
+    /** The key a reference is compared by on its sheet (without regard to case); null for none. */
+    public static String refKeyOf(String ref) {
+        String r = refOf(ref);
+        return r == null ? null : r.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** Set the claim's external reference (blank: none). */
+    public void reference(String ref) {
+        this.ref = refOf(ref);
+        this.refKey = refKeyOf(ref);
+    }
+
+    public String getRef() {
+        return ref;
     }
 
     /** Mark the claim as added while its period was soft-closed. */

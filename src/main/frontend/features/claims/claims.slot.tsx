@@ -175,6 +175,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-amount">{c.amount}</span>{' '}
             <span data-testid="claim-date">{c.date}</span>{' '}
             <span data-testid="claim-note">{c.note}</span>{' '}
+            <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
             <span data-testid="claim-due">{rates.data && floor && late ? claimDue(c, rateFor(rates.data, gradeOn(person, c.date), c.date), floor, late) : ''}</span>{' '}
             <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
             <span data-testid="claim-overdue">{today && late ? (isOverdue(c, today, late) ? 'yes' : 'no') : ''}</span>{' '}
@@ -616,6 +617,7 @@ function ClaimForm({
   const [date, setDate] = useState(editing?.date ?? '');
   const [note, setNote] = useState(editing?.note ?? '');
   const [corrects, setCorrects] = useState(editing?.corrects ?? '');
+  const [ref, setRef] = useState(editing?.ref ?? '');
   const [error, setError] = useState('');
 
   const save = useSingleMutation({
@@ -630,6 +632,7 @@ function ClaimForm({
         setDate('');
         setNote('');
         setCorrects('');
+        setRef('');
       }
     },
     onError: async (e) => {
@@ -647,7 +650,9 @@ function ClaimForm({
         }
       }
       setError(
-        e instanceof HttpError && e.status === 422
+        e instanceof HttpError && e.status === 409 && ref.trim() !== ''
+          ? 'The claim could not be saved: its reference may already be used on this sheet (or the claim is refused for another reason).'
+          : e instanceof HttpError && e.status === 422
           ? 'A correction must name a settled claim of this person, and only a negative amount is a correction.'
           : 'The claim could not be saved.',
       );
@@ -672,7 +677,12 @@ function ClaimForm({
       setError('A negative amount is a correction: name the number of the settled claim it corrects.');
       return;
     }
-    save.mutate({ amount: a, date: date.trim() || null, note, corrects: k === '' ? null : k });
+    const rf = ref.trim();
+    if (rf.length > 200) {
+      setError('A reference has at most 200 characters.');
+      return;
+    }
+    save.mutate({ amount: a, date: date.trim() || null, note, corrects: k === '' ? null : k, ref: rf === '' ? null : rf });
   };
 
   const edited = <T,>(set: (v: T) => void) => (v: T) => {
@@ -711,6 +721,13 @@ function ClaimForm({
         placeholder="Corrects no."
         value={corrects}
         onChange={(e) => edited(setCorrects)(e.target.value)}
+      />{' '}
+      <input
+        data-testid="claim-form-ref"
+        aria-label="External reference"
+        placeholder="Reference"
+        value={ref}
+        onChange={(e) => edited(setRef)(e.target.value)}
       />{' '}
       <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
         {editing ? 'Save claim' : 'Add claim'}
