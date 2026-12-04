@@ -1,0 +1,397 @@
+diff --git a/src/main/frontend/api/http.ts b/src/main/frontend/api/http.ts
+index 70d9b9afc..3188b381f 100644
+--- a/src/main/frontend/api/http.ts
++++ b/src/main/frontend/api/http.ts
+@@ -1,4 +1,5 @@
+ import { getAsOf } from './asOf';
++import { getPreview } from './preview';
+ 
+ // The app's fetch surface. A non-2xx REJECTS, so useQuery/useMutation surface the failure instead
+ // of a silent `if (res.ok)` that leaves the UI showing stale data.
+@@ -9,12 +10,16 @@ export class HttpError extends Error {
+   }
+ }
+ 
+-async function send<T>(path: string, init?: RequestInit, current = false): Promise<T> {
++async function send<T>(path: string, init?: RequestInit, current = false, real = false): Promise<T> {
+   // a screen showing the sheet as of a date says so on every request (api/asOf.ts), unless the
+   // read is of the sheet as it is now
+   const asOf = current ? '' : getAsOf();
+   const headers = new Headers(init?.headers);
+   if (asOf !== '') headers.set('X-As-Of', asOf);
++  // a screen previewing a date says so on every read (api/preview.ts); a change never carries it,
++  // nor a read of the sheet's real today
++  const preview = current || real || (init?.method ?? 'GET') !== 'GET' ? '' : getPreview();
++  if (preview !== '') headers.set('X-Preview', preview);
+   const res = await fetch(path, { ...init, headers });
+   if (!res.ok) {
+     throw new HttpError(`${init?.method ?? 'GET'} ${path} -> ${res.status}`, res.status);
+@@ -31,6 +36,11 @@ export function getCurrentJson<T>(path: string): Promise<T> {
+   return send<T>(path, undefined, true);
+ }
+ 
++/** A read with the sheet's real today, whatever preview date the screen shows. */
++export function getRealJson<T>(path: string): Promise<T> {
++  return send<T>(path, undefined, false, true);
++}
++
+ export function postJson<T>(path: string, body: unknown): Promise<T> {
+   return send<T>(path, {
+     method: 'POST',
+diff --git a/src/main/frontend/api/preview.ts b/src/main/frontend/api/preview.ts
+new file mode 100644
+index 000000000..28799109f
+--- /dev/null
++++ b/src/main/frontend/api/preview.ts
+@@ -0,0 +1,29 @@
++import { useSyncExternalStore } from 'react';
++
++// The preview date this screen shows the sheet's figures as of ('' when none): yyyy-MM-dd. It
++// belongs to this screen alone — it is never stored on the server — so every read this screen
++// makes carries it (api/http.ts sends it as the X-Preview header): the read is answered over the
++// sheet's current records with the date standing in for the sheet's today. A change never carries
++// it: every change uses the sheet's real today.
++let preview = '';
++const listeners = new Set<() => void>();
++
++export function getPreview(): string {
++  return preview;
++}
++
++export function setPreviewDate(date: string): void {
++  if (date === preview) return;
++  preview = date;
++  listeners.forEach((l) => l());
++}
++
++function subscribe(listener: () => void): () => void {
++  listeners.add(listener);
++  return () => listeners.delete(listener);
++}
++
++/** The preview date this screen shows ('' when none), re-rendering when it changes. */
++export function usePreview(): string {
++  return useSyncExternalStore(subscribe, getPreview);
++}
+diff --git a/src/main/frontend/features/preview/preview.slot.tsx b/src/main/frontend/features/preview/preview.slot.tsx
+new file mode 100644
+index 000000000..6c33e19a3
+--- /dev/null
++++ b/src/main/frontend/features/preview/preview.slot.tsx
+@@ -0,0 +1,85 @@
++import { useRef, useState, type FormEvent } from 'react';
++import { getPreview, setPreviewDate } from '../../api/preview';
++import { queryClient } from '../../query/queryClient';
++import { SheetView } from '../../slots/defs/sheetView';
++
++/** A real yyyy-MM-dd date. */
++function isDate(s: string): boolean {
++  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
++  const d = new Date(`${s}T00:00:00Z`);
++  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
++}
++
++/**
++ * The preview date: set a date and every figure on this screen is shown as if the sheet's today
++ * were that date (overdue, late charges, holds, deferrals, retirements, the grade and rate in
++ * force), over the sheet's current records; clear it and the screen shows the sheet's real today.
++ * Every change still uses the sheet's real today, and nothing a change of today does happens.
++ * Other users' screens are unaffected.
++ */
++function Preview() {
++  // the date previewed: it changes only once everything on the screen has been re-read for it
++  const [preview, setShown] = useState(getPreview);
++  const latest = useRef(0);
++  const [date, setDate] = useState('');
++  const [invalid, setInvalid] = useState(false);
++
++  const show = async (next: string) => {
++    const mine = ++latest.current;
++    setPreviewDate(next);
++    // everything on the screen is re-read for the previewed date (or the real today)
++    await queryClient.invalidateQueries();
++    if (mine === latest.current) setShown(next);
++  };
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    const d = date.trim();
++    if (!isDate(d)) {
++      setInvalid(true);
++      return;
++    }
++    setInvalid(false);
++    void show(d);
++  };
++
++  return (
++    <form data-testid="preview-form" onSubmit={submit}>
++      <span>
++        Preview: <strong data-testid="sheet-preview">{preview}</strong>
++      </span>{' '}
++      <label>
++        Preview as if today were{' '}
++        <input
++          data-testid="preview-date"
++          placeholder="yyyy-mm-dd"
++          value={date}
++          onChange={(e) => {
++            setDate(e.target.value);
++            setInvalid(false);
++          }}
++        />
++      </label>{' '}
++      <button type="submit" data-testid="preview-set">
++        Set
++      </button>{' '}
++      <button
++        type="button"
++        data-testid="preview-clear"
++        onClick={() => {
++          setInvalid(false);
++          void show('');
++        }}
++      >
++        Clear
++      </button>
++      {invalid && (
++        <p role="alert" data-testid="preview-error">
++          Enter a date as yyyy-mm-dd.
++        </p>
++      )}
++    </form>
++  );
++}
++
++export const contribution = SheetView.fill({ order: 1.5, Component: Preview });
+diff --git a/src/main/frontend/features/sheet/today.slot.tsx b/src/main/frontend/features/sheet/today.slot.tsx
+index 4a811e46d..ae57c4e4e 100644
+--- a/src/main/frontend/features/sheet/today.slot.tsx
++++ b/src/main/frontend/features/sheet/today.slot.tsx
+@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+ import { SheetView } from '../../slots/defs/sheetView';
+ import { useSettings } from '../access/useAccess';
+-import { useArchiveSheet, useCloneSheet, useSetToday, useSheetArchived, useSheetToday } from './useSheet';
++import { useArchiveSheet, useCloneSheet, useSetToday, useSheetArchived, useSheetRealToday } from './useSheet';
+ 
+ /**
+  * The sheet's today, shown and changeable — every date on the sheet is reckoned from it — and
+@@ -11,7 +11,7 @@ import { useArchiveSheet, useCloneSheet, useSetToday, useSheetArchived, useSheet
+  * sheet's error, which each clears when it is taken.
+  */
+ function SheetToday({ sheetId }: { sheetId: string }) {
+-  const today = useSheetToday(sheetId);
++  const today = useSheetRealToday(sheetId);
+   const [date, setDate] = useState('');
+   const save = useSetToday(sheetId);
+   const submitOnce = useSubmitOnce(save);
+diff --git a/src/main/frontend/features/sheet/useSheet.ts b/src/main/frontend/features/sheet/useSheet.ts
+index 01defc909..119da4366 100644
+--- a/src/main/frontend/features/sheet/useSheet.ts
++++ b/src/main/frontend/features/sheet/useSheet.ts
+@@ -1,5 +1,5 @@
+ import { useMutation, useQuery } from '@tanstack/react-query';
+-import { getJson, postJson, putJson } from '../../api/http';
++import { getJson, getRealJson, postJson, putJson } from '../../api/http';
+ import { queryClient } from '../../query/queryClient';
+ import { asString, useSearchParam } from '../../url/useSearchParam';
+ import { myRoleQuery } from '../access/useAccess';
+@@ -63,6 +63,19 @@ export function useSheetToday(sheetId: string): string {
+   return useSheetInfo(sheetId).data?.today ?? '';
+ }
+ 
++/**
++ * The sheet's real today, whatever preview date the screen shows, under ['sheet', id, 'today'];
++ * '' until it has been read.
++ */
++export function useSheetRealToday(sheetId: string): string {
++  return (
++    useQuery({
++      queryKey: ['sheet', sheetId, 'today'],
++      queryFn: () => getRealJson<Sheet>(sheetPath(sheetId)),
++    }).data?.today ?? ''
++  );
++}
++
+ /**
+  * Change the sheet's today. Everything on the sheet may depend on the date, so the whole sheet is
+  * re-read once it takes.
+diff --git a/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java b/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
+index d6fb45060..31b19f669 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
++++ b/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
+@@ -33,12 +33,23 @@ import org.springframework.web.util.ContentCachingResponseWrapper;
+  * Every change taken without it has the sheet's state recorded right after it, before its answer
+  * is sent: changes to one sheet are taken one at a time here, so each recorded state is exactly
+  * the sheet after that change, with the today it was made on.
++ *
++ * A read may also carry a preview date ({@value #PREVIEW_HEADER}): it is answered with that date
++ * standing in for the sheet's today, and nothing a change of today does happens.
+  */
+ @Component
+ public class AsOfFilter extends OncePerRequestFilter {
+ 
+     public static final String HEADER = "X-As-Of";
+ 
++    /**
++     * A screen previewing a date sends it in this header (yyyy-MM-dd) on its reads: the read is
++     * answered over the sheet's current records (or as of its as-of date) with the date standing in
++     * for the sheet's today, inside a transaction that is rolled back, so nothing it does is kept or
++     * audited. A change ignores it: every change uses the sheet's real today.
++     */
++    public static final String PREVIEW_HEADER = "X-Preview";
++
+     private static final Pattern SHEET_PATH = Pattern.compile("^/api/sheets/([^/]+)(/.*)?$");
+     private static final Set<String> CHANGES = Set.of("POST", "PUT", "PATCH", "DELETE");
+ 
+@@ -96,18 +107,26 @@ public class AsOfFilter extends OncePerRequestFilter {
+             takeChange(sheetId, request, response, chain);
+             return;
+         }
+-        if (!viewingAsOf) {
++        String previewHeader = request.getHeader(PREVIEW_HEADER);
++        boolean previewing = previewHeader != null && !previewHeader.isBlank();
++        if (!viewingAsOf && !previewing) {
+             chain.doFilter(request, response);
+             return;
+         }
+-        LocalDate day;
++        LocalDate day = null;
++        LocalDate preview = null;
+         try {
+-            day = LocalDate.parse(header.trim());
++            if (viewingAsOf) {
++                day = LocalDate.parse(header.trim());
++            }
++            if (previewing) {
++                preview = LocalDate.parse(previewHeader.trim());
++            }
+         } catch (DateTimeParseException e) {
+-            response.sendError(HttpStatus.BAD_REQUEST.value(), "not a date: " + header);
++            response.sendError(HttpStatus.BAD_REQUEST.value(), "not a date: " + (viewingAsOf ? header : previewHeader));
+             return;
+         }
+-        readAsOf(sheetId, day, request, response, chain);
++        readAsOf(sheetId, day, preview, request, response, chain);
+     }
+ 
+     private void takeChange(String sheetId, HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+@@ -127,13 +146,22 @@ public class AsOfFilter extends OncePerRequestFilter {
+         }
+     }
+ 
+-    private void readAsOf(String sheetId, LocalDate day, HttpServletRequest request, HttpServletResponse response,
+-            FilterChain chain) throws ServletException, IOException {
++    /**
++     * Answers a read on a transaction that is rolled back: the sheet as of {@code day} (none: as it
++     * is now), with {@code preview} (if any) standing in for its today.
++     */
++    private void readAsOf(String sheetId, LocalDate day, LocalDate preview, HttpServletRequest request,
++            HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
+         ContentCachingResponseWrapper held = new ContentCachingResponseWrapper(response);
+         try {
+             transactions.executeWithoutResult(tx -> {
+                 tx.setRollbackOnly();
+-                asOf.putBack(sheetId, day);
++                if (day != null) {
++                    asOf.putBack(sheetId, day);
++                }
++                if (preview != null) {
++                    asOf.preview(sheetId, preview);
++                }
+                 entityManager.clear();
+                 try {
+                     chain.doFilter(request, held);
+diff --git a/src/main/java/net/officefloor/hq/app/asof/AsOfService.java b/src/main/java/net/officefloor/hq/app/asof/AsOfService.java
+index 15a49cf72..074250cf3 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/AsOfService.java
++++ b/src/main/java/net/officefloor/hq/app/asof/AsOfService.java
+@@ -62,6 +62,16 @@ public class AsOfService {
+         state.restore(sheetId, then, day);
+     }
+ 
++    /**
++     * Puts {@code day} in place of the sheet's today, on the caller's transaction — which must be
++     * rolled back — and nothing else: none of what a change of today does happens. A sheet never
++     * loaded is left as it is.
++     */
++    @Transactional
++    public void preview(String sheetId, LocalDate day) {
++        state.previewToday(sheetId, day);
++    }
++
+     /** Whether any state of the sheet was recorded while its today was on or before {@code day}. */
+     @Transactional(readOnly = true)
+     public boolean hasStateOn(String sheetId, LocalDate day) {
+diff --git a/src/main/java/net/officefloor/hq/app/asof/SheetState.java b/src/main/java/net/officefloor/hq/app/asof/SheetState.java
+index 768f73f27..412e3f055 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/SheetState.java
++++ b/src/main/java/net/officefloor/hq/app/asof/SheetState.java
+@@ -150,6 +150,11 @@ public class SheetState {
+         jdbc.update("UPDATE sheet SET today = ? WHERE id = ?", today, sheetId);
+     }
+ 
++    /** Puts {@code today} in place of the sheet's today, on the caller's transaction. */
++    public void previewToday(String sheetId, LocalDate today) {
++        jdbc.update("UPDATE sheet SET today = ? WHERE id = ?", today, sheetId);
++    }
++
+     /**
+      * Rows the saved state holds may since have moved to another sheet (a transfer keeps their
+      * ids): those rows, and every row that depends on them, are taken out of the way first, so the
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Rollup.java b/src/main/java/net/officefloor/hq/app/claims/Rollup.java
+index ffd2cea98..bdea1bde4 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Rollup.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Rollup.java
+@@ -145,6 +145,36 @@ public class Rollup {
+                 money(trimmedSum(overdueFigures)));
+     }
+ 
++    /**
++     * The parts {@code holderId} holds of other people's claims that count live on {@code today}:
++     * each the claim's shown due times their share (as the rollup counts them in their due-total).
++     */
++    public List<BigDecimal> heldBy(String sheetId, long holderId, LocalDate today) {
++        Map<Long, Person> owners = new LinkedHashMap<>();
++        people.findBySheetIdOrderByPositionAscIdAsc(sheetId).forEach(p -> owners.put(p.getId(), p));
++        List<BigDecimal> held = new ArrayList<>();
++        for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
++            Person owner = owners.get(claim.getPersonId());
++            if (owner == null || claim.getShares().isEmpty() || !claim.counts() || !claim.countsLive(owner, today)) {
++                continue;
++            }
++            BigDecimal shown = null;
++            for (Claim.Share share : claim.getShares()) {
++                if (share.personId() != holderId) {
++                    continue;
++                }
++                if (shown == null) {
++                    shown = dues.shown(sheetId, owner, claim, today);
++                    if (shown == null) {
++                        break;
++                    }
++                }
++                held.add(Dues.part(shown, share.share()));
++            }
++        }
++        return held;
++    }
++
+     /** The score: the settled-total / 100, minus 5 per overdue claim, rounded half to even. */
+     private static String score(BigDecimal settled, int overdueCount) {
+         return settled.movePointLeft(2).subtract(BigDecimal.valueOf(5L * overdueCount))
+diff --git a/src/main/java/net/officefloor/hq/app/statements/StatementService.java b/src/main/java/net/officefloor/hq/app/statements/StatementService.java
+index da3fe34c9..758b33f1e 100644
+--- a/src/main/java/net/officefloor/hq/app/statements/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statements/StatementService.java
+@@ -98,7 +98,8 @@ public class StatementService {
+         List<Claim> theirs = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId);
+         // unbound OPEN claims of a person whose retirement is reached count in no live total, and a statement binds none of them
+         BigDecimal total = dues.total(sheetId, person,
+-                theirs.stream().filter(claim -> claim.countsLive(person, today)).toList(), today);
++                theirs.stream().filter(claim -> claim.countsLive(person, today)).toList(),
++                rollup.heldBy(sheetId, personId, today), today);
+         int bound = 0;
+         for (Claim claim : theirs) {
+             if (claim.countsLive(person, today)) {
