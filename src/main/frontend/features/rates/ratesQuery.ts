@@ -7,8 +7,9 @@ import { halfUp, lateCents, roundBasis } from '../claims/overdue';
 import type { Late } from '../claims/overdue';
 
 /** A grade's rate as the store holds it: `pct` is a percent with two decimals, in force from
- *  `from` (yyyy-MM-dd), or from the beginning of time when `from` is null. */
-export type Rate = { grade: string; from: string | null; pct: string };
+ *  `from` (yyyy-MM-dd), or from the beginning of time when `from` is null, through `to` (inclusive),
+ *  or with no end when `to` is null. */
+export type Rate = { grade: string; from: string | null; pct: string; to: string | null };
 
 // Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.
 export const ratesKey = (sheetId: string) => [...sheetKey(sheetId), 'rates'] as const;
@@ -24,10 +25,10 @@ export function useRates(sheetId: string, user: string, enabled = true) {
   });
 }
 
-/** Set a grade's rate from a date ('' or null: from the beginning of time); replaces the grade's
- *  rate with the same from-date. */
-export function setRate(sheetId: string, grade: string, pct: string, from: string | null, user: string) {
-  return putJson<Rate>(`${base(sheetId)}/${encodeURIComponent(grade)}`, { pct, from: from || null }, user);
+/** Set a grade's rate from a date ('' or null: from the beginning of time) through a date ('' or
+ *  null: no end); replaces the grade's rate with the same from-date. */
+export function setRate(sheetId: string, grade: string, pct: string, from: string | null, to: string | null, user: string) {
+  return putJson<Rate>(`${base(sheetId)}/${encodeURIComponent(grade)}`, { pct, from: from || null, to: to || null }, user);
 }
 
 /** A percent as a rate takes it: 0.00 or more, with up to two decimals. */
@@ -39,7 +40,7 @@ export const NA = 'n/a';
 /**
  * The rate (percent, two decimals) in force for a grade on a date (yyyy-MM-dd): of the grade's
  * rates from on or before the date, the latest (a rate with no from-date applies from the beginning
- * of time). Undefined when none applies.
+ * of time), unless that rate's to-date is before the date. Undefined when none applies.
  */
 export function rateFor(rates: Rate[] | undefined, grade: string, date: string): string | undefined {
   let best: Rate | undefined;
@@ -47,6 +48,7 @@ export function rateFor(rates: Rate[] | undefined, grade: string, date: string):
     if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
     if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
   }
+  if (best?.to != null && best.to < date) return undefined;
   return best?.pct;
 }
 

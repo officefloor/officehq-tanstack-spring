@@ -27,21 +27,22 @@ public class RateController {
 
     /**
      * A rate as the screen shows it; the percent always carries two decimals, and {@code from}
-     * (yyyy-MM-dd) is null for a rate that applies from the beginning of time.
+     * (yyyy-MM-dd) is null for a rate that applies from the beginning of time, {@code to} null for one
+     * with no end.
      */
-    public record RateView(String grade, String from, String pct) {
+    public record RateView(String grade, String from, String pct, String to) {
         static RateView of(Rate r) {
             return new RateView(r.getGrade(), r.getFrom() == null ? null : r.getFrom().toString(),
-                    r.getPct().toPlainString());
+                    r.getPct().toPlainString(), r.getTo() == null ? null : r.getTo().toString());
         }
     }
 
     /**
      * A rate as the form submits it: a percent, 0.00 or more, with up to two decimals, and an
-     * optional date it applies from.
+     * optional date it applies from and an optional date it applies through.
      */
     public record RateRequest(@NotNull @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal pct,
-            LocalDate from) {
+            LocalDate from, LocalDate to) {
     }
 
     private final RateService service;
@@ -63,7 +64,7 @@ public class RateController {
             @PathVariable @Pattern(regexp = "[ABC]") String grade,
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid RateRequest request) {
-        return RateView.of(service.set(sheetId, userOf(user), grade, request.from(), request.pct()));
+        return RateView.of(service.set(sheetId, userOf(user), grade, request.from(), request.to(), request.pct()));
     }
 
     private static String userOf(String user) {

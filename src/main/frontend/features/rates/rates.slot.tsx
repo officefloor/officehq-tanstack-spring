@@ -48,6 +48,11 @@ function Rates() {
                       <li key={r.from ?? 'start'} data-testid={`rate-row-${g}-${r.from ?? 'start'}`}>
                         from <span data-testid="rate-from">{r.from ?? 'start'}</span>:{' '}
                         <span data-testid="rate-pct">{r.pct}</span>%
+                        {r.to !== null && (
+                          <>
+                            {' '}through <span data-testid="rate-to">{r.to}</span>
+                          </>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -66,14 +71,17 @@ function RateForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [grade, setGrade] = useState<string>('A');
   const [pct, setPct] = useState('');
   const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [error, setError] = useState('');
 
   const save = useSingleMutation({
-    mutationFn: (v: { grade: string; pct: string; from: string }) => setRate(sheetId, v.grade, v.pct, v.from, user),
+    mutationFn: (v: { grade: string; pct: string; from: string; to: string }) =>
+      setRate(sheetId, v.grade, v.pct, v.from, v.to, user),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ratesKey(sheetId) });
       setPct('');
       setFrom('');
+      setTo('');
     },
     onError: () => setError('The rate could not be set.'),
   });
@@ -91,7 +99,16 @@ function RateForm({ sheetId, user }: { sheetId: string; user: string }) {
       setError('A from-date is a date (yyyy-mm-dd), or blank for the beginning of time.');
       return;
     }
-    save.mutate({ grade, pct: p, from: f });
+    const t = to.trim();
+    if (t !== '' && !DATE.test(t)) {
+      setError('A to-date is a date (yyyy-mm-dd), or blank for no end.');
+      return;
+    }
+    if (f !== '' && t !== '' && t < f) {
+      setError("A rate's to-date is on or after its from-date.");
+      return;
+    }
+    save.mutate({ grade, pct: p, from: f, to: t });
   };
 
   return (
@@ -133,6 +150,18 @@ function RateForm({ sheetId, user }: { sheetId: string; user: string }) {
           value={from}
           onChange={(e) => {
             setFrom(e.target.value);
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        To{' '}
+        <input
+          data-testid="rate-form-to"
+          type="date"
+          value={to}
+          onChange={(e) => {
+            setTo(e.target.value);
             setError('');
           }}
         />

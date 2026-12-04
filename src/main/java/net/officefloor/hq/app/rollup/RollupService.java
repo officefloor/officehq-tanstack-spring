@@ -80,7 +80,9 @@ public class RollupService {
                 }
                 due += cents(figure);
                 if ((c.getStatus() == ClaimStatus.SETTLED && c.getSettledDue() != null) || (c.isStated() && c.getStatus().isBound())
-                        || !Objects.equals(p.gradeOn(c.getDate()), p.gradeOn(today))) {
+                        || !Objects.equals(p.gradeOn(c.getDate()), p.gradeOn(today))
+                        // priced at a rate that was in force on its date, though none is today (it has ended)
+                        || (today != null && !c.getDate().isAfter(today))) {
                     kept = true;
                 }
             }

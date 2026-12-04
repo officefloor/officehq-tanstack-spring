@@ -94,7 +94,9 @@ public class StatementService {
             if (figure != null) {
                 cents += shown.movePointRight(2).longValueExact();
                 if ((c.getStatus() == ClaimStatus.SETTLED && c.getSettledDue() != null) || (c.isStated() && c.getStatus().isBound())
-                        || !Objects.equals(person.gradeOn(c.getDate()), person.gradeOn(today))) {
+                        || !Objects.equals(person.gradeOn(c.getDate()), person.gradeOn(today))
+                        // priced at a rate that was in force on its date, though none is today (it has ended)
+                        || !c.getDate().isAfter(today)) {
                     kept = true;
                 }
             }
