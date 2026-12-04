@@ -1,0 +1,740 @@
+diff --git a/src/main/frontend/features/pools/pools.slot.tsx b/src/main/frontend/features/pools/pools.slot.tsx
+new file mode 100644
+index 000000000..b93d2c6d3
+--- /dev/null
++++ b/src/main/frontend/features/pools/pools.slot.tsx
+@@ -0,0 +1,201 @@
++import { useState } from 'react';
++import type { FormEvent } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { HttpError } from '../../api/http';
++import { useSingleMutation } from '../../query/useSingleMutation';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { useCurrentUser, useSheetId } from '../session/session';
++import { useSheet } from '../sheet/sheetQuery';
++import { usePeople } from '../people/peopleQuery';
++import type { Person } from '../people/peopleQuery';
++import { addPool, addPoolMember, poolsKey, usePools } from './poolsQuery';
++import type { Pool } from './poolsQuery';
++
++const SHARE = /^\d{1,3}(\.\d{1,2})?$/;
++
++/** Why a share is refused, or '' when it is fine: two decimals at most, more than 0.00, at most 100.00. */
++function shareProblem(share: string): string {
++  const s = share.trim();
++  if (!SHARE.test(s)) return 'A share is a percent with at most two decimals.';
++  const n = Number(s);
++  if (!(n > 0) || n > 100) return 'A share is more than 0.00 and at most 100.00.';
++  return '';
++}
++
++// One pool's row: its total share and whether it is balanced, its members each with their share,
++// and a person select with a share that adds a member. A refusal shows on the pool.
++function PoolRow({ pool, people, sheetId, user }: { pool: Pool; people: Person[]; sheetId: string; user: string }) {
++  const queryClient = useQueryClient();
++  const [personId, setPersonId] = useState('');
++  const [share, setShare] = useState('');
++  const [error, setError] = useState('');
++
++  const add = useSingleMutation({
++    mutationFn: (v: { personId: number; share: string }) => addPoolMember(sheetId, pool.id, v.personId, v.share, user),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
++      setShare('');
++    },
++    onError: (e) =>
++      setError(
++        e instanceof HttpError && e.status === 409
++          ? 'That person is already in the pool.'
++          : e instanceof HttpError && (e.status === 400 || e.status === 422)
++            ? 'The share must be more than 0.00 and at most 100.00, with two decimals.'
++            : 'The member could not be added.',
++      ),
++  });
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setError('');
++    const id = Number(personId);
++    if (personId === '' || !people.some((p) => p.id === id)) {
++      setError('Choose a person to add.');
++      return;
++    }
++    if (pool.members.some((m) => m.personId === id)) {
++      setError('That person is already in the pool.');
++      return;
++    }
++    const problem = shareProblem(share);
++    if (problem) {
++      setError(problem);
++      return;
++    }
++    add.mutate({ personId: id, share: share.trim() });
++  };
++
++  return (
++    <li data-testid={`pool-row-${pool.name}`}>
++      <strong data-testid="pool-name">{pool.name}</strong> — total{' '}
++      <span data-testid="pool-total-share">{pool.totalShare}</span>, balanced{' '}
++      <span data-testid="pool-balanced">{pool.balanced ? 'yes' : 'no'}</span>
++      <ul>
++        {pool.members.map((m) => (
++          <li key={m.personId} data-testid={`pool-member-${pool.name}-${m.personId}`}>
++            <span data-testid="pool-member-name">{m.name}</span>{' '}
++            <span data-testid="pool-share">{m.share}</span>%{m.retired ? ' (retired)' : ''}
++          </li>
++        ))}
++      </ul>
++      <form onSubmit={submit}>
++        <select
++          data-testid="pool-member-select"
++          aria-label="Person"
++          value={personId}
++          onChange={(e) => {
++            setPersonId(e.target.value);
++            setError('');
++          }}
++        >
++          <option value="">Choose a person</option>
++          {people.map((p) => (
++            <option key={p.id} value={String(p.id)}>
++              {p.name}
++            </option>
++          ))}
++        </select>{' '}
++        <input
++          data-testid="pool-member-share"
++          aria-label="Share percent"
++          placeholder="0.00"
++          value={share}
++          onChange={(e) => {
++            setShare(e.target.value);
++            setError('');
++          }}
++        />{' '}
++        <button type="submit" data-testid="pool-member-add" disabled={add.isPending}>
++          Add member
++        </button>
++        {error && (
++          <span data-testid="pool-error" role="alert">
++            {error}
++          </span>
++        )}
++      </form>
++    </li>
++  );
++}
++
++// The sheet's pools: a form that adds one (name trimmed; blank or taken is refused), and a row for
++// each pool with its members.
++function Pools() {
++  const [user] = useCurrentUser();
++  const [sheetId] = useSheetId();
++  const sheet = useSheet(sheetId, user);
++  const pools = usePools(sheetId, user, sheet.isSuccess);
++  const people = usePeople(sheetId, user, sheet.isSuccess);
++  const queryClient = useQueryClient();
++  const [name, setName] = useState('');
++  const [error, setError] = useState('');
++
++  const save = useSingleMutation({
++    mutationFn: (n: string) => addPool(sheetId, n, user),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
++      setName('');
++    },
++    onError: (e) =>
++      setError(
++        e instanceof HttpError && e.status === 409
++          ? 'A pool already has that name.'
++          : e instanceof HttpError && (e.status === 400 || e.status === 422)
++            ? 'A pool needs a name.'
++            : 'The pool could not be added.',
++      ),
++  });
++
++  if (!user || !sheet.data) return null;
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setError('');
++    const n = name.trim();
++    if (n === '') {
++      setError('A pool needs a name.');
++      return;
++    }
++    if ((pools.data ?? []).some((p) => p.name === n)) {
++      setError('A pool already has that name.');
++      return;
++    }
++    save.mutate(n);
++  };
++
++  return (
++    <section data-testid="pools">
++      <h2>Pools</h2>
++      <form onSubmit={submit}>
++        <label>
++          Name{' '}
++          <input
++            data-testid="pool-form-name"
++            value={name}
++            onChange={(e) => {
++              setName(e.target.value);
++              setError('');
++            }}
++          />
++        </label>{' '}
++        <button type="submit" data-testid="pool-form-submit" disabled={save.isPending}>
++          Add pool
++        </button>
++        {error && (
++          <span data-testid="pool-form-error" role="alert">
++            {error}
++          </span>
++        )}
++      </form>
++      {pools.isError && <p role="alert">The pools could not be loaded.</p>}
++      <ul>
++        {(pools.data ?? []).map((p) => (
++          <PoolRow key={p.id} pool={p} people={people.data ?? []} sheetId={sheetId} user={user} />
++        ))}
++      </ul>
++    </section>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 7.8, Component: Pools });
+diff --git a/src/main/frontend/features/pools/poolsQuery.ts b/src/main/frontend/features/pools/poolsQuery.ts
+new file mode 100644
+index 000000000..b2e459301
+--- /dev/null
++++ b/src/main/frontend/features/pools/poolsQuery.ts
+@@ -0,0 +1,36 @@
++import { useQuery } from '@tanstack/react-query';
++import { getJson, postJson } from '../../api/http';
++import { sheetKey } from '../sheet/sheetQuery';
++
++/** A member of a pool: a person with their share percent (two decimals). A retired member's share
++ *  counts as 0.00 toward the pool's total. */
++export type PoolMember = { personId: number; name: string; share: string; retired: boolean };
++
++/** A pool on the sheet, with its members (in the order added), total share and whether it is
++ *  balanced (the total is exactly 100.00). */
++export type Pool = { id: number; name: string; members: PoolMember[]; totalShare: string; balanced: boolean };
++
++// Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.
++export const poolsKey = (sheetId: string) => [...sheetKey(sheetId), 'pools'] as const;
++
++const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/pools`;
++
++/** The sheet's pools, in the order they were added. */
++export function usePools(sheetId: string, user: string, enabled = true) {
++  return useQuery({
++    queryKey: poolsKey(sheetId),
++    queryFn: () => getJson<Pool[]>(base(sheetId), user),
++    enabled: enabled && sheetId !== '' && user !== '',
++  });
++}
++
++/** Add a pool; the server refuses (422) a blank name and (409) one already taken. */
++export function addPool(sheetId: string, name: string, user: string) {
++  return postJson<{ id: number; name: string }>(base(sheetId), { name }, user);
++}
++
++/** Add a person to a pool with a share; the server refuses (422) a bad share and (409) a person
++ *  already in the pool. */
++export function addPoolMember(sheetId: string, poolId: number, personId: number, share: string, user: string) {
++  return postJson<void>(`${base(sheetId)}/${poolId}/members`, { personId, share }, user);
++}
+diff --git a/src/main/frontend/features/retire/retire.slot.tsx b/src/main/frontend/features/retire/retire.slot.tsx
+index 156c4a125..12307afbf 100644
+--- a/src/main/frontend/features/retire/retire.slot.tsx
++++ b/src/main/frontend/features/retire/retire.slot.tsx
+@@ -9,6 +9,7 @@ import { peopleKey, retirePerson } from '../people/peopleQuery';
+ import type { Person } from '../people/peopleQuery';
+ import { useRowError } from '../people/rowError';
+ import { useShowRetired } from './showRetired';
++import { poolsKey } from '../pools/poolsQuery';
+ 
+ const DATE = /^\d{4}-\d{2}-\d{2}$/;
+ 
+@@ -23,6 +24,8 @@ function RetireCell({ person, sheetId, user }: { person: Person; sheetId: string
+     mutationFn: (date: string) => retirePerson(sheetId, person.id, date, user),
+     onSuccess: async () => {
+       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
++      // A retired member's share no longer counts toward a pool's total.
++      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
+       setFrom('');
+     },
+     onError: () => setError('The person could not be retired.'),
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetHistory.java b/src/main/java/net/officefloor/hq/app/history/SheetHistory.java
+index 75e78d567..8cc89f23d 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetHistory.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetHistory.java
+@@ -50,13 +50,16 @@ public class SheetHistory {
+     private static final Table ROLE = new Table("SHEET_ROLE", List.of("SHEET_ID", "USER_NAME"));
+     private static final Table DELEGATION = new Table("DELEGATION", List.of("ID"));
+     private static final Table RETIRED_NUMBER = new Table("CLAIM_NUMBER_RETIRED", List.of("ID"));
++    private static final Table POOL = new Table("POOL", List.of("ID"));
++    private static final Table POOL_MEMBER = new Table("POOL_MEMBER", List.of("ID"));
+ 
+     private static final List<Table> TABLES = List.of(SHEET, PERSON, CLAIM, PERIOD, RATE, SETTING, GRADE, HOLD,
+-            ALIAS, PERIOD_TOTAL, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER);
++            ALIAS, PERIOD_TOTAL, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER,
++            POOL, POOL_MEMBER);
+ 
+     /** The tables nothing else refers to: replaced outright by their rows as of the date. */
+     private static final List<Table> LEAVES = List.of(RATE, SETTING, GRADE, HOLD, ALIAS, PERIOD_TOTAL, STATEMENT, CLAIM_LOG,
+-            CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER);
++            CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER);
+ 
+     private final JdbcTemplate jdbc;
+ 
+@@ -83,7 +86,7 @@ public class SheetHistory {
+         jdbc.update("DELETE FROM person_hold WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
+         jdbc.update("DELETE FROM person_alias WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
+         jdbc.update("DELETE FROM person_grade WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
+-        for (Table t : List.of(SETTING, RATE, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER)) {
++        for (Table t : List.of(SETTING, RATE, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER)) {
+             jdbc.update("DELETE FROM " + t.name() + " WHERE sheet_id = ?", sheetId);
+         }
+ 
+@@ -95,9 +98,10 @@ public class SheetHistory {
+         deleteMissing("claim", sheetId, claims);
+         deleteMissing("person", sheetId, people);
+         deleteMissing("period", sheetId, periods);
++        deleteMissing("pool", sheetId, ids(rows.get(POOL.name()), columns.get(POOL.name())));
+ 
+         // Rows others refer to are put back in place.
+-        for (Table t : List.of(SHEET, PERSON, CLAIM, PERIOD)) {
++        for (Table t : List.of(SHEET, PERSON, CLAIM, PERIOD, POOL)) {
+             for (Object[] row : rows.get(t.name())) {
+                 merge(t, columns.get(t.name()), row);
+             }
+diff --git a/src/main/java/net/officefloor/hq/app/pool/Pool.java b/src/main/java/net/officefloor/hq/app/pool/Pool.java
+new file mode 100644
+index 000000000..e423a94a7
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/pool/Pool.java
+@@ -0,0 +1,44 @@
++package net.officefloor.hq.app.pool;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++
++/** A named pool on a sheet, which people are members of with a share. */
++@Entity
++@Table(name = "pool")
++public class Pool {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "name", nullable = false, length = 200)
++    private String name;
++
++    protected Pool() {
++    }
++
++    public Pool(String sheetId, String name) {
++        this.sheetId = sheetId;
++        this.name = name;
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public String getSheetId() {
++        return sheetId;
++    }
++
++    public String getName() {
++        return name;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolController.java b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+new file mode 100644
+index 000000000..a03026a1c
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+@@ -0,0 +1,74 @@
++package net.officefloor.hq.app.pool;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Pattern;
++import jakarta.validation.constraints.Size;
++import java.util.List;
++import org.springframework.http.HttpStatus;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestHeader;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.ResponseStatus;
++import org.springframework.web.bind.annotation.RestController;
++
++/** The pools on a sheet and their members. The signed-in name travels in the X-User header. */
++@RestController
++@RequestMapping("/api/sheets/{sheetId}/pools")
++@Validated
++public class PoolController {
++
++    /** A pool as the form submits it (trimmed by the server). */
++    public record PoolRequest(@NotBlank @Size(max = 1000) String name) {
++    }
++
++    /** A member as the pool's row submits it: the person and their share percent. */
++    public record MemberRequest(@NotNull Long personId, @NotBlank @Size(max = 50) String share) {
++    }
++
++    private final PoolService service;
++
++    public PoolController(PoolService service) {
++        this.service = service;
++    }
++
++    @GetMapping
++    public List<PoolService.PoolSummary> list(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @RequestHeader(name = "X-User", defaultValue = "") String user) {
++        return service.list(sheetId, userOf(user));
++    }
++
++    /** A pool as the screen gets it back once added. */
++    public record PoolView(long id, String name) {
++    }
++
++    @PostMapping
++    @ResponseStatus(HttpStatus.CREATED)
++    public PoolView add(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @RequestHeader(name = "X-User", defaultValue = "") String user,
++            @RequestBody @Valid PoolRequest request) {
++        Pool saved = service.add(sheetId, userOf(user), request.name());
++        return new PoolView(saved.getId(), saved.getName());
++    }
++
++    @PostMapping("/{poolId}/members")
++    @ResponseStatus(HttpStatus.NO_CONTENT)
++    public void addMember(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @PathVariable long poolId,
++            @RequestHeader(name = "X-User", defaultValue = "") String user,
++            @RequestBody @Valid MemberRequest request) {
++        service.addMember(sheetId, userOf(user), poolId, request.personId(), request.share());
++    }
++
++    private static String userOf(String user) {
++        return user.isBlank() ? "?" : user.trim();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolMember.java b/src/main/java/net/officefloor/hq/app/pool/PoolMember.java
+new file mode 100644
+index 000000000..7cee237e0
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolMember.java
+@@ -0,0 +1,61 @@
++package net.officefloor.hq.app.pool;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.math.BigDecimal;
++
++/** A person's membership of a pool, with their share percent. */
++@Entity
++@Table(name = "pool_member")
++public class PoolMember {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "pool_id", nullable = false)
++    private Long poolId;
++
++    @Column(name = "person_id", nullable = false)
++    private Long personId;
++
++    @Column(name = "share", nullable = false, precision = 5, scale = 2)
++    private BigDecimal share;
++
++    protected PoolMember() {
++    }
++
++    public PoolMember(String sheetId, Long poolId, Long personId, BigDecimal share) {
++        this.sheetId = sheetId;
++        this.poolId = poolId;
++        this.personId = personId;
++        this.share = share;
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public String getSheetId() {
++        return sheetId;
++    }
++
++    public Long getPoolId() {
++        return poolId;
++    }
++
++    public Long getPersonId() {
++        return personId;
++    }
++
++    public BigDecimal getShare() {
++        return share;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolMemberRepository.java b/src/main/java/net/officefloor/hq/app/pool/PoolMemberRepository.java
+new file mode 100644
+index 000000000..72b57a75e
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolMemberRepository.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.pool;
++
++import java.util.Collection;
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface PoolMemberRepository extends JpaRepository<PoolMember, Long> {
++
++    /** The members of these pools, in the order they were added. */
++    List<PoolMember> findByPoolIdInOrderByIdAsc(Collection<Long> poolIds);
++
++    boolean existsByPoolIdAndPersonId(Long poolId, Long personId);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolRepository.java b/src/main/java/net/officefloor/hq/app/pool/PoolRepository.java
+new file mode 100644
+index 000000000..a3452aad1
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolRepository.java
+@@ -0,0 +1,15 @@
++package net.officefloor.hq.app.pool;
++
++import java.util.List;
++import java.util.Optional;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface PoolRepository extends JpaRepository<Pool, Long> {
++
++    /** The sheet's pools, in the order they were added. */
++    List<Pool> findBySheetIdOrderByIdAsc(String sheetId);
++
++    boolean existsBySheetIdAndName(String sheetId, String name);
++
++    Optional<Pool> findByIdAndSheetId(Long id, String sheetId);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+new file mode 100644
+index 000000000..af002954e
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -0,0 +1,154 @@
++package net.officefloor.hq.app.pool;
++
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import java.util.ArrayList;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.function.Function;
++import java.util.regex.Pattern;
++import java.util.stream.Collectors;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.sheet.SheetRepository;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.dao.DataIntegrityViolationException;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * A sheet's pools and their members. A pool's total share counts each member's share, a retired
++ * member's (one with a retirement date set, whatever the date) as 0.00; it is balanced when the total
++ * is exactly 100.00.
++ */
++@Service
++public class PoolService {
++
++    private static final BigDecimal HUNDRED = new BigDecimal("100.00");
++    private static final Pattern SHARE = Pattern.compile("\\d{1,3}(\\.\\d{1,2})?");
++
++    /** A member as the screen shows it. */
++    public record MemberSummary(long personId, String name, String share, boolean retired) {
++    }
++
++    /** A pool with its members, total share and whether it is balanced. */
++    public record PoolSummary(long id, String name, List<MemberSummary> members, String totalShare,
++            boolean balanced) {
++    }
++
++    private final PoolRepository pools;
++    private final PoolMemberRepository members;
++    private final PersonRepository people;
++    private final SheetService sheets;
++    private final SheetRepository sheetRows;
++    private final Audit audit;
++
++    public PoolService(PoolRepository pools, PoolMemberRepository members, PersonRepository people,
++            SheetService sheets, SheetRepository sheetRows, Audit audit) {
++        this.pools = pools;
++        this.members = members;
++        this.people = people;
++        this.sheets = sheets;
++        this.sheetRows = sheetRows;
++        this.audit = audit;
++    }
++
++    /** The sheet's pools, in the order they were added, each with its members in the order added. */
++    @Transactional
++    public List<PoolSummary> list(String sheetId, String user) {
++        sheets.load(sheetId, user);
++        List<Pool> all = pools.findBySheetIdOrderByIdAsc(sheetId);
++        Map<Long, Person> byId = people.findBySheetIdOrderByIdAsc(sheetId).stream()
++                .collect(Collectors.toMap(Person::getId, Function.identity()));
++        Map<Long, List<MemberSummary>> byPool = new LinkedHashMap<>();
++        for (Pool p : all) {
++            byPool.put(p.getId(), new ArrayList<>());
++        }
++        if (!all.isEmpty()) {
++            for (PoolMember m : members.findByPoolIdInOrderByIdAsc(byPool.keySet())) {
++                Person person = byId.get(m.getPersonId());
++                if (person == null) {
++                    continue;
++                }
++                byPool.get(m.getPoolId()).add(new MemberSummary(person.getId(), person.getName(),
++                        m.getShare().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), person.isRetired()));
++            }
++        }
++        return all.stream().map(p -> summarise(p, byPool.get(p.getId()))).toList();
++    }
++
++    private static PoolSummary summarise(Pool pool, List<MemberSummary> list) {
++        BigDecimal total = list.stream().filter(m -> !m.retired()).map(m -> new BigDecimal(m.share()))
++                .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.UNNECESSARY);
++        return new PoolSummary(pool.getId(), pool.getName(), list, total.toPlainString(), total.compareTo(HUNDRED) == 0);
++    }
++
++    /** Add a pool (name trimmed); refused (422) when blank or too long, (409) when the name is taken. */
++    @Transactional
++    public Pool add(String sheetId, String user, String name) {
++        String text = name == null ? "" : name.trim();
++        if (text.isEmpty()) {
++            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "A pool needs a name.");
++        }
++        if (text.length() > 200) {
++            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "The pool name is too long.");
++        }
++        sheets.load(sheetId, user);
++        sheetRows.lockById(sheetId);
++        if (pools.existsBySheetIdAndName(sheetId, text)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "A pool already has that name.");
++        }
++        Pool saved;
++        try {
++            saved = pools.saveAndFlush(new Pool(sheetId, text));
++        } catch (DataIntegrityViolationException e) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "A pool already has that name.");
++        }
++        audit.change("POOL_ADDED", sheetId, user, "name=" + saved.getName());
++        return saved;
++    }
++
++    /**
++     * Add a person to a pool with a share (at most two decimals, more than 0.00 and at most 100.00);
++     * refused (422) for a bad share, (409) when the person is already in the pool, (404) when the pool
++     * or person is not on the sheet.
++     */
++    @Transactional
++    public void addMember(String sheetId, String user, long poolId, long personId, String share) {
++        BigDecimal value = parseShare(share);
++        sheets.load(sheetId, user);
++        sheetRows.lockById(sheetId);
++        Pool pool = pools.findByIdAndSheetId(poolId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such pool."));
++        Person person = people.findByIdAndSheetId(personId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person."));
++        if (members.existsByPoolIdAndPersonId(pool.getId(), person.getId())) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "That person is already in the pool.");
++        }
++        try {
++            members.saveAndFlush(new PoolMember(sheetId, pool.getId(), person.getId(), value));
++        } catch (DataIntegrityViolationException e) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "That person is already in the pool.");
++        }
++        audit.change("POOL_MEMBER_ADDED", sheetId, user, "pool=" + pool.getName(), "name=" + person.getName(),
++                "share=" + value.toPlainString());
++    }
++
++    private static BigDecimal parseShare(String share) {
++        String text = share == null ? "" : share.trim();
++        if (!SHARE.matcher(text).matches()) {
++            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
++                    "A share is a percent with at most two decimals.");
++        }
++        BigDecimal value = new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY);
++        if (value.signum() <= 0 || value.compareTo(HUNDRED) > 0) {
++            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
++                    "A share is more than 0.00 and at most 100.00.");
++        }
++        return value;
++    }
++}
+diff --git a/src/main/resources/db/migration/V63__pool.sql b/src/main/resources/db/migration/V63__pool.sql
+new file mode 100644
+index 000000000..ca75dfaa8
+--- /dev/null
++++ b/src/main/resources/db/migration/V63__pool.sql
+@@ -0,0 +1,23 @@
++-- The sheet's pools: a name (trimmed, one row per name) and members. A member is a person on the
++-- sheet with a share percent (more than 0.00, at most 100.00); a person is in a pool at most once
++-- but may be in several pools. Both are journalled, so the as-of view puts them back as of a date.
++CREATE TABLE pool (
++    id        BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id  VARCHAR(100) NOT NULL REFERENCES sheet (id),
++    name      VARCHAR(200) NOT NULL,
++    CONSTRAINT pool_unique UNIQUE (sheet_id, name)
++);
++CREATE TABLE pool_member (
++    id        BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id  VARCHAR(100) NOT NULL REFERENCES sheet (id),
++    pool_id   BIGINT       NOT NULL REFERENCES pool (id),
++    person_id BIGINT       NOT NULL REFERENCES person (id),
++    share     DECIMAL(5, 2) NOT NULL CHECK (share > 0 AND share <= 100),
++    CONSTRAINT pool_member_unique UNIQUE (pool_id, person_id)
++);
++CREATE INDEX pool_member_sheet ON pool_member (sheet_id);
++
++CREATE TRIGGER journal_pool AFTER INSERT, UPDATE, DELETE ON pool FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.ChangeJournalTrigger';
++CREATE TRIGGER journal_pool_member AFTER INSERT, UPDATE, DELETE ON pool_member FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.ChangeJournalTrigger';
