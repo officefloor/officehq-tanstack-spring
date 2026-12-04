@@ -1,0 +1,64 @@
+{
+  "checkpoint": 201,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp201_consolidated-grades",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The consolidated figures gain, per grade on any sheet of the tree, the due-totals of the people on\nthat grade (retired people left out) added up over the tree, and per status the count of claims in\nthat status over the tree.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe consolidated figures gain, per grade on any sheet of the tree, the due-totals of the people on\nthat grade (retired people left out) added up over the tree, and per status the count of claims in\nthat status over the tree.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "d7ccf9123861ee00652bed4e48e36319c5f9c9e4",
+  "reset_sha": "",
+  "preagent_sha": "7fa905a8bd79d16c91b4325934da6388a5e7afe6",
+  "prev_sha": "7fa905a8bd79d16c91b4325934da6388a5e7afe6",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.4458844,
+    "input_tokens": 24,
+    "output_tokens": 4805,
+    "cache_read_tokens": 354162,
+    "cache_creation_tokens": 34857,
+    "num_turns": 12,
+    "duration_ms": 263672,
+    "duration_api_ms": 45897,
+    "model": "claude-opus-5-5",
+    "session_id": "ecaaf359-b02b-4ed7-b781-079e7f516630",
+    "stop_reason": "success",
+    "result_text": "I've added the per-grade due-totals and per-status claim counts to the consolidated figures, and `bin/e2e` now passes all 4 tests in the spec.\n\n**What it shows:** below the existing people, due-total and overdue-total line, the consolidated section now has two small tables:\n- **Per grade (A, B, C):** the due-totals of the people on that grade, with retired people left out, added up over the sheet and all its descendants. It's shown in `consolidated-grade-<G>-due-total`.\n- **Per status (DRAFT, OPEN, PENDING, SETTLED, VOID, REVIEW):** how many claims across the tree have that status. It's shown in `consolidated-status-<S>-count`.\n\n**How it works:** each sheet in the tree works out these figures exactly as its own Summary panel does, and the consolidated section adds them up. Like the existing figures, they stay blank until every sheet's numbers have loaded.\n\nThe only file changed is `src/main/frontend/features/consolidated/consolidated.slot.tsx`. No server, stored-data or audit changes were needed.\n\n**As-of dates:** while an as-of date is shown, the existing due-total and overdue-total come from the server's totals for that date. The new figures don't: they're built from each sheet's people and claims lists, which the app also reads as of that date, so they should follow it too. I haven't checked that, though, because the test never sets an as-of date on the consolidated view.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.4458844,
+        "num_turns": 12,
+        "duration_ms": 263672,
+        "duration_api_ms": 45897,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp201.agent.jsonl",
+  "agent_diff_file": "cp201.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
