@@ -53,12 +53,14 @@ public class ClaimService {
     private final RetiredNumberRepository retiredNumbers;
     private final VoidReasonService voidReasons;
     private final ClaimCommentRepository comments;
+    private final ClaimLineRepository lines;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateChain rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, PersonService personService,
             SettingsService settings, TransactionTemplate transactions, ClaimLogRepository log,
             WatchService watches, RetiredNumberRepository retiredNumbers, HolidayService holidays,
-            VoidReasonService voidReasons, ClaimCommentRepository comments) {
+            VoidReasonService voidReasons, ClaimCommentRepository comments, ClaimLineRepository lines) {
+        this.lines = lines;
         this.comments = comments;
         this.voidReasons = voidReasons;
         this.holidays = holidays;
@@ -223,6 +225,7 @@ public class ClaimService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person")),
                 date == null ? today : date);
         requireValidCorrection(sheetId, claim.getPersonId(), amount, corrects);
+        requireAmountOfLines(claim, amount);
         requireFreeRef(sheetId, ref, claim.getId());
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         claim.change(amount, date == null ? today : date, note, corrects);
@@ -797,6 +800,81 @@ public class ClaimService {
         }
         periods.requireOpen(sheetId, claim.getDueBy());
         return claim;
+    }
+
+    /**
+     * Add a line to a DRAFT claim: the claim's amount becomes its lines' quantities times their unit
+     * amounts added up, and CLAIM_LINE_ADDED is written with that new amount. Adding a line counts as
+     * editing the claim. Refused (422) for an empty label, a quantity under 1 or a unit amount that is
+     * not a non-negative amount with up to two decimals, or a correction; (409) for a claim not DRAFT or
+     * in a closed period; (423) for a claim another user is editing.
+     */
+    @Transactional
+    public Claim addLine(String sheetId, String user, long id, String label, int qty, BigDecimal unit) {
+        String trimmed = label == null ? "" : label.trim();
+        if (trimmed.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "A line needs a label");
+        }
+        if (qty < 1) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "A line's quantity is at least 1");
+        }
+        if (unit == null || unit.signum() < 0 || unit.stripTrailingZeros().scale() > 2) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                    "A line's unit amount has up to two decimals");
+        }
+        sheets.load(sheetId, user);
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Only a DRAFT claim can gain a line; this one is " + claim.getStatus());
+        }
+        requireNotLockedAgainst(claim, user);
+        periods.requireOpen(sheetId, claim.getDueBy());
+        if (claim.isCorrection()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "A correction cannot have lines");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        ClaimLine line = lines.saveAndFlush(new ClaimLine(sheetId, claim.getId(), trimmed, qty, unit));
+        BigDecimal amount = linesTotal(linesOf(claim));
+        claim.change(amount, claim.getDate(), claim.getNote(), claim.getCorrects());
+        claim.editedBy(user);
+        Claim lined = claims.saveAndFlush(claim);
+        record("CLAIM_LINE_ADDED", user, person, lined, lined.getNumber(), "label=" + line.getLabel(),
+                "qty=" + line.getQty(), "unit=" + line.getUnit().toPlainString());
+        rollup.audit(sheetId, user, before);
+        return lined;
+    }
+
+    /** The sheet's claim lines, by claim id, each oldest first. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<ClaimLine>> lines(String sheetId) {
+        Map<Long, List<ClaimLine>> byClaim = new HashMap<>();
+        for (ClaimLine l : lines.findBySheetIdOrderByIdAsc(sheetId)) {
+            byClaim.computeIfAbsent(l.getClaimId(), k -> new ArrayList<>()).add(l);
+        }
+        return byClaim;
+    }
+
+    /** One claim's lines, oldest first. */
+    @Transactional(readOnly = true)
+    public List<ClaimLine> linesOf(Claim claim) {
+        return lines.findBySheetIdAndClaimIdOrderByIdAsc(claim.getSheetId(), claim.getId());
+    }
+
+    private static BigDecimal linesTotal(List<ClaimLine> of) {
+        return of.stream().map(ClaimLine::total).reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
+    }
+
+    /** Refuse (422) an edit that types another amount than its lines add up to, on a claim with lines. */
+    private void requireAmountOfLines(Claim claim, BigDecimal amount) {
+        List<ClaimLine> of = linesOf(claim);
+        if (!of.isEmpty() && linesTotal(of).compareTo(amount) != 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                    "A claim with lines has the amount of its lines: " + linesTotal(of).toPlainString());
+        }
     }
 
     /**

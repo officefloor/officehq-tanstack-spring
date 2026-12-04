@@ -3,6 +3,8 @@ package net.officefloor.hq.app.claim;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -41,8 +43,8 @@ public class ClaimController {
             String statedDue, String corrects, LocalDate dueBy, List<LogLine> log, LocalDate deferredUntil,
             int proofs, String splitFrom, String lockedBy, boolean lateEntry,
             LocalDate remindedOn, String ref, String tags, String voidReason, List<CommentLine> comments,
-            Integer batch) {
-        static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments) {
+            Integer batch, List<LineView> lines) {
+        static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(), c.getOpenedBy(),
@@ -51,7 +53,8 @@ public class ClaimController {
                     c.getProofs(), c.getSplitFrom(), c.getLockedBy(), c.isLateEntry(),
                     c.getRemindedOn(), c.getRef() == null ? "" : c.getRef(),
                     c.getTags() == null ? "" : c.getTags(), c.getVoidReason(),
-                    comments.stream().map(CommentLine::of).toList(), c.getSettleBatch());
+                    comments.stream().map(CommentLine::of).toList(), c.getSettleBatch(),
+                    lines.stream().map(LineView::of).toList());
         }
     }
 
@@ -67,6 +70,20 @@ public class ClaimController {
         static CommentLine of(ClaimComment c) {
             return new CommentLine(c.getWrittenBy(), c.getWrittenOn(), c.getText());
         }
+    }
+
+    /** A line of a claim: its label, quantity and unit amount (two decimals). */
+    public record LineView(String label, int qty, String unit) {
+        static LineView of(ClaimLine l) {
+            return new LineView(l.getLabel(), l.getQty(), l.getUnit().toPlainString());
+        }
+    }
+
+    /** A line as the claim's row submits it: a label, a whole quantity of at least 1 and a unit amount (two decimals). */
+    public record LineRequest(
+            @NotBlank @Size(max = 200) String label,
+            @NotNull @Min(1) @Max(1_000_000) Integer qty,
+            @NotNull @DecimalMin("0.00") @Digits(integer = 11, fraction = 2) BigDecimal unit) {
     }
 
     /** A comment as the claim's row submits it (an empty one is refused). */
@@ -115,8 +132,9 @@ public class ClaimController {
         List<Claim> claims = service.list(sheetId, userOf(user));
         Map<Long, List<ClaimLogEntry>> logs = service.logs(sheetId);
         Map<Long, List<ClaimComment>> comments = service.comments(sheetId);
+        Map<Long, List<ClaimLine>> lines = service.lines(sheetId);
         return claims.stream().map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()),
-                comments.getOrDefault(c.getId(), List.of()))).toList();
+                comments.getOrDefault(c.getId(), List.of()), lines.getOrDefault(c.getId(), List.of()))).toList();
     }
 
     @PostMapping("/people/{personId}/claims")
@@ -330,6 +348,16 @@ public class ClaimController {
         return view(service.addProof(sheetId, userOf(user), id));
     }
 
+    /** Add a line to a DRAFT claim; its amount becomes its lines' total. */
+    @PostMapping("/claims/{id}/lines")
+    public ClaimView addLine(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid LineRequest request) {
+        return view(service.addLine(sheetId, userOf(user), id, request.label(), request.qty(), request.unit()));
+    }
+
     /** Comment a claim; an empty comment is refused (422). */
     @PostMapping("/claims/{id}/comments")
     public ClaimView comment(
@@ -431,6 +459,6 @@ public class ClaimController {
 
     /** A claim as the screen shows it, with its status log. */
     private ClaimView view(Claim claim) {
-        return ClaimView.of(claim, service.logOf(claim), service.commentsOf(claim));
+        return ClaimView.of(claim, service.logOf(claim), service.commentsOf(claim), service.linesOf(claim));
     }
 }

@@ -47,6 +47,7 @@ public class SheetHistory {
     private static final Table STATEMENT = new Table("STATEMENT", List.of("ID"));
     private static final Table CLAIM_LOG = new Table("CLAIM_LOG", List.of("ID"));
     private static final Table CLAIM_COMMENT = new Table("CLAIM_COMMENT", List.of("ID"));
+    private static final Table CLAIM_LINE = new Table("CLAIM_LINE", List.of("ID"));
     private static final Table PATRON = new Table("PERSON_PATRON", List.of("ID"));
     private static final Table WATCH = new Table("PERSON_WATCH", List.of("ID"));
     private static final Table ROLE = new Table("SHEET_ROLE", List.of("SHEET_ID", "USER_NAME"));
@@ -56,12 +57,12 @@ public class SheetHistory {
     private static final Table POOL_MEMBER = new Table("POOL_MEMBER", List.of("ID"));
 
     private static final List<Table> TABLES = List.of(SHEET, PERSON, CLAIM, PERIOD, RATE, SETTING, GRADE, HOLD,
-            PAST_RETIREMENT, ALIAS, PERIOD_TOTAL, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER,
+            PAST_RETIREMENT, ALIAS, PERIOD_TOTAL, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, CLAIM_LINE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER,
             POOL, POOL_MEMBER);
 
     /** The tables nothing else refers to: replaced outright by their rows as of the date. */
     private static final List<Table> LEAVES = List.of(RATE, SETTING, GRADE, HOLD, PAST_RETIREMENT, ALIAS, PERIOD_TOTAL, STATEMENT, CLAIM_LOG,
-            CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER);
+            CLAIM_COMMENT, CLAIM_LINE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER);
 
     /** The setting key of the parent sheet, kept as it is now in every as-of view. */
     private static final String PARENT_KEY = net.officefloor.hq.app.sheet.Sheet.PARENT;
@@ -103,7 +104,7 @@ public class SheetHistory {
         jdbc.update("DELETE FROM person_grade WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
         // The parent sheet is not dated: the sheet keeps the parent it names now, whatever the date.
         jdbc.update("DELETE FROM sheet_setting WHERE sheet_id = ? AND setting_key <> ?", sheetId, PARENT_KEY);
-        for (Table t : List.of(RATE, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER)) {
+        for (Table t : List.of(RATE, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, CLAIM_LINE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER)) {
             jdbc.update("DELETE FROM " + t.name() + " WHERE sheet_id = ?", sheetId);
         }
 

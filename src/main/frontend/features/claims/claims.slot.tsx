@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
 import { gradeOn, usePeople } from '../people/peopleQuery';
 import { claimDue, rateFor, useRates } from '../rates/ratesQuery';
-import { AMOUNT, SIGNED_AMOUNT, addClaim, addProof, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, splitClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
+import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, splitClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
@@ -143,6 +143,8 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
           ? 'An amount has up to two decimals (negative only for a correction).'
           : a.startsWith('-') && (c.corrects ?? null) === null
             ? 'A negative amount is a correction: only a correction may have one.'
+            : (c.lines ?? []).length > 0 && toCents(a) !== toCents(c.amount)
+              ? `A claim with lines has the amount of its lines (${c.amount}).`
             : (cannotEdit(c) ?? (c.lockedBy !== null && c.lockedBy !== user ? LOCKED : null));
     if (known) {
       setRefused({ id: c.id, message: known });
@@ -249,6 +251,13 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
                 </li>
               ))}
             </ol>
+            <ol data-testid="claim-lines">
+              {(c.lines ?? []).map((l, i) => (
+                <li key={i} data-testid="claim-lines-line">
+                  {`${l.label} ${l.qty} x ${l.unit}`}
+                </li>
+              ))}
+            </ol>
             <ol data-testid="claim-comments">
               {(c.comments ?? []).map((m, i) => (
                 <li key={i} data-testid="claim-comments-line">
@@ -306,6 +315,9 @@ function ClaimStatusActions({
   const [splitAmount, setSplitAmount] = useState('');
   const [redateTo, setRedateTo] = useState('');
   const [commentText, setCommentText] = useState('');
+  const [lineLabel, setLineLabel] = useState('');
+  const [lineQty, setLineQty] = useState('');
+  const [lineUnit, setLineUnit] = useState('');
   const today = useSheetToday(sheetId, user);
   useEffect(() => setError(''), [editPresses]);
 
@@ -395,6 +407,30 @@ function ClaimStatusActions({
             ? 'A comment cannot be empty.'
             : 'This claim cannot be commented now.',
       ),
+  });
+
+  const addLine = useSingleMutation({
+    mutationFn: (line: { label: string; qty: number; unit: string }) => addClaimLine(sheetId, claim.id, line, user),
+    onSuccess: () => {
+      setLineLabel('');
+      setLineQty('');
+      setLineUnit('');
+      return queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+    onError: async (e) => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'Your role may not edit a claim.'
+          : e instanceof HttpError && e.status === 423
+            ? 'Another user is editing this claim; try again once they save or cancel.'
+            : e instanceof HttpError && (e.status === 422 || e.status === 400)
+              ? 'A line needs a label, a whole quantity of at least 1 and a unit amount with up to two decimals (not on a correction).'
+              : claim.status !== 'DRAFT'
+                ? `A ${claim.status} claim cannot gain a line; only a DRAFT one can.`
+                : 'This claim cannot gain a line (it is in a closed period, or the sheet cannot change).',
+      );
+    },
   });
 
   const remind = useSingleMutation({
@@ -685,6 +721,66 @@ function ClaimStatusActions({
       >
         Comment
       </button>{' '}
+      <input
+        type="text"
+        data-testid="claim-line-label"
+        aria-label="Line label"
+        placeholder="Line label"
+        value={lineLabel}
+        onChange={(e) => {
+          setLineLabel(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <input
+        data-testid="claim-line-qty"
+        aria-label="Line quantity"
+        placeholder="Qty"
+        inputMode="numeric"
+        value={lineQty}
+        onChange={(e) => {
+          setLineQty(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <input
+        data-testid="claim-line-unit"
+        aria-label="Line unit amount"
+        placeholder="Unit amount"
+        inputMode="decimal"
+        value={lineUnit}
+        onChange={(e) => {
+          setLineUnit(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-line-add"
+        disabled={addLine.isPending}
+        onClick={() => {
+          setError('');
+          onAct();
+          const label = lineLabel.trim();
+          const qty = lineQty.trim();
+          const unit = lineUnit.trim();
+          if (label === '') {
+            setError('A line needs a label.');
+            return;
+          }
+          if (!/^\d+$/.test(qty) || Number(qty) < 1) {
+            setError('A line\'s quantity is a whole number, at least 1.');
+            return;
+          }
+          if (!AMOUNT.test(unit)) {
+            setError('A line\'s unit amount has up to two decimals.');
+            return;
+          }
+          addLine.mutate({ label, qty: Number(qty), unit });
+        }}
+      >
+        Add line
+      </button>{' '}
       {(error || refused) && (
         <span data-testid="claim-error" role="alert">
           {error || refused}
@@ -795,6 +891,10 @@ function ClaimForm({
     const a = amount.trim();
     if (!SIGNED_AMOUNT.test(a)) {
       setError('An amount has up to two decimals (negative only for a correction).');
+      return;
+    }
+    if (editing && (editing.lines ?? []).length > 0 && toCents(a) !== toCents(editing.amount)) {
+      setError(`A claim with lines has the amount of its lines (${editing.amount}); it cannot be typed.`);
       return;
     }
     const k = corrects.trim();

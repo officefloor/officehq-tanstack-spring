@@ -70,7 +70,12 @@ export type Claim = {
   log: ClaimLogLine[];
   /** Its comments, oldest first: who wrote each, the sheet's today then (yyyy-MM-dd) and the text. */
   comments?: ClaimComment[];
+  /** Its lines, oldest first: a label, a whole quantity and a unit amount (two decimals). A claim with
+   *  lines has the amount of its lines. */
+  lines?: ClaimLine[];
 };
+/** One line of a claim. */
+export type ClaimLine = { label: string; qty: number; unit: string };
 /** One comment on a claim. */
 export type ClaimComment = { by: string; on: string; text: string };
 /** One line of a claim's status log. */
@@ -163,6 +168,12 @@ export function splitClaim(sheetId: string, id: number, amount: string, user: st
 /** Remind an OPEN or PENDING claim; the server refuses (409) any other status, or a second reminder on the same sheet-today. */
 export function remindClaim(sheetId: string, id: number, user: string) {
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/remind`, {}, user);
+}
+
+/** Add a line to a DRAFT claim; the server refuses (422) an empty label, a quantity under 1 or a unit
+ *  amount with more than two decimals, (409) a claim not DRAFT or in a closed period, (423) one another user is editing. */
+export function addClaimLine(sheetId: string, id: number, line: { label: string; qty: number; unit: string }, user: string) {
+  return postJson<Claim>(`${base(sheetId)}/claims/${id}/lines`, line, user);
 }
 
 /** Comment a claim; the server refuses (422) an empty comment, (403) a viewer, (409) an archived sheet or the as-of view. */

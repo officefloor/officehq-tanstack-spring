@@ -13,6 +13,8 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimComment;
 import net.officefloor.hq.app.claim.ClaimCommentRepository;
+import net.officefloor.hq.app.claim.ClaimLine;
+import net.officefloor.hq.app.claim.ClaimLineRepository;
 import net.officefloor.hq.app.claim.ClaimLogEntry;
 import net.officefloor.hq.app.claim.ClaimLogRepository;
 import net.officefloor.hq.app.claim.ClaimRepository;
@@ -76,6 +78,7 @@ public class CloneService {
     private final ClaimRepository claims;
     private final ClaimLogRepository logs;
     private final ClaimCommentRepository comments;
+    private final ClaimLineRepository lines;
     private final ClaimService claimService;
     private final RollupService rollup;
     private final Audit audit;
@@ -85,7 +88,7 @@ public class CloneService {
             VoidReasonRepository voidReasons, ClaimTemplateRepository templates, PersonRepository people,
             PatronageRepository patronages, PoolRepository pools, PoolMemberRepository members,
             PeriodRepository periods, ClaimRepository claims, ClaimLogRepository logs,
-            ClaimCommentRepository comments, ClaimService claimService, RollupService rollup, Audit audit) {
+            ClaimCommentRepository comments, ClaimLineRepository lines, ClaimService claimService, RollupService rollup, Audit audit) {
         this.sheets = sheets;
         this.sheetRows = sheetRows;
         this.settings = settings;
@@ -102,6 +105,7 @@ public class CloneService {
         this.claims = claims;
         this.logs = logs;
         this.comments = comments;
+        this.lines = lines;
         this.claimService = claimService;
         this.rollup = rollup;
         this.audit = audit;
@@ -248,9 +252,13 @@ public class CloneService {
             for (ClaimComment k : comments.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId())) {
                 comments.save(new ClaimComment(target, copyId, k.getText(), k.getWrittenBy(), k.getWrittenOn()));
             }
+            for (ClaimLine l : lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId())) {
+                lines.save(new ClaimLine(target, copyId, l.getLabel(), l.getQty(), l.getUnit()));
+            }
         }
         logs.flush();
         comments.flush();
+        lines.flush();
 
         audit.change("SHEET_CLONE_MADE", sheetId, user, "to=" + target);
         audit.change("SHEET_CLONED", target, user, "from=" + sheetId);

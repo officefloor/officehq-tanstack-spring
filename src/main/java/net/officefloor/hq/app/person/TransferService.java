@@ -12,6 +12,8 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimComment;
 import net.officefloor.hq.app.claim.ClaimCommentRepository;
+import net.officefloor.hq.app.claim.ClaimLine;
+import net.officefloor.hq.app.claim.ClaimLineRepository;
 import net.officefloor.hq.app.claim.ClaimLogEntry;
 import net.officefloor.hq.app.claim.ClaimLogRepository;
 import net.officefloor.hq.app.claim.ClaimRepository;
@@ -55,6 +57,7 @@ public class TransferService {
     private final ClaimRepository claims;
     private final ClaimLogRepository logs;
     private final ClaimCommentRepository comments;
+    private final ClaimLineRepository lines;
     private final ClaimService claimService;
     private final RetiredNumberRepository retiredNumbers;
     private final PatronageRepository patronages;
@@ -68,7 +71,7 @@ public class TransferService {
     private final Audit audit;
 
     public TransferService(PersonRepository people, ClaimRepository claims, ClaimLogRepository logs,
-            ClaimCommentRepository comments, ClaimService claimService, RetiredNumberRepository retiredNumbers,
+            ClaimCommentRepository comments, ClaimLineRepository lines, ClaimService claimService, RetiredNumberRepository retiredNumbers,
             PatronageRepository patronages, PoolMemberRepository members, StatementRepository statements,
             WatchRepository watches, SheetService sheets, SheetRepository sheetRows, SettingsService settings,
             RollupService rollup, Audit audit) {
@@ -76,6 +79,7 @@ public class TransferService {
         this.claims = claims;
         this.logs = logs;
         this.comments = comments;
+        this.lines = lines;
         this.claimService = claimService;
         this.retiredNumbers = retiredNumbers;
         this.patronages = patronages;
@@ -201,17 +205,23 @@ public class TransferService {
             for (ClaimComment k : comments.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId())) {
                 comments.save(new ClaimComment(target, copyId, k.getText(), k.getWrittenBy(), k.getWrittenOn()));
             }
+            for (ClaimLine l : lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId())) {
+                lines.save(new ClaimLine(target, copyId, l.getLabel(), l.getQty(), l.getUnit()));
+            }
         }
         logs.flush();
         comments.flush();
+        lines.flush();
 
         // The person leaves this sheet entirely.
         for (Claim c : theirs) {
             logs.deleteAll(logsOf.get(c.getId()));
             comments.deleteAll(comments.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId()));
+            lines.deleteAll(lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId()));
         }
         logs.flush();
         comments.flush();
+        lines.flush();
         claims.deleteAll(theirs);
         claims.flush();
         patronages.deleteAll(patronages.findByPersonIdOrderByIdAsc(from.getId()));
