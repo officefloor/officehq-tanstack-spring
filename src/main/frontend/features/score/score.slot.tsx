@@ -1,5 +1,6 @@
 import { useSplitTotals } from '../rates/rates.slot';
 import { useOverdue } from '../overdue/overdue.slot';
+import { useSettings } from '../access/useAccess';
 import { PersonHead, PersonRow } from '../../slots/defs/personRow';
 
 /** Divides n by d (d > 0), rounding half to even. */
@@ -40,7 +41,28 @@ function PersonScore({ sheetId, personId }: { sheetId: string; personId: number 
   return <td data-testid="person-score">{score.toString()}</td>;
 }
 
+/** The band of a score: HIGH at or above the high threshold, MID at or above the mid one, else
+ *  LOW; '' while either threshold is blank. */
+export function bandOf(score: bigint, mid: number | null | undefined, high: number | null | undefined): string {
+  if (mid == null || high == null) return '';
+  if (score >= BigInt(high)) return 'HIGH';
+  if (score >= BigInt(mid)) return 'MID';
+  return 'LOW';
+}
+
+function BandHead() {
+  return <th>Band</th>;
+}
+
+function PersonBand({ sheetId, personId }: { sheetId: string; personId: number }) {
+  const score = useScore(sheetId)(personId);
+  const settings = useSettings(sheetId).data;
+  return <td data-testid="person-band">{bandOf(score, settings?.scoreMid, settings?.scoreHigh)}</td>;
+}
+
 export const contributions = [
   PersonHead.fill({ order: 16.5, Component: ScoreHead }),
   PersonRow.fill({ order: 16.5, Component: PersonScore }),
+  PersonHead.fill({ order: 16.6, Component: BandHead }),
+  PersonRow.fill({ order: 16.6, Component: PersonBand }),
 ];

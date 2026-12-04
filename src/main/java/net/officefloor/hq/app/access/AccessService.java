@@ -345,6 +345,17 @@ public class AccessService {
             audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
                     + SheetSettings.REVIEW_SLA + " value=" + (value == null ? "" : value));
         }
+        for (String[] score : new String[][] {
+                { SheetSettings.SCORE_MID, r.scoreMid() }, { SheetSettings.SCORE_HIGH, r.scoreHigh() } }) {
+            if (score[1] != null) {
+                // not dated: the score thresholds that band each person (blank: none)
+                String text = score[1].strip();
+                String value = text.isEmpty() ? null : Integer.valueOf(text).toString();
+                settings.recordUndated(sheetId, score[0], value);
+                audit.recordOnCommit("SETTING_CHANGED sheet=" + sheetId + " by=" + by + " key="
+                        + score[0] + " value=" + (value == null ? "" : value));
+            }
+        }
         if (r.alertThreshold() != null) {
             // not dated: a person whose due-total crosses above it is alerted (blank: off)
             String text = r.alertThreshold().strip();
@@ -531,6 +542,8 @@ public class AccessService {
                                 && !r.getKey().equals(SheetSettings.ALERT_THRESHOLD)
                                 && !r.getKey().equals(SheetSettings.ESCALATE_AFTER)
                                 && !r.getKey().equals(SheetSettings.REVIEW_SLA)
+                                && !r.getKey().equals(SheetSettings.SCORE_MID)
+                                && !r.getKey().equals(SheetSettings.SCORE_HIGH)
                                 && !r.getKey().equals(SheetSettings.FISCAL_START_MONTH)
                                 && !r.getKey().equals(SheetSettings.DEFAULT_GRADE))
                         .map(r -> new SettingsView.Recorded(r.getKey(), r.getFrom().toString(), r.getValue()))
@@ -552,7 +565,8 @@ public class AccessService {
                 settings.defaultGradeSet(sheetId),
                 money(settings.gradeClerkLimitOn(sheetId, "A", today)),
                 money(settings.gradeClerkLimitOn(sheetId, "B", today)),
-                money(settings.gradeClerkLimitOn(sheetId, "C", today)));
+                money(settings.gradeClerkLimitOn(sheetId, "C", today)),
+                settings.scoreMid(sheetId), settings.scoreHigh(sheetId));
     }
 
     private static String money(BigDecimal value) {

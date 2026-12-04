@@ -41,6 +41,13 @@ public class SheetSettings {
      *  review day plus it is before the sheet's today is review-late. */
     public static final String REVIEW_SLA = "review-sla";
 
+    /** The sheet's mid score threshold: a whole number (blank: none); not dated. */
+    public static final String SCORE_MID = "score-mid";
+
+    /** The sheet's high score threshold: a whole number (blank: none); not dated. While both are
+     *  set, each person shows a band: HIGH at or above the high one, MID at or above the mid one, else LOW. */
+    public static final String SCORE_HIGH = "score-high";
+
     /** The sheet's proof kinds: a comma separated list of proof kinds (receipt, photo) (blank:
      *  none); not dated. While set, a claim above the proof threshold needs a proof of each. */
     public static final String PROOF_KINDS = "proof-kinds";
@@ -176,6 +183,21 @@ public class SheetSettings {
     /** The sheet's review SLA in days; null when blank (none). */
     public Integer reviewSla(String sheetId) {
         String value = undatedValue(sheetId, REVIEW_SLA);
+        return value == null || value.isBlank() ? null : Integer.valueOf(value.strip());
+    }
+
+    /** The sheet's mid score threshold; null when blank (none). */
+    public Integer scoreMid(String sheetId) {
+        return wholeUndated(sheetId, SCORE_MID);
+    }
+
+    /** The sheet's high score threshold; null when blank (none). */
+    public Integer scoreHigh(String sheetId) {
+        return wholeUndated(sheetId, SCORE_HIGH);
+    }
+
+    private Integer wholeUndated(String sheetId, String key) {
+        String value = undatedValue(sheetId, key);
         return value == null || value.isBlank() ? null : Integer.valueOf(value.strip());
     }
 
