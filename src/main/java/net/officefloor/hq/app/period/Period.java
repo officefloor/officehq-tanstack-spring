@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /** A named span of a sheet's dates, from and to inclusive. A sheet's periods never overlap. */
@@ -28,6 +29,13 @@ public class Period {
 
     @Column(name = "to_date", nullable = false)
     private LocalDate to;
+
+    @Column(name = "closed", nullable = false)
+    private boolean closed;
+
+    /** The due-total fixed when the period was closed; null while open. */
+    @Column(name = "closed_total")
+    private BigDecimal closedTotal;
 
     protected Period() {
     }
@@ -62,5 +70,28 @@ public class Period {
     /** Whether this period shares at least one date with the span from..to (inclusive). */
     public boolean overlaps(LocalDate otherFrom, LocalDate otherTo) {
         return !from.isAfter(otherTo) && !otherFrom.isAfter(to);
+    }
+
+    public boolean isClosed() {
+        return closed;
+    }
+
+    public BigDecimal getClosedTotal() {
+        return closedTotal;
+    }
+
+    /** Close the period, fixing its due-total; false when it is already closed. */
+    public boolean close(BigDecimal total) {
+        if (closed) {
+            return false;
+        }
+        closed = true;
+        closedTotal = total;
+        return true;
+    }
+
+    /** Whether a date falls inside this period (inclusive). */
+    public boolean contains(LocalDate date) {
+        return !date.isBefore(from) && !date.isAfter(to);
     }
 }

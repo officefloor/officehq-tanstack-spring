@@ -92,6 +92,31 @@ public class RollupService {
         return new Snapshot(figures, format(claimedTotal), format(dueTotal));
     }
 
+    /**
+     * The due-total of the counting claims dated from..to (inclusive), each at the figure it shows,
+     * skipping n/a; 0.00 with nothing that counts.
+     */
+    public String dueTotal(String sheetId, LocalDate from, LocalDate to) {
+        List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromAscIdAsc(sheetId);
+        Map<Long, Person> byId = new LinkedHashMap<>();
+        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            byId.put(p.getId(), p);
+        }
+        long due = 0;
+        for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+            Person p = byId.get(c.getPersonId());
+            if (p == null || !c.getStatus().counts() || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
+                continue;
+            }
+            List<Rate> gradeRates = sheetRates.stream().filter(r -> r.getGrade().equals(p.getGrade())).toList();
+            BigDecimal figure = figure(gradeRates, p, c);
+            if (figure != null) {
+                due += cents(figure);
+            }
+        }
+        return format(due);
+    }
+
     /** Audit how the sheet's figures moved since {@code before}; nothing when none moved. */
     public void audit(String sheetId, String user, Snapshot before) {
         Snapshot after = snapshot(sheetId);

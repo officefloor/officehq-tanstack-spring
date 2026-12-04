@@ -11,14 +11,15 @@ import { claimDue, NA, rateFor, useRates } from '../rates/ratesQuery';
 import type { Rate } from '../rates/ratesQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { addPeriod, periodsKey, usePeriods } from './periodsQuery';
+import { addPeriod, closePeriod, periodsKey, usePeriods } from './periodsQuery';
 import type { Period } from './periodsQuery';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A period's due-total: the due of the counting claims dated in it, as each claim shows it,
- *  skipping n/a; 0.00 with nothing that counts. */
+ *  skipping n/a; 0.00 with nothing that counts. A closed period keeps the total fixed when closed. */
 function periodDueTotal(period: Period, people: Person[], claims: Claim[], rates: Rate[]): string {
+  if (period.closed && period.closedTotal !== null) return period.closedTotal;
   const grades = new Map(people.map((p) => [p.id, p.grade]));
   let cents = 0;
   for (const c of claims) {
@@ -56,6 +57,8 @@ function Periods() {
             <th>From</th>
             <th>To</th>
             <th>Due total</th>
+            <th>Closed</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -65,13 +68,53 @@ function Periods() {
               <td data-testid="period-from">{p.from}</td>
               <td data-testid="period-to">{p.to}</td>
               <td data-testid="period-due-total">
-                {ready ? periodDueTotal(p, people.data!, claims.data!, rates.data!) : ''}
+                {ready || p.closed ? periodDueTotal(p, people.data ?? [], claims.data ?? [], rates.data ?? []) : ''}
+              </td>
+              <td data-testid="period-closed">{p.closed ? 'yes' : 'no'}</td>
+              <td>
+                <PeriodActions sheetId={sheetId} user={user} period={p} />
               </td>
             </tr>
           ))}
         </tbody>
       </table>
     </section>
+  );
+}
+
+function PeriodActions({ sheetId, user, period }: { sheetId: string; user: string; period: Period }) {
+  const queryClient = useQueryClient();
+  const [error, setError] = useState('');
+
+  const close = useSingleMutation({
+    mutationFn: () => closePeriod(sheetId, period.id, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+    onError: () => setError('The period could not be closed: it is already closed.'),
+  });
+
+  return (
+    <>
+      {!period.closed && (
+        <button
+          type="button"
+          data-testid="period-close"
+          disabled={close.isPending}
+          onClick={() => {
+            setError('');
+            close.mutate();
+          }}
+        >
+          Close
+        </button>
+      )}
+      {error && (
+        <span data-testid="period-error" role="alert">
+          {error}
+        </span>
+      )}
+    </>
   );
 }
 

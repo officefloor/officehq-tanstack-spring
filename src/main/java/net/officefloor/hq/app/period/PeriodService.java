@@ -1,8 +1,10 @@
 package net.officefloor.hq.app.period;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -18,8 +20,11 @@ public class PeriodService {
     private final SheetService sheets;
     private final SheetRepository sheetRows;
     private final Audit audit;
+    private final RollupService rollup;
 
-    public PeriodService(PeriodRepository periods, SheetService sheets, SheetRepository sheetRows, Audit audit) {
+    public PeriodService(PeriodRepository periods, SheetService sheets, SheetRepository sheetRows, Audit audit,
+            RollupService rollup) {
+        this.rollup = rollup;
         this.periods = periods;
         this.sheets = sheets;
         this.sheetRows = sheetRows;
@@ -55,5 +60,31 @@ public class PeriodService {
         audit.change("PERIOD_ADDED", sheetId, user, "period=" + saved.getName(), "from=" + saved.getFrom(),
                 "to=" + saved.getTo());
         return saved;
+    }
+
+    /**
+     * Close a period, fixing its due-total as the screen shows it now. Refused (409) when it is
+     * already closed.
+     */
+    @Transactional
+    public Period close(String sheetId, String user, long id) {
+        sheets.load(sheetId, user);
+        sheetRows.lockById(sheetId);
+        Period period = periods.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such period"));
+        String total = rollup.dueTotal(sheetId, period.getFrom(), period.getTo());
+        if (!period.close(new BigDecimal(total))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The period is already closed.");
+        }
+        Period saved = periods.saveAndFlush(period);
+        audit.change("PERIOD_CLOSED", sheetId, user, "period=" + saved.getName(), "total=" + total);
+        return saved;
+    }
+
+    /** Refuse (409) a change to a claim dated inside a closed period. */
+    public void requireOpen(String sheetId, LocalDate date) {
+        if (date != null && periods.closedOn(sheetId, date)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim's date is inside a closed period.");
+        }
     }
 }

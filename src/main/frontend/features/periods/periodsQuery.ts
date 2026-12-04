@@ -4,7 +4,15 @@ import { sheetKey } from '../sheet/sheetQuery';
 
 /** A period as the store holds it: a name unique on the sheet, and a from and to date
  *  (yyyy-MM-dd), both inclusive. A sheet's periods never overlap. */
-export type Period = { id: number; name: string; from: string; to: string };
+export type Period = {
+  id: number;
+  name: string;
+  from: string;
+  to: string;
+  /** A closed period's due-total is fixed (closedTotal), and no claim dated in it may change. */
+  closed: boolean;
+  closedTotal: string | null;
+};
 export type PeriodInput = { name: string; from: string; to: string };
 
 // Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.
@@ -25,6 +33,11 @@ export function usePeriods(sheetId: string, user: string, enabled = true) {
  *  used on the sheet or dates overlapping another period. */
 export function addPeriod(sheetId: string, input: PeriodInput, user: string) {
   return postJson<Period>(base(sheetId), input, user);
+}
+
+/** Close a period, fixing its due-total; the server refuses (409) one already closed. */
+export function closePeriod(sheetId: string, id: number, user: string) {
+  return postJson<Period>(`${base(sheetId)}/${id}/close`, {}, user);
 }
 
 /** The period whose dates contain a date (yyyy-MM-dd), or undefined when none does. */
