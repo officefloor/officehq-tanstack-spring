@@ -12,6 +12,8 @@ public interface PeriodRepository extends JpaRepository<Period, Long> {
 
     Optional<Period> findBySheetIdAndName(String sheetId, String name);
 
+    List<Period> findByRolloverId(Long rolloverId);
+
     /** Whether a closed period on the sheet contains the date. */
     @Query("select count(p) > 0 from Period p where p.sheetId = :sheetId and p.closed = true"
             + " and p.from <= :date and p.to >= :date")

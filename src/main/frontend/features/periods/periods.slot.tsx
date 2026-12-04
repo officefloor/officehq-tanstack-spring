@@ -5,7 +5,7 @@ import { SheetView } from '../../slots/defs/sheetView';
 import { countsAtEnd, heldIdsOf, isOpen, statusAt, useClaims } from '../claims/useClaims';
 import { gradeOn, usePeople } from '../people/usePeople';
 import { hundredths, money, useClaimDue } from '../rates/useRates';
-import { useAddPeriod, useClosePeriod, useGeneratePeriods, useLockPeriod, usePeriods, useReopenPeriod, useRollover, useSoftClosePeriod, type Period } from './usePeriods';
+import { useAddPeriod, useClosePeriod, useGeneratePeriods, useLockPeriod, usePeriods, useReopenPeriod, useRollover, useSoftClosePeriod, useUndoRollover, type Period } from './usePeriods';
 import { Fig } from '../locale/Fig';
 
 /**
@@ -297,17 +297,21 @@ function GeneratePeriods({ sheetId }: { sheetId: string }) {
   );
 }
 
-/** Rolls a fiscal year over (a steward only) and shows how many periods it made. The count is
- *  cleared as soon as the button is pressed again. */
+/** Rolls a fiscal year over (a steward only) and shows how many periods it made, and undoes the last
+ *  rollover. The count is cleared as soon as the button is pressed again; either press clears the
+ *  other's error. */
 function Rollover({ sheetId }: { sheetId: string }) {
   const rollover = useRollover(sheetId);
   const rolloverOnce = useSubmitOnce(rollover);
+  const undo = useUndoRollover(sheetId);
+  const undoOnce = useSubmitOnce(undo);
   const [year, setYear] = useState('');
   return (
     <form
       data-testid="rollover-form"
       onSubmit={(e) => {
         e.preventDefault();
+        undo.reset();
         rolloverOnce(year);
       }}
     >
@@ -320,11 +324,23 @@ function Rollover({ sheetId }: { sheetId: string }) {
           onChange={(e) => {
             setYear(e.target.value);
             rollover.reset();
+            undo.reset();
           }}
         />
       </label>{' '}
       <button type="submit" data-testid="rollover" disabled={rollover.isPending}>
         Roll year over
+      </button>{' '}
+      <button
+        type="button"
+        data-testid="rollover-undo"
+        disabled={undo.isPending}
+        onClick={() => {
+          rollover.reset();
+          undoOnce();
+        }}
+      >
+        Undo last rollover
       </button>
       {rollover.isSuccess && (
         <>
@@ -335,6 +351,12 @@ function Rollover({ sheetId }: { sheetId: string }) {
       {rollover.isError && (
         <p role="alert" data-testid="rollover-error">
           Only a steward may roll a year over, and only a year (yyyy) that has periods.
+        </p>
+      )}
+      {undo.isError && (
+        <p role="alert" data-testid="rollover-error">
+          Only the steward who made the last rollover may undo it, on the same day, while no claim
+          belongs to a period it made.
         </p>
       )}
     </form>

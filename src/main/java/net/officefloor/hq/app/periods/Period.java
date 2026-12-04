@@ -50,6 +50,18 @@ public class Period {
     @Column(name = "claim_cap")
     private Integer cap;
 
+    /** The rollover that made it, or null when it was made otherwise. */
+    @Column(name = "rollover_id")
+    private Long rolloverId;
+
+    public Long getRolloverId() {
+        return rolloverId;
+    }
+
+    public void setRolloverId(Long rolloverId) {
+        this.rolloverId = rolloverId;
+    }
+
     protected Period() {
     }
 

@@ -51,11 +51,13 @@ public class PeriodService implements TodayListener {
     private final SheetSettings settings;
     private final OpeningBalanceRepository openings;
     private final PoolCutFreezer poolCuts;
+    private final RolloverRepository rollovers;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit,
             ClaimRepository claims, PersonRepository people, Dues dues, AccessService access,
             PeriodPersonTotalRepository personTotals, ClaimLogRepository log, SheetSettings settings,
-            OpeningBalanceRepository openings, PoolCutFreezer poolCuts) {
+            OpeningBalanceRepository openings, PoolCutFreezer poolCuts, RolloverRepository rollovers) {
+        this.rollovers = rollovers;
         this.poolCuts = poolCuts;
         this.openings = openings;
         this.settings = settings;
@@ -164,8 +166,10 @@ public class PeriodService implements TodayListener {
      * person's open figure at the end of the old year's last period (the due of their claims that
      * count, due inside a period of the old year, OPEN or PENDING at that period's end) is added to
      * their carried figure for the new year's first period as an opening balance (OPENING_SET), and
-     * ROLLOVER is written. A year that is not yyyy is 400; a year with no periods 409. Returns how
-     * many periods were made.
+     * ROLLOVER is written. A year already rolled over (and not undone) carries no opening balances
+     * again. The rollover is recorded, with the periods it generated and the opening balances it
+     * set, so the last one can be undone ({@link #undoRollover}). A year that is not yyyy is 400; a
+     * year with no periods 409. Returns how many periods were made.
      */
     @Transactional
     public int rollover(String sheetId, String user, String yearText) {
@@ -201,18 +205,31 @@ public class PeriodService implements TodayListener {
                 open.merge(person.getId(), figure, BigDecimal::add);
             }
         }
+        // a year already rolled over (and not undone) has had its open figures carried once
+        boolean carried = rollovers.existsBySheetIdAndFyAndUndoneFalse(sheetId, year);
+        Rollover rollover = rollovers.saveAndFlush(new Rollover(sheetId, user, today, year));
+        java.util.Set<Long> before = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .map(Period::getId).collect(Collectors.toSet());
         int made = generateFiscalYear(sheetId, user, Integer.toString(year + 1));
+        for (Period generated : periods.findBySheetIdOrderByFromAsc(sheetId)) {
+            if (!before.contains(generated.getId())) {
+                generated.setRolloverId(rollover.getId());
+            }
+        }
+        periods.flush();
         Period first = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
                 .filter(p -> SheetSettings.fiscalYearOf(p.getFrom(), start) == year + 1)
                 .findFirst().orElse(null);
-        if (first != null) {
+        if (first != null && !carried) {
             for (Person person : everyone) {
                 BigDecimal amount = open.get(person.getId());
                 if (amount == null || amount.signum() == 0) {
                     continue;
                 }
                 amount = amount.setScale(2, java.math.RoundingMode.HALF_UP);
-                openings.save(new OpeningBalance(sheetId, first.getId(), person.getId(), amount));
+                OpeningBalance set = new OpeningBalance(sheetId, first.getId(), person.getId(), amount);
+                set.setRolloverId(rollover.getId());
+                openings.save(set);
                 audit.recordOnCommit("OPENING_SET sheet=" + sheetId + " by=" + user + " name=" + person.getName()
                         + " period=" + first.getName() + " amount=" + amount.toPlainString());
             }
@@ -220,6 +237,51 @@ public class PeriodService implements TodayListener {
         }
         audit.recordOnCommit("ROLLOVER sheet=" + sheetId + " by=" + user + " fy=FY" + year + " periods=" + made);
         return made;
+    }
+
+    /**
+     * Undo the sheet's last rollover, by the steward who made it (403 otherwise) on the sheet-today
+     * it was made (409 otherwise): the periods it generated are removed and the opening balances it
+     * set are taken back, and ROLLOVER_UNDONE is written. No rollover to undo (none made, or the
+     * last already undone) is 409, as is a generated period that a claim's date now falls in.
+     */
+    @Transactional
+    public void undoRollover(String sheetId, String user) {
+        access.refuseUnlessSteward(sheetId, user, "undo a rollover");
+        sheets.lock(sheetId);
+        Rollover last = rollovers.findFirstBySheetIdOrderByIdDesc(sheetId)
+                .filter(r -> !r.isUndone())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "no rollover to undo"));
+        if (!last.getMadeBy().equals(user)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "only " + last.getMadeBy() + ", who made the rollover, may undo it");
+        }
+        if (!last.getMadeOn().equals(sheets.today(sheetId))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "the rollover can only be undone on " + last.getMadeOn());
+        }
+        List<Period> generated = periods.findByRolloverId(last.getId());
+        for (Claim claim : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+            for (Period period : generated) {
+                if (claim.getDate() != null && period.contains(claim.getDate())) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "a claim now belongs to period " + period.getName());
+                }
+            }
+        }
+        openings.deleteAll(openings.findByRolloverId(last.getId()));
+        openings.flush();
+        for (Period period : generated) {
+            openings.deleteAll(openings.findByPeriodId(period.getId()));
+            openings.flush();
+            personTotals.deleteByPeriod(period.getId());
+            poolCuts.release(period.getId());
+            periods.delete(period);
+        }
+        periods.flush();
+        last.markUndone();
+        rollovers.flush();
+        audit.recordOnCommit("ROLLOVER_UNDONE sheet=" + sheetId + " by=" + user + " fy=FY" + last.getFy());
     }
 
     /**

@@ -10,4 +10,6 @@ public interface OpeningBalanceRepository extends JpaRepository<OpeningBalance, 
     List<OpeningBalance> findByPersonId(Long personId);
 
     List<OpeningBalance> findByPeriodId(Long periodId);
+
+    List<OpeningBalance> findByRolloverId(Long rolloverId);
 }

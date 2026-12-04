@@ -29,6 +29,18 @@ public class OpeningBalance {
     @Column(name = "amount", nullable = false, precision = 17, scale = 2)
     private BigDecimal amount;
 
+    /** The rollover that made it, or null when it was made otherwise. */
+    @Column(name = "rollover_id")
+    private Long rolloverId;
+
+    public Long getRolloverId() {
+        return rolloverId;
+    }
+
+    public void setRolloverId(Long rolloverId) {
+        this.rolloverId = rolloverId;
+    }
+
     protected OpeningBalance() {
     }
 
@@ -37,6 +49,10 @@ public class OpeningBalance {
         this.periodId = periodId;
         this.personId = personId;
         this.amount = amount;
+    }
+
+    public Long getId() {
+        return id;
     }
 
     public Long getPeriodId() {

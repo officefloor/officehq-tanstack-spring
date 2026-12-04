@@ -3,12 +3,15 @@ package net.officefloor.hq.app.periods;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import java.util.List;
+import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.session.CurrentUser;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** List the sheet's periods and add one. Signed-in only. */
@@ -18,8 +21,10 @@ public class PeriodController {
 
     private final PeriodService periods;
     private final CurrentUser currentUser;
+    private final AccessService access;
 
-    public PeriodController(PeriodService periods, CurrentUser currentUser) {
+    public PeriodController(PeriodService periods, CurrentUser currentUser, AccessService access) {
+        this.access = access;
         this.periods = periods;
         this.currentUser = currentUser;
     }
@@ -43,6 +48,11 @@ public class PeriodController {
     public PeriodGenerateResult generate(@PathVariable String sheetId, @RequestBody PeriodGenerateRequest request,
             HttpSession session) {
         String user = currentUser.require(session);
+        // a generate button: a viewer's press, or any press on an archived sheet, goes through and
+        // makes nothing
+        if (access.isViewer(sheetId, user) || access.isArchived(sheetId)) {
+            return new PeriodGenerateResult(0);
+        }
         return new PeriodGenerateResult(periods.generate(sheetId, user, request.from(), request.to()));
     }
 
@@ -51,6 +61,11 @@ public class PeriodController {
     public PeriodGenerateResult generateFiscalYear(@PathVariable String sheetId,
             @RequestBody PeriodGenerateFyRequest request, HttpSession session) {
         String user = currentUser.require(session);
+        // a generate button: a viewer's press, or any press on an archived sheet, goes through and
+        // makes nothing
+        if (access.isViewer(sheetId, user) || access.isArchived(sheetId)) {
+            return new PeriodGenerateResult(0);
+        }
         return new PeriodGenerateResult(periods.generateFiscalYear(sheetId, user, request.year()));
     }
 
@@ -62,11 +77,24 @@ public class PeriodController {
         return new PeriodGenerateResult(periods.rollover(sheetId, user, request.year()));
     }
 
+    /** Undo the last rollover, by the steward who made it on the same sheet-today; refused 403/409. */
+    @PostMapping("/rollover/undo")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void undoRollover(@PathVariable String sheetId, HttpSession session) {
+        String user = currentUser.require(session);
+        periods.undoRollover(sheetId, user);
+    }
+
     /** Generate the four calendar quarters of a year; a year that is not yyyy is 400. */
     @PostMapping("/generate-quarters")
     public PeriodGenerateResult generateQuarters(@PathVariable String sheetId,
             @RequestBody PeriodGenerateQuartersRequest request, HttpSession session) {
         String user = currentUser.require(session);
+        // a generate button: a viewer's press, or any press on an archived sheet, goes through and
+        // makes nothing
+        if (access.isViewer(sheetId, user) || access.isArchived(sheetId)) {
+            return new PeriodGenerateResult(0);
+        }
         return new PeriodGenerateResult(periods.generateQuarters(sheetId, user, request.year()));
     }
 
