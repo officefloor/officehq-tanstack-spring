@@ -166,7 +166,8 @@ public class PeriodService implements TodayListener {
      * person's open figure at the end of the old year's last period (the due of their claims that
      * count, due inside a period of the old year, OPEN or PENDING at that period's end) is added to
      * their carried figure for the new year's first period as an opening balance (OPENING_SET), and
-     * ROLLOVER is written. A year already rolled over (and not undone) carries no opening balances
+     * ROLLOVER is written; then every period of the old year still open is soft-closed, in start-date
+     * order, as {@link #softClose} would (PERIOD_SOFT_CLOSED). A year already rolled over (and not undone) carries no opening balances
      * again. The rollover is recorded, with the periods it generated and the opening balances it
      * set, so the last one can be undone ({@link #undoRollover}). A year that is not yyyy is 400; a
      * year with no periods 409. Returns how many periods were made.
@@ -236,6 +237,13 @@ public class PeriodService implements TodayListener {
             openings.flush();
         }
         audit.recordOnCommit("ROLLOVER sheet=" + sheetId + " by=" + user + " fy=FY" + year + " periods=" + made);
+        // every period of the old year still open is soft-closed, in start-date order
+        for (Period period : old) {
+            Period current = periods.findById(period.getId()).orElse(null);
+            if (current != null && !current.isFixed()) {
+                fix(sheetId, user, current, false, true);
+            }
+        }
         return made;
     }
 
