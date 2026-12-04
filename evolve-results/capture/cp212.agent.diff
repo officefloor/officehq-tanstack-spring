@@ -1,0 +1,88 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index d3a53eef7..83f0e1088 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -1,6 +1,6 @@
+ import { useState, type FormEvent } from 'react';
+ import { useSubmitOnce } from '../../query/useSubmitOnce';
+-import { countsLive, heldIdsOf, isOpen, useClaims } from '../claims/useClaims';
++import { correctsAnother, countsLive, heldIdsOf, isOpen, useClaims } from '../claims/useClaims';
+ import { PersonHead, PersonRow } from '../../slots/defs/personRow';
+ import { useColumnShown } from '../columns/useColumns';
+ import { SheetView } from '../../slots/defs/sheetView';
+@@ -399,7 +399,9 @@ function SheetDueTotal({ sheetId }: { sheetId: string }) {
+ /** A person's settled-total and open-total in hundredths: the dues shown of their SETTLED, and of
+  *  their OPEN and PENDING, claims that count live (n/a ones add nothing). Together they make the
+  *  uncapped due-total. */
+-export function useSplitTotals(sheetId: string): (personId: number) => { settled: bigint; open: bigint } {
++export function useSplitTotals(
++  sheetId: string,
++): (personId: number) => { settled: bigint; open: bigint; scoreSettled: bigint } {
+   const people = usePeople(sheetId).data ?? [];
+   const claims = useClaims(sheetId).data ?? [];
+   const dueOfClaim = useClaimDue(sheetId);
+@@ -408,13 +410,17 @@ export function useSplitTotals(sheetId: string): (personId: number) => { settled
+     const heldIds = heldIdsOf(person ? [person] : []);
+     let settled = 0n;
+     let open = 0n;
++    // the score's settled figures leave out corrections (claims that correct another)
++    let scoreSettled = 0n;
+     for (const c of claims) {
+       if (c.personId !== personId || !countsLive(c, heldIds)) continue;
+       const due = dueOfClaim(c, gradeOn(person, c.date)) ?? 0n;
+-      if (c.status === 'SETTLED') settled += due;
+-      else if (isOpen(c)) open += due;
++      if (c.status === 'SETTLED') {
++        settled += due;
++        if (!correctsAnother(c)) scoreSettled += due;
++      } else if (isOpen(c)) open += due;
+     }
+-    return { settled, open };
++    return { settled, open, scoreSettled };
+   };
+ }
+ 
+diff --git a/src/main/frontend/features/score/score.slot.tsx b/src/main/frontend/features/score/score.slot.tsx
+index 9a4531e43..b0fae889f 100644
+--- a/src/main/frontend/features/score/score.slot.tsx
++++ b/src/main/frontend/features/score/score.slot.tsx
+@@ -18,14 +18,14 @@ function divHalfEven(n: bigint, d: bigint): bigint {
+ }
+ 
+ /**
+- * A person's score: their settled-total divided by 100, minus 5 for every overdue claim of theirs
++ * A person's score: their settled-total (leaving out corrections) divided by 100, minus 5 for every overdue claim of theirs
+  * that counts, rounded half to even to a whole number. Figures are in hundredths.
+  */
+ export function useScore(sheetId: string): (personId: number) => bigint {
+   const splitOf = useSplitTotals(sheetId);
+   const overdueOf = useOverdue(sheetId);
+   return (personId) => {
+-    const { settled } = splitOf(personId);
++    const { scoreSettled: settled } = splitOf(personId);
+     const { count } = overdueOf(personId);
+     // settled is in hundredths: settled/100/100 - 5*count = (settled - 50000*count) / 10000
+     return divHalfEven(settled - 50000n * BigInt(count), 10000n);
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Rollup.java b/src/main/java/net/officefloor/hq/app/claims/Rollup.java
+index 8fae1a5a5..f07b75dba 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Rollup.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Rollup.java
+@@ -27,7 +27,7 @@ public class Rollup {
+ 
+     /**
+      * A person's figures as shown: claimed, due-total (n/a when null) and overdue-total, and their
+-     * score: their settled-total divided by 100, minus 5 for each overdue claim of theirs that
++     * score: their settled-total (leaving out corrections) divided by 100, minus 5 for each overdue claim of theirs that
+      * counts, rounded half to even to a whole number.
+      */
+     public record Figures(String name, String claimed, String dueTotal, String overdueTotal, String score) {
+@@ -91,7 +91,8 @@ public class Rollup {
+             int overdueCount = 0;
+             if (today != null) {
+                 for (Claim claim : theirs) {
+-                    if (claim.getStatus() == ClaimStatus.SETTLED) {
++                    // the score's settled figures leave out corrections (claims that correct another)
++                    if (claim.getStatus() == ClaimStatus.SETTLED && !claim.correctsAnother()) {
+                         BigDecimal shown = dues.shown(sheetId, person, claim, today);
+                         if (shown != null) {
+                             settled = settled.add(shown);
