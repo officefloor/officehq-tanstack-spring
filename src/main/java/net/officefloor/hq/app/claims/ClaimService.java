@@ -385,15 +385,17 @@ public class ClaimService implements TodayListener {
         String number = claim.getNumber();
         claim.setStatus(next);
         if (next == ClaimStatus.OPEN) {
-            number(sheetId, claim);
-            number = claim.getNumber();
+            // no number until it is settled
             claim.setOpenedBy(user);
         } else if (next == ClaimStatus.REVIEW) {
-            // no number until a steward's review opens it
+            // no number until it is settled
             claim.setOpenedBy(user);
         } else if (next == ClaimStatus.SETTLED) {
             // settling fixes the due: the figure it has now, kept whatever the rates do later
             claim.setSettledDue(due);
+            // and gives the claim its number (one numbered before keeps it)
+            numberIfNone(sheetId, claim);
+            number = claim.getNumber();
         } else if (next == ClaimStatus.VOID) {
             claim.setVoidReason(reason);
         }
@@ -435,8 +437,8 @@ public class ClaimService implements TodayListener {
     }
 
     /**
-     * A steward reviews a REVIEW claim: it becomes OPEN and takes its number now, keeping the user
-     * who opened it, written as CLAIM_REVIEWED then CLAIM_OPENED (with its number). Not a steward:
+     * A steward reviews a REVIEW claim: it becomes OPEN (still with no number: it takes one when
+     * settled), keeping the user who opened it, written as CLAIM_REVIEWED then CLAIM_OPENED. Not a steward:
      * 403; not REVIEW, or dated inside a closed period: 409.
      */
     @Transactional
@@ -452,7 +454,6 @@ public class ClaimService implements TodayListener {
         Person person = personOf(sheetId, claim);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         claim.setStatus(ClaimStatus.OPEN);
-        number(sheetId, claim);
         Claim changed = claims.saveAndFlush(claim);
         logStatus(user, person, changed);
         record("CLAIM_REVIEWED", user, person, changed, null, "");
@@ -648,7 +649,7 @@ public class ClaimService implements TodayListener {
     /**
      * Splits an amount off an OPEN claim: the claim keeps the rest of its amount and loses any figure
      * a statement bound it to; a new OPEN claim of the same person with the split-off amount, the same
-     * date and note, the next number, opened by the user, its due-by fixed now from the terms in force
+     * date and note, no number (it takes one when settled), opened by the user, its due-by fixed now from the terms in force
      * on its date and split from the original's number, is listed as the person's newest. Not an
      * amount with up to two decimals: 400; a user whose role may not open a claim: 403; not OPEN
      * (or deferred), dated inside a closed period, or an amount not more than 0.00 and less than the
@@ -700,11 +701,10 @@ public class ClaimService implements TodayListener {
         part.setTags(kept.getTags());
         // a split is judged by the original claim alone: the part is a late entry when the original is
         part.setLateEntry(kept.isLateEntry());
-        number(sheetId, part);
         Claim added = claims.saveAndFlush(part);
         logStatus(user, person, added);
 
-        record("CLAIM_SPLIT", user, person, kept, kept.getNumber(), " into=" + added.getNumber());
+        record("CLAIM_SPLIT", user, person, kept, kept.getNumber(),  " into=" + (added.getNumber() == null ? "" : added.getNumber()));
         record("CLAIM_OPENED", user, person, added);
         rollup.recordChanges(sheetId, user, before);
         return added;
@@ -843,6 +843,8 @@ public class ClaimService implements TodayListener {
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         claim.setStatus(ClaimStatus.SETTLED);
         claim.setSettledDue(due);
+        // approval settles it: it takes its number now (one numbered before keeps it)
+        numberIfNone(sheetId, claim);
         Claim changed = claims.saveAndFlush(claim);
         logStatus(user, person, changed);
         record("CLAIM_APPROVED", user, person, changed, changed.getNumber(), dueField(changed));
@@ -1112,7 +1114,7 @@ public class ClaimService implements TodayListener {
     }
 
     /**
-     * Gives an opening claim its number, with the sheet locked so two claims opened at once never
+     * Gives a settling claim its number, with the sheet locked so two claims opened at once never
      * share one: while period numbering is on (a date, and the sheet's today on or after it) the
      * next in its period's series (&lt;period&gt;-&lt;n&gt;), or in the X series when its due-by is in no
      * period; otherwise the next in the fiscal year series FY&lt;yyyy&gt;-&lt;n&gt; of its due-by (by the
@@ -1133,6 +1135,13 @@ public class ClaimService implements TodayListener {
                 last = Math.max(last, Math.max(claims.lastInSeries(each, series), retired.lastInSeries(each, series)));
             }
             claim.setNumber(series, last + 1);
+        }
+    }
+
+    /** Gives a claim being settled its number, unless it has one already. */
+    private void numberIfNone(String sheetId, Claim claim) {
+        if (claim.getNumber() == null) {
+            number(sheetId, claim);
         }
     }
 
