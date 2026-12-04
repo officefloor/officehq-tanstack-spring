@@ -161,6 +161,15 @@ public class ClaimController {
         return view(service.moveTo(sheetId, userOf(user), id, ClaimStatus.SETTLED));
     }
 
+    /** Re-settle a SETTLED claim (a steward): its due is frozen again at today's figure. */
+    @PostMapping("/claims/{id}/resettle")
+    public ClaimView resettle(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return view(service.resettle(sheetId, userOf(user), id));
+    }
+
     /** A rejection as the claim's row submits it: the reason (required). */
     public record RejectRequest(@NotBlank @Size(max = 500) String reason) {
     }

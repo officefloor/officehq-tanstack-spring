@@ -224,6 +224,41 @@ public class ClaimService {
     }
 
     /**
+     * A steward re-settles a SETTLED claim: its due is frozen again at the figure it would have today as
+     * an open claim bound by no statement (today's rates, grades, floor and late charge). A clerk is
+     * refused (403); a claim not SETTLED, or one in a closed period (409).
+     */
+    @Transactional
+    public Claim resettle(String sheetId, String user, long id) {
+        sheets.load(sheetId, user);
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can re-settle a claim");
+        }
+        if (claim.getStatus() != ClaimStatus.SETTLED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Only a SETTLED claim can be re-settled; this one is " + claim.getStatus());
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        BigDecimal old = claim.getSettledDue();
+        BigDecimal due = dueNow(sheetId, person, claim);
+        if (!claim.isCorrection()) {
+            due = sheets.withLateCharge(sheetId, user, due, true, claim.getDate(), claim.getDueBy());
+        }
+        claim.fixDue(due);
+        Claim moved = claims.saveAndFlush(claim);
+        logStatus(sheetId, user, person, moved);
+        record("CLAIM_RESETTLED", user, person, moved, moved.getNumber(), "old=" + dueText(old),
+                "new=" + dueText(moved.getSettledDue()));
+        rollup.audit(sheetId, user, before);
+        return moved;
+    }
+
+    /**
      * A steward rejects a PENDING claim with a reason: it is OPEN again, bound again by its person's
      * latest statement if that statement included it. A clerk is refused (403); a claim not PENDING (409).
      */

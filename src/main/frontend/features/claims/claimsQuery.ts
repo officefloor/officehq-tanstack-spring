@@ -6,7 +6,7 @@ import { sheetKey } from '../sheet/sheetQuery';
  *  A clerk settling above the clerk limit makes it PENDING: a steward approves it (SETTLED) or rejects it (OPEN). */
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
 /** A status change a claim's buttons ask for. */
-export type ClaimAction = 'open' | 'settle' | 'approve' | 'reject' | 'void';
+export type ClaimAction = 'open' | 'settle' | 'approve' | 'reject' | 'void' | 'resettle';
 
 /** Whether a claim is open (OPEN or PENDING): it goes overdue, bears the late charge, and a hold takes it out of the totals. */
 export function isOpen(claim: Claim): boolean {
@@ -76,7 +76,7 @@ export function updateClaim(sheetId: string, id: number, input: ClaimInput, user
   return putJson<Claim>(`${base(sheetId)}/claims/${id}`, input, user);
 }
 
-/** Move a claim to a new status; the server refuses (409) a change its status does not allow, and (403) the opener settling or approving it, or a clerk approving or rejecting. A reject carries its reason. */
+/** Move a claim to a new status; the server refuses (409) a change its status does not allow, and (403) the opener settling or approving it, or a clerk approving or rejecting (or re-settling, which a steward does to a SETTLED claim). A reject carries its reason. */
 export function claimAction(sheetId: string, id: number, action: ClaimAction, user: string, reason?: string) {
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/${action}`, action === 'reject' ? { reason } : {}, user);
 }

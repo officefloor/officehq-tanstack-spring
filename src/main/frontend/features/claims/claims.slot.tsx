@@ -106,6 +106,7 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
   { action: 'approve', label: 'Approve' },
   { action: 'reject', label: 'Reject' },
   { action: 'void', label: 'Void' },
+  { action: 'resettle', label: 'Re-settle' },
 ];
 
 // A claim's status and the buttons that change it. Every button is always offered; the server
@@ -144,10 +145,14 @@ function ClaimStatusActions({
             ? 'The user who opened a claim cannot settle it.'
             : action === 'approve'
               ? 'Only a steward who did not open the claim can approve it.'
-              : 'Only a steward can reject a claim.'
+              : action === 'resettle'
+                ? 'Only a steward can re-settle a claim.'
+                : 'Only a steward can reject a claim.'
           : e instanceof HttpError && e.status === 400
             ? 'A rejection needs a reason.'
-            : `A ${claim.status} claim cannot change that way.`,
+            : action === 'resettle' && claim.status === 'SETTLED'
+              ? 'A claim in a closed period cannot be re-settled.'
+              : `A ${claim.status} claim cannot change that way.`,
       ),
   });
 
