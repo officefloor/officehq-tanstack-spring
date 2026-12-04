@@ -1,0 +1,112 @@
+diff --git a/src/main/frontend/features/rates/due.slot.tsx b/src/main/frontend/features/rates/due.slot.tsx
+index 3e76f9561..467f551ac 100644
+--- a/src/main/frontend/features/rates/due.slot.tsx
++++ b/src/main/frontend/features/rates/due.slot.tsx
+@@ -6,7 +6,7 @@ import { usePeople } from '../people/peopleQuery';
+ import { useCurrentUser, useSheetId } from '../session/session';
+ import { useSheet, useSheetToday } from '../sheet/sheetQuery';
+ import { useFloor, useLate } from '../settings/settingsQuery';
+-import { agedDue, dueTotal, excess, trimmedSum } from './dueTotal';
++import { agedDue, dueTotal, excess, splitDue, trimmedSum } from './dueTotal';
+ import { NA, useRates } from './ratesQuery';
+ import type { Rate } from './ratesQuery';
+ import type { Claim } from '../claims/claimsQuery';
+@@ -59,6 +59,60 @@ function AgedCells({ person, sheetId, user }: { person: Person; sheetId: string;
+   );
+ }
+ 
++// The "Settled" and "Open" columns of the people table: the due of each person's counting
++// SETTLED claims, and of their counting OPEN and PENDING claims.
++function SplitCells({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
++  const claims = useClaims(sheetId, user);
++  const rates = useRates(sheetId, user);
++  const today = useSheetToday(sheetId, user);
++  const floor = useFloor(sheetId, user);
++  const late = useLate(sheetId, user);
++  const s = claims.data && rates.data && today && floor && late
++    ? splitDue(person, claims.data, rates.data, today, floor, late) : null;
++  return (
++    <>
++      <td data-testid="person-settled-total">{s ? formatCents(s.settled) : ''}</td>
++      <td data-testid="person-open-total">{s ? formatCents(s.open) : ''}</td>
++    </>
++  );
++}
++
++// The sheet's settled-total and open-total: everyone's figure simply added up (not trimmed).
++function SplitTotals() {
++  const [user] = useCurrentUser();
++  const [sheetId] = useSheetId();
++  const sheet = useSheet(sheetId, user);
++  const people = usePeople(sheetId, user, sheet.isSuccess);
++  const claims = useClaims(sheetId, user, sheet.isSuccess);
++  const rates = useRates(sheetId, user, sheet.isSuccess);
++  const floor = useFloor(sheetId, user, sheet.isSuccess);
++  const late = useLate(sheetId, user, sheet.isSuccess);
++
++  if (!user || !sheet.data) return null;
++
++  let settled = '';
++  let open = '';
++  const today = sheet.data?.today ?? '';
++  if (people.data && claims.data && rates.data && today && floor && late) {
++    let s = 0;
++    let o = 0;
++    for (const p of people.data) {
++      const f = splitDue(p, claims.data, rates.data, today, floor, late);
++      s += f.settled;
++      o += f.open;
++    }
++    settled = formatCents(s);
++    open = formatCents(o);
++  }
++
++  return (
++    <section data-testid="rollup-split">
++      Settled total: <strong data-testid="rollup-settled-total">{settled}</strong>, open total:{' '}
++      <strong data-testid="rollup-open-total">{open}</strong>
++    </section>
++  );
++}
++
+ /** The sheet's due-total in cents: everyone's due-total added up, skipping n/a, trimmed (see {@link trimmedSum}). */
+ export function sheetDueCents(people: Person[], claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): number {
+   const figures: number[] = [];
+@@ -105,5 +159,8 @@ export const contributions = [
+     Component: () => (<><th>0-30 days</th><th>31-60 days</th><th>61+ days</th></>),
+   }),
+   PersonColumnCells.fill({ order: 15.6, Component: AgedCells }),
++  PersonColumnHeads.fill({ order: 15.65, Component: () => (<><th>Settled</th><th>Open</th></>) }),
++  PersonColumnCells.fill({ order: 15.65, Component: SplitCells }),
+   HomeMain.fill({ order: 21, Component: DueTotal }),
++  HomeMain.fill({ order: 21.1, Component: SplitTotals }),
+ ];
+diff --git a/src/main/frontend/features/rates/dueTotal.ts b/src/main/frontend/features/rates/dueTotal.ts
+index e043dbd02..e99b77a5e 100644
+--- a/src/main/frontend/features/rates/dueTotal.ts
++++ b/src/main/frontend/features/rates/dueTotal.ts
+@@ -54,6 +54,24 @@ function sumOfFigures(person: Person, claims: Claim[], rates: Rate[], today: str
+   return formatCents(cents);
+ }
+ 
++/** A person's settled-total and open-total: the figures (as their due-total takes them, before the
++ *  cap, skipping n/a) of their counting SETTLED claims, and of their counting OPEN and PENDING
++ *  claims. The two add up to the untrimmed, uncapped sum of their figures; 0.00 with none. */
++export function splitDue(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late):
++  { settled: number; open: number } {
++  const held = holdsOf([person]);
++  let settled = 0;
++  let open = 0;
++  for (const c of claims) {
++    if (c.personId !== person.id || !countsLive(c, held, today)) continue;
++    const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
++    if (d === NA) continue;
++    if (c.status === 'SETTLED') settled += toCents(d);
++    else if (isOpen(c)) open += toCents(d);
++  }
++  return { settled, open };
++}
++
+ /** A sheet total in cents from each person's figure: with three or more figures, the single
+  *  highest and the single lowest are left out. */
+ export function trimmedSum(figures: number[]): number {
