@@ -44,10 +44,12 @@ public class ClaimService {
     private final PersonService personService;
     private final SettingsService settings;
     private final TransactionTemplate transactions;
+    private final ClaimLogRepository log;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, PersonService personService,
-            SettingsService settings, TransactionTemplate transactions) {
+            SettingsService settings, TransactionTemplate transactions, ClaimLogRepository log) {
+        this.log = log;
         this.transactions = transactions;
         this.settings = settings;
         this.personService = personService;
@@ -87,6 +89,7 @@ public class ClaimService {
         Claim claim = new Claim(sheetId, personId, amount, on, dueBy, note, corrects);
         claim.listAt(claims.nextListOrder());
         Claim added = claims.saveAndFlush(claim);
+        logStatus(sheetId, user, person, added);
         record("CLAIM_ADDED", user, person, added, added.getNumber());
         rollup.audit(sheetId, user, before);
         return added;
@@ -178,6 +181,7 @@ public class ClaimService {
             claim.fixDue(settling);
         }
         Claim moved = claims.saveAndFlush(claim);
+        logStatus(sheetId, user, person, moved);
         String event = switch (next) {
             case OPEN -> "CLAIM_OPENED";
             case PENDING -> "CLAIM_PENDING";
@@ -213,6 +217,7 @@ public class ClaimService {
         claim.moveTo(ClaimStatus.SETTLED);
         claim.fixDue(due);
         Claim moved = claims.saveAndFlush(claim);
+        logStatus(sheetId, user, person, moved);
         record("CLAIM_APPROVED", user, person, moved, moved.getNumber(), "due=" + dueText(moved.getSettledDue()));
         rollup.audit(sheetId, user, before);
         return moved;
@@ -230,6 +235,7 @@ public class ClaimService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         claim.moveTo(ClaimStatus.OPEN);
         Claim moved = claims.saveAndFlush(claim);
+        logStatus(sheetId, user, person, moved);
         record("CLAIM_REJECTED", user, person, moved, moved.getNumber(), "reason=" + reason);
         rollup.audit(sheetId, user, before);
         return moved;
@@ -284,6 +290,28 @@ public class ClaimService {
         }
         periods.requireOpen(sheetId, claim.getDate());
         return claim;
+    }
+
+    /** The sheet's claim status logs, by claim id, each oldest first. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<ClaimLogEntry>> logs(String sheetId) {
+        Map<Long, List<ClaimLogEntry>> byClaim = new HashMap<>();
+        for (ClaimLogEntry e : log.findBySheetIdOrderByIdAsc(sheetId)) {
+            byClaim.computeIfAbsent(e.getClaimId(), k -> new ArrayList<>()).add(e);
+        }
+        return byClaim;
+    }
+
+    /** One claim's status log, oldest first. */
+    @Transactional(readOnly = true)
+    public List<ClaimLogEntry> logOf(Claim claim) {
+        return log.findBySheetIdAndClaimIdOrderByIdAsc(claim.getSheetId(), claim.getId());
+    }
+
+    /** Log the status a claim has just taken: by whom, on the sheet's today, with its due as computed now. */
+    private void logStatus(String sheetId, String user, Person person, Claim claim) {
+        log.save(new ClaimLogEntry(sheetId, claim.getId(), claim.getStatus(), user, sheets.today(sheetId, user),
+                dueText(shown(sheetId, user, person, claim))));
     }
 
     private static String dueText(BigDecimal due) {

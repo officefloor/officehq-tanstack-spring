@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,16 +29,24 @@ public class ClaimController {
 
     /** A claim as the screen shows it; the amount always carries two decimals; settledDue is the
      *  due fixed at settling (two decimals), null when none was fixed; stated is whether the person's
-     *  latest statement bound it, and statedDue the figure it was bound to (null when n/a). */
+     *  latest statement bound it, and statedDue the figure it was bound to (null when n/a); log is
+     *  each status it has had, oldest first. */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note,
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
-            String statedDue, String corrects, LocalDate dueBy) {
-        static ClaimView of(Claim c) {
+            String statedDue, String corrects, LocalDate dueBy, List<LogLine> log) {
+        static ClaimView of(Claim c, List<ClaimLogEntry> log) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(), c.getOpenedBy(),
                     c.isStated(), c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
-                    c.getCorrects(), c.getDueBy());
+                    c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList());
+        }
+    }
+
+    /** One line of a claim's status log: the status, who moved it there, the sheet's today then and the due then (or n/a). */
+    public record LogLine(ClaimStatus status, String by, LocalDate on, String due) {
+        static LogLine of(ClaimLogEntry e) {
+            return new LogLine(e.getStatus(), e.getChangedBy(), e.getChangedOn(), e.getDue());
         }
     }
 
@@ -76,7 +85,9 @@ public class ClaimController {
     public List<ClaimView> list(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
-        return service.list(sheetId, userOf(user)).stream().map(ClaimView::of).toList();
+        List<Claim> claims = service.list(sheetId, userOf(user));
+        Map<Long, List<ClaimLogEntry>> logs = service.logs(sheetId);
+        return claims.stream().map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()))).toList();
     }
 
     @PostMapping("/people/{personId}/claims")
@@ -85,7 +96,7 @@ public class ClaimController {
             @PathVariable long personId,
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid ClaimRequest request) {
-        return ClaimView.of(service.add(sheetId, userOf(user), personId, request.amount(), request.date(), request.note(),
+        return view(service.add(sheetId, userOf(user), personId, request.amount(), request.date(), request.note(),
                 request.corrects()));
     }
 
@@ -95,7 +106,7 @@ public class ClaimController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid QuickAddRequest request) {
-        return ClaimView.of(service.quickAdd(sheetId, userOf(user), request.name(), request.amount()));
+        return view(service.quickAdd(sheetId, userOf(user), request.name(), request.amount()));
     }
 
     @PutMapping("/claims/{id}")
@@ -104,7 +115,7 @@ public class ClaimController {
             @PathVariable long id,
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid ClaimRequest request) {
-        return ClaimView.of(service.update(sheetId, userOf(user), id, request.amount(), request.date(), request.note(),
+        return view(service.update(sheetId, userOf(user), id, request.amount(), request.date(), request.note(),
                 request.corrects()));
     }
 
@@ -114,7 +125,7 @@ public class ClaimController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
             @PathVariable long id,
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
-        return ClaimView.of(service.moveTo(sheetId, userOf(user), id, ClaimStatus.OPEN));
+        return view(service.moveTo(sheetId, userOf(user), id, ClaimStatus.OPEN));
     }
 
     /** Open the selected claims together, in list order; a claim that cannot be opened is left as it is. */
@@ -133,7 +144,7 @@ public class ClaimController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
             @PathVariable long id,
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
-        return ClaimView.of(service.moveTo(sheetId, userOf(user), id, ClaimStatus.SETTLED));
+        return view(service.moveTo(sheetId, userOf(user), id, ClaimStatus.SETTLED));
     }
 
     /** A rejection as the claim's row submits it: the reason (required). */
@@ -146,7 +157,7 @@ public class ClaimController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
             @PathVariable long id,
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
-        return ClaimView.of(service.approve(sheetId, userOf(user), id));
+        return view(service.approve(sheetId, userOf(user), id));
     }
 
     /** Reject a PENDING claim with a reason (a steward): it is OPEN again. */
@@ -156,7 +167,7 @@ public class ClaimController {
             @PathVariable long id,
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid RejectRequest request) {
-        return ClaimView.of(service.reject(sheetId, userOf(user), id, request.reason().trim()));
+        return view(service.reject(sheetId, userOf(user), id, request.reason().trim()));
     }
 
     /** A reassignment as the claim's row submits it: the person the claim moves to. */
@@ -170,7 +181,7 @@ public class ClaimController {
             @PathVariable long id,
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid ReassignRequest request) {
-        return ClaimView.of(service.reassign(sheetId, userOf(user), id, request.personId()));
+        return view(service.reassign(sheetId, userOf(user), id, request.personId()));
     }
 
     /** Void a DRAFT, OPEN or PENDING claim. */
@@ -179,10 +190,15 @@ public class ClaimController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
             @PathVariable long id,
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
-        return ClaimView.of(service.moveTo(sheetId, userOf(user), id, ClaimStatus.VOID));
+        return view(service.moveTo(sheetId, userOf(user), id, ClaimStatus.VOID));
     }
 
     private static String userOf(String user) {
         return user.isBlank() ? "?" : user.trim();
+    }
+
+    /** A claim as the screen shows it, with its status log. */
+    private ClaimView view(Claim claim) {
+        return ClaimView.of(claim, service.logOf(claim));
     }
 }

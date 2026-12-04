@@ -35,7 +35,11 @@ export type Claim = {
   statedDue: string | null;
   /** The number of the SETTLED claim (same person) this one corrects; null unless it is a correction. */
   corrects: string | null;
+  /** Each status the claim has had, oldest first: who moved it there, the sheet's today then (yyyy-MM-dd) and its due then (two decimals, or n/a). */
+  log: ClaimLogLine[];
 };
+/** One line of a claim's status log. */
+export type ClaimLogLine = { status: ClaimStatus; by: string; on: string; due: string };
 /** A claim as the form submits it; a null date takes the sheet's today. A negative amount is a
  *  correction and must name (`corrects`) the number of a SETTLED claim of the same person. */
 export type ClaimInput = { amount: string; date: string | null; note: string; corrects: string | null };

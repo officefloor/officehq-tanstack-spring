@@ -86,6 +86,13 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
                 Edit
               </button>
             )}
+            <ol data-testid="claim-log">
+              {(c.log ?? []).map((l, i) => (
+                <li key={i} data-testid="claim-log-line">
+                  {`${l.status} by ${l.by} on ${l.on} due=${l.due}`}
+                </li>
+              ))}
+            </ol>
           </li>
         ))}
       </ul>
