@@ -77,6 +77,10 @@ public class Person {
     @Column(name = "contact")
     private String contact;
 
+    /** The person's tags: trimmed, lower-cased, without repeats, sorted and comma separated; null when they have none. */
+    @Column(name = "tags", length = 1000)
+    private String tags;
+
     /** The sheet the person was transferred here from; null when they were not transferred here. */
     @Column(name = "origin_sheet_id")
     private String originSheetId;
@@ -114,6 +118,7 @@ public class Person {
         aliases.forEach(a -> p.aliases.add(new Alias(a.getAlias())));
         p.terms = terms;
         p.contact = contact;
+        p.tags = tags;
         p.originSheetId = this.sheetId;
         return p;
     }
@@ -135,6 +140,7 @@ public class Person {
         p.retiredFrom = retiredFrom;
         p.terms = terms;
         p.contact = contact;
+        p.tags = tags;
         p.originSheetId = originSheetId;
         return p;
     }
@@ -242,6 +248,15 @@ public class Person {
 
     public String getContact() {
         return contact;
+    }
+
+    public String getTags() {
+        return tags;
+    }
+
+    /** Set the person's tags (comma separated; blank: none), in their stored form. */
+    public void setTags(String tags) {
+        this.tags = net.officefloor.hq.app.claim.Claim.tagsOf(tags);
     }
 
     /** Set the person's contact, in its stored form (see {@link #contactOf(String)}). */

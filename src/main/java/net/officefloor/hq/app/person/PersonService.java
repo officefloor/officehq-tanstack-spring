@@ -45,6 +45,13 @@ public class PersonService {
 
     @Transactional
     public Person add(String sheetId, String user, String name, String grade, Integer terms, String contact) {
+        return add(sheetId, user, name, grade, terms, contact, null);
+    }
+
+    /** Add a person, as {@link #add(String, String, String, String, Integer, String)}, with their tags (comma separated; blank: none). */
+    @Transactional
+    public Person add(String sheetId, String user, String name, String grade, Integer terms, String contact,
+            String tags) {
         sheets.load(sheetId, user);
         if (people.existsBySheetIdAndNameKey(sheetId, Person.keyOf(name))
                 || people.existsAlias(sheetId, Person.keyOf(name))
@@ -59,6 +66,7 @@ public class PersonService {
         Person person = new Person(sheetId, name, grade, people.nextListPosition(sheetId));
         person.setTerms(terms);
         person.setContact(contactKey);
+        person.setTags(tags);
         Person added = save(person);
         List<String> fields = new ArrayList<>(List.of("name=" + added.getName(),
                 "grade=" + added.gradeOn(sheets.today(sheetId, user))));
@@ -184,6 +192,15 @@ public class PersonService {
     @Transactional
     public Person update(String sheetId, String user, long id, long version, String name, String grade,
             LocalDate gradeFrom, Integer terms, String contact) {
+        Person p = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        return update(sheetId, user, id, version, name, grade, gradeFrom, terms, contact, p.getTags());
+    }
+
+    /** Save an edit, as {@link #update(String, String, long, long, String, String, LocalDate, Integer, String)}, with the person's tags (comma separated; blank: none). */
+    @Transactional
+    public Person update(String sheetId, String user, long id, long version, String name, String grade,
+            LocalDate gradeFrom, Integer terms, String contact, String tags) {
         LocalDate today = sheets.today(sheetId, user);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
@@ -209,6 +226,7 @@ public class PersonService {
         person.setName(name);
         boolean contactChanged = !Objects.equals(contactKey, person.getContact());
         person.setContact(contactKey);
+        person.setTags(tags);
         boolean termsChanged = !Objects.equals(terms, person.getTerms());
         person.setTerms(terms);
         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {

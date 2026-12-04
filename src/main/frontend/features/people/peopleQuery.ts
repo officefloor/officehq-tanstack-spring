@@ -32,11 +32,26 @@ export type Person = {
   origin: string | null;
   /** The person's past retirements, from their from-date to the day they were unretired, yyyy-MM-dd. */
   pastRetirements: { from: string; to: string }[];
+  /** The person's tags as stored: lower-cased, without repeats, sorted and comma separated ('' when they have none). */
+  tags?: string;
 };
 /** A hold on a person over dates, inclusive; a null end is open. */
 export type Hold = { from: string | null; to: string | null };
 /** The form's values; `gradeFrom` (yyyy-MM-dd, '' for the sheet's today) is the date the grade applies from. */
-export type PersonInput = { name: string; grade: string; gradeFrom: string; terms: string; contact: string };
+export type PersonInput = { name: string; grade: string; gradeFrom: string; terms: string; contact: string; tags: string };
+
+/** A person's tags, sorted (empty for none). */
+export function personTagList(person: Pick<Person, 'tags'>): string[] {
+  return (person.tags ?? '').split(',').filter((t) => t !== '');
+}
+
+/** A person's tags as the screen shows them: sorted, comma and space separated ('' for none). */
+export function personTagsShown(person: Pick<Person, 'tags'>): string {
+  return personTagList(person).join(', ');
+}
+
+/** The form's tags as sent: '' (none) is null; the server trims, lower-cases, sorts and drops repeats. */
+const tagsOf = (tags: string) => (tags.trim() === '' ? null : tags);
 
 /** The form's terms as sent: '' (none) is null, else the whole number of days. */
 const termsOf = (terms: string) => (terms.trim() === '' ? null : Number(terms.trim()));
@@ -69,14 +84,14 @@ export function usePeople(sheetId: string, user: string, enabled: boolean) {
 }
 
 export function addPerson(sheetId: string, input: PersonInput, user: string) {
-  return postJson<Person>(base(sheetId), { name: input.name, grade: input.grade, terms: termsOf(input.terms), contact: contactOf(input.contact) }, user);
+  return postJson<Person>(base(sheetId), { name: input.name, grade: input.grade, terms: termsOf(input.terms), contact: contactOf(input.contact), tags: tagsOf(input.tags) }, user);
 }
 
 /** Save an edit made to `version` of the person; refused (412) when someone saved it since. */
 export function updatePerson(sheetId: string, id: number, version: number, input: PersonInput, user: string) {
   return putJson<Person>(
     `${base(sheetId)}/${id}`,
-    { name: input.name, grade: input.grade, gradeFrom: input.gradeFrom === '' ? null : input.gradeFrom, version, terms: termsOf(input.terms), contact: contactOf(input.contact) },
+    { name: input.name, grade: input.grade, gradeFrom: input.gradeFrom === '' ? null : input.gradeFrom, version, terms: termsOf(input.terms), contact: contactOf(input.contact), tags: tagsOf(input.tags) },
     user,
   );
 }

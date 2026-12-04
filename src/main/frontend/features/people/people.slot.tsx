@@ -8,7 +8,7 @@ import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personCol
 import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { GRADES, addPerson, peopleKey, updatePerson, usePeople } from './peopleQuery';
+import { GRADES, addPerson, peopleKey, personTagsShown, updatePerson, usePeople } from './peopleQuery';
 import type { Person, PersonInput } from './peopleQuery';
 import { AMOUNT, claimsKey, quickAdd } from '../claims/claimsQuery';
 import { useShowRetired } from '../retire/showRetired';
@@ -61,6 +61,7 @@ function People() {
             <th>Grade</th>
             <th>Terms</th>
             <th>Contact</th>
+            <th>Tags</th>
             <th>From sheet</th>
             <PersonColumnHeads.Slot />
             <th />
@@ -73,6 +74,7 @@ function People() {
               <td data-testid="person-grade">{p.grade}</td>
               <td data-testid="person-terms">{p.terms ?? ''}</td>
               <td data-testid="person-contact">{p.contact ?? ''}</td>
+              <td data-testid="person-tags">{personTagsShown(p)}</td>
               <td data-testid="person-origin">{p.origin ?? ''}</td>
               <PersonColumnCells.Slot person={p} sheetId={sheetId} user={user} />
               <td>
@@ -114,6 +116,8 @@ function PersonForm({
   const [terms, setTerms] = useState(editing?.terms == null ? '' : String(editing.terms));
   // The person's contact; blank for none.
   const [contact, setContact] = useState(editing?.contact ?? '');
+  // The person's tags, comma separated; blank for none.
+  const [tags, setTags] = useState(editing ? personTagsShown(editing) : '');
   const [error, setError] = useState(initialError);
   // The version of the person this editor loaded: the save is refused if someone saved it since.
   const [version, setVersion] = useState(editing?.version ?? 0);
@@ -138,6 +142,7 @@ function PersonForm({
       setGrade(current.grade);
       setTerms(current.terms == null ? '' : String(current.terms));
       setContact(current.contact ?? '');
+      setTags(personTagsShown(current));
       setVersion(current.version);
     }
   };
@@ -156,6 +161,7 @@ function PersonForm({
         setGradeFrom('');
         setTerms('');
         setContact('');
+        setTags('');
       }
     },
     onError: async (e) => {
@@ -187,7 +193,13 @@ function PersonForm({
       else setError(message);
       return;
     }
-    save.mutate({ name, grade, gradeFrom: gradeFrom.trim(), terms, contact });
+    if (tags.trim().length > 1000) {
+      const message = 'Tags have at most 1000 characters.';
+      if (editing) onRefusedEdit(message);
+      else setError(message);
+      return;
+    }
+    save.mutate({ name, grade, gradeFrom: gradeFrom.trim(), terms, contact, tags });
   };
 
   return (
@@ -251,6 +263,18 @@ function PersonForm({
           value={contact}
           onChange={(e) => {
             setContact(e.target.value);
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        Tags{' '}
+        <input
+          data-testid="person-form-tags"
+          placeholder="Tags (comma separated)"
+          value={tags}
+          onChange={(e) => {
+            setTags(e.target.value);
             setError('');
           }}
         />

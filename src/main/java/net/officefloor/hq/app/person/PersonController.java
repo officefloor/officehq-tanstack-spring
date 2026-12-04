@@ -34,7 +34,7 @@ public class PersonController {
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
             boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds, Integer terms,
             String contact, List<String> aliases, boolean clashing, String origin,
-            List<RetirementView> pastRetirements) {
+            List<RetirementView> pastRetirements, String tags) {
         /** The person as shown on the sheet's today: with the grade in force then. */
         static PersonView of(Person p, LocalDate today, boolean clashing) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today),
@@ -42,7 +42,8 @@ public class PersonController {
                     p.getRetiredFrom(), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), p.getTerms(), p.getContact(),
                     p.getAliases(), clashing, p.getOriginSheetId(),
-                    p.getPastRetirements().stream().map(r -> new RetirementView(r.getFrom(), r.getTo())).toList());
+                    p.getPastRetirements().stream().map(r -> new RetirementView(r.getFrom(), r.getTo())).toList(),
+                    p.getTags() == null ? "" : p.getTags());
         }
     }
 
@@ -60,7 +61,8 @@ public class PersonController {
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             @Min(0) @Max(36500) Integer terms,
-            @Size(max = 200) String contact) {
+            @Size(max = 200) String contact,
+            @Size(max = 1000) String tags) {
     }
 
     /** An edit of a person: its new values, the date its grade applies from (blank for the sheet's
@@ -71,7 +73,8 @@ public class PersonController {
             LocalDate gradeFrom,
             @NotNull Long version,
             @Min(0) @Max(36500) Integer terms,
-            @Size(max = 200) String contact) {
+            @Size(max = 200) String contact,
+            @Size(max = 1000) String tags) {
     }
 
     /** One of a person's holds, inclusive: from its from-date (null: the beginning of time) to its
@@ -147,7 +150,7 @@ public class PersonController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid PersonRequest request) {
         return view(sheetId, user, service.add(sheetId, userOf(user), request.name(), request.grade(), request.terms(),
-                request.contact()));
+                request.contact(), request.tags()));
     }
 
     /** An import of people: lines of name,grade,terms,contact. */
@@ -175,7 +178,7 @@ public class PersonController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid PersonEditRequest request) {
         return view(sheetId, user, service.update(sheetId, userOf(user), id, request.version(), request.name(),
-                request.grade(), request.gradeFrom(), request.terms(), request.contact()));
+                request.grade(), request.gradeFrom(), request.terms(), request.contact(), request.tags()));
     }
 
     /** Give the selected people a grade from a date, in list order, each exactly as the person form would. */
