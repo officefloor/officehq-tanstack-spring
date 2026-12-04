@@ -415,6 +415,30 @@ public class ClaimService {
     }
 
     /**
+     * Remind an OPEN or PENDING claim: REMIND is written and the claim shows the sheet's today as its
+     * reminded date. Refused (409) for a claim in any other status, or one already reminded today.
+     */
+    @Transactional
+    public Claim remind(String sheetId, String user, long id) {
+        LocalDate today = sheets.today(sheetId, user);
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (claim.getStatus() != ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Only an OPEN or PENDING claim can be reminded; this one is " + claim.getStatus());
+        }
+        if (today.equals(claim.getRemindedOn())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This claim was already reminded today");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        claim.remindOn(today);
+        Claim reminded = claims.saveAndFlush(claim);
+        record("REMIND", user, person, reminded, reminded.getNumber());
+        return reminded;
+    }
+
+    /**
      * Defer an OPEN claim until a date after the sheet's today: until the sheet's today reaches it the
      * claim counts in no total, is not overdue, cannot be settled and a statement leaves it unbound.
      * Refused (409) for a claim that is not OPEN, a date not after today, or a claim in a closed period.

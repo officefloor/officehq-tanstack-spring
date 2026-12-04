@@ -45,6 +45,8 @@ export type Claim = {
   deferredUntil: string | null;
   /** How many proofs the claim has (raised by one at a time). */
   proofs: number;
+  /** The last sheet-today a reminder was written for it (yyyy-MM-dd); null when never reminded. */
+  remindedOn?: string | null;
   /** The number of the claim this one was split off; null unless it was split off another. */
   splitFrom: string | null;
   /** Whether the claim was added while its period was soft-closed. */
@@ -120,6 +122,11 @@ export function redateClaim(sheetId: string, id: number, date: string, user: str
  *  deferred or in a closed period, (422) for an amount out of range. */
 export function splitClaim(sheetId: string, id: number, amount: string, user: string) {
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/split`, { amount }, user);
+}
+
+/** Remind an OPEN or PENDING claim; the server refuses (409) any other status, or a second reminder on the same sheet-today. */
+export function remindClaim(sheetId: string, id: number, user: string) {
+  return postJson<Claim>(`${base(sheetId)}/claims/${id}/remind`, {}, user);
 }
 
 /** Raise a claim's proofs count by one; the server refuses (409) a SETTLED or VOID claim, or one in a closed period. */

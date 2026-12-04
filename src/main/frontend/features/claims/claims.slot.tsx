@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
 import { gradeOn, usePeople } from '../people/peopleQuery';
 import { claimDue, rateFor, useRates } from '../rates/ratesQuery';
-import { AMOUNT, SIGNED_AMOUNT, addClaim, addProof, claimAction, claimsKey, deferClaim, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, splitClaim, toCents, updateClaim, useClaims } from './claimsQuery';
+import { AMOUNT, SIGNED_AMOUNT, addClaim, addProof, claimAction, claimsKey, deferClaim, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, splitClaim, toCents, updateClaim, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
@@ -138,6 +138,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
             <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
             <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
+            <span data-testid="claim-reminded">{c.remindedOn ?? ''}</span>{' '}
             <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
             <ClaimStatusActions
               sheetId={sheetId}
@@ -279,6 +280,19 @@ function ClaimStatusActions({
       ),
   });
 
+  const remind = useSingleMutation({
+    mutationFn: () => remindClaim(sheetId, claim.id, user),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'Your role may not remind a claim.'
+          : claim.status !== 'OPEN' && claim.status !== 'PENDING'
+            ? `A ${claim.status} claim cannot be reminded; only an OPEN or PENDING one can.`
+            : 'This claim was already reminded today.',
+      ),
+  });
+
   const defer = useSingleMutation({
     mutationFn: (until: string) => deferClaim(sheetId, claim.id, until, user),
     onSuccess: () => {
@@ -408,6 +422,18 @@ function ClaimStatusActions({
         }}
       >
         Add proof
+      </button>{' '}
+      <button
+        type="button"
+        data-testid="claim-remind"
+        disabled={remind.isPending}
+        onClick={() => {
+          setError('');
+          onAct();
+          remind.mutate();
+        }}
+      >
+        Remind
       </button>{' '}
       <input
         type="date"

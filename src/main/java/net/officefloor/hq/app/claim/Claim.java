@@ -88,6 +88,10 @@ public class Claim {
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
 
+    /** The last sheet-today a reminder was written for the claim; null when never reminded. */
+    @Column(name = "reminded_on")
+    private LocalDate remindedOn;
+
     /** How many proofs the claim has; raised by one at a time. */
     @Column(name = "proofs", nullable = false)
     private int proofs;
@@ -161,6 +165,15 @@ public class Claim {
 
     public LocalDate getDeferredUntil() {
         return deferredUntil;
+    }
+
+    /** Mark the claim reminded on a day. */
+    public void remindOn(LocalDate on) {
+        this.remindedOn = on;
+    }
+
+    public LocalDate getRemindedOn() {
+        return remindedOn;
     }
 
     /**

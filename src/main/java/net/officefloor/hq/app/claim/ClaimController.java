@@ -38,14 +38,16 @@ public class ClaimController {
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note,
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
             String statedDue, String corrects, LocalDate dueBy, List<LogLine> log, LocalDate deferredUntil,
-            int proofs, String splitFrom, String lockedBy, boolean lateEntry) {
+            int proofs, String splitFrom, String lockedBy, boolean lateEntry,
+            LocalDate remindedOn) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(), c.getOpenedBy(),
                     c.isStated(), c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
                     c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList(), c.getDeferredUntil(),
-                    c.getProofs(), c.getSplitFrom(), c.getLockedBy(), c.isLateEntry());
+                    c.getProofs(), c.getSplitFrom(), c.getLockedBy(), c.isLateEntry(),
+                    c.getRemindedOn());
         }
     }
 
@@ -258,6 +260,15 @@ public class ClaimController {
             @PathVariable long id,
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
         return view(service.addProof(sheetId, userOf(user), id));
+    }
+
+    /** Remind an OPEN or PENDING claim, once per sheet-today. */
+    @PostMapping("/claims/{id}/remind")
+    public ClaimView remind(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return view(service.remind(sheetId, userOf(user), id));
     }
 
     /** A deferral as the claim's row submits it: the date the claim is deferred until. */
