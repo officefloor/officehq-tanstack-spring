@@ -1,0 +1,209 @@
+diff --git a/src/main/frontend/features/people/importPeople.slot.tsx b/src/main/frontend/features/people/importPeople.slot.tsx
+new file mode 100644
+index 000000000..d0f1b624c
+--- /dev/null
++++ b/src/main/frontend/features/people/importPeople.slot.tsx
+@@ -0,0 +1,80 @@
++import { useEffect, useState } from 'react';
++import type { FormEvent } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { useSingleMutation } from '../../query/useSingleMutation';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { useCurrentUser, useSheetId } from '../session/session';
++import { useSheet, sheetKey } from '../sheet/sheetQuery';
++import { importPeople } from './peopleQuery';
++
++// The import box: lines of name,grade,terms,contact (terms and contact may be absent or blank) each
++// add a person, as the person form would. The server checks every line by the form's rules first:
++// one refused line refuses the whole import. Shows how many were added; the count is cleared while
++// a new import runs.
++function ImportPeople() {
++  const [user] = useCurrentUser();
++  const [sheetId] = useSheetId();
++  const sheet = useSheet(sheetId, user);
++  const queryClient = useQueryClient();
++  const [text, setText] = useState('');
++  const [added, setAdded] = useState<number | null>(null);
++  const [error, setError] = useState('');
++  useEffect(() => {
++    setAdded(null);
++    setError('');
++  }, [sheetId]);
++
++  const run = useSingleMutation({
++    mutationFn: (t: string) => importPeople(sheetId, t, user),
++    onSuccess: async (r) => {
++      setText('');
++      setAdded(r.added);
++      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
++    },
++    onError: () => setError('The people could not be imported: nothing was added.'),
++  });
++
++  if (!user || !sheet.data) return null;
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setAdded(null);
++    setError('');
++    if (!text.trim()) {
++      setError('Paste at least one line of name,grade,terms,contact.');
++      return;
++    }
++    run.mutate(text);
++  };
++
++  return (
++    <form onSubmit={submit} data-testid="import-panel">
++      <textarea
++        data-testid="import-people"
++        aria-label="Import people (name,grade,terms,contact)"
++        placeholder="name,grade,terms,contact"
++        rows={4}
++        value={text}
++        onChange={(e) => {
++          setText(e.target.value);
++          setError('');
++        }}
++      />{' '}
++      <button type="submit" data-testid="import-submit" disabled={run.isPending}>
++        Import people
++      </button>{' '}
++      {added !== null && (
++        <>
++          Added <span data-testid="import-added">{added}</span>
++        </>
++      )}
++      {error && (
++        <span data-testid="import-error" role="alert">
++          {error}
++        </span>
++      )}
++    </form>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 11.5, Component: ImportPeople });
+diff --git a/src/main/frontend/features/people/peopleQuery.ts b/src/main/frontend/features/people/peopleQuery.ts
+index 0146b05b3..d6c907c9c 100644
+--- a/src/main/frontend/features/people/peopleQuery.ts
++++ b/src/main/frontend/features/people/peopleQuery.ts
+@@ -108,3 +108,8 @@ export function mergePerson(sheetId: string, id: number, intoId: number, user: s
+ export function transferPerson(sheetId: string, id: number, toSheet: string, user: string) {
+   return postJson<void>(`${base(sheetId)}/${id}/transfer`, { toSheet }, user);
+ }
++
++/** Import lines of name,grade,terms,contact: a person per line, all or none; how many were added. */
++export function importPeople(sheetId: string, text: string, user: string) {
++  return postJson<{ added: number }>(`${base(sheetId)}/import`, { text }, user);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 888b0cf57..0ce212f1e 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -133,6 +133,23 @@ public class PersonController {
+                 request.contact()));
+     }
+ 
++    /** An import of people: lines of name,grade,terms,contact. */
++    public record ImportRequest(@Size(max = 1_000_000) String text) {
++    }
++
++    /** How an import went: how many people it added. */
++    public record ImportView(int added) {
++    }
++
++    /** Add a person per pasted line, all or none, each as the person form would. */
++    @PostMapping("/import")
++    public ImportView importPeople(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @RequestHeader(name = "X-User", defaultValue = "") String user,
++            @RequestBody @Valid ImportRequest request) {
++        return new ImportView(service.importPeople(sheetId, userOf(user), request.text()));
++    }
++
+     @PutMapping("/{id}")
+     public PersonView update(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 7340447ad..d1aec508a 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -73,6 +73,77 @@ public class PersonService {
+         return added;
+     }
+ 
++    /** A pasted person: the line's values, as the person form would submit them. */
++    private record ImportLine(String name, String grade, Integer terms, String contact) {
++    }
++
++    /**
++     * Import people: each non-blank line is name,grade,terms,contact (terms and contact may be absent
++     * or blank). One change: every line is first held to exactly the person form's rules (a name or
++     * alias, or a contact, already on the sheet or its tree, or repeated within the paste, is
++     * refused), and if any is refused (422/409) nothing is added and nothing is written; otherwise
++     * every person is added in order, each as the form would add them. Returns how many were added.
++     */
++    @Transactional
++    public int importPeople(String sheetId, String user, String text) {
++        sheets.load(sheetId, user);
++        List<String> lines = text == null ? List.of() : text.lines().filter(l -> !l.isBlank()).toList();
++        if (lines.isEmpty()) {
++            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Paste at least one line");
++        }
++        Set<String> tree = treeKeys(sheetId);
++        Set<String> names = new java.util.HashSet<>();
++        Set<String> contacts = new java.util.HashSet<>();
++        List<ImportLine> parsed = new ArrayList<>();
++        int n = 0;
++        for (String line : lines) {
++            n++;
++            String[] parts = line.split(",", -1);
++            if (parts.length < 2 || parts.length > 4) {
++                throw invalidLine(n, "needs name,grade,terms,contact");
++            }
++            String name = parts[0];
++            if (name.isBlank() || name.trim().length() > 200) {
++                throw invalidLine(n, "the name must be given, at most 200 characters");
++            }
++            String grade = parts[1].trim();
++            if (!grade.matches("[ABC]")) {
++                throw invalidLine(n, "the grade must be A, B or C");
++            }
++            Integer terms = null;
++            if (parts.length > 2 && !parts[2].isBlank()) {
++                String t = parts[2].trim();
++                if (!t.matches("\\d{1,5}") || Integer.parseInt(t) > 36500) {
++                    throw invalidLine(n, "the terms must be whole days, 0 to 36500");
++                }
++                terms = Integer.parseInt(t);
++            }
++            String contact = parts.length > 3 ? parts[3] : null;
++            if (contact != null && contact.length() > 200) {
++                throw invalidLine(n, "the contact is too long");
++            }
++            String key = Person.keyOf(name);
++            if (!names.add(key) || people.existsBySheetIdAndNameKey(sheetId, key)
++                    || people.existsAlias(sheetId, key) || tree.contains(key)) {
++                throw nameInUse();
++            }
++            String contactKey = Person.contactOf(contact);
++            if (contactKey != null
++                    && (!contacts.add(contactKey) || people.existsBySheetIdAndContact(sheetId, contactKey))) {
++                throw contactInUse();
++            }
++            parsed.add(new ImportLine(name, grade, terms, contact));
++        }
++        for (ImportLine p : parsed) {
++            add(sheetId, user, p.name(), p.grade(), p.terms(), p.contact());
++        }
++        return parsed.size();
++    }
++
++    private static ResponseStatusException invalidLine(int n, String why) {
++        return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Line " + n + ": " + why);
++    }
++
+     /**
+      * Save an edit: the name, and the grade from a date (null: the sheet's today), keeping the grades
+      * already recorded. A grade left as the person holds it on the sheet's today, with no from-date,

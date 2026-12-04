@@ -1,0 +1,64 @@
+{
+  "checkpoint": 113,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp113_import-people",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "People can be pasted in as lines of name,grade,terms,contact into an import box (the last two may\nbe absent or blank). Every line is checked first with exactly the person form's rules (names, aliases,\ncontacts, grades, terms; a name or contact repeated within the paste is an error): if any line\nfails, an error shows on the box and nothing is imported; otherwise every person is added in order,\neach as the form would add them (PERSON_ADDED with the same fields). Show how many were added.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nPeople can be pasted in as lines of name,grade,terms,contact into an import box (the last two may\nbe absent or blank). Every line is checked first with exactly the person form's rules (names, aliases,\ncontacts, grades, terms; a name or contact repeated within the paste is an error): if any line\nfails, an error shows on the box and nothing is imported; otherwise every person is added in order,\neach as the form would add them (PERSON_ADDED with the same fields). Show how many were added.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "22f3434f34e4e876b9e6dc625ed1612ea2ee9350",
+  "reset_sha": "",
+  "preagent_sha": "493b06978dd7d26d3ae3459d8cb35e229376c18b",
+  "prev_sha": "493b06978dd7d26d3ae3459d8cb35e229376c18b",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7486758,
+    "input_tokens": 36,
+    "output_tokens": 7578,
+    "cache_read_tokens": 782739,
+    "cache_creation_tokens": 55053,
+    "num_turns": 18,
+    "duration_ms": 320938,
+    "duration_api_ms": 73309,
+    "model": "claude-opus-5-5",
+    "session_id": "073117cf-63b3-4133-988b-5114fb05263c",
+    "stop_reason": "success",
+    "result_text": "I added the people import box, and all 4 Playwright tests in `bin/e2e` pass.\n\n**How it works:** you paste lines of `name,grade,terms,contact` and press \"Import people\". The server checks every line before it adds anyone. If any line fails, an error shows on the box and nothing is added or written to the audit file. If all lines pass, each person is added in order through the same code the person form uses. That means the audit records match exactly: one `PERSON_ADDED` with the same fields, then the `ROLLUP` record. The box then shows how many were added.\n\n**The checks on each line:**\n- **Name:** must be given and at most 200 characters. It is refused if it matches, ignoring case and surrounding spaces, a name or alias already on the sheet, a name used elsewhere in the sheet's tree, or another line in the same paste.\n- **Grade:** must be A, B or C.\n- **Terms:** optional; whole days from 0 to 36500.\n- **Contact:** optional; at most 200 characters. It is refused if another person on the sheet already has it or it appears earlier in the paste, compared after trimming and lower-casing.\n- **Blank lines** are skipped. A paste with no lines at all is refused.\n\nA viewer's import is refused by the app's existing guard on changes, and so is any import on an archived sheet. This is unlike bulk grade, which goes through for a viewer and does nothing; the test expects the import to be refused.\n\n**One decision of mine:** a line with fewer than 2 or more than 4 comma-separated fields is refused, so a contact cannot contain a comma.\n\n**Where the changes are:**\n- **Server:** `PersonService.importPeople` does the checks and then the adds, and a new `POST /api/sheets/{sheetId}/people/import` endpoint in `PersonController` calls it.\n- **Front end:** `importPeople` in `peopleQuery.ts`, and a new `features/people/importPeople.slot.tsx` with the box. It uses the test ids `import-people`, `import-submit`, `import-added` and `import-error`.\n\nNo database changes were needed.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7486758,
+        "num_turns": 18,
+        "duration_ms": 320938,
+        "duration_api_ms": 73309,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp113.agent.jsonl",
+  "agent_diff_file": "cp113.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
