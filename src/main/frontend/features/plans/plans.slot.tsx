@@ -1,0 +1,194 @@
+import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { HttpError } from '../../api/http';
+import { useSingleMutation } from '../../query/useSingleMutation';
+import { HomeMain } from '../../slots/defs/homeMain';
+import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
+import { AMOUNT } from '../claims/claimsQuery';
+import type { Person } from '../people/peopleQuery';
+import { useRowError } from '../people/rowError';
+import { useCurrentUser, useSheetId } from '../session/session';
+import { sheetKey, useSheet } from '../sheet/sheetQuery';
+import { addPlan, generatePlans, plansKey, usePlans } from './plansQuery';
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const WHOLE = /^\d+$/;
+
+// The "Plans" column of the people table: the person's plans (each with how many claims it has
+// made so far), and a form that adds one: an amount, a start date (blank: the sheet's today),
+// every N days and an end date.
+function PlanCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
+  const queryClient = useQueryClient();
+  const plans = usePlans(sheetId, user);
+  const [amount, setAmount] = useState('');
+  const [start, setStart] = useState('');
+  const [every, setEvery] = useState('');
+  const [end, setEnd] = useState('');
+  const [error, setError] = useRowError(person.id);
+
+  const add = useSingleMutation({
+    mutationFn: (input: { amount: string; start: string | null; every: number; end: string }) =>
+      addPlan(sheetId, person.id, input, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
+      setAmount('');
+      setStart('');
+      setEvery('');
+      setEnd('');
+    },
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && (e.status === 400 || e.status === 422)
+          ? 'A plan needs an amount of up to two decimals, every N days (at least 1) and an end not before its start.'
+          : 'The plan could not be added.',
+      ),
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    const a = amount.trim();
+    const s = start.trim();
+    const n = every.trim();
+    const t = end.trim();
+    if (!AMOUNT.test(a)) {
+      setError('An amount has up to two decimals (and is not negative).');
+      return;
+    }
+    if ((s !== '' && !DATE.test(s)) || !DATE.test(t)) {
+      setError('A plan date is yyyy-mm-dd.');
+      return;
+    }
+    if (!WHOLE.test(n) || Number(n) < 1) {
+      setError('A plan repeats every whole number of days, at least 1.');
+      return;
+    }
+    if (s !== '' && t < s) {
+      setError('A plan cannot end before it starts.');
+      return;
+    }
+    add.mutate({ amount: a, start: s === '' ? null : s, every: Number(n), end: t });
+  };
+
+  const edited = (set: (v: string) => void) => (v: string) => {
+    set(v);
+    setError('');
+  };
+
+  return (
+    <td>
+      <ul>
+        {(plans.data ?? [])
+          .filter((p) => p.personId === person.id)
+          .map((p) => (
+            <li key={p.id} data-testid={`plan-row-${p.id}`}>
+              <span data-testid="plan-amount-shown">{p.amount}</span> from{' '}
+              <span data-testid="plan-start">{p.start}</span> every <span data-testid="plan-every">{p.every}</span>{' '}
+              days to <span data-testid="plan-end">{p.end}</span>; made{' '}
+              <span data-testid="plan-generated">{p.generated}</span>
+            </li>
+          ))}
+      </ul>
+      <form onSubmit={submit}>
+        <input
+          data-testid="plan-form-amount"
+          aria-label="Plan amount"
+          placeholder="Amount"
+          inputMode="decimal"
+          value={amount}
+          onChange={(e) => edited(setAmount)(e.target.value)}
+        />{' '}
+        <input
+          data-testid="plan-form-start"
+          aria-label="Plan start"
+          placeholder="start yyyy-mm-dd"
+          value={start}
+          onChange={(e) => edited(setStart)(e.target.value)}
+        />{' '}
+        <input
+          data-testid="plan-form-every"
+          aria-label="Plan every N days"
+          placeholder="every N days"
+          inputMode="numeric"
+          value={every}
+          onChange={(e) => edited(setEvery)(e.target.value)}
+        />{' '}
+        <input
+          data-testid="plan-form-end"
+          aria-label="Plan end"
+          placeholder="end yyyy-mm-dd"
+          value={end}
+          onChange={(e) => edited(setEnd)(e.target.value)}
+        />{' '}
+        <button type="submit" data-testid="plan-form-submit" disabled={add.isPending}>
+          Add plan
+        </button>
+        {error && (
+          <span data-testid="plan-error" role="alert">
+            {error}
+          </span>
+        )}
+      </form>
+    </td>
+  );
+}
+
+// The generate button: makes, for every plan on the sheet, the DRAFT claims due by the sheet's
+// today that it has not made yet. Shows how many were made; the count is cleared while it runs.
+function GeneratePlans() {
+  const [user] = useCurrentUser();
+  const [sheetId] = useSheetId();
+  const sheet = useSheet(sheetId, user);
+  const queryClient = useQueryClient();
+  const [made, setMade] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    setMade(null);
+    setError('');
+  }, [sheetId]);
+
+  const run = useSingleMutation({
+    mutationFn: () => generatePlans(sheetId, user),
+    onSuccess: async (r) => {
+      setMade(r.made);
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
+    },
+    onError: () => setError("The plans' claims could not be generated."),
+  });
+
+  if (!user || !sheet.data) return null;
+
+  return (
+    <section data-testid="plans-panel">
+      <button
+        type="button"
+        data-testid="plan-generate"
+        disabled={run.isPending}
+        onClick={() => {
+          setMade(null);
+          setError('');
+          run.mutate();
+        }}
+      >
+        Generate plan claims
+      </button>{' '}
+      {made !== null && (
+        <>
+          Made <span data-testid="plan-generated-count">{made}</span>
+        </>
+      )}
+      {error && (
+        <span data-testid="plan-generate-error" role="alert">
+          {error}
+        </span>
+      )}
+    </section>
+  );
+}
+
+export const contributions = [
+  PersonColumnHeads.fill({ order: 47, Component: () => <th>Plans</th> }),
+  PersonColumnCells.fill({ order: 47, Component: PlanCell }),
+  HomeMain.fill({ order: 14.5, Component: GeneratePlans }),
+];

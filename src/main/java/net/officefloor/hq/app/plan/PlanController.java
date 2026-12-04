@@ -1,0 +1,80 @@
+package net.officefloor.hq.app.plan;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** The plans on a sheet. The signed-in name travels in the X-User header. */
+@RestController
+@RequestMapping("/api/sheets/{sheetId}")
+@Validated
+public class PlanController {
+
+    /** A plan as the screen shows it; the amount always carries two decimals; generated is how many claims it has made. */
+    public record PlanView(long id, long personId, String amount, LocalDate start, int every, LocalDate end,
+            long generated) {
+        static PlanView of(PlanService.PlanWithCount p) {
+            Plan plan = p.plan();
+            return new PlanView(plan.getId(), plan.getPersonId(), plan.getAmount().toPlainString(), plan.getStart(),
+                    plan.getEvery(), plan.getEnd(), p.generated());
+        }
+    }
+
+    /** A plan as the person's row submits it (a missing start is the sheet's today). */
+    public record PlanRequest(@NotNull BigDecimal amount, LocalDate start, @NotNull Integer every,
+            @NotNull LocalDate end) {
+    }
+
+    /** How a generate went: how many claims it made. */
+    public record GenerateView(int made) {
+    }
+
+    private final PlanService service;
+
+    public PlanController(PlanService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/plans")
+    public List<PlanView> list(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return service.list(sheetId, userOf(user)).stream().map(PlanView::of).toList();
+    }
+
+    @PostMapping("/people/{personId}/plans")
+    public PlanView add(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long personId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid PlanRequest request) {
+        Plan plan = service.add(sheetId, userOf(user), personId, request.amount(), request.start(), request.every(),
+                request.end());
+        return PlanView.of(new PlanService.PlanWithCount(plan, 0));
+    }
+
+    /** Make the plans' DRAFT claims due by the sheet's today. */
+    @PostMapping("/plans/generate")
+    public GenerateView generate(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return new GenerateView(service.generate(sheetId, userOf(user)));
+    }
+
+    private static String userOf(String user) {
+        return user.isBlank() ? "?" : user.trim();
+    }
+}
