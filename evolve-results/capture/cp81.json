@@ -1,0 +1,64 @@
+{
+  "checkpoint": 81,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp81_remind",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "An OPEN or PENDING claim can be reminded (a button on the claim): REMIND is written, naming the\nclaim like every claim line, and the claim shows the sheet's today as its reminded date. A claim\ncan be reminded once per sheet-today: a second press on the same day, or a press on a claim in any\nother status, is refused with an error on the claim and writes nothing. The reminded date is the\nlast day a reminder was written, or nothing.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nAn OPEN or PENDING claim can be reminded (a button on the claim): REMIND is written, naming the\nclaim like every claim line, and the claim shows the sheet's today as its reminded date. A claim\ncan be reminded once per sheet-today: a second press on the same day, or a press on a claim in any\nother status, is refused with an error on the claim and writes nothing. The reminded date is the\nlast day a reminder was written, or nothing.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "9665562979db93e4c5a46afccd0f1c3822186241",
+  "reset_sha": "",
+  "preagent_sha": "9e16a070dd7ad011945025295e0b5d350d4c9870",
+  "prev_sha": "9e16a070dd7ad011945025295e0b5d350d4c9870",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8298855999999999,
+    "input_tokens": 44,
+    "output_tokens": 8403,
+    "cache_read_tokens": 947408,
+    "cache_creation_tokens": 59021,
+    "num_turns": 23,
+    "duration_ms": 490094,
+    "duration_api_ms": 85150,
+    "model": "claude-opus-5-5",
+    "session_id": "7c52e20a-682f-4f9d-9a5c-bf9463a6ef55",
+    "stop_reason": "success",
+    "result_text": "The remind feature is in, and `bin/e2e` now passes all 4 tests in the spec.\n\n**How it works**\n- Each claim has a **Remind** button. Pressing it on an OPEN or PENDING claim writes a `REMIND` record to the audit file, with the same claim fields as every other claim line (`person=\u2026 amount=\u2026 date=\u2026 number=\u2026`). The claim then shows the sheet's today as its reminded date.\n- A press is refused with an error on the claim, and nothing is written, if the claim is in any other status or was already reminded that sheet-today. Viewers and archived sheets are already blocked by the app's existing guard.\n- The reminded date is stored on the claim (empty until the first reminder) and appears in `claim-reminded`.\n\n**One thing to know:** my first run broke two scenarios that view the sheet \"as of\" an earlier date. Adding a column to the claim table left that table's change-history trigger out of step with its columns, so the history lost track of claims and rebuilding an earlier date failed. The new migration now drops and recreates that trigger after adding the column. Anyone adding a claim column later will need to do the same.\n\n**Changed files**\n- `src/main/resources/db/migration/V49__claim_reminded.sql`: new `reminded_on` column, plus the trigger fix.\n- `Claim.java`, `ClaimService.java` (`remind`), `ClaimController.java`: new `POST /api/sheets/{sheetId}/claims/{id}/remind` endpoint, and the reminded date (`remindedOn`) added to the claim data the screen receives.\n- `claimsQuery.ts` and `claims.slot.tsx`: the `claim-remind` button, the `claim-reminded` value and the refusal messages.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8298855999999999,
+        "num_turns": 23,
+        "duration_ms": 490094,
+        "duration_api_ms": 85150,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp81.agent.jsonl",
+  "agent_diff_file": "cp81.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
