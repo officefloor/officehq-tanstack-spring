@@ -1,0 +1,36 @@
+diff --git a/src/main/java/net/officefloor/hq/app/Audit.java b/src/main/java/net/officefloor/hq/app/Audit.java
+index 62570ea80..49248b77a 100644
+--- a/src/main/java/net/officefloor/hq/app/Audit.java
++++ b/src/main/java/net/officefloor/hq/app/Audit.java
+@@ -27,7 +27,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
+ public class Audit {
+ 
+     /** The lines that only report figures: they never say whom a delegated steward acted for. */
+-    private static final Set<String> FIGURES_ONLY = Set.of("ROLLUP", "TOTALS", "ALERT");
++    private static final Set<String> FIGURES_ONLY = Set.of("ROLLUP", "TOTALS", "ALERT", "SNAPSHOT");
+ 
+     private final Path file;
+     private final ObjectProvider<DelegationService> delegations;
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 2fba37623..f338704d3 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -43,12 +43,17 @@ public class SheetService {
+ 
+     /**
+      * Change the sheet's today; {@code then} runs once the new today is set, before how the sheet's
+-     * figures moved is audited.
++     * figures moved is audited. When the today actually changes, one SNAPSHOT line per person (in
++     * list order) first records their due-total as it stood on the day being left.
+      */
+     @Transactional
+     public Sheet setToday(String id, String user, LocalDate today, Runnable then) {
+         Sheet sheet = load(id, user);
+         RollupService.Snapshot before = rollup.snapshot(id);
++        if (!today.equals(sheet.getToday())) {
++            before.people().values().forEach(f -> audit.change("SNAPSHOT", id, user,
++                    "name=" + f.name(), "due-total=" + f.dueTotal()));
++        }
+         sheet.setToday(today);
+         Sheet saved = sheets.saveAndFlush(sheet);
+         then.run();
