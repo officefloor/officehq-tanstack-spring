@@ -26,12 +26,13 @@ public class PersonController {
     /** A person as the screen shows it: grade is the one in force on the sheet's today, grades all
      *  the dated ones; retiredFrom is null when the person is not retired. */
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
-            boolean retired, LocalDate retiredFrom, boolean held) {
+            boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds) {
         /** The person as shown on the sheet's today: with the grade in force then. */
         static PersonView of(Person p, LocalDate today) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today),
                     p.getGrades().stream().map(g -> new GradeView(g.getFrom(), g.getGrade())).toList(), p.getVersion(), p.isRetired(),
-                    p.getRetiredFrom(), p.isHeld());
+                    p.getRetiredFrom(), p.isHeld(),
+                    p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList());
         }
     }
 
@@ -52,6 +53,15 @@ public class PersonController {
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             LocalDate gradeFrom,
             @NotNull Long version) {
+    }
+
+    /** One of a person's holds, inclusive: from its from-date (null: the beginning of time) to its
+     *  to-date (null: open-ended). */
+    public record HoldView(LocalDate from, LocalDate to) {
+    }
+
+    /** A hold: its from-date (blank for the sheet's today) and its to-date (blank: open-ended). */
+    public record HoldRequest(LocalDate from, LocalDate to) {
     }
 
     /** A retirement: the date the person is retired from (blank for the sheet's today). */
@@ -100,22 +110,14 @@ public class PersonController {
         return view(sheetId, user, service.retire(sheetId, userOf(user), id, request.from()));
     }
 
-    /** Put the person on hold; refused (409) when they are already held. */
+    /** Put a hold on the person; refused (400) when it ends before it starts. */
     @PostMapping("/{id}/hold")
     public PersonView hold(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
             @PathVariable long id,
-            @RequestHeader(name = "X-User", defaultValue = "") String user) {
-        return view(sheetId, user, service.hold(sheetId, userOf(user), id, true));
-    }
-
-    /** Take the person off hold; refused (409) when they are not held. */
-    @PostMapping("/{id}/release")
-    public PersonView release(
-            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
-            @PathVariable long id,
-            @RequestHeader(name = "X-User", defaultValue = "") String user) {
-        return view(sheetId, user, service.hold(sheetId, userOf(user), id, false));
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody HoldRequest request) {
+        return view(sheetId, user, service.hold(sheetId, userOf(user), id, request.from(), request.to()));
     }
 
     private PersonView view(String sheetId, String user, Person person) {

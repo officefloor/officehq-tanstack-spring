@@ -2,7 +2,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
 import { usePeople } from '../people/peopleQuery';
-import { claimed, heldIds, useClaims } from './claimsQuery';
+import { claimed, holdsOf, useClaims } from './claimsQuery';
 
 // The sheet's claimed-total: everyone's claims added up.
 function ClaimedTotal() {
@@ -16,7 +16,7 @@ function ClaimedTotal() {
 
   return (
     <section data-testid="rollup">
-      Claimed total: <strong data-testid="rollup-claimed-total">{claims.data && people.data ? claimed(claims.data, heldIds(people.data)) : ''}</strong>
+      Claimed total: <strong data-testid="rollup-claimed-total">{claims.data && people.data ? claimed(claims.data, holdsOf(people.data)) : ''}</strong>
       {claims.isError && <p role="alert">The claims could not be loaded.</p>}
     </section>
   );

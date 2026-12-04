@@ -1,4 +1,4 @@
-import { countsLive, formatCents, isBound, toCents } from '../claims/claimsQuery';
+import { countsLive, holdsOf, formatCents, isBound, toCents } from '../claims/claimsQuery';
 import type { Claim } from '../claims/claimsQuery';
 import type { Late } from '../claims/overdue';
 import { gradeOn } from '../people/peopleQuery';
@@ -11,10 +11,10 @@ import type { Rate } from './ratesQuery';
  * claim's frozen figure, else a stated claim's bound figure, else live at the grade's rate on the
  * claim's date), skipping n/a; 0.00 with nothing that counts. When the grade has no rate on the
  * sheet's today it is n/a, unless a settled or stated claim, or one priced at another grade, keeps a figure: then it is the sum of
- * the figures there are. A live figure is raised to the sheet's floor; an OPEN, overdue claim's late charge is added on top. While the person is on hold their open (OPEN or PENDING) claims count for nothing.
+ * the figures there are. A live figure is raised to the sheet's floor; an OPEN, overdue claim's late charge is added on top. Their open (OPEN or PENDING) claims dated within one of their holds count for nothing, unless a statement binds them.
  */
 export function dueTotal(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): string {
-  const held = person.held ? new Set([person.id]) : new Set<number>();
+  const held = holdsOf([person]);
   let cents = 0;
   let keptSettled = false;
   for (const c of claims) {

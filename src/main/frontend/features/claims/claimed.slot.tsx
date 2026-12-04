@@ -1,12 +1,12 @@
 import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
 import type { Person } from '../people/peopleQuery';
-import { claimed, useClaims } from './claimsQuery';
+import { claimed, holdsOf, useClaims } from './claimsQuery';
 
 // The "Claimed" column of the people table: the sum of each person's claims.
 function ClaimedCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
   const claims = useClaims(sheetId, user);
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
-  const held = person.held ? new Set([person.id]) : new Set<number>();
+  const held = holdsOf([person]);
   return <td data-testid="person-claimed">{claims.data ? claimed(mine, held) : ''}</td>;
 }
 

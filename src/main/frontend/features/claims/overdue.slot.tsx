@@ -7,7 +7,7 @@ import type { Rate } from '../rates/ratesQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useFloor, useLate } from '../settings/settingsQuery';
 import { useSheet } from '../sheet/sheetQuery';
-import { countsLive, formatCents, toCents, useClaims } from './claimsQuery';
+import { countsLive, formatCents, holdsOf, toCents, useClaims } from './claimsQuery';
 import type { Claim } from './claimsQuery';
 import { isOverdue } from './overdue';
 import type { Late } from './overdue';
@@ -16,11 +16,11 @@ type Overdue = { count: number; cents: number };
 
 /**
  * A person's overdue figures: how many of their counting claims are overdue (OPEN, due-by before
- * the sheet's today), and the sum of those claims' dues as each shows it (late charge included), skipping n/a. While the
- * person is on hold their OPEN claims do not count.
+ * the sheet's today), and the sum of those claims' dues as each shows it (late charge included), skipping n/a. Their open
+ * claims dated within one of their holds do not count, unless a statement binds them.
  */
 function overdueOf(person: Person, claims: Claim[], rates: Rate[], floor: string, late: Late): Overdue {
-  const held = person.held ? new Set([person.id]) : new Set<number>();
+  const held = holdsOf([person]);
   let count = 0;
   let cents = 0;
   for (const c of claims) {

@@ -91,14 +91,24 @@ export function counts(claim: Claim): boolean {
   return isOpen(claim) || claim.status === 'SETTLED';
 }
 
-/** The ids of the people on hold: their open (OPEN or PENDING) claims count in no live total. */
-export function heldIds(people: { id: number; held: boolean }[]): Set<number> {
-  return new Set(people.filter((p) => p.held).map((p) => p.id));
+/** A hold over dates (yyyy-MM-dd), inclusive; a null end is open. */
+type HoldSpan = { from: string | null; to: string | null };
+/** Each person's holds, by person id. */
+export type Holds = Map<number, HoldSpan[]>;
+
+/** The people's holds, by person id: their open claims dated within one count in no live total. */
+export function holdsOf(people: { id: number; holds?: HoldSpan[] }[]): Holds {
+  return new Map(people.map((p) => [p.id, p.holds ?? []]));
 }
 
-/** Whether a claim counts toward the live totals: it counts, and is not open for a person on hold. */
-export function countsLive(claim: Claim, held: Set<number>): boolean {
-  return counts(claim) && !(isOpen(claim) && held.has(claim.personId));
+/** Whether a claim counts toward the live totals: it counts, and is not an open (OPEN or PENDING)
+ *  claim dated within a hold of its person, unless a statement binds it. */
+export function countsLive(claim: Claim, holds: Holds): boolean {
+  if (!counts(claim)) return false;
+  if (!isOpen(claim) || isBound(claim)) return true;
+  return !(holds.get(claim.personId) ?? []).some(
+    (h) => (h.from === null || claim.date >= h.from) && (h.to === null || claim.date <= h.to),
+  );
 }
 
 /** An amount as a claim takes it: 0.00 or more, with up to two decimals. */
@@ -122,8 +132,8 @@ export function formatCents(cents: number): string {
 }
 
 /** The sum of the counting (OPEN, PENDING and SETTLED) claims' amounts, with two decimals, leaving out the
- *  open claims of the people on hold. */
-export function claimed(claims: Claim[], held: Set<number> = new Set()): string {
+ *  open claims dated within a hold of their person. */
+export function claimed(claims: Claim[], held: Holds = new Map()): string {
   return formatCents(claims.filter((c) => countsLive(c, held)).reduce((sum, c) => sum + toCents(c.amount), 0));
 }
 

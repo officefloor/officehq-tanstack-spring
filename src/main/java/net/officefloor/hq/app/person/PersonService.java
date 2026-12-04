@@ -97,22 +97,22 @@ public class PersonService {
     }
 
     /**
-     * Put the person on hold (held true) or take them off it (false), auditing PERSON_HELD or
-     * PERSON_RELEASED and how the figures moved. Refused (409) when they already are so.
+     * Put a hold on the person from a date (null: the sheet's today) to a date (null: open-ended),
+     * auditing PERSON_HELD and how the figures moved. Refused (400) when it ends before it starts.
      */
     @Transactional
-    public Person hold(String sheetId, String user, long id, boolean held) {
-        sheets.load(sheetId, user);
+    public Person hold(String sheetId, String user, long id, LocalDate from, LocalDate to) {
+        LocalDate today = sheets.today(sheetId, user);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-        if (person.isHeld() == held) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    held ? "The person is already on hold" : "The person is not on hold");
+        LocalDate start = from == null ? today : from;
+        if (to != null && to.isBefore(start)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A hold cannot end before it starts");
         }
         RollupService.Snapshot before = rollup.snapshot(sheetId);
-        person.setHeld(held);
+        person.addHold(start, to);
         Person saved = save(person);
-        audit.change(held ? "PERSON_HELD" : "PERSON_RELEASED", sheetId, user, "name=" + saved.getName());
+        audit.change("PERSON_HELD", sheetId, user, "name=" + saved.getName(), "from=" + start);
         rollup.audit(sheetId, user, before);
         return saved;
     }

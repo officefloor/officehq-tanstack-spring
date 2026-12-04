@@ -16,8 +16,13 @@ export type Person = {
   version: number;
   retired: boolean;
   retiredFrom: string | null;
+  /** Whether the person has any hold. */
   held: boolean;
+  /** The person's holds, inclusive: from (null: the beginning of time) to (null: open-ended), yyyy-MM-dd. */
+  holds: Hold[];
 };
+/** A hold on a person over dates, inclusive; a null end is open. */
+export type Hold = { from: string | null; to: string | null };
 /** The form's values; `gradeFrom` (yyyy-MM-dd, '' for the sheet's today) is the date the grade applies from. */
 export type PersonInput = { name: string; grade: string; gradeFrom: string };
 
@@ -58,9 +63,10 @@ export function updatePerson(sheetId: string, id: number, version: number, input
   );
 }
 
-/** Put the person on hold (true) or take them off it (false); refused (409) when already so. */
-export function holdPerson(sheetId: string, id: number, held: boolean, user: string) {
-  return postJson<Person>(`${base(sheetId)}/${id}/${held ? 'hold' : 'release'}`, {}, user);
+/** Put a hold on the person from a date ('' for the sheet's today) to a date ('' for open-ended);
+ *  refused (400) when it ends before it starts. */
+export function holdPerson(sheetId: string, id: number, from: string, to: string, user: string) {
+  return postJson<Person>(`${base(sheetId)}/${id}/hold`, { from: from === '' ? null : from, to: to === '' ? null : to }, user);
 }
 
 /** Retire the person from a date ('' for the sheet's today). */
