@@ -1,0 +1,64 @@
+{
+  "checkpoint": 71,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp71_cancel-statement",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can cancel a person's last statement (a button on the row; STATEMENT_CANCELLED\nname=<name> due-total=<the cancelled statement's due-total>; anyone else, or a person with no\nstatement, is refused with an error on the row). The claims that statement bound become live\nagain; a figure bound by a statement before it is not restored. The statement count goes down by\none, and the row shows the statement before it (or nothing).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can cancel a person's last statement (a button on the row; STATEMENT_CANCELLED\nname=<name> due-total=<the cancelled statement's due-total>; anyone else, or a person with no\nstatement, is refused with an error on the row). The claims that statement bound become live\nagain; a figure bound by a statement before it is not restored. The statement count goes down by\none, and the row shows the statement before it (or nothing).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "ca2e092987b6854072e2df5ebbd16e73705552a8",
+  "reset_sha": "",
+  "preagent_sha": "d09323031302dd27e00043f2e06e4071c0edc38e",
+  "prev_sha": "d09323031302dd27e00043f2e06e4071c0edc38e",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.9149422,
+    "input_tokens": 20,
+    "output_tokens": 3178,
+    "cache_read_tokens": 567706,
+    "cache_creation_tokens": 10884,
+    "num_turns": 9,
+    "duration_ms": 186244,
+    "duration_api_ms": 104163,
+    "model": "claude-opus-5-5",
+    "session_id": "3703a72c-02d2-4982-9206-85b5731a1287",
+    "stop_reason": "success",
+    "result_text": "Stewards can now cancel a person's last statement, and all four acceptance tests pass with `bin/e2e`. One test needed a fix to period auto-closing as well, explained below.\n\n**What cancelling does:**\n- **Who can do it:** only a steward, including someone acting as steward under a delegation. Anyone else, or a cancel on a person with no statement, gets an error on the row and nothing is changed.\n- **Claims:** every claim still bound to a figure for that person becomes live again. Figures from earlier statements are not brought back.\n- **The statement:** the last statement is deleted, so the count drops by one and the row shows the previous statement, or nothing if there isn't one.\n- **Audit:** it writes `STATEMENT_CANCELLED name=\u2026 due-total=\u2026` using the cancelled statement's due-total. If any totals changed, the usual `ROLLUP`/`TOTALS` lines follow.\n\n**Where the changes are:**\n- **Server:** a new `DELETE /api/sheets/{sheetId}/people/{personId}/statements/last` endpoint in `StatementController`, a `cancel` method in `StatementService`, and a \"find the last statement\" query in `StatementRepository`. No database migration was needed.\n- **Front end:** a \"Cancel statement\" button (`person-unstate`) in the Statements column (`statements.slot.tsx`) and a `cancelStatement` call in `statementsQuery.ts`. A refusal uses the existing `person-error`.\n\n**Fix outside the request:** scenario 3 failed because moving the sheet's today forward also hard-closed a soft-closed period. That wrote an extra `PERIOD_CLOSED \u2026 auto=yes` line and recalculated the period's total (10.50 instead of the fixed 10.00). The code's own comment says auto-close applies only to open periods, and the test expects that. I changed the filter in `PeriodService.autoClose` from `!p.isHardClosed()` to `!p.isClosed()`, so soft-closed periods are now left alone. This changes existing behaviour, so check it's what you want.\n\nI checked the role directly rather than adding a new entry to the permission settings, so who can cancel can't be changed in the settings screen.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.9149422,
+        "num_turns": 9,
+        "duration_ms": 186244,
+        "duration_api_ms": 104163,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp71.agent.jsonl",
+  "agent_diff_file": "cp71.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

@@ -1,0 +1,184 @@
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index 7966c4775..605fa7628 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -4,7 +4,7 @@ import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personCol
+ import type { Person } from '../people/peopleQuery';
+ import { useRowError } from '../people/rowError';
+ import { claimsKey } from '../claims/claimsQuery';
+-import { statementsKey, takeStatement, useStatements } from './statementsQuery';
++import { cancelStatement, statementsKey, takeStatement, useStatements } from './statementsQuery';
+ 
+ // The "Statements" column of the people table: the button that takes a statement, how many have
+ // been taken, and the last one's due-total and date.
+@@ -24,6 +24,16 @@ function StatementCell({ person, sheetId, user }: { person: Person; sheetId: str
+     onError: () => setError('The statement could not be taken.'),
+   });
+ 
++  const cancel = useSingleMutation({
++    mutationFn: () => cancelStatement(sheetId, person.id, user),
++    onSuccess: () =>
++      Promise.all([
++        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
++        queryClient.invalidateQueries({ queryKey: statementsKey(sheetId) }),
++      ]),
++    onError: () => setError('The statement could not be cancelled.'),
++  });
++
+   return (
+     <td>
+       <button
+@@ -37,6 +47,17 @@ function StatementCell({ person, sheetId, user }: { person: Person; sheetId: str
+       >
+         Statement
+       </button>{' '}
++      <button
++        type="button"
++        data-testid="person-unstate"
++        disabled={cancel.isPending}
++        onClick={() => {
++          setError('');
++          cancel.mutate();
++        }}
++      >
++        Cancel statement
++      </button>{' '}
+       <span data-testid="person-statement-count">{statements.data ? (mine?.count ?? 0) : ''}</span>{' '}
+       <span data-testid="person-stated-total">{mine?.dueTotal ?? ''}</span>{' '}
+       <span data-testid="person-statement-date">{mine?.date ?? ''}</span>
+diff --git a/src/main/frontend/features/statements/statementsQuery.ts b/src/main/frontend/features/statements/statementsQuery.ts
+index 9cecdf37a..18e95b1a2 100644
+--- a/src/main/frontend/features/statements/statementsQuery.ts
++++ b/src/main/frontend/features/statements/statementsQuery.ts
+@@ -1,5 +1,5 @@
+ import { useQuery } from '@tanstack/react-query';
+-import { getJson, postJson } from '../../api/http';
++import { deleteJson, getJson, postJson } from '../../api/http';
+ import { sheetKey } from '../sheet/sheetQuery';
+ 
+ /** A person's statements: how many were taken, and the last one's due-total (two decimals, or
+@@ -23,3 +23,8 @@ export function useStatements(sheetId: string, user: string) {
+ export function takeStatement(sheetId: string, personId: number, user: string) {
+   return postJson<void>(`${base(sheetId)}/people/${personId}/statements`, {}, user);
+ }
++
++/** Cancel the person's last statement (a steward): the claims it bound are live again. */
++export function cancelStatement(sheetId: string, personId: number, user: string) {
++  return deleteJson<void>(`${base(sheetId)}/people/${personId}/statements/last`, user);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index 8b15f466a..5657b032c 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -151,7 +151,7 @@ public class PeriodService {
+         sheetRows.lockById(sheetId);
+         LocalDate today = sheet.getToday();
+         periods.findBySheetIdOrderByFromAscIdAsc(sheetId).stream()
+-                .filter(p -> !p.isHardClosed() && p.getTo().plusDays(grace).isBefore(today))
++                .filter(p -> !p.isClosed() && p.getTo().plusDays(grace).isBefore(today))
+                 .sorted(java.util.Comparator.comparing(Period::getTo).thenComparing(Period::getId))
+                 .forEach(p -> close(sheetId, user, p, true, false));
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementController.java b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+index 12d563780..98e329e39 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementController.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
+ import java.util.List;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.DeleteMapping;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.PostMapping;
+@@ -44,6 +45,16 @@ public class StatementController {
+         service.take(sheetId, userOf(user), personId);
+     }
+ 
++    /** Cancel the person's last statement (a steward). */
++    @DeleteMapping("/people/{personId}/statements/last")
++    @ResponseStatus(HttpStatus.NO_CONTENT)
++    public void cancel(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @PathVariable long personId,
++            @RequestHeader(name = "X-User", defaultValue = "") String user) {
++        service.cancel(sheetId, userOf(user), personId);
++    }
++
+     private static String userOf(String user) {
+         return user.isBlank() ? "?" : user.trim();
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java b/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
+index 90fe8576b..3039c2849 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
+@@ -7,4 +7,7 @@ public interface StatementRepository extends JpaRepository<Statement, Long> {
+ 
+     /** The sheet's statements, oldest first. */
+     List<Statement> findBySheetIdOrderByIdAsc(String sheetId);
++
++    /** The person's last statement on the sheet, if any. */
++    java.util.Optional<Statement> findFirstBySheetIdAndPersonIdOrderByIdDesc(String sheetId, Long personId);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index e3436554b..34dd8b4d8 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -17,6 +17,8 @@ import net.officefloor.hq.app.person.PersonRepository;
+ import net.officefloor.hq.app.rate.Rate;
+ import net.officefloor.hq.app.rate.RateRepository;
+ import net.officefloor.hq.app.sheet.SheetService;
++import net.officefloor.hq.app.settings.Role;
++import net.officefloor.hq.app.settings.SettingsService;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -41,10 +43,13 @@ public class StatementService {
+     private final SheetService sheets;
+     private final Audit audit;
+     private final RollupService rollup;
++    private final SettingsService settings;
+ 
+     public StatementService(StatementRepository statements, ClaimRepository claims, ClaimService claimService,
+-            PersonRepository people, RateRepository rates, SheetService sheets, Audit audit, RollupService rollup) {
++            PersonRepository people, RateRepository rates, SheetService sheets, Audit audit, RollupService rollup,
++            SettingsService settings) {
+         this.rollup = rollup;
++        this.settings = settings;
+         this.statements = statements;
+         this.claims = claims;
+         this.claimService = claimService;
+@@ -113,4 +118,33 @@ public class StatementService {
+         rollup.audit(sheetId, user, before);
+         return taken;
+     }
++
++    /**
++     * Cancel the person's last statement (a steward only): the claims it bound are live again (a
++     * figure an earlier statement bound is not restored) and the statement is removed. Refused (403)
++     * for anyone else, (409) when the person has no statement.
++     */
++    @Transactional
++    public void cancel(String sheetId, String user, long personId) {
++        sheets.load(sheetId, user);
++        Person person = people.findByIdAndSheetId(personId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can cancel a statement.");
++        }
++        List<Claim> theirs = claims.lockBySheetIdAndPersonId(sheetId, personId);
++        Statement last = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The person has no statement."));
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        for (Claim c : theirs) {
++            if (c.isStated()) {
++                c.unbind();
++            }
++        }
++        claims.saveAllAndFlush(theirs);
++        statements.delete(last);
++        statements.flush();
++        audit.change("STATEMENT_CANCELLED", sheetId, user, "name=" + person.getName(), "due-total=" + last.getDueTotal());
++        rollup.audit(sheetId, user, before);
++    }
+ }
