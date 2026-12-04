@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -42,6 +43,16 @@ public class StatementController {
             @PathVariable long personId,
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
         service.take(sheetId, userOf(user), personId);
+    }
+
+    /** Cancel the person's last statement (a steward). */
+    @DeleteMapping("/people/{personId}/statements/last")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancel(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long personId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        service.cancel(sheetId, userOf(user), personId);
     }
 
     private static String userOf(String user) {

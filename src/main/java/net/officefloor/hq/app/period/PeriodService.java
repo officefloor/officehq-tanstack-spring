@@ -151,7 +151,7 @@ public class PeriodService {
         sheetRows.lockById(sheetId);
         LocalDate today = sheet.getToday();
         periods.findBySheetIdOrderByFromAscIdAsc(sheetId).stream()
-                .filter(p -> !p.isHardClosed() && p.getTo().plusDays(grace).isBefore(today))
+                .filter(p -> !p.isClosed() && p.getTo().plusDays(grace).isBefore(today))
                 .sorted(java.util.Comparator.comparing(Period::getTo).thenComparing(Period::getId))
                 .forEach(p -> close(sheetId, user, p, true, false));
     }

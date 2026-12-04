@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { getJson, postJson } from '../../api/http';
+import { deleteJson, getJson, postJson } from '../../api/http';
 import { sheetKey } from '../sheet/sheetQuery';
 
 /** A person's statements: how many were taken, and the last one's due-total (two decimals, or
@@ -22,4 +22,9 @@ export function useStatements(sheetId: string, user: string) {
 /** Take a statement for the person: binds their counting claims to the figures they have now. */
 export function takeStatement(sheetId: string, personId: number, user: string) {
   return postJson<void>(`${base(sheetId)}/people/${personId}/statements`, {}, user);
+}
+
+/** Cancel the person's last statement (a steward): the claims it bound are live again. */
+export function cancelStatement(sheetId: string, personId: number, user: string) {
+  return deleteJson<void>(`${base(sheetId)}/people/${personId}/statements/last`, user);
 }

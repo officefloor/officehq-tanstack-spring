@@ -4,7 +4,7 @@ import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personCol
 import type { Person } from '../people/peopleQuery';
 import { useRowError } from '../people/rowError';
 import { claimsKey } from '../claims/claimsQuery';
-import { statementsKey, takeStatement, useStatements } from './statementsQuery';
+import { cancelStatement, statementsKey, takeStatement, useStatements } from './statementsQuery';
 
 // The "Statements" column of the people table: the button that takes a statement, how many have
 // been taken, and the last one's due-total and date.
@@ -24,6 +24,16 @@ function StatementCell({ person, sheetId, user }: { person: Person; sheetId: str
     onError: () => setError('The statement could not be taken.'),
   });
 
+  const cancel = useSingleMutation({
+    mutationFn: () => cancelStatement(sheetId, person.id, user),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: statementsKey(sheetId) }),
+      ]),
+    onError: () => setError('The statement could not be cancelled.'),
+  });
+
   return (
     <td>
       <button
@@ -36,6 +46,17 @@ function StatementCell({ person, sheetId, user }: { person: Person; sheetId: str
         }}
       >
         Statement
+      </button>{' '}
+      <button
+        type="button"
+        data-testid="person-unstate"
+        disabled={cancel.isPending}
+        onClick={() => {
+          setError('');
+          cancel.mutate();
+        }}
+      >
+        Cancel statement
       </button>{' '}
       <span data-testid="person-statement-count">{statements.data ? (mine?.count ?? 0) : ''}</span>{' '}
       <span data-testid="person-stated-total">{mine?.dueTotal ?? ''}</span>{' '}
