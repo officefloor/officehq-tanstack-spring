@@ -253,6 +253,23 @@ public class PersonController {
         return new BulkRetireResult(people.bulkRetire(sheetId, user, request.personIds(), request.date()));
     }
 
+    /**
+     * Hold the selected people from a date (blank: the sheet's today) to an optional to-date, each
+     * in list order exactly as the row's hold would: how many were held. A date that is not
+     * yyyy-mm-dd, or a to-date before the from-date, is refused (400) and nothing changes.
+     */
+    @PostMapping("/bulk-hold")
+    public BulkHoldResult bulkHold(@PathVariable String sheetId, @Valid @RequestBody BulkHoldRequest request,
+            HttpSession session) {
+        String user = currentUser.require(session);
+        // a bulk button: a viewer's press, or any press on an archived sheet, goes through with
+        // every selected person refused and nothing changed
+        if (access.isViewer(sheetId, user) || access.isArchived(sheetId)) {
+            return new BulkHoldResult(0);
+        }
+        return new BulkHoldResult(people.bulkHold(sheetId, user, request.personIds(), request.from(), request.to()));
+    }
+
     private PersonView view(String sheetId, String user, Person person) {
         return PersonView.of(person, people.today(sheetId),
                 people.patronNames(sheetId).getOrDefault(person.getId(), List.of()),

@@ -35,7 +35,7 @@ public class ViewerGuard implements WebMvcConfigurer, HandlerInterceptor {
     private static final Set<String> CHANGES = Set.of("POST", "PUT", "PATCH", "DELETE");
     /** The bulk buttons: each selected item is refused on its own, so the press goes through. */
     private static final Set<String> BULK = Set.of("/claims/bulk-open", "/claims/bulk-settle", "/claims/bulk-void",
-            "/people/bulk-grade", "/people/bulk-retire", "/plans/generate", "/periods/generate",
+            "/people/bulk-grade", "/people/bulk-retire", "/people/bulk-hold", "/plans/generate", "/periods/generate",
             "/periods/generate-fy", "/periods/generate-quarters");
 
     private final AccessService access;

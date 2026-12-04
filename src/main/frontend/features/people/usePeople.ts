@@ -272,6 +272,22 @@ export function useBulkRetire(sheetId: string) {
   });
 }
 
+export type BulkHoldResult = { held: number };
+
+/** Hold the selected people from a date (blank: the sheet's today) to an optional to-date
+ *  together, each in list order exactly as the row's hold would; the server reports how many were
+ *  held. A date not yyyy-mm-dd, or a to-date before the from-date, is refused (400) and nothing
+ *  changes. */
+export function useBulkHold(sheetId: string) {
+  return useMutation({
+    mutationFn: (req: { personIds: number[]; from: string; to: string }) =>
+      postJson<BulkHoldResult>(`${peoplePath(sheetId)}/bulk-hold`, req),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+}
+
 /** The row's grade select: record the grade from the sheet's today exactly as the person form
  *  would, sending the version the row showed; refused as the form's save would be (a version no
  *  longer current: 412). Every figure under the sheet may move, so it is all fetched afresh. */

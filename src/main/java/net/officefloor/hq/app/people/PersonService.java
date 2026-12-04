@@ -386,6 +386,34 @@ public class PersonService {
     }
 
     /**
+     * Holds the selected people from {@code fromText} (blank: the sheet's today) to {@code toText}
+     * (blank: open ended), each in list order (by position) exactly as the row's hold would: each
+     * records its PERSON_HELD and the rollup lines that move. All or nothing: a date that is not
+     * yyyy-mm-dd, or a to-date before the from-date, is refused (400) before anyone changes. A
+     * selected id not on the sheet is skipped. Returns how many were held.
+     */
+    @Transactional
+    public int bulkHold(String sheetId, String user, List<Long> personIds, String fromText, String toText) {
+        String f = fromText == null ? "" : fromText.strip();
+        String t = toText == null ? "" : toText.strip();
+        LocalDate from = f.isEmpty() ? sheets.today(sheetId) : parseDate(f);
+        LocalDate to = t.isEmpty() ? null : parseDate(t);
+        if (to != null && to.isBefore(from)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the to-date is before the from-date");
+        }
+        Set<Long> selected = Set.copyOf(personIds);
+        int held = 0;
+        for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+            if (!selected.contains(person.getId())) {
+                continue;
+            }
+            hold(sheetId, user, person.getId(), f, t);
+            held++;
+        }
+        return held;
+    }
+
+    /**
      * Retires the person from the date given (the sheet's today when blank); a date that is not
      * yyyy-mm-dd is refused (400). They count as retired at once, whatever the date; from the
      * day the date is reached their unbound OPEN and PENDING claims count in no live total.
