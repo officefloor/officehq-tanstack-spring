@@ -11,7 +11,7 @@ import { addHoliday, holidaysKey, useHolidays } from './holidaysQuery';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // The sheet's holidays: a date entry that adds one, and the list of them by date. A claim's
-// due-by that would fall on a holiday is moved to the next day that is not one.
+// due-by counts business days, skipping weekends and the holidays on the sheet when it is created.
 function Holidays() {
   const [user] = useCurrentUser();
   const [sheetId] = useSheetId();

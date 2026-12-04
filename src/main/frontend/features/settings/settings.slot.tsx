@@ -9,7 +9,7 @@ import { CAP, DATED_KEYS, FLOOR, GRACE_DAYS, GRADES, LATE_PCT, LIMIT, NOTE_THRES
 import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuery';
 
 // The sheet's settings: the clerk limit (the largest due a clerk may settle), the floor (a claim's
-// live due is at least this), the terms (a claim is due by its date plus this many days; a grade may
+// live due is at least this), the terms (a claim is due this many business days after its date; a grade may
 // have its own, and a claim's due-by is fixed when it is created), the late percent (an
 // overdue claim's due gains this percent of its figure per full 30 days overdue), and the role each
 // user name holds — clerk (the default for any name), steward (settles anything) or viewer (sees

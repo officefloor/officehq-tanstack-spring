@@ -915,12 +915,12 @@ public class ClaimService {
         audit.change(event, claim.getSheetId(), user, fields.toArray(String[]::new));
     }
 
-    /** A claim's due-by, fixed at creation: its date plus the person's own terms, else the terms of
-     *  their grade in force on the date, else the sheet's terms then. */
+    /** A claim's due-by, fixed at creation: the terms-th business day after its date, with the
+     *  person's own terms, else the terms of their grade in force on the date, else the sheet's terms
+     *  then; the holidays are those on the sheet now (a holiday added later leaves it as it is). */
     private LocalDate dueBy(String sheetId, String user, Person person, LocalDate on) {
         Integer own = person.getTerms();
-        LocalDate due = on.plusDays(own != null ? own : sheets.load(sheetId, user).termsFor(person.gradeOn(on), on));
-        // moved past the holidays on the sheet now; a holiday added later leaves it as it is
-        return holidays.pastHolidays(sheetId, due);
+        int terms = own != null ? own : sheets.load(sheetId, user).termsFor(person.gradeOn(on), on);
+        return holidays.businessDaysAfter(sheetId, on, terms);
     }
 }

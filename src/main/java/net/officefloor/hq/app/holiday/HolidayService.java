@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** A sheet's holidays, and moving a due-by past them. */
+/** A sheet's holidays, and counting business days past them. */
 @Service
 public class HolidayService {
 
@@ -54,16 +54,12 @@ public class HolidayService {
         return saved;
     }
 
-    /** The date itself, or when it is a holiday on the sheet the next day that is not one. */
-    public LocalDate pastHolidays(String sheetId, LocalDate date) {
+    /** The terms-th business day after a date, skipping Saturdays, Sundays and the sheet's holidays. */
+    public LocalDate businessDaysAfter(String sheetId, LocalDate date, int terms) {
         Set<LocalDate> days = new HashSet<>();
         for (Holiday h : holidays.findBySheetIdOrderByDayAsc(sheetId)) {
             days.add(h.getDay());
         }
-        LocalDate d = date;
-        while (days.contains(d)) {
-            d = d.plusDays(1);
-        }
-        return d;
+        return BusinessDays.after(date, terms, days);
     }
 }

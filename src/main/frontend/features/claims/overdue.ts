@@ -7,7 +7,7 @@ export function addDays(date: string, days: number): string {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
-/** A claim's due-by: fixed when it was created (its date plus its person's grade's terms then). */
+/** A claim's due-by: fixed when it was created (the terms-th business day after its date). */
 export function dueBy(claim: Claim): string {
   return claim.dueBy;
 }
