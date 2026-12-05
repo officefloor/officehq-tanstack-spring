@@ -1,0 +1,367 @@
+diff --git a/src/main/frontend/features/rates/due.slot.tsx b/src/main/frontend/features/rates/due.slot.tsx
+index 038f8142d..869079f05 100644
+--- a/src/main/frontend/features/rates/due.slot.tsx
++++ b/src/main/frontend/features/rates/due.slot.tsx
+@@ -6,7 +6,7 @@ import type { Person } from '../people/peopleQuery';
+ import { usePeople } from '../people/peopleQuery';
+ import { useCurrentUser, useSheetId } from '../session/session';
+ import { useSheet, useSheetToday } from '../sheet/sheetQuery';
+-import { useFloor, useLate } from '../settings/settingsQuery';
++import { useFloor, useLate, useScoreThresholds } from '../settings/settingsQuery';
+ import { agedDue, dueTotal, excess, monthDue, splitDue, tagDue, trimmedSum } from './dueTotal';
+ import { NA, useRates } from './ratesQuery';
+ import type { Rate } from './ratesQuery';
+@@ -46,6 +46,31 @@ function ScoreCell({ person, sheetId, user }: { person: Person; sheetId: string;
+   );
+ }
+ 
++/** A score's band: HIGH at or above the high threshold, MID at or above the mid one, else LOW;
++ *  blank while either threshold is blank. */
++export function bandOf(score: number, mid: number | null, high: number | null): string {
++  if (mid === null || high === null) return '';
++  if (score >= high) return 'HIGH';
++  if (score >= mid) return 'MID';
++  return 'LOW';
++}
++
++// The "Band" column of the people table: the person's score band.
++function BandCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
++  const claims = useClaims(sheetId, user);
++  const rates = useRates(sheetId, user);
++  const today = useSheetToday(sheetId, user);
++  const floor = useFloor(sheetId, user);
++  const late = useLate(sheetId, user);
++  const t = useScoreThresholds(sheetId, user);
++  return (
++    <td data-testid="person-band">
++      {claims.data && rates.data && today && floor && late && t
++        ? bandOf(scoreOf(person, claims.data, rates.data, today, floor, late), t.mid, t.high) : ''}
++    </td>
++  );
++}
++
+ // The "Due" column of the people table: each person's due-total.
+ function DueCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
+   const claims = useClaims(sheetId, user);
+@@ -300,6 +325,8 @@ export const contributions = [
+   PersonColumnCells.fill({ order: 15.65, Component: SplitCells }),
+   PersonColumnHeads.fill({ order: 15.66, Component: () => <th>Score</th> }),
+   PersonColumnCells.fill({ order: 15.66, Component: ScoreCell }),
++  PersonColumnHeads.fill({ order: 15.67, Component: () => <th>Band</th> }),
++  PersonColumnCells.fill({ order: 15.67, Component: BandCell }),
+   HomeMain.fill({ order: 21, Component: DueTotal }),
+   HomeMain.fill({ order: 21.1, Component: SplitTotals }),
+   HomeMain.fill({ order: 21.15, Component: AgedTotals }),
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 196541a16..637b35498 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
+ import { useCurrentUser, useSheetId } from '../session/session';
+ import { useSheet } from '../sheet/sheetQuery';
+ import { peopleShownKey } from '../crews/crewsQuery';
+-import { ALERT_THRESHOLD, CAP, DATED_KEYS, DEFAULT_GRADE, FISCAL_START_MONTH, FLOOR, GRACE_DAYS, GRADES, LATE_PCT, LIMIT, NOTE_THRESHOLD, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, PARENT, POT, PROOF_KINDS, PROOF_THRESHOLD, ROLES, ROUNDING, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
++import { ALERT_THRESHOLD, CAP, DATED_KEYS, DEFAULT_GRADE, FISCAL_START_MONTH, FLOOR, GRACE_DAYS, SCORE_THRESHOLD, GRADES, LATE_PCT, LIMIT, NOTE_THRESHOLD, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, PARENT, POT, PROOF_KINDS, PROOF_THRESHOLD, ROLES, ROUNDING, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+ import { poolsKey } from '../pools/poolsQuery';
+ import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuery';
+ 
+@@ -128,6 +128,13 @@ function SettingsPanel() {
+         <span data-testid="setting-review-sla-current">{settings.data?.reviewSla ?? ''}</span>
+         {settings.data && (settings.data.reviewSla ?? null) === null && ' (none)'}
+       </p>
++      <p>
++        Score thresholds: mid{' '}
++        <span data-testid="setting-score-mid-current">{settings.data?.scoreMid ?? ''}</span>
++        {settings.data && (settings.data.scoreMid ?? null) === null && ' (blank)'}, high{' '}
++        <span data-testid="setting-score-high-current">{settings.data?.scoreHigh ?? ''}</span>
++        {settings.data && (settings.data.scoreHigh ?? null) === null && ' (blank)'}
++      </p>
+       {GRADES.map((g) => (
+         <p key={`grace-${g}`}>
+           Grace days in force for grade {g}:{' '}
+@@ -194,9 +201,9 @@ function SettingsPanel() {
+ 
+ // The settings form: the clerk limit, the floor, the terms, the late percent, the policy date and the period numbering from-date (blank: off). Only a field touched since the last save is
+ // saved — one left alone keeps its value; a touched, blank clerk limit means no limit; a touched, blank policy date means the sheet's today.
+-type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; escalateAfter: boolean; reviewSla: boolean; noteThreshold: boolean; reviewThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean; proofKinds: boolean; defaultGrade: boolean };
++type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; escalateAfter: boolean; reviewSla: boolean; scoreMid: boolean; scoreHigh: boolean; noteThreshold: boolean; reviewThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean; proofKinds: boolean; defaultGrade: boolean };
+ 
+-const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, escalateAfter: false, reviewSla: false, noteThreshold: false, reviewThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false, proofKinds: false, defaultGrade: false };
++const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, escalateAfter: false, reviewSla: false, scoreMid: false, scoreHigh: false, noteThreshold: false, reviewThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false, proofKinds: false, defaultGrade: false };
+ 
+ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+   const queryClient = useQueryClient();
+@@ -217,6 +224,8 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+   const [graceDays, setGraceDays] = useState('');
+   const [escalateAfter, setEscalateAfter] = useState('');
+   const [reviewSla, setReviewSla] = useState('');
++  const [scoreMid, setScoreMid] = useState('');
++  const [scoreHigh, setScoreHigh] = useState('');
+   const [noteThreshold, setNoteThreshold] = useState('');
+   const [reviewThreshold, setReviewThreshold] = useState('');
+   const [entryDate, setEntryDate] = useState('');
+@@ -253,6 +262,8 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+       setGraceDays('');
+       setEscalateAfter('');
+       setReviewSla('');
++      setScoreMid('');
++      setScoreHigh('');
+       setNoteThreshold('');
+       setReviewThreshold('');
+       setEntryDate('');
+@@ -408,6 +419,22 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+       }
+       change.reviewSla = rs;
+     }
++    const sm = scoreMid.trim();
++    if (touched.scoreMid) {
++      if (sm !== '' && !SCORE_THRESHOLD.test(sm)) {
++        setError('A mid score threshold is a whole number, or blank.');
++        return;
++      }
++      change.scoreMid = sm;
++    }
++    const sh = scoreHigh.trim();
++    if (touched.scoreHigh) {
++      if (sh !== '' && !SCORE_THRESHOLD.test(sh)) {
++        setError('A high score threshold is a whole number, or blank.');
++        return;
++      }
++      change.scoreHigh = sh;
++    }
+     const nt = noteThreshold.trim();
+     if (touched.noteThreshold) {
+       if (nt !== '' && !NOTE_THRESHOLD.test(nt)) {
+@@ -816,6 +843,36 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+           }}
+         />
+       </label>{' '}
++      <label>
++        Score mid{' '}
++        <input
++          data-testid="setting-score-mid"
++          inputMode="numeric"
++          placeholder="blank"
++          value={scoreMid}
++          onFocus={() => touch('scoreMid')}
++          onChange={(e) => {
++            setScoreMid(e.target.value);
++            touch('scoreMid');
++            setError('');
++          }}
++        />
++      </label>{' '}
++      <label>
++        Score high{' '}
++        <input
++          data-testid="setting-score-high"
++          inputMode="numeric"
++          placeholder="blank"
++          value={scoreHigh}
++          onFocus={() => touch('scoreHigh')}
++          onChange={(e) => {
++            setScoreHigh(e.target.value);
++            touch('scoreHigh');
++            setError('');
++          }}
++        />
++      </label>{' '}
+       <label>
+         Entry date{' '}
+         <input
+diff --git a/src/main/frontend/features/settings/settingsQuery.ts b/src/main/frontend/features/settings/settingsQuery.ts
+index 8bc131269..efd57f35d 100644
+--- a/src/main/frontend/features/settings/settingsQuery.ts
++++ b/src/main/frontend/features/settings/settingsQuery.ts
+@@ -23,7 +23,7 @@ export type RoleRow = { user: string; role: string };
+  *  (yyyy-MM-dd) a new claim with no date takes in place of the sheet's today, null when blank (off). Each is the value in force on
+  *  the sheet's today; `dated` is every value recorded for a dated setting, by key, each from its
+  *  from-date, ordered by from-date. `gradeGrace` is, by grade, the grace days in force (null: none). `gradeProofThreshold` is, by grade, the grade's own proof threshold in force (two decimals; null: none — the sheet's applies). `permissions` is, by action, the roles that may take it ('' for the standing rule). `pot` (two decimals) is shared out among each balanced pool's members, null when blank (none); not dated. `parent` is the id of the sheet whose rates this one falls back to, null when none; not dated. `rounding` is the rounding mode in force (half-up or half-even), null when none (rounding goes by the policy date); dated. */
+-export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>>; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; noteThreshold?: string | null; reviewThreshold?: string | null; entryDate?: string | null; gradeGrace?: Partial<Record<string, number | null>>; gradeProofThreshold?: Partial<Record<string, string | null>>; pot?: string | null; parent?: string | null; fiscalStartMonth?: number; alertThreshold?: string | null; rounding?: string | null; proofKinds?: string | null; defaultGrade?: string | null; gradeClerkLimit?: Partial<Record<string, string | null>> };
++export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>>; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; noteThreshold?: string | null; reviewThreshold?: string | null; entryDate?: string | null; gradeGrace?: Partial<Record<string, number | null>>; gradeProofThreshold?: Partial<Record<string, string | null>>; pot?: string | null; parent?: string | null; fiscalStartMonth?: number; alertThreshold?: string | null; rounding?: string | null; proofKinds?: string | null; defaultGrade?: string | null; gradeClerkLimit?: Partial<Record<string, string | null>>; scoreMid?: number | null; scoreHigh?: number | null };
+ 
+ /** The actions the permission matrix covers: each takes a comma separated list of roles that may do
+  *  it; a blank entry keeps the standing rule (open, settle, void and close by clerk and steward;
+@@ -88,7 +88,7 @@ export function useSettings(sheetId: string, user: string, enabled = true) {
+ /** The settings the form changed: an absent key is left as it is; a blank clerk limit means no
+  *  limit; a blank policy date means the sheet's today. `from` gives, by key, the date a dated
+  *  setting saved is recorded from (absent: the sheet's today). */
+-export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; graceDays?: string; escalateAfter?: string; reviewSla?: string; noteThreshold?: string; reviewThreshold?: string; entryDate?: string; gradeGrace?: Partial<Record<Grade, string>>; gradeProofThreshold?: Partial<Record<Grade, string>>; gradeClerkLimit?: Partial<Record<Grade, string>>; permissions?: Partial<Record<PermAction, string>>; pot?: string; parent?: string; fiscalStartMonth?: string; alertThreshold?: string; rounding?: string; proofKinds?: string; defaultGrade?: string; from?: Partial<Record<DatedKey, string>> };
++export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; graceDays?: string; escalateAfter?: string; reviewSla?: string; noteThreshold?: string; reviewThreshold?: string; entryDate?: string; gradeGrace?: Partial<Record<Grade, string>>; gradeProofThreshold?: Partial<Record<Grade, string>>; gradeClerkLimit?: Partial<Record<Grade, string>>; permissions?: Partial<Record<PermAction, string>>; pot?: string; parent?: string; fiscalStartMonth?: string; alertThreshold?: string; rounding?: string; proofKinds?: string; defaultGrade?: string; scoreMid?: string; scoreHigh?: string; from?: Partial<Record<DatedKey, string>> };
+ 
+ /** Save the settings the form changed. */
+ export function saveSettings(sheetId: string, change: SettingsChange, user: string) {
+@@ -115,6 +115,10 @@ export function saveSettings(sheetId: string, change: SettingsChange, user: stri
+       changeEscalateAfter: change.escalateAfter !== undefined,
+       reviewSla: change.reviewSla ? Number(change.reviewSla) : null,
+       changeReviewSla: change.reviewSla !== undefined,
++      scoreMid: change.scoreMid ? Number(change.scoreMid) : null,
++      changeScoreMid: change.scoreMid !== undefined,
++      scoreHigh: change.scoreHigh ? Number(change.scoreHigh) : null,
++      changeScoreHigh: change.scoreHigh !== undefined,
+       noteThreshold: change.noteThreshold ? change.noteThreshold : null,
+       changeNoteThreshold: change.noteThreshold !== undefined,
+       reviewThreshold: change.reviewThreshold ? change.reviewThreshold : null,
+@@ -160,6 +164,12 @@ export function useReviewSla(sheetId: string, user: string, enabled = true): num
+   return data ? (data.reviewSla ?? null) : undefined;
+ }
+ 
++/** The sheet's score thresholds (null for blank), once its settings are loaded. */
++export function useScoreThresholds(sheetId: string, user: string, enabled = true): { mid: number | null; high: number | null } | undefined {
++  const data = useSettings(sheetId, user, enabled).data;
++  return data ? { mid: data.scoreMid ?? null, high: data.scoreHigh ?? null } : undefined;
++}
++
+ /** The sheet's terms (days), once its settings are loaded. */
+ export function useTerms(sheetId: string, user: string, enabled = true): number | undefined {
+   return useSettings(sheetId, user, enabled).data?.terms;
+@@ -243,6 +253,8 @@ export const FLOOR = LIMIT;
+ 
+ /** Grace days as the form takes them: a whole number of days, 0 or more, or blank for off. */
+ export const GRACE_DAYS = /^\d{1,5}$/;
++/** A score threshold: a whole number (may be negative). */
++export const SCORE_THRESHOLD = /^-?\d{1,9}$/;
+ 
+ /** Terms as the form takes them: a whole number of days, 0 or more. */
+ export const TERMS = /^\d{1,5}$/;
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingsController.java b/src/main/java/net/officefloor/hq/app/settings/SettingsController.java
+index 8054e2a99..b06275164 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingsController.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingsController.java
+@@ -67,14 +67,16 @@ public class SettingsController {
+      *  proofKinds is the sheet's proof kinds as a comma separated list (receipt, photo), null for none; not dated.
+      *  defaultGrade is the sheet's default grade (A, B or C), null when blank (A); not dated.
+      *  gradeClerkLimit is, by grade (A, B, C), the grade's own clerk limit in force (two decimals), null for none
+-     *  (the sheet's applies). */
++     *  (the sheet's applies). scoreMid and scoreHigh are the score thresholds (whole numbers), null when
++     *  blank; not dated. */
+     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
+             String periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
+             Map<String, List<DatedView>> dated, String proofThreshold, Map<String, String> permissions,
+             Integer graceDays, String noteThreshold, String entryDate, Map<String, Integer> gradeGrace,
+             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
+             String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter,
+-            Integer reviewSla, String proofKinds, String defaultGrade, Map<String, String> gradeClerkLimit) {
++            Integer reviewSla, String proofKinds, String defaultGrade, Map<String, String> gradeClerkLimit,
++            Integer scoreMid, Integer scoreHigh) {
+     }
+ 
+     /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
+@@ -119,6 +121,8 @@ public class SettingsController {
+      * changeDefaultGrade is true; not dated.
+      * gradeClerkLimit gives, by grade (A, B, C), the grade's own clerk limit (0.00 or more, up to two decimals),
+      * null for none — a grade not given is left as it is; dated (keys clerk-limit-A, clerk-limit-B, clerk-limit-C).
++     * scoreMid and scoreHigh (whole numbers), or null for blank — each changed only when changeScoreMid /
++     * changeScoreHigh is true; not dated.
+      */
+     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
+             boolean keepClerkLimit,
+@@ -151,7 +155,9 @@ public class SettingsController {
+             @Min(0) @Max(36500) Integer reviewSla, boolean changeReviewSla,
+             @Size(max = 200) String proofKinds, boolean changeProofKinds,
+             @Size(max = 10) String defaultGrade, boolean changeDefaultGrade,
+-            Map<String, @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal> gradeClerkLimit) {
++            Map<String, @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal> gradeClerkLimit,
++            @Min(-1000000000) @Max(1000000000) Integer scoreMid, boolean changeScoreMid,
++            @Min(-1000000000) @Max(1000000000) Integer scoreHigh, boolean changeScoreHigh) {
+     }
+ 
+     private final SettingsService service;
+@@ -243,7 +249,8 @@ public class SettingsController {
+                 request.changeRounding(), request.rounding(), request.changeReviewThreshold(),
+                 request.reviewThreshold(), request.changeEscalateAfter(), request.escalateAfter(),
+                 request.changeReviewSla(), request.reviewSla(), request.changeProofKinds(), request.proofKinds(),
+-                request.changeDefaultGrade(), request.defaultGrade(), gradeClerkLimit);
++                request.changeDefaultGrade(), request.defaultGrade(), gradeClerkLimit,
++                request.changeScoreMid(), request.scoreMid(), request.changeScoreHigh(), request.scoreHigh());
+         if (!permissions.isEmpty()) {
+             saved = service.savePermissions(sheetId, u, permissions);
+         }
+@@ -290,7 +297,7 @@ public class SettingsController {
+                 alertThreshold == null ? null : alertThreshold.toPlainString(), s.getRounding(),
+                 reviewThreshold == null ? null : reviewThreshold.toPlainString(), s.getEscalateAfter(),
+                 s.getReviewSla(), s.getProofKinds().isEmpty() ? null : String.join(",", s.getProofKinds()),
+-                s.getDefaultGradeSet(), gradeClerkLimit);
++                s.getDefaultGradeSet(), gradeClerkLimit, s.getScoreMid(), s.getScoreHigh());
+     }
+ 
+     private static Map<String, String> permissions(Sheet s) {
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+index 2008b85ce..0db401779 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+@@ -190,7 +190,8 @@ public class SettingsService {
+      * {@code setEscalateAfter} (null: off; not dated), then the review SLA when {@code setReviewSla}
+      * (null: none; not dated), then the proof kinds when {@code setProofKinds} (blank: none; not dated —
+      * a kind other than receipt or photo is refused before anything is saved), then the default grade when
+-     * {@code setDefaultGrade} (A, B or C; blank: A; not dated — anything else refused before anything is saved). Each
++     * {@code setDefaultGrade} (A, B or C; blank: A; not dated — anything else refused before anything is saved), then
++     * the mid and high score thresholds when {@code setScoreMid} / {@code setScoreHigh} (whole numbers; null: blank; not dated). Each
+      * dated setting (all but the policy date and the period numbering date) is recorded from its
+      * from-date in {@code from}, by key, or from the sheet's today when none is given.
+      */
+@@ -206,7 +207,8 @@ public class SettingsService {
+             BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
+             BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter, boolean setReviewSla,
+             Integer reviewSla, boolean setProofKinds, String proofKinds, boolean setDefaultGrade, String defaultGrade,
+-            Map<String, BigDecimal> gradeClerkLimit) {
++            Map<String, BigDecimal> gradeClerkLimit, boolean setScoreMid, Integer scoreMid,
++            boolean setScoreHigh, Integer scoreHigh) {
+         Sheet saved = sheets.load(sheetId, user);
+         String roundingValue = setRounding ? roundingValue(rounding) : null;
+         String proofKindsValue = setProofKinds ? proofKindsValue(proofKinds) : null;
+@@ -326,6 +328,12 @@ public class SettingsService {
+         if (setDefaultGrade) {
+             saved = setDefaultGrade(sheetId, user, defaultGradeValue);
+         }
++        if (setScoreMid) {
++            saved = setScoreThreshold(sheetId, user, Sheet.SCORE_MID, scoreMid);
++        }
++        if (setScoreHigh) {
++            saved = setScoreThreshold(sheetId, user, Sheet.SCORE_HIGH, scoreHigh);
++        }
+         return saved;
+     }
+ 
+@@ -508,6 +516,14 @@ public class SettingsService {
+                 "SETTING_CHANGED", sheetId, user, "key=" + Sheet.REVIEW_SLA, "value=" + (value == null ? "" : value)));
+     }
+ 
++    /** Change one of the sheet's score thresholds (score-mid, score-high; null: blank). Not dated; no figure moves. */
++    @Transactional
++    public Sheet setScoreThreshold(String sheetId, String user, String key, Integer threshold) {
++        String value = threshold == null ? null : String.valueOf(threshold);
++        return sheets.record(sheetId, user, key, null, value, false, () -> audit.change(
++                "SETTING_CHANGED", sheetId, user, "key=" + key, "value=" + (value == null ? "" : value)));
++    }
++
+     /** Change the sheet's escalation gap in days (null: off). Not dated; no figure moves. */
+     @Transactional
+     public Sheet setEscalateAfter(String sheetId, String user, Integer escalateAfter) {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index cecf7f779..fe6d59c4a 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -84,6 +84,22 @@ public class Sheet {
+     /** The review SLA key: not dated; blank (none) is no SLA. */
+     public static final String REVIEW_SLA = "review-sla";
+ 
++    /** The key of the sheet's mid score threshold (a whole number; not dated). */
++    public static final String SCORE_MID = "score-mid";
++
++    /** The key of the sheet's high score threshold (a whole number; not dated). */
++    public static final String SCORE_HIGH = "score-high";
++
++    /** The sheet's mid score threshold, null when blank. */
++    public Integer getScoreMid() {
++        return inForce(SCORE_MID, null).map(DatedSetting::getValue).map(Integer::valueOf).orElse(null);
++    }
++
++    /** The sheet's high score threshold, null when blank. */
++    public Integer getScoreHigh() {
++        return inForce(SCORE_HIGH, null).map(DatedSetting::getValue).map(Integer::valueOf).orElse(null);
++    }
++
+     /**
+      * The sheet's review SLA in days: a REVIEW claim whose review day plus these days is before the
+      * sheet's today is late for review; null when none.
