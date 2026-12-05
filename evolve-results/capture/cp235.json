@@ -1,0 +1,64 @@
+{
+  "checkpoint": 235,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp235_bulk-hold",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Selected people can be held together: a from-date, a to-date and a button beside the bulk\nbuttons; each selected person gets the hold in list order exactly as the row's hold does; show how\nmany were held.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nSelected people can be held together: a from-date, a to-date and a button beside the bulk\nbuttons; each selected person gets the hold in list order exactly as the row's hold does; show how\nmany were held.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "0958c14f3a87f498e17125c4bd3c11ed33921a40",
+  "reset_sha": "",
+  "preagent_sha": "94cfbc7d05d98590ff4ab11333737864580ce09d",
+  "prev_sha": "94cfbc7d05d98590ff4ab11333737864580ce09d",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5674803999999999,
+    "input_tokens": 28,
+    "output_tokens": 6630,
+    "cache_read_tokens": 495322,
+    "cache_creation_tokens": 41963,
+    "num_turns": 15,
+    "duration_ms": 283546,
+    "duration_api_ms": 61756,
+    "model": "claude-opus-5-5",
+    "session_id": "270031b6-4119-41bb-9a91-e3fdc59882be",
+    "stop_reason": "success",
+    "result_text": "You can now hold several selected people at once. The `bin/e2e` run passed all 4 acceptance tests, including the bulk hold test.\n\n**How it behaves**\n- A new \"Hold selected\" panel sits next to the other bulk buttons, with a from-date, a to-date and a button.\n- A blank from-date means the sheet's today, and a blank to-date leaves the hold open-ended.\n- Each selected person is held in list order through the same server code as the row's Hold button. Each one gets its own `PERSON_HELD` audit line and a record of how the figures moved.\n- The panel shows how many people were held, and the count clears while a new press runs.\n- A viewer's press, or any press on an archived sheet, holds no one and shows 0. The test expects this, and bulk grade and bulk retire already work the same way.\n\n**When it's refused**\n- The whole batch is refused if any selected person isn't on the sheet or the to-date is before the from-date. That check runs before anyone is held, so nothing is written to the store or the audit file.\n- A badly formed date, or a to-date before the from-date, is caught in the panel before anything is sent. The panel then shows the `person-error` element.\n\n**Where the changes are**\n- `PersonController.java`: a new `POST .../bulk-hold` endpoint.\n- `PersonService.java`: a new `bulkHold` method.\n- `peopleQuery.ts`: a `bulkHold` API call.\n- `features/hold/bulkHold.slot.tsx`: the new panel, using the test IDs `bulk-hold-from`, `bulk-hold-to`, `bulk-hold` and `bulk-held`.\n\nNo database change was needed, because holds are already stored per person.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5674803999999999,
+        "num_turns": 15,
+        "duration_ms": 283546,
+        "duration_api_ms": 61756,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp235.agent.jsonl",
+  "agent_diff_file": "cp235.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

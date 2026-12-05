@@ -1,0 +1,212 @@
+diff --git a/src/main/frontend/features/hold/bulkHold.slot.tsx b/src/main/frontend/features/hold/bulkHold.slot.tsx
+new file mode 100644
+index 000000000..b1150c792
+--- /dev/null
++++ b/src/main/frontend/features/hold/bulkHold.slot.tsx
+@@ -0,0 +1,109 @@
++import { useEffect, useState } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { useSingleMutation } from '../../query/useSingleMutation';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { useCurrentUser, useSheetId } from '../session/session';
++import { useSheet, sheetKey } from '../sheet/sheetQuery';
++import { bulkHold } from '../people/peopleQuery';
++import { clearRowError } from '../people/rowError';
++import { clearSelectedPeople, useSelectedPeople } from '../people/personSelection';
++
++const DATE = /^\d{4}-\d{2}-\d{2}$/;
++
++// "Hold selected": puts a hold on every ticked person from a date (blank for the sheet's today) to a
++// date (blank: open-ended), in list order, exactly as each row's hold would, and shows how many were
++// held. The count is cleared while a new press runs.
++function BulkHold() {
++  const [user] = useCurrentUser();
++  const [sheetId] = useSheetId();
++  const sheet = useSheet(sheetId, user);
++  const queryClient = useQueryClient();
++  const selected = useSelectedPeople();
++  const [from, setFrom] = useState('');
++  const [to, setTo] = useState('');
++  const [held, setHeld] = useState<number | null>(null);
++  const [error, setError] = useState('');
++  useEffect(() => {
++    setHeld(null);
++    setError('');
++  }, [sheetId]);
++
++  const run = useSingleMutation({
++    mutationFn: (input: { ids: number[]; from: string; to: string }) =>
++      bulkHold(sheetId, input.ids, input.from, input.to, user),
++    onSuccess: async (r) => {
++      // A hold changes pool cuts and totals: re-read the sheet's data.
++      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
++      clearSelectedPeople();
++      setFrom('');
++      setTo('');
++      setHeld(r.held);
++    },
++    onError: () => setError('The selected people could not be held.'),
++  });
++
++  if (!user || !sheet.data) return null;
++
++  return (
++    <section data-testid="bulk-hold-panel">
++      <label>
++        Hold from{' '}
++        <input
++          data-testid="bulk-hold-from"
++          placeholder="from yyyy-mm-dd"
++          value={from}
++          onChange={(e) => {
++            setFrom(e.target.value);
++            setError('');
++          }}
++        />
++      </label>{' '}
++      <label>
++        to{' '}
++        <input
++          data-testid="bulk-hold-to"
++          placeholder="to (open)"
++          value={to}
++          onChange={(e) => {
++            setTo(e.target.value);
++            setError('');
++          }}
++        />
++      </label>{' '}
++      <button
++        type="button"
++        data-testid="bulk-hold"
++        disabled={run.isPending}
++        onClick={() => {
++          setHeld(null);
++          setError('');
++          selected.forEach((id) => clearRowError(id));
++          const f = { from: from.trim(), to: to.trim() };
++          if ((f.from !== '' && !DATE.test(f.from)) || (f.to !== '' && !DATE.test(f.to))) {
++            setError('A hold date is yyyy-mm-dd.');
++            return;
++          }
++          if (f.from !== '' && f.to !== '' && f.to < f.from) {
++            setError('A hold cannot end before it starts.');
++            return;
++          }
++          run.mutate({ ids: [...selected], ...f });
++        }}
++      >
++        Hold selected ({selected.size})
++      </button>{' '}
++      {held !== null && (
++        <>
++          Held <span data-testid="bulk-held">{held}</span>
++        </>
++      )}
++      {error && (
++        <span data-testid="person-error" role="alert">
++          {error}
++        </span>
++      )}
++    </section>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 11.3, Component: BulkHold });
+diff --git a/src/main/frontend/features/people/peopleQuery.ts b/src/main/frontend/features/people/peopleQuery.ts
+index 732df3684..9804095c1 100644
+--- a/src/main/frontend/features/people/peopleQuery.ts
++++ b/src/main/frontend/features/people/peopleQuery.ts
+@@ -157,6 +157,11 @@ export function bulkRetire(sheetId: string, ids: number[], from: string, user: s
+   return postJson<{ retired: number }>(`${base(sheetId)}/bulk-retire`, { ids, from: from === '' ? null : from }, user);
+ }
+ 
++/** Hold the selected people from a date ('' for the sheet's today) to a date ('' open-ended), in list order; how many were held. */
++export function bulkHold(sheetId: string, ids: number[], from: string, to: string, user: string) {
++  return postJson<{ held: number }>(`${base(sheetId)}/bulk-hold`, { ids, from: from === '' ? null : from, to: to === '' ? null : to }, user);
++}
++
+ /** A steward merges the person into another; refused for anyone else, the same person, or either retired. */
+ export function mergePerson(sheetId: string, id: number, intoId: number, user: string) {
+   return postJson<Person>(`${base(sheetId)}/${id}/merge`, { intoId }, user);
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 5b601bcf7..775803d3c 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -153,6 +153,18 @@ public class PersonController {
+     public record BulkRetireView(int retired) {
+     }
+ 
++    /** A bulk hold: the selected people, the hold's from-date (blank for the sheet's today) and its
++     *  to-date (blank: open-ended). */
++    public record BulkHoldRequest(
++            @NotNull @Size(max = 10000) List<@NotNull Long> ids,
++            LocalDate from,
++            LocalDate to) {
++    }
++
++    /** How a bulk hold went: how many people were held. */
++    public record BulkHoldView(int held) {
++    }
++
+     /** A merge: the id of the person the merged one is merged into. */
+     public record MergeRequest(@NotNull Long intoId) {
+     }
+@@ -258,6 +270,16 @@ public class PersonController {
+         return new BulkRetireView(service.bulkRetire(sheetId, userOf(user), request.ids(), request.from()));
+     }
+ 
++    /** Hold the selected people from a date to a date, in list order, each exactly as the row's hold would. */
++    @ViewerCounts
++    @PostMapping("/bulk-hold")
++    public BulkHoldView bulkHold(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @RequestHeader(name = "X-User", defaultValue = "") String user,
++            @RequestBody @Valid BulkHoldRequest request) {
++        return new BulkHoldView(service.bulkHold(sheetId, userOf(user), request.ids(), request.from(), request.to()));
++    }
++
+     @PostMapping("/{id}/retire")
+     public PersonView retire(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 1a4996f6e..9126a8c06 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -397,6 +397,36 @@ public class PersonService {
+         return chosen.size();
+     }
+ 
++    /**
++     * Hold the selected people from a date (null: the sheet's today) to a date (null: open-ended), in
++     * list order, each exactly as the row's hold would: auditing PERSON_HELD and how the figures moved.
++     * Refused (404), changing nothing, when one of them is not on the sheet, and (400) when the hold
++     * ends before it starts. Returns how many were held.
++     */
++    @Transactional
++    public int bulkHold(String sheetId, String user, List<Long> ids, LocalDate from, LocalDate to) {
++        sheets.load(sheetId, user);
++        Set<Long> selected = new LinkedHashSet<>(ids);
++        List<Person> chosen = people.findBySheetIdOrderByListPositionAscIdAsc(sheetId).stream()
++                .filter(p -> selected.contains(p.getId()))
++                .toList();
++        if (chosen.size() != selected.size()) {
++            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person");
++        }
++        if (settings.isViewer(sheetId, user) || sheets.isArchived(sheetId)) {
++            // a viewer's press, or any on an archived sheet, goes through with nothing done: no one is held
++            return 0;
++        }
++        LocalDate start = from == null ? sheets.today(sheetId, user) : from;
++        if (to != null && to.isBefore(start)) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A hold cannot end before it starts");
++        }
++        for (Person p : chosen) {
++            hold(sheetId, user, p.getId(), from, to);
++        }
++        return chosen.size();
++    }
++
+     /**
+      * Move the person one place up (towards the top) or down the list, swapping places with the
+      * person there, auditing PERSON_MOVED with their new place (counting from 1). Refused (422),
