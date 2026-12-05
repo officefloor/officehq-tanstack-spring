@@ -1,0 +1,64 @@
+{
+  "checkpoint": 149,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp149_period-claim-cap",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A period may cap the number of open claims per person (a whole number on the period form, blank\nfor none; PERIOD_ADDED gains cap=<n> at the end when given). Opening a claim that belongs to the\nperiod, alone or by the bulk button, is refused with an error on the claim when the person already\nhas that many OPEN or PENDING claims in it.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA period may cap the number of open claims per person (a whole number on the period form, blank\nfor none; PERIOD_ADDED gains cap=<n> at the end when given). Opening a claim that belongs to the\nperiod, alone or by the bulk button, is refused with an error on the claim when the person already\nhas that many OPEN or PENDING claims in it.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "da3b9a70c4c3c5d94a1d332a3b23fcd6b02b6232",
+  "reset_sha": "",
+  "preagent_sha": "00c9be6208a094a0c12fb7951753364571805896",
+  "prev_sha": "00c9be6208a094a0c12fb7951753364571805896",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.2617627999999999,
+    "input_tokens": 62,
+    "output_tokens": 12044,
+    "cache_read_tokens": 1913134,
+    "cache_creation_tokens": 79751,
+    "num_turns": 31,
+    "duration_ms": 786931,
+    "duration_api_ms": 121378,
+    "model": "claude-opus-5-5",
+    "session_id": "8bb15fd0-c561-4cbc-9990-e9c6f91a192f",
+    "stop_reason": "success",
+    "result_text": "Periods can now have a cap on open claims per person, and all 4 tests in `bin/e2e` pass, including after the last edit.\n\n**What changed**\n- **Stored data:** a new migration, `V77__period_claim_cap.sql`, adds a nullable `claim_cap` column to `period`. It also recreates the period's change-journal trigger, because the trigger reads the table's columns only when it is created. Earlier migrations that added columns do the same.\n- **Server:**\n  - The period form takes an optional `cap`. A value below 1 is refused (`@Min(1)` plus a service check), so a cap of 0 is rejected.\n  - `PERIOD_ADDED` gains `cap=<n>` at the end only when a cap is given.\n  - When a sheet is cloned, its periods keep their caps.\n  - When a claim is opened, `ClaimService.requireUnderCap` finds the period the claim's due-by date falls in. If that period has a cap and the person already has that many OPEN or PENDING claims with due-by dates in it, the open is refused with a 409. It counts using the person's claims, which it locks first. Bulk open goes through the same code, so a capped claim is counted as refused there too.\n- **Front end:** the period form has a new `period-form-cap` field (blank means no cap; anything other than a whole number of 1 or more is refused with an error). Each period row has a `period-cap` cell. A refused open now shows a message about the closed period or the cap instead of the generic \"A DRAFT claim cannot change that way.\"\n\n**Things to know**\n- A claim belongs to the period its **due-by** date falls in, as it already did elsewhere in the app, not the period of its claim date. With business-day terms, that can put a claim in a later period than its date suggests.\n- The cap is checked only when a claim is opened directly or by the bulk button, as the request says. Other ways a claim becomes OPEN or PENDING are not checked: splitting a claim, a steward rejecting a PENDING claim, and moving a claim to another person.\n- The first test run failed in scenario 2 when viewing the sheet as of a past date: restoring the history failed with a foreign-key error because the period trigger didn't know the new column. Recreating the trigger fixed it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.2617627999999999,
+        "num_turns": 31,
+        "duration_ms": 786931,
+        "duration_api_ms": 121378,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp149.agent.jsonl",
+  "agent_diff_file": "cp149.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
