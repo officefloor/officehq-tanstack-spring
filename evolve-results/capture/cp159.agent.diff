@@ -1,0 +1,93 @@
+diff --git a/src/main/frontend/features/periods/periodDueTotal.ts b/src/main/frontend/features/periods/periodDueTotal.ts
+index 133158c10..b47c20ea2 100644
+--- a/src/main/frontend/features/periods/periodDueTotal.ts
++++ b/src/main/frontend/features/periods/periodDueTotal.ts
+@@ -32,6 +32,27 @@ function personLiveCents(period: Period, person: Person, claims: Claim[], rates:
+   return cents;
+ }
+ 
++/** A person's carried figure for a period: the due (as each claim shows it now) of their claims
++ *  that belong to a period ending before this one starts (a claim's period is the one containing its
++ *  due-by) and were still OPEN or PENDING at the end of this period's last day by their status log,
++ *  counted as the period figures count them (skipping n/a, deferred claims and open claims dated
++ *  within one of their holds); 0.00 with nothing carried. */
++export function personPeriodCarried(period: Period, periods: Period[], person: Person, claims: Claim[], rates: Rate[], floor: string, late: Late): string {
++  const earlier = periods.filter((p) => p.to < period.from);
++  const held = holdsOf([person]);
++  let cents = 0;
++  for (const c of claims) {
++    if (c.personId !== person.id) continue;
++    if (!earlier.some((p) => c.dueBy >= p.from && c.dueBy <= p.to)) continue;
++    const status = statusAsOf(c, period.to);
++    if (status !== 'OPEN' && status !== 'PENDING') continue;
++    if (!countsLive({ ...c, status }, held, late.today)) continue;
++    const d = claimDue(c, claimRate(rates, gradeOn(person, c.date), c), floor, late);
++    if (d !== NA) cents += toCents(d);
++  }
++  return formatCents(cents);
++}
++
+ /** A person's due-total for a period: live while it is open; once closed, the figure fixed for
+  *  them when it was closed (0.00 for a person added since). */
+ export function personPeriodDueTotal(period: Period, person: Person, claims: Claim[], rates: Rate[], floor: string, late: Late): string {
+diff --git a/src/main/frontend/features/periods/personPeriods.slot.tsx b/src/main/frontend/features/periods/personPeriods.slot.tsx
+index c064b15f4..cf91be5fe 100644
+--- a/src/main/frontend/features/periods/personPeriods.slot.tsx
++++ b/src/main/frontend/features/periods/personPeriods.slot.tsx
+@@ -1,13 +1,15 @@
++import { Fragment } from 'react';
+ import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
+ import { useClaims } from '../claims/claimsQuery';
+ import type { Person } from '../people/peopleQuery';
+ import { useRates } from '../rates/ratesQuery';
+ import { useCurrentUser, useSheetId } from '../session/session';
+ import { useFloor, useLate } from '../settings/settingsQuery';
+-import { closedPersonDueTotal, personPeriodDueTotal } from './periodDueTotal';
++import { closedPersonDueTotal, personPeriodCarried, personPeriodDueTotal } from './periodDueTotal';
+ import { usePeriods } from './periodsQuery';
+ 
+-// A column of the people table per period on the sheet: the person's due-total for that period.
++// Two columns of the people table per period on the sheet: the person's due-total for that period,
++// and their carried figure (still-open due from earlier periods).
+ function PeriodHeads() {
+   const [user] = useCurrentUser();
+   const [sheetId] = useSheetId();
+@@ -15,7 +17,10 @@ function PeriodHeads() {
+   return (
+     <>
+       {(periods.data ?? []).map((p) => (
+-        <th key={p.id}>Due {p.name}</th>
++        <Fragment key={p.id}>
++          <th>Due {p.name}</th>
++          <th>Carried {p.name}</th>
++        </Fragment>
+       ))}
+     </>
+   );
+@@ -30,13 +35,20 @@ function PeriodCells({ person, sheetId, user }: { person: Person; sheetId: strin
+   return (
+     <>
+       {(periods.data ?? []).map((p) => (
+-        <td key={p.id} data-testid={`person-period-${p.name}-due-total`}>
+-          {p.closed
+-            ? closedPersonDueTotal(p, person)
+-            : claims.data && rates.data && floor && late
+-              ? personPeriodDueTotal(p, person, claims.data, rates.data, floor, late)
++        <Fragment key={p.id}>
++          <td data-testid={`person-period-${p.name}-due-total`}>
++            {p.closed
++              ? closedPersonDueTotal(p, person)
++              : claims.data && rates.data && floor && late
++                ? personPeriodDueTotal(p, person, claims.data, rates.data, floor, late)
++                : ''}
++          </td>
++          <td data-testid={`person-period-${p.name}-carried`}>
++            {periods.data && claims.data && rates.data && floor && late
++              ? personPeriodCarried(p, periods.data, person, claims.data, rates.data, floor, late)
+               : ''}
+-        </td>
++          </td>
++        </Fragment>
+       ))}
+     </>
+   );
