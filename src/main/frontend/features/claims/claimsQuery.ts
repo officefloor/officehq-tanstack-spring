@@ -273,6 +273,12 @@ export function bulkReassign(sheetId: string, ids: number[], personId: number, u
   return postJson<{ reassigned: number; refused: number }>(`${base(sheetId)}/claims/bulk-reassign`, { ids, personId }, user);
 }
 
+/** Re-date the given claims together, in list order, each as a single re-date would;
+ *  those that cannot be re-dated are left as they are. */
+export function bulkRedate(sheetId: string, ids: number[], date: string, user: string) {
+  return postJson<{ redated: number; refused: number }>(`${base(sheetId)}/claims/bulk-redate`, { ids, date }, user);
+}
+
 /** Paste lines of name,amount,date,note: a DRAFT claim per line, all or none; how many were added. */
 export function pasteClaims(sheetId: string, text: string, user: string) {
   return postJson<{ added: number }>(`${base(sheetId)}/claims/paste`, { text }, user);

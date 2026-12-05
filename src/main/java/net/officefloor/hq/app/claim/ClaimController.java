@@ -269,6 +269,25 @@ public class ClaimController {
         return new BulkReassignView(r.done(), r.refused());
     }
 
+    /** A bulk re-date: the claims to re-date and their new date. */
+    public record BulkRedateRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @NotNull LocalDate date) {
+    }
+
+    /** How a bulk re-date went: how many claims were re-dated and how many were refused. */
+    public record BulkRedateView(int redated, int refused) {
+    }
+
+    /** Re-date the selected claims together, in list order; a claim that cannot be re-dated is left as it is. */
+    @ViewerCounts
+    @PostMapping("/claims/bulk-redate")
+    public BulkRedateView bulkRedate(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid BulkRedateRequest request) {
+        ClaimService.BulkResult r = service.bulkRedate(sheetId, userOf(user), request.ids(), request.date());
+        return new BulkRedateView(r.done(), r.refused());
+    }
+
     /** How a bulk settle went (all or nothing): how many claims settled (or went PENDING) and how many were refused. */
     public record BulkSettleView(int settled, int refused) {
     }

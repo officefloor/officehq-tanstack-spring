@@ -1072,6 +1072,15 @@ public class ClaimService {
         return bulk(sheetId, user, ids, id -> reassign(sheetId, user, id, toPersonId, true));
     }
 
+    /**
+     * Re-date the selected claims together, in list order, each in its own change by exactly the rules
+     * of re-dating one claim (with its CLAIM_REDATED and rollup lines); one that cannot be re-dated is
+     * refused and left as it is, writing nothing.
+     */
+    public BulkResult bulkRedate(String sheetId, String user, List<Long> ids, LocalDate date) {
+        return bulk(sheetId, user, ids, id -> redate(sheetId, user, id, date));
+    }
+
     /** Move the selected claims, in list order, each in its own change; a refused one is left as it is. */
     private BulkResult bulkMove(String sheetId, String user, List<Long> ids, ClaimStatus next) {
         return bulk(sheetId, user, ids, id -> moveTo(sheetId, user, id, next));
