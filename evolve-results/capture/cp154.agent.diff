@@ -1,0 +1,92 @@
+diff --git a/src/main/frontend/features/periods/periodDueTotal.ts b/src/main/frontend/features/periods/periodDueTotal.ts
+index a25c403e3..76da2a6e4 100644
+--- a/src/main/frontend/features/periods/periodDueTotal.ts
++++ b/src/main/frontend/features/periods/periodDueTotal.ts
+@@ -53,3 +53,22 @@ export function periodDueTotal(period: Period, people: Person[], claims: Claim[]
+   for (const p of people) cents += personLiveCents(period, p, claims, rates, floor, late);
+   return formatCents(cents);
+ }
++
++/** A period's classic due-total: the due (as each claim shows it now) of the claims whose due-by
++ *  falls in it, each counted by the status it has now (OPEN, SETTLED and PENDING count), skipping
++ *  n/a, deferred claims and open claims dated within one of their person's holds; 0.00 with nothing
++ *  that counts. A closed period shows the total fixed when it was closed. */
++export function classicPeriodDueTotal(period: Period, people: Person[], claims: Claim[], rates: Rate[], floor: string, late: Late): string {
++  if (period.closed && period.closedTotal !== null) return period.closedTotal;
++  const held = holdsOf(people);
++  const byId = new Map(people.map((p) => [p.id, p]));
++  let cents = 0;
++  for (const c of claims) {
++    const person = byId.get(c.personId);
++    if (!person || c.dueBy < period.from || c.dueBy > period.to) continue;
++    if (!countsLive(c, held, late.today)) continue;
++    const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
++    if (d !== NA) cents += toCents(d);
++  }
++  return formatCents(cents);
++}
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 2894fe02c..1ec0e3cbb 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -3,7 +3,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
+ import { formatCents, toCents, useClaims } from '../claims/claimsQuery';
+ import type { Claim } from '../claims/claimsQuery';
+ import { GRADES, gradeOn, usePeople } from '../people/peopleQuery';
+-import { periodDueTotal } from '../periods/periodDueTotal';
++import { classicPeriodDueTotal, periodDueTotal } from '../periods/periodDueTotal';
+ import { usePeriods } from '../periods/periodsQuery';
+ import { dueTotal } from '../rates/dueTotal';
+ import { NA, useRates } from '../rates/ratesQuery';
+@@ -75,7 +75,24 @@ function Summary() {
+     periodChange.set(p.id, prev && cur ? formatCents(toCents(cur) - toCents(prev)) : '');
+   });
+ 
++  // The classic summary: per period, its due-total counting each claim by its status now (a closed
++  // period keeps the figure fixed when closed); and the sheet's due-total untrimmed (everyone's
++  // due-total added up, skipping n/a).
++  const lateOr = late ?? { today: '', terms: 0, latePct: '0.00' };
++  const classicPeriod = (p: (typeof periodList)[number]) =>
++    ready || p.closed ? classicPeriodDueTotal(p, people.data ?? [], claims.data ?? [], rates.data ?? [], floor ?? '0.00', lateOr) : '';
++  let classicTotal = '';
++  if (ready) {
++    let cents = 0;
++    for (const p of people.data!) {
++      const d = dueTotal(p, claims.data!, rates.data!, today, floor!, late!);
++      if (d !== NA) cents += toCents(d);
++    }
++    classicTotal = formatCents(cents);
++  }
++
+   return (
++    <>
+     <section data-testid="summary">
+       <h2>Summary</h2>
+       <table>
+@@ -141,6 +158,26 @@ function Summary() {
+         </tbody>
+       </table>
+     </section>
++    <section data-testid="classic-summary">
++      <h2>Classic summary</h2>
++      <table>
++        <thead>
++          <tr><th>Period</th><th>Due total</th></tr>
++        </thead>
++        <tbody>
++          {periodList.map((p) => (
++            <tr key={p.id} data-testid={`classic-period-${p.name}`}>
++              <td>{p.name}</td>
++              <td data-testid={`classic-period-${p.name}-due-total`}>{classicPeriod(p)}</td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
++      <p>
++        Due total: <strong data-testid="classic-due-total">{classicTotal}</strong>
++      </p>
++    </section>
++    </>
+   );
+ }
+ 
