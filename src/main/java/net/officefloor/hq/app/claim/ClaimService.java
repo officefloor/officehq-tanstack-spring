@@ -295,6 +295,21 @@ public class ClaimService {
     }
 
     /**
+     * Change a claim's amount only if it is still a DRAFT, exactly as {@link #updateAmount} would:
+     * true when it was changed; false, writing nothing, for a claim in any other status, one that is
+     * gone, or one already of that amount.
+     */
+    @Transactional
+    public boolean updateDraftAmount(String sheetId, String user, long id, BigDecimal amount) {
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId).orElse(null);
+        if (claim == null || claim.getStatus() != ClaimStatus.DRAFT || claim.getAmount().compareTo(amount) == 0) {
+            return false;
+        }
+        updateAmount(sheetId, user, id, amount);
+        return true;
+    }
+
+    /**
      * Open a claim's editor: the claim is locked for every other user until the editor is saved or
      * cancelled, or the sheet's today changes. Refused, taking no lock, for a claim that cannot be
      * edited: one past DRAFT or in a closed period (409), or one another user is editing (423). A

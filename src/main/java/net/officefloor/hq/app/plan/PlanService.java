@@ -238,7 +238,7 @@ public class PlanService {
 
     /**
      * Change a plan's amount as of the sheet's today: the claims generated from now on take the new
-     * amount, those already generated keep theirs; the change is listed on the plan. Refused (422) for
+     * amount, as do those already generated that are still DRAFT (others keep theirs); the change is listed on the plan. Refused (422) for
      * an amount that is negative or has more than two decimals.
      */
     @Transactional
@@ -260,6 +260,12 @@ public class PlanService {
         changes.saveAndFlush(new PlanChange(planId, today, money));
         audit.change("PLAN_CHANGED", sheetId, user, "name=" + person.getName(), "start=" + plan.getStart(),
                 "amount=" + money.toPlainString());
+        // the claims it generated that are still DRAFT take the new amount, each as the claim form
+        // would edit it (a refused edit refuses the whole change); the others keep theirs
+        String onSheet = plan.getTargetSheetId() == null ? sheetId : plan.getTargetSheetId();
+        for (PlanClaim made : planClaims.findByPlanIdOrderByIdAsc(planId)) {
+            claims.updateDraftAmount(onSheet, user, made.getClaimId(), money);
+        }
         Map<Long, Long> counts = new HashMap<>();
         for (Object[] row : planClaims.countsBySheet(sheetId)) {
             counts.put((Long) row[0], (Long) row[1]);

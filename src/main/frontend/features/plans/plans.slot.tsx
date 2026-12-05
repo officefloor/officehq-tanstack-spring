@@ -49,14 +49,17 @@ function PlanRow({ plan: p, sheetId, user }: { plan: Plan; sheetId: string; user
   const change = useSingleMutation({
     mutationFn: (a: string) => changePlanAmount(sheetId, p.id, a, user),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
+      // the plan's DRAFT claims take the new amount too: the claims and totals are re-read
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
       setAmount('');
     },
     onError: (e) =>
       setError(
         e instanceof HttpError && (e.status === 400 || e.status === 422)
           ? 'An amount has up to two decimals (and is not negative).'
-          : "The plan's amount could not be changed.",
+          : e instanceof HttpError && (e.status === 409 || e.status === 423)
+            ? "One of the plan's DRAFT claims cannot take the new amount."
+            : "The plan's amount could not be changed.",
       ),
   });
 

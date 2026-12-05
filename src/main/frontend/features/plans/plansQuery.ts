@@ -68,8 +68,10 @@ export function pausePlan(sheetId: string, planId: number, on: boolean, user: st
   return postJson<Plan>(`${base(sheetId)}/plans/${planId}/${on ? 'pause' : 'resume'}`, {}, user);
 }
 
-/** Change a plan's amount for the claims generated from now on (those already generated keep
- *  theirs); the server refuses (422) an amount that is negative or has more than two decimals. */
+/** Change a plan's amount for the claims generated from now on and those it generated that are
+ *  still DRAFT (each edited as the claim form would; the others keep theirs); the server refuses
+ *  (422) an amount that is negative or has more than two decimals, and refuses the whole change when
+ *  one of those DRAFT claims cannot be edited (409/423). */
 export function changePlanAmount(sheetId: string, planId: number, amount: string, user: string) {
   return postJson<Plan>(`${base(sheetId)}/plans/${planId}/amount`, { amount }, user);
 }
