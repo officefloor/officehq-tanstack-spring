@@ -37,6 +37,8 @@ function SheetPicker() {
       void queryClient.invalidateQueries({ queryKey: [...sheetKey(saved.id), 'periods'] });
       // A plan's next dates are those after the sheet's today.
       void queryClient.invalidateQueries({ queryKey: [...sheetKey(saved.id), 'plans'] });
+      // A today change writes the people's snapshot lines.
+      void queryClient.invalidateQueries({ queryKey: [...sheetKey(saved.id), 'snapshots'] });
     },
     onError: () => setTodayError('That date could not be set as the sheet\'s today.'),
   });
