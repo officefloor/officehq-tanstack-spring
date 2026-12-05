@@ -7,7 +7,9 @@ import { sheetOverdueFigures, useOverdueInputs } from '../claims/overdue.slot';
 import { usePeople } from '../people/peopleQuery';
 import { orderGrades, useGrades } from '../grades/gradesQuery';
 import { gradeDueCents, STATUSES, statusCount } from '../summary/summary.slot';
-import { sheetDueFigures } from '../rates/due.slot';
+import { sheetDueFigures, sheetSplitFigures } from '../rates/due.slot';
+import { sheetCutFigures } from '../pools/cutTotal.slot';
+import { usePools } from '../pools/poolsQuery';
 import { trimmedSum } from '../rates/dueTotal';
 import { useRates } from '../rates/ratesQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
@@ -15,13 +17,14 @@ import { useFloor, useLate } from '../settings/settingsQuery';
 import { sheetKey, useSheet } from '../sheet/sheetQuery';
 
 /** A sheet's figures: per person, the names they go by (name and aliases, as names are compared);
- *  each person's due-total (n/a skipped) and overdue-total in cents, untrimmed;
+ *  each person's due-total (n/a skipped), overdue-total, settled-total, open-total and cut total in cents, untrimmed;
  *  per grade, the due-totals in cents of its people on that grade (retired left out); per status, its claims in it. */
-type Figures = { people: string[][]; due: number[]; overdue: number[]; grades: Record<string, number>; statuses: Record<string, number> };
+type Figures = { people: string[][]; due: number[]; overdue: number[]; settled: number[]; open: number[]; cut: number[]; grades: Record<string, number>; statuses: Record<string, number> };
 
 /** A key that is equal exactly when two figures are. */
 function figuresKey(f: Figures): string {
   return [JSON.stringify(f.people), f.due.join(','), f.overdue.join(','),
+    f.settled.join(','), f.open.join(','), f.cut.join(','),
     ...orderGrades(Object.keys(f.grades)).map((g) => `${g}=${f.grades[g] ?? 0}`), ...STATUSES.map((s) => f.statuses[s] ?? 0)].join(':');
 }
 
@@ -75,14 +78,19 @@ function SheetFigures({ sheetId, user, report }: { sheetId: string; user: string
   const late = useLate(sheetId, user, sheet.isSuccess);
   const overdueInputs = useOverdueInputs(sheetId, user, sheet.isSuccess);
   const grades = useGrades(sheetId, user);
+  const pools = usePools(sheetId, user, sheet.isSuccess);
   const today = sheet.data?.today ?? '';
 
   let figures: Figures | undefined;
-  if (people.data && claims.data && rates.data && grades.data && today && floor && late && overdueInputs) {
+  if (people.data && claims.data && rates.data && grades.data && pools.data && today && floor && late && overdueInputs) {
+    const split = sheetSplitFigures(people.data, claims.data, rates.data, today, floor, late);
     figures = {
       people: people.data.map((p) => [p.name, ...p.aliases].map(nameKey)),
       due: sheetDueFigures(people.data, claims.data, rates.data, today, floor, late),
       overdue: sheetOverdueFigures(people.data, overdueInputs.claims, overdueInputs.rates, overdueInputs.floor, overdueInputs.late),
+      settled: split.settled,
+      open: split.open,
+      cut: sheetCutFigures(pools.data, people.data),
       grades: Object.fromEntries(grades.data.map(({ grade: g }) => [g, gradeDueCents(people.data!, claims.data!, rates.data!, today, floor, late, g)])),
       statuses: Object.fromEntries(STATUSES.map((s) => [s, statusCount(claims.data!, s)])),
     };
@@ -92,8 +100,8 @@ function SheetFigures({ sheetId, user, report }: { sheetId: string; user: string
 }
 
 // Consolidated figures over the sheet and all its descendants: the number of people (people whose
-// names or aliases match, as names are compared, counted once), and the due-total and overdue-total
-// of everyone in the tree added up, trimmed once over the whole tree (see trimmedSum); per grade, the due-totals of
+// names or aliases match, as names are compared, counted once), and the due-total, overdue-total,
+// settled-total, open-total and cut total of everyone in the tree added up, trimmed once over the whole tree (see trimmedSum); per grade, the due-totals of
 // the people on it (retired left out) and per status, the claims in it, added up over the tree. A sheet with no children
 // shows its own figures. While the screen shows an as-of date, they are every sheet of the tree as
 // it stood at the end of that date.
@@ -123,7 +131,10 @@ function ConsolidatedFigures() {
       ))}
       Consolidated — people: <strong data-testid="consolidated-people-count">{ready ? String(distinctPeople(flat((f) => f.people))) : ''}</strong>{' '}
       due total: <strong data-testid="consolidated-due-total">{ready ? formatCents(trimmedSum(flat((f) => f.due))) : ''}</strong>{' '}
-      overdue total: <strong data-testid="consolidated-overdue-total">{ready ? formatCents(trimmedSum(flat((f) => f.overdue))) : ''}</strong>
+      overdue total: <strong data-testid="consolidated-overdue-total">{ready ? formatCents(trimmedSum(flat((f) => f.overdue))) : ''}</strong>{' '}
+      settled total: <strong data-testid="consolidated-settled-total">{ready ? formatCents(trimmedSum(flat((f) => f.settled))) : ''}</strong>{' '}
+      open total: <strong data-testid="consolidated-open-total">{ready ? formatCents(trimmedSum(flat((f) => f.open))) : ''}</strong>{' '}
+      cut total: <strong data-testid="consolidated-cut-total">{ready ? formatCents(trimmedSum(flat((f) => f.cut))) : ''}</strong>
       <table>
         <thead>
           <tr><th>Grade</th><th>Due total</th></tr>

@@ -145,7 +145,20 @@ function SplitCells({ person, sheetId, user }: { person: Person; sheetId: string
   );
 }
 
-// The sheet's settled-total and open-total: everyone's figure simply added up (not trimmed).
+/** Everyone's settled-total and open-total in cents (untrimmed). */
+export function sheetSplitFigures(people: Person[], claims: Claim[], rates: Rate[], today: string, floor: string, late: Late):
+  { settled: number[]; open: number[] } {
+  const settled: number[] = [];
+  const open: number[] = [];
+  for (const p of people) {
+    const f = splitDue(p, claims, rates, today, floor, late, false, people);
+    settled.push(f.settled);
+    open.push(f.open);
+  }
+  return { settled, open };
+}
+
+// The sheet's settled-total and open-total: everyone's figure added up, trimmed (see trimmedSum).
 function SplitTotals() {
   const [user] = useCurrentUser();
   const [sheetId] = useSheetId();
@@ -162,15 +175,9 @@ function SplitTotals() {
   let open = '';
   const today = sheet.data?.today ?? '';
   if (people.data && claims.data && rates.data && today && floor && late) {
-    let s = 0;
-    let o = 0;
-    for (const p of people.data) {
-      const f = splitDue(p, claims.data, rates.data, today, floor, late, false, people.data);
-      s += f.settled;
-      o += f.open;
-    }
-    settled = formatCents(s);
-    open = formatCents(o);
+    const f = sheetSplitFigures(people.data, claims.data, rates.data, today, floor, late);
+    settled = formatCents(trimmedSum(f.settled));
+    open = formatCents(trimmedSum(f.open));
   }
 
   return (
