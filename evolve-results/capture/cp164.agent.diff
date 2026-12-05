@@ -1,0 +1,63 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 2d318f6c9..7b1c49a85 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -104,7 +104,7 @@ public class ClaimService {
+         int terms = dueTerms(sheetId, user, person, on);
+         LocalDate dueBy = holidays.businessDaysAfter(sheetId, on, terms);
+         periods.requireOpen(sheetId, dueBy);
+-        requireValidCorrection(sheetId, personId, amount, corrects);
++        requireValidCorrection(sheetId, personId, amount, corrects, null);
+         requireFreeRef(sheetId, ref, null);
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Claim claim = new Claim(sheetId, personId, amount, on, dueBy, terms, note, corrects);
+@@ -262,7 +262,7 @@ public class ClaimService {
+         requireNotRetired(people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person")),
+                 date == null ? today : date);
+-        requireValidCorrection(sheetId, claim.getPersonId(), amount, corrects);
++        requireValidCorrection(sheetId, claim.getPersonId(), amount, corrects, claim.getId());
+         requireAmountOfLines(claim, amount);
+         requireFreeRef(sheetId, ref, claim.getId());
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+@@ -1255,9 +1255,11 @@ public class ClaimService {
+ 
+     /**
+      * Refuse (422) a negative amount that does not name, by number, a SETTLED claim of the same
+-     * person it corrects, and a correction number on an amount that is not negative.
++     * person it corrects, and a correction number on an amount that is not negative. A correction may
++     * not exceed what remains of its target: the target's amount less the corrections already made
++     * against it (VOID and DELETED ones left out, as is {@code self}, the claim being edited).
+      */
+-    private void requireValidCorrection(String sheetId, long personId, BigDecimal amount, String corrects) {
++    private void requireValidCorrection(String sheetId, long personId, BigDecimal amount, String corrects, Long self) {
+         if (amount.signum() >= 0) {
+             if (corrects != null) {
+                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+@@ -1269,11 +1271,22 @@ public class ClaimService {
+             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                     "A negative amount is a correction: name the settled claim it corrects");
+         }
+-        boolean settled = claims.lockBySheetIdAndPersonId(sheetId, personId).stream()
+-                .anyMatch(c -> corrects.equals(c.getNumber()) && c.getStatus() == ClaimStatus.SETTLED);
+-        if (!settled) {
++        List<Claim> mine = claims.lockBySheetIdAndPersonId(sheetId, personId);
++        Claim target = mine.stream()
++                .filter(c -> corrects.equals(c.getNumber()) && c.getStatus() == ClaimStatus.SETTLED)
++                .findFirst()
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
++                        "Claim " + corrects + " is not a settled claim of this person"));
++        BigDecimal remains = target.getAmount();
++        for (Claim c : mine) {
++            if (corrects.equals(c.getCorrects()) && !c.getId().equals(self)
++                    && c.getStatus() != ClaimStatus.VOID && c.getStatus() != ClaimStatus.DELETED) {
++                remains = remains.add(c.getAmount());
++            }
++        }
++        if (amount.negate().compareTo(remains) > 0) {
+             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+-                    "Claim " + corrects + " is not a settled claim of this person");
++                    "A correction of " + amount.negate() + " exceeds what remains of claim " + corrects + " (" + remains + ")");
+         }
+     }
+ 
